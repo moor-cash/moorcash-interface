@@ -37,4 +37,4 @@ The app offers private features only. There is no public trading mode.
 
 ## Where things stand
 
-MOOR is in development. Nothing is deployed on a main network. It opens first on Robinhood Chain once the public [trusted setup ceremony](/ceremony) is done, before an independent cryptographic review. See [Supported chains](/docs/supported-chains) and [Security](/docs/security).
+MOOR is in development. Nothing is deployed on a main network. It opens first on Robinhood Chain once its setup, made by one MOOR developer alone, is done, before an independent cryptographic review. See [Supported chains](/docs/supported-chains) and [Security](/docs/security).
