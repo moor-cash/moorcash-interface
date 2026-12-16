@@ -2438,6 +2438,7 @@ p {
   color: var(--ink-2);
   cursor: pointer;
   user-select: none;
+  white-space: nowrap;
   transition:
     box-shadow var(--t) var(--ease),
     transform var(--d-press) ease-in-out;
@@ -2696,7 +2697,7 @@ p {
   list-style: none;
   border-radius: var(--r-lg);
   background: var(--box);
-  box-shadow: var(--ring), var(--elev-3);
+  box-shadow: var(--pop-shadow);
   transform-origin: top center;
   scrollbar-width: thin;
   scrollbar-color: var(--hairline-strong) transparent;
@@ -5605,9 +5606,9 @@ body:not(:has(.home))
   background: rgb(11 13 12 / 0.2);
   box-shadow: none;
   color: #ffffff;
-  /* The tip's baseline is its glyph's baseline, which sits about 3px below the circle's centre. Raising it by half
-     the surrounding cap height minus those 3px puts the circle's centre on the middle of the capitals beside it. */
-  vertical-align: calc(0.5cap - 3px);
+  /* The drawn glyph has no baseline, so the tip's baseline is its bottom edge, 6px below the centre. Raising it by
+     half the surrounding cap height minus those 6px puts the circle's centre on the middle of the capitals beside it. */
+  vertical-align: calc(0.5cap - 6px);
   transition: box-shadow var(--d-fast) var(--ease-out);
 }
 .itip.itip:hover,
@@ -5626,12 +5627,19 @@ body:not(:has(.home))
   color: #f5f6f5;
 }
 .itip__glyph {
-  font-size: 9px;
-  font-weight: 800;
-  line-height: 1;
-  font-variant-numeric: normal;
+  display: block;
+  width: var(--itip);
+  height: var(--itip);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
   pointer-events: none;
-  user-select: none;
+}
+.itip__glyph circle {
+  fill: currentColor;
+  stroke: none;
 }
 
 /*
@@ -5720,4 +5728,19 @@ body:not(:has(.home))
 }
 [data-theme='dark'] :is(.ic-glyph, .mark svg, .ic-chip svg) {
   filter: drop-shadow(0 1px 0.8px rgb(0 0 0 / 0.6)) drop-shadow(0 0 0.3px currentColor);
+}
+
+/*
+ * Floating menus (header menus, more, sort, network) sit on an almost invisible edge and a wide, soft shadow, the way
+ * Uniswap's menus do, instead of a drawn ring under a heavy drop.
+ */
+:root {
+  --pop-shadow:
+    0 0 0 1px rgb(11 13 12 / 0.035), 0 2px 6px -2px rgb(11 13 12 / 0.04),
+    0 16px 40px -12px rgb(11 13 12 / 0.12);
+}
+[data-theme='dark'] {
+  --pop-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.05), 0 2px 6px -2px rgb(0 0 0 / 0.3),
+    0 20px 44px -12px rgb(0 0 0 / 0.6);
 }

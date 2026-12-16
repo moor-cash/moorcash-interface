@@ -34,7 +34,7 @@ const networkNameOf = (chainId: number) =>
 const THEMES: { value: ThemePref; label: string }[] = [
   { value: 'light', label: 'Light' },
   { value: 'dark', label: 'Dark' },
-  { value: 'system', label: 'Match system' },
+  { value: 'system', label: 'Auto' },
 ];
 
 export function SettingsPanel({ onClose }: { onClose: () => void }) {

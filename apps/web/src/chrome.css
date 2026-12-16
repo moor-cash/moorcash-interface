@@ -79,7 +79,7 @@
   padding: 4px;
   border-radius: var(--r-lg);
   background: var(--box);
-  box-shadow: var(--ring), var(--elev-3);
+  box-shadow: var(--pop-shadow);
   transform-origin: top left;
 }
 /* A bridge over the gap, so the pointer can travel from the trigger to the panel without closing it. */
@@ -316,7 +316,7 @@
   padding: 8px;
   border-radius: var(--r-lg);
   background: var(--box);
-  box-shadow: var(--ring), var(--elev-3);
+  box-shadow: var(--pop-shadow);
   transform-origin: top right;
 }
 .prefs__row {
@@ -416,7 +416,7 @@
   position: relative;
   background: var(--box);
   border-radius: var(--r-xl);
-  box-shadow: var(--ring), var(--elev-3);
+  box-shadow: var(--pop-shadow);
   outline: none;
 }
 .dpanel--modal {
@@ -1139,7 +1139,7 @@
   padding: 8px 8px 8px 14px;
   border-radius: var(--r-lg);
   background: var(--box);
-  box-shadow: var(--ring), var(--elev-3);
+  box-shadow: var(--pop-shadow);
   font-size: var(--fs-ui);
   line-height: 20px;
   font-weight: var(--fw-ui);
@@ -1221,7 +1221,7 @@
   padding: 6px;
   border-radius: var(--r-lg);
   background: var(--box);
-  box-shadow: var(--ring), var(--elev-3);
+  box-shadow: var(--pop-shadow);
   transform-origin: top right;
 }
 .tnets__search {

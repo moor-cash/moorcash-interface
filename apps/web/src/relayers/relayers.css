@@ -224,7 +224,7 @@
   padding: var(--s-1);
   border-radius: var(--r-sm);
   background: var(--box);
-  box-shadow: var(--ring-strong), var(--elev-3);
+  box-shadow: var(--pop-shadow);
   transform-origin: top right;
 }
 .rl-sortmenu__opt {

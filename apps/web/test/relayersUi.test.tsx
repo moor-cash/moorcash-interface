@@ -58,7 +58,9 @@ describe('relayer pages before the registry exists', () => {
       '/relayers/join',
     );
     expect(screen.getByText(/Moor runs none of them/)).toBeInTheDocument();
-    expect(screen.getByText(/Spend your funds or change the amount/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Spend your funds or change the amount or recipient/),
+    ).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Read how relayers work/ })).toHaveAttribute(
       'href',
       '/docs/relayers',

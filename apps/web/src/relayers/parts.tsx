@@ -32,7 +32,7 @@ export function CanCant() {
           <ul>
             <li>
               <Mark tone="no" chip={24} />
-              Spend your funds or change the amount or recipient: the proof fixes them.
+              Spend your funds or change the amount or recipient.
             </li>
             <li>
               <Mark tone="no" chip={24} />

@@ -85,3 +85,35 @@ export const ClockMini = glyph('ClockMini', (mask) => (
     <circle cx={10} cy={10} r={9} mask={`url(#${mask})`} />
   </>
 ));
+
+/** A solid circle with a mark cut through it in a 2px stroke, so the cut never thins to a half-filled pixel. */
+function cutCircle(name: string, cut: ReactNode): Glyph {
+  return glyph(name, (mask) => (
+    <>
+      <mask id={mask}>
+        <circle cx={10} cy={10} r={9} fill="#fff" />
+        <g fill="none" stroke="#000" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+          {cut}
+        </g>
+      </mask>
+      <circle cx={10} cy={10} r={9} mask={`url(#${mask})`} />
+    </>
+  ));
+}
+
+export const CheckCircleMini = cutCircle('CheckCircleMini', <path d="M6 10.5l2.5 2.5L14 7.5" />);
+export const XCircleMini = cutCircle('XCircleMini', <path d="M7 7l6 6m0-6l-6 6" />);
+export const ExclamationCircleMini = cutCircle(
+  'ExclamationCircleMini',
+  <>
+    <path d="M10 5.5v5" />
+    <circle cx={10} cy={14} r={0.5} />
+  </>,
+);
+export const InformationCircleMini = cutCircle(
+  'InformationCircleMini',
+  <>
+    <circle cx={10} cy={6} r={0.5} />
+    <path d="M10 9.5v5" />
+  </>,
+);

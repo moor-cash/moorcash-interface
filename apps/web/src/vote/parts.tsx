@@ -40,7 +40,7 @@ export function PendingLine({ pending }: { pending: PendingGov }) {
             once the Moor token is set in it.
           </>
         ) : (
-          'Voting opens once the Governance contract is deployed and the Moor token is set in it. Until then nobody, the team included, can upgrade anything.'
+          'Voting opens once Governance is deployed with the Moor token. Until then nobody, the team included, can upgrade anything.'
         )}
       </p>
       <Link className="vlink vlink--sm vstatus__link" href="/docs/governance">

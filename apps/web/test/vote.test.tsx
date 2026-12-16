@@ -48,7 +48,7 @@ describe('vote page before Governance exists', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Vote' })).toBeInTheDocument();
     expect(screen.queryByText('Not live yet')).toBeNull();
     expect(
-      screen.getByText(/Voting opens once the Governance contract is deployed/),
+      screen.getByText(/Voting opens once Governance is deployed with the Moor token/),
     ).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /How voting works/ })).toHaveAttribute(
       'href',

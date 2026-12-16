@@ -24,7 +24,7 @@ function apply(pref: ThemePref) {
     ?.setAttribute('content', dark ? '#0f1010' : '#ffffff');
 }
 
-/** Keeps "Match system" in step when the OS switches between light and dark while the app is open. */
+/** Keeps "Auto" in step when the OS switches between light and dark while the app is open. */
 export function followSystemTheme() {
   darkQuery().addEventListener('change', () => {
     if (readThemePref() === 'system') apply('system');

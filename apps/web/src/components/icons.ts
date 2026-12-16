@@ -8,7 +8,15 @@
  * Every glyph is imported from its own file so the dev server and tests never load a whole set.
  */
 import { sized } from './sizedIcon';
-import { ClockMini, CoinStackMini, LayersMini } from './boldGlyphs';
+import {
+  CheckCircleMini,
+  ClockMini,
+  CoinStackMini,
+  ExclamationCircleMini,
+  InformationCircleMini,
+  LayersMini,
+  XCircleMini,
+} from './boldGlyphs';
 import { AddIcon as SolarAddLinear } from '@solar-icons/react/linear/add';
 import { AltArrowDownIcon as SolarAltArrowDownLinear } from '@solar-icons/react/linear/alt-arrow-down';
 import { AltArrowRightIcon as SolarAltArrowRightLinear } from '@solar-icons/react/linear/alt-arrow-right';
@@ -98,7 +106,6 @@ import ChartPieMini from '@heroicons/react/20/solid/ChartPieIcon';
 import ChartPieMicro from '@heroicons/react/16/solid/ChartPieIcon';
 import ChatBubbleOvalLeftEllipsisMini from '@heroicons/react/20/solid/ChatBubbleOvalLeftEllipsisIcon';
 import ChatBubbleOvalLeftEllipsisMicro from '@heroicons/react/16/solid/ChatBubbleOvalLeftEllipsisIcon';
-import CheckCircleMini from '@heroicons/react/20/solid/CheckCircleIcon';
 import CheckCircleMicro from '@heroicons/react/16/solid/CheckCircleIcon';
 import CircleStackMicro from '@heroicons/react/16/solid/CircleStackIcon';
 import ClockMicro from '@heroicons/react/16/solid/ClockIcon';
@@ -114,11 +121,9 @@ import DocumentTextMini from '@heroicons/react/20/solid/DocumentTextIcon';
 import DocumentTextMicro from '@heroicons/react/16/solid/DocumentTextIcon';
 import EllipsisHorizontalMini from '@heroicons/react/20/solid/EllipsisHorizontalIcon';
 import EllipsisHorizontalMicro from '@heroicons/react/16/solid/EllipsisHorizontalIcon';
-import ExclamationCircleMini from '@heroicons/react/20/solid/ExclamationCircleIcon';
 import ExclamationCircleMicro from '@heroicons/react/16/solid/ExclamationCircleIcon';
 import FireMini from '@heroicons/react/20/solid/FireIcon';
 import FireMicro from '@heroicons/react/16/solid/FireIcon';
-import InformationCircleMini from '@heroicons/react/20/solid/InformationCircleIcon';
 import InformationCircleMicro from '@heroicons/react/16/solid/InformationCircleIcon';
 import MoonMini from '@heroicons/react/20/solid/MoonIcon';
 import MoonMicro from '@heroicons/react/16/solid/MoonIcon';
@@ -143,7 +148,6 @@ import UserGroupMini from '@heroicons/react/20/solid/UserGroupIcon';
 import UserGroupMicro from '@heroicons/react/16/solid/UserGroupIcon';
 import WalletMini from '@heroicons/react/20/solid/WalletIcon';
 import WalletMicro from '@heroicons/react/16/solid/WalletIcon';
-import XCircleMini from '@heroicons/react/20/solid/XCircleIcon';
 import XCircleMicro from '@heroicons/react/16/solid/XCircleIcon';
 
 import {

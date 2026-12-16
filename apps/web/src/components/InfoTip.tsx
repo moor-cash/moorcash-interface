@@ -153,9 +153,20 @@ export function InfoTip({ children, label, tone = 'info', className }: Props) {
           }
         }}
       >
-        <span className="itip__glyph" aria-hidden="true">
-          {tone === 'caution' ? '!' : '?'}
-        </span>
+        {/* Drawn, not typed: a font's ? sits wherever its metrics put it, off the disc's centre. */}
+        <svg className="itip__glyph" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
+          {tone === 'caution' ? (
+            <>
+              <path d="M6 3.2v3.6" />
+              <circle cx={6} cy={9} r={0.8} />
+            </>
+          ) : (
+            <>
+              <path d="M4.6 4.7a1.5 1.5 0 1 1 2.2 1.3c-.5.3-.8.6-.8 1.1v.2" />
+              <circle cx={6} cy={9.1} r={0.8} />
+            </>
+          )}
+        </svg>
       </button>
       <span id={id} hidden>
         {children}
