@@ -1,4 +1,4 @@
-import { CaretRight } from '@phosphor-icons/react';
+import { AltArrowRightLinear } from '../components/icons';
 
 import { Link } from '../components/Link';
 import { RELAYERS_PATH } from '../content/pages';
@@ -66,7 +66,7 @@ export function RelayerRow({
           {stats?.last ? dateText(stats.last) : stats ? 'Date unknown' : 'None yet'}
         </span>
       )}
-      <CaretRight size={16} className="rl-row__chev" aria-hidden="true" />
+      <AltArrowRightLinear size={16} className="rl-row__chev" aria-hidden="true" />
     </Link>
   );
 }

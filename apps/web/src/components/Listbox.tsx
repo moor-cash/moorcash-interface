@@ -1,6 +1,6 @@
 import { useId } from 'react';
 import { AnimatePresence, m } from 'motion/react';
-import { CaretDown } from '@phosphor-icons/react';
+import { AltArrowDownLinear } from './icons';
 import { usePopover } from '../lib/hooks';
 import { EASE_OUT, SPRING } from '../lib/motion';
 import { Mark } from './Mark';
@@ -56,7 +56,7 @@ export function Listbox({
           <span className="lbox__label">{current?.label}</span>
           {current?.detail && <span className="lbox__detail">{current.detail}</span>}
         </span>
-        <CaretDown className="lbox__caret" size={12} weight="bold" aria-hidden="true" />
+        <AltArrowDownLinear className="lbox__caret" size={16} aria-hidden="true" />
       </button>
       <AnimatePresence>
         {open && (

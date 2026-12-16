@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { AnimatePresence, m } from 'motion/react';
-import { CaretDown, Check } from '@phosphor-icons/react';
+import { AltArrowDownLinear, CheckLinear } from '../components/icons';
 
 import { EASE_OUT, SPRING } from '../lib/motion';
 
@@ -83,7 +83,7 @@ export function SortMenu<T extends string>({
         }}
       >
         <span>{current?.label}</span>
-        <CaretDown size={14} weight="bold" className="rl-sortmenu__caret" aria-hidden="true" />
+        <AltArrowDownLinear size={16} className="rl-sortmenu__caret" aria-hidden="true" />
       </button>
       <AnimatePresence>
         {open && (
@@ -110,7 +110,7 @@ export function SortMenu<T extends string>({
                 }}
               >
                 {o.label}
-                {o.id === value && <Check size={14} weight="bold" aria-hidden="true" />}
+                {o.id === value && <CheckLinear size={16} aria-hidden="true" />}
               </button>
             ))}
           </m.div>

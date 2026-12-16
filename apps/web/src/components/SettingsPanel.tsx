@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowRight, CircleHalf, Moon, Sun } from '@phosphor-icons/react';
+import { ArrowRightLinear, ContrastBold, MoonBold, SunBold } from './icons';
 import { RELAYERS_PATH } from '../content/pages';
 import { useSession, type Settings } from '../lib/session';
 import {
@@ -127,7 +127,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
             />
             <span className="opt__body">
               <b>
-                <Shield kind="private" size={14} />A relayer (recommended)
+                <Shield kind="private" size={16} />A relayer (recommended)
               </b>
               <span>
                 It submits for you for a fixed fee, shown in each review. When a relayer sends, your
@@ -175,7 +175,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
               )}
               <Link className="set__link" href={RELAYERS_PATH} onClick={onClose}>
                 See all relayers
-                <ArrowRight size={14} aria-hidden="true" />
+                <ArrowRightLinear size={16} aria-hidden="true" />
               </Link>
             </div>
           </Reveal>
@@ -188,7 +188,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
             />
             <span className="opt__body">
               <b>
-                <Shield kind="public" size={14} />
+                <Shield kind="public" size={16} />
                 My own wallet
               </b>
               <span>
@@ -330,12 +330,12 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
 }
 
 const THEME_ICONS = {
-  light: [Sun, 'amber'],
-  dark: [Moon, 'indigo'],
-  system: [CircleHalf, 'pink'],
+  light: [SunBold, 'amber'],
+  dark: [MoonBold, 'indigo'],
+  system: [ContrastBold, 'pink'],
 } as const;
 
 function ThemeIcon({ kind }: { kind: ThemePref }) {
   const [Glyph, hue] = THEME_ICONS[kind];
-  return <Glyph className={`ic-glyph ic--${hue}`} size={16} weight="fill" aria-hidden="true" />;
+  return <Glyph className={`ic-glyph ic--${hue}`} size={16} aria-hidden="true" />;
 }

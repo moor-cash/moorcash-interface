@@ -1,5 +1,5 @@
 import { AnimatePresence, m } from 'motion/react';
-import { ExclamationMark, X } from '@phosphor-icons/react';
+import { CloseLinear } from './icons';
 
 import { chainOf } from '../lib/market';
 import { DURATION, EASE_OUT, SPRING } from '../lib/motion';
@@ -50,11 +50,11 @@ export function Toaster() {
             {t.tone === 'ok' ? (
               <Mark tone="ok" size={20} />
             ) : (
-              <Mark tone="no" size={20} icon={ExclamationMark} />
+              <Mark tone="no" size={20} glyph="warn" />
             )}
             <span className="toast__text">{t.text}</span>
             <button type="button" aria-label="Dismiss" onClick={() => dismissToast(t.id)}>
-              <X size={14} weight="bold" aria-hidden="true" />
+              <CloseLinear size={16} aria-hidden="true" />
             </button>
           </m.div>
         ))}

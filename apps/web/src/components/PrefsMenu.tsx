@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, m } from 'motion/react';
-import { DotsThree } from '@phosphor-icons/react';
+import { MenuDotsBold } from './icons';
 
 import { DURATION, EASE_OUT, SPRING } from '../lib/motion';
 import { useTheme, type ThemePref } from '../theme';
@@ -55,7 +55,7 @@ export function PrefsMenu() {
         aria-controls="prefs-panel"
         onClick={() => setOpen((v) => !v)}
       >
-        <DotsThree size={24} weight="bold" aria-hidden="true" />
+        <MenuDotsBold size={24} aria-hidden="true" />
       </button>
       <AnimatePresence>
         {open && (

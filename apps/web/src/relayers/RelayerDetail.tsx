@@ -1,4 +1,9 @@
-import { ArrowLeft, ArrowRight, Copy, ShieldWarning } from '@phosphor-icons/react';
+import {
+  ArrowLeftLinear,
+  ArrowRightLinear,
+  CopyLinear,
+  ShieldWarningBold,
+} from '../components/icons';
 import { Term } from '../components/InfoTip';
 import { TIPS } from './tips';
 import type { ReactNode } from 'react';
@@ -33,7 +38,7 @@ import { useNow } from '../components/chain/useNow';
 function Back() {
   return (
     <Link className="vback" href={RELAYERS_PATH}>
-      <ArrowLeft size={16} aria-hidden="true" />
+      <ArrowLeftLinear size={16} aria-hidden="true" />
       All relayers
     </Link>
   );
@@ -52,7 +57,7 @@ function CopyUrl({ url }: { url: string }) {
       }}
     >
       <Swap k={copied ? 'done' : 'copy'} y={0} scale={0.7}>
-        {copied ? <Mark tone="ok" size={14} /> : <Copy size={14} aria-hidden="true" />}
+        {copied ? <Mark tone="ok" size={16} /> : <CopyLinear size={16} aria-hidden="true" />}
       </Swap>
     </button>
   );
@@ -147,7 +152,7 @@ export function RelayerDetail({
               href={`${RELAYERS_PATH}/${meElsewhere}`}
             >
               Go to your relayer
-              <ArrowRight size={14} aria-hidden="true" />
+              <ArrowRightLinear size={16} aria-hidden="true" />
             </Link>
           )}
         </div>
@@ -263,7 +268,7 @@ export function RelayerDetail({
 
       <Reveal show={row.bypassing}>
         <aside className="vrisk tint--amber" aria-label="Skipped on this device">
-          <ShieldWarning size={20} weight="fill" className="vrisk__icon" aria-hidden="true" />
+          <ShieldWarningBold size={20} className="vrisk__icon" aria-hidden="true" />
           <p>
             This device saw this relayer send a transaction around the relay router, skipping the
             stake burn. The app no longer offers it here.
@@ -273,7 +278,7 @@ export function RelayerDetail({
 
       <Link className="vlink vlink--sm" href="/docs/relayers">
         Read how relayers work
-        <ArrowRight size={14} aria-hidden="true" />
+        <ArrowRightLinear size={16} aria-hidden="true" />
       </Link>
     </article>
   );

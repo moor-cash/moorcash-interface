@@ -1,6 +1,6 @@
 import { useId, useState } from 'react';
 import { AnimatePresence, m } from 'motion/react';
-import { ArrowLeft, Plus, Trash } from '@phosphor-icons/react';
+import { AddLinear, ArrowLeftLinear, TrashBinMinimalisticBold } from '../components/icons';
 import { getAddress, type Address, type Hex } from 'viem';
 
 import { AutoHeight } from '../components/AutoHeight';
@@ -151,7 +151,7 @@ function ChangeEditor({
             aria-label={`Remove change ${index + 1}`}
             onClick={onRemove}
           >
-            <Trash size={16} weight="fill" className="ic-glyph ic--red" aria-hidden="true" />
+            <TrashBinMinimalisticBold size={16} className="ic-glyph ic--red" aria-hidden="true" />
           </button>
         )}
       </div>
@@ -418,7 +418,7 @@ export function ProposeFlow({
   return (
     <div className="vpropose">
       <Link className="vback" href={VOTE_PATH}>
-        <ArrowLeft size={16} aria-hidden="true" />
+        <ArrowLeftLinear size={16} aria-hidden="true" />
         All proposals
       </Link>
       <h1 className="vhead__title">New proposal</h1>
@@ -491,7 +491,7 @@ export function ProposeFlow({
                               setChanges((l) => [...l, freshChange((l.at(-1)?.id ?? 0) + 1, live)])
                             }
                           >
-                            <Plus size={16} weight="bold" aria-hidden="true" />
+                            <AddLinear size={16} aria-hidden="true" />
                             <Swap k={String(atLimit)}>
                               {atLimit
                                 ? `${live.maxActions} changes is the limit`

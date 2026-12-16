@@ -1,3 +1,4 @@
+import { CloseLinear } from '../components/icons';
 import { useEffect, useState, type ReactNode } from 'react';
 import {
   stableFor,
@@ -218,14 +219,7 @@ export function Fanout({
                     aria-label={`Remove address ${i + 1}`}
                     onClick={() => setRecipients((list) => list.filter((_, k) => k !== i))}
                   >
-                    <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
-                      <path
-                        d="M4 4l8 8M12 4l-8 8"
-                        stroke="currentColor"
-                        strokeWidth="1.6"
-                        strokeLinecap="round"
-                      />
-                    </svg>
+                    <CloseLinear size={16} />
                   </button>
                 </Pop>
               </m.div>
@@ -417,7 +411,7 @@ export function PrivateSend() {
           </label>
           <span className="kind-row">
             <span className="kind kind--moor">
-              <Shield kind="private" size={13} />
+              <Shield kind="private" size={16} />
               Stays private
             </span>
             <InfoTip label="What stays private?">{TIPS.toMoor}</InfoTip>
@@ -454,7 +448,7 @@ export function PrivateSend() {
           </label>
           <span className="kind-row">
             <span className="kind kind--evm">
-              <Shield kind="public" size={13} />
+              <Shield kind="public" size={16} />
               Arrives publicly
             </span>
             <InfoTip label="What does a wallet send show?" tone="caution">

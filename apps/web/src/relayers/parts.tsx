@@ -1,4 +1,4 @@
-import { ArrowRight } from '@phosphor-icons/react';
+import { ArrowRightLinear } from '../components/icons';
 
 import { Link } from '../components/Link';
 import { Mark } from '../components/Mark';
@@ -57,7 +57,7 @@ export function Notes({ steps }: { steps: boolean }) {
       <CanCant />
       <Link className="vlink vlink--sm" href="/docs/relayers">
         Read how relayers work
-        <ArrowRight size={14} aria-hidden="true" />
+        <ArrowRightLinear size={16} aria-hidden="true" />
       </Link>
     </div>
   );

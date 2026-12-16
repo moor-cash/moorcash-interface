@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { AnimatePresence, m } from 'motion/react';
 import { EASE_OUT, SPRING } from '../lib/motion';
-import { CaretDown, ClockCounterClockwise, GearSix } from '@phosphor-icons/react';
+import { AltArrowDownLinear, HistoryLinear, SettingsLinear } from './icons';
 
 import { Brand } from './Brand';
 import { Link } from './Link';
@@ -121,7 +121,7 @@ export function Header({
                   if (e.detail === 0 || bar.open !== 'brand') toggle();
                 }}
               >
-                <CaretDown size={12} weight="bold" aria-hidden="true" />
+                <AltArrowDownLinear size={16} aria-hidden="true" />
               </button>
             </>
           )}
@@ -257,7 +257,7 @@ export function Header({
                 aria-haspopup="dialog"
                 aria-label="History"
               >
-                <ClockCounterClockwise size={18} aria-hidden="true" />
+                <HistoryLinear size={20} aria-hidden="true" />
                 <span className="pill__text">History</span>
               </m.button>
               <m.button
@@ -268,7 +268,7 @@ export function Header({
                 aria-haspopup="dialog"
                 aria-label="Settings"
               >
-                <GearSix size={20} aria-hidden="true" />
+                <SettingsLinear size={20} aria-hidden="true" />
               </m.button>
               <m.button
                 variants={pillMotion}

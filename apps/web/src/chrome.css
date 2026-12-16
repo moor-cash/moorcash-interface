@@ -138,6 +138,7 @@
 }
 .bmenu__product {
   --ic: 40px;
+  --ic-glyph: 24px;
   --lh-first: 22px;
   padding: 8px;
   border-radius: var(--r-md);

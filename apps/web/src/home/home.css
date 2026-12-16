@@ -310,6 +310,7 @@
 }
 .mcard__name {
   --ic: 28px;
+  --ic-glyph: 16px;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   align-items: start;
@@ -394,8 +395,21 @@
   width: 300px;
   height: 460px;
   margin-top: -230px;
-  scale: 0.92;
+  --k: 0.92;
+  scale: var(--k);
   transform-origin: right center;
+}
+/* Stages and the wallet phone are scaled (--k) to fit their card, which would leave a 24px glyph at 20.16px and
+   blur its edges. Each art glyph rounds its on-screen size to whole pixels; without round() it keeps its plain size. */
+.art-glyph {
+  width: var(--g);
+  height: var(--g);
+}
+@supports (width: round(1px, 1px)) {
+  .art-glyph {
+    width: calc(round(nearest, var(--g) * var(--k, 1), 1px) / var(--k, 1));
+    height: calc(round(nearest, var(--g) * var(--k, 1), 1px) / var(--k, 1));
+  }
 }
 .mc__l {
   position: absolute;
@@ -440,7 +454,8 @@
 }
 .lcard:not(.lcard--tall) .mcard__stage {
   right: 24px;
-  scale: 0.84;
+  --k: 0.84;
+  scale: var(--k);
 }
 /* Side by side, the short cards' copy sits as one block centred beside its art, link right under the text, so
    neither card opens a hole under a one-line title or above its link. */
@@ -540,7 +555,8 @@
   left: 50%;
   margin: 0;
   translate: -50% 0;
-  scale: 0.62;
+  --k: 0.62;
+  scale: var(--k);
   transform-origin: top center;
 }
 
@@ -648,6 +664,7 @@
 }
 .home-explore a {
   --ic: 28px;
+  --ic-glyph: 16px;
   display: grid;
   grid-template-columns: 28px 180px 1fr 24px;
   align-items: center;
@@ -1674,7 +1691,8 @@
 /* Narrower screens */
 @media (max-width: 1340px) {
   .lcard:not(.lcard--tall) .mcard__stage {
-    scale: 0.78;
+    --k: 0.78;
+    scale: var(--k);
   }
 }
 @media (max-width: 1180px) {
@@ -1708,7 +1726,8 @@
     top: 0;
     right: calc(50% - 150px);
     margin: 0;
-    scale: 0.8;
+    --k: 0.8;
+    scale: var(--k);
     transform-origin: top center;
   }
   .more__grid {
@@ -1765,7 +1784,8 @@
     margin: 8px -24px -24px;
   }
   .lcard:not(.lcard--tall) .mcard__stage {
-    scale: 0.72;
+    --k: 0.72;
+    scale: var(--k);
   }
   .tm {
     left: 16px;
@@ -1783,7 +1803,8 @@
     display: none;
   }
   .pw {
-    scale: 0.86;
+    --k: 0.86;
+    scale: var(--k);
     transform-origin: top center;
   }
   .pw__hint {
@@ -1830,7 +1851,8 @@
     overflow: hidden;
   }
   .ncard__art .mcard__stage {
-    scale: 0.4;
+    --k: 0.4;
+    scale: var(--k);
   }
 
   .home {
@@ -1868,6 +1890,7 @@
 
   .home-explore a {
     --ic: 24px;
+    --ic-glyph: 16px;
     grid-template-columns: 24px 1fr 20px;
     gap: 4px 14px;
     padding: 16px;

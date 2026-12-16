@@ -584,6 +584,7 @@
 .rl-probe__line > .mark {
   align-self: flex-start;
   margin-top: calc((1lh - var(--mark)) / 2);
+  margin-top: round(nearest, (1lh - var(--mark)) / 2, 1px);
 }
 .rl-probe__line--ok {
   color: var(--ok);
@@ -793,6 +794,7 @@
 .rl-status > .mark,
 .rl-demo-note > .mark {
   margin-top: calc((1lh - var(--mark)) / 2);
+  margin-top: round(nearest, (1lh - var(--mark)) / 2, 1px);
 }
 .rl-demo-note {
   margin-top: 4px;

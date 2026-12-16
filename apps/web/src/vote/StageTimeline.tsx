@@ -1,5 +1,5 @@
 import { m } from 'motion/react';
-import { Check } from '@phosphor-icons/react';
+import { CheckLinear } from '../components/icons';
 
 import { Swap } from '../components/Presence';
 import {
@@ -104,7 +104,7 @@ export function StageTimeline({
             aria-current={here ? 'step' : undefined}
           >
             <span className="vtime__mark" aria-hidden="true">
-              {done && <Check size={11} weight="bold" />}
+              {done && <CheckLinear size={16} strokeWidth={2} />}
             </span>
             {i < steps.length - 1 && (
               <span className="vtime__line" aria-hidden="true">

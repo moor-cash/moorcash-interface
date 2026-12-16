@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowRight } from '@phosphor-icons/react';
+import { ArrowRightLinear } from '../components/icons';
 
 import { Mark } from '../components/Mark';
 import { Reveal } from '../components/Presence';
@@ -80,7 +80,7 @@ export function CallCard({
               <span className="vcall__muted">Not read</span>
             )}
           </div>
-          <ArrowRight size={16} className="vcall__arrow" aria-hidden="true" />
+          <ArrowRightLinear size={16} className="vcall__arrow" aria-hidden="true" />
           <div>
             <span className="vcall__k">New</span>
             <Who address={call.implementation} chain={chain} />

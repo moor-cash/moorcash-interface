@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ShieldWarning } from '@phosphor-icons/react';
+import { ShieldWarningBold } from '../components/icons';
 import {
   FEE,
   decimalsOf,
@@ -246,7 +246,7 @@ export function PrivateWithdraw() {
           <p>{fallback}</p>
         </Reveal>
         <p className="notes__public">
-          <ShieldWarning size={20} weight="fill" className="notes__icon" aria-hidden="true" />
+          <ShieldWarningBold size={20} className="notes__icon" aria-hidden="true" />
           <span>
             A withdrawal is public: the destination address, the token and the amount are visible{' '}
             <Term tip={TIPS.crowd} label="What weakens a withdrawal’s privacy?">

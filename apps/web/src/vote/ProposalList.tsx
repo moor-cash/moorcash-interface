@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { AnimatePresence, m } from 'motion/react';
-import { Plus } from '@phosphor-icons/react';
+import { AddLinear } from '../components/icons';
 
 import { Link } from '../components/Link';
 import { Reveal } from '../components/Presence';
@@ -109,7 +109,7 @@ export function ProposalList({
             aria-describedby={canPropose ? undefined : 'vhead-need'}
             onClick={() => navigate(`${VOTE_PATH}/new`)}
           >
-            <Plus size={16} weight="bold" aria-hidden="true" />
+            <AddLinear size={16} aria-hidden="true" />
             New proposal
           </button>
           {!canPropose && (

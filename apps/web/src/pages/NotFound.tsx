@@ -1,4 +1,4 @@
-import { ArrowRight } from '@phosphor-icons/react';
+import { ArrowRightLinear } from '../components/icons';
 
 import { Link } from '../components/Link';
 import { Ornament } from '../components/Ornament';
@@ -23,7 +23,7 @@ export function NotFound() {
         </Link>
         <Link className="notfound__secondary" href="/docs">
           Read the docs
-          <ArrowRight size={14} weight="bold" aria-hidden="true" />
+          <ArrowRightLinear size={16} aria-hidden="true" />
         </Link>
       </div>
       <nav className="notfound__more" aria-label="Other pages">

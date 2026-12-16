@@ -1,3 +1,4 @@
+import { ClockCircleBold, TransferVerticalLinear } from '../components/icons';
 import { useContext, useId, useState } from 'react';
 import { chainOf, COMING_SOON, decimalsOf, fmt, type Symbol } from '../lib/market';
 import { useSession } from '../lib/session';
@@ -6,18 +7,7 @@ import { Reveal, Swap } from '../components/Presence';
 
 /** The up-and-down arrows of the flip control, shared with the home page's picture of the swap box. */
 export function FlipArrows() {
-  return (
-    <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
-      <path
-        d="M7 3.5v12M7 15.5l-3-3M7 15.5l3-3M13 16.5v-12M13 4.5l-3 3M13 4.5l3 3"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
+  return <TransferVerticalLinear size={20} />;
 }
 
 export function FlipButton({ onClick }: { onClick: () => void }) {
@@ -111,16 +101,7 @@ export function RateLine({
       </span>
       {eta && (
         <span className="rate__eta">
-          <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-            <circle cx="8" cy="8" r="7" fill="currentColor" />
-            <path
-              d="M8 4.5V8l2.5 1.5"
-              stroke="var(--bg)"
-              strokeWidth="1.5"
-              fill="none"
-              strokeLinecap="round"
-            />
-          </svg>
+          <ClockCircleBold size={16} />
           {eta}
         </span>
       )}

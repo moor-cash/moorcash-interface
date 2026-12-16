@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Term, termLabel } from '../components/InfoTip';
 import { TIPS } from './tips';
-import { CaretDown } from '@phosphor-icons/react';
+import { AltArrowDownLinear } from '../components/icons';
 import { AutoHeight } from '../components/AutoHeight';
 import { Reveal, Swap } from '../components/Presence';
 import {
@@ -210,9 +210,9 @@ export function LockPanel({
           </span>
           <span className="vlock__sum">
             <Swap k={summary}>{summary}</Swap>
-            <CaretDown
+            <AltArrowDownLinear
               size={16}
-              weight="bold"
+
               className="vlock__caret"
               data-open={open || undefined}
               aria-hidden="true"

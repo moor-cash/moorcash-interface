@@ -1,4 +1,11 @@
-import { ArrowLeft, ArrowRight, Broadcast, Fire, Hourglass, Shuffle } from '@phosphor-icons/react';
+import {
+  ArrowLeftLinear,
+  ArrowRightLinear,
+  FireBold,
+  HourglassBold,
+  ShuffleBold,
+  StationBold,
+} from '../components/icons';
 import type { Address } from 'viem';
 
 import { IconChip } from '../components/IconChip';
@@ -23,19 +30,19 @@ export function StatusLine() {
 
 const STEPS = [
   {
-    icon: <IconChip icon={Broadcast} hue="blue" />,
+    icon: <IconChip icon={StationBold} hue="blue" />,
     title: 'Register a URL and stake the registry’s token.',
   },
   {
-    icon: <IconChip icon={Shuffle} hue="violet" />,
+    icon: <IconChip icon={ShuffleBold} hue="violet" />,
     title: 'The app picks one at random among the cheapest, weighted by stake.',
   },
   {
-    icon: <IconChip icon={Fire} hue="orange" />,
+    icon: <IconChip icon={FireBold} hue="orange" />,
     title: 'Each relay burns a fixed share of its fee from the stake.',
   },
   {
-    icon: <IconChip icon={Hourglass} hue="amber" />,
+    icon: <IconChip icon={HourglassBold} hue="amber" />,
     title: 'Unstaked tokens wait a fixed delay. Stake is never slashed.',
   },
 ];
@@ -61,7 +68,7 @@ export function NotLiveRelayer({ address }: { address: Address }) {
   return (
     <div className="rl-detail">
       <Link className="vback" href={RELAYERS_PATH}>
-        <ArrowLeft size={16} aria-hidden="true" />
+        <ArrowLeftLinear size={16} aria-hidden="true" />
         All relayers
       </Link>
       <StatusLine />
@@ -72,7 +79,7 @@ export function NotLiveRelayer({ address }: { address: Address }) {
         <p>This relayer can’t be looked up until the registry is live.</p>
         <Link className="vlink vlink--sm" href={EXAMPLE_PATH}>
           See an example relayer page
-          <ArrowRight size={14} aria-hidden="true" />
+          <ArrowRightLinear size={16} aria-hidden="true" />
         </Link>
       </section>
     </div>

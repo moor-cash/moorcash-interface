@@ -500,30 +500,25 @@ html.lenis body {
   pointer-events: none;
 }
 
-/* Icons that carry meaning (done, can't, careful, note) render through <Mark>: a solid disc in the tone with the
-   glyph in the on-colour. Decorative and navigation icons take no tone and inherit the text colour. */
+/* Icons that carry meaning (done, can't, careful, note) render through <Mark>: a Solar circle glyph in the tone, its
+   check, cross, bang or i cut out so the surface shows through. Decorative and navigation icons take no tone and
+   inherit the text colour. */
 .mark {
   display: inline-grid;
   place-items: center;
   flex: none;
   width: var(--mark, 16px);
   height: var(--mark, 16px);
-  border-radius: var(--r-pill);
-  background: var(--mark-tone);
-  color: var(--icon-on);
+  color: var(--mark-tone);
 }
 .mark > svg {
   display: block;
 }
-.mark__line {
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2.2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-.mark__dot {
-  fill: currentColor;
+/* A custom glyph (an eye, an hourglass) has no circle of its own, so it sits on a drawn disc. */
+.mark--disc {
+  border-radius: var(--r-pill);
+  background: var(--mark-tone);
+  color: var(--icon-on);
 }
 .mark--ok {
   --mark-tone: var(--icon-ok);
@@ -537,21 +532,24 @@ html.lenis body {
 .mark--info {
   --mark-tone: var(--icon-info);
 }
-/* Not decided yet: a quiet disc, so a pending count never borrows the caution colour. */
+/* Not decided yet: a quiet clock, so a pending count never borrows the caution colour. */
 .mark--wait {
-  --mark-tone: var(--well);
+  --mark-tone: var(--ink-3);
+}
+.mark--wait.mark--disc {
+  background: var(--well);
   color: var(--ink-3);
   box-shadow: var(--ring-strong);
 }
-/* On a filled lime or ink button a tone would fight the fill (green on lime is unreadable), so the disc takes the
-   button's ink and the glyph its fill. */
+/* On a filled lime or ink button a tone would fight the fill (green on lime is unreadable), so the circle takes the
+   button's ink and the cut-out shows its fill. */
 .act--primary .mark {
-  background: var(--primary-ink);
-  color: var(--primary);
+  --mark-tone: var(--primary-ink);
+  --icon-on: var(--primary);
 }
 .act--accent .mark {
-  background: var(--accent-ink);
-  color: var(--accent);
+  --mark-tone: var(--accent-ink);
+  --icon-on: var(--accent);
 }
 
 /* Content icons (features, products, steps, rules) sit in a chip tinted with the hue of what they mean, the glyph
@@ -614,8 +612,11 @@ html.lenis body {
   background: var(--ic-bg);
   color: var(--ic-fg);
 }
+/* --ic-glyph must be a whole Solar grid step (16, 20 or 24px); set it wherever --ic is set. */
 .ic-chip > svg {
   display: block;
+  width: var(--ic-glyph, 20px);
+  height: var(--ic-glyph, 20px);
 }
 /* A bare glyph in its hue, for icons inside illustrations and inline in a line of text. */
 .ic-glyph {
@@ -994,37 +995,20 @@ html.lenis body {
   align-items: center;
 }
 
-/* Shield mark: closed for private, struck through for public. */
+/* Shield mark: green with a check for private, amber with a bang for public. */
 .shield {
   flex: none;
-}
-.shield--solid {
   --shield-tone: var(--icon-ok);
+  color: var(--shield-tone);
 }
-.shield--solid.shield--public {
+.shield--public {
   --shield-tone: var(--icon-warn);
 }
-.shield__body {
-  fill: var(--shield-tone);
-  stroke: var(--shield-tone);
-}
-.shield__glyph {
-  fill: none;
-  stroke: var(--icon-on);
-  stroke-width: 1.9;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-.shield__dot {
-  fill: var(--icon-on);
-}
-.act--primary .shield--solid {
+.act--primary .shield {
   --shield-tone: var(--primary-ink);
-  --icon-on: var(--primary);
 }
-.act--accent .shield--solid {
+.act--accent .shield {
   --shield-tone: var(--accent-ink);
-  --icon-on: var(--accent);
 }
 
 /* Two buttons cut by one diagonal seam. Each half is clipped on its inner edge; the overlap leaves a slanted gap. */
@@ -1082,13 +1066,11 @@ html.lenis body {
   background: var(--accent-deep);
 }
 /* On the lime fill a green shield would vanish, so it takes the button's ink like any filled button. */
-.split__btn .shield--solid {
+.split__btn .shield {
   --shield-tone: var(--accent-ink);
-  --icon-on: var(--accent);
 }
-.split__btn:disabled .shield--solid {
+.split__btn:disabled .shield {
   --shield-tone: var(--ink-3);
-  --icon-on: var(--well);
 }
 .split__btn:disabled {
   background: var(--well);
@@ -1240,21 +1222,19 @@ html.lenis body {
   flex: none;
   color: var(--icon-ok);
 }
-/* The disc pops in solid, then the check draws itself across it in the on-colour. */
-.moved__ring {
+/* The disc pops in solid, then the check draws itself across it in the on-colour. Solar's linear check-circle gives
+   the shapes: its ring is filled here and its 10-unit check stroked. */
+.moved__icon circle {
   fill: currentColor;
   transform-box: fill-box;
   transform-origin: center;
   animation: mark-pop 0.4s var(--out) both;
 }
-.moved__check {
-  fill: none;
+.moved__icon path {
   stroke: var(--icon-on);
   stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-dasharray: 16;
-  stroke-dashoffset: 16;
+  stroke-dasharray: 10;
+  stroke-dashoffset: 10;
   animation: draw 0.35s 0.35s var(--out) forwards;
 }
 @keyframes draw {
@@ -1984,6 +1964,7 @@ html.lenis body {
 .notes__icon {
   flex: none;
   margin-top: calc((1lh - 20px) / 2);
+  margin-top: round(nearest, (1lh - 20px) / 2, 1px);
   color: var(--icon-warn);
 }
 .rate {
@@ -2179,6 +2160,7 @@ html.lenis body {
 /* Titles wrap on a phone; the shield stays beside the first line. */
 .gate__title > .shield {
   margin-top: calc((1lh - 24px) / 2);
+  margin-top: round(nearest, (1lh - 24px) / 2, 1px);
 }
 .gate__text {
   font-size: var(--fs-base);
@@ -2392,10 +2374,8 @@ html.lenis body {
 .sheet__done .act {
   width: 100%;
 }
-.sheet__done .moved__check {
-  stroke-dasharray: 30;
-  stroke-dashoffset: 30;
-  stroke-width: 2.4;
+.sheet__done .moved__icon path {
+  stroke-width: 1.4;
 }
 .expo {
   display: flex;
@@ -2410,8 +2390,9 @@ html.lenis body {
 }
 .expo svg {
   flex: none;
-  /* Centre the 18px shield on the first line, however the text wraps. */
-  margin-top: calc((1lh - 18px) / 2);
+  /* Centre the 20px shield on the first line, however the text wraps. */
+  margin-top: calc((1lh - 20px) / 2);
+  margin-top: round(nearest, (1lh - 20px) / 2, 1px);
 }
 .expo--private {
   background: var(--well);
@@ -2884,13 +2865,13 @@ html.lenis body {
   box-shadow: none;
 }
 /* A finished step fills in, then its check draws itself. */
-.steps__check {
-  stroke-dasharray: 12;
+.steps__check path {
+  stroke-dasharray: 20;
   animation: steps-draw var(--d-med) var(--ease-out) 60ms both;
 }
 @keyframes steps-draw {
   from {
-    stroke-dashoffset: 12;
+    stroke-dashoffset: 20;
   }
 }
 .steps__item[data-state='done'] .steps__mark {
@@ -2909,7 +2890,7 @@ html.lenis body {
 @media (prefers-reduced-motion: reduce) {
   .steps__item[data-state='now'] .steps__mark,
   .steps__item[data-state='done'] .steps__mark,
-  .steps__check {
+  .steps__check path {
     animation: none;
   }
 }
@@ -3254,6 +3235,7 @@ html.lenis body {
 .intro__row svg {
   flex: none;
   margin-top: calc((1lh - 16px) / 2);
+  margin-top: round(nearest, (1lh - 16px) / 2, 1px);
 }
 .intro__ok {
   justify-self: start;
@@ -3314,7 +3296,8 @@ html.lenis body {
   letter-spacing: var(--track-tight);
 }
 .empty-bal h2 > .shield {
-  margin-top: calc((1lh - 18px) / 2);
+  margin-top: calc((1lh - 20px) / 2);
+  margin-top: round(nearest, (1lh - 20px) / 2, 1px);
 }
 .empty-bal p {
   margin-top: 6px;
@@ -3977,6 +3960,7 @@ html.lenis body {
 /* The disc centres on the first line of the callout's text. */
 .md-callout > .mark {
   margin-top: calc((1lh - var(--mark)) / 2);
+  margin-top: round(nearest, (1lh - var(--mark)) / 2, 1px);
 }
 .md-callout > p {
   margin: 0;
@@ -4604,6 +4588,7 @@ html.lenis body {
   width: 24px;
   height: 24px;
   margin-top: calc((1lh - 24px) / 2);
+  margin-top: round(nearest, (1lh - 24px) / 2, 1px);
   border-radius: 50%;
   background: var(--hue-teal);
   color: var(--n-box);
@@ -5018,6 +5003,12 @@ html.lenis body {
   transition: color var(--d-fast) var(--ease-out);
 }
 /* The visible icon stays small; the hit area does not. */
+/* --itip is a whole Solar grid step (16 or 20px), so the glyph fills the button at a sharp size. */
+.itip > svg {
+  display: block;
+  width: var(--itip);
+  height: var(--itip);
+}
 .itip::after {
   content: '';
   position: absolute;
@@ -5492,9 +5483,21 @@ body:not(:has(.home))
     .vcall.tint--amber,
     .md-callout.tint--amber
   )
-  :is(.mark, .shield--solid, .itip) {
+  :is(.mark, .shield, .itip) {
   --mark-tone: var(--hue-lime);
   --shield-tone: var(--hue-lime);
+}
+body:not(:has(.home))
+  :is(
+    .rl-tile,
+    .notes__public,
+    .netbar,
+    .rl-banner,
+    .vrisk.tint--amber,
+    .vcall.tint--amber,
+    .md-callout.tint--amber
+  )
+  .itip {
   color: var(--hue-lime);
 }
 

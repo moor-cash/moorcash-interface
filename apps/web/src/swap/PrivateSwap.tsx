@@ -1,3 +1,4 @@
+import { CheckLinear } from '../components/icons';
 import { useEffect, useRef, useState } from 'react';
 import {
   FEE,
@@ -551,17 +552,7 @@ function SwapSteps({ names, at }: { names: string[]; at: number }) {
           >
             <span className="steps__mark" aria-hidden="true">
               {state === 'done' && (
-                <svg viewBox="0 0 12 12" width="10" height="10">
-                  <path
-                    className="steps__check"
-                    d="m2.5 6.2 2.3 2.3 4.7-5"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.6"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
+                <CheckLinear className="steps__check" size={16} strokeWidth={2} />
               )}
             </span>
             <span>{name}</span>

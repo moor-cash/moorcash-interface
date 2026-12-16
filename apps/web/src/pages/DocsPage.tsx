@@ -1,3 +1,4 @@
+import { AltArrowDownLinear } from '../components/icons';
 import { useState } from 'react';
 import { AnimatePresence, m } from 'motion/react';
 
@@ -40,16 +41,7 @@ export function DocsPage({ page }: { page: DocPage }) {
           <span className="docs__toggle-label">Docs</span>
           {page.title}
         </span>
-        <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
-          <path
-            d="M3 4.5 6 7.5 9 4.5"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
+        <AltArrowDownLinear size={16} />
       </button>
       <nav id="docs-nav" className={`docs__nav${navOpen ? ' is-open' : ''}`} aria-label="Docs">
         {DOC_GROUPS.map((group) => (

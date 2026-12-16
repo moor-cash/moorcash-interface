@@ -1,6 +1,6 @@
 import { useId, useState } from 'react';
 import { AnimatePresence, m } from 'motion/react';
-import { ArrowLeft, ArrowRight, Check } from '@phosphor-icons/react';
+import { ArrowLeftLinear, ArrowRightLinear, CheckLinear } from '../components/icons';
 
 import { AutoHeight } from '../components/AutoHeight';
 import { Stepper, type StepPhase } from '../components/chain/Stepper';
@@ -351,7 +351,7 @@ export function JoinFlow({
     body = (
       <div className="vcard rl-done">
         <span className="rl-done__mark">
-          <Check size={22} weight="bold" aria-hidden="true" />
+          <CheckLinear size={24} strokeWidth={2} />
         </span>
         <p className="rl-done__title">You’re registered.</p>
         <p>
@@ -393,7 +393,7 @@ export function JoinFlow({
         <p>This wallet is already registered as {hostOf(account.url) ?? account.url}.</p>
         <Link className="vlink" href={`${RELAYERS_PATH}/${account.address}`}>
           Manage it
-          <ArrowRight size={16} aria-hidden="true" />
+          <ArrowRightLinear size={16} aria-hidden="true" />
         </Link>
       </div>
     );
@@ -413,7 +413,7 @@ export function JoinFlow({
   return (
     <div className="rl-join">
       <Link className="vback" href={RELAYERS_PATH}>
-        <ArrowLeft size={16} aria-hidden="true" />
+        <ArrowLeftLinear size={16} aria-hidden="true" />
         All relayers
       </Link>
       {!live && <StatusLine />}

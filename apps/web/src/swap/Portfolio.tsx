@@ -1,5 +1,10 @@
 import { useEffect } from 'react';
-import { ArrowLineDown, ArrowLineUp, ArrowsDownUp, PaperPlaneTilt } from '@phosphor-icons/react';
+import {
+  ArchiveDownMinimalisticBold,
+  ArchiveUpMinimalisticBold,
+  PlaneBold,
+  TransferVerticalBold,
+} from '../components/icons';
 import {
   CHAINS,
   COMING_SOON,
@@ -135,15 +140,15 @@ export function Portfolio({
       <nav className="pf__acts" aria-label="Actions">
         {(
           [
-            ['Deposit', ArrowLineDown, 'brand', onMoveIn],
-            ['Swap', ArrowsDownUp, 'sky', () => onTab('swap')],
-            ['Send', PaperPlaneTilt, 'blue', () => onTab('send')],
-            ['Withdraw', ArrowLineUp, 'sky', () => onTab('withdraw')],
+            ['Deposit', ArchiveDownMinimalisticBold, 'brand', onMoveIn],
+            ['Swap', TransferVerticalBold, 'sky', () => onTab('swap')],
+            ['Send', PlaneBold, 'blue', () => onTab('send')],
+            ['Withdraw', ArchiveUpMinimalisticBold, 'sky', () => onTab('withdraw')],
           ] as const
         ).map(([name, Icon, hue, run]) => (
           <button key={name} type="button" className="pf__act" onClick={run}>
             <span className={`pf__act-icon ic--${hue}`}>
-              <Icon size={24} weight="fill" aria-hidden="true" />
+              <Icon size={24} aria-hidden="true" />
             </span>
             {name}
           </button>

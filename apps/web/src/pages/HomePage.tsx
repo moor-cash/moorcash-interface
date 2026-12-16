@@ -10,44 +10,44 @@ import {
 } from 'react';
 
 import {
-  ArrowRight,
-  ArrowDown,
-  ArrowLineDown,
-  ArrowLineUp,
-  ArrowsLeftRight,
-  ArrowUp,
-  ArrowUpRight,
-  Bank,
-  BookOpenText,
-  Broadcast,
-  CaretDown,
-  ChartLineUp,
-  CheckCircle,
-  Code,
-  Coins,
-  Cpu,
-  DeviceMobile,
-  Eye,
-  EyeSlash,
-  GasPump,
-  HandCoins,
-  HardDrives,
-  Lightning,
-  LinkSimple,
-  LockSimple,
-  PaperPlaneTilt,
-  Path,
-  PlusSquare,
-  Receipt,
-  Repeat,
-  Scales,
-  ShareNetwork,
-  ShieldCheck,
-  Target,
-  TrendDown,
-  Wallet,
+  AddSquareBold,
+  AltArrowDownLinear,
+  ArchiveDownMinimalisticBold,
+  ArchiveUpMinimalisticBold,
+  ArrowDownLinear,
+  ArrowRightLinear,
+  ArrowRightUpLinear,
+  ArrowUpBold,
+  BankBold,
+  BillListBold,
+  BoltBold,
+  CheckCircleBold,
+  CodeSquareBold,
+  CoinsBold,
+  CpuBold,
+  EyeBold,
+  EyeClosedBold,
+  GasStationBold,
+  GraphDownBold,
+  GraphUpBold,
+  HandMoneyBold,
+  LinkMinimalistic2Bold,
+  LockKeyholeMinimalisticBold,
+  NotebookMinimalisticBold,
+  PlaneBold,
+  RepeatBold,
+  RevoteBold,
+  RoutingBold,
+  ServerBold,
+  ShareBold,
+  ShieldCheckBold,
+  SmartphoneBold,
+  StationBold,
+  TargetBold,
+  TransferHorizontalBold,
+  WalletBold,
   type Icon,
-} from '@phosphor-icons/react';
+} from '../components/icons';
 import { AutoHeight } from '../components/AutoHeight';
 import { IconChip } from '../components/IconChip';
 import { Link } from '../components/Link';
@@ -210,7 +210,7 @@ function Hero() {
       >
         <span>See what it does</span>
         <span className="home-scroll__dot">
-          <ArrowDown size={16} weight="bold" aria-hidden="true" />
+          <ArrowDownLinear size={16} aria-hidden="true" />
         </span>
       </a>
     </section>
@@ -330,7 +330,7 @@ function TokenPill({ sym }: { sym: string }) {
         height={28}
       />
       {sym}
-      <CaretDown size={14} weight="bold" />
+      <AltArrowDownLinear size={16} />
     </span>
   );
 }
@@ -365,7 +365,7 @@ function TradeMock({ live }: { live: boolean }) {
           </span>
           <TradeRow label="Buy" sym="NVDA" />
           <p className="tm__route">
-            <Path size={18} weight="fill" />
+            <RoutingBold size={20} />
             <span>
               Best route
               <span className="tm__route-more">Uniswap v2–v4, launchpads</span>
@@ -380,7 +380,7 @@ function TradeMock({ live }: { live: boolean }) {
             <code>moor1q8v…x4fd</code>
           </div>
           <p className="tm__chip hue--green">
-            <Mark tone="ok" size={18} />
+            <Mark tone="ok" size={20} />
             No Moor fee
           </p>
         </div>
@@ -413,11 +413,17 @@ function TradeMock({ live }: { live: boolean }) {
 const layer = (d: number, style: CSSProperties): CSSProperties =>
   ({ ...style, '--d': d }) as CSSProperties;
 
+/** Props for a glyph inside a scaled picture; `.art-glyph` snaps its on-screen size to whole pixels. */
+const art = (px: 16 | 20 | 24 | 32 | 72, className?: string) => ({
+  className: className ? `art-glyph ${className}` : 'art-glyph',
+  style: { '--g': `${px}px` } as CSSProperties,
+});
+
 const WALLET_ACTIONS: [Icon, string, Hue][] = [
-  [ArrowsLeftRight, 'Swap', 'sky'],
-  [PaperPlaneTilt, 'Send', 'blue'],
-  [ArrowLineDown, 'Receive', 'sky'],
-  [ArrowLineUp, 'Withdraw', 'sky'],
+  [TransferHorizontalBold, 'Swap', 'sky'],
+  [PlaneBold, 'Send', 'blue'],
+  [ArchiveDownMinimalisticBold, 'Receive', 'sky'],
+  [ArchiveUpMinimalisticBold, 'Withdraw', 'sky'],
 ];
 const WALLET_TOKENS: { sym: string; w: number }[] = [
   { sym: 'ETH', w: 58 },
@@ -435,7 +441,7 @@ function WalletPhone() {
         <span className="pw__island" />
         <p className="pw__head">
           Private balance
-          <EyeSlash className="hue--green" size={20} weight="fill" />
+          <EyeClosedBold {...art(20, 'hue--green')} />
         </p>
         <p className="pw__dots">
           {Array.from({ length: 6 }, (_, i) => (
@@ -446,7 +452,7 @@ function WalletPhone() {
           {WALLET_ACTIONS.map(([Glyph, name, hue]) => (
             <li key={name}>
               <i className={`hue--${hue}`}>
-                <Glyph size={22} weight="fill" />
+                <Glyph {...art(24)} />
               </i>
               {name}
             </li>
@@ -470,14 +476,14 @@ function WalletPhone() {
         </ul>
       </div>
       <span className="mc-pill pw__hint hue--green mc__l mc-bob" style={layer(2.2, {})}>
-        <EyeSlash size={20} weight="fill" />
+        <EyeClosedBold {...art(20)} />
         Only you can read it
       </span>
     </>
   );
 }
 
-const RELAYERS: Icon[] = [HardDrives, Cpu, Broadcast];
+const RELAYERS: Icon[] = [ServerBold, CpuBold, StationBold];
 
 /** A pump with no wallet behind it: an independent relayer is picked and pays the gas. */
 function RelayerArt({ live }: { live: boolean }) {
@@ -485,22 +491,22 @@ function RelayerArt({ live }: { live: boolean }) {
   return (
     <>
       <span className="ry__pump hue--orange mc__l" style={layer(0.8, { left: 76, top: 24 })}>
-        <GasPump size={84} weight="fill" />
+        <GasStationBold {...art(72)} />
       </span>
       <span
         className="ry__bolt hue--orange mc__l mc-bob"
         style={layer(1.8, { left: 192, top: 16 })}
       >
-        <Lightning size={34} weight="fill" />
+        <BoltBold {...art(32)} />
       </span>
       <span className="mc-pill hue--orange mc__l" style={layer(2.4, { left: 40, top: 196 })}>
-        <Receipt size={22} weight="fill" />
+        <BillListBold {...art(24)} />
         Gas paid by relayer
       </span>
       <ul className="ry__list mc__l" style={layer(1.4, { left: 52, top: 284 })}>
         {RELAYERS.map((Glyph, i) => (
           <li key={i} data-picked={i === picked}>
-            <Glyph size={28} weight="fill" />
+            <Glyph {...art(24)} />
             <em>Picked</em>
           </li>
         ))}
@@ -528,7 +534,7 @@ function GovernanceArt({ live }: { live: boolean }) {
       <div className="gv mc__l" style={layer(1.2, { left: 0, top: 104 })}>
         <p className="gv__head">
           <i>
-            <LockSimple size={20} weight="fill" />
+            <LockKeyholeMinimalisticBold {...art(20)} />
           </i>
           <span>
             Upgrade proposal
@@ -556,7 +562,7 @@ function GovernanceArt({ live }: { live: boolean }) {
         </ol>
       </div>
       <span className="mc-badge mc__l mc-bob" style={layer(2.4, { left: 136, top: 84 })}>
-        <Scales size={18} weight="fill" />
+        <RevoteBold {...art(20)} />
         {RULES.quorum} quorum
       </span>
     </>
@@ -576,7 +582,7 @@ const LIVE: LiveProduct[] = [
     kind: 'trade',
     Visual: TradeMock,
     hue: 'sky',
-    icon: ArrowsLeftRight,
+    icon: TransferHorizontalBold,
     name: 'Trade',
     title: 'Trade from a balance not tied to your wallet',
     body: (
@@ -593,7 +599,7 @@ const LIVE: LiveProduct[] = [
     kind: 'portfolio',
     Visual: WalletPhone,
     hue: 'lime',
-    icon: Wallet,
+    icon: WalletBold,
     name: 'Portfolio',
     title: 'A balance only your key can read',
     body: (
@@ -609,7 +615,7 @@ const LIVE: LiveProduct[] = [
     kind: 'relayers',
     Visual: RelayerArt,
     hue: 'orange',
-    icon: GasPump,
+    icon: GasStationBold,
     name: 'Relayers',
     title: 'Your wallet never pays gas',
     body: (
@@ -625,7 +631,7 @@ const LIVE: LiveProduct[] = [
     kind: 'governance',
     Visual: GovernanceArt,
     hue: 'violet',
-    icon: Bank,
+    icon: BankBold,
     name: 'Governance',
     title: 'No quiet changes',
     body: (
@@ -674,7 +680,7 @@ function PhoneArt() {
         </ul>
       </div>
       <span className="mc-pill mc__l mc-bob" style={layer(2.4, { left: 20, top: 244 })}>
-        <PlusSquare size={22} weight="fill" />
+        <AddSquareBold {...art(24)} />
         Add to Home Screen
       </span>
     </>
@@ -720,15 +726,15 @@ function OrdersArt() {
         <circle cx="228" cy="214" r="6.5" fill="currentColor" />
       </svg>
       <span className="mc-chip mc__l" style={layer(1.4, { left: 120, top: 24 })}>
-        <Target size={22} weight="fill" />
+        <TargetBold {...art(24)} />
         Limit
       </span>
       <span className="mc-chip mc__l" style={layer(1.8, { left: 40, top: 96 })}>
-        <Repeat size={22} weight="fill" />
+        <RepeatBold {...art(24)} />
         Every week
       </span>
       <span className="mc-chip mc-chip--on mc__l mc-bob" style={layer(2.6, { left: 92, top: 172 })}>
-        <TrendDown size={22} weight="fill" />
+        <GraphDownBold {...art(24)} />
         Buy the dip
       </span>
     </>
@@ -749,7 +755,7 @@ function ReceiptArt() {
     <>
       <div className="mc-sheet mc__l" style={layer(0.8, { left: 25, top: 30 })}>
         <p className="mc-sheet__head">
-          <Receipt size={18} weight="fill" />
+          <BillListBold {...art(20)} />
           Statement
         </p>
         {STATEMENT_ROWS.map((row, i) =>
@@ -799,7 +805,7 @@ function ReceiptArt() {
         </span>
       </div>
       <span className="mc-badge mc__l" style={layer(2.8, { left: 168, top: 140 })}>
-        <LinkSimple size={18} weight="fill" />
+        <LinkMinimalistic2Bold {...art(20)} />
         Shared
       </span>
     </>
@@ -849,14 +855,14 @@ function DefiArt() {
         />
       </span>
       <span className="mc-up mc__l" style={layer(2, { left: 208, top: 40 })}>
-        <ArrowUp size={30} weight="fill" />
+        <ArrowUpBold {...art(32)} />
       </span>
       <span className="mc-pill mc__l" style={layer(2.6, { left: 20, top: 26 })}>
-        <HandCoins size={20} weight="fill" />
+        <HandMoneyBold {...art(20)} />
         Lend
       </span>
       <span className="mc-pill mc__l" style={layer(2.4, { left: 150, top: 170 })}>
-        <ArrowDown size={20} weight="fill" />
+        <ArrowDownLinear {...art(20)} />
         Borrow
       </span>
     </>
@@ -883,7 +889,7 @@ function SdkArt() {
         </code>
       </div>
       <span className="mc-proof hue--green mc__l mc-bob" style={layer(2.6, { left: 70, top: 250 })}>
-        <CheckCircle size={20} weight="fill" />
+        <CheckCircleBold {...art(20)} />
         Proof verified
       </span>
     </>
@@ -915,7 +921,7 @@ const NEXT: NextProduct[] = [
   {
     Art: PhoneArt,
     hue: 'pink',
-    icon: DeviceMobile,
+    icon: SmartphoneBold,
     name: 'Moor on your phone',
     title: 'An app on your home screen',
     body: 'You’ll be able to open Moor from your phone like any other app, with the same private balance.',
@@ -923,7 +929,7 @@ const NEXT: NextProduct[] = [
   {
     Art: OrdersArt,
     hue: 'indigo',
-    icon: ChartLineUp,
+    icon: GraphUpBold,
     name: 'Limit orders and DCA',
     title: 'Buy at a price, or every week',
     body: 'Set a price or a schedule, and the trade will run from your private balance.',
@@ -931,7 +937,7 @@ const NEXT: NextProduct[] = [
   {
     Art: ReceiptArt,
     hue: 'green',
-    icon: ShareNetwork,
+    icon: ShareBold,
     name: 'Shareable details',
     title: 'Show one trade and nothing else',
     body: 'You’ll be able to give an accountant one trade without opening the rest of your history.',
@@ -939,7 +945,7 @@ const NEXT: NextProduct[] = [
   {
     Art: DefiArt,
     hue: 'orange',
-    icon: Coins,
+    icon: CoinsBold,
     name: 'Private DeFi',
     title: 'Lend, borrow and stake',
     body: 'Put your private balance to work in lending markets without moving it back to a public wallet.',
@@ -947,7 +953,7 @@ const NEXT: NextProduct[] = [
   {
     Art: SdkArt,
     hue: 'teal',
-    icon: Code,
+    icon: CodeSquareBold,
     name: 'SDK and clean-funds proofs',
     title: 'Other apps on the same pool',
     body: 'Other apps will be able to send their users’ trades through the Moor pool.',
@@ -955,7 +961,7 @@ const NEXT: NextProduct[] = [
   {
     Art: WalletArt,
     hue: 'violet',
-    icon: ShieldCheck,
+    icon: ShieldCheckBold,
     name: 'Moor wallet',
     title: 'Private from the first address',
     body: 'A wallet where every new address starts private, with nothing to set up.',
@@ -976,7 +982,7 @@ function CardCopy({ p, cta }: { p: Product; cta?: { label: string; href: string 
       {cta && (
         <Link className="mcard__cta" href={cta.href}>
           {cta.label}
-          <ArrowRight size={18} weight="bold" aria-hidden="true" />
+          <ArrowRightLinear size={20} aria-hidden="true" />
         </Link>
       )}
     </div>
@@ -1092,7 +1098,7 @@ function Privacy() {
             <ul>
               {HIDDEN.map((line) => (
                 <li key={line}>
-                  <Mark tone="ok" size={20} icon={EyeSlash} />
+                  <Mark tone="ok" size={20} icon={EyeClosedBold} />
                   {line}
                 </li>
               ))}
@@ -1110,7 +1116,7 @@ function Privacy() {
             <ul>
               {PUBLIC.map((line) => (
                 <li key={line}>
-                  <Mark tone="warn" size={20} icon={Eye} />
+                  <Mark tone="warn" size={20} icon={EyeBold} />
                   {line}
                 </li>
               ))}
@@ -1131,21 +1137,21 @@ const EXPLORE: { title: string; body: string; href: string; icon: Icon; hue: Hue
     title: 'Docs',
     body: 'How Moor works, how to use it, and what it costs.',
     href: '/docs',
-    icon: BookOpenText,
+    icon: NotebookMinimalisticBold,
     hue: 'teal',
   },
   {
     title: 'Security',
     body: 'What the contracts can and cannot do, and who can change them.',
     href: '/docs/security',
-    icon: ShieldCheck,
+    icon: ShieldCheckBold,
     hue: 'green',
   },
   {
     title: 'Fees',
     body: 'Every fee, worked out on an example.',
     href: '/docs/fees',
-    icon: Receipt,
+    icon: BillListBold,
     hue: 'orange',
   },
 ];
@@ -1164,7 +1170,7 @@ function Explore() {
                 <IconChip icon={e.icon} hue={e.hue} />
                 <strong>{e.title}</strong>
                 <span>{e.body}</span>
-                <ArrowUpRight size={22} weight="bold" aria-hidden="true" />
+                <ArrowRightUpLinear size={24} aria-hidden="true" />
               </Link>
             </li>
           ))}
@@ -1226,7 +1232,7 @@ function HomeFooter() {
               height={40}
             />
             <p>Private swaps, sends and withdrawals from one shared pool.</p>
-            <Socials size={22} className="socials socials--footer" />
+            <Socials size={20} className="socials socials--footer" />
           </div>
           <div className="home-footer__cols">
             {FOOTER.map((col) => (

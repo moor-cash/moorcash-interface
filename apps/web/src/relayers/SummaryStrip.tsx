@@ -1,4 +1,11 @@
-import { Broadcast, Coins, Fire, Gauge, Hourglass, type Icon } from '@phosphor-icons/react';
+import {
+  CoinsBold,
+  FireBold,
+  HourglassBold,
+  SpeedometerMiddleBold,
+  StationBold,
+  type Icon,
+} from '../components/icons';
 
 import { IconChip, type Hue } from '../components/IconChip';
 import { Term, termLabel } from '../components/InfoTip';
@@ -13,11 +20,11 @@ type Label =
 /** Each figure keeps the hue of what it measures: relay blue, stake green, rules violet, waiting amber, burn orange.
     Only the unstake wait carries a tip; the other labels say what they count. */
 const TILE: Record<Label, { icon: Icon; hue: Hue; tip?: string }> = {
-  'Active relayers': { icon: Broadcast, hue: 'blue' },
-  'Active stake': { icon: Coins, hue: 'green' },
-  'Minimum stake': { icon: Gauge, hue: 'violet' },
-  'Unstake wait': { icon: Hourglass, hue: 'amber', tip: TIPS.unstake },
-  'Burn per relay': { icon: Fire, hue: 'orange' },
+  'Active relayers': { icon: StationBold, hue: 'blue' },
+  'Active stake': { icon: CoinsBold, hue: 'green' },
+  'Minimum stake': { icon: SpeedometerMiddleBold, hue: 'violet' },
+  'Unstake wait': { icon: HourglassBold, hue: 'amber', tip: TIPS.unstake },
+  'Burn per relay': { icon: FireBold, hue: 'orange' },
 };
 const LABELS = ['Active relayers', 'Active stake', 'Minimum stake', 'Unstake wait'] as const;
 

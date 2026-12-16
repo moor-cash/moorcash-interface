@@ -1,3 +1,4 @@
+import { CheckCircleLinear, CloseLinear } from './icons';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useDialogFocus, useExit } from '../lib/hooks';
 import { chainOf, fmt, priceOf, usd } from '../lib/market';
@@ -174,10 +175,7 @@ export function Review({
                   transition: { duration: DURATION.med, ease: EASE_OUT },
                 }}
               >
-                <svg viewBox="0 0 48 48" width="56" height="56" aria-hidden="true">
-                  <circle cx="24" cy="24" r="21" className="moved__ring" />
-                  <path d="m15 25 6 6 12-13" className="moved__check" />
-                </svg>
+                <CheckCircleLinear className="moved__icon" size={48} />
                 <p>{doneText}</p>
                 <button type="button" className="act act--primary" onClick={leave} autoFocus>
                   Done
@@ -198,14 +196,7 @@ export function Review({
                     onClick={leave}
                     disabled={step === 'signing'}
                   >
-                    <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-                      <path
-                        d="M4 4l8 8M12 4l-8 8"
-                        stroke="currentColor"
-                        strokeWidth="1.6"
-                        strokeLinecap="round"
-                      />
-                    </svg>
+                    <CloseLinear size={16} />
                   </button>
                 </header>
                 <dl className="sheet__rows">
@@ -244,13 +235,13 @@ export function Review({
                 {after}
                 {privacy && (
                   <p className={`expo expo--${privacy.kind}`}>
-                    <Shield kind={privacy.kind} size={18} />
+                    <Shield kind={privacy.kind} size={20} />
                     <span>{privacy.text}</span>
                   </p>
                 )}
                 {blocked && (
                   <p className="expo expo--link" role="note">
-                    <Shield kind="public" size={18} />
+                    <Shield kind="public" size={20} />
                     <span>{fromWallet.warning}</span>
                   </p>
                 )}

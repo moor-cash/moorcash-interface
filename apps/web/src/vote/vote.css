@@ -276,6 +276,7 @@
 .vrisk__icon {
   flex: none;
   margin-top: calc((1lh - 20px) / 2);
+  margin-top: round(nearest, (1lh - 20px) / 2, 1px);
   color: var(--icon-warn);
 }
 
@@ -331,6 +332,7 @@
 /* An .ic-row: the 32px chip centres on the first line and the step text hangs beside it. */
 .vsteps__row {
   --ic: 32px;
+  --ic-glyph: 20px;
   --ic-gap: 14px;
   padding: 14px 0;
   border-top: 1px solid var(--hairline);
@@ -1505,6 +1507,7 @@ fieldset.vfield > legend {
 }
 .vcall__warn > .mark {
   margin-top: calc((1lh - var(--mark)) / 2);
+  margin-top: round(nearest, (1lh - var(--mark)) / 2, 1px);
 }
 .vcall__diff {
   display: flex;
@@ -1871,6 +1874,7 @@ fieldset.vfield > legend {
 }
 .verror > .mark {
   margin-top: calc((1lh - var(--mark)) / 2);
+  margin-top: round(nearest, (1lh - var(--mark)) / 2, 1px);
 }
 .verror > .vbtn {
   align-self: center;
@@ -1921,6 +1925,7 @@ fieldset.vfield > legend {
 }
 .vstatus__icon {
   margin-top: calc((1lh - var(--mark)) / 2);
+  margin-top: round(nearest, (1lh - var(--mark)) / 2, 1px);
 }
 /* The link sits on the first line of the notice, not centred on a two-line block. */
 .vstatus__text,
@@ -1981,4 +1986,5 @@ fieldset.vfield > legend {
 .vdlg__demo > .mark {
   flex: none;
   margin-top: calc((1lh - var(--mark)) / 2);
+  margin-top: round(nearest, (1lh - var(--mark)) / 2, 1px);
 }

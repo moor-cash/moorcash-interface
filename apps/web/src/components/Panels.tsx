@@ -1,3 +1,4 @@
+import { CheckCircleLinear, CloseLinear } from './icons';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useDialogFocus, useExit, useFlash } from '../lib/hooks';
 import {
@@ -82,14 +83,7 @@ export function Drawer({
             onClick={leave}
             autoFocus
           >
-            <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-              <path
-                d="M4 4l8 8M12 4l-8 8"
-                stroke="currentColor"
-                strokeWidth="1.6"
-                strokeLinecap="round"
-              />
-            </svg>
+            <CloseLinear size={16} />
           </button>
         </header>
         <div className="drawer__body">{children}</div>
@@ -183,7 +177,7 @@ function MoveInButton({
         disabled={disabled}
         onClick={() => onOpen(open ? null : 'toPrivate')}
       >
-        <Shield kind="private" size={18} />
+        <Shield kind="private" size={20} />
         Move to private
       </button>
     </div>
@@ -242,12 +236,12 @@ function MoveInForm({ onDone }: { onDone: (message: string) => void }) {
   return (
     <div className="move">
       <p className="move__route">
-        <Shield kind="public" size={14} />
+        <Shield kind="public" size={16} />
         Wallet
         <span className="move__arrow" aria-hidden="true">
           →
         </span>
-        <Shield kind="private" size={14} />
+        <Shield kind="private" size={16} />
         Private balance
       </p>
       <div className="move__amount">
@@ -483,10 +477,7 @@ export function WalletPanel({
       </Reveal>
       <Reveal show={!!done && !moving} gap={24}>
         <p className="moved" role="status">
-          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
-            <circle cx="12" cy="12" r="10" className="moved__ring" />
-            <path d="m7.5 12.5 3 3 6-6.5" className="moved__check" />
-          </svg>
+          <CheckCircleLinear className="moved__icon" size={24} />
           {done}
         </p>
       </Reveal>

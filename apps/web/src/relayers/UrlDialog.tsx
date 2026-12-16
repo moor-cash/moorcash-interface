@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { X } from '@phosphor-icons/react';
+import { CloseLinear } from '../components/icons';
 
 import { AutoHeight } from '../components/AutoHeight';
 import { useTx } from '../components/chain/useTx';
@@ -67,7 +67,7 @@ export function UrlDialog({
               {demo && <ExampleChip />}
             </h2>
             <button type="button" className="vdlg__close" aria-label="Close" onClick={onClose}>
-              <X size={18} aria-hidden="true" />
+              <CloseLinear size={20} aria-hidden="true" />
             </button>
           </header>
           <UrlField

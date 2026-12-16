@@ -1,6 +1,6 @@
 import { useContext, useEffect, useState, type ReactNode } from 'react';
 import { AnimatePresence, m } from 'motion/react';
-import { ArrowClockwise } from '@phosphor-icons/react';
+import { RefreshLinear } from '../components/icons';
 
 import { Link } from '../components/Link';
 import { Mark } from '../components/Mark';
@@ -59,14 +59,14 @@ function Missing() {
 function ReadError({ customRpc, onRetry }: { customRpc: boolean; onRetry: () => void }) {
   return (
     <section className="vcard verror" role="alert">
-      <Mark tone="no" size={22} />
+      <Mark tone="no" size={24} />
       <p>
         Couldn’t read the relayer registry from{' '}
         {chainOf(RELAYER_REGISTRY?.chain ?? 'robinhood').name}.
         {customRpc && ' You’re using a custom RPC from Settings.'}
       </p>
       <button type="button" className="act act--sm act--quiet vbtn" onClick={onRetry}>
-        <ArrowClockwise size={16} aria-hidden="true" />
+        <RefreshLinear size={16} aria-hidden="true" />
         Try again
       </button>
     </section>

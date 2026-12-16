@@ -1,6 +1,6 @@
 import { useId, useState } from 'react';
 import { m } from 'motion/react';
-import { X } from '@phosphor-icons/react';
+import { CloseLinear } from '../components/icons';
 
 import { AutoHeight } from '../components/AutoHeight';
 import { Term } from '../components/InfoTip';
@@ -60,13 +60,13 @@ export function VoteDialog({
           <header className="vdlg__head">
             <h2>{heading}</h2>
             <button type="button" className="vdlg__close" aria-label="Close" onClick={onClose}>
-              <X size={18} aria-hidden="true" />
+              <CloseLinear size={20} aria-hidden="true" />
             </button>
           </header>
           <Swap k={done ? 'done' : 'form'} as="div" y={6}>
             {done ? (
               <div className="vdlg__done" role="status">
-                <Mark tone="ok" size={40} />
+                <Mark tone="ok" size={32} />
                 {demo ? (
                   <p>
                     In a live vote this would send your vote: {choice ? 'For' : 'Against'} with{' '}

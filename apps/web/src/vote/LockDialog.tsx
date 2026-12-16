@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from 'react';
-import { X } from '@phosphor-icons/react';
+import { CloseLinear } from '../components/icons';
 import type { Address } from 'viem';
 
 import { AutoHeight } from '../components/AutoHeight';
@@ -96,7 +96,7 @@ export function LockDialog({
           <header className="vdlg__head">
             <h2>{`${verb} ${token.symbol}`}</h2>
             <button type="button" className="vdlg__close" aria-label="Close" onClick={onClose}>
-              <X size={18} aria-hidden="true" />
+              <CloseLinear size={20} aria-hidden="true" />
             </button>
           </header>
           <label className="vfield" htmlFor={`${id}-amt`}>

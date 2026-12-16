@@ -10,7 +10,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, m } from 'motion/react';
-import { Question, WarningCircle } from '@phosphor-icons/react';
+import { DangerCircleBold, QuestionCircleBold } from './icons';
 import { EASE_OUT, SPRING } from '../lib/motion';
 
 type Tone = 'info' | 'caution';
@@ -113,7 +113,7 @@ export function InfoTip({ children, label, tone = 'info', className }: Props) {
     later(() => setOpen(false), HOVER_CLOSE_MS);
   };
 
-  const Glyph = tone === 'caution' ? WarningCircle : Question;
+  const Glyph = tone === 'caution' ? DangerCircleBold : QuestionCircleBold;
   const style: { top: number; left: number; transformOrigin?: string; visibility?: 'hidden' } = pos
     ? {
         top: pos.top,
@@ -155,7 +155,7 @@ export function InfoTip({ children, label, tone = 'info', className }: Props) {
           }
         }}
       >
-        <Glyph size="100%" weight={tone === 'caution' ? 'fill' : 'bold'} />
+        <Glyph />
       </button>
       <span id={id} hidden>
         {children}

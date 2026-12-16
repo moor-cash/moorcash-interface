@@ -1,3 +1,4 @@
+import { Tuning2Linear } from './icons';
 import { AnimatePresence, m } from 'motion/react';
 import { usePopover } from '../lib/hooks';
 import { DURATION, EASE_OUT, SPRING } from '../lib/motion';
@@ -39,17 +40,7 @@ export function PriceProtection() {
         aria-label={`Price protection: ${label(value)}`}
         onClick={() => setOpen((v) => !v)}
       >
-        <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
-          <path
-            d="M4 6h7M15 6h1M4 14h1M9 14h7"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.6"
-            strokeLinecap="round"
-          />
-          <circle cx="13" cy="6" r="2" fill="none" stroke="currentColor" strokeWidth="1.6" />
-          <circle cx="7" cy="14" r="2" fill="none" stroke="currentColor" strokeWidth="1.6" />
-        </svg>
+        <Tuning2Linear size={20} />
         <span>{label(value)}</span>
       </button>
       <AnimatePresence>

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowLeft, HourglassMedium } from '@phosphor-icons/react';
+import { ArrowLeftLinear, HourglassBold } from '../components/icons';
 
 import { Link } from '../components/Link';
 import { Mark } from '../components/Mark';
@@ -44,11 +44,11 @@ function Results({ live, p, closed }: { live: LiveGov; p: ProposalData; closed: 
   // While the vote is open a short count is only pending, so it stays an empty ring until voting closes.
   const check = (ok: boolean) =>
     ok ? (
-      <Mark tone="ok" size={18} />
+      <Mark tone="ok" size={20} />
     ) : closed ? (
-      <Mark tone="no" size={18} />
+      <Mark tone="no" size={20} />
     ) : (
-      <Mark tone="wait" size={18} icon={HourglassMedium} />
+      <Mark tone="wait" size={20} icon={HourglassBold} />
     );
   return (
     <section className="vcard vresults" aria-labelledby="vresults-title">
@@ -226,12 +226,12 @@ export function ProposalDetail({
   return (
     <article className="vdetail" data-bar={phone && action ? '' : undefined}>
       <Link className="vback" href={VOTE_PATH}>
-        <ArrowLeft size={16} aria-hidden="true" />
+        <ArrowLeftLinear size={16} aria-hidden="true" />
         All proposals
       </Link>
       {example && (
         <p className="vexbanner" role="note">
-          <Mark tone="warn" size={18} />
+          <Mark tone="warn" size={20} />
           This is an example, not a real proposal. Nothing here is onchain.
         </p>
       )}

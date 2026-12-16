@@ -1,14 +1,14 @@
 import {
-  ArrowLineUp,
-  ArrowsDownUp,
-  Broadcast,
-  ChartPieSlice,
-  ClockCounterClockwise,
-  GearSix,
-  PaperPlaneTilt,
-  Scales,
+  ArchiveUpMinimalisticBold,
+  HistoryBold,
+  PieChart2Bold,
+  PlaneBold,
+  RevoteBold,
+  SettingsBold,
+  StationBold,
+  TransferVerticalBold,
   type Icon,
-} from '@phosphor-icons/react';
+} from './icons';
 
 import type { Hue } from './IconChip';
 
@@ -27,14 +27,14 @@ type Glyph = { icon: Icon; hue: Hue };
 
 /** One glyph and hue per destination, shared by the logo menu, the Trade menu and the phone menu. */
 export const NAV_GLYPHS: Record<Tab | Exclude<Page, 'swap'> | HeaderPanel, Glyph> = {
-  swap: { icon: ArrowsDownUp, hue: 'sky' },
-  send: { icon: PaperPlaneTilt, hue: 'blue' },
-  withdraw: { icon: ArrowLineUp, hue: 'sky' },
-  portfolio: { icon: ChartPieSlice, hue: 'lime' },
-  vote: { icon: Scales, hue: 'violet' },
-  relayers: { icon: Broadcast, hue: 'blue' },
-  history: { icon: ClockCounterClockwise, hue: 'amber' },
-  settings: { icon: GearSix, hue: 'indigo' },
+  swap: { icon: TransferVerticalBold, hue: 'sky' },
+  send: { icon: PlaneBold, hue: 'blue' },
+  withdraw: { icon: ArchiveUpMinimalisticBold, hue: 'sky' },
+  portfolio: { icon: PieChart2Bold, hue: 'lime' },
+  vote: { icon: RevoteBold, hue: 'violet' },
+  relayers: { icon: StationBold, hue: 'blue' },
+  history: { icon: HistoryBold, hue: 'amber' },
+  settings: { icon: SettingsBold, hue: 'indigo' },
 };
 
 /** The logo menu's link columns; the phone menu shows the same groups. */

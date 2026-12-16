@@ -1,4 +1,4 @@
-import { ChatCircleDots } from '@phosphor-icons/react';
+import { ChatRoundDotsBold } from './icons';
 
 import { Link } from './Link';
 
@@ -24,7 +24,7 @@ export function Footer({ path }: { path: string }) {
         </Link>
       </nav>
       <Link className="sitefoot__support" href={SUPPORT_URL}>
-        <ChatCircleDots className="ic-glyph ic--blue" size={16} weight="fill" aria-hidden="true" />
+        <ChatRoundDotsBold className="ic-glyph ic--blue" size={16} aria-hidden="true" />
         Support
         <span className="sr-only"> (opens in a new tab)</span>
       </Link>

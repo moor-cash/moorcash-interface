@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { ArrowSquareOut, Copy } from '@phosphor-icons/react';
+import { CopyLinear, SquareArrowRightUpLinear } from '../icons';
 
 import { Mark } from '../Mark';
 import { AutoWidth, Reveal, Swap } from '../Presence';
@@ -19,14 +19,14 @@ export function Addr({ address, chain }: { address: string; chain: ChainId }) {
       <button
         type="button"
         className="vaddr__btn"
-        aria-label={copied ? 'Copied' : `Copy ${address}`}
+        aria-label={copied ? 'Copied' : `CopyLinear ${address}`}
         onClick={() => {
           void navigator.clipboard?.writeText(address);
           flash('yes', 1400);
         }}
       >
         <Swap k={copied ? 'done' : 'copy'} y={0} scale={0.7}>
-          {copied ? <Mark tone="ok" size={14} /> : <Copy size={14} aria-hidden="true" />}
+          {copied ? <Mark tone="ok" size={16} /> : <CopyLinear size={16} aria-hidden="true" />}
         </Swap>
       </button>
       {href && (
@@ -37,7 +37,7 @@ export function Addr({ address, chain }: { address: string; chain: ChainId }) {
           rel="noopener noreferrer"
           aria-label="View on the explorer"
         >
-          <ArrowSquareOut size={14} aria-hidden="true" />
+          <SquareArrowRightUpLinear size={16} aria-hidden="true" />
         </a>
       )}
     </span>

@@ -1,4 +1,4 @@
-import { ArrowRight, ShieldWarning } from '@phosphor-icons/react';
+import { ArrowRightLinear, ShieldWarningBold } from '../components/icons';
 
 import { Addr } from '../components/chain/parts';
 import { Term, termLabel } from '../components/InfoTip';
@@ -18,7 +18,7 @@ export function RiskNote({ timelock }: { timelock: number | null }) {
   const wait = durationText(timelock ?? STARTING_PARAMETERS.timelockDelay);
   return (
     <aside className="vrisk tint--amber" aria-label="Risk">
-      <ShieldWarning size={20} weight="fill" className="vrisk__icon" aria-hidden="true" />
+      <ShieldWarningBold size={20} className="vrisk__icon" aria-hidden="true" />
       <p>
         A passed vote can replace the Pool and Vault code, even with code that takes funds. Each
         passed proposal waits {wait} before it runs, so you can withdraw first.
@@ -31,7 +31,7 @@ export function RiskNote({ timelock }: { timelock: number | null }) {
 export function PendingLine({ pending }: { pending: PendingGov }) {
   return (
     <div className="vstatus" role="status">
-      <Mark tone="info" size={18} className="vstatus__icon" />
+      <Mark tone="info" size={20} className="vstatus__icon" />
       <p className="vstatus__text">
         {pending.config ? (
           <>
@@ -45,7 +45,7 @@ export function PendingLine({ pending }: { pending: PendingGov }) {
       </p>
       <Link className="vlink vlink--sm vstatus__link" href="/docs/governance">
         How voting works
-        <ArrowRight size={14} aria-hidden="true" />
+        <ArrowRightLinear size={16} aria-hidden="true" />
       </Link>
     </div>
   );

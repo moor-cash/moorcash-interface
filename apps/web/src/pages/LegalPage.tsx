@@ -1,4 +1,4 @@
-import { ArrowUp } from '@phosphor-icons/react';
+import { ArrowUpLinear } from '../components/icons';
 
 import { Link } from '../components/Link';
 import { OnThisPage } from '../components/OnThisPage';
@@ -21,7 +21,7 @@ export function LegalPage({ page }: { page: Page }) {
       <p className="legal__top">
         <Link className="legal__toplink" href={page.path}>
           Back to top
-          <ArrowUp size={14} aria-hidden="true" />
+          <ArrowUpLinear size={16} aria-hidden="true" />
         </Link>
       </p>
     </article>

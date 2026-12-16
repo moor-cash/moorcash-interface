@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { AnimatePresence, m } from 'motion/react';
-import { CaretDown, MagnifyingGlass, X } from '@phosphor-icons/react';
+import { AltArrowDownLinear, CloseLinear, MagnifierLinear } from './icons';
 
 import {
   chainOf,
@@ -237,7 +237,7 @@ export function TokenSelect({ value, onChange, exclude, label, tokens, note, rol
             </span>
           </Swap>
         </AutoWidth>
-        <CaretDown className="tsel__caret" size={16} weight="bold" aria-hidden="true" />
+        <AltArrowDownLinear className="tsel__caret" size={16} aria-hidden="true" />
       </button>
       <Overlay
         open={open}
@@ -261,14 +261,14 @@ export function TokenSelect({ value, onChange, exclude, label, tokens, note, rol
             aria-label="Close"
             onClick={close}
           >
-            <X size={20} aria-hidden="true" />
+            <CloseLinear size={20} aria-hidden="true" />
           </button>
         </div>
 
         <>
           <div className="tpick__bar" ref={bar}>
             <div className="tpick__search">
-              <MagnifyingGlass size={20} aria-hidden="true" />
+              <MagnifierLinear size={20} aria-hidden="true" />
               <input
                 ref={search}
                 type="text"
@@ -292,7 +292,7 @@ export function TokenSelect({ value, onChange, exclude, label, tokens, note, rol
                     search.current?.focus();
                   }}
                 >
-                  <X size={14} weight="bold" aria-hidden="true" />
+                  <CloseLinear size={16} aria-hidden="true" />
                 </button>
               </Pop>
               <button
@@ -309,7 +309,7 @@ export function TokenSelect({ value, onChange, exclude, label, tokens, note, rol
                 <span className="tpick__netname" aria-hidden="true">
                   {netName}
                 </span>
-                <CaretDown size={12} weight="bold" aria-hidden="true" />
+                <AltArrowDownLinear size={16} aria-hidden="true" />
               </button>
             </div>
             <AnimatePresence>
@@ -323,7 +323,7 @@ export function TokenSelect({ value, onChange, exclude, label, tokens, note, rol
                   exit={{ opacity: 0, y: -4, transition: { duration: 0.12, ease: EASE_OUT } }}
                 >
                   <label className="tnets__search">
-                    <MagnifyingGlass size={18} aria-hidden="true" />
+                    <MagnifierLinear size={20} aria-hidden="true" />
                     <input
                       type="text"
                       placeholder="Search networks"
@@ -491,7 +491,7 @@ export function TokenSelect({ value, onChange, exclude, label, tokens, note, rol
                                 ) : null}
                               </span>
                             </span>
-                            {selected && <Mark tone="ok" size={18} />}
+                            {selected && <Mark tone="ok" size={20} />}
                           </button>
                         </m.li>
                       );

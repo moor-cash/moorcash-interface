@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { AnimatePresence, m } from 'motion/react';
-import { CaretDown, List } from '@phosphor-icons/react';
+import { AltArrowDownLinear, HamburgerMenuLinear } from './icons';
 
 import { SPRING } from '../lib/motion';
 import { IconChip } from './IconChip';
@@ -89,7 +89,7 @@ export function MobileMenu({
         aria-expanded={open}
         onClick={() => setOpen(true)}
       >
-        <List size={24} aria-hidden="true" />
+        <HamburgerMenuLinear size={24} aria-hidden="true" />
       </button>
       <Overlay
         open={open}
@@ -140,7 +140,7 @@ export function MobileMenu({
                   onClick={() => setExpanded(isOpen ? null : group.title)}
                 >
                   {group.title}
-                  <CaretDown size={16} weight="bold" aria-hidden="true" />
+                  <AltArrowDownLinear size={16} aria-hidden="true" />
                 </button>
                 <AnimatePresence initial={false}>
                   {isOpen && (
@@ -174,7 +174,7 @@ export function MobileMenu({
                 Privacy Policy
               </Link>
             </div>
-            <Socials size={22} className="socials socials--sheet" />
+            <Socials size={20} className="socials socials--sheet" />
           </div>
         </nav>
       </Overlay>

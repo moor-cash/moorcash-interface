@@ -1,6 +1,12 @@
 import { useEffect, useRef, useState, type ComponentType } from 'react';
 import { AnimatePresence, m } from 'motion/react';
-import { ArrowLeft, ArrowUpRight, CaretRight, Wallet, X } from '@phosphor-icons/react';
+import {
+  AltArrowRightLinear,
+  ArrowLeftLinear,
+  ArrowRightUpLinear,
+  CloseLinear,
+  WalletBold,
+} from './icons';
 import { Link } from './Link';
 import WalletCoinbase from '@web3icons/react/icons/wallets/WalletCoinbase';
 import WalletMetamask from '@web3icons/react/icons/wallets/WalletMetamask';
@@ -25,7 +31,7 @@ type IconProps = {
   'aria-hidden'?: boolean;
 };
 
-// Bundled marks for the wallets web3icons covers. Binance Wallet and Brave Wallet use the icon they announce, or a letter.
+// Bundled marks for the wallets web3icons covers. Binance WalletBold and Brave WalletBold use the icon they announce, or a letter.
 const MARKS: Partial<Record<WalletId, ComponentType<IconProps>>> = {
   metamask: WalletMetamask,
   rabby: WalletRabby,
@@ -45,7 +51,7 @@ function WalletIcon({ row }: { row: Pick<WalletRow, 'id' | 'name' | 'icon'> }) {
   // A CSP that blocks data: images fails the announced icon; the letter takes its place.
   const [broken, setBroken] = useState(false);
   const Mark = row.id ? MARKS[row.id] : undefined;
-  if (Mark) return <Mark size={28} variant="branded" className="logo" aria-hidden />;
+  if (Mark) return <Mark size={32} variant="branded" className="logo" aria-hidden />;
   if (row.icon && !broken)
     return (
       <img
@@ -65,7 +71,7 @@ function WalletIcon({ row }: { row: Pick<WalletRow, 'id' | 'name' | 'icon'> }) {
 }
 
 /**
- * The Connect Wallet dialog: a panel under the header on larger screens, a bottom sheet on phones. Wallets found in
+ * The Connect WalletBold dialog: a panel under the header on larger screens, a bottom sheet on phones. Wallets found in
  * this browser come first; it closes itself once the picked wallet connects.
  */
 export function ConnectWallet({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -163,7 +169,7 @@ function ConnectBody({ onClose }: { onClose: () => void }) {
               }}
               exit={{ opacity: 0, x: -8, transition: { duration: 0.1, ease: EASE_OUT } }}
             >
-              <ArrowLeft size={20} aria-hidden="true" />
+              <ArrowLeftLinear size={20} aria-hidden="true" />
             </m.button>
           )}
         </AnimatePresence>
@@ -171,7 +177,7 @@ function ConnectBody({ onClose }: { onClose: () => void }) {
           <h2 id="cw-title">{title}</h2>
         </Swap>
         <button type="button" className="cw__icon cw__close" aria-label="Close" onClick={onClose}>
-          <X size={20} aria-hidden="true" />
+          <CloseLinear size={20} aria-hidden="true" />
         </button>
       </header>
 
@@ -241,10 +247,10 @@ function ConnectBody({ onClose }: { onClose: () => void }) {
                     onClick={() => setView('other')}
                   >
                     <span className="cw__tile cw__tile--more ic--brand" aria-hidden="true">
-                      <Wallet size={18} weight="fill" />
+                      <WalletBold size={20} />
                     </span>
                     <span className="cw__name">Other wallets</span>
-                    <CaretRight className="cw__chev" size={18} weight="bold" aria-hidden="true" />
+                    <AltArrowRightLinear className="cw__chev" size={20} aria-hidden="true" />
                   </button>
                 </li>
               )}
@@ -278,7 +284,7 @@ function ConnectBody({ onClose }: { onClose: () => void }) {
                       <span className="cw__name">{row.name}</span>
                       <span className="cw__status" data-status="install">
                         Install
-                        <ArrowUpRight size={12} weight="bold" aria-hidden="true" />
+                        <ArrowRightUpLinear size={16} aria-hidden="true" />
                       </span>
                     </a>
                   </li>

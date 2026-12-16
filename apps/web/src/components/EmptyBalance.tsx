@@ -6,7 +6,7 @@ export function EmptyBalance({ onMoveIn }: { onMoveIn: () => void }) {
     <aside className="empty-bal" aria-labelledby="empty-bal-title">
       <div className="empty-bal__text">
         <h2 id="empty-bal-title">
-          <Shield kind="private" size={18} />
+          <Shield kind="private" size={20} />
           Your private balance is empty
         </h2>
         <p>

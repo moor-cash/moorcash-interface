@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { AnimatePresence, m } from 'motion/react';
-import { ArrowRight, MagnifyingGlass, Plus, User } from '@phosphor-icons/react';
+import { AddLinear, ArrowRightLinear, MagnifierLinear, UserLinear } from '../components/icons';
 
 import { Link } from '../components/Link';
 import { Reveal, Swap } from '../components/Presence';
@@ -41,12 +41,12 @@ function Head({ mine }: { mine: RelayerAccount | null }) {
       </div>
       {mine?.registered ? (
         <Link className="act act--sm act--quiet vbtn" href={`${RELAYERS_PATH}/${mine.address}`}>
-          <User size={16} aria-hidden="true" />
+          <UserLinear size={16} aria-hidden="true" />
           Your relayer
         </Link>
       ) : (
         <Link className="act act--sm act--accent vbtn" href={`${RELAYERS_PATH}/join`}>
-          <Plus size={16} weight="bold" aria-hidden="true" />
+          <AddLinear size={16} aria-hidden="true" />
           Run a relayer
         </Link>
       )}
@@ -80,7 +80,7 @@ function MineStrip({ live, mine }: { live: LiveRegistry; mine: RelayerAccount })
       )}
       <Link className="vlink vlink--sm" href={`${RELAYERS_PATH}/${mine.address}`}>
         Manage
-        <ArrowRight size={14} aria-hidden="true" />
+        <ArrowRightLinear size={16} aria-hidden="true" />
       </Link>
     </div>
   );
@@ -162,7 +162,7 @@ export function RelayerList({
         </div>
         <div className="rl-toolbar__right">
           <label className="rl-search">
-            <MagnifyingGlass size={16} aria-hidden="true" />
+            <MagnifierLinear size={16} aria-hidden="true" />
             <input
               type="search"
               aria-label="Search relayers"

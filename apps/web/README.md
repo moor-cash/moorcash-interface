@@ -27,3 +27,9 @@ ceremony's final key as `joinsplit.zkey`, with a CORS rule allowing GET from the
 
 `public/_headers` carries the Content-Security-Policy. It allows `'wasm-unsafe-eval'` and `blob:` workers because
 snarkjs compiles WebAssembly and starts its proving threads from `blob:` URLs; without them no proof can be made.
+
+## Credits
+
+UI icons are [Solar](https://www.figma.com/community/file/1166831539721848736) by 480 Design, used under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Full notices are in
+[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).

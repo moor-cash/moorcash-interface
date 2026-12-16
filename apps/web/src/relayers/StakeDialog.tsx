@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { X } from '@phosphor-icons/react';
+import { CloseLinear } from '../components/icons';
 
 import { AutoHeight } from '../components/AutoHeight';
 import { Stepper, type StepPhase } from '../components/chain/Stepper';
@@ -105,7 +105,7 @@ export function StakeDialog({
               {demo && <ExampleChip />}
             </h2>
             <button type="button" className="vdlg__close" aria-label="Close" onClick={onClose}>
-              <X size={18} aria-hidden="true" />
+              <CloseLinear size={20} aria-hidden="true" />
             </button>
           </header>
           <label className="vfield" htmlFor={`${id}-amt`}>

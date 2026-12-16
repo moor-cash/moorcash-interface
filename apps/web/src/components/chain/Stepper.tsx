@@ -1,6 +1,6 @@
 import { Fragment } from 'react';
 import { m } from 'motion/react';
-import { Check } from '@phosphor-icons/react';
+import { CheckLinear } from '../icons';
 
 import { SPRING } from '../../lib/motion';
 import { Swap } from '../Presence';
@@ -18,7 +18,7 @@ function StepMark({ phase, n }: { phase: StepPhase; n: number }) {
         scale={0.6}
       >
         {phase === 'done' ? (
-          <Check size={12} weight="bold" aria-hidden="true" />
+          <CheckLinear size={16} strokeWidth={2} />
         ) : phase === 'wallet' || phase === 'sending' ? (
           <span className="spin spin--xs" aria-hidden="true" />
         ) : (
