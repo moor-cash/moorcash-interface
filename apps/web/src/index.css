@@ -5692,3 +5692,16 @@ body:not(:has(.home))
 :root {
   --solar-stroke-width: 2;
 }
+
+/*
+ * Anti-aliasing for small icons on 1x screens. At 16-20 device pixels a curve or diagonal edge has too few pixels to
+ * look smooth, so it reads as stair steps. A 0.3px blur spreads each edge over one more pixel, the way a downscaled
+ * high-resolution image would look, without softening the shape. Straight-line glyphs drawn crisp are left alone,
+ * and screens of 1.5x and up have enough pixels already.
+ */
+@media (max-resolution: 1.49dppx) {
+  svg[data-slot='icon']:not([shape-rendering='crispEdges']),
+  svg.solar:is(.art, .art-glyph) {
+    filter: blur(0.3px);
+  }
+}

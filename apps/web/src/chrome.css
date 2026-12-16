@@ -825,6 +825,23 @@
   line-height: 18px;
   color: var(--ink-3);
 }
+.tpick__bal {
+  display: grid;
+  flex: none;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.tpick__bal b {
+  font-size: var(--fs-base);
+  line-height: 22px;
+  font-weight: var(--fw-ui);
+  color: var(--ink);
+}
+.tpick__bal span {
+  font-size: var(--fs-sm);
+  line-height: 18px;
+  color: var(--ink-3);
+}
 .tpick__addr {
   font-variant-numeric: tabular-nums;
 }

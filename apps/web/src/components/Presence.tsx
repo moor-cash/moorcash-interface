@@ -95,6 +95,7 @@ export function Reveal({
   gap?: number;
 }) {
   const reduced = useReducedMotion();
+  const ref = useRef<HTMLDivElement & HTMLLIElement>(null);
   const M = as === 'li' ? m.li : m.div;
   // Height runs on Uniswap's quick curve both ways, as their HeightAnimator does.
   const height: Transition = reduced
@@ -109,7 +110,26 @@ export function Reveal({
           className={className}
           // flow-root keeps the children's margins inside the measured height, so nothing shifts when clipping ends.
           style={{ display: 'flow-root' }}
-          initial={{ height: 0, marginTop: -gap, opacity: 0, overflow: 'hidden' }}
+          // clip, not hidden: a hidden box is a scroll container, so focusing an input inside it mid-open scrolls the
+          // content up and leaves it cut off.
+          initial={{ height: 0, marginTop: -gap, opacity: 0, overflow: 'clip' }}
+          // Once open, hand the height back to the content, so a row that appears inside later (a gas nudge, a fee line)
+          // grows the block instead of being clipped by the height measured at open.
+          onAnimationComplete={(def) => {
+            if (
+              typeof def !== 'object' ||
+              Array.isArray(def) ||
+              !('height' in def) ||
+              def.height !== 'auto'
+            )
+              return;
+            const el = ref.current;
+            if (el) {
+              el.style.height = 'auto';
+              el.style.overflow = 'visible';
+            }
+          }}
+          ref={ref}
           animate={{
             height: 'auto',
             marginTop: 0,
@@ -121,7 +141,7 @@ export function Reveal({
             height: 0,
             marginTop: -gap,
             opacity: 0,
-            overflow: 'hidden',
+            overflow: 'clip',
             transition: {
               height: closeT,
               marginTop: closeT,

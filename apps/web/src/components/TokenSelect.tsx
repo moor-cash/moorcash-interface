@@ -5,14 +5,17 @@ import { AltArrowDownLinear, CloseLinear, MagnifierLinear } from './icons';
 import {
   chainOf,
   NETWORK_CHOICES,
+  fmt,
   tokenInfo,
   tokensFor,
+  usdOf,
+  usdText,
   type ChainId,
   type Symbol,
   type Token,
 } from '../lib/market';
 import { NETWORKS } from '../lib/onchain';
-import { useSession } from '../lib/session';
+import { useMask, useSession } from '../lib/session';
 import { isAddress, lookupToken, type FoundToken } from '../lib/tokenLookup';
 import { DURATION, EASE_OUT, POPOVER, usePhone } from '../lib/motion';
 import { ChainMark, TokenIcon } from './Logos';
@@ -106,7 +109,8 @@ function walkRows(
 }
 
 export function TokenSelect({ value, onChange, exclude, label, tokens, note, roll = 6 }: Props) {
-  const { chain, setChain, settings } = useSession();
+  const { chain, setChain, settings, connected, publicByChain, loadAllChains } = useSession();
+  const mask = useMask();
   // On a phone, focusing a field raises the keyboard over the list, so focus only moves there on request.
   const phone = usePhone();
   const [open, setOpen] = useState(false);
@@ -132,6 +136,13 @@ export function TokenSelect({ value, onChange, exclude, label, tokens, note, rol
   }, [choosingNet]);
   const token = tokenInfo(value);
 
+  // Opening the picker with a wallet reads its balance on every network, so held tokens can lead the list.
+  useEffect(() => {
+    if (open && connected) loadAllChains();
+    // Once per opening; loadAllChains is a fresh function each render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, connected]);
+
   // A layout effect, so the carried token replaces the network's default before the browser paints either.
   useLayoutEffect(() => {
     if (carried?.chain !== chain || carried.label !== label) return;
@@ -154,7 +165,21 @@ export function TokenSelect({ value, onChange, exclude, label, tokens, note, rol
         (id === chain && tokens ? tokens : tokensFor(id)).map((token) => ({ chain: id, token })),
       )
     : ((here ? tokens : undefined) ?? tokensFor(net)).map((token) => ({ chain: net, token }));
-  const rows = pasted ? [] : listed.filter((r) => matches(r.token));
+  const heldOf = (on: ChainId, symbol: Symbol) =>
+    connected ? (publicByChain[on]?.[symbol] ?? 0) : 0;
+  const worth = (r: { chain: ChainId; token: Token }) =>
+    usdOf(heldOf(r.chain, r.token.symbol), r.token.symbol) ?? 0;
+  const found = pasted ? [] : listed.filter((r) => matches(r.token));
+  // Tokens the wallet holds lead the list, largest dollar value first: under their own heading when every network is
+  // shown, otherwise at the top of the one network's list.
+  const held = found
+    .filter((r) => heldOf(r.chain, r.token.symbol) > 0)
+    .sort((a, b) => worth(b) - worth(a));
+  const rest = found.filter((r) => heldOf(r.chain, r.token.symbol) <= 0);
+  const rows = [
+    ...held.map((r) => ({ ...r, mine: true })),
+    ...rest.map((r) => ({ ...r, mine: false })),
+  ];
 
   // A pasted contract address is read on the chosen network, or on the current one when every network is shown.
   const lookupNet: ChainId = all ? chain : net;
@@ -421,13 +446,18 @@ export function TokenSelect({ value, onChange, exclude, label, tokens, note, rol
                 </Reveal>
                 <ul className="tpick__list" ref={list} aria-label={label}>
                   {/* Rows appear at once and filter without movement, as Uniswap's token list does. */}
-                  {rows.flatMap(({ chain: on, token: t }, i) => {
+                  {rows.flatMap(({ chain: on, token: t, mine }, i) => {
                     const address = addressOf(on, t.symbol);
                     const current = on === chain;
                     const selected = current && t.symbol === value;
                     // With every network listed, each network's tokens sit under its name, so a symbol on two chains never reads as a duplicate.
+                    const prev = rows[i - 1];
                     const group =
-                      all && rows[i - 1]?.chain !== on ? (
+                      all && mine && i === 0 ? (
+                        <li key="net:mine" className="tpick__group">
+                          Your tokens
+                        </li>
+                      ) : all && !mine && (prev?.mine || prev?.chain !== on) ? (
                         <li key={`net:${on}`} className="tpick__group">
                           <ChainMark id={on} size={16} />
                           {chainOf(on).name}
@@ -454,6 +484,12 @@ export function TokenSelect({ value, onChange, exclude, label, tokens, note, rol
                               ) : null}
                             </span>
                           </span>
+                          {heldOf(on, t.symbol) > 0 && (
+                            <span className="tpick__bal">
+                              <b>{mask(fmt(heldOf(on, t.symbol)))}</b>
+                              <span>{mask(usdText(usdOf(heldOf(on, t.symbol), t.symbol)))}</span>
+                            </span>
+                          )}
                           {selected && <Mark tone="ok" size={20} />}
                         </button>
                       </li>
