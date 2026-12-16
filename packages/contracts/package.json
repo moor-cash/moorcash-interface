@@ -1,0 +1,20 @@
+{
+  "name": "@moor/contracts",
+  "version": "0.0.0",
+  "private": true,
+  "license": "GPL-3.0-only",
+  "description": "Typed ABIs of the MOOR contracts, copied from moorcash/moor-core. No Solidity sources here.",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "sync": "node scripts/sync-abis.mjs",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@moor/config": "workspace:*",
+    "typescript": "~6.0.3"
+  }
+}

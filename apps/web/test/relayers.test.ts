@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { getAddress } from 'viem';
 
-import registrySource from '../../../packages/contracts/src/RelayerRegistry.sol?raw';
-import routerSource from '../../../packages/contracts/src/RelayRouter.sol?raw';
 import { LINK_GROUPS } from '../src/components/navItems';
 import { resolveRoute } from '../src/content/pages';
 import { pctText } from '../src/lib/format';
@@ -43,58 +41,34 @@ const raw = (n: number, over: Partial<RawRelayer> = {}): RawRelayer => ({
   ...over,
 });
 
-describe('the ABI stays in sync with RelayerRegistry.sol and RelayRouter.sol', () => {
-  const declared = (source: string, kind: 'function' | 'event' | 'error') =>
-    new Set(
-      [...source.matchAll(new RegExp(`\\b${kind}\\s+(\\w+)\\s*\\(`, 'g'))]
-        .map((m) => m[1]!)
-        .filter((name) => !name.startsWith('_')),
-    );
+// RelayerRegistry.sol and RelayRouter.sol live in moorcash/moor-core; these checks read the ABIs copied from there.
+describe('the copied RelayerRegistry and RelayRouter ABIs', () => {
   const inAbi = (abi: readonly { type: string }[], type: string) =>
     new Set(abi.filter((e) => e.type === type).map((e) => ('name' in e ? String(e.name) : '')));
 
-  it('has every function, event and error the registry declares', () => {
-    for (const kind of ['function', 'event', 'error'] as const)
-      for (const name of declared(registrySource, kind))
-        expect(inAbi(relayerRegistryAbi, kind), `${kind} ${name}`).toContain(name);
-  });
-
-  it('declares every registry function the relayer pages call', () => {
-    const functions = declared(registrySource, 'function');
-    for (const name of REGISTRY_CALLS) {
-      expect(functions, name).toContain(name);
+  it('has every registry function the relayer pages call', () => {
+    for (const name of REGISTRY_CALLS)
       expect(inAbi(relayerRegistryAbi, 'function'), name).toContain(name);
-    }
   });
 
-  it('reads relayerInfo fields in the order the Relayer struct declares them', () => {
-    const body = /struct Relayer\s*\{([^}]*)\}/.exec(registrySource)?.[1] ?? '';
-    const fields = body
-      .split(';')
-      .map((l) => l.trim().split(/\s+/).at(-1))
-      .filter(Boolean);
+  it('returns relayerInfo fields in the order the pages read them', () => {
     const info = relayerRegistryAbi.find((e) => e.type === 'function' && e.name === 'relayerInfo');
     const components =
       info && 'outputs' in info
         ? ((info.outputs[0] as { components?: readonly { name: string }[] }).components ?? [])
         : [];
-    expect(components.map((c) => c.name)).toEqual(fields);
-    expect(fields).toEqual(['url', 'staked', 'pending', 'unlockAt', 'registered']);
+    expect(components.map((c) => c.name)).toEqual([
+      'url',
+      'staked',
+      'pending',
+      'unlockAt',
+      'registered',
+    ]);
   });
 
   it('has the router burn share and the Relayed event the relay log reads', () => {
-    expect(declared(routerSource, 'function')).toContain('burnBps');
     expect(inAbi(relayRouterAbi, 'function')).toContain('burnBps');
-    const event = /event Relayed\(([^)]*)\)/.exec(routerSource)?.[1] ?? '';
-    const names = event.split(',').map((p) => p.trim().split(/\s+/).at(-1));
-    const relayed = relayRouterAbi.find((e) => e.type === 'event' && e.name === 'Relayed');
-    expect(relayed && 'inputs' in relayed ? relayed.inputs.map((i) => i.name) : []).toEqual(names);
-  });
-
-  it('mirrors the URL bounds of _checkUrl', () => {
-    expect(registrySource).toMatch(/MIN_URL_LENGTH = 1;/);
-    expect(registrySource).toMatch(/MAX_URL_LENGTH = 256;/);
-    expect(registrySource).toMatch(/c < 0x21 \|\| c > 0x7e/);
+    expect(inAbi(relayRouterAbi, 'event')).toContain('Relayed');
   });
 });
 
@@ -266,6 +240,9 @@ describe('revert copy', () => {
   });
 
   it('names every error the registry declares that a relayer can hit', () => {
+    const registryErrors = relayerRegistryAbi
+      .filter((e) => e.type === 'error')
+      .map((e) => ('name' in e ? e.name : ''));
     for (const name of [
       'AlreadyRegistered',
       'NotRegistered',
@@ -276,7 +253,7 @@ describe('revert copy', () => {
       'NothingPending',
       'StillLocked',
     ])
-      expect(registrySource).toContain(`error ${name}(`);
+      expect(registryErrors, name).toContain(name);
   });
 });
 

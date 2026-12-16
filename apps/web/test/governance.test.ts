@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { encodeFunctionData, getAddress, type Address } from 'viem';
 
-import governanceSource from '../../../packages/contracts/src/governance/Governance.sol?raw';
 import { resolveRoute } from '../src/content/pages';
 import {
   amountText,
@@ -21,7 +20,6 @@ import {
   share,
   splitDescription,
   stateAt,
-  STATES,
   timeLeft,
   type KnownTarget,
   type Tally,
@@ -51,37 +49,12 @@ const tally = (over: Partial<Tally> = {}): Tally => ({
   ...over,
 });
 
-describe('the ABI stays in sync with Governance.sol', () => {
-  const declared = (kind: 'function' | 'event' | 'error') =>
-    new Set(
-      [...governanceSource.matchAll(new RegExp(`\\b${kind}\\s+(\\w+)\\s*\\(`, 'g'))].map(
-        (m) => m[1],
-      ),
-    );
-  const constants = new Set(
-    [...governanceSource.matchAll(/\bpublic\s+(?:constant\s+|immutable\s+)?(\w+)\s*(?:=|;)/g)].map(
-      (m) => m[1],
-    ),
-  );
-
-  it('names every function, event and error the contract declares, and nothing else', () => {
-    const inAbi = (type: string) =>
-      new Set(governanceAbi.filter((e) => e.type === type).map((e) => ('name' in e ? e.name : '')));
-    const functions = inAbi('function');
-    for (const name of declared('function')) {
-      // Private helpers (_share, _passed…) are not in the ABI.
-      if (!name?.startsWith('_')) expect(functions, name).toContain(name);
-    }
-    for (const name of functions)
-      expect(declared('function').has(name) || constants.has(name), name).toBe(true);
-    expect(inAbi('event')).toEqual(declared('event'));
-    for (const name of declared('error')) expect(inAbi('error'), name).toContain(name);
-  });
-
-  it('lists the proposal states in the order the enum declares them', () => {
-    const body = /enum ProposalState\s*\{([^}]*)\}/.exec(governanceSource)?.[1] ?? '';
-    const names = body.split(',').map((s) => s.trim().toLowerCase());
-    expect(names).toEqual([...STATES]);
+// Governance.sol lives in moorcash/moor-core. abi.test.ts checks every call the vote pages make against the copied
+// ABI. The ABI has no names for enum values, so STATES follows the ProposalState enum there by hand.
+describe('the copied Governance ABI', () => {
+  it('has the state() view the stage timeline reads, returning the ProposalState enum', () => {
+    const state = governanceAbi.find((e) => e.type === 'function' && e.name === 'state');
+    expect(state && 'outputs' in state ? state.outputs.map((o) => o.type) : []).toEqual(['uint8']);
   });
 });
 

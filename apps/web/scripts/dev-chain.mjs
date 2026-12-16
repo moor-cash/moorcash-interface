@@ -1,11 +1,15 @@
-// Starts the local chain (Anvil with a real MOOR pool on UNSAFE test keys, packages/shielded/scripts/dev-chain.ts) and
-// points the dev app at it by writing apps/web/.env.development.local. The file is removed when the chain stops, so no
-// dead network lingers in the app. A production build never reads it.
+// Starts the local chain (Anvil with a real MOOR pool on UNSAFE test keys, packages/shielded/scripts/dev-chain.ts in a
+// moor-core checkout) and points the dev app at it by writing apps/web/.env.development.local. The file is removed
+// when the chain stops, so no dead network lingers in the app. A production build never reads it.
 // When moor-relayer sits next to moor-core, it also runs that relayer against the chain with Anvil account 5 as its
 // hot wallet, registered and staked in the chain's RelayerRegistry, so private sends and swaps can go through a real
 // relayer. MOOR_LOCAL_RELAYERS=2 adds a second, slightly dearer relayer on account 6, so a failover can be tried.
 //
-//   pnpm dev:chain [port]        (MOOR_RELAYER = path to moor-relayer if it is not next to moor-core,
+// The contracts and the chain script live in moorcash/moor-core: clone it next to this repository and run
+// `pnpm install` there, or point MOOR_CORE at it.
+//
+//   pnpm dev:chain [port]        (MOOR_CORE = path to moor-core if it is not next to this repository,
+//                                 MOOR_RELAYER = path to moor-relayer if it is not next to moor-core,
 //                                 MOOR_ENV_FILE = where to write the env file instead)
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, rmSync, writeFileSync } from 'node:fs';
@@ -18,7 +22,7 @@ import { bytesToHex } from 'viem';
 import { mnemonicToAccount } from 'viem/accounts';
 
 const app = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const core = resolve(app, '..', '..');
+const core = resolve(process.env.MOOR_CORE ?? join(app, '..', '..', '..', 'moor-core'));
 const relayerDir = resolve(process.env.MOOR_RELAYER ?? join(core, '..', 'moor-relayer'));
 const shielded = join(core, 'packages', 'shielded');
 const tsx = join(shielded, 'node_modules', 'tsx', 'dist', 'cli.mjs');
@@ -48,7 +52,9 @@ const RELAYER_COUNT = Math.min(
 const RELAYER_MAX_GAS_PRICE = 100_000_000_000n; // 100 gwei
 
 if (!existsSync(tsx)) {
-  console.error(`tsx not found in ${shielded}. Run pnpm install at the repository root first.`);
+  console.error(
+    `tsx not found in ${shielded}. Clone moor-core next to this repository (or set MOOR_CORE) and run pnpm install there.`,
+  );
   process.exit(1);
 }
 
