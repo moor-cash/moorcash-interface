@@ -8,6 +8,7 @@
  * Every glyph is imported from its own file so the dev server and tests never load a whole set.
  */
 import { sized } from './sizedIcon';
+import { ClockMini, CoinStackMini, LayersMini } from './boldGlyphs';
 import { AddIcon as SolarAddLinear } from '@solar-icons/react/linear/add';
 import { AltArrowDownIcon as SolarAltArrowDownLinear } from '@solar-icons/react/linear/alt-arrow-down';
 import { AltArrowRightIcon as SolarAltArrowRightLinear } from '@solar-icons/react/linear/alt-arrow-right';
@@ -99,9 +100,7 @@ import ChatBubbleOvalLeftEllipsisMini from '@heroicons/react/20/solid/ChatBubble
 import ChatBubbleOvalLeftEllipsisMicro from '@heroicons/react/16/solid/ChatBubbleOvalLeftEllipsisIcon';
 import CheckCircleMini from '@heroicons/react/20/solid/CheckCircleIcon';
 import CheckCircleMicro from '@heroicons/react/16/solid/CheckCircleIcon';
-import CircleStackMini from '@heroicons/react/20/solid/CircleStackIcon';
 import CircleStackMicro from '@heroicons/react/16/solid/CircleStackIcon';
-import ClockMini from '@heroicons/react/20/solid/ClockIcon';
 import ClockMicro from '@heroicons/react/16/solid/ClockIcon';
 import CodeBracketMini from '@heroicons/react/20/solid/CodeBracketIcon';
 import CodeBracketMicro from '@heroicons/react/16/solid/CodeBracketIcon';
@@ -133,7 +132,6 @@ import ShieldExclamationMini from '@heroicons/react/20/solid/ShieldExclamationIc
 import ShieldExclamationMicro from '@heroicons/react/16/solid/ShieldExclamationIcon';
 import Square2StackMini from '@heroicons/react/20/solid/Square2StackIcon';
 import Square2StackMicro from '@heroicons/react/16/solid/Square2StackIcon';
-import Square3Stack3DMini from '@heroicons/react/20/solid/Square3Stack3DIcon';
 import Square3Stack3DMicro from '@heroicons/react/16/solid/Square3Stack3DIcon';
 import SquaresPlusMini from '@heroicons/react/20/solid/SquaresPlusIcon';
 import SquaresPlusMicro from '@heroicons/react/16/solid/SquaresPlusIcon';
@@ -215,7 +213,7 @@ export const HamburgerMenuLinear = sized(SolarHamburgerMenuLinear, Bars3Mini, Ba
 export const HistoryLinear = sized(SolarHistoryLinear, ClockMini, ClockMicro);
 export const LayersMinimalisticLinear = sized(
   SolarLayersMinimalisticLinear,
-  Square3Stack3DMini,
+  LayersMini,
   Square3Stack3DMicro,
 );
 export const MagnifierLinear = sized(
@@ -256,7 +254,7 @@ export const CheckCircleBold = sized(SolarCheckCircleBold, CheckCircleMini, Chec
 export const ClockCircleBold = sized(SolarClockCircleBold, ClockMini, ClockMicro);
 export const CloseCircleBold = sized(SolarCloseCircleBold, XCircleMini, XCircleMicro);
 export const CodeBold = sized(SolarCodeBold, CodeBracketMini, CodeBracketMicro);
-export const CoinsBold = sized(SolarCoinsBold, CircleStackMini, CircleStackMicro);
+export const CoinsBold = sized(SolarCoinsBold, CoinStackMini, CircleStackMicro);
 export const ContrastBold = sized(SolarContrastBold, ComputerDesktopMini, ComputerDesktopMicro);
 export const DangerCircleBold = sized(
   SolarDangerCircleBold,
@@ -287,7 +285,7 @@ export const InfoCircleBold = sized(
 );
 export const LayersMinimalisticBold = sized(
   SolarLayersMinimalisticBold,
-  Square3Stack3DMini,
+  LayersMini,
   Square3Stack3DMicro,
 );
 export const MenuDotsBold = sized(

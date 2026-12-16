@@ -1140,6 +1140,15 @@ fieldset.vfield > legend {
   box-shadow: var(--ring-strong);
   transition: box-shadow var(--d-med) var(--ease);
 }
+/* The swap wrapper and the glyph are blocks centred in the circle; inline they sat on the text baseline, off centre. */
+.vstepper__mark > * {
+  display: grid;
+  place-items: center;
+  line-height: 1;
+}
+.vstepper__mark svg {
+  display: block;
+}
 .vstepper__mark[data-phase='wallet'],
 .vstepper__mark[data-phase='sending'] {
   background: var(--accent);

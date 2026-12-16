@@ -1,12 +1,12 @@
 import { CurrencyDollarIcon as DollarMicro } from '@heroicons/react/16/solid';
-import { CurrencyDollarIcon as DollarMini } from '@heroicons/react/20/solid';
 import { DollarIcon as SolarDollar } from '@solar-icons/react/bold/dollar';
+import { DollarCoinMini } from '../components/boldGlyphs';
 import { sized } from '../components/sizedIcon';
 import {
+  CoinsBold,
   FireBold,
   HourglassBold,
   LayersMinimalisticBold,
-  CoinsBold,
   type Icon,
 } from '../components/icons';
 
@@ -16,7 +16,7 @@ import { amountText, bpsText, durationText } from '../lib/format';
 import type { LiveRegistry } from '../lib/relayers';
 
 /** A coin with $ on its face: the smallest stake a relayer must put down. */
-const DollarCoin = sized(SolarDollar, DollarMini, DollarMicro);
+const DollarCoin = sized(SolarDollar, DollarCoinMini, DollarMicro);
 
 type Label =
   'Active relayers' | 'Active stake' | 'Minimum stake' | 'Unstake wait' | 'Burn per relay';

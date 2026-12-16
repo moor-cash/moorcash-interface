@@ -5700,8 +5700,24 @@ body:not(:has(.home))
  * and screens of 1.5x and up have enough pixels already.
  */
 @media (max-resolution: 1.49dppx) {
-  svg[data-slot='icon']:not([shape-rendering='crispEdges']),
-  svg.solar:is(.art, .art-glyph) {
+  /* Zero specificity, so the light 3D rule below takes over for coloured icons. */
+  :where(
+    svg[data-slot='icon']:not([shape-rendering='crispEdges']),
+    svg.solar:is(.art, .art-glyph)
+  ) {
     filter: blur(0.3px);
   }
+}
+
+/*
+ * Light 3D for coloured icons: a soft shadow just under the glyph lifts it off the surface, and the shadow's edge
+ * also smooths the glyph's own stair steps on a 1x screen. Grey interface icons (chevrons, close, search) stay flat.
+ */
+.ic-glyph,
+.mark svg,
+.ic-chip svg {
+  filter: drop-shadow(0 1px 0.6px rgb(0 0 0 / 0.22)) drop-shadow(0 0 0.3px currentColor);
+}
+[data-theme='dark'] :is(.ic-glyph, .mark svg, .ic-chip svg) {
+  filter: drop-shadow(0 1px 0.8px rgb(0 0 0 / 0.6)) drop-shadow(0 0 0.3px currentColor);
 }
