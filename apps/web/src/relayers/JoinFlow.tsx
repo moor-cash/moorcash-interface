@@ -54,7 +54,7 @@ function Rules({ live }: { live: LiveRegistry | null }) {
             <dd className="rl-rules__unset">{NOT_SET}</dd>
           </div>
           <div>
-            <RuleTerm tip={TIPS.burn}>Burn per relay</RuleTerm>
+            <RuleTerm>Burn per relay</RuleTerm>
             <dd className="rl-rules__unset">{NOT_SET}</dd>
           </div>
           <div>
@@ -86,7 +86,7 @@ function Rules({ live }: { live: LiveRegistry | null }) {
           <dd>{durationText(rules.unstakeDelay)}</dd>
         </div>
         <div>
-          <RuleTerm tip={TIPS.burn}>Burn per relay</RuleTerm>
+          <RuleTerm>Burn per relay</RuleTerm>
           <dd>
             {rules.burnBps !== null
               ? `${bpsText(rules.burnBps)}% of each relayer fee, from your stake`

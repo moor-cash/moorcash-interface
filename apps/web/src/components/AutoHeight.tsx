@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { m } from 'motion/react';
-import { DURATION, EASE_OUT, SPRING, useReducedMotion } from '../lib/motion';
+import { DURATION, EASE_QUICK, SPRING, useReducedMotion } from '../lib/motion';
 
 /**
  * Follows its content's height with a short ease instead of jumping, so switching tabs or opening an option grows
@@ -42,7 +42,7 @@ export function AutoHeight({
           ? { duration: 0 }
           : spring
             ? SPRING.snappy
-            : { duration: DURATION.med, ease: EASE_OUT }
+            : { duration: DURATION.med, ease: EASE_QUICK }
       }
       style={{ overflow: moving ? 'hidden' : 'visible' }}
       onAnimationStart={() => setMoving(true)}

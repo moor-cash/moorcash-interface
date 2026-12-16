@@ -194,9 +194,7 @@ export function RelayerDetail({
       <Card title="Stake" className="rl-stats">
         <dl className="vlock__rows">
           <div>
-            <dt>
-              <Term tip={TIPS.stake}>Stake</Term>
-            </dt>
+            <dt>Stake</dt>
             <dd>
               {amountText(row.staked, decimals)} {symbol}
             </dd>
@@ -221,11 +219,7 @@ export function RelayerDetail({
           {/* The owner's panel above already shows the unstake; the same line twice reads as noise. */}
           {!mine && (
             <div>
-              <dt>
-                <Term tip={TIPS.unstake} label="How does unstaking work?">
-                  Unstaking
-                </Term>
-              </dt>
+              <dt>Unstaking</dt>
               <dd>
                 {unstake === 'none' ? (
                   'Nothing'

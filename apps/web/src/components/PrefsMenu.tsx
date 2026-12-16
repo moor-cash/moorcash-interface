@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, m } from 'motion/react';
 import { MenuDotsBold } from './icons';
 
-import { DURATION, EASE_OUT, SPRING } from '../lib/motion';
+import { MENU_POPOVER, SPRING } from '../lib/motion';
 import { useTheme, type ThemePref } from '../theme';
 
 const THEMES: { id: ThemePref; label: string }[] = [
@@ -65,10 +65,7 @@ export function PrefsMenu() {
             className="prefs__panel"
             role="group"
             aria-label="Preferences"
-            initial={{ opacity: 0, y: -4, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -4, transition: { duration: DURATION.fast, ease: EASE_OUT } }}
-            transition={SPRING.snappy}
+            {...MENU_POPOVER}
           >
             <div className="prefs__row">
               <span id="prefs-theme">Theme</span>

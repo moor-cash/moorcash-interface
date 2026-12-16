@@ -14,7 +14,7 @@ import {
 import { NETWORKS } from '../lib/onchain';
 import { useSession } from '../lib/session';
 import { isAddress, lookupToken, type FoundToken } from '../lib/tokenLookup';
-import { DURATION, EASE_OUT, SPRING, usePhone } from '../lib/motion';
+import { DURATION, EASE_OUT, POPOVER, usePhone } from '../lib/motion';
 import { ChainMark, TokenIcon } from './Logos';
 import { InfoTip } from './InfoTip';
 import { Mark } from './Mark';
@@ -72,9 +72,9 @@ function TokenOnChain({ symbol, size, chain }: { symbol: Symbol; size: number; c
 
 // The token list and the address lookup crossfade as whole blocks when the network or the mode changes.
 const blockFade = {
-  initial: { opacity: 0, y: 4 },
-  animate: { opacity: 1, y: 0, transition: { duration: 0.2, ease: EASE_OUT } },
-  exit: { opacity: 0, transition: { duration: 0.12, ease: EASE_OUT } },
+  initial: { opacity: 0 },
+  animate: { opacity: 1, transition: { duration: DURATION.med, ease: EASE_OUT } },
+  exit: { opacity: 0, transition: { duration: DURATION.exit, ease: EASE_OUT } },
 };
 
 const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
@@ -113,8 +113,6 @@ export function TokenSelect({ value, onChange, exclude, label, tokens, note, rol
   // The network filter. It only changes what the picker lists; the app switches network when a token is picked.
   const [net, setNet] = useState<NetFilter>(tokens ? chain : 'all');
   const [choosingNet, setChoosingNet] = useState(false);
-  // Rows stagger in only when the list changes network, not every time the picker opens.
-  const [stagger, setStagger] = useState(false);
   const [query, setQuery] = useState('');
   const [netQuery, setNetQuery] = useState('');
   const trigger = useRef<HTMLButtonElement>(null);
@@ -192,7 +190,6 @@ export function TokenSelect({ value, onChange, exclude, label, tokens, note, rol
     // A flow that offers only some tokens opens on its own network, so its short list is not mixed with others.
     setNet(tokens ? chain : 'all');
     setChoosingNet(false);
-    setStagger(false);
     setOpen(true);
   };
   const close = () => setOpen(false);
@@ -210,7 +207,6 @@ export function TokenSelect({ value, onChange, exclude, label, tokens, note, rol
     setChoosingNet(true);
   };
   const chooseNet = (id: NetFilter) => {
-    setStagger(id !== net);
     setNet(id);
     setChoosingNet(false);
     setQuery('');
@@ -314,14 +310,7 @@ export function TokenSelect({ value, onChange, exclude, label, tokens, note, rol
             </div>
             <AnimatePresence>
               {choosingNet && (
-                <m.div
-                  className="tnets"
-                  role="group"
-                  aria-label="Network"
-                  initial={{ opacity: 0, y: -4, scale: 0.97 }}
-                  animate={{ opacity: 1, y: 0, scale: 1, transition: SPRING.snappy }}
-                  exit={{ opacity: 0, y: -4, transition: { duration: 0.12, ease: EASE_OUT } }}
-                >
+                <m.div className="tnets" role="group" aria-label="Network" {...POPOVER}>
                   <label className="tnets__search">
                     <MagnifierLinear size={20} aria-hidden="true" />
                     <input
@@ -336,7 +325,7 @@ export function TokenSelect({ value, onChange, exclude, label, tokens, note, rol
                       onKeyDown={(e) => walkRows(e, netList.current, e.currentTarget)}
                     />
                   </label>
-                  <ul className="tnets__list" ref={netList} data-lenis-prevent="">
+                  <ul className="tnets__list" ref={netList}>
                     {!netQuery.trim() && (
                       <>
                         <li>
@@ -430,74 +419,47 @@ export function TokenSelect({ value, onChange, exclude, label, tokens, note, rol
                 <Reveal show={rows.length === 0}>
                   <p className="tpick__none">No token matches “{query}”.</p>
                 </Reveal>
-                <ul className="tpick__list" ref={list} aria-label={label} data-lenis-prevent="">
-                  <AnimatePresence initial={stagger}>
-                    {rows.flatMap(({ chain: on, token: t }, i) => {
-                      const address = addressOf(on, t.symbol);
-                      const current = on === chain;
-                      const selected = current && t.symbol === value;
-                      // Only rows near the top animate, so a long list filters without stutter.
-                      const moves = i < 12;
-                      // With every network listed, each network's tokens sit under its name, so a symbol on two chains never reads as a duplicate.
-                      const group =
-                        all && rows[i - 1]?.chain !== on ? (
-                          <m.li
-                            key={`net:${on}`}
-                            className="tpick__group"
-                            layout={moves ? 'position' : false}
-                            initial={{ opacity: 0 }}
-                            animate={{ opacity: 1, transition: { duration: DURATION.fast } }}
-                            exit={{ opacity: 0, transition: { duration: 0.1 } }}
-                          >
-                            <ChainMark id={on} size={16} />
-                            {chainOf(on).name}
-                            {on === chain && (
-                              <span className="tpick__groupnow">Current network</span>
-                            )}
-                          </m.li>
-                        ) : null;
-                      const row = (
-                        <m.li
-                          key={`${on}:${t.symbol}`}
-                          layout={moves ? 'position' : false}
-                          initial={{ opacity: 0, y: 4 }}
-                          animate={{
-                            opacity: 1,
-                            y: 0,
-                            transition: {
-                              duration: moves ? DURATION.fast : 0,
-                              ease: EASE_OUT,
-                              delay: stagger && i < 8 ? i * 0.02 : 0,
-                            },
-                          }}
-                          exit={{ opacity: 0, transition: { duration: moves ? 0.1 : 0 } }}
-                          transition={SPRING.snappy}
+                <ul className="tpick__list" ref={list} aria-label={label}>
+                  {/* Rows appear at once and filter without movement, as Uniswap's token list does. */}
+                  {rows.flatMap(({ chain: on, token: t }, i) => {
+                    const address = addressOf(on, t.symbol);
+                    const current = on === chain;
+                    const selected = current && t.symbol === value;
+                    // With every network listed, each network's tokens sit under its name, so a symbol on two chains never reads as a duplicate.
+                    const group =
+                      all && rows[i - 1]?.chain !== on ? (
+                        <li key={`net:${on}`} className="tpick__group">
+                          <ChainMark id={on} size={16} />
+                          {chainOf(on).name}
+                          {on === chain && <span className="tpick__groupnow">Current network</span>}
+                        </li>
+                      ) : null;
+                    const row = (
+                      <li key={`${on}:${t.symbol}`}>
+                        <button
+                          type="button"
+                          className="tpick__row"
+                          aria-current={selected || undefined}
+                          disabled={current && t.symbol === exclude}
+                          onClick={() => pick(t.symbol, on)}
+                          onKeyDown={(e) => walkRows(e, list.current, search.current)}
                         >
-                          <button
-                            type="button"
-                            className="tpick__row"
-                            aria-current={selected || undefined}
-                            disabled={current && t.symbol === exclude}
-                            onClick={() => pick(t.symbol, on)}
-                            onKeyDown={(e) => walkRows(e, list.current, search.current)}
-                          >
-                            <TokenOnChain symbol={t.symbol} size={40} chain={on} />
-                            <span className="tpick__text">
-                              <span className="tpick__sym">{t.name}</span>
-                              <span className="tpick__sub">
-                                {t.symbol}
-                                {!all && address ? (
-                                  <span className="tpick__addr">{short(address)}</span>
-                                ) : null}
-                              </span>
+                          <TokenOnChain symbol={t.symbol} size={40} chain={on} />
+                          <span className="tpick__text">
+                            <span className="tpick__sym">{t.name}</span>
+                            <span className="tpick__sub">
+                              {t.symbol}
+                              {!all && address ? (
+                                <span className="tpick__addr">{short(address)}</span>
+                              ) : null}
                             </span>
-                            {selected && <Mark tone="ok" size={20} />}
-                          </button>
-                        </m.li>
-                      );
-                      return group ? [group, row] : [row];
-                    })}
-                  </AnimatePresence>
+                          </span>
+                          {selected && <Mark tone="ok" size={20} />}
+                        </button>
+                      </li>
+                    );
+                    return group ? [group, row] : [row];
+                  })}
                 </ul>
               </m.div>
             )}

@@ -27,7 +27,6 @@ import { EmptyBalance } from './components/EmptyBalance';
 import { Portfolio } from './swap/Portfolio';
 import { ConnectWallet } from './components/ConnectWallet';
 import { Footer } from './components/Footer';
-import { SmoothScroll } from './components/SmoothScroll';
 import { AutoHeight } from './components/AutoHeight';
 import { Pop, PresenceBoundary, Reveal } from './components/Presence';
 import { OpenConnect } from './swap/connect';
@@ -96,23 +95,18 @@ const HomePage = lazy(loadHomePage);
 const VotePage = lazy(() => import('./pages/VotePage'));
 const RelayersPage = lazy(() => import('./pages/RelayersPage'));
 
-/** Each route fades out quickly and the next one rises in, so moving between pages never cuts. */
-const routeMotion = {
-  initial: { opacity: 0, y: 8 },
-  animate: { opacity: 1, y: 0, transition: { duration: 0.24, ease: EASE_OUT } },
-  exit: { opacity: 0, transition: { duration: 0.12, ease: EASE_OUT } },
+/**
+ * Like Uniswap's app, a new route or tab replaces the old one at once and only fades in (their spore-enter-fade-in,
+ * 200 ms ease-out); nothing slides, so navigation never waits on an exit.
+ */
+const swapIn = {
+  initial: { opacity: 0 },
+  animate: { opacity: 1, transition: { duration: DURATION.med, ease: EASE_OUT } },
+  exit: { opacity: 0, transition: { duration: 0 } },
 };
-const pageMotion = {
-  initial: { opacity: 0, y: 6 },
-  animate: { opacity: 1, y: 0, transition: { duration: DURATION.med, ease: EASE_OUT } },
-  exit: { opacity: 0, transition: { duration: 0.1, ease: EASE_OUT } },
-};
-// Panels slide a few pixels toward the tab that was picked; the old one only fades, quickly.
-const panelMotion = {
-  initial: (dir: number) => ({ opacity: 0, x: dir * 8 }),
-  animate: { opacity: 1, x: 0, transition: { duration: 0.2, ease: EASE_OUT } },
-  exit: { opacity: 0, transition: { duration: 0.1, ease: EASE_OUT } },
-};
+const routeMotion = swapIn;
+const pageMotion = swapIn;
+const panelMotion = swapIn;
 
 /** Scrolls and moves focus for a navigation once the new page has mounted, after the old one has faded out. */
 function RouteEntered({ path, children }: { path: string; children: ReactNode }) {
@@ -238,7 +232,6 @@ function Shell() {
   return (
     <OpenConnect.Provider value={openWallet}>
       <div className={`app${onApp ? ' app--trade' : ''}`}>
-        <SmoothScroll />
         <a className="skip" href="#main">
           Skip to content
         </a>

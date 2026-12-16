@@ -29,10 +29,11 @@ type Props = {
   roll?: number;
 };
 
+// Uniswap's hover-reveal presets: 8px up and 95% scale, 200 ms ease-out both ways; neighbours slide on the fast curve.
 const chipMotion = {
-  initial: { opacity: 0, scale: 0.94 },
-  animate: { opacity: 1, scale: 1, transition: { duration: DURATION.fast, ease: EASE_OUT } },
-  exit: { opacity: 0, scale: 0.96, transition: { duration: 0.1, ease: EASE_OUT } },
+  initial: { opacity: 0, y: -8, scale: 0.95 },
+  animate: { opacity: 1, y: 0, scale: 1, transition: { duration: DURATION.med, ease: EASE_OUT } },
+  exit: { opacity: 0, y: -8, scale: 0.95, transition: { duration: DURATION.med, ease: EASE_OUT } },
   transition: SPRING.snappy,
 };
 

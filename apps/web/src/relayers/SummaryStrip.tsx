@@ -8,22 +8,19 @@ import {
 } from '../components/icons';
 
 import type { Hue } from '../components/IconChip';
-import { Term, termLabel } from '../components/InfoTip';
 import { Swap } from '../components/Presence';
 import { amountText, bpsText, durationText } from '../lib/format';
 import type { LiveRegistry } from '../lib/relayers';
-import { TIPS } from './tips';
 
 type Label =
   'Active relayers' | 'Active stake' | 'Minimum stake' | 'Unstake wait' | 'Burn per relay';
 
-/** Each figure keeps the hue of what it measures: relay blue, stake green, rules violet, waiting amber, burn orange.
-    Only the unstake wait carries a tip; the other labels say what they count. */
-const TILE: Record<Label, { icon: Icon; hue: Hue; tip?: string }> = {
+/** Each figure keeps the hue of what it measures: relay blue, stake green, rules violet, waiting amber, burn orange. */
+const TILE: Record<Label, { icon: Icon; hue: Hue }> = {
   'Active relayers': { icon: LayersMinimalisticBold, hue: 'blue' },
   'Active stake': { icon: CoinsBold, hue: 'green' },
   'Minimum stake': { icon: HandMoneyBold, hue: 'violet' },
-  'Unstake wait': { icon: HourglassBold, hue: 'amber', tip: TIPS.unstake },
+  'Unstake wait': { icon: HourglassBold, hue: 'amber' },
   'Burn per relay': { icon: FireBold, hue: 'orange' },
 };
 const LABELS = ['Active relayers', 'Active stake', 'Minimum stake', 'Unstake wait'] as const;
@@ -39,18 +36,12 @@ function Tile({
   sub?: string;
   className?: string;
 }) {
-  const { tip, icon: Glyph, hue } = TILE[label];
+  const { icon: Glyph, hue } = TILE[label];
   return (
     <div className={`rl-tile tint${className ? ` ${className}` : ''}`}>
       <dt>
         <Glyph className={`ic-glyph ic--${hue}`} size={16} aria-hidden="true" />
-        {tip ? (
-          <Term tip={tip} label={termLabel(label)}>
-            {label}
-          </Term>
-        ) : (
-          label
-        )}
+        {label}
       </dt>
       <dd>
         <Swap k={value} y={3}>

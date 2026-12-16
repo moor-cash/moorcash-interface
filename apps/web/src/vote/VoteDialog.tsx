@@ -3,7 +3,6 @@ import { m } from 'motion/react';
 import { CloseLinear } from '../components/icons';
 
 import { AutoHeight } from '../components/AutoHeight';
-import { Term } from '../components/InfoTip';
 import { Mark } from '../components/Mark';
 import { Overlay } from '../components/Overlay';
 import { Swap } from '../components/Presence';
@@ -16,7 +15,6 @@ import {
   type TokenInfo,
 } from '../lib/governance';
 import { SPRING } from '../lib/motion';
-import { TIPS } from './tips';
 import { useTx } from './useTx';
 import type { GovActions } from './useGovernance';
 import { ErrorLine, TxButton } from '../components/chain/parts';
@@ -132,9 +130,7 @@ export function VoteDialog({
                   />
                 </label>
                 <p className="vdlg__row">
-                  <Term tip={TIPS.power} label="What is voting power?">
-                    Your voting power
-                  </Term>
+                  Your voting power
                   <strong>{amount(locked)}</strong>
                 </p>
                 {demo && (

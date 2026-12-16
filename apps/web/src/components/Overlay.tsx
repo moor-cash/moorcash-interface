@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { AnimatePresence, m } from 'motion/react';
 
 import { useDialogFocus } from '../lib/hooks';
-import { DURATION, EASE_OUT, SPRING, usePhone } from '../lib/motion';
+import { DURATION, EASE_FAST, EASE_IN_OUT, usePhone } from '../lib/motion';
 
 export type OverlayProps = {
   open: boolean;
@@ -82,19 +82,28 @@ function DesktopDialog({
     };
   }, [initialFocus, modal]);
 
+  // Uniswap's modal timing: the scrim fades in over 300 ms on its own while the panel rises 12px in 100 ms. A modal
+  // closes in one frame, scrim and all, as Uniswap's does. A corner panel hangs from the top, so it moves the other
+  // way and drops 10px in 80 ms on close. No scale either way.
+  const rise = modal ? 1 : -1;
   return (
     <m.div
       className={`ovl ${modal ? 'ovl--modal' : 'ovl--clear'}`}
       data-overlay=""
-      data-lenis-prevent=""
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0, transition: { duration: DURATION.fast, ease: EASE_OUT } }}
-      transition={{ duration: DURATION.fast, ease: EASE_OUT }}
       onPointerDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
+      {modal && (
+        <m.div
+          className="ovl__scrim"
+          onPointerDown={onClose}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0, transition: { duration: 0 } }}
+          transition={{ duration: DURATION.overlay, ease: EASE_IN_OUT }}
+        />
+      )}
       <m.div
         ref={panel}
         className={`dpanel ${modal ? 'dpanel--modal' : 'dpanel--corner'} ${className ?? ''}`}
@@ -102,15 +111,13 @@ function DesktopDialog({
         aria-modal="true"
         aria-label={label}
         tabIndex={-1}
-        initial={{ opacity: 0, scale: 0.97, y: modal ? 8 : -6 }}
-        animate={{ opacity: 1, scale: 1, y: 0 }}
-        exit={{
-          opacity: 0,
-          scale: 0.98,
-          y: modal ? 4 : -4,
-          transition: { duration: DURATION.fast, ease: EASE_OUT },
-        }}
-        transition={SPRING.soft}
+        initial={{ opacity: 0, y: 12 * rise }}
+        animate={{ opacity: 1, y: 0, transition: { duration: DURATION.fast, ease: EASE_FAST } }}
+        exit={
+          modal
+            ? { opacity: 0, transition: { duration: 0 } }
+            : { opacity: 0, y: -10, transition: { duration: DURATION.exit, ease: EASE_FAST } }
+        }
         onKeyDown={(e) => {
           if (e.key !== 'Escape') return;
           e.stopPropagation();

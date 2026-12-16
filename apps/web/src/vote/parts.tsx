@@ -66,7 +66,7 @@ export function RulesCard({
     ['Quorum', `${bpsText(p.quorumBps)}% of supply`, TIPS.quorum],
     ['Voting', durationText(p.votingPeriod)],
     ['Wait after passing', durationText(p.timelockDelay)],
-    ['Window to run it', durationText(executionWindow), TIPS.window],
+    ['Window to run it', durationText(executionWindow)],
   ] as const;
   return (
     <section className="vcard vrulecard" aria-labelledby="vrulecard-title">

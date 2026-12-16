@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { AnimatePresence, m, PresenceContext, type Transition } from 'motion/react';
-import { DURATION, EASE_OUT, useReducedMotion } from '../lib/motion';
+import { DURATION, EASE_OUT, EASE_QUICK, useReducedMotion } from '../lib/motion';
 
 /**
  * Small presence helpers shared by the app, so every swap of content, every row that comes and goes and every
@@ -40,7 +40,7 @@ export function Swap({
   y = 4,
   x = 0,
   scale = 1,
-  enter = 0.18,
+  enter = DURATION.med,
   exit = 0.12,
   initial = false,
 }: SwapProps) {
@@ -96,9 +96,12 @@ export function Reveal({
 }) {
   const reduced = useReducedMotion();
   const M = as === 'li' ? m.li : m.div;
-  const height: Transition = reduced ? { duration: 0 } : enterT(DURATION.med);
+  // Height runs on Uniswap's quick curve both ways, as their HeightAnimator does.
+  const height: Transition = reduced
+    ? { duration: 0 }
+    : { duration: DURATION.med, ease: EASE_QUICK };
   // Under reduced motion the height snaps once the fade is over, rather than while the text is still visible.
-  const closeT: Transition = reduced ? { duration: 0, delay: 0.12 } : enterT(DURATION.fast);
+  const closeT: Transition = reduced ? { duration: 0, delay: 0.12 } : height;
   return (
     <AnimatePresence initial={false}>
       {show && (

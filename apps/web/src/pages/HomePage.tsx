@@ -566,14 +566,6 @@ function GovernanceArt({ live }: { live: boolean }) {
   );
 }
 
-const MOOR_ADDRESS_TIP =
-  'A Moor address receives tokens into a private balance in the pool instead of a public wallet, so the transfer does not show who paid whom.';
-const POOL_TIP =
-  'One shared contract that holds every user’s tokens. Onchain it shows what the pool holds, not which part is whose.';
-const RELAYER_TIP =
-  'An independent operator that sends your transaction and pays its gas. Its fee comes out of your private balance, so your wallet is not shown as the sender.';
-const QUORUM_TIP = `At least ${RULES.quorum} of the Moor token supply has to vote, or the proposal fails.`;
-
 const LIVE: LiveProduct[] = [
   {
     kind: 'trade',
@@ -584,9 +576,8 @@ const LIVE: LiveProduct[] = [
     title: 'Trade from a balance not tied to your wallet',
     body: (
       <>
-        Swap any token on the best route across Uniswap and launchpads. Send to a{' '}
-        <Term tip={MOOR_ADDRESS_TIP}>Moor address</Term> with no Moor fee, or withdraw to any
-        wallet.
+        Swap any token on the best route across Uniswap and launchpads. Send to a Moor address with
+        no Moor fee, or withdraw to any wallet.
       </>
     ),
     cta: 'Open the app',
@@ -601,8 +592,8 @@ const LIVE: LiveProduct[] = [
     title: 'A balance only your key can read',
     body: (
       <>
-        Onchain, your tokens sit in the <Term tip={POOL_TIP}>shared pool.</Term> Only your key can
-        tell which ones are yours, and it never leaves your device.
+        Onchain, your tokens sit in the shared pool. Only your key can tell which ones are yours,
+        and it never leaves your device.
       </>
     ),
     cta: 'Open Portfolio',
@@ -615,12 +606,7 @@ const LIVE: LiveProduct[] = [
     icon: LayersMinimalisticBold,
     name: 'Relayers',
     title: 'Your wallet never pays gas',
-    body: (
-      <>
-        Independent <Term tip={RELAYER_TIP}>relayers</Term> send your transaction and pay its gas.
-        Moor runs none of them.
-      </>
-    ),
+    body: <>Independent relayers send your transaction and pay its gas. Moor runs none of them.</>,
     cta: 'How relayers work',
     href: '/docs/relayers',
   },
@@ -633,9 +619,8 @@ const LIVE: LiveProduct[] = [
     title: 'No quiet changes',
     body: (
       <>
-        Every upgrade needs a vote with locked Moor tokens, a{' '}
-        <Term tip={QUORUM_TIP}>{RULES.quorum} quorum</Term> and a {RULES.wait} wait before it
-        applies.
+        Every upgrade needs a vote with locked Moor tokens, a {RULES.quorum} quorum and a{' '}
+        {RULES.wait} wait before it applies.
       </>
     ),
     cta: 'Read security',
@@ -1102,14 +1087,7 @@ function Privacy() {
             </ul>
           </div>
           <div className="pv pv--public tint tint--amber">
-            <h3>
-              <Term
-                tip="Onchain means written to the public blockchain, where anyone can look it up for good. Moving tokens into or out of the pool is always onchain."
-                label="What stays on the record?"
-              >
-                On the record
-              </Term>
-            </h3>
+            <h3>On the record</h3>
             <ul>
               {PUBLIC.map((line) => (
                 <li key={line}>

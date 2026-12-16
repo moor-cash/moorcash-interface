@@ -7,9 +7,10 @@ import { useSession } from '../lib/session';
 import { Mark } from './Mark';
 import { Swap } from './Presence';
 
-const enter = { opacity: 0, y: 12, scale: 0.98 };
-const shown = { opacity: 1, y: 0, scale: 1 };
-const leave = { opacity: 0, scale: 0.98, transition: { duration: DURATION.fast, ease: EASE_OUT } };
+// Uniswap's fadeInBelow and fadeOutDown presets: 10px, 200 ms ease-out, no scale.
+const enter = { opacity: 0, y: 10 };
+const shown = { opacity: 1, y: 0, transition: { duration: DURATION.med, ease: EASE_OUT } };
+const leave = { opacity: 0, y: 10, transition: { duration: DURATION.med, ease: EASE_OUT } };
 
 /**
  * Short notices at the bottom of the screen for things that finish or fail while the user is looking elsewhere, and

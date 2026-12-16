@@ -2,7 +2,7 @@ import { useId } from 'react';
 import { AnimatePresence, m } from 'motion/react';
 import { AltArrowDownLinear } from './icons';
 import { usePopover } from '../lib/hooks';
-import { EASE_OUT, SPRING } from '../lib/motion';
+import { POPOVER } from '../lib/motion';
 import { Mark } from './Mark';
 
 export type ListboxOption = { value: string; label: string; detail?: string };
@@ -65,10 +65,7 @@ export function Listbox({
             className="lbox__menu"
             role="listbox"
             aria-labelledby={labelId}
-            data-lenis-prevent=""
-            initial={{ opacity: 0, y: -4, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1, transition: SPRING.snappy }}
-            exit={{ opacity: 0, y: -4, transition: { duration: 0.12, ease: EASE_OUT } }}
+            {...POPOVER}
           >
             {options.map((o) => {
               const selected = o.value === current?.value;

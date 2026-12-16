@@ -27,8 +27,6 @@ import { TokenSelect } from './TokenSelect';
 import { PublicMark, Shield } from './Shield';
 import { IconChip } from './IconChip';
 import { NAV_GLYPHS } from './navItems';
-import { Term } from './InfoTip';
-import { TIPS } from '../swap/tips';
 import { Reveal } from './Presence';
 import { localToken, useLocalAction } from '../lib/localAction';
 import { TestAccounts } from '../dev/DevWallet';
@@ -283,15 +281,11 @@ function MoveInForm({ onDone }: { onDone: (message: string) => void }) {
       </div>
       <dl className="costs">
         <div>
-          <dt>
-            <Term tip={TIPS.moorFeeFree}>Moor fee</Term>
-          </dt>
+          <dt>Moor fee</dt>
           <dd>Free</dd>
         </div>
         <div>
-          <dt>
-            <Term tip={TIPS.gas}>Network gas</Term>
-          </dt>
+          <dt>Network gas</dt>
           <dd>Estimated in the review</dd>
         </div>
       </dl>
@@ -328,7 +322,7 @@ function MoveInForm({ onDone }: { onDone: (message: string) => void }) {
           rows={[
             { label: 'From your wallet', value: `${fmt(value)} ${symbol}`, strong: true },
             { label: 'To', value: 'Your private balance' },
-            { label: 'Moor fee', value: 'Free', tip: TIPS.moorFeeFree },
+            { label: 'Moor fee', value: 'Free' },
           ]}
           privacy={{
             kind: 'public',

@@ -216,18 +216,29 @@
 
 :root {
   --font: 'Albert Sans Variable', ui-sans-serif, system-ui, sans-serif;
-  /* Motion: one curve for nearly everything, three durations. src/lib/motion.ts mirrors these for JS animations. */
-  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
-  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
-  /* Only for small objects that should land with a little overshoot, such as the flip arrow. */
-  --ease-spring: cubic-bezier(0.34, 1.36, 0.64, 1);
-  --d-fast: 160ms;
-  --d-med: 220ms;
-  --d-slow: 320ms;
+  /* Motion follows Uniswap's web curves (packages/tailwind/src/animations/curves.ts in Uniswap/interface): short,
+     transform and opacity only, no overshoot. Colours switch instantly so a theme toggle never flashes. src/lib/motion.ts
+     mirrors these for JS animations. */
+  --ease-uni-fast: cubic-bezier(0.17, 0.67, 0.45, 1);
+  --ease-uni-quick: cubic-bezier(0.25, 0.46, 0.45, 0.94);
+  --ease-uni-lazy: cubic-bezier(0.25, 0.1, 0.25, 1);
+  --ease-out: var(--ease-uni-fast);
+  --ease-in-out: ease-in-out;
+  /* Kept for older rules; Uniswap's web has no overshoot, so this is the quick curve now. */
+  --ease-spring: var(--ease-uni-quick);
+  --d-press: 80ms;
+  --d-exit: 80ms;
+  --d-fast: 100ms;
+  --d-pop: 150ms;
+  --d-med: 200ms;
+  --d-presence: 200ms;
+  --d-sheet: 200ms;
+  --d-overlay: 300ms;
+  --d-slow: 300ms;
   --ease: var(--ease-out);
   --out: var(--ease-out);
   --spring: var(--ease-spring);
-  --drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --drawer: ease-in-out;
   --t: var(--d-fast);
 
   /* Type scale: nine steps, whole pixels only. Neighbouring steps differ by at least 2px below 16 and by a ratio of
@@ -458,15 +469,14 @@ h3 {
 p {
   text-wrap: pretty;
 }
-/* Reduced motion: nothing moves, but colour and opacity still fade briefly so state changes stay readable, and
+/* Reduced motion: nothing moves, but opacity still fades briefly so state changes stay readable, and
    spinners keep turning so a busy state still reads as busy. */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
-    transition-property:
-      opacity, color, background-color, border-color, box-shadow, outline-color !important;
-    transition-duration: 120ms !important;
+    transition-property: opacity, box-shadow, outline-color !important;
+    transition-duration: 100ms !important;
     transition-delay: 0ms !important;
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
@@ -483,21 +493,6 @@ p {
 }
 .fonts-pending #root {
   opacity: 0;
-}
-
-/* Lenis smooth scroll (desktop pointers only, src/components/SmoothScroll.tsx). */
-html.lenis,
-html.lenis body {
-  height: auto;
-}
-.lenis:not(.lenis-autoToggle).lenis-stopped {
-  overflow: clip;
-}
-.lenis [data-lenis-prevent] {
-  overscroll-behavior: contain;
-}
-.lenis.lenis-smooth iframe {
-  pointer-events: none;
 }
 
 /* Icons that carry meaning (done, can't, careful, note) render through <Mark>: a Solar circle glyph in the tone, its
@@ -678,9 +673,6 @@ html.lenis body {
   padding: 0 var(--gutter-bar);
   background: transparent;
   border-bottom: 1px solid transparent;
-  transition:
-    background-color var(--d-med) var(--ease-out),
-    border-bottom-color var(--d-med) var(--ease-out);
 }
 .top[data-scrolled] {
   background: var(--bg);
@@ -727,12 +719,11 @@ html.lenis body {
   font-weight: var(--fw-ui);
   box-shadow: inset 0 0 0 1px var(--line);
   transition:
-    background-color var(--t) var(--ease),
     box-shadow var(--t) var(--ease),
-    transform var(--d-fast) var(--out);
+    transform var(--d-press) ease-in-out;
 }
 .pill:active {
-  transform: scale(0.96);
+  transform: scale(0.98);
 }
 .pill:hover {
   box-shadow: inset 0 0 0 1px var(--ink-3);
@@ -811,17 +802,14 @@ html.lenis body {
   border-radius: 50%;
   color: var(--ink-2);
   box-shadow: inset 0 0 0 1px var(--line);
-  transition:
-    color var(--t) var(--ease),
-    background-color var(--t) var(--ease),
-    transform var(--d-fast) var(--out);
+  transition: transform var(--d-press) ease-in-out;
 }
 .drawer__close:hover {
   color: var(--ink);
   background: var(--well);
 }
 .drawer__close:active {
-  transform: scale(0.96);
+  transform: scale(0.98);
 }
 .drawer__body {
   display: grid;
@@ -987,14 +975,14 @@ html.lenis body {
   align-items: center;
 }
 
-/* Privacy mark: a green lock for private, a calm blue globe for public. */
+/* Privacy mark: a green checked shield for private, a gold warning shield for public. */
 .shield {
   flex: none;
   --shield-tone: var(--icon-ok);
   color: var(--shield-tone);
 }
 .shield--public {
-  --shield-tone: var(--hue-blue);
+  --shield-tone: var(--hue-amber);
 }
 .act--primary .shield {
   --shield-tone: var(--primary-ink);
@@ -1019,13 +1007,11 @@ html.lenis body {
   background: var(--accent);
   color: var(--accent-ink);
   transition:
-    background-color var(--d-med) var(--out),
-    color var(--d-med) var(--out),
     filter var(--d-med) var(--out),
-    transform var(--d-fast) var(--out);
+    transform var(--d-press) ease-in-out;
 }
 .split__btn:active:not(:disabled) {
-  transform: scale(0.96);
+  transform: scale(0.98);
 }
 /* The shield hops a little on hover; the private one also tilts, as if closing. */
 .split__btn .shield {
@@ -1339,7 +1325,6 @@ html.lenis body {
   border-radius: var(--r-pill);
   background: var(--act);
   box-shadow: var(--ring-strong);
-  transition: background-color var(--d-med) var(--out);
 }
 /* Off is a white knob on a grey track, so a dark knob never reads as "on". */
 .toggle__track::after {
@@ -1354,9 +1339,7 @@ html.lenis body {
   box-shadow:
     0 0 0 0.5px rgb(11 13 12 / 0.12),
     0 1px 2px rgb(11 13 12 / 0.2);
-  transition:
-    transform var(--d-slow) var(--spring),
-    background-color var(--d-med) var(--out);
+  transition: transform var(--d-slow) var(--spring);
 }
 .toggle input:checked + .toggle__track {
   background: var(--accent);
@@ -1409,7 +1392,6 @@ html.lenis body {
   padding: 12px 10px;
   border-radius: var(--r-sm);
   text-align: left;
-  transition: background-color var(--t) var(--ease);
 }
 .hist__row:hover,
 .hist li[data-open='true'] .hist__row {
@@ -1529,12 +1511,18 @@ html.lenis body {
   min-width: 0;
 }
 /* While the next network loads, the figures that belong to the old one dim; they crossfade once it lands. */
-.box .tsel__btn,
 .box .well__usd,
 .box .well__bal {
   transition-property: opacity, box-shadow, transform;
   transition-duration: var(--d-fast);
   transition-timing-function: var(--ease-out);
+}
+/* The pill keeps its 80 ms press timing here too; the network-switch dim rides on the same opacity transition. */
+.box .tsel__btn {
+  transition:
+    box-shadow var(--d-fast) var(--ease-out),
+    transform var(--d-press) ease-in-out,
+    opacity var(--d-press) ease-in-out;
 }
 .box[data-switching] .tsel__btn,
 .box[data-switching] .well__usd,
@@ -1558,7 +1546,6 @@ html.lenis body {
   font-weight: var(--fw-ui);
   color: var(--ink-2);
   -webkit-tap-highlight-color: transparent;
-  transition: color var(--d-fast) var(--ease-out);
 }
 .modes__tab::after {
   content: '';
@@ -1593,9 +1580,7 @@ html.lenis body {
   box-shadow:
     inset 0 0 0 1px var(--line),
     var(--shadow);
-  transition:
-    background-color var(--d-slow) var(--ease),
-    box-shadow var(--d-slow) var(--ease);
+  transition: box-shadow var(--d-slow) var(--ease);
 }
 
 /* Wells */
@@ -1610,7 +1595,6 @@ html.lenis body {
   border-radius: var(--r-lg);
   background: var(--well);
   box-shadow: inset 0 0 0 1px var(--well-line);
-  transition: background-color var(--d-slow) var(--ease);
 }
 .well__top {
   display: flex;
@@ -1653,7 +1637,6 @@ html.lenis body {
 }
 .well__input--out {
   display: block;
-  transition: color var(--d-fast) var(--ease-out);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1711,13 +1694,11 @@ html.lenis body {
   font-weight: var(--fw-ui);
   box-shadow: inset 0 0 0 1px var(--line);
   transition:
-    background-color var(--t) var(--ease),
-    color var(--t) var(--ease),
     box-shadow var(--t) var(--ease),
-    transform var(--d-fast) var(--out);
+    transform var(--d-press) ease-in-out;
 }
 .chip:active:not(:disabled) {
-  transform: scale(0.96);
+  transform: scale(0.98);
 }
 .chip:hover:not(:disabled) {
   box-shadow: inset 0 0 0 1px var(--ink-3);
@@ -1748,10 +1729,10 @@ html.lenis body {
   box-shadow: inset 0 0 0 1px var(--line);
   transition:
     box-shadow var(--t) var(--ease),
-    transform var(--d-fast) var(--out);
+    transform var(--d-press) ease-in-out;
 }
 .tsel__btn:active {
-  transform: scale(0.96);
+  transform: scale(0.98);
 }
 .tsel__btn:hover {
   box-shadow: inset 0 0 0 1px var(--ink-3);
@@ -1813,10 +1794,7 @@ html.lenis body {
   color: var(--ink-2);
   box-shadow: 0 0 0 4px var(--box);
   transform: translateX(-50%);
-  transition:
-    color var(--d-fast) var(--ease-out),
-    background-color var(--d-fast) var(--ease-out),
-    transform var(--d-fast) var(--ease-out);
+  transition: transform var(--d-press) ease-in-out;
 }
 /* Each press turns the arrows half a turn (--turn, set in FlipButton), with a small settle at the end. */
 .flip__btn svg {
@@ -1824,7 +1802,7 @@ html.lenis body {
   transition: transform var(--d-slow) var(--ease-spring);
 }
 .flip__btn:active {
-  transform: translateX(-50%) scale(0.92);
+  transform: translateX(-50%) scale(0.98);
 }
 @media (hover: hover) and (pointer: fine) {
   .flip__btn:hover {
@@ -1875,10 +1853,7 @@ html.lenis body {
   color: var(--act-ink);
   font-size: var(--fs-base);
   font-weight: var(--fw-ui);
-  transition:
-    background-color var(--t) var(--ease),
-    color var(--t) var(--ease),
-    transform var(--d-fast) var(--out);
+  transition: transform var(--d-press) ease-in-out;
 }
 .act:active:not(:disabled) {
   transform: scale(0.98);
@@ -1952,11 +1927,6 @@ html.lenis body {
   background: var(--caution-surface);
   box-shadow: var(--caution-ring);
   color: var(--ink);
-}
-.notes__icon {
-  flex: none;
-  margin-top: calc((1lh - var(--mark)) / 2);
-  margin-top: round(nearest, (1lh - var(--mark)) / 2, 1px);
 }
 .rate {
   display: flex;
@@ -2092,9 +2062,7 @@ html.lenis body {
   cursor: not-allowed;
 }
 .well--field {
-  transition:
-    opacity var(--d-fast) var(--ease-out),
-    background-color var(--d-slow) var(--ease);
+  transition: opacity var(--d-fast) var(--ease-out);
 }
 .well--field[data-locked='true'] {
   opacity: 0.5;
@@ -2445,16 +2413,14 @@ html.lenis body {
   cursor: pointer;
   user-select: none;
   transition:
-    background-color var(--t) var(--ease),
-    color var(--t) var(--ease),
     box-shadow var(--t) var(--ease),
-    transform var(--d-fast) var(--out);
+    transform var(--d-press) ease-in-out;
 }
 .seg__opt:hover {
   color: var(--ink);
 }
 .seg__opt:active {
-  transform: scale(0.96);
+  transform: scale(0.98);
 }
 @media (pointer: coarse) {
   .seg__opt {
@@ -2536,9 +2502,7 @@ html.lenis body {
   border-radius: var(--r-md);
   box-shadow: inset 0 0 0 1px var(--line);
   cursor: pointer;
-  transition:
-    box-shadow var(--t) var(--ease),
-    background-color var(--t) var(--ease);
+  transition: box-shadow var(--t) var(--ease);
 }
 .opt + .opt {
   margin-top: 8px;
@@ -2628,7 +2592,6 @@ html.lenis body {
   text-decoration: underline;
   text-decoration-color: var(--hairline-strong);
   text-underline-offset: 3px;
-  transition: text-decoration-color var(--t) var(--ease);
 }
 .set__link:hover {
   text-decoration-color: currentColor;
@@ -2721,7 +2684,6 @@ html.lenis body {
   padding: 6px 10px;
   border-radius: var(--r-sm);
   text-align: left;
-  transition: background-color var(--d-fast) var(--ease-out);
 }
 .lbox__row:hover,
 .lbox__row:focus-visible {
@@ -2755,7 +2717,6 @@ html.lenis body {
   font-size: var(--fs-ui);
   font-weight: var(--fw-ui);
   color: var(--ink-2);
-  transition: color var(--d-fast) var(--ease-out);
 }
 .fanout:has(> .toggle-row input:checked) {
   padding: 4px 16px 14px;
@@ -2825,7 +2786,6 @@ html.lenis body {
   gap: 10px;
   padding: 6px 0;
   color: var(--ink-2);
-  transition: color var(--t) var(--ease);
 }
 .steps__item[data-state='now'] {
   color: var(--ink);
@@ -2842,9 +2802,7 @@ html.lenis body {
   height: 16px;
   border-radius: 50%;
   box-shadow: inset 0 0 0 1.5px var(--line);
-  transition:
-    background-color var(--d-med) var(--out),
-    box-shadow var(--d-med) var(--out);
+  transition: box-shadow var(--d-med) var(--out);
 }
 .steps__item[data-state='now'] .steps__mark {
   box-shadow: inset 0 0 0 1.5px currentColor;
@@ -3031,10 +2989,7 @@ html.lenis body {
   color: var(--ink-2);
   font-variant-numeric: tabular-nums;
   -webkit-tap-highlight-color: transparent;
-  transition:
-    color var(--d-fast) var(--ease-out),
-    background-color var(--d-fast) var(--ease-out),
-    transform var(--d-fast) var(--ease-out);
+  transition: transform var(--d-press) ease-in-out;
 }
 .pp__btn[data-custom] {
   color: var(--ink);
@@ -3046,7 +3001,7 @@ html.lenis body {
   color: var(--warn);
 }
 .pp__btn:active {
-  transform: scale(0.94);
+  transform: scale(0.98);
 }
 .pp__btn[aria-expanded='true'] {
   color: var(--ink);
@@ -3238,12 +3193,10 @@ html.lenis body {
   color: var(--ink);
   background: var(--box);
   box-shadow: var(--ring-strong);
-  transition:
-    background-color var(--d-fast) var(--ease-out),
-    transform var(--d-fast) var(--ease-out);
+  transition: transform var(--d-press) ease-in-out;
 }
 .intro__ok:active {
-  transform: scale(0.97);
+  transform: scale(0.98);
 }
 @media (hover: hover) and (pointer: fine) {
   .intro__ok:hover {
@@ -3458,12 +3411,10 @@ html.lenis body {
   border-radius: 50%;
   background: var(--ic-bg);
   color: var(--ic-fg);
-  transition:
-    background-color var(--d-fast) var(--ease-out),
-    transform var(--d-fast) var(--ease-out);
+  transition: transform var(--d-press) ease-in-out;
 }
 .pf__act:active .pf__act-icon {
-  transform: scale(0.94);
+  transform: scale(0.98);
 }
 @media (hover: hover) and (pointer: fine) {
   .pf__act:hover .pf__act-icon:not(.ic--brand) {
@@ -3782,7 +3733,6 @@ html.lenis body {
   gap: 6px;
   min-height: 32px;
   white-space: nowrap;
-  transition: color var(--t) var(--ease);
 }
 .sitefoot a[aria-current='page'] {
   color: var(--ink);
@@ -3917,7 +3867,6 @@ html.lenis body {
   text-decoration-color: var(--line);
   text-decoration-thickness: 1.5px;
   text-underline-offset: 3px;
-  transition: text-decoration-color var(--t) var(--ease);
 }
 @media (hover: hover) and (pointer: fine) {
   .prose a:hover {
@@ -4031,9 +3980,6 @@ html.lenis body {
   padding: 0 12px;
   border-radius: var(--r-sm);
   color: var(--ink-2);
-  transition:
-    color var(--t) var(--ease),
-    background-color var(--t) var(--ease);
 }
 .docs__group a {
   position: relative;
@@ -4137,7 +4083,6 @@ html.lenis body {
   line-height: var(--lh-snug);
   color: var(--ink-3);
   text-wrap: pretty;
-  transition: color var(--t) var(--ease);
 }
 .toc a[aria-current] {
   color: var(--ink);
@@ -4173,7 +4118,6 @@ html.lenis body {
   text-decoration: underline;
   text-decoration-color: var(--hairline-strong);
   text-underline-offset: 3px;
-  transition: text-decoration-color var(--t) var(--ease);
 }
 .legal__toplink svg {
   transition: transform var(--d-fast) var(--ease-out);
@@ -4361,10 +4305,10 @@ html.lenis body {
   box-shadow: var(--accent-edge);
   transition:
     filter var(--t) var(--ease),
-    transform 120ms var(--ease-out);
+    transform var(--d-press) ease-in-out;
 }
 .notfound__primary:active {
-  transform: scale(0.97);
+  transform: scale(0.98);
 }
 .notfound__secondary {
   gap: 6px;
@@ -4413,10 +4357,10 @@ html.lenis body {
   color: var(--ink);
   transition:
     box-shadow var(--t) var(--ease),
-    transform 120ms var(--ease-out);
+    transform var(--d-press) ease-in-out;
 }
 .notfound__more a:active {
-  transform: scale(0.97);
+  transform: scale(0.98);
 }
 @media (hover: hover) and (pointer: fine) {
   .notfound__more a:hover {
@@ -4661,7 +4605,7 @@ html.lenis body {
   padding: 0 14px;
   font-size: var(--fs-ui);
   font-weight: var(--fw-ui);
-  transition: transform var(--d-fast) var(--ease-out);
+  transition: transform var(--d-press) ease-in-out;
 }
 .pill--strong:hover {
   filter: none;
@@ -4721,9 +4665,7 @@ html.lenis body {
   padding: 0 10px 0 4px;
   gap: 6px;
   box-shadow: var(--ring);
-  transition:
-    background-color var(--d-fast) var(--ease-out),
-    transform var(--d-fast) var(--ease-out);
+  transition: transform var(--d-press) ease-in-out;
 }
 .tsel__btn:hover {
   background: var(--surface-hover);
@@ -4755,15 +4697,16 @@ html.lenis body {
   color: var(--ink);
   transform: translateX(-50%);
   transition:
-    background-color var(--d-fast) var(--ease-out),
-    transform var(--d-fast) var(--ease-out);
+    transform var(--d-press) ease-in-out,
+    opacity var(--d-press) ease-in-out;
 }
 .flip__btn:hover {
   background: var(--surface-hover);
 }
 .flip__btn:active,
 .flip__btn:hover:active {
-  transform: translateX(-50%) scale(0.94);
+  transform: translateX(-50%) scale(0.98);
+  opacity: 0.75;
 }
 .box {
   gap: 4px;
@@ -4797,9 +4740,7 @@ html.lenis body {
   display: grid;
   place-items: center;
   color: var(--ink-2);
-  transition:
-    color var(--d-fast) var(--ease-out),
-    opacity var(--d-fast) var(--ease-out);
+  transition: opacity var(--d-fast) var(--ease-out);
 }
 .socials a:hover {
   color: var(--ink);
@@ -4990,7 +4931,6 @@ html.lenis body {
   color: var(--ink-3);
   vertical-align: calc(0.35em - var(--itip) / 2);
   vertical-align: calc(0.5cap - var(--itip) / 2);
-  transition: color var(--d-fast) var(--ease-out);
 }
 /* The visible icon stays small; the hit area does not. */
 /* --itip is a whole Solar grid step (16 or 20px), so the glyph fills the button at a sharp size. */
@@ -5219,20 +5159,19 @@ html.lenis body {
 }
 
 /*
- * Press feedback on the trade panels: pressing a Sell, Buy or recipient panel sinks it slightly, and letting go
- * springs it back. A press on a control inside the panel (token pill, chips, buttons) gives only that control's own
- * feedback, so the two never fire together.
+ * Press feedback on the trade panels, as Uniswap's TouchableArea does it: pressing a Sell, Buy or recipient panel
+ * sinks it to 0.98 and 0.75 opacity over 80 ms. A press on a control inside the panel (token pill, chips, buttons) gives only that
+ * control's own feedback, so the two never fire together.
  */
 .well {
   transition:
-    background-color var(--d-slow) var(--ease),
-    box-shadow var(--d-med) var(--ease-out),
-    transform 420ms var(--ease-spring);
+    box-shadow var(--d-fast) var(--ease-out),
+    transform var(--d-press) ease-in-out,
+    opacity var(--d-press) ease-in-out;
 }
 .well:active:not(:has(button:active, a:active)):not([data-locked='true']) {
-  transform: scale(0.985);
-  transition-duration: var(--d-slow), var(--d-med), 110ms;
-  transition-timing-function: var(--ease), var(--ease-out), var(--ease-out);
+  transform: scale(0.98);
+  opacity: 0.75;
 }
 @media (prefers-reduced-motion: reduce) {
   .well,
@@ -5241,17 +5180,16 @@ html.lenis body {
   }
 }
 
-/* The token pill gets the same press as the panels: it sinks while held and springs back on release. */
+/* The token pill presses like Uniswap's "Select token" pill: scale 0.98 and opacity 0.75 over 80 ms. */
 .tsel__btn {
   transition:
-    background-color var(--d-fast) var(--ease-out),
     box-shadow var(--d-fast) var(--ease-out),
-    transform 420ms var(--ease-spring);
+    transform var(--d-press) ease-in-out,
+    opacity var(--d-press) ease-in-out;
 }
 .tsel__btn:active {
-  transform: scale(0.94);
-  transition-duration: var(--d-fast), var(--d-fast), 110ms;
-  transition-timing-function: var(--ease-out), var(--ease-out), var(--ease-out);
+  transform: scale(0.98);
+  opacity: 0.75;
 }
 @media (prefers-reduced-motion: reduce) {
   .tsel__btn:active {
@@ -5520,35 +5458,42 @@ body:not(:has(.home))
 }
 
 /*
- * (?) and (!) are a small white circle with a hairline and a text glyph. Text stays sharp at any position, where a
+ * (?) and (!) are a small filled grey circle with a white text glyph. Text stays sharp at any position, where a
  * 16px vector with a cut-out symbol blurred and broke up. No colour, inside coloured boxes too (doubled class so it
  * wins over the tone rules above). The circle centres on the cap height of the text it follows.
  */
 .itip.itip {
-  --itip: 16px;
+  --itip: 12px;
   /* Buttons do not inherit the text font; without it the cap unit below measures the browser's button font. */
   font: inherit;
   width: var(--itip);
   height: var(--itip);
   border-radius: 50%;
-  background: var(--n-box);
-  box-shadow: inset 0 0 0 1px rgb(11 13 12 / 0.16);
-  color: var(--ink-2);
-  /* The tip's baseline is its glyph's baseline, which sits about 4px below the circle's centre. Raising it by half
-     the surrounding cap height minus those 4px puts the circle's centre on the middle of the capitals beside it. */
-  vertical-align: calc(0.5cap - 4px);
-  transition:
-    color var(--d-fast) var(--ease-out),
-    box-shadow var(--d-fast) var(--ease-out);
+  /* Filled grey disc with a white glyph, the way Uniswap marks its tooltips. */
+  background: rgb(11 13 12 / 0.2);
+  box-shadow: none;
+  color: #ffffff;
+  /* The tip's baseline is its glyph's baseline, which sits about 3px below the circle's centre. Raising it by half
+     the surrounding cap height minus those 3px puts the circle's centre on the middle of the capitals beside it. */
+  vertical-align: calc(0.5cap - 3px);
+  transition: box-shadow var(--d-fast) var(--ease-out);
 }
 .itip.itip:hover,
 .itip.itip[data-open] {
-  color: var(--ink);
-  box-shadow: inset 0 0 0 1px var(--ink-3);
+  background: rgb(11 13 12 / 0.4);
+  color: #ffffff;
+}
+[data-theme='dark'] .itip.itip {
+  background: rgb(255 255 255 / 0.32);
+  color: #0c0d0c;
+}
+[data-theme='dark'] .itip.itip:hover,
+[data-theme='dark'] .itip.itip[data-open] {
+  background: rgb(255 255 255 / 0.55);
 }
 .itip__glyph {
-  font-size: 11px;
-  font-weight: 700;
+  font-size: 9px;
+  font-weight: 800;
   line-height: 1;
   font-variant-numeric: normal;
   pointer-events: none;

@@ -1,26 +1,61 @@
 /**
  * The app's one motion system. CSS uses the matching tokens in index.css (--ease-out, --d-fast, --d-med, --d-slow);
- * JS animations (motion, vaul, Lenis) use the presets here so both feel the same.
+ * JS animations (motion, vaul) use the presets here so both feel the same.
+ *
+ * Values follow Uniswap's web curve table (packages/tailwind/src/animations/curves.ts in Uniswap/interface @675b2c9,
+ * GPL-3.0-or-later): short tweens on transform and opacity, no overshoot. Their springs render as these beziers on web.
  */
 
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import type { Transition } from 'motion/react';
 
-/** cubic-bezier(0.2, 0.8, 0.2, 1): quick to respond, long soft landing. */
-export const EASE_OUT = [0.2, 0.8, 0.2, 1] as const;
-export const EASE_IN_OUT = [0.65, 0, 0.35, 1] as const;
+/** Uniswap's "fast" curve: presses, tab pills, dialogs. */
+export const EASE_FAST = [0.17, 0.67, 0.45, 1] as const;
+/** Uniswap's "quick" curve: height changes and larger moves. */
+export const EASE_QUICK = [0.25, 0.46, 0.45, 0.94] as const;
+/** CSS ease-out, which Uniswap uses for popovers and enter/exit presets. */
+export const EASE_OUT = [0, 0, 0.58, 1] as const;
+/** CSS ease-in-out, used for overlays, sheets and presses. */
+export const EASE_IN_OUT = [0.42, 0, 0.58, 1] as const;
 
-/** Seconds, matching --d-fast, --d-med and --d-slow. */
-export const DURATION = { fast: 0.16, med: 0.22, slow: 0.32 } as const;
+/** Seconds, matching the --d-* tokens. */
+export const DURATION = {
+  press: 0.08,
+  exit: 0.08,
+  fast: 0.1,
+  pop: 0.15,
+  med: 0.2,
+  overlay: 0.3,
+  slow: 0.3,
+} as const;
 
+/**
+ * Named after Uniswap's spring presets. On web they render as tweens, so these are tweens too; the names stay so
+ * every caller keeps working.
+ */
 export const SPRING = {
-  /** Popovers, menus, chips: settles fast with no visible bounce. */
-  snappy: { type: 'spring', visualDuration: 0.22, bounce: 0 },
-  /** Sheets and dialogs: a touch slower so larger surfaces feel weighted. */
-  soft: { type: 'spring', visualDuration: 0.32, bounce: 0.08 },
-  /** Small objects that may overshoot a little, such as the flip arrow. */
-  bouncy: { type: 'spring', visualDuration: 0.3, bounce: 0.25 },
+  /** Tab pills, chips and small moves: Uniswap's "fast", 100 ms. */
+  snappy: { duration: DURATION.fast, ease: EASE_FAST },
+  /** Bars, steppers and larger surfaces: Uniswap's "quick", 200 ms. */
+  soft: { duration: DURATION.med, ease: EASE_QUICK },
+  /** Uniswap's "semiBouncy", the one curve with a small overshoot. */
+  bouncy: { duration: 0.35, ease: [0.25, 1.25, 0.5, 1] },
 } as const satisfies Record<string, Transition>;
+
+/** Popovers, menus and listboxes open and close the same way: 150 ms ease-out, 10px, no scale. */
+export const POPOVER = {
+  initial: { opacity: 0, y: -10 },
+  animate: { opacity: 1, y: 0, transition: { duration: DURATION.pop, ease: EASE_OUT } },
+  exit: { opacity: 0, y: -10, transition: { duration: DURATION.pop, ease: EASE_OUT } },
+};
+
+/** Uniswap's header dropdowns (company menu, preferences) use Tailwind's ease-out curve instead of the CSS one. */
+const EASE_OUT_MENU = [0, 0, 0.2, 1] as const;
+export const MENU_POPOVER = {
+  initial: POPOVER.initial,
+  animate: { opacity: 1, y: 0, transition: { duration: DURATION.pop, ease: EASE_OUT_MENU } },
+  exit: { opacity: 0, y: -10, transition: { duration: DURATION.pop, ease: EASE_OUT_MENU } },
+};
 
 export const FADE: Transition = { duration: DURATION.fast, ease: EASE_OUT };
 
@@ -93,20 +128,20 @@ export function useRevealChildren<T extends HTMLElement>() {
   return ref;
 }
 
-/** List rows rise 6px and fade in, staggered 30 ms; they leave with a quick fade. Pass the row index as `custom`. */
+/** List rows rise 10px and fade in over 200 ms, staggered 40 ms as in Uniswap's hover reveal. Pass the index as `custom`. */
 export const rowVariants = {
-  initial: { opacity: 0, y: 6 },
+  initial: { opacity: 0, y: 10 },
   animate: (i: number) => ({
     opacity: 1,
     y: 0,
-    transition: { duration: 0.2, ease: EASE_OUT, delay: Math.min(i, 10) * 0.03 },
+    transition: { duration: DURATION.med, ease: EASE_OUT, delay: Math.min(i, 10) * 0.04 },
   }),
-  exit: { opacity: 0, transition: { duration: 0.1, ease: EASE_OUT } },
+  exit: { opacity: 0, transition: { duration: DURATION.med, ease: EASE_OUT } },
 };
 
-/** Steps of the propose flow slide 8px toward the direction of travel; the old one only fades. */
+/** Steps of the propose flow slide 10px toward the direction of travel; the old one fades out. */
 export const stepVariants = {
-  initial: (dir: number) => ({ opacity: 0, x: dir * 8 }),
-  animate: { opacity: 1, x: 0, transition: { duration: 0.2, ease: EASE_OUT } },
-  exit: { opacity: 0, transition: { duration: 0.1, ease: EASE_OUT } },
+  initial: (dir: number) => ({ opacity: 0, x: dir * 10 }),
+  animate: { opacity: 1, x: 0, transition: { duration: DURATION.med, ease: EASE_OUT } },
+  exit: { opacity: 0, transition: { duration: DURATION.med, ease: EASE_OUT } },
 };

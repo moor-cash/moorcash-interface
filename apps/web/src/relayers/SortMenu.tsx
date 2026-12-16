@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { AnimatePresence, m } from 'motion/react';
 import { AltArrowDownLinear, CheckLinear } from '../components/icons';
 
-import { EASE_OUT, SPRING } from '../lib/motion';
+import { POPOVER } from '../lib/motion';
 
 type Option<T extends string> = { id: T; label: string };
 
@@ -92,9 +92,7 @@ export function SortMenu<T extends string>({
             role="menu"
             aria-label={label}
             className="rl-sortmenu__panel"
-            initial={{ opacity: 0, y: -4, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1, transition: SPRING.snappy }}
-            exit={{ opacity: 0, scale: 0.98, transition: { duration: 0.1, ease: EASE_OUT } }}
+            {...POPOVER}
             onKeyDown={onMenuKey}
           >
             {options.map((o) => (

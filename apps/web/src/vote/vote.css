@@ -98,13 +98,11 @@
   font-weight: var(--fw-ui);
   text-decoration: none;
   transition:
-    background-color var(--t) var(--ease),
-    color var(--t) var(--ease),
     box-shadow var(--t) var(--ease),
-    transform 120ms var(--ease-out);
+    transform var(--d-press) ease-in-out;
 }
 .vbtn:active:not(:disabled) {
-  transform: scale(0.97);
+  transform: scale(0.98);
 }
 .vbtn:disabled {
   cursor: not-allowed;
@@ -136,7 +134,6 @@
   text-decoration: underline;
   text-decoration-color: var(--hairline-strong);
   text-underline-offset: 3px;
-  transition: text-decoration-color var(--t) var(--ease);
 }
 .vlink:hover {
   text-decoration-color: currentColor;
@@ -159,7 +156,6 @@
   text-decoration: underline;
   text-decoration-color: var(--hairline-strong);
   text-underline-offset: 3px;
-  transition: text-decoration-color var(--t) var(--ease);
 }
 /* Inline text links and buttons keep their text size but get a 40px tall hit area. */
 .vlink,
@@ -203,10 +199,7 @@
   background: var(--well);
   color: var(--ink-2);
   box-shadow: var(--ring);
-  transition:
-    background-color var(--d-med) var(--ease),
-    color var(--d-med) var(--ease),
-    box-shadow var(--d-med) var(--ease);
+  transition: box-shadow var(--d-med) var(--ease);
 }
 .vchip[data-tone='active'] {
   background: var(--icon-ok-bg);
@@ -370,9 +363,6 @@
   height: 28px;
   border-radius: var(--r-xs);
   color: var(--ink-3);
-  transition:
-    background-color var(--t) var(--ease),
-    color var(--t) var(--ease);
 }
 .vaddr__btn:hover {
   color: var(--ink);
@@ -476,9 +466,7 @@
   font-size: var(--fs-ui);
   font-weight: var(--fw-ui);
   color: var(--ink-2);
-  transition:
-    color var(--t) var(--ease),
-    transform 120ms var(--ease-out);
+  transition: transform var(--d-press) ease-in-out;
 }
 .vseg__opt {
   min-height: 42px;
@@ -497,7 +485,7 @@
 }
 .vfilter__opt:active,
 .vseg__opt:active:not(:disabled) {
-  transform: scale(0.97);
+  transform: scale(0.98);
 }
 .vfilter__opt[aria-selected='true'],
 .vseg__opt[aria-checked='true'] {
@@ -563,16 +551,15 @@
   text-decoration: none;
   box-shadow: var(--ring);
   transition:
-    background-color var(--d-fast) var(--ease),
     box-shadow var(--d-fast) var(--ease),
-    transform 120ms var(--ease-out);
+    transform var(--d-press) ease-in-out;
 }
 .vrow:hover {
   background: var(--surface-hover);
   box-shadow: var(--ring-strong);
 }
 .vrow:active {
-  transform: scale(0.995);
+  transform: scale(0.98);
 }
 .vrow__top {
   display: flex;
@@ -695,7 +682,6 @@
   inset: 0 auto 0 0;
   border-radius: inherit;
   background: var(--ink-3);
-  transition: background-color var(--d-med) var(--ease);
 }
 .vquorum__fill[data-reached] {
   background: var(--ok);
@@ -856,9 +842,6 @@
   margin: -8px -8px -8px 0;
   border-radius: var(--r-sm);
   color: var(--ink-2);
-  transition:
-    background-color var(--t) var(--ease),
-    color var(--t) var(--ease);
 }
 .vdlg__close:hover {
   color: var(--ink);
@@ -943,7 +926,6 @@
   font-weight: var(--fw-ui);
   color: var(--ink-3);
   font-variant-numeric: tabular-nums;
-  transition: color var(--t) var(--ease);
 }
 .vfield__count[data-over] {
   color: var(--danger);
@@ -991,13 +973,13 @@
   box-shadow: inset 0 0 0 1px var(--line);
   transition:
     box-shadow var(--t) var(--ease),
-    transform 120ms var(--ease-out);
+    transform var(--d-press) ease-in-out;
 }
 .vfield__max:hover:not(:disabled) {
   box-shadow: inset 0 0 0 1px var(--ink-3);
 }
 .vfield__max:active:not(:disabled) {
-  transform: scale(0.96);
+  transform: scale(0.98);
 }
 .vfield__hint {
   font-size: var(--fs-sm);
@@ -1048,10 +1030,10 @@ fieldset.vfield > legend {
   padding: 8px 12px;
   border-radius: var(--r-xs);
   cursor: pointer;
-  transition: transform 120ms var(--ease-out);
+  transition: transform var(--d-press) ease-in-out;
 }
 .vpick__opt:active {
-  transform: scale(0.99);
+  transform: scale(0.98);
 }
 .vpick__opt:has(input:focus-visible) {
   box-shadow: inset 0 0 0 1.5px var(--ink);
@@ -1070,7 +1052,6 @@ fieldset.vfield > legend {
   font-size: var(--fs-base);
   font-weight: var(--fw-ui);
   color: var(--ink-2);
-  transition: color var(--t) var(--ease);
 }
 .vpick__opt:hover .vpick__name,
 .vpick__opt:has(input:checked) .vpick__name {
@@ -1112,7 +1093,6 @@ fieldset.vfield > legend {
   align-items: center;
   gap: 8px;
   white-space: nowrap;
-  transition: color var(--d-med) var(--ease);
 }
 .vstepper li[data-phase='done'],
 .vstepper li[data-phase='wallet'],
@@ -1143,10 +1123,7 @@ fieldset.vfield > legend {
   font-weight: var(--fw-ui);
   background: var(--well);
   box-shadow: var(--ring-strong);
-  transition:
-    background-color var(--d-med) var(--ease),
-    color var(--d-med) var(--ease),
-    box-shadow var(--d-med) var(--ease);
+  transition: box-shadow var(--d-med) var(--ease);
 }
 .vstepper__mark[data-phase='wallet'],
 .vstepper__mark[data-phase='sending'] {
@@ -1171,7 +1148,6 @@ fieldset.vfield > legend {
   font-weight: var(--fw-ui);
   color: var(--ink-2);
   text-decoration: none;
-  transition: color var(--t) var(--ease);
 }
 .vback:hover {
   color: var(--ink);
@@ -1383,9 +1359,7 @@ fieldset.vfield > legend {
   background: var(--box);
   box-shadow: inset 0 0 0 1.5px var(--hairline-strong);
   color: var(--bg);
-  transition:
-    background-color var(--d-med) var(--ease),
-    box-shadow var(--d-med) var(--ease);
+  transition: box-shadow var(--d-med) var(--ease);
 }
 .vtime__step[data-state='done'] .vtime__mark {
   background: var(--ink);
@@ -1615,7 +1589,6 @@ fieldset.vfield > legend {
   font-size: var(--fs-ui);
   font-weight: var(--fw-ui);
   color: var(--ink-2);
-  transition: color var(--t) var(--ease);
 }
 .vtabs__tab[aria-selected='true'],
 .vtabs__tab:hover {
@@ -1724,7 +1697,6 @@ fieldset.vfield > legend {
   font-size: var(--fs-ui);
   font-weight: var(--fw-ui);
   color: var(--ink-3);
-  transition: color var(--d-med) var(--ease);
 }
 .vprog__step:last-child {
   flex: none;
@@ -1744,10 +1716,7 @@ fieldset.vfield > legend {
   font-weight: var(--fw-ui);
   background: var(--well);
   box-shadow: var(--ring-strong);
-  transition:
-    background-color var(--d-med) var(--ease),
-    color var(--d-med) var(--ease),
-    box-shadow var(--d-med) var(--ease);
+  transition: box-shadow var(--d-med) var(--ease);
 }
 .vprog__step[data-state='current'] .vprog__dot {
   background: var(--accent);
@@ -1849,7 +1818,6 @@ fieldset.vfield > legend {
   font-size: var(--fs-ui);
   line-height: var(--lh-body);
   color: var(--ink-2);
-  transition: background-color var(--d-med) var(--ease);
 }
 .vneed[data-ok] {
   background: color-mix(in srgb, var(--ok) 10%, transparent);

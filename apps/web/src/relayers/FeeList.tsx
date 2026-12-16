@@ -4,8 +4,6 @@ import { feesBySymbol } from '../lib/registry';
 import { RELAYER_REGISTRY } from '../lib/relayers';
 import type { FeeRead } from './hooks';
 import { Card } from '../components/chain/parts';
-import { Term } from '../components/InfoTip';
-import { TIPS } from './tips';
 
 /** The public chains, plus the local test chain when the registry being read lives there. */
 const FEE_CHAINS = RELAYER_REGISTRY?.chain === 'local' ? [...CHAINS, chainOf('local')] : CHAINS;
@@ -28,14 +26,7 @@ export function FeeList({ read, example = false }: { read: FeeRead; example?: bo
         )
       : [];
   return (
-    <Card
-      title={
-        <Term tip={TIPS.feeList} label="What is a fee list?">
-          {example ? 'Example fee list' : 'Fees this relayer publishes'}
-        </Term>
-      }
-      className="rl-fees"
-    >
+    <Card title={example ? 'Example fee list' : 'Fees this relayer publishes'} className="rl-fees">
       <Swap k={read.kind} y={3} as="div">
         {read.kind === 'loading' ? (
           <div className="rl-fees__ghost" aria-busy="true" aria-label="Loading fees">

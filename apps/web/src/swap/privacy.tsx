@@ -154,8 +154,6 @@ export const relayRow = ({ chain, relay, relayerId, native, auto, fallback }: Re
     ? {
         label: 'Sent by',
         value: fallback ? 'No relayer can send it' : 'Your wallet (self-relay)',
-        tip: TIPS.selfSend,
-        tone: 'caution',
       }
     : auto && relayerId === AUTO_RELAYER
       ? { label: 'Relayer', value: 'Picked per withdrawal, when sent', tip: TIPS.relayer }

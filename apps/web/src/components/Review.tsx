@@ -8,7 +8,6 @@ import { createPortal } from 'react-dom';
 import { AnimatePresence, m } from 'motion/react';
 import { Shield } from './Shield';
 import { Term } from './InfoTip';
-import { TIPS } from '../swap/tips';
 import { AutoHeight } from './AutoHeight';
 import { Pop, Reveal, Swap } from './Presence';
 import { DURATION, EASE_OUT } from '../lib/motion';
@@ -216,18 +215,12 @@ export function Review({
                   ))}
                   {relayed ? (
                     <div>
-                      <dt>
-                        <Term tip={TIPS.gas}>Network gas</Term>
-                      </dt>
+                      <dt>Network gas</dt>
                       <dd>Paid by the relayer</dd>
                     </div>
                   ) : (
                     <div>
-                      <dt>
-                        <Term tip={TIPS.gas} label="What is network gas?">
-                          Network gas (est.)
-                        </Term>
-                      </dt>
+                      <dt>Network gas (est.)</dt>
                       <dd>{gas ?? <span className="skel skel--sm" aria-label="Estimating" />}</dd>
                     </div>
                   )}

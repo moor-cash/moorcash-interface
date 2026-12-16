@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode, type Ref } from 'react';
 import { AnimatePresence, m } from 'motion/react';
 
-import { DURATION, EASE_OUT, SPRING } from '../lib/motion';
+import { MENU_POPOVER } from '../lib/motion';
 import type { MenuBar } from '../lib/menuBar';
 
 const OPEN_DELAY = 50;
@@ -148,10 +148,7 @@ export function NavMenu({
               // A keyboard pick (detail 0) hands focus back to the trigger; a mouse pick leaves no ring behind.
               if ((e.target as HTMLElement).closest('[role="menuitem"]')) close(e.detail === 0);
             }}
-            initial={{ opacity: 0, y: -4, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -4, transition: { duration: DURATION.fast, ease: EASE_OUT } }}
-            transition={SPRING.snappy}
+            {...MENU_POPOVER}
           >
             {children}
           </m.div>

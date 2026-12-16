@@ -17,3 +17,21 @@ The Moor web app includes the third-party assets below. Code dependencies keep t
 The X, Discord and GitHub marks in `src/components/Socials.tsx` come from [Simple Icons](https://simpleicons.org/),
 released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The marks remain trademarks of their
 owners.
+
+## Uniswap Interface motion values
+
+- Author: Uniswap Labs
+- Source: [Uniswap/interface](https://github.com/Uniswap/interface) at commit `675b2c9`
+- License: GPL-3.0-or-later, the same family as this app's GPL-3.0 license
+- What we took: timing values only (durations, cubic-bezier curves, press scale and opacity, offsets and stagger), set
+  as the motion tokens in `src/index.css` and the presets in `src/lib/motion.ts`. No code was copied. The values
+  come from these files:
+  - `packages/tailwind/src/animations/curves.ts` (curve table)
+  - `packages/mycelium/src/touchable-area/resolve.ts` and `web-transition.ts` (press feedback)
+  - `packages/mycelium/src/popover-compat/compile.ts` (popovers)
+  - `packages/ui/src/components/modal/AdaptiveWebModalInternals.web.tsx` (dialogs)
+  - `packages/mycelium/src/web-bottom-sheet-compat/internals.ts` (phone sheet)
+  - `packages/mycelium/src/segmented-control-compat/SegmentedControl.web.tsx` (tab pill)
+  - `packages/tailwind/css/compat.css` and `packages/uniswap/src/components/CurrencyInputPanel/hoverStyles.ts`
+    (enter, exit and hover-reveal presets)
+  - `packages/mycelium/src/height-animator/HeightAnimator.web.tsx` (height changes)

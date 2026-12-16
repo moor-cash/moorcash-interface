@@ -21,7 +21,6 @@ import {
 import { useMask, useSession } from '../lib/session';
 import { ChainMark, TokenIcon } from '../components/Logos';
 import { IconChip } from '../components/IconChip';
-import { Term } from '../components/InfoTip';
 import type { Tab } from '../components/navItems';
 
 /** Dollar value of a set of balances; null while any held token has no live price. */
@@ -35,11 +34,6 @@ function value(b: Balances): number | null {
   }
   return sum;
 }
-
-const PUBLIC_TIP =
-  'What the connected wallet holds outside Moor. Like any wallet, anyone can look it up onchain.';
-const PRIVATE_TIP =
-  'Tokens you hold inside the Moor pool. Onchain they sit in the pool rather than under your address; moving tokens in or out is public.';
 
 const sumOrNull = (list: (number | null)[]) =>
   list.some((v) => v === null) ? null : list.reduce<number>((s, v) => s + (v ?? 0), 0);
@@ -161,7 +155,7 @@ export function Portfolio({
         <div className="pf__card tint">
           <h2>
             <IconChip icon={GlobalBold} hue="blue" size={24} />
-            <Term tip={PUBLIC_TIP}>Public wallet</Term>
+            Public wallet
           </h2>
           <p className="pf__num">{mask(usdText(pubTotal))}</p>
           <span className="pf__bar">
@@ -171,7 +165,7 @@ export function Portfolio({
         <div className="pf__card tint">
           <h2>
             <IconChip icon={LockKeyholeMinimalisticBold} hue="green" size={24} />
-            <Term tip={PRIVATE_TIP}>Private balance</Term>
+            Private balance
           </h2>
           {!anyPrivate ? (
             <p className="pf__note">{COMING_SOON}</p>

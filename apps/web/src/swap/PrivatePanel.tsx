@@ -20,7 +20,6 @@ import { getAddress } from 'viem';
 import { EVM_ADDRESS_HINT, evmAddressProblem, shortHex } from '../lib/address';
 import { TokenSelect } from '../components/TokenSelect';
 import { InfoTip } from '../components/InfoTip';
-import { TIPS } from './tips';
 import { Review } from '../components/Review';
 import { ActionButton } from './parts';
 import { AnimatePresence, m } from 'motion/react';
@@ -414,7 +413,6 @@ export function PrivateSend() {
               <Shield kind="private" size={16} />
               Stays private
             </span>
-            <InfoTip label="What stays private?">{TIPS.toMoor}</InfoTip>
           </span>
         </div>
         <input
@@ -451,9 +449,6 @@ export function PrivateSend() {
               <Shield kind="public" size={16} />
               Arrives publicly
             </span>
-            <InfoTip label="What does a wallet send show?" tone="caution">
-              {TIPS.toWallet}
-            </InfoTip>
           </span>
         </div>
         <input

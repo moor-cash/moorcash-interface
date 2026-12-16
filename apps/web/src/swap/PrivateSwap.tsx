@@ -35,7 +35,6 @@ import {
   walletChoice,
 } from './privacy';
 import { Fanout, type Recipient } from './PrivatePanel';
-import { TIPS } from './tips';
 import type {
   Done,
   LocalQuote,
@@ -463,7 +462,6 @@ function LocalSwapReview({
           {
             label: 'Minimum, or nothing swaps',
             value: `${fmt(floor, dTo)} ${to}`,
-            tip: TIPS.minimum,
           },
           ...recipients.map((r, i) => ({
             label: `Address ${i + 1}`,
@@ -479,7 +477,6 @@ function LocalSwapReview({
                 {
                   label: 'Stays in your private balance',
                   value: `${fmt(Math.max(quote.out - sent, 0), dTo)} ${to}`,
-                  tip: TIPS.staysPrivate,
                 },
               ]
             : []),

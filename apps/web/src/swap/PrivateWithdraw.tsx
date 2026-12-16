@@ -1,6 +1,4 @@
 import { useState } from 'react';
-import { GlobalBold } from '../components/icons';
-import { Mark } from '../components/Mark';
 import {
   FEE,
   decimalsOf,
@@ -228,9 +226,7 @@ export function PrivateWithdraw() {
       </Reveal>
       <dl className="costs costs--fees">
         <div>
-          <dt>
-            <Term tip={TIPS.moorFeeWithdraw}>Moor fee</Term>
-          </dt>
+          <dt>Moor fee</dt>
           <dd>{feePct(FEE.withdraw)} of the amount</dd>
         </div>
         {relayerFee && (
@@ -247,7 +243,6 @@ export function PrivateWithdraw() {
           <p>{fallback}</p>
         </Reveal>
         <p className="notes__public">
-          <Mark tone="warn" chip={24} icon={GlobalBold} className="notes__icon" />
           <span>
             A withdrawal is public: the destination address, the token and the amount are visible{' '}
             <Term tip={TIPS.crowd} label="What weakens a withdrawal’s privacy?">

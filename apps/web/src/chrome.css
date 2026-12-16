@@ -30,7 +30,6 @@
   height: 40px;
   border-radius: var(--r-sm);
   color: var(--ink-2);
-  transition: color var(--d-fast) var(--ease-out);
 }
 .brand__caret svg {
   transition: transform var(--d-med) var(--ease-out);
@@ -53,7 +52,6 @@
   font-weight: var(--fw-body);
   letter-spacing: var(--track-tight);
   color: var(--ink-2);
-  transition: color var(--d-fast) var(--ease-out);
 }
 .nav__link:hover,
 .nav__link[aria-expanded='true'],
@@ -102,9 +100,6 @@
   font-weight: var(--fw-ui);
   color: var(--ink-2);
   text-align: left;
-  transition:
-    color var(--d-fast) var(--ease-out),
-    background-color var(--d-fast) var(--ease-out);
 }
 .nav__item:hover,
 .nav__item:focus-visible,
@@ -143,7 +138,6 @@
   padding: 8px;
   border-radius: var(--r-md);
   text-align: left;
-  transition: background-color var(--d-fast) var(--ease-out);
 }
 .bmenu__product:hover,
 .bmenu__product:focus-visible {
@@ -180,7 +174,6 @@
   font-size: var(--fs-base);
   color: var(--ink);
   text-decoration: none;
-  transition: background-color var(--d-fast) var(--ease-out);
 }
 .bmenu__cols a:hover,
 .bmenu__cols a:focus-visible {
@@ -197,7 +190,6 @@
   font-size: var(--fs-sm);
   color: var(--ink-2);
   text-decoration: none;
-  transition: color var(--d-fast) var(--ease-out);
 }
 .bmenu__legal a:hover {
   color: var(--ink);
@@ -225,7 +217,6 @@
   height: 40px;
   border-radius: var(--r-sm);
   color: var(--ink);
-  transition: background-color var(--d-fast) var(--ease-out);
 }
 .top__menu:hover,
 .top__menu[aria-expanded='true'] {
@@ -273,9 +264,12 @@
   height: 36px;
   border-radius: var(--r-sm);
   color: var(--ink-2);
-  transition:
-    color var(--d-fast) var(--ease-out),
-    background-color var(--d-fast) var(--ease-out);
+}
+.prefs__btn {
+  transition: transform var(--d-press) ease-in-out;
+}
+.prefs__btn:active {
+  transform: scale(0.98);
 }
 .prefs__btn:hover,
 .prefs__btn[aria-expanded='true'] {
@@ -347,10 +341,7 @@
   font-size: var(--fs-ui);
   font-weight: var(--fw-ui);
   color: var(--ink-2);
-  transition:
-    color var(--d-fast) var(--ease-out),
-    background-color var(--d-fast) var(--ease-out),
-    box-shadow var(--d-fast) var(--ease-out);
+  transition: box-shadow var(--d-fast) var(--ease-out);
 }
 .prefs__seg button:hover {
   color: var(--ink);
@@ -403,7 +394,7 @@
   z-index: 1060;
 }
 /* A light ink scrim with a short blur: the page behind recedes without turning the lime button olive. */
-.ovl--modal,
+.ovl__scrim,
 .ovl--sheet {
   background: var(--scrim);
   -webkit-backdrop-filter: blur(6px) saturate(0.9);
@@ -416,7 +407,13 @@
   /* The extra 40px on the right matches the overshoot above, so the panel stays centred on the page. */
   padding: 24px 56px 24px 16px;
 }
+/* The scrim fades on its own timing, so it sits behind the panel as a separate layer. */
+.ovl__scrim {
+  position: absolute;
+  inset: 0;
+}
 .dpanel {
+  position: relative;
   background: var(--box);
   border-radius: var(--r-xl);
   box-shadow: var(--ring), var(--elev-3);
@@ -440,7 +437,8 @@
   transform-origin: top right;
 }
 
-/* Phone bottom sheet (vaul). Its own slide runs at our slow duration with the drawer curve. */
+/* Phone bottom sheet (vaul), timed like Uniswap's web sheet: the sheet slides up 200 ms ease-in-out (and snaps
+   back the same way after a drag), while the scrim takes 500 ms on their lazy curve. */
 .msheet {
   position: fixed;
   left: 0;
@@ -456,9 +454,21 @@
   box-shadow: 0 -1px 0 var(--hairline);
   outline: none;
 }
-.msheet[data-vaul-drawer],
-.ovl--sheet[data-vaul-overlay] {
-  animation-duration: var(--d-slow);
+.msheet[data-vaul-drawer] {
+  transition: transform var(--d-sheet) var(--drawer);
+  animation-duration: var(--d-sheet);
+  animation-timing-function: var(--drawer);
+}
+/* Doubled class so this outranks vaul's own injected overlay rule, which lands later in the cascade. */
+.ovl.ovl--sheet[data-vaul-overlay] {
+  animation-duration: 500ms;
+  animation-timing-function: var(--ease-uni-lazy);
+}
+/* Uniswap's sheet leaves in one frame when dismissed, scrim and all. With no exit animation the sheet unmounts at
+   once; the repeated class outranks vaul's four-attribute slideToBottom rule. */
+.msheet.msheet.msheet[data-vaul-drawer][data-state='closed'],
+.ovl.ovl--sheet[data-vaul-overlay][data-state='closed'] {
+  animation: none;
 }
 .msheet .msheet__handle {
   flex: none;
@@ -527,7 +537,6 @@
   font-weight: var(--fw-ui);
   color: var(--ink);
   text-align: left;
-  transition: background-color var(--d-fast) var(--ease-out);
 }
 .mmenu__row:active,
 .mmenu__row {
@@ -643,9 +652,6 @@
   height: 40px;
   border-radius: var(--r-sm);
   color: var(--ink-2);
-  transition:
-    color var(--d-fast) var(--ease-out),
-    background-color var(--d-fast) var(--ease-out);
 }
 .tpick__icon:hover {
   color: var(--ink);
@@ -699,7 +705,6 @@
   border-radius: 50%;
   color: var(--box);
   background: var(--ink-3);
-  transition: background-color var(--d-fast) var(--ease-out);
 }
 .tpick__clear::after {
   content: '';
@@ -783,7 +788,6 @@
   padding: 8px;
   border-radius: var(--r-md);
   text-align: left;
-  transition: background-color var(--d-fast) var(--ease-out);
 }
 .tpick__row:hover:not(:disabled),
 .tpick__row:focus-visible {
@@ -928,9 +932,6 @@
   border-radius: var(--r-sm);
   color: var(--ink-2);
   translate: 0 -50%;
-  transition:
-    color var(--d-fast) var(--ease-out),
-    background-color var(--d-fast) var(--ease-out);
 }
 .cw__icon:hover {
   color: var(--ink);
@@ -966,16 +967,14 @@
   color: var(--ink);
   text-align: left;
   text-decoration: none;
-  transition:
-    background-color var(--d-fast) var(--ease-out),
-    transform var(--d-fast) var(--ease-out);
+  transition: transform var(--d-press) ease-in-out;
 }
 .cw__wallet:hover:not(:disabled),
 .cw__wallet[aria-current='true'] {
   background: var(--surface-hover);
 }
 .cw__wallet:active:not(:disabled) {
-  transform: scale(0.99);
+  transform: scale(0.98);
 }
 .cw__wallet:disabled {
   cursor: default;
@@ -1038,7 +1037,6 @@
 .cw__status[data-status='install'] {
   gap: 4px;
   color: var(--ink-3);
-  transition: color var(--d-fast) var(--ease-out);
 }
 .cw__wallet:hover .cw__status[data-status='install'],
 .cw__wallet:focus-visible .cw__status[data-status='install'] {
@@ -1080,9 +1078,6 @@
   text-decoration: underline;
   text-decoration-color: var(--hairline-strong);
   text-underline-offset: 3px;
-  transition:
-    color var(--d-fast) var(--ease-out),
-    text-decoration-color var(--d-fast) var(--ease-out);
 }
 .cw__terms a:hover {
   color: var(--ink);
@@ -1159,9 +1154,6 @@
   height: 32px;
   border-radius: 50%;
   color: var(--ink-3);
-  transition:
-    color var(--d-fast) var(--ease-out),
-    background-color var(--d-fast) var(--ease-out);
 }
 .toast button::after {
   content: '';
@@ -1248,7 +1240,6 @@
   font-weight: var(--fw-ui);
   color: var(--ink);
   text-align: left;
-  transition: background-color var(--d-fast) var(--ease-out);
 }
 .tnets__name {
   flex: 1;

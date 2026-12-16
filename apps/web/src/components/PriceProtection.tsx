@@ -1,8 +1,7 @@
 import { Tuning2Linear } from './icons';
 import { AnimatePresence, m } from 'motion/react';
 import { usePopover } from '../lib/hooks';
-import { DURATION, EASE_OUT, SPRING } from '../lib/motion';
-import { Term } from './InfoTip';
+import { POPOVER, SPRING } from '../lib/motion';
 import { Reveal } from './Presence';
 import { useSession } from '../lib/session';
 import { NO_PROTECTION } from '../lib/market';
@@ -45,21 +44,9 @@ export function PriceProtection() {
       </button>
       <AnimatePresence>
         {open && (
-          <m.div
-            className="pp__panel"
-            role="dialog"
-            aria-label="Price protection"
-            initial={{ opacity: 0, y: -4, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -4, transition: { duration: DURATION.fast, ease: EASE_OUT } }}
-            transition={SPRING.snappy}
-          >
+          <m.div className="pp__panel" role="dialog" aria-label="Price protection" {...POPOVER}>
             <div className="pp__head">
-              <h3>
-                <Term tip="Often called slippage tolerance. The swap sets the least it must return; if the price moves past this limit before it lands, it stops instead of filling at a worse price.">
-                  Price protection
-                </Term>
-              </h3>
+              <h3>Price protection</h3>
               <b data-risky={risky ? '' : undefined}>{label(value)}</b>
             </div>
             <p>

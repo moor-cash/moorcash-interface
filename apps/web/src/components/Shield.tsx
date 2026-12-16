@@ -1,4 +1,4 @@
-import { GlobalBold, LockKeyholeMinimalisticBold } from './icons';
+import { GlobalBold, ShieldCheckBold, ShieldWarningBold } from './icons';
 
 /** Whole steps of Solar's 24px grid, so the glyph keeps sharp edges. */
 type GlyphSize = 16 | 20 | 24;
@@ -9,11 +9,11 @@ type Props = {
 };
 
 /**
- * One mark for privacy across the app, the way wallets show it: a green lock for private, a blue globe for what is
- * public onchain.
+ * One mark for privacy across the app, the way wallets badge it: a green checked shield for private, a gold warning
+ * shield for what arrives in public onchain.
  */
 export function Shield({ kind, size = 16 }: Props) {
-  const Glyph = kind === 'private' ? LockKeyholeMinimalisticBold : GlobalBold;
+  const Glyph = kind === 'private' ? ShieldCheckBold : ShieldWarningBold;
   return <Glyph className={`shield shield--${kind}`} size={size} />;
 }
 
