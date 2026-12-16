@@ -1,21 +1,20 @@
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { AnimatePresence, m } from 'motion/react';
-import {
-  CaretDown,
-  ChartPieSlice,
-  ClockCounterClockwise,
-  GearSix,
-  List,
-  Scales,
-} from '@phosphor-icons/react';
+import { CaretDown, List } from '@phosphor-icons/react';
 
 import { SPRING } from '../lib/motion';
-import { LINK_GROUPS, TAB_ICONS, TABS, type HeaderPanel, type Page, type Tab } from './navItems';
+import { IconChip } from './IconChip';
+import { LINK_GROUPS, NAV_GLYPHS, TABS, type HeaderPanel, type Page, type Tab } from './navItems';
 import { Link } from './Link';
 import { Overlay } from './Overlay';
 import { Socials } from './Socials';
 
-type Row = { label: string; icon: ReactNode; current?: boolean; run: () => void };
+type Row = {
+  label: string;
+  glyph: keyof typeof NAV_GLYPHS;
+  current?: boolean;
+  run: () => void;
+};
 
 /**
  * The phone and small-tablet menu: a button beside the logo that opens a bottom sheet with the app screens, the
@@ -40,33 +39,39 @@ export function MobileMenu({
   const [expanded, setExpanded] = useState<string | null>(null);
   const rows: Row[] = [
     ...TABS.map((t) => ({
-      label: t.label,
-      icon: TAB_ICONS[t.id],
+      label: t.title,
+      glyph: t.id,
       current: page === 'swap' && tab === t.id,
       run: () => openTab(t.id),
     })),
     {
       label: 'Portfolio',
-      icon: <ChartPieSlice size={22} aria-hidden="true" />,
+      glyph: 'portfolio',
       current: page === 'portfolio',
       run: () => showPage('portfolio'),
     },
     {
       label: 'Vote',
-      icon: <Scales size={22} aria-hidden="true" />,
+      glyph: 'vote',
       current: page === 'vote',
       run: () => showPage('vote'),
+    },
+    {
+      label: 'Relayers',
+      glyph: 'relayers',
+      current: page === 'relayers',
+      run: () => showPage('relayers'),
     },
     ...(connected
       ? [
           {
             label: 'History',
-            icon: <ClockCounterClockwise size={22} aria-hidden="true" />,
+            glyph: 'history' as const,
             run: () => onPanel('history'),
           },
           {
             label: 'Settings',
-            icon: <GearSix size={22} aria-hidden="true" />,
+            glyph: 'settings' as const,
             run: () => onPanel('settings'),
           },
         ]
@@ -116,7 +121,7 @@ export function MobileMenu({
                       aria-hidden="true"
                     />
                   )}
-                  {r.icon}
+                  <IconChip {...NAV_GLYPHS[r.glyph]} size={32} />
                   {r.label}
                 </button>
               </li>

@@ -15,6 +15,7 @@ import {
   type Symbol,
 } from '../lib/market';
 import { useRegistry } from '../lib/registry';
+import { TIPS } from './tips';
 
 /**
  * Who submits one private action, as it applies now; see useRelay. The relayer fee is always in the chain's native
@@ -153,11 +154,14 @@ export const relayRow = ({ chain, relay, relayerId, native, auto, fallback }: Re
     ? {
         label: 'Sent by',
         value: fallback ? 'No relayer can send it' : 'Your wallet (self-relay)',
+        tip: TIPS.selfSend,
+        tone: 'caution',
       }
     : auto && relayerId === AUTO_RELAYER
-      ? { label: 'Relayer', value: 'Picked per withdrawal, when sent' }
+      ? { label: 'Relayer', value: 'Picked per withdrawal, when sent', tip: TIPS.relayer }
       : {
           label: auto ? 'Relayer (picked for you)' : 'Relayer',
+          tip: TIPS.relayer,
           value: <span className="mono">{relayerOf(chain, relayerId, native)?.address}</span>,
         };
 
@@ -190,6 +194,16 @@ export function feeNote(relay: Relay, { moorRate = 0, pool = false, transactions
       ? ' Each withdrawal gets its own relayer and fee when it is sent.'
       : ' The exact fee is in the review.';
   return `${moor ? `${moor} ` : ''}Relayer fee: ${amount} from your private ${relay.native}.${exact}`;
+}
+
+/** The relayer fee alone, for a label and value row; null when the wallet pays its own gas and no relayer is used. */
+export function relayerFeeValue(relay: Relay) {
+  if (relay.relay === 'self') return null;
+  if (relay.noPool) return 'Quoted once this chain has a Moor pool.';
+  const undrawn = relay.auto && !relay.order && relay.feeFrom < relay.fee;
+  return undrawn
+    ? `${fmt(relay.feeFrom, 6)}–${fmt(relay.fee, 6)} ${relay.native}`
+    : `${fmt(relay.fee, 6)} ${relay.native}`;
 }
 
 /** A withdrawal's fee line: the Moor fee comes out of the amount entered, the relayer fee as everywhere else. */

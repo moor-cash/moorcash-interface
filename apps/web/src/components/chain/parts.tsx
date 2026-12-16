@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
-import { ArrowSquareOut, Check, Copy } from '@phosphor-icons/react';
+import { ArrowSquareOut, Copy } from '@phosphor-icons/react';
 
+import { Mark } from '../Mark';
 import { AutoWidth, Reveal, Swap } from '../Presence';
 import { shortHex } from '../../lib/address';
 import { explorerAddress } from '../../lib/governance';
@@ -25,11 +26,7 @@ export function Addr({ address, chain }: { address: string; chain: ChainId }) {
         }}
       >
         <Swap k={copied ? 'done' : 'copy'} y={0} scale={0.7}>
-          {copied ? (
-            <Check size={14} weight="bold" className="ic--ok" aria-hidden="true" />
-          ) : (
-            <Copy size={14} aria-hidden="true" />
-          )}
+          {copied ? <Mark tone="ok" size={14} /> : <Copy size={14} aria-hidden="true" />}
         </Swap>
       </button>
       {href && (
@@ -91,9 +88,7 @@ export function TxButton({
         <Swap k={label} y={3} enter={0.14} exit={0.1}>
           <span className="vbtn__text">
             {busy && <span className="spin" aria-hidden="true" />}
-            {phase === 'done' && (
-              <Check size={16} weight="bold" className="ic--ok" aria-hidden="true" />
-            )}
+            {phase === 'done' && <Mark tone="ok" size={16} />}
             {label}
           </span>
         </Swap>
@@ -117,7 +112,7 @@ export function Card({
   children,
   className,
 }: {
-  title?: string;
+  title?: ReactNode;
   children: ReactNode;
   className?: string;
 }) {
@@ -129,10 +124,16 @@ export function Card({
   );
 }
 
-/** A plain grey chip for notes such as the pre-launch states. */
-export function NoteChip({ children }: { children: string }) {
+/** A plain grey chip for notes such as the pre-launch states; `example` draws the dashed outline of anything made up. */
+export function NoteChip({
+  children,
+  tone = 'none',
+}: {
+  children: string;
+  tone?: 'none' | 'example';
+}) {
   return (
-    <span className="vchip" data-tone="none">
+    <span className="vchip" data-tone={tone}>
       <Swap k={children} y={3}>
         {children}
       </Swap>

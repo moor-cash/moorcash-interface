@@ -30,7 +30,8 @@ export type GovActions = {
   approve: (amount: bigint, onStage: OnStage) => Promise<void>;
   lock: (amount: bigint, onStage: OnStage) => Promise<void>;
   unlock: (token: Address, amount: bigint, onStage: OnStage) => Promise<void>;
-  vote: (id: bigint, support: boolean, onStage: OnStage) => Promise<void>;
+  /** An empty comment sends a plain vote. */
+  vote: (id: bigint, support: boolean, comment: string, onStage: OnStage) => Promise<void>;
   execute: (p: ProposalData, onStage: OnStage) => Promise<void>;
   propose: (
     targets: Address[],
@@ -121,8 +122,8 @@ export function useGovernance() {
       lock: (amount, onStage) => after(tx.lock(ctx(), amount, onStage)).then(() => {}),
       unlock: (token, amount, onStage) =>
         after(tx.unlock(ctx(), token, amount, onStage)).then(() => {}),
-      vote: (id, support, onStage) =>
-        after(tx.castVote(ctx(), id, support, onStage)).then(() => {}),
+      vote: (id, support, comment, onStage) =>
+        after(tx.castVote(ctx(), id, support, comment, onStage)).then(() => {}),
       execute: (p, onStage) =>
         after(tx.execute(ctx(), p.id, p.targets, p.calldatas, onStage)).then(() => {}),
       propose: (targets, calldatas, description, onStage) =>

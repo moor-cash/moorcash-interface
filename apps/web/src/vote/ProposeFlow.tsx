@@ -35,6 +35,7 @@ import { useTx } from './useTx';
 import { proposalThreshold, type CodeCheck, type GovActions } from './useGovernance';
 import { ErrorLine, TxButton } from '../components/chain/parts';
 import { NotYetNote } from './parts';
+import { ProposalText } from './ProposalText';
 import { useNotYet } from './useNotYet';
 
 const TITLE_MAX = 120;
@@ -51,6 +52,9 @@ type Change = {
   setup: string;
   rules: Record<RuleField, string>;
 };
+
+type Mode = 'calls' | 'text';
+const MODE_LABEL: Record<Mode, string> = { calls: 'Change contracts', text: 'Text only' };
 
 const isHexData = (s: string) => /^0x([0-9a-fA-F]{2})*$/.test(s.trim());
 
@@ -122,7 +126,7 @@ function ChangeEditor({
     const a = c.implementation.trim();
     if (!a || evmAddressProblem(a)) return;
     if (target?.implementation && target.implementation.toLowerCase() === a.toLowerCase()) {
-      onChange({ implProblem: "That's already the current code" });
+      onChange({ implProblem: 'That’s already the current code' });
       return;
     }
     const code = await codeCheck(getAddress(a)).catch(() => null);
@@ -131,7 +135,7 @@ function ChangeEditor({
         code === false
           ? 'No contract at this address'
           : code === null
-            ? "Couldn't check this address. Try again."
+            ? 'Couldn’t check this address. Try again.'
             : '',
     });
   };
@@ -147,7 +151,7 @@ function ChangeEditor({
             aria-label={`Remove change ${index + 1}`}
             onClick={onRemove}
           >
-            <Trash size={16} aria-hidden="true" />
+            <Trash size={16} weight="fill" className="ic-glyph ic--red" aria-hidden="true" />
           </button>
         )}
       </div>
@@ -279,12 +283,12 @@ function ChangeEditor({
           ) : (
             <div className="vform vform--rules">
               {FIELDS.map((f) => {
-                const { min, max, unit } = RULE_BOUNDS[f];
+                const { unit } = RULE_BOUNDS[f];
                 const problem = parseRule(f, c.rules[f]).problem;
                 return (
                   <label key={f} className="vfield" htmlFor={`${id}-${f}`}>
                     <span className="vfield__label">
-                      {RULE_LABEL[f]} ({unit === '%' ? '%' : 'days'})
+                      {`${RULE_LABEL[f]} (${unit === '%' ? '%' : 'days'})`}
                     </span>
                     <span className="vfield__box" data-bad={!!problem || undefined}>
                       <input
@@ -299,8 +303,8 @@ function ChangeEditor({
                       Now{' '}
                       {unit === '%'
                         ? `${bpsText(live.parameters[f])}%`
-                        : durationText(live.parameters[f])}{' '}
-                      · {min}–{max}
+                        : durationText(live.parameters[f])}
+                      .
                     </span>
                     <Reveal show={!!problem}>
                       <span className="verr">{problem}</span>
@@ -309,7 +313,9 @@ function ChangeEditor({
                 );
               })}
               <Reveal show={unchanged}>
-                <p className="verr">This doesn&apos;t change anything</p>
+                <p className="vfield__hint vform__note">
+                  These match the rules in force. Change at least one value.
+                </p>
               </Reveal>
             </div>
           )}
@@ -369,6 +375,8 @@ export function ProposeFlow({
   const notYet = useNotYet();
   const [step, setStep] = useState(0);
   const [dir, setDir] = useState(1);
+  const [mode, setMode] = useState<Mode>('calls');
+  const textOnly = mode === 'text';
   const [changes, setChanges] = useState<Change[]>(() => [freshChange(1, live)]);
   const [title, setTitle] = useState('');
   const [why, setWhy] = useState('');
@@ -377,7 +385,7 @@ export function ProposeFlow({
   const submit = useTx();
 
   const encoded = changes.map((c) => encode(c, live));
-  const changesReady = encoded.every((e) => e !== null);
+  const changesReady = textOnly || encoded.every((e) => e !== null);
   const describeReady =
     title.trim().length > 0 && title.trim().length <= TITLE_MAX && why.trim().length > 0;
   const threshold = proposalThreshold(live);
@@ -395,7 +403,7 @@ export function ProposeFlow({
 
   const send = async () => {
     if (!actions) return;
-    const calls = encoded.filter((e): e is NonNullable<typeof e> => e !== null);
+    const calls = textOnly ? [] : encoded.filter((e): e is NonNullable<typeof e> => e !== null);
     const newId = await submit.run((s) =>
       actions.propose(
         calls.map((c) => c.target),
@@ -428,41 +436,81 @@ export function ProposeFlow({
             <PresenceBoundary>
               {step === 0 && (
                 <div className="vpropose__step">
-                  <ul className="vchanges">
-                    {changes.map((c, i) => (
-                      <ChangeEditor
-                        key={c.id}
-                        change={c}
-                        index={i}
-                        live={live}
-                        codeCheck={codeCheck}
-                        onChange={(p) => patch(c.id, p)}
-                        onRemove={
-                          changes.length > 1
-                            ? () => setChanges((l) => l.filter((x) => x.id !== c.id))
-                            : null
-                        }
-                      />
+                  <div className="vseg vseg--two" role="radiogroup" aria-label="Proposal type">
+                    {(['calls', 'text'] as const).map((k) => (
+                      <button
+                        key={k}
+                        type="button"
+                        role="radio"
+                        aria-checked={mode === k}
+                        className="vseg__opt"
+                        onClick={() => setMode(k)}
+                      >
+                        {mode === k && (
+                          <m.span
+                            className="vseg__thumb"
+                            layoutId="propose-mode"
+                            transition={SPRING.snappy}
+                            aria-hidden="true"
+                          />
+                        )}
+                        <span className="vseg__label">{MODE_LABEL[k]}</span>
+                      </button>
                     ))}
-                  </ul>
-                  <button
-                    type="button"
-                    className="act act--sm act--quiet vbtn"
-                    disabled={atLimit}
-                    onClick={() =>
-                      setChanges((l) => [...l, freshChange((l.at(-1)?.id ?? 0) + 1, live)])
-                    }
-                  >
-                    <Plus size={16} weight="bold" aria-hidden="true" />
-                    <Swap k={String(atLimit)}>
-                      {atLimit ? `${live.maxActions} changes is the limit` : 'Add another change'}
+                  </div>
+                  <AutoHeight>
+                    <Swap k={mode} as="div" y={4}>
+                      {textOnly ? (
+                        <p className="vfield__hint">
+                          Holders vote on your title and text. No contract is called.
+                        </p>
+                      ) : (
+                        <div className="vpropose__calls">
+                          <ul className="vchanges">
+                            {changes.map((c, i) => (
+                              <ChangeEditor
+                                key={c.id}
+                                change={c}
+                                index={i}
+                                live={live}
+                                codeCheck={codeCheck}
+                                onChange={(p) => patch(c.id, p)}
+                                onRemove={
+                                  changes.length > 1
+                                    ? () => setChanges((l) => l.filter((x) => x.id !== c.id))
+                                    : null
+                                }
+                              />
+                            ))}
+                          </ul>
+                          <button
+                            type="button"
+                            className="act act--sm act--quiet vbtn"
+                            disabled={atLimit}
+                            onClick={() =>
+                              setChanges((l) => [...l, freshChange((l.at(-1)?.id ?? 0) + 1, live)])
+                            }
+                          >
+                            <Plus size={16} weight="bold" aria-hidden="true" />
+                            <Swap k={String(atLimit)}>
+                              {atLimit
+                                ? `${live.maxActions} changes is the limit`
+                                : 'Add another change'}
+                            </Swap>
+                          </button>
+                        </div>
+                      )}
                     </Swap>
-                  </button>
+                  </AutoHeight>
                   <div className="vpropose__nav">
+                    <Reveal show={!changesReady} className="vpropose__why">
+                      <p id={`${id}-why-not`}>Finish the change above to go on.</p>
+                    </Reveal>
                     <button
                       type="button"
                       className="act act--sm act--accent vbtn"
                       disabled={!changesReady}
+                      aria-describedby={changesReady ? undefined : `${id}-why-not`}
                       onClick={() => go(1)}
                     >
                       Next
@@ -492,12 +540,16 @@ export function ProposeFlow({
                     </span>
                   </label>
                   <label className="vfield" htmlFor={`${id}-why`}>
-                    <span className="vfield__label">Why</span>
+                    <span className="vfield__label">{textOnly ? 'Text' : 'Why'}</span>
                     <textarea
                       id={`${id}-why`}
                       className="vfield__area"
                       rows={8}
-                      placeholder="What does this change, why, and where can people check the new code?"
+                      placeholder={
+                        textOnly
+                          ? 'What should holders agree on, and why?'
+                          : 'What does this change, why, and where can people check the new code?'
+                      }
                       value={why}
                       onChange={(e) => setWhy(e.target.value)}
                     />
@@ -524,30 +576,40 @@ export function ProposeFlow({
               {step === 2 && (
                 <div className="vpropose__step">
                   <h2 className="vsection__title">{title.trim()}</h2>
-                  <div className="vcalls">
-                    {encoded.map(
-                      (e, i) =>
-                        e && (
-                          <CallCard
-                            key={i}
-                            index={i}
-                            total={encoded.length}
-                            live={live}
-                            call={decodeCall(e.target, e.data, {
-                              governance: live.config.address,
-                              known: live.targets,
-                            })}
-                          />
-                        ),
-                    )}
-                  </div>
+                  <ProposalText text={why} />
+                  {textOnly ? (
+                    <section className="vcard vnochange" aria-label="What this changes">
+                      <p className="vcard__title">No onchain changes</p>
+                      <p className="vdesc__empty">
+                        Passing it records the result. Nothing onchain changes, and no one is bound
+                        to act on it.
+                      </p>
+                    </section>
+                  ) : (
+                    <div className="vcalls">
+                      {encoded.map(
+                        (e, i) =>
+                          e && (
+                            <CallCard
+                              key={i}
+                              index={i}
+                              total={encoded.length}
+                              live={live}
+                              call={decodeCall(e.target, e.data, {
+                                governance: live.config.address,
+                                known: live.targets,
+                              })}
+                            />
+                          ),
+                      )}
+                    </div>
+                  )}
                   <div className="vneed" data-ok={met || undefined}>
                     {draft ? (
                       <p>
-                        This is how voters would see your proposal. It can&apos;t be sent until
-                        voting opens; then anyone with{' '}
-                        {bpsText(live.parameters.proposalThresholdBps)}% of the supply locked can
-                        submit it.
+                        This is how voters would see your proposal. It can’t be sent until voting
+                        opens; then anyone with {bpsText(live.parameters.proposalThresholdBps)}% of
+                        the supply locked can submit it.
                       </p>
                     ) : !connected ? (
                       <p>Connect a wallet to see whether you have enough locked to propose.</p>

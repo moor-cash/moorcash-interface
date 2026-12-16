@@ -1,5 +1,4 @@
-import { Info } from '@phosphor-icons/react';
-
+import { Mark } from '../components/Mark';
 import { Reveal } from '../components/Presence';
 import { DEMO_SENT_NOTE } from './example';
 
@@ -8,7 +7,7 @@ export function DemoNote({ show, text = DEMO_SENT_NOTE }: { show: boolean; text?
   return (
     <Reveal show={show}>
       <p className="rl-demo-note" role="status">
-        <Info size={16} aria-hidden="true" />
+        <Mark tone="info" size={16} />
         <span>{text}</span>
       </p>
     </Reveal>

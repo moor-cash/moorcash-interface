@@ -5,6 +5,8 @@ import { resolveRoute } from '../src/content/pages';
 import {
   amountText,
   bpsText,
+  commentBytes,
+  commentsByVoter,
   decodeCall,
   durationText,
   encodeRules,
@@ -13,6 +15,7 @@ import {
   governedAbi,
   joinDescription,
   latestVotes,
+  MAX_COMMENT_BYTES,
   parseRule,
   passed,
   pctText,
@@ -23,6 +26,7 @@ import {
   timeLeft,
   type KnownTarget,
   type Tally,
+  type VoteComment,
 } from '../src/lib/governance';
 import { revertText } from '../src/lib/governanceTx';
 
@@ -127,6 +131,47 @@ describe('a later vote replaces the earlier one', () => {
     ]);
     expect(voters).toHaveLength(1);
     expect(voters[0]?.support).toBe(false);
+  });
+});
+
+describe('vote comments', () => {
+  // The ABI carries the MAX_COMMENT_LENGTH getter but not its value: Governance.sol in moor-core sets it to 1,000.
+  it('matches the contract limit the ABI exposes', () => {
+    const getter = governanceAbi.find(
+      (e) => e.type === 'function' && e.name === 'MAX_COMMENT_LENGTH',
+    );
+    expect(getter && 'outputs' in getter ? getter.outputs.map((o) => o.type) : []).toEqual([
+      'uint256',
+    ]);
+    const tooLong = governanceAbi.find((e) => e.type === 'error' && e.name === 'CommentTooLong');
+    expect(tooLong && 'inputs' in tooLong ? tooLong.inputs.map((i) => i.type) : []).toEqual([
+      'uint256',
+    ]);
+    expect(MAX_COMMENT_BYTES).toBe(1_000);
+  });
+
+  it('counts UTF-8 bytes, the way the contract measures a comment', () => {
+    expect(commentBytes('')).toBe(0);
+    expect(commentBytes('Yes')).toBe(3);
+    // A Vietnamese letter with two marks (ồ) takes three bytes; one mark (ý) or "Đ" takes two.
+    expect(commentBytes('Đồng ý')).toBe(10);
+    expect(commentBytes('ồ'.repeat(333))).toBe(999);
+    expect(commentBytes('ồ'.repeat(334))).toBeGreaterThan(MAX_COMMENT_BYTES);
+  });
+
+  it('keeps every comment, grouped by voter in any case, newest first', () => {
+    const c = (voter: string, blockNumber: bigint, logIndex: number): VoteComment => ({
+      voter: getAddress(voter),
+      text: `${blockNumber}:${logIndex}`,
+      support: true,
+      blockNumber,
+      logIndex,
+      at: null,
+    });
+    const a = '0xa000000000000000000000000000000000000001';
+    const grouped = commentsByVoter([c(a, 1n, 0), c(a, 3n, 0), c(a, 3n, 4), c(STRANGER, 2n, 0)]);
+    expect(grouped.get(a)?.map((x) => x.text)).toEqual(['3:4', '3:0', '1:0']);
+    expect(grouped.get(STRANGER.toLowerCase())).toHaveLength(1);
   });
 });
 
@@ -247,12 +292,12 @@ describe('rules form', () => {
     expect(parseRule('proposalThresholdBps', '0.01')).toEqual({ value: 1, problem: null });
     expect(parseRule('quorumBps', '0')).toEqual({
       value: null,
-      problem: 'Must be between 0.01 and 100',
+      problem: 'Must be between 0.01 and 100.',
     });
-    expect(parseRule('votingPeriod', '31').problem).toBe('Must be between 1 and 30');
-    expect(parseRule('timelockDelay', '1').problem).toBe('Must be between 2 and 90');
+    expect(parseRule('votingPeriod', '31').problem).toBe('Must be between 1 and 30.');
+    expect(parseRule('timelockDelay', '1').problem).toBe('Must be between 2 and 90.');
     expect(parseRule('timelockDelay', '14')).toEqual({ value: 14 * DAY, problem: null });
-    expect(parseRule('votingPeriod', 'abc').problem).toBe('Must be between 1 and 30');
+    expect(parseRule('votingPeriod', 'abc').problem).toBe('Must be between 1 and 30.');
   });
 
   it('knows when nothing changes', () => {
@@ -287,6 +332,9 @@ describe('revert copy', () => {
     );
     expect(revertText('StillLocked', [86_400n], { token })).toMatch(
       /^Your tokens are held by a vote until /,
+    );
+    expect(revertText('CommentTooLong', [1_204n], { token })).toBe(
+      'A comment can be up to 1,000 bytes; this one is 1,204. Shorten it and vote again.',
     );
   });
 });

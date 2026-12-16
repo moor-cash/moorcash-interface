@@ -29,5 +29,3 @@ The **Technical** pages go one level deeper, into the [contracts](/docs/technica
 ## Source code
 
 All Moor code is public at https://github.com/moorcash under the GNU General Public License, version 3. Report security problems privately through the repository's Security tab, not in a public issue.
-
-> New to Moor? Start with [What is Moor](/docs/what-is-moor).

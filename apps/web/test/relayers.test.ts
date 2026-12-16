@@ -263,7 +263,7 @@ describe('dialog and form warnings', () => {
   it('warns when an unstake drops an active relayer under the minimum', () => {
     const w = unstakeWarnings({ staked: 120n * UNIT, pending: 0n }, rules, 30n * UNIT, 0);
     expect(w.drop).toBe(
-      "You'll drop under the minimum and stop being offered from the moment this lands.",
+      'You’ll drop under the minimum and stop being offered from the moment this lands.',
     );
     expect(w.restart).toBeNull();
     expect(w.when).toMatch(
@@ -289,14 +289,14 @@ describe('dialog and form warnings', () => {
     const hint = (amount: bigint, wallet = 1_000n * UNIT) =>
       stakeHint(amount, rules.minStake, wallet, token);
     expect(hint(100n * UNIT)).toEqual({
-      text: "You'll be listed as soon as this lands.",
+      text: 'You’ll be listed as soon as this lands.',
       block: false,
     });
     expect(hint(10n * UNIT).text).toBe(
-      "Below the 100 TEST minimum: you'll be registered but not offered until you add more.",
+      'Below the 100 TEST minimum: you’ll be registered but not offered until you add more.',
     );
     expect(hint(0n).text).toBe(
-      "You can register now and stake later. You won't be offered until you reach the minimum.",
+      'You can register now and stake later. You won’t be offered until you reach the minimum.',
     );
     expect(hint(5n * UNIT, 1n * UNIT)).toEqual({ text: 'Your wallet holds 1 TEST.', block: true });
   });
@@ -304,16 +304,16 @@ describe('dialog and form warnings', () => {
   it('warns a relayer below the minimum, near it, or off https', () => {
     const live = { rules: { ...rules, router: addr(9), burnBps: 100 } };
     expect(relayerWarnings({ staked: 40n * UNIT, url: '' }, live, true).below).toBe(
-      "Your stake is under the 100 TEST minimum, so the app doesn't offer you. Add 60 TEST to be listed again.",
+      'Your stake is under the 100 TEST minimum, so the app doesn’t offer you. Add 60 TEST to be listed again.',
     );
     expect(relayerWarnings({ staked: 105n * UNIT, url: '' }, live, true).headroom).toBe(
-      "Each relay burns part of your stake. You're within 10% of the minimum.",
+      'Each relay burns part of your stake. You’re within 10% of the minimum.',
     );
     expect(relayerWarnings({ staked: 110n * UNIT, url: '' }, live, true).headroom).toBeNull();
     const noBurn = { rules: { ...rules, router: null, burnBps: null } };
     expect(relayerWarnings({ staked: 105n * UNIT, url: '' }, noBurn, true).headroom).toBeNull();
     expect(relayerWarnings({ staked: 105n * UNIT, url: '' }, live, false).https).toBe(
-      "Your URL isn't https, so the app can't reach you. Change it.",
+      'Your URL isn’t https, so the app can’t reach you. Change it.',
     );
   });
 });

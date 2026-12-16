@@ -12,6 +12,11 @@ import {
 } from '../lib/ceremony';
 import type { CeremonyStatus } from '../lib/ceremony';
 
+const PHASES = {
+  1: 'Powers of Tau, the general part of the key.',
+  2: 'The part made for Moor’s own circuit.',
+} as const;
+
 type Step =
   | { kind: 'idle' }
   | { kind: 'waiting'; ticket: string; ahead: number }
@@ -58,7 +63,7 @@ export function CeremonyPage() {
         setStatus(s);
         setLoadError('');
       },
-      () => setLoadError("Couldn't reach the ceremony coordinator. Try again in a moment."),
+      () => setLoadError('Couldn’t reach the ceremony coordinator. Try again in a moment.'),
     );
   }, []);
 
@@ -130,7 +135,7 @@ export function CeremonyPage() {
     } catch (error) {
       setStep({
         kind: 'failed',
-        message: error instanceof Error ? error.message : "Couldn't join the queue",
+        message: error instanceof Error ? error.message : 'Couldn’t join the queue',
       });
     }
   };
@@ -148,6 +153,12 @@ export function CeremonyPage() {
     <article className="legal ceremony">
       <header className="legal__head">
         <h1>Trusted setup ceremony</h1>
+      </header>
+
+      <section className="ceremony__status" aria-labelledby="ceremony-status-title">
+        <h2 id="ceremony-status-title" className="ceremony__status-title">
+          Status
+        </h2>
         <ol className="ceremony__phases" aria-label="Ceremony phases">
           {([1, 2] as const).map((n) => {
             const state = phaseState(n);
@@ -156,40 +167,48 @@ export function CeremonyPage() {
                 key={n}
                 data-state={state === 'Open' ? 'open' : state === 'Closed' ? 'closed' : 'idle'}
               >
-                <span>Phase {n}</span>
-                <b>{state}</b>
+                <span className="ceremony__phase">
+                  <b>Phase {n}</b>
+                  <span>{PHASES[n]}</span>
+                </span>
+                <span className="ceremony__state">{state}</span>
               </li>
             );
           })}
         </ol>
-      </header>
+        {!CEREMONY_URL && (
+          <p className="ceremony__note" role="status">
+            The date will be announced on Moor’s channels.
+          </p>
+        )}
+      </section>
 
       <div className="prose">
         <p>
-          Moor&apos;s proofs need a key made from secret random numbers. Whoever knew all of them
-          could forge a proof and drain the pool. So the key is made by many people in turn: each
-          one mixes in their own randomness and throws it away. The key is made in two phases, and
-          as long as one person in each phase was honest, nobody can forge a proof.
+          Moor’s proofs need a key made from secret random numbers. Whoever knew all of them could
+          forge a proof and drain the pool. So the key is made by many people in turn: each one
+          mixes in their own randomness and throws it away. The key is made in two phases, and as
+          long as one person in each phase was honest, nobody can forge a proof.
         </p>
         <h2>How to take part</h2>
-        <ol>
+        <ol className="ceremony__steps tint">
           <li>
             Your browser downloads the latest file, about {status?.phase === 1 ? '150' : '85'} MB.
           </li>
           <li>It mixes in randomness that never leaves this page.</li>
           <li>
-            It sends the new file back to be checked. That takes a few minutes on a computer; a
+            It sends the new file back to be checked. That takes a few minutes on a computer, and a
             phone may struggle.
           </li>
         </ol>
+        <p>
+          Use a device you trust and close the page when you’re done. Taking part doesn’t review the
+          circuit or the contracts, and it isn’t a promise that funds are safe.
+        </p>
         <p>You can stay anonymous. If you took part in phase 1, please come back for phase 2.</p>
       </div>
 
-      {!CEREMONY_URL ? (
-        <p className="ceremony__note" role="status">
-          The ceremony hasn&apos;t opened yet. The date will be announced on Moor&apos;s channels.
-        </p>
-      ) : (
+      {CEREMONY_URL && (
         <>
           <form
             className="ceremony__form"
@@ -210,7 +229,7 @@ export function CeremonyPage() {
               />
             </label>
             <label className="ceremony__field">
-              <span>Extra randomness (optional, type anything, it is never sent)</span>
+              <span>Extra randomness (optional, never sent): type anything</span>
               <input
                 value={text}
                 onChange={(e) => setText(e.target.value)}
@@ -225,11 +244,11 @@ export function CeremonyPage() {
 
           <p className="ceremony__progress" role="status" aria-live="polite">
             {step.kind === 'waiting' &&
-              `You're in the queue. ${step.ahead} ${step.ahead === 1 ? 'person is' : 'people are'} ahead of you. Keep this page open.`}
+              `You’re in the queue. ${step.ahead} ${step.ahead === 1 ? 'person is' : 'people are'} ahead of you. Keep this page open.`}
             {step.kind === 'downloading' &&
               `Downloading the latest file${step.share ? ` (${Math.round(step.share * 100)}%)` : ''}…`}
             {step.kind === 'contributing' &&
-              'Adding your randomness. This can take a few minutes; keep this page open.'}
+              'Adding your randomness. This can take a few minutes, so keep this page open.'}
             {step.kind === 'uploading' && 'Sending the new file to be checked…'}
             {step.kind === 'failed' && step.message}
           </p>
@@ -274,7 +293,7 @@ export function CeremonyPage() {
         </>
       )}
 
-      <div className="prose">
+      <div className="prose ceremony__foot">
         <p>
           Everything is public and checkable: the instructions, the frozen circuit and the
           transcript are at{' '}

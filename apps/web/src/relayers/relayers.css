@@ -1,7 +1,7 @@
 /* Relayer pages. Cards, chips, buttons, fields and dialogs come from vote.css; only the new pieces live here. */
 
 .rl-page {
-  max-width: 960px;
+  max-width: var(--w-wide);
 }
 .rl-list,
 .rl-detail,
@@ -16,13 +16,17 @@
 }
 .rl-detail,
 .rl-join {
-  max-width: 720px;
+  max-width: var(--w-read);
   margin: 0 auto;
 }
 .rl-detail > .vback,
 .rl-join > .vback {
   justify-self: start;
   margin-bottom: -8px;
+}
+/* The title's grid slot belongs to the .vhead row; here it keeps source order so the back link stays on top. */
+.rl-join > .vhead__title {
+  grid-area: auto;
 }
 
 .rl-pre__addr {
@@ -55,30 +59,37 @@
 .rl-tile {
   display: grid;
   align-content: start;
-  gap: 6px;
+  gap: var(--s-2);
   min-width: 0;
-  padding: 14px 16px;
+  padding: var(--s-5);
   border-radius: var(--r-md);
-  background: var(--box);
-  box-shadow: inset 0 0 0 1px var(--hairline);
+  background: var(--tone-surface);
+  box-shadow: var(--tone-ring);
 }
 .rl-tile dt {
-  font-size: 13px;
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-width: 0;
+  font-size: var(--fs-sm);
   color: var(--ink-2);
+}
+.rl-tile dt .ic-chip {
+  flex: none;
 }
 .rl-tile dd {
   display: grid;
   gap: 2px;
   margin: 0;
-  font-size: 18px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-ui);
+  letter-spacing: var(--track-tight);
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
 .rl-tile__sub {
-  font-size: 13px;
-  font-weight: 450;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-body);
   letter-spacing: 0;
   color: var(--ink-3);
 }
@@ -98,12 +109,12 @@
   align-items: center;
   gap: 8px;
   margin: 0;
-  font-size: 14.5px;
+  font-size: var(--fs-ui);
   color: var(--ink-2);
 }
 .rl-mine-strip strong {
   color: var(--ink);
-  font-weight: 600;
+  font-weight: var(--fw-ui);
 }
 .rl-mine-strip__pending {
   flex-basis: 100%;
@@ -160,13 +171,80 @@
   background: transparent;
   color: var(--ink);
   font: inherit;
-  font-size: 14px;
+  font-size: var(--fs-ui);
   outline: none;
 }
-.rl-sort.field {
-  width: auto;
+/* Sort: a menu in the app's own control language, sized like the search field beside it. */
+.rl-sortmenu {
+  position: relative;
+  flex: none;
+}
+.rl-sortmenu__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
   height: 42px;
-  padding-right: 32px;
+  padding: 0 var(--s-3) 0 var(--s-4);
+  border-radius: var(--r-sm);
+  background: var(--box);
+  box-shadow: inset 0 0 0 1px var(--line);
+  font-size: var(--fs-ui);
+  font-weight: var(--fw-ui);
+  color: var(--ink);
+  white-space: nowrap;
+  transition:
+    box-shadow var(--t) var(--ease),
+    transform 120ms var(--ease-out);
+}
+.rl-sortmenu__btn:hover,
+.rl-sortmenu__btn[aria-expanded='true'] {
+  box-shadow: inset 0 0 0 1px var(--ink-3);
+}
+.rl-sortmenu__btn:active {
+  transform: scale(0.97);
+}
+.rl-sortmenu__caret {
+  color: var(--ink-3);
+  transition: transform var(--d-fast) var(--ease-out);
+}
+.rl-sortmenu__btn[aria-expanded='true'] .rl-sortmenu__caret {
+  transform: rotate(180deg);
+}
+.rl-sortmenu__panel {
+  position: absolute;
+  top: calc(100% + var(--s-1));
+  right: 0;
+  z-index: 20;
+  display: grid;
+  min-width: 100%;
+  width: max-content;
+  padding: var(--s-1);
+  border-radius: var(--r-sm);
+  background: var(--box);
+  box-shadow: var(--ring-strong), var(--elev-3);
+  transform-origin: top right;
+}
+.rl-sortmenu__opt {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-4);
+  height: 36px;
+  padding: 0 var(--s-3);
+  border-radius: var(--r-xs);
+  font-size: var(--fs-ui);
+  color: var(--ink-2);
+  text-align: left;
+}
+.rl-sortmenu__opt:hover,
+.rl-sortmenu__opt:focus-visible {
+  background: var(--well);
+  color: var(--ink);
+  outline: none;
+}
+.rl-sortmenu__opt[aria-checked='true'] {
+  color: var(--ink);
+  font-weight: var(--fw-ui);
 }
 
 /* Table: a header row and one link per relayer, on a shared grid */
@@ -186,8 +264,8 @@
 }
 .rl-table__head {
   padding: 0 16px 8px;
-  font-size: 12.5px;
-  font-weight: 550;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-ui);
   color: var(--ink-3);
 }
 .rl-rows {
@@ -204,7 +282,7 @@
   background: var(--box);
   color: inherit;
   text-decoration: none;
-  box-shadow: inset 0 0 0 1px var(--hairline);
+  box-shadow: var(--ring);
   transition:
     background-color 120ms var(--ease),
     box-shadow 120ms var(--ease),
@@ -216,7 +294,7 @@
 @media (hover: hover) and (pointer: fine) {
   .rl-row:hover {
     background: var(--surface-hover);
-    box-shadow: inset 0 0 0 1px var(--hairline-strong);
+    box-shadow: var(--ring-strong);
   }
   .rl-row:hover .rl-row__chev {
     transform: translateX(2px);
@@ -232,7 +310,7 @@
 .rl-row__host,
 .rl-row__amount {
   overflow: hidden;
-  font-weight: 600;
+  font-weight: var(--fw-ui);
   white-space: nowrap;
   text-overflow: ellipsis;
   font-variant-numeric: tabular-nums;
@@ -240,15 +318,20 @@
 .rl-row__addr,
 .rl-row__share,
 .rl-row__last {
-  font-size: 13px;
+  font-size: var(--fs-sm);
   color: var(--ink-3);
   font-variant-numeric: tabular-nums;
 }
 .rl-row__status {
   display: flex;
   flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 6px;
   min-width: 0;
+}
+/* Status sits against the chevron, so the row reads left to right without a hole before it. */
+.rl-table__head > :nth-child(4) {
+  text-align: right;
 }
 .rl-row__chev {
   color: var(--ink-3);
@@ -281,8 +364,8 @@
 
 .rl-foot {
   margin: 0;
-  font-size: 13px;
-  line-height: 1.5;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-body);
   color: var(--ink-3);
 }
 
@@ -309,13 +392,23 @@
   align-items: flex-start;
   gap: 4px;
   margin: 0;
-  font-size: 14px;
+  font-size: var(--fs-ui);
   color: var(--ink-2);
 }
 .rl-detail__url code {
   min-width: 0;
-  padding-top: 7px;
+  line-height: 20px;
   overflow-wrap: anywhere;
+}
+/* The copy button centres on the URL's first line and lets its hit area hang over the gap. */
+.rl-detail__url .vaddr__btn {
+  flex: none;
+  margin-block: -4px;
+}
+@media (pointer: coarse) {
+  .rl-detail__url .vaddr__btn {
+    margin-block: -10px;
+  }
 }
 .rl-detail__meta {
   display: flex;
@@ -323,7 +416,7 @@
   align-items: center;
   gap: 4px 16px;
   margin: 0;
-  font-size: 14px;
+  font-size: var(--fs-ui);
   color: var(--ink-2);
 }
 .rl-detail__pin {
@@ -342,18 +435,18 @@
 .rl-fees__table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 14px;
+  font-size: var(--fs-ui);
   font-variant-numeric: tabular-nums;
 }
 .rl-fees__table th {
   padding: 0 0 8px;
-  font-size: 12.5px;
-  font-weight: 550;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-ui);
   text-align: left;
   color: var(--ink-3);
 }
 .rl-fees__table td {
-  padding: 8px 0;
+  padding: var(--s-2) 0;
   border-top: 1px solid var(--hairline);
 }
 .rl-fees__table th:last-child,
@@ -362,8 +455,8 @@
 }
 .rl-fees__note {
   margin: 12px 0 0;
-  font-size: 13px;
-  line-height: 1.5;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-body);
   color: var(--ink-2);
 }
 .rl-fees__note:first-child {
@@ -380,10 +473,16 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
 }
+.rl-cancan__col {
+  padding: var(--s-4);
+  border-radius: var(--r-md);
+  background: var(--surface-soft);
+  box-shadow: inset 0 0 0 1px var(--tone-edge, var(--hairline));
+}
 .rl-cancan__head {
   margin: 0 0 8px;
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-head);
   color: var(--ink-2);
 }
 .rl-cancan ul {
@@ -392,15 +491,15 @@
   margin: 0;
   padding: 0;
   list-style: none;
-  font-size: 14px;
-  line-height: 1.45;
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
 }
 .rl-cancan li {
   display: grid;
   grid-template-columns: 16px minmax(0, 1fr);
   gap: 8px;
 }
-.rl-cancan li svg {
+.rl-cancan li > .mark {
   margin-top: 2px;
 }
 
@@ -421,7 +520,7 @@
   padding: 10px 12px;
   border-radius: var(--r-sm);
   background: var(--well);
-  font-size: 14px;
+  font-size: var(--fs-ui);
   font-variant-numeric: tabular-nums;
 }
 .rl-mine__acts {
@@ -436,9 +535,10 @@
   margin: 0 0 8px;
   padding: 10px 12px;
   border-radius: var(--r-sm);
-  background: color-mix(in srgb, var(--warn) 10%, transparent);
-  font-size: 13.5px;
-  line-height: 1.45;
+  background: color-mix(in oklab, var(--hue-amber) var(--tone-well), var(--n-box));
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--hue-amber) var(--tone-line), transparent);
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
   color: var(--ink);
 }
 .rl-url .rl-warn {
@@ -446,8 +546,8 @@
 }
 .rl-hint {
   margin: 8px 0 0;
-  font-size: 13.5px;
-  line-height: 1.45;
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
   color: var(--ink-2);
 }
 .rl-after {
@@ -476,24 +576,26 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font-size: 13.5px;
-  line-height: 1.45;
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
   color: var(--ink-2);
+}
+/* The result can wrap, so its mark holds to the first line while the spinner stays centred. */
+.rl-probe__line > .mark {
+  align-self: flex-start;
+  margin-top: calc((1lh - var(--mark)) / 2);
 }
 .rl-probe__line--ok {
   color: var(--ok);
 }
-.rl-probe__line svg {
-  flex: none;
-}
 .rl-causes {
-  font-size: 13px;
+  font-size: var(--fs-sm);
   color: var(--ink-2);
 }
 .rl-causes summary {
   min-height: 32px;
   cursor: pointer;
-  font-weight: 550;
+  font-weight: var(--fw-ui);
 }
 .rl-causes ul {
   display: grid;
@@ -513,6 +615,9 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 16px;
+}
+.rl-join__form > .vcard__title {
+  margin: 0;
 }
 /* Vote's field box leaves 6px on the right for its Max button; a unit with no Max after it needs its own room. */
 .rl-page .vfield__unit:last-child {
@@ -548,8 +653,8 @@
   color: var(--ink-2);
 }
 .rl-done .rl-done__title {
-  font-size: var(--fs-md);
-  font-weight: 600;
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-head);
   color: var(--ink);
 }
 .rl-done__mark {
@@ -558,8 +663,8 @@
   width: 48px;
   height: 48px;
   border-radius: 50%;
-  background: var(--icon-ok-bg);
-  color: var(--icon-ok);
+  background: var(--icon-ok);
+  color: var(--icon-on);
 }
 .rl-done .vbtn {
   margin-top: 6px;
@@ -584,7 +689,7 @@
     padding: 12px 14px;
   }
   .rl-tile dd {
-    font-size: 16px;
+    font-size: var(--fs-base);
   }
   .rl-toolbar,
   .rl-toolbar__right {
@@ -653,9 +758,18 @@
   }
 }
 
+/* Two tiles to a row leave a narrow phone too little width for chip and label side by side, so the label wrapped
+   and drifted off the chip; stacked, every label stays on one line. */
+@media (max-width: 420px) {
+  .rl-tile dt {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
 @media (pointer: coarse) {
   .rl-search,
-  .rl-sort.field {
+  .rl-sortmenu__btn {
     height: 44px;
   }
 }
@@ -665,99 +779,105 @@
 .rl-demo-note {
   display: flex;
   align-items: flex-start;
-  gap: 8px;
+  gap: var(--s-3);
   margin: 0;
-  padding: 10px 14px;
+  padding: var(--s-3) var(--s-4);
   border-radius: var(--r-md);
-  background: var(--well);
-  font-size: 14px;
-  line-height: 1.5;
+  background: var(--tone-surface);
+  box-shadow: var(--tone-ring);
+  font-size: var(--fs-ui);
+  line-height: var(--lh-body);
   color: var(--ink-2);
   text-wrap: pretty;
 }
-.rl-status svg,
-.rl-demo-note svg {
-  flex: none;
-  margin-top: 3px;
-  color: var(--icon-info);
+.rl-status > .mark,
+.rl-demo-note > .mark {
+  margin-top: calc((1lh - var(--mark)) / 2);
 }
 .rl-demo-note {
   margin-top: 4px;
-  font-size: 13.5px;
+  font-size: var(--fs-ui);
 }
-.rl-summary--off .rl-tile dd {
-  color: var(--ink-3);
+/* A literal header on its own line, so it never breaks mid-token. */
+.rl-codeline {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  margin-top: var(--s-2);
+  padding: var(--s-1) var(--s-2);
+  border-radius: var(--r-xs);
+  background: var(--well);
+  box-shadow: var(--ring);
+  overflow-x: auto;
+  white-space: nowrap;
 }
-.rl-rules__unset {
+/* An unset rule reads as a state, not a faded value, so it sits in a chip next to the set ones. */
+.rl-rules__rows div {
+  align-items: center;
+  min-height: 24px;
+}
+/* An unset rule reads as plain muted text in the same value column as the set ones, not as a chip. */
+dd.rl-rules__unset {
   color: var(--ink-3);
 }
 .rl-empty {
   display: grid;
   justify-items: start;
   gap: 8px;
+  overflow: hidden;
 }
 .rl-empty p {
   margin: 0;
 }
 
-/* Anything illustrative: a dashed outline, so it never passes for a real entry. */
-.vchip[data-tone='example'] {
-  height: 22px;
-  padding: 0 8px;
-  background: transparent;
-  color: var(--ink-2);
-  box-shadow: none;
-  outline: 1px dashed var(--hairline-strong);
-  outline-offset: -1px;
-  font-size: 12px;
-}
 .rl-example {
   display: grid;
-  gap: 6px;
+  gap: var(--s-2);
 }
 .rl-example__cap {
   margin: 0;
-  padding: 0 4px;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   color: var(--ink-3);
 }
-.rl-row--example {
-  background: transparent;
-  box-shadow: none;
-  outline: 1px dashed var(--hairline-strong);
-  outline-offset: -1px;
-}
-.rl-row--example > :not(.rl-row__chev) {
-  opacity: 0.72;
-}
+/* The Example chip says what the row is, so it keeps the real rows' card and full-strength text. */
 .rl-row--example .rl-row__host {
   display: flex;
   align-items: center;
   gap: 8px;
 }
-@media (hover: hover) and (pointer: fine) {
-  .rl-row--example:hover {
-    background: var(--surface-soft);
-    box-shadow: none;
-  }
-}
+/* Same caution surface as the example proposal's banner, with the example's one control labelled under it. */
 .rl-banner {
+  display: grid;
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: var(--r-md);
+  background: var(--caution-surface);
+  box-shadow: var(--caution-ring);
+}
+.rl-banner__note {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 0;
+  font-size: var(--fs-ui);
+  font-weight: var(--fw-ui);
+  line-height: var(--lh-ui);
+  text-wrap: pretty;
+}
+.rl-banner__note .vchip {
+  flex: none;
+}
+.rl-banner__ctl {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px 12px;
-  padding: 12px 14px;
-  border-radius: var(--r-md);
-  outline: 1px dashed var(--hairline-strong);
-  outline-offset: -1px;
-  background: var(--well);
+  gap: 8px 12px;
+  padding-top: 12px;
+  border-top: 1px solid color-mix(in oklab, var(--hue-amber) 18%, transparent);
 }
-.rl-banner p {
-  flex: 1 1 240px;
-  margin: 0;
-  font-size: 14px;
-  font-weight: 550;
-  line-height: 1.45;
+.rl-banner__label {
+  font-size: var(--fs-sm);
+  color: var(--ink-2);
 }
 .rl-banner__toggle {
   margin: 0;
@@ -775,14 +895,8 @@
   align-items: center;
   gap: 8px;
 }
-.rl-mine__demo {
-  margin: -6px 0 0;
-  font-size: 13.5px;
-  line-height: 1.5;
-  color: var(--ink-2);
-}
 
-/* Under the list: who runs relayers, how listing works, what one can see. */
+/* Under the list: how listing works and what a relayer can see. */
 .rl-notes {
   display: grid;
   gap: 12px;
@@ -790,11 +904,6 @@
 }
 .rl-notes > .vlink {
   justify-self: start;
-}
-.rl-norun p {
-  margin: 0;
-  line-height: 1.55;
-  color: var(--ink-2);
 }
 .rl-how .vsteps {
   margin: 0;

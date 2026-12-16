@@ -1,9 +1,10 @@
 import { AnimatePresence, m } from 'motion/react';
-import { CheckCircle, WarningCircle, X } from '@phosphor-icons/react';
+import { ExclamationMark, X } from '@phosphor-icons/react';
 
 import { chainOf } from '../lib/market';
 import { DURATION, EASE_OUT, SPRING } from '../lib/motion';
 import { useSession } from '../lib/session';
+import { Mark } from './Mark';
 import { Swap } from './Presence';
 
 const enter = { opacity: 0, y: 12, scale: 0.98 };
@@ -45,12 +46,13 @@ export function Toaster() {
             exit={leave}
             transition={SPRING.snappy}
           >
+            {/* A bang rather than a cross, so the mark can't be mistaken for the dismiss button beside it. */}
             {t.tone === 'ok' ? (
-              <CheckCircle className="toast__icon" size={20} weight="fill" aria-hidden="true" />
+              <Mark tone="ok" size={20} />
             ) : (
-              <WarningCircle className="toast__icon" size={20} weight="fill" aria-hidden="true" />
+              <Mark tone="no" size={20} icon={ExclamationMark} />
             )}
-            <span>{t.text}</span>
+            <span className="toast__text">{t.text}</span>
             <button type="button" aria-label="Dismiss" onClick={() => dismissToast(t.id)}>
               <X size={14} weight="bold" aria-hidden="true" />
             </button>

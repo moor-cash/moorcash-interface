@@ -17,7 +17,9 @@ export type CeremonyStatus = {
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${CEREMONY_URL}${path}`, init);
   const body = (await res.json().catch(() => ({}))) as T & { error?: string };
-  if (!res.ok) throw new Error(body.error ?? `The coordinator answered ${res.status}`);
+  // An upload is answered 200 before the key is checked, so a refusal can also arrive as { error } in the body.
+  if (!res.ok || body.error)
+    throw new Error(body.error ?? `The coordinator answered ${res.status}`);
   return body;
 }
 

@@ -1,8 +1,11 @@
-import { ArrowLeft, ArrowRight, Check, Copy, ShieldWarning } from '@phosphor-icons/react';
+import { ArrowLeft, ArrowRight, Copy, ShieldWarning } from '@phosphor-icons/react';
+import { Term } from '../components/InfoTip';
+import { TIPS } from './tips';
 import type { ReactNode } from 'react';
 import type { Address } from 'viem';
 
 import { Link } from '../components/Link';
+import { Mark } from '../components/Mark';
 import { AutoWidth, Reveal, Swap } from '../components/Presence';
 import { RELAYERS_PATH } from '../content/pages';
 import { shortHex } from '../lib/address';
@@ -19,7 +22,6 @@ import { useSession } from '../lib/session';
 import { EXAMPLE_NOTE, exampleProbe } from './example';
 import { FeeList } from './FeeList';
 import { useFeeDoc } from './hooks';
-import { CanCant } from './parts';
 import { ShareBar } from './ShareBar';
 import { ExampleChip, FlagChip, RelayerChip } from './StatusChip';
 import type { FeeProbe, RelayerActions } from './useRelayers';
@@ -50,11 +52,7 @@ function CopyUrl({ url }: { url: string }) {
       }}
     >
       <Swap k={copied ? 'done' : 'copy'} y={0} scale={0.7}>
-        {copied ? (
-          <Check size={14} weight="bold" className="ic--ok" aria-hidden="true" />
-        ) : (
-          <Copy size={14} aria-hidden="true" />
-        )}
+        {copied ? <Mark tone="ok" size={14} /> : <Copy size={14} aria-hidden="true" />}
       </Swap>
     </button>
   );
@@ -84,7 +82,7 @@ function Pin({ address }: { address: Address }) {
       <AutoWidth className="vbtn__label">
         <Swap k={label} y={3} enter={0.14} exit={0.1}>
           <span className="vbtn__text">
-            {pinned && <Check size={16} weight="bold" className="ic--ok" aria-hidden="true" />}
+            {pinned && <Mark tone="ok" size={16} />}
             {label}
           </span>
         </Swap>
@@ -97,9 +95,14 @@ function Pin({ address }: { address: Address }) {
 function ExampleBanner({ children }: { children: ReactNode }) {
   return (
     <aside className="rl-banner" aria-label="Example">
-      <ExampleChip />
-      <p>{EXAMPLE_NOTE}</p>
-      {children}
+      <p className="rl-banner__note">
+        <ExampleChip />
+        <span>{EXAMPLE_NOTE}</span>
+      </p>
+      <div className="rl-banner__ctl">
+        <span className="rl-banner__label">Show the unstake as</span>
+        {children}
+      </div>
     </aside>
   );
 }
@@ -135,7 +138,6 @@ export function RelayerDetail({
       {example && <ExampleBanner>{example.controls}</ExampleBanner>}
       <header className="vcard rl-detail__head">
         <div className="rl-detail__chips">
-          {example && <ExampleChip />}
           <RelayerChip status={row.status} />
           {!row.https && <FlagChip>Not https</FlagChip>}
           {row.bypassing && <FlagChip>Skipped on this device</FlagChip>}
@@ -159,7 +161,6 @@ export function RelayerDetail({
         {example ? (
           <p className="rl-detail__meta">
             <code>{shortHex(row.address)}</code>
-            <span>Made-up address, not on any chain</span>
           </p>
         ) : (
           <p className="rl-detail__meta">
@@ -188,41 +189,55 @@ export function RelayerDetail({
       <Card title="Stake" className="rl-stats">
         <dl className="vlock__rows">
           <div>
-            <dt>Stake</dt>
+            <dt>
+              <Term tip={TIPS.stake}>Stake</Term>
+            </dt>
             <dd>
               {amountText(row.staked, decimals)} {symbol}
             </dd>
           </div>
           <div>
-            <dt>Share of active stake</dt>
+            <dt>
+              <Term tip={TIPS.share} label="What is the share of active stake?">
+                Share of active stake
+              </Term>
+            </dt>
             <dd>
               {row.share !== null ? (
                 <span className="rl-stats__share">
-                  {pctText(row.staked, live.totalActiveStake)}%
                   <ShareBar share={row.share} wide />
+                  {pctText(row.staked, live.totalActiveStake)}%
                 </span>
               ) : (
                 'Not active, so never picked'
               )}
             </dd>
           </div>
-          <div>
-            <dt>Unstaking</dt>
-            <dd>
-              {unstake === 'none' ? (
-                'Nothing'
-              ) : (
-                <>
-                  {amountText(row.pending, decimals)} {symbol} ·{' '}
-                  {unstake === 'ready' ? (
-                    `Unlocked ${dateText(row.unlockAt)}`
-                  ) : (
-                    <Countdown to={row.unlockAt} prefix="Unlocks in" />
-                  )}
-                </>
-              )}
-            </dd>
-          </div>
+          {/* The owner's panel above already shows the unstake; the same line twice reads as noise. */}
+          {!mine && (
+            <div>
+              <dt>
+                <Term tip={TIPS.unstake} label="How does unstaking work?">
+                  Unstaking
+                </Term>
+              </dt>
+              <dd>
+                {unstake === 'none' ? (
+                  'Nothing'
+                ) : (
+                  <>
+                    {amountText(row.pending, decimals)} {symbol}
+                    {' · '}
+                    {unstake === 'ready' ? (
+                      `Unlocked ${dateText(row.unlockAt)}`
+                    ) : (
+                      <Countdown to={row.unlockAt} prefix="Unlocks in" />
+                    )}
+                  </>
+                )}
+              </dd>
+            </div>
+          )}
           {row.status !== 'active' && (
             <div>
               <dt>Below minimum by</dt>
@@ -242,19 +257,13 @@ export function RelayerDetail({
             </div>
           )}
         </dl>
-        {row.share !== null && (
-          <p className="rl-foot">
-            Among relayers whose fees are within 20% of the cheapest, this is its chance of being
-            picked first.
-          </p>
-        )}
       </Card>
 
       <FeeList read={fees} example={!!example} />
 
       <Reveal show={row.bypassing}>
-        <aside className="vrisk" aria-label="Skipped on this device">
-          <ShieldWarning size={20} className="vrisk__icon" aria-hidden="true" />
+        <aside className="vrisk tint--amber" aria-label="Skipped on this device">
+          <ShieldWarning size={20} weight="fill" className="vrisk__icon" aria-hidden="true" />
           <p>
             This device saw this relayer send a transaction around the relay router, skipping the
             stake burn. The app no longer offers it here.
@@ -262,7 +271,6 @@ export function RelayerDetail({
         </aside>
       </Reveal>
 
-      <CanCant />
       <Link className="vlink vlink--sm" href="/docs/relayers">
         Read how relayers work
         <ArrowRight size={14} aria-hidden="true" />

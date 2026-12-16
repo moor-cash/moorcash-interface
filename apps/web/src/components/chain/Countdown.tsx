@@ -8,10 +8,13 @@ import { nowSeconds } from './useNow';
 export function Countdown({
   to,
   prefix = 'Ends in',
+  suffix = '',
   style = 'long',
 }: {
   to: number;
   prefix?: string;
+  /** Words after the time, for a value that reads as a label: "3 days 4 hours left". */
+  suffix?: string;
   style?: 'long' | 'short';
 }) {
   const [now, setNow] = useState(nowSeconds);
@@ -21,7 +24,7 @@ export function Countdown({
     const t = setInterval(() => setNow(nowSeconds()), every);
     return () => clearInterval(t);
   }, [every]);
-  const text = `${prefix} ${timeLeft(left, style)}`;
+  const text = [prefix, timeLeft(left, style), suffix].filter(Boolean).join(' ');
   return (
     <span className="vcount">
       <Swap k={text} y={3}>

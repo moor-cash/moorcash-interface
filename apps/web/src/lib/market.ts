@@ -10,7 +10,7 @@ export type Token = { symbol: Symbol; name: string; decimals: number };
 
 /** `decimals` here are display places, not the token's base units. */
 export const TOKENS: Token[] = [
-  { symbol: 'ETH', name: 'Ether', decimals: 6 },
+  { symbol: 'ETH', name: 'Ethereum', decimals: 6 },
   { symbol: 'BNB', name: 'BNB', decimals: 5 },
   { symbol: 'USDC', name: 'USD Coin', decimals: 2 },
   { symbol: 'USDT', name: 'Tether USD', decimals: 2 },

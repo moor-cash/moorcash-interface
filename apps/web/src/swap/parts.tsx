@@ -4,6 +4,22 @@ import { useSession } from '../lib/session';
 import { OpenConnect } from './connect';
 import { Reveal, Swap } from '../components/Presence';
 
+/** The up-and-down arrows of the flip control, shared with the home page's picture of the swap box. */
+export function FlipArrows() {
+  return (
+    <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
+      <path
+        d="M7 3.5v12M7 15.5l-3-3M7 15.5l3-3M13 16.5v-12M13 4.5l-3 3M13 4.5l3 3"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 export function FlipButton({ onClick }: { onClick: () => void }) {
   // Each press turns the arrows half a turn further, so the motion always reads as one flip.
   const [turns, setTurns] = useState(0);
@@ -19,16 +35,7 @@ export function FlipButton({ onClick }: { onClick: () => void }) {
           onClick();
         }}
       >
-        <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
-          <path
-            d="M7 3.5v12M7 15.5l-3-3M7 15.5l3-3M13 16.5v-12M13 4.5l-3 3M13 4.5l3 3"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
+        <FlipArrows />
       </button>
     </div>
   );

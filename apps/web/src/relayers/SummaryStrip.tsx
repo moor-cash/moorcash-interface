@@ -1,6 +1,25 @@
+import { Broadcast, Coins, Fire, Gauge, Hourglass, type Icon } from '@phosphor-icons/react';
+
+import { IconChip, type Hue } from '../components/IconChip';
+import { Term, termLabel } from '../components/InfoTip';
 import { Swap } from '../components/Presence';
 import { amountText, bpsText, durationText } from '../lib/format';
 import type { LiveRegistry } from '../lib/relayers';
+import { TIPS } from './tips';
+
+type Label =
+  'Active relayers' | 'Active stake' | 'Minimum stake' | 'Unstake wait' | 'Burn per relay';
+
+/** Each figure keeps the hue of what it measures: relay blue, stake green, rules violet, waiting amber, burn orange.
+    Only the unstake wait carries a tip; the other labels say what they count. */
+const TILE: Record<Label, { icon: Icon; hue: Hue; tip?: string }> = {
+  'Active relayers': { icon: Broadcast, hue: 'blue' },
+  'Active stake': { icon: Coins, hue: 'green' },
+  'Minimum stake': { icon: Gauge, hue: 'violet' },
+  'Unstake wait': { icon: Hourglass, hue: 'amber', tip: TIPS.unstake },
+  'Burn per relay': { icon: Fire, hue: 'orange' },
+};
+const LABELS = ['Active relayers', 'Active stake', 'Minimum stake', 'Unstake wait'] as const;
 
 function Tile({
   label,
@@ -8,14 +27,24 @@ function Tile({
   sub,
   className,
 }: {
-  label: string;
+  label: Label;
   value: string;
   sub?: string;
   className?: string;
 }) {
+  const { tip, icon, hue } = TILE[label];
   return (
-    <div className={`rl-tile${className ? ` ${className}` : ''}`}>
-      <dt>{label}</dt>
+    <div className={`rl-tile tint${className ? ` ${className}` : ''}`}>
+      <dt>
+        <IconChip icon={icon} hue={hue} size={24} />
+        {tip ? (
+          <Term tip={tip} label={termLabel(label)}>
+            {label}
+          </Term>
+        ) : (
+          label
+        )}
+      </dt>
       <dd>
         <Swap k={value} y={3}>
           {value}
@@ -26,15 +55,13 @@ function Tile({
   );
 }
 
-const NOT_DEPLOYED = 'Not deployed yet';
-
-/** The registry at a glance, every figure read from the chain; before it exists, a dash in each tile. */
+/** The registry at a glance, every figure read from the chain; a dash in each tile before it exists. */
 export function SummaryStrip({ live }: { live: LiveRegistry | null }) {
   if (!live)
     return (
-      <dl className="rl-summary rl-summary--off">
-        {['Active relayers', 'Active stake', 'Minimum stake', 'Unstake wait'].map((label) => (
-          <Tile key={label} label={label} value="—" sub={NOT_DEPLOYED} />
+      <dl className="rl-summary">
+        {LABELS.map((label) => (
+          <Tile key={label} label={label} value="—" />
         ))}
       </dl>
     );
@@ -64,7 +91,7 @@ export function SummaryGhost() {
   return (
     <div className="rl-summary" aria-hidden="true">
       {[0, 1, 2, 3].map((i) => (
-        <div key={i} className="rl-tile">
+        <div key={i} className="rl-tile tint">
           <span className="vghost vghost--meta" />
           <span className="vghost vghost--title" />
         </div>

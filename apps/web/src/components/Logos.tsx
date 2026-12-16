@@ -1,10 +1,9 @@
-import NetworkBase from '@web3icons/react/icons/networks/NetworkBase';
 import NetworkRobinhood from '@web3icons/react/icons/networks/NetworkRobinhood';
 import WalletMetamask from '@web3icons/react/icons/wallets/WalletMetamask';
 import type { ChainId, Symbol } from '../lib/market';
 
 // Token and chain logos are CoinMarketCap's images, stored in /public/logos so the app never calls CoinMarketCap at runtime.
-// Base and Robinhood Chain have no coin on CoinMarketCap, so they use the web3icons network marks.
+// Base and Robinhood Chain have no coin on CoinMarketCap: Robinhood uses its web3icons mark, Base its own square below.
 const TOKEN_FILE: Record<Symbol, string> = {
   ETH: 'eth',
   BNB: 'bnb',
@@ -43,11 +42,28 @@ export function ChainMark({ id, size = 20 }: { id: ChainId; size?: number }) {
   const file = CHAIN_FILE[id];
   if (file) return <Img file={file} size={size} />;
   if (id === 'local') return <LocalMark size={size} />;
-  // Base's official mark is a solid blue square; its "background" variant draws it hollow.
-  if (id === 'base')
-    return <NetworkBase size={size} variant="branded" className="logo" aria-hidden />;
+  if (id === 'base') return <BaseMark size={size} />;
   return (
     <NetworkRobinhood size={size} variant="background" className="logo logo--round" aria-hidden />
+  );
+}
+
+/**
+ * Base's mark is a solid blue square. Bare, it reads as a missing image next to the round chain logos, so it sits
+ * centred on a white disc with the same ring as theirs.
+ */
+function BaseMark({ size }: { size: number }) {
+  return (
+    <svg
+      className="logo logo--round"
+      viewBox="0 0 24 24"
+      width={size}
+      height={size}
+      aria-hidden="true"
+    >
+      <circle cx="12" cy="12" r="12" fill="#ffffff" />
+      <rect x="6" y="6" width="12" height="12" rx="2.6" fill="#0000ff" />
+    </svg>
   );
 }
 

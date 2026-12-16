@@ -1,3 +1,7 @@
+import { ArrowUp } from '@phosphor-icons/react';
+
+import { Link } from '../components/Link';
+import { OnThisPage } from '../components/OnThisPage';
 import { Markdown } from '../content/Markdown';
 import type { LegalPage as Page } from '../content/pages';
 
@@ -11,6 +15,15 @@ export function LegalPage({ page }: { page: Page }) {
       <div className="prose">
         <Markdown blocks={page.blocks} />
       </div>
+      <div className="toc-rail">
+        <OnThisPage blocks={page.blocks} />
+      </div>
+      <p className="legal__top">
+        <Link className="legal__toplink" href={page.path}>
+          Back to top
+          <ArrowUp size={14} aria-hidden="true" />
+        </Link>
+      </p>
     </article>
   );
 }

@@ -1,98 +1,216 @@
 /* Light is the default theme; dark is a choice in Settings. public/theme.js sets data-theme on <html> before first
-   paint, so every colour below comes from these two token sets and no rule needs a per-theme override. */
+   paint, so every colour below comes from these two token sets and no rule needs a per-theme override.
+   Neutrals lean very slightly green (hue ~140, chroma under 0.01), the same direction as the lime, so greys never
+   read as blue next to a lime button and never read as beige next to the cool icon hues. */
 :root,
 [data-theme='light'] {
+  /* Surfaces, from the page up: bg < soft < well < hover < act. The --n-* copies are the untinted neutrals that a
+     tint scope (see "Colour pairing" at the end of this file) mixes its hue into. */
+  --n-box: #ffffff;
+  --n-soft: #f8f9f7;
+  --n-well: #f2f3f0;
+  --n-hover: #eceee9;
+  --n-ink-2: #4d534f;
+  --n-ink-3: #646a66;
   --bg: #ffffff;
-  --box: #ffffff;
-  --well: #f1f2ef;
-  --well-line: rgb(12 13 12 / 0.05);
+  --box: var(--n-box);
+  --surface-soft: var(--n-soft);
+  --well: var(--n-well);
+  --surface-hover: var(--n-hover);
+  --act: #e6e8e4;
   --pill: #ffffff;
   --chip: #ffffff;
-  --ink: #0c0d0c;
-  --ink-2: #545955;
-  --ink-3: #676c68;
-  --line: rgb(12 13 12 / 0.1);
-  /* Soft fills and hairlines for controls, so a hover or a pressed state never needs a hard-coded grey. */
-  --surface-soft: #f9f9f9;
-  --surface-hover: #f2f2f2;
-  --hairline-faint: rgb(12 13 12 / 0.04);
-  --hairline: rgb(12 13 12 / 0.08);
-  --hairline-strong: rgb(12 13 12 / 0.12);
-  --act: #e8e9e6;
-  --act-ink: #646965;
-  --primary: #0c0d0c;
+  /* Text tiers. ink-3 still clears 4.5:1 on --well, so it is safe for small print on a panel. */
+  --ink: #0b0d0c;
+  --ink-2: var(--n-ink-2);
+  --ink-3: var(--n-ink-3);
+  --act-ink: #5f6561;
+  /* Hairlines: faint for dividers inside a card, base for card and field edges, strong for hover and controls. */
+  --hairline-faint: rgb(11 13 12 / 0.05);
+  --hairline: rgb(11 13 12 / 0.08);
+  --hairline-strong: rgb(11 13 12 / 0.13);
+  --line: rgb(11 13 12 / 0.1);
+  --well-line: var(--hairline-faint);
+  --primary: #0b0d0c;
   --primary-ink: #ffffff;
   --accent: #ccff00;
   --accent-ink: #0b0c0c;
   --accent-deep: #b8e600;
   /* Lime on near-white needs a hairline, or a lime button has no edge. */
-  --accent-edge: inset 0 0 0 1px rgb(12 13 12 / 0.12);
-  --ok: #17784a;
-  --danger: #b03a2e;
-  --danger-bg: rgb(176 58 46 / 0.08);
-  --warn: #b7791f;
-  /* Icon tones: every icon that means something takes one of these, so a check always reads green and a cross red.
-     Each clears 3:1 on --box and --well; the -bg tints sit behind an icon in a chip. */
-  --icon-ok: #1f8a57;
-  --icon-no: #c4473b;
-  --icon-warn: #b0741a;
-  --icon-info: #3a6fb0;
+  --accent-edge: inset 0 0 0 1px rgb(11 13 12 / 0.12);
+  /* Disabled is neutral everywhere: a faded lime reads as a rendering fault, not as "not yet". */
+  --disabled-bg: var(--act);
+  --disabled-ink: var(--act-ink);
+  /* Icon hues: every icon that is not a control takes the hue of what it means, so the same idea wears the same
+     colour on every page (relay = blue, governance = violet, burn = orange, waiting = amber, privacy = green).
+     Each -bg is the hue at about 12% over white; the hue on its -bg clears 4.5:1. */
+  --hue-lime: #4d6b00;
+  --hue-lime-bg: #eaede0;
+  --hue-green: #1f7a3d;
+  --hue-green-bg: #e4efe8;
+  --hue-teal: #00745f;
+  --hue-teal-bg: #e0eeec;
+  --hue-sky: #0a6fb0;
+  --hue-sky-bg: #e2eef6;
+  --hue-blue: #1f5fd1;
+  --hue-blue-bg: #e4ecf9;
+  --hue-indigo: #3a46c4;
+  --hue-indigo-bg: #e7e9f8;
+  --hue-violet: #5b34cc;
+  --hue-violet-bg: #ebe7f9;
+  --hue-pink: #b0107f;
+  --hue-pink-bg: #f6e2f0;
+  --hue-red: #b3392d;
+  --hue-red-bg: #f8e9e7;
+  --hue-orange: #b33d00;
+  --hue-orange-bg: #f6e8e0;
+  --hue-amber: #9a5800;
+  --hue-amber-bg: #f3ebe0;
+  /* The brand chip is the one solid fill in both themes: lime with an ink glyph, as on the logo. */
+  --hue-brand: var(--ink);
+  --hue-brand-bg: #ccff00;
+  /* Status map: lime is for action only; success, caution, danger and info each own one hue. */
+  --ok: var(--hue-green);
+  --warn: var(--hue-amber);
+  --danger: var(--hue-red);
+  --danger-bg: rgb(179 57 45 / 0.08);
+  --info: var(--hue-blue);
+  /* Semantic icon tones alias the hues, so a done check and a privacy shield share one green. */
+  --icon-ok: var(--hue-green);
+  --icon-no: var(--hue-red);
+  --icon-warn: var(--hue-amber);
+  --icon-info: var(--hue-blue);
   --icon-neutral: var(--ink-3);
-  --icon-brand: #5b7a00;
-  --icon-ok-bg: rgb(31 138 87 / 0.1);
-  --icon-no-bg: rgb(196 71 59 / 0.09);
-  --icon-warn-bg: rgb(176 116 26 / 0.1);
-  --icon-info-bg: rgb(58 111 176 / 0.09);
-  --icon-neutral-bg: rgb(12 13 12 / 0.05);
+  --icon-brand: var(--hue-lime);
+  /* The glyph inside a solid tone disc: white on the deep light-theme tones. */
+  --icon-on: #ffffff;
+  --icon-ok-bg: var(--hue-green-bg);
+  --icon-no-bg: var(--hue-red-bg);
+  --icon-warn-bg: var(--hue-amber-bg);
+  --icon-info-bg: var(--hue-blue-bg);
+  --icon-neutral-bg: rgb(11 13 12 / 0.05);
   --icon-brand-bg: rgb(204 255 0 / 0.28);
   --logo-ring: rgb(0 0 0 / 0.1);
-  --scrim: rgb(12 13 12 / 0.3);
-  --shadow: 0 1px 2px rgb(12 13 12 / 0.04), 0 12px 32px -18px rgb(12 13 12 / 0.2);
+  --scrim: rgb(11 13 12 / 0.32);
+  /* Elevation: a ring for edges, then three soft layers. Each layer is a tight contact shadow plus a wide,
+     low-opacity ambient one, so cards lift without a visible grey halo on white. */
+  --ring: inset 0 0 0 1px var(--hairline);
+  --ring-strong: inset 0 0 0 1px var(--hairline-strong);
+  --elev-1: 0 1px 2px rgb(11 13 12 / 0.04);
+  --elev-2: 0 1px 2px rgb(11 13 12 / 0.04), 0 12px 32px -18px rgb(11 13 12 / 0.18);
+  --elev-3:
+    0 2px 4px rgb(11 13 12 / 0.04), 0 16px 40px -16px rgb(11 13 12 / 0.2),
+    0 40px 80px -40px rgb(11 13 12 / 0.16);
+  --shadow: var(--elev-2);
+  /* Ornaments (see .orn): ink at a whisper for dots and lines, lime for the glow. */
+  --orn-ink: rgb(11 13 12 / 0.11);
+  --orn-line: rgb(11 13 12 / 0.06);
+  --orn-glow: rgb(204 255 0 / 0.26);
+  /* Colour pairing strengths: how much of a tint hue goes into each surface, its edge and its lit top line. */
+  --tone-card: 4%;
+  --tone-soft: 6%;
+  --tone-well: 8%;
+  --tone-hover: 12%;
+  --tone-top: 12%;
+  --tone-bottom: 4.5%;
+  --tone-line: 26%;
+  --tone-light: rgb(255 255 255 / 0.8);
+  /* The swap card: a soft neutral shell so its white panels read, each panel edged by a faint hairline. */
+  --pair-shell: #fafaf8;
+  --pair-well: #ecedea;
+  --pair-hover: #e4e6e1;
+  --pair-panel: #ffffff;
+  --pair-panel-line: rgb(11 13 12 / 0.05);
+  --pair-panel-line-hover: rgb(11 13 12 / 0.12);
+  --pair-edge: rgb(11 13 12 / 0.035);
+  /* Home section bands alternate with the white page. */
+  --band: #f6f8f2;
   color-scheme: light;
 }
 [data-theme='dark'] {
+  --n-box: #151716;
+  --n-soft: #191b1a;
+  --n-well: #1d201e;
+  --n-hover: #242725;
+  --n-ink-2: #a3a8a4;
+  --n-ink-3: #8d928e;
   --bg: #0a0b0b;
-  --box: #121413;
-  --well: #1a1c1b;
-  --well-line: rgb(255 255 255 / 0.04);
-  --pill: #232625;
-  --chip: #232625;
+  --box: var(--n-box);
+  --surface-soft: var(--n-soft);
+  --well: var(--n-well);
+  --surface-hover: var(--n-hover);
+  --act: #222523;
+  --pill: #262928;
+  --chip: #262928;
   --ink: #eef0ec;
-  --ink-2: #a0a5a1;
-  --ink-3: #8a8f8b;
-  --line: rgb(255 255 255 / 0.08);
-  --surface-soft: #171918;
-  --surface-hover: #212423;
-  --hairline-faint: rgb(255 255 255 / 0.04);
-  --hairline: rgb(255 255 255 / 0.08);
-  --hairline-strong: rgb(255 255 255 / 0.14);
-  --act: #1f2221;
-  --act-ink: #868b87;
+  --ink-2: var(--n-ink-2);
+  --ink-3: var(--n-ink-3);
+  --act-ink: #8a8f8b;
+  /* Dark surfaces sit close in value, so the hairlines carry the separation between a card and the page. */
+  --hairline-faint: rgb(255 255 255 / 0.05);
+  --hairline: rgb(255 255 255 / 0.1);
+  --hairline-strong: rgb(255 255 255 / 0.16);
+  --line: rgb(255 255 255 / 0.12);
   --primary: #ccff00;
   --primary-ink: #0b0c0c;
   --accent: #ccff00;
   --accent-ink: #0b0c0c;
   --accent-deep: #a8d400;
   --accent-edge: 0 0 0 0 transparent;
-  --ok: #2fbf71;
-  --danger: #ec9a90;
-  --danger-bg: rgb(217 119 108 / 0.12);
-  --warn: #e0a030;
-  --icon-ok: #4ccb8a;
-  --icon-no: #ee8b80;
-  --icon-warn: #e3a63c;
-  --icon-info: #82b1ec;
-  --icon-neutral: var(--ink-3);
-  --icon-brand: #ccff00;
-  --icon-ok-bg: rgb(76 203 138 / 0.13);
-  --icon-no-bg: rgb(238 139 128 / 0.13);
-  --icon-warn-bg: rgb(227 166 60 / 0.13);
-  --icon-info-bg: rgb(130 177 236 / 0.13);
+  --hue-lime: #ccff00;
+  --hue-lime-bg: #303a10;
+  --hue-green: #6fd68f;
+  --hue-green-bg: #213327;
+  --hue-teal: #5ccfb4;
+  --hue-teal-bg: #1e322d;
+  --hue-sky: #7cc0ee;
+  --hue-sky-bg: #233036;
+  --hue-blue: #8fb4f7;
+  --hue-blue-bg: #262e37;
+  --hue-indigo: #9aa3f5;
+  --hue-indigo-bg: #282b37;
+  --hue-violet: #ab97f4;
+  --hue-violet-bg: #2a2937;
+  --hue-pink: #ee86c9;
+  --hue-pink-bg: #352630;
+  --hue-red: #f08b80;
+  --hue-red-bg: #362724;
+  --hue-orange: #f59a68;
+  --hue-orange-bg: #362921;
+  --hue-amber: #f0b45c;
+  --hue-amber-bg: #362e1f;
+  --hue-brand: #0b0c0c;
+  --hue-brand-bg: #ccff00;
+  --danger-bg: rgb(240 139 128 / 0.12);
+  /* Dark-theme tones are light, so the glyph inside them goes near-black. */
+  --icon-on: #0c0d0c;
   --icon-neutral-bg: rgb(255 255 255 / 0.06);
   --icon-brand-bg: rgb(204 255 0 / 0.12);
-  --logo-ring: rgb(255 255 255 / 0.1);
-  --scrim: rgb(0 0 0 / 0.36);
-  --shadow: 0 1px 0 rgb(255 255 255 / 0.03) inset, 0 20px 40px -24px rgb(0 0 0 / 0.7);
+  --logo-ring: rgb(255 255 255 / 0.2);
+  --scrim: rgb(0 0 0 / 0.5);
+  /* On dark, a lit top edge does the work a drop shadow does on white. */
+  --elev-1: inset 0 1px 0 rgb(255 255 255 / 0.03);
+  --elev-2: inset 0 1px 0 rgb(255 255 255 / 0.04), 0 20px 40px -24px rgb(0 0 0 / 0.7);
+  --elev-3: inset 0 1px 0 rgb(255 255 255 / 0.05), 0 24px 56px -20px rgb(0 0 0 / 0.75);
+  --orn-ink: rgb(255 255 255 / 0.085);
+  --orn-line: rgb(255 255 255 / 0.05);
+  --orn-glow: rgb(204 255 0 / 0.08);
+  --tone-card: 8%;
+  --tone-soft: 10%;
+  --tone-well: 12%;
+  --tone-hover: 16%;
+  --tone-top: 15%;
+  --tone-bottom: 6%;
+  --tone-line: 28%;
+  --tone-light: rgb(255 255 255 / 0.05);
+  --pair-shell: #101211;
+  --pair-well: #222523;
+  --pair-hover: #2a2d2b;
+  --pair-panel: #1a1c1b;
+  --pair-panel-line: rgb(255 255 255 / 0.06);
+  --pair-panel-line-hover: rgb(255 255 255 / 0.11);
+  --pair-edge: rgb(255 255 255 / 0.045);
+  --band: #0f110f;
   color-scheme: dark;
 }
 
@@ -112,29 +230,44 @@
   --drawer: cubic-bezier(0.32, 0.72, 0, 1);
   --t: var(--d-fast);
 
-  /* Type scale. Body copy sits at 16px with room to breathe; display sizes tighten their tracking. */
+  /* Type scale: nine steps, whole pixels only. Neighbouring steps differ by at least 2px below 16 and by a ratio of
+     about 1.25 above it, so every level reads as its own level. --fs-amount is the one exception, for typed
+     amounts in the swap fields. */
   --fs-xs: 12px;
-  --fs-sm: 14px;
+  --fs-sm: 13px;
+  --fs-ui: 14px;
   --fs-base: 16px;
-  --fs-md: 18px;
-  --fs-lg: 20px;
-  --fs-xl: 24px;
-  --fs-2xl: 32px;
-  --fs-3xl: clamp(36px, 4.4vw, 56px);
+  --fs-lg: 18px;
+  --fs-xl: 22px;
+  --fs-2xl: 28px;
+  --fs-3xl: 40px;
+  --fs-4xl: 56px;
+  --fs-amount: 36px;
+  /* Three weights. Body reads at 450; labels, buttons and values at 550; headings at 650. */
+  --fw-body: 450;
+  --fw-ui: 550;
+  --fw-head: 650;
+  /* Line heights. Headings use 1em + 8px, which lands on whole pixels for every step of the scale. */
   --lh-tight: 1.1;
+  --lh-heading: calc(1em + 8px);
   --lh-snug: 1.3;
+  --lh-ui: 1.45;
   --lh-body: 1.5;
+  --lh-prose: 1.7;
   --track-display: -0.02em;
   --track-tight: -0.01em;
+  --track-caps: 0.06em;
 
+  /* Radii. Nested shapes follow outer = inner + gap, e.g. a 28px card with an 8px gap holds 20px panels. */
+  --r-xs: 8px;
   --r-sm: 12px;
   --r-md: 16px;
   --r-lg: 20px;
-  --r-xl: 24px;
-  --r-2xl: 32px;
+  --r-xl: 28px;
+  --r-2xl: var(--r-xl);
   --r-pill: 999px;
 
-  /* Spacing rhythm on a 4px base. */
+  /* Spacing on a 4px grid. */
   --s-1: 4px;
   --s-2: 8px;
   --s-3: 12px;
@@ -145,17 +278,67 @@
   --s-10: 40px;
   --s-12: 48px;
   --s-16: 64px;
+  --s-20: 80px;
+  --s-24: 96px;
+  /* Rhythm: inside a control, inside a card, between cards, between page sections. */
+  --gap-control: var(--s-2);
+  --pad-card: var(--s-5);
+  --gap-card: var(--s-4);
+  --gap-section: var(--s-24);
+  /* Page gutters step at the breakpoints instead of scaling fluidly, so every edge lands on the grid. */
+  --gutter: var(--s-4);
+  --gutter-bar: var(--s-3);
+  /* Top padding of a page under the header, and padding of a feature card. */
+  --pad-top: var(--s-4);
+  --pad-lg: var(--s-5);
+  /* Heading recipes that step at breakpoints: page titles, the home display line, feature card titles. */
+  --fs-h1: var(--fs-2xl);
+  --fs-display: var(--fs-3xl);
+  --fs-feature: var(--fs-xl);
+  /* Two content widths: reading pages (docs, legal, forms) and wide pages (lists, dashboards). */
+  --w-read: 720px;
+  --w-wide: 1120px;
+
+  /* Ornament strength; 0 hides them, 1 is the designed level. */
+  --orn-intensity: 1;
+  --orn-dot-gap: 16px;
+  --orn-grid-gap: 48px;
 
   font-family: var(--font);
   font-size: var(--fs-base);
   line-height: var(--lh-body);
-  font-weight: 450;
+  font-weight: var(--fw-body);
   text-rendering: optimizeLegibility;
   -moz-osx-font-smoothing: grayscale;
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
   -webkit-font-smoothing: antialiased;
   font-synthesis: none;
+}
+@media (min-width: 641px) {
+  :root {
+    --gutter: var(--s-6);
+    --gutter-bar: var(--s-6);
+    --pad-top: var(--s-8);
+    --pad-lg: var(--s-8);
+    --fs-h1: var(--fs-3xl);
+    --fs-feature: var(--fs-2xl);
+  }
+}
+@media (min-width: 960px) {
+  :root {
+    --fs-display: var(--fs-4xl);
+  }
+}
+@media (min-width: 1100px) {
+  :root {
+    --gutter: var(--s-10);
+  }
+}
+@media (max-width: 640px) {
+  :root {
+    --gap-section: var(--s-16);
+  }
 }
 
 *,
@@ -220,6 +403,40 @@ dd {
 :focus:not(:focus-visible) {
   outline: none;
 }
+/* Browser chrome inside fields is redrawn by the app: no number spinners, no clear buttons, no yellow autofill. */
+input[type='number'] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+input::-webkit-outer-spin-button,
+input::-webkit-inner-spin-button,
+input[type='search']::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus {
+  -webkit-text-fill-color: var(--ink);
+  caret-color: var(--ink);
+  transition: background-color 600000s 0s;
+}
+/* Scrollbars in panels and lists: a slim rounded thumb in the hairline colour, never the grey OS bar. */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background: var(--hairline-strong) padding-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--ink-3) padding-box;
+}
 ::selection {
   background: rgb(204 255 0 / 0.55);
   color: var(--ink);
@@ -236,7 +453,7 @@ h2,
 h3 {
   text-wrap: balance;
   letter-spacing: var(--track-display);
-  line-height: var(--lh-tight);
+  line-height: var(--lh-heading);
 }
 p {
   text-wrap: pretty;
@@ -283,63 +500,142 @@ html.lenis body {
   pointer-events: none;
 }
 
-/* Icon tones. Put the class on the icon itself (Phosphor passes className through), or .ic-chip--* on a round chip
-   around it. Decorative and navigation icons take no tone and inherit the text colour. */
-.ic--ok {
-  color: var(--icon-ok);
+/* Icons that carry meaning (done, can't, careful, note) render through <Mark>: a solid disc in the tone with the
+   glyph in the on-colour. Decorative and navigation icons take no tone and inherit the text colour. */
+.mark {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: var(--mark, 16px);
+  height: var(--mark, 16px);
+  border-radius: var(--r-pill);
+  background: var(--mark-tone);
+  color: var(--icon-on);
 }
-.ic--no {
-  color: var(--icon-no);
+.mark > svg {
+  display: block;
 }
-.ic--warn {
-  color: var(--icon-warn);
+.mark__line {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
-.ic--info {
-  color: var(--icon-info);
+.mark__dot {
+  fill: currentColor;
 }
-.ic--neutral {
-  color: var(--icon-neutral);
+.mark--ok {
+  --mark-tone: var(--icon-ok);
 }
+.mark--no {
+  --mark-tone: var(--icon-no);
+}
+.mark--warn {
+  --mark-tone: var(--icon-warn);
+}
+.mark--info {
+  --mark-tone: var(--icon-info);
+}
+/* Not decided yet: a quiet disc, so a pending count never borrows the caution colour. */
+.mark--wait {
+  --mark-tone: var(--well);
+  color: var(--ink-3);
+  box-shadow: var(--ring-strong);
+}
+/* On a filled lime or ink button a tone would fight the fill (green on lime is unreadable), so the disc takes the
+   button's ink and the glyph its fill. */
+.act--primary .mark {
+  background: var(--primary-ink);
+  color: var(--primary);
+}
+.act--accent .mark {
+  background: var(--accent-ink);
+  color: var(--accent);
+}
+
+/* Content icons (features, products, steps, rules) sit in a chip tinted with the hue of what they mean, the glyph
+   drawn filled in that hue. Controls (close, chevrons, search, back, external links, copy) never get a hue. */
 .ic--brand {
-  color: var(--icon-brand);
+  --ic-fg: var(--hue-brand);
+  --ic-bg: var(--hue-brand-bg);
 }
-/* On a filled lime or ink button a tone would fight the fill (green on lime is unreadable), so the icon takes the
-   button's own ink there. */
-.act--primary [class*='ic--'],
-.act--accent [class*='ic--'] {
-  color: inherit;
+.ic--lime {
+  --ic-fg: var(--hue-lime);
+  --ic-bg: var(--hue-lime-bg);
+}
+.ic--green {
+  --ic-fg: var(--hue-green);
+  --ic-bg: var(--hue-green-bg);
+}
+.ic--teal {
+  --ic-fg: var(--hue-teal);
+  --ic-bg: var(--hue-teal-bg);
+}
+.ic--sky {
+  --ic-fg: var(--hue-sky);
+  --ic-bg: var(--hue-sky-bg);
+}
+.ic--blue {
+  --ic-fg: var(--hue-blue);
+  --ic-bg: var(--hue-blue-bg);
+}
+.ic--indigo {
+  --ic-fg: var(--hue-indigo);
+  --ic-bg: var(--hue-indigo-bg);
+}
+.ic--violet {
+  --ic-fg: var(--hue-violet);
+  --ic-bg: var(--hue-violet-bg);
+}
+.ic--pink {
+  --ic-fg: var(--hue-pink);
+  --ic-bg: var(--hue-pink-bg);
+}
+.ic--red {
+  --ic-fg: var(--hue-red);
+  --ic-bg: var(--hue-red-bg);
+}
+.ic--orange {
+  --ic-fg: var(--hue-orange);
+  --ic-bg: var(--hue-orange-bg);
+}
+.ic--amber {
+  --ic-fg: var(--hue-amber);
+  --ic-bg: var(--hue-amber-bg);
 }
 .ic-chip {
   display: inline-grid;
   place-items: center;
   flex: none;
-  width: var(--ic-chip, 24px);
-  height: var(--ic-chip, 24px);
-  border-radius: 999px;
+  width: var(--ic, 32px);
+  height: var(--ic, 32px);
+  border-radius: min(var(--r-sm), calc(var(--ic, 32px) * 0.3));
+  background: var(--ic-bg);
+  color: var(--ic-fg);
 }
-.ic-chip--ok {
-  background: var(--icon-ok-bg);
-  color: var(--icon-ok);
+.ic-chip > svg {
+  display: block;
 }
-.ic-chip--no {
-  background: var(--icon-no-bg);
-  color: var(--icon-no);
+/* A bare glyph in its hue, for icons inside illustrations and inline in a line of text. */
+.ic-glyph {
+  flex: none;
+  color: var(--ic-fg);
 }
-.ic-chip--warn {
-  background: var(--icon-warn-bg);
-  color: var(--icon-warn);
+/* Icon + text row: the icon centres on the first line of text and wrapped lines hang in their own column.
+   --ic is the icon box, --lh-first the first line's height; when the icon is taller than that line the text is
+   pushed down instead, so both centres still meet. */
+.ic-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: var(--ic-gap, 12px);
+  align-items: start;
 }
-.ic-chip--info {
-  background: var(--icon-info-bg);
-  color: var(--icon-info);
+.ic-row > :first-child {
+  margin-top: max(0px, calc((var(--lh-first, 1lh) - var(--ic, 32px)) / 2));
 }
-.ic-chip--neutral {
-  background: var(--icon-neutral-bg);
-  color: var(--icon-neutral);
-}
-.ic-chip--brand {
-  background: var(--icon-brand-bg);
-  color: var(--icon-brand);
+.ic-row > :nth-child(2) {
+  padding-top: max(0px, calc((var(--ic, 32px) - var(--lh-first, 1lh)) / 2));
 }
 
 /* App frame */
@@ -363,7 +659,7 @@ html.lenis body {
   border-radius: var(--r-sm);
   background: var(--primary);
   color: var(--primary-ink);
-  font-weight: 600;
+  font-weight: var(--fw-ui);
   transform: translateY(-160%);
 }
 .skip:focus-visible {
@@ -386,9 +682,9 @@ html.lenis body {
   align-items: center;
   justify-content: space-between;
   height: 72px;
-  padding: 0 clamp(12px, 2vw, 24px);
+  padding: 0 var(--gutter-bar);
   background: transparent;
-  border-bottom: 0.8px solid transparent;
+  border-bottom: 1px solid transparent;
   transition:
     background-color var(--d-med) var(--ease-out),
     border-bottom-color var(--d-med) var(--ease-out);
@@ -401,9 +697,9 @@ html.lenis body {
   display: inline-flex;
   align-items: center;
   gap: 12px;
-  font-size: 18px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-head);
+  letter-spacing: var(--track-caps);
 }
 .brand__mark {
   position: relative;
@@ -434,9 +730,9 @@ html.lenis body {
   padding: 0 14px;
   border-radius: var(--r-sm);
   background: var(--pill);
-  font-size: 15px;
-  font-weight: 550;
-  box-shadow: inset 0 0 0 0.8px var(--line);
+  font-size: var(--fs-base);
+  font-weight: var(--fw-ui);
+  box-shadow: inset 0 0 0 1px var(--line);
   transition:
     background-color var(--t) var(--ease),
     box-shadow var(--t) var(--ease),
@@ -474,61 +770,6 @@ html.lenis body {
   outline: 1px solid var(--logo-ring);
   outline-offset: -1px;
 }
-.csel {
-  position: relative;
-}
-.csel__btn {
-  padding: 0 12px 0 8px;
-}
-.csel__caret {
-  color: var(--ink-2);
-  transition: transform var(--d-med) var(--out);
-}
-.csel__btn[aria-expanded='true'] .csel__caret {
-  transform: rotate(180deg);
-}
-.csel__menu {
-  position: absolute;
-  right: 0;
-  top: calc(100% + 8px);
-  z-index: 30;
-  width: 240px;
-  margin: 0;
-  padding: 6px;
-  list-style: none;
-  border-radius: var(--r-md);
-  background: var(--box);
-  box-shadow:
-    inset 0 0 0 1px var(--line),
-    var(--shadow);
-  transform-origin: top right;
-  animation: pop 0.18s var(--out) both;
-}
-.csel__menu button {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  height: 44px;
-  padding: 0 10px;
-  border-radius: var(--r-sm);
-  font-size: 14px;
-  font-weight: 550;
-  text-align: left;
-  transition: background-color var(--d-med) var(--out);
-}
-.csel__menu button span {
-  flex: 1;
-}
-.csel__menu button:hover,
-.csel__menu button[aria-current='true'] {
-  background: var(--well);
-}
-.csel__hint {
-  padding: 8px 10px 6px;
-  font-size: 12px;
-  color: var(--ink-2);
-}
 @keyframes pop {
   from {
     opacity: 0;
@@ -565,9 +806,9 @@ html.lenis body {
   padding: 22px 22px 14px;
 }
 .drawer__head h2 {
-  font-size: 22px;
-  font-weight: 550;
-  letter-spacing: -0.01em;
+  font-size: var(--fs-xl);
+  font-weight: var(--fw-ui);
+  letter-spacing: var(--track-tight);
 }
 .drawer__close {
   display: grid;
@@ -663,19 +904,19 @@ html.lenis body {
 .wcard__who {
   display: grid;
   flex: 1;
-  line-height: 1.25;
+  line-height: var(--lh-heading);
 }
 .wcard__who span,
 .wsec__sub {
-  font-size: 13px;
+  font-size: var(--fs-sm);
   color: var(--ink-2);
 }
 .wcard__state {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-ui);
 }
 .wcard__addr {
   display: grid;
@@ -686,14 +927,14 @@ html.lenis body {
   padding: 8px 8px 8px 14px;
   border-radius: var(--r-sm);
   background: var(--box);
-  font-size: 15px;
-  font-weight: 550;
+  font-size: var(--fs-base);
+  font-weight: var(--fw-ui);
   font-variant-numeric: tabular-nums;
 }
 .wcard__kind {
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-ui);
+  letter-spacing: var(--track-caps);
   text-transform: uppercase;
   color: var(--ink-2);
 }
@@ -704,8 +945,8 @@ html.lenis body {
 }
 .wcard__val--muted {
   grid-column: 2 / -1;
-  font-size: 13px;
-  font-weight: 500;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-ui);
   color: var(--ink-2);
 }
 .wcard__acts {
@@ -713,8 +954,8 @@ html.lenis body {
   gap: 6px;
 }
 .wcard__note {
-  font-size: 12px;
-  line-height: 1.45;
+  font-size: var(--fs-xs);
+  line-height: var(--lh-ui);
   color: var(--ink-2);
 }
 
@@ -726,14 +967,14 @@ html.lenis body {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font-size: 15px;
-  font-weight: 600;
+  font-size: var(--fs-base);
+  font-weight: var(--fw-head);
 }
 .hold__total {
   margin-top: 6px;
-  font-size: 28px;
-  font-weight: 500;
-  letter-spacing: -0.02em;
+  font-size: var(--fs-2xl);
+  font-weight: var(--fw-ui);
+  letter-spacing: var(--track-display);
   font-variant-numeric: tabular-nums;
 }
 .hold {
@@ -757,6 +998,34 @@ html.lenis body {
 .shield {
   flex: none;
 }
+.shield--solid {
+  --shield-tone: var(--icon-ok);
+}
+.shield--solid.shield--public {
+  --shield-tone: var(--icon-warn);
+}
+.shield__body {
+  fill: var(--shield-tone);
+  stroke: var(--shield-tone);
+}
+.shield__glyph {
+  fill: none;
+  stroke: var(--icon-on);
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.shield__dot {
+  fill: var(--icon-on);
+}
+.act--primary .shield--solid {
+  --shield-tone: var(--primary-ink);
+  --icon-on: var(--primary);
+}
+.act--accent .shield--solid {
+  --shield-tone: var(--accent-ink);
+  --icon-on: var(--accent);
+}
 
 /* Two buttons cut by one diagonal seam. Each half is clipped on its inner edge; the overlap leaves a slanted gap. */
 .split {
@@ -769,8 +1038,8 @@ html.lenis body {
   justify-content: center;
   gap: 8px;
   height: 56px;
-  font-size: 15px;
-  font-weight: 600;
+  font-size: var(--fs-base);
+  font-weight: var(--fw-ui);
   background: var(--accent);
   color: var(--accent-ink);
   transition:
@@ -811,6 +1080,15 @@ html.lenis body {
 }
 .split__btn[aria-pressed='true'] {
   background: var(--accent-deep);
+}
+/* On the lime fill a green shield would vanish, so it takes the button's ink like any filled button. */
+.split__btn .shield--solid {
+  --shield-tone: var(--accent-ink);
+  --icon-on: var(--accent);
+}
+.split__btn:disabled .shield--solid {
+  --shield-tone: var(--ink-3);
+  --icon-on: var(--well);
 }
 .split__btn:disabled {
   background: var(--well);
@@ -869,8 +1147,8 @@ html.lenis body {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-ui);
 }
 .move__route span {
   color: var(--ink-3);
@@ -952,8 +1230,8 @@ html.lenis body {
   padding: 12px 14px;
   border-radius: var(--r-md);
   background: var(--well);
-  font-size: 14px;
-  font-weight: 600;
+  font-size: var(--fs-ui);
+  font-weight: var(--fw-ui);
   animation:
     rise-in 0.35s var(--out) both,
     fade-out 0.4s 2.2s var(--ease) forwards;
@@ -962,17 +1240,16 @@ html.lenis body {
   flex: none;
   color: var(--icon-ok);
 }
+/* The disc pops in solid, then the check draws itself across it in the on-colour. */
 .moved__ring {
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.6;
-  stroke-dasharray: 63;
-  stroke-dashoffset: 63;
-  animation: draw 0.5s var(--out) forwards;
+  fill: currentColor;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: mark-pop 0.4s var(--out) both;
 }
 .moved__check {
   fill: none;
-  stroke: currentColor;
+  stroke: var(--icon-on);
   stroke-width: 2;
   stroke-linecap: round;
   stroke-linejoin: round;
@@ -983,6 +1260,12 @@ html.lenis body {
 @keyframes draw {
   to {
     stroke-dashoffset: 0;
+  }
+}
+@keyframes mark-pop {
+  from {
+    transform: scale(0.6);
+    opacity: 0;
   }
 }
 @keyframes fade-out {
@@ -1020,7 +1303,7 @@ html.lenis body {
   flex: 1;
   min-width: 0;
   height: 54px;
-  font-size: 20px;
+  font-size: var(--fs-xl);
 }
 .move__amount .tsel__name {
   display: none;
@@ -1029,12 +1312,12 @@ html.lenis body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--ink-2);
 }
 .move__note {
-  font-size: 12px;
-  line-height: 1.45;
+  font-size: var(--fs-xs);
+  line-height: var(--lh-ui);
   color: var(--ink-2);
 }
 /* The native-coin nudge: a hint with its one-tap fix, set apart from the plain notes. */
@@ -1054,13 +1337,18 @@ html.lenis body {
 }
 
 /* Switch row: native checkbox kept for keyboard and screen readers, drawn as a track. */
+.toggle-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+}
 .toggle {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 10px;
-  font-size: 14px;
-  font-weight: 600;
+  gap: var(--s-3);
+  font-size: var(--fs-ui);
+  font-weight: var(--fw-ui);
   cursor: pointer;
 }
 .toggle input {
@@ -1076,11 +1364,12 @@ html.lenis body {
   flex: none;
   width: 38px;
   height: 22px;
-  border-radius: 999px;
-  background: var(--pill);
-  box-shadow: inset 0 0 0 1px var(--line);
+  border-radius: var(--r-pill);
+  background: var(--act);
+  box-shadow: var(--ring-strong);
   transition: background-color var(--d-med) var(--out);
 }
+/* Off is a white knob on a grey track, so a dark knob never reads as "on". */
 .toggle__track::after {
   content: '';
   position: absolute;
@@ -1089,7 +1378,10 @@ html.lenis body {
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  background: var(--ink-2);
+  background: #ffffff;
+  box-shadow:
+    0 0 0 0.5px rgb(11 13 12 / 0.12),
+    0 1px 2px rgb(11 13 12 / 0.2);
   transition:
     transform var(--d-slow) var(--spring),
     background-color var(--d-med) var(--out);
@@ -1115,11 +1407,11 @@ html.lenis body {
 .hold__name,
 .hold__amt {
   display: grid;
-  line-height: 1.3;
+  line-height: var(--lh-snug);
 }
 .hold__name span,
 .hold__amt span {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--ink-2);
 }
 .hold__amt {
@@ -1158,7 +1450,7 @@ html.lenis body {
   padding: 12px 14px;
   border-radius: var(--r-sm);
   background: var(--well);
-  font-size: 13px;
+  font-size: var(--fs-sm);
 }
 .hist__detail div {
   display: flex;
@@ -1170,7 +1462,7 @@ html.lenis body {
 }
 .hist__detail dd {
   text-align: right;
-  font-weight: 550;
+  font-weight: var(--fw-ui);
 }
 .hist__detail a {
   color: inherit;
@@ -1178,21 +1470,21 @@ html.lenis body {
   text-underline-offset: 3px;
 }
 .hist__kind {
-  font-size: 12px;
-  font-weight: 650;
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-ui);
   color: var(--ink-2);
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: var(--track-caps);
 }
 .hist__main,
 .hist__side {
   display: grid;
   line-height: 1.35;
-  font-size: 14px;
+  font-size: var(--fs-ui);
   font-variant-numeric: tabular-nums;
 }
 .hist__main span {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--ink-2);
 }
 .hist__side {
@@ -1201,8 +1493,8 @@ html.lenis body {
 }
 .status {
   justify-self: end;
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-ui);
   color: var(--ink-2);
 }
 .status--completed {
@@ -1215,9 +1507,32 @@ html.lenis body {
   color: var(--danger);
 }
 .empty {
-  font-size: 14px;
-  line-height: 1.5;
+  font-size: var(--fs-ui);
+  line-height: var(--lh-body);
   color: var(--ink-2);
+}
+/* An empty drawer still says what will appear in it, on a soft tinted card so the panel never looks unfinished. */
+.hist-empty {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  padding: 20px;
+  border-radius: var(--r-lg);
+  background: var(--tone-surface, var(--surface-soft));
+  box-shadow: var(--tone-ring, var(--ring));
+}
+.hist-empty .ic-chip {
+  margin-bottom: 8px;
+}
+.hist-empty .empty {
+  font-weight: var(--fw-ui);
+  color: var(--ink);
+}
+.hist-empty__sub {
+  font-size: var(--fs-sm);
+  line-height: 20px;
+  color: var(--ink-2);
+  text-wrap: pretty;
 }
 
 /* Stage */
@@ -1227,7 +1542,7 @@ html.lenis body {
   justify-content: center;
   align-items: flex-start;
   gap: 28px;
-  padding: clamp(12px, 2.4vh, 32px) 16px 24px;
+  padding: var(--pad-top) var(--s-4) var(--s-6);
 }
 .swapcol {
   position: relative;
@@ -1237,6 +1552,8 @@ html.lenis body {
 .route {
   display: grid;
   grid-template-rows: 1fr auto;
+  /* minmax(0, …) so a wide child (the stage's pattern) can't push the column past a classic scrollbar's viewport. */
+  grid-template-columns: minmax(0, 1fr);
   min-width: 0;
 }
 /* While the next network loads, the figures that belong to the old one dim; they crossfade once it lands. */
@@ -1265,8 +1582,8 @@ html.lenis body {
   height: 36px;
   padding: 0 14px;
   border-radius: var(--r-pill);
-  font-size: 16px;
-  font-weight: 535;
+  font-size: var(--fs-base);
+  font-weight: var(--fw-ui);
   color: var(--ink-2);
   -webkit-tap-highlight-color: transparent;
   transition: color var(--d-fast) var(--ease-out);
@@ -1298,7 +1615,7 @@ html.lenis body {
   display: grid;
   gap: 6px;
   padding: 8px;
-  border-radius: 28px;
+  border-radius: var(--r-xl);
   font-variant-numeric: tabular-nums;
   background: var(--box);
   box-shadow:
@@ -1330,8 +1647,8 @@ html.lenis body {
   min-height: 24px;
 }
 .well__label {
-  font-size: 15px;
-  font-weight: 500;
+  font-size: var(--fs-base);
+  font-weight: var(--fw-ui);
   color: var(--ink-2);
 }
 .well__main {
@@ -1352,10 +1669,10 @@ html.lenis body {
   border: 0;
   outline: none;
   background: none;
-  font-size: 36px;
-  line-height: 1.15;
-  font-weight: 450;
-  letter-spacing: -0.02em;
+  font-size: var(--fs-amount);
+  line-height: var(--lh-heading);
+  font-weight: var(--fw-body);
+  letter-spacing: var(--track-display);
   font-variant-numeric: tabular-nums;
 }
 .well__input::placeholder,
@@ -1379,13 +1696,13 @@ html.lenis body {
   display: inline-block;
 }
 .well__usd {
-  font-size: 15px;
+  font-size: var(--fs-base);
   color: var(--ink-2);
   font-variant-numeric: tabular-nums;
 }
 .well__diff {
   color: var(--ink);
-  font-weight: 550;
+  font-weight: var(--fw-ui);
 }
 .well__foot {
   display: flex;
@@ -1404,10 +1721,10 @@ html.lenis body {
 .chip.chip--sm {
   height: 28px;
   padding: 0 11px;
-  font-size: 12.5px;
+  font-size: var(--fs-sm);
 }
 .well__bal {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--ink-2);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -1416,10 +1733,10 @@ html.lenis body {
 .chip {
   height: 32px;
   padding: 0 14px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: var(--chip);
-  font-size: 13px;
-  font-weight: 550;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-ui);
   box-shadow: inset 0 0 0 1px var(--line);
   transition:
     background-color var(--t) var(--ease),
@@ -1440,7 +1757,7 @@ html.lenis body {
 .chip--solid {
   height: 26px;
   padding: 0 12px;
-  font-size: 12px;
+  font-size: var(--fs-xs);
 }
 
 /* Token selector */
@@ -1454,7 +1771,7 @@ html.lenis body {
   gap: 10px;
   height: 54px;
   padding: 0 14px 0 8px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: var(--pill);
   box-shadow: inset 0 0 0 1px var(--line);
   transition:
@@ -1472,6 +1789,10 @@ html.lenis body {
 :where(.swap) {
   display: inline-block;
 }
+/* A crossfaded block (a form, a list, a panel) fills its column instead of shrinking to its content. */
+:where(div.swap) {
+  display: block;
+}
 .tsel__face {
   display: flex;
   flex: none;
@@ -1486,14 +1807,14 @@ html.lenis body {
 .tsel__text {
   display: grid;
   text-align: left;
-  line-height: 1.15;
+  line-height: var(--lh-heading);
 }
 .tsel__sym {
-  font-size: 16px;
-  font-weight: 600;
+  font-size: var(--fs-base);
+  font-weight: var(--fw-ui);
 }
 .tsel__name {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--ink-2);
 }
 .tsel__caret {
@@ -1567,21 +1888,21 @@ html.lenis body {
 }
 .qring span {
   font-size: 9px;
-  font-weight: 650;
+  font-weight: var(--fw-ui);
   font-variant-numeric: tabular-nums;
 }
 .qring:hover {
   color: var(--ink);
 }
 
-/* Main action */
+/* Main action. 52px and 16px text: clearly the card's one action, without the lime block outweighing the amounts. */
 .act {
-  height: 54px;
+  height: 52px;
   border-radius: var(--r-lg);
   background: var(--act);
   color: var(--act-ink);
-  font-size: 18px;
-  font-weight: 535;
+  font-size: var(--fs-base);
+  font-weight: var(--fw-ui);
   transition:
     background-color var(--t) var(--ease),
     color var(--t) var(--ease),
@@ -1603,6 +1924,13 @@ html.lenis body {
 .act--accent:hover:not(:disabled) {
   filter: brightness(1.05);
 }
+.act--accent:disabled,
+.act--primary:disabled {
+  background: var(--disabled-bg);
+  color: var(--disabled-ink);
+  box-shadow: none;
+  filter: none;
+}
 .act--quiet {
   background: var(--pill);
   color: var(--ink);
@@ -1621,41 +1949,49 @@ html.lenis body {
   height: 48px;
   padding: 0 22px;
   border-radius: var(--r-sm);
-  font-size: 16px;
+  font-size: var(--fs-base);
 }
 
 .act__note {
   padding: 4px 16px 2px;
-  font-size: 13px;
-  line-height: 1.45;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-ui);
   text-align: center;
   color: var(--ink-2);
-  text-wrap: pretty;
+  text-wrap: balance;
 }
 /* Fee and disclosure lines under the Withdraw form, on the same 16px inset as the panels. */
 .notes {
   display: grid;
   gap: 6px;
   padding: 6px 16px 4px;
-  font-size: 13px;
-  line-height: 1.45;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-ui);
   color: var(--ink-2);
 }
+/* The public-withdrawal warning stands apart from the fee rows as its own tinted callout. */
 .notes__public {
   display: flex;
-  gap: 8px;
+  gap: 10px;
   align-items: flex-start;
+  margin: 6px -16px 0;
+  padding: 12px 16px;
+  border-radius: var(--r-lg);
+  background: var(--caution-surface);
+  box-shadow: var(--caution-ring);
+  color: var(--ink);
 }
-.notes__public svg {
+.notes__icon {
   flex: none;
-  margin-top: 2px;
+  margin-top: calc((1lh - 20px) / 2);
+  color: var(--icon-warn);
 }
 .rate {
   display: flex;
   justify-content: space-between;
   padding: 12px 18px 4px;
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-ui);
   font-variant-numeric: tabular-nums;
 }
 .rate__eta {
@@ -1663,9 +1999,12 @@ html.lenis body {
   align-items: center;
   gap: 6px;
 }
+.rate__eta svg {
+  color: var(--hue-amber);
+}
 .rate__note {
   padding: 2px 18px 4px;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--ink-2);
 }
 
@@ -1682,14 +2021,14 @@ html.lenis body {
   padding: 16px 20px;
   border-radius: var(--r-md);
   box-shadow: inset 0 0 0 1px var(--line);
-  font-size: 14px;
-  line-height: 1.5;
+  font-size: var(--fs-ui);
+  line-height: var(--lh-body);
   color: var(--ink-2);
 }
 .note__toggle {
   justify-self: start;
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-ui);
   color: var(--ink);
   text-decoration: underline;
   text-underline-offset: 3px;
@@ -1697,7 +2036,7 @@ html.lenis body {
 .costs {
   display: grid;
   gap: 6px;
-  font-size: 13px;
+  font-size: var(--fs-sm);
 }
 .costs div {
   display: flex;
@@ -1720,6 +2059,32 @@ html.lenis body {
 .costs--inline dt {
   white-space: nowrap;
 }
+/* Fee rows under a form: label and (?) on the left, the figure on the right, on the panels' 16px inset. */
+.costs--fees {
+  gap: 8px;
+  padding: 8px 16px 0;
+  line-height: 20px;
+}
+.costs--fees dd {
+  font-weight: var(--fw-ui);
+}
+/* The label keeps its (?) on one line; a long value wraps instead. */
+.costs--fees dt {
+  flex: none;
+  white-space: nowrap;
+}
+/* A sentence in the value slot is an explanation, not a figure: it drops under its label as muted helper text, left
+   aligned, so it never reads as data in the figures column. */
+.costs div:has(> dd.costs__note) {
+  flex-direction: column;
+  gap: 2px;
+}
+.costs dd.costs__note {
+  font-weight: var(--fw-body);
+  color: var(--ink-3);
+  text-align: left;
+  text-wrap: pretty;
+}
 
 .well--field {
   gap: 10px;
@@ -1733,7 +2098,7 @@ html.lenis body {
   border-radius: var(--r-sm);
   background: var(--box);
   box-shadow: inset 0 0 0 1px var(--line);
-  font-size: 15px;
+  font-size: var(--fs-base);
   outline: none;
   transition: box-shadow var(--t) var(--ease);
 }
@@ -1747,8 +2112,8 @@ html.lenis body {
   box-shadow: inset 0 0 0 1.5px var(--danger);
 }
 .field__hint {
-  font-size: 12px;
-  line-height: 1.45;
+  font-size: var(--fs-sm);
+  line-height: 18px;
   color: var(--ink-2);
 }
 .field:disabled {
@@ -1765,20 +2130,34 @@ html.lenis body {
 .well--field[data-locked='true'] .field__hint {
   color: var(--ink);
 }
+/* Status tags in a field's corner share the small chip's box (26px, 10px sides, 12px text), so a tag and the
+   "My wallet" chip in the same slot differ only by fill: tinted for a status, outlined for an action. */
 .kind {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 24px;
-  padding: 0 10px;
-  border-radius: 999px;
-  font-size: 12px;
-  font-weight: 600;
-  box-shadow: inset 0 0 0 1px var(--line);
+  height: 26px;
+  padding: 0 10px 0 8px;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-ui);
+}
+.kind--moor {
+  color: var(--hue-green);
+  background: var(--hue-green-bg);
+}
+.kind--evm {
+  color: var(--hue-amber);
+  background: var(--hue-amber-bg);
+}
+.kind-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 .link {
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-ui);
   color: var(--ink);
   text-decoration: underline;
   text-underline-offset: 2px;
@@ -1791,15 +2170,19 @@ html.lenis body {
 }
 .gate__title {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 10px;
-  font-size: 24px;
-  font-weight: 550;
-  letter-spacing: -0.015em;
+  font-size: var(--fs-xl);
+  font-weight: var(--fw-ui);
+  letter-spacing: var(--track-display);
+}
+/* Titles wrap on a phone; the shield stays beside the first line. */
+.gate__title > .shield {
+  margin-top: calc((1lh - 24px) / 2);
 }
 .gate__text {
-  font-size: 15px;
-  line-height: 1.55;
+  font-size: var(--fs-base);
+  line-height: var(--lh-body);
   color: var(--ink-2);
 }
 .gate__facts {
@@ -1809,8 +2192,8 @@ html.lenis body {
   padding: 14px 16px 14px 32px;
   border-radius: var(--r-md);
   background: var(--well);
-  font-size: 13px;
-  line-height: 1.5;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-body);
   color: var(--ink-2);
 }
 .gate .act {
@@ -1818,7 +2201,7 @@ html.lenis body {
 }
 .gate__sim {
   margin-top: -8px;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   text-align: center;
   color: var(--ink-2);
 }
@@ -1885,8 +2268,8 @@ html.lenis body {
 
 .mono {
   font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
-  font-size: 0.92em;
-  letter-spacing: -0.01em;
+  font-size: 0.875em;
+  letter-spacing: var(--track-tight);
 }
 
 /* Review sheet: centered dialog on desktop, bottom sheet on phones */
@@ -1936,9 +2319,9 @@ html.lenis body {
   justify-content: space-between;
 }
 .sheet__head h2 {
-  font-size: 20px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
+  font-size: var(--fs-xl);
+  font-weight: var(--fw-head);
+  letter-spacing: var(--track-tight);
 }
 .sheet__rows {
   display: grid;
@@ -1953,7 +2336,7 @@ html.lenis body {
   justify-content: space-between;
   gap: 16px;
   padding: 9px 0;
-  font-size: 14px;
+  font-size: var(--fs-ui);
 }
 .sheet__rows div + div {
   border-top: 1px solid var(--line);
@@ -1963,32 +2346,32 @@ html.lenis body {
 }
 .sheet__rows dd {
   text-align: right;
-  font-weight: 550;
+  font-weight: var(--fw-ui);
   font-variant-numeric: tabular-nums;
 }
 .sheet__rows .is-strong dd {
-  font-size: 17px;
-  font-weight: 650;
-  letter-spacing: -0.01em;
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-ui);
+  letter-spacing: var(--track-tight);
 }
 .sheet__gas {
   margin-top: -6px;
   text-align: center;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--ink-2);
 }
 .sheet__lead {
   margin-top: -6px;
-  font-size: 14px;
-  line-height: 1.45;
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
   color: var(--ink-2);
   text-wrap: pretty;
 }
 .sheet__done a {
   display: block;
   margin-top: 6px;
-  font-size: 14px;
-  font-weight: 550;
+  font-size: var(--fs-ui);
+  font-weight: var(--fw-ui);
   color: var(--ink-2);
   text-decoration: underline;
   text-underline-offset: 3px;
@@ -1999,19 +2382,15 @@ html.lenis body {
   gap: 16px;
   padding: 18px 4px 4px;
   text-align: center;
-  font-size: 17px;
-  font-weight: 600;
-  line-height: 1.4;
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-ui);
+  line-height: var(--lh-ui);
 }
 .sheet__done svg {
   color: var(--icon-ok);
 }
 .sheet__done .act {
   width: 100%;
-}
-.sheet__done .moved__ring {
-  stroke-dasharray: 132;
-  stroke-dashoffset: 132;
 }
 .sheet__done .moved__check {
   stroke-dasharray: 30;
@@ -2024,14 +2403,15 @@ html.lenis body {
   align-items: flex-start;
   padding: 12px 14px;
   border-radius: var(--r-md);
-  font-size: 13.5px;
-  line-height: 1.5;
+  font-size: var(--fs-ui);
+  line-height: var(--lh-body);
   color: var(--ink-2);
   box-shadow: inset 0 0 0 1px var(--line);
 }
 .expo svg {
   flex: none;
-  margin-top: 1px;
+  /* Centre the 18px shield on the first line, however the text wraps. */
+  margin-top: calc((1lh - 18px) / 2);
 }
 .expo--private {
   background: var(--well);
@@ -2050,16 +2430,16 @@ html.lenis body {
 }
 .set h3 {
   margin: 0;
-  font-size: 15px;
-  font-weight: 650;
+  font-size: var(--fs-base);
+  font-weight: var(--fw-head);
 }
 .set__sub {
-  font-size: 13px;
-  line-height: 1.45;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-ui);
   color: var(--ink-2);
 }
 .set__err {
-  font-size: 13px;
+  font-size: var(--fs-sm);
   color: var(--danger);
 }
 .set__chips {
@@ -2086,9 +2466,9 @@ html.lenis body {
   gap: 6px;
   min-height: 38px;
   padding: 0 8px;
-  border-radius: 9px;
-  font-size: 13px;
-  font-weight: 550;
+  border-radius: var(--r-xs);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-ui);
   color: var(--ink-2);
   cursor: pointer;
   user-select: none;
@@ -2139,11 +2519,11 @@ html.lenis body {
   gap: 2px;
   height: 32px;
   padding: 0 12px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: var(--chip);
   box-shadow: inset 0 0 0 1px var(--line);
-  font-size: 13px;
-  font-weight: 550;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-ui);
 }
 .set__custom[data-active='true'] {
   box-shadow: inset 0 0 0 1.5px var(--ink);
@@ -2154,8 +2534,8 @@ html.lenis body {
   border: 0;
   background: none;
   outline: none;
-  font-size: 13px;
-  font-weight: 550;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-ui);
 }
 .set__row {
   display: flex;
@@ -2164,14 +2544,14 @@ html.lenis body {
 }
 .set__row .field {
   height: 44px;
-  font-size: 14px;
+  font-size: var(--fs-ui);
 }
 .set__row .chip {
   flex: none;
   height: 44px;
   padding: 0 18px;
   border-radius: var(--r-sm);
-  font-size: 14px;
+  font-size: var(--fs-ui);
 }
 .set .act--sm {
   margin-top: 4px;
@@ -2196,21 +2576,54 @@ html.lenis body {
   box-shadow: inset 0 0 0 1.5px var(--ink);
 }
 .opt input {
-  margin: 3px 0 0;
-  accent-color: var(--ink);
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin: 1px 0 0;
+  border-radius: 50%;
+  background: var(--box);
+  box-shadow: inset 0 0 0 1.5px var(--hairline-strong);
+  appearance: none;
+  cursor: pointer;
+  transition: box-shadow var(--d-fast) var(--ease-out);
+}
+.opt input::after {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent-ink);
+  transform: scale(0);
+  transition: transform var(--d-fast) var(--ease-out);
+}
+.opt:hover input:not(:checked) {
+  box-shadow: inset 0 0 0 1.5px var(--ink-3);
+}
+.opt input:checked {
+  background: var(--accent);
+  box-shadow: var(--accent-edge);
+}
+.opt input:checked::after {
+  transform: scale(1);
+}
+.opt input:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
 }
 .opt__body {
   display: grid;
   gap: 4px;
-  font-size: 13px;
-  line-height: 1.45;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-ui);
   color: var(--ink-2);
 }
 .opt__body b {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 14px;
+  font-size: var(--fs-ui);
   color: var(--ink);
 }
 .linkbtn {
@@ -2227,8 +2640,8 @@ html.lenis body {
   background: var(--well);
 }
 .relayers__label {
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-ui);
   color: var(--ink-2);
 }
 .set__link {
@@ -2237,8 +2650,8 @@ html.lenis body {
   gap: 6px;
   justify-self: start;
   min-height: 32px;
-  font-size: 13px;
-  font-weight: 550;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-ui);
   color: var(--ink);
   text-decoration: underline;
   text-decoration-color: var(--hairline-strong);
@@ -2254,10 +2667,100 @@ html.lenis body {
 .set__link:hover svg {
   transform: translateX(2px);
 }
-.field--select {
-  height: 44px;
-  font-size: 14px;
-  cursor: pointer;
+.lbox {
+  position: relative;
+  display: grid;
+  gap: 8px;
+}
+.lbox__btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 14px;
+  border-radius: var(--r-sm);
+  background: var(--box);
+  box-shadow: inset 0 0 0 1px var(--line);
+  text-align: left;
+  transition: box-shadow var(--d-fast) var(--ease-out);
+}
+.lbox__btn:hover {
+  box-shadow: inset 0 0 0 1px var(--hairline-strong);
+}
+.lbox__btn[aria-expanded='true'] {
+  box-shadow: inset 0 0 0 1.5px var(--ink);
+}
+.lbox__caret {
+  flex: none;
+  color: var(--ink-2);
+  transition: transform var(--d-fast) var(--ease-out);
+}
+.lbox__btn[aria-expanded='true'] .lbox__caret {
+  transform: rotate(180deg);
+}
+.lbox__value {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  line-height: 18px;
+}
+.lbox__label,
+.lbox__detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lbox__label {
+  font-size: var(--fs-ui);
+  font-weight: var(--fw-ui);
+  color: var(--ink);
+}
+.lbox__detail {
+  font-size: var(--fs-xs);
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.lbox__menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  left: 0;
+  z-index: 3;
+  max-height: 248px;
+  margin: 0;
+  padding: 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+  border-radius: var(--r-lg);
+  background: var(--box);
+  box-shadow: var(--ring), var(--elev-3);
+  transform-origin: top center;
+  scrollbar-width: thin;
+  scrollbar-color: var(--hairline-strong) transparent;
+}
+.lbox__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 40px;
+  padding: 6px 10px;
+  border-radius: var(--r-sm);
+  text-align: left;
+  transition: background-color var(--d-fast) var(--ease-out);
+}
+.lbox__row:hover,
+.lbox__row:focus-visible {
+  background: var(--surface-hover);
+  outline: none;
+}
+.lbox__row[aria-selected='true'] .lbox__label {
+  font-weight: var(--fw-head);
+}
+.lbox__row .mark {
+  flex: none;
 }
 
 /* Private swap output split across Moor addresses */
@@ -2271,17 +2774,22 @@ html.lenis body {
     box-shadow var(--d-fast) var(--ease-out),
     padding var(--d-med) var(--ease-out);
 }
-.fanout > .toggle {
-  min-height: 40px;
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--ink-2);
+/* The switch and its (?) share one 48px row, so the card keeps a 16px rhythm between the Buy panel, the row and the
+   button below. */
+.fanout > .toggle-row {
+  min-height: 48px;
 }
-.fanout:has(> .toggle input:checked) {
+.fanout > .toggle-row .toggle {
+  font-size: var(--fs-ui);
+  font-weight: var(--fw-ui);
+  color: var(--ink-2);
+  transition: color var(--d-fast) var(--ease-out);
+}
+.fanout:has(> .toggle-row input:checked) {
   padding: 4px 16px 14px;
   box-shadow: inset 0 0 0 1px var(--line);
 }
-.fanout:has(> .toggle input:checked) > .toggle {
+.fanout:has(> .toggle-row input:checked) > .toggle-row .toggle {
   color: var(--ink);
 }
 .fanout__body {
@@ -2298,7 +2806,7 @@ html.lenis body {
   min-width: 0;
   height: 40px;
   padding: 0 12px;
-  font-size: 14px;
+  font-size: var(--fs-ui);
 }
 .fanout__row .fanout__amt {
   flex: 0 0 112px;
@@ -2319,13 +2827,13 @@ html.lenis body {
   flex-wrap: wrap;
 }
 .fanout__sum {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--ink-2);
   font-variant-numeric: tabular-nums;
 }
 .fanout__note {
-  font-size: 13px;
-  line-height: 1.45;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-ui);
   color: var(--ink);
   text-wrap: pretty;
 }
@@ -2337,7 +2845,7 @@ html.lenis body {
   list-style: none;
   border-radius: var(--r-md);
   box-shadow: inset 0 0 0 1px var(--line);
-  font-size: 13.5px;
+  font-size: var(--fs-ui);
 }
 .steps__item {
   display: flex;
@@ -2349,7 +2857,7 @@ html.lenis body {
 }
 .steps__item[data-state='now'] {
   color: var(--ink);
-  font-weight: 600;
+  font-weight: var(--fw-ui);
 }
 .steps__item[data-state='done'] {
   color: var(--ink);
@@ -2371,8 +2879,8 @@ html.lenis body {
   animation: step-pulse 1.4s var(--ease) infinite;
 }
 .steps__item[data-state='done'] .steps__mark {
-  background: var(--icon-ok-bg);
-  color: var(--icon-ok);
+  background: var(--icon-ok);
+  color: var(--icon-on);
   box-shadow: none;
 }
 /* A finished step fills in, then its check draws itself. */
@@ -2433,12 +2941,6 @@ html.lenis body {
   .top {
     height: 64px;
     gap: 6px;
-  }
-  .csel__caret {
-    display: none;
-  }
-  .csel__btn {
-    padding: 0 8px;
   }
   .pill--wallet {
     width: 40px;
@@ -2509,7 +3011,7 @@ html.lenis body {
 .chip--xs {
   height: 26px;
   padding: 0 10px;
-  font-size: 12px;
+  font-size: var(--fs-xs);
 }
 /* Fixed height, so the row does not shift when the price protection button comes and goes with the Swap tab. */
 .modes-bar {
@@ -2519,6 +3021,13 @@ html.lenis body {
   gap: 12px;
   min-height: 40px;
   margin: 0 0 12px;
+}
+/* Inset to the card's inner wells, so the tab pill and the slippage button share their edges. A phone keeps the full
+   width, where the three tabs and the slippage button only just fit. */
+@media (min-width: 481px) {
+  .modes-bar {
+    padding-inline: 8px;
+  }
 }
 .modes__tools {
   display: flex;
@@ -2534,19 +3043,19 @@ html.lenis body {
 .pp {
   position: relative;
 }
-/* Icon only at the default; the value shows beside it once someone changes it. */
+/* Icon and value together, so the setting is readable without opening it. Same 36px pill as the tabs on the left,
+   with its edge flush to the card's right edge the way the Swap pill is flush to the left one. */
 .pp__btn {
   position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  min-width: 40px;
-  height: 40px;
-  padding: 0 11px;
+  height: 36px;
+  padding: 0 12px 0 10px;
   border-radius: var(--r-pill);
-  font-size: 14px;
-  font-weight: 550;
+  font-size: var(--fs-ui);
+  font-weight: var(--fw-ui);
   color: var(--ink-2);
   font-variant-numeric: tabular-nums;
   -webkit-tap-highlight-color: transparent;
@@ -2556,8 +3065,9 @@ html.lenis body {
     transform var(--d-fast) var(--ease-out);
 }
 .pp__btn[data-custom] {
+  color: var(--ink);
   background: var(--surface-soft);
-  box-shadow: inset 0 0 0 1px var(--hairline);
+  box-shadow: var(--ring);
 }
 .pp__btn[data-risky],
 .pp__head b[data-risky] {
@@ -2600,16 +3110,16 @@ html.lenis body {
 }
 .pp__head h3 {
   margin: 0;
-  font-size: 15px;
-  font-weight: 600;
+  font-size: var(--fs-base);
+  font-weight: var(--fw-head);
 }
 .pp__head b {
-  font-size: 15px;
+  font-size: var(--fs-base);
   font-variant-numeric: tabular-nums;
 }
 .pp__panel p {
-  font-size: 13px;
-  line-height: 1.45;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-ui);
   color: var(--ink-2);
 }
 .pp__range {
@@ -2623,12 +3133,12 @@ html.lenis body {
 }
 .pp__range::-webkit-slider-runnable-track {
   height: 6px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: linear-gradient(to right, var(--accent) var(--fill), var(--act) var(--fill));
 }
 .pp__range::-moz-range-track {
   height: 6px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: linear-gradient(to right, var(--accent) var(--fill), var(--act) var(--fill));
 }
 .pp__range::-webkit-slider-thumb {
@@ -2717,7 +3227,7 @@ html.lenis body {
   border-radius: var(--r-sm);
   background: var(--danger-bg);
   color: var(--danger);
-  font-size: 13px;
+  font-size: var(--fs-sm);
 }
 
 /* First visit: one quiet card under the swap card, gone for good once dismissed */
@@ -2727,8 +3237,8 @@ html.lenis body {
   margin-top: 12px;
   padding: 14px 16px 12px;
   border-radius: var(--r-lg);
-  background: var(--surface-soft);
-  box-shadow: inset 0 0 0 1px var(--hairline);
+  background: var(--tone-surface);
+  box-shadow: var(--tone-ring);
   overflow: hidden;
   animation: rise-in var(--d-slow) var(--ease-out) both;
 }
@@ -2736,14 +3246,14 @@ html.lenis body {
   display: flex;
   gap: 10px;
   align-items: flex-start;
-  font-size: 13.5px;
-  line-height: 1.45;
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
   color: var(--ink-2);
   text-wrap: pretty;
 }
 .intro__row svg {
   flex: none;
-  margin-top: 2px;
+  margin-top: calc((1lh - 16px) / 2);
 }
 .intro__ok {
   justify-self: start;
@@ -2751,11 +3261,11 @@ html.lenis body {
   margin-left: 26px;
   padding: 0 14px;
   border-radius: var(--r-sm);
-  font-size: 14px;
-  font-weight: 550;
+  font-size: var(--fs-ui);
+  font-weight: var(--fw-ui);
   color: var(--ink);
   background: var(--box);
-  box-shadow: inset 0 0 0 1px var(--hairline-strong);
+  box-shadow: var(--ring-strong);
   transition:
     background-color var(--d-fast) var(--ease-out),
     transform var(--d-fast) var(--ease-out);
@@ -2770,10 +3280,10 @@ html.lenis body {
 }
 .intro__row b {
   color: var(--ink);
-  font-weight: 600;
+  font-weight: var(--fw-ui);
 }
 .wcard__initial {
-  font-weight: 700;
+  font-weight: var(--fw-ui);
 }
 .connect-err {
   margin-bottom: 14px;
@@ -2781,7 +3291,7 @@ html.lenis body {
   border-radius: var(--r-sm);
   background: var(--danger-bg);
   color: var(--danger);
-  font-size: 13px;
+  font-size: var(--fs-sm);
 }
 
 /* Empty private balance: one prompt above the tabs, with the only live button on the screen. */
@@ -2791,24 +3301,25 @@ html.lenis body {
   margin-bottom: 16px;
   padding: 18px;
   border-radius: var(--r-lg);
-  background: var(--box);
-  box-shadow:
-    inset 0 0 0 1px var(--line),
-    var(--shadow);
+  background: var(--tone-surface);
+  box-shadow: var(--tone-ring), var(--shadow);
   animation: rise-in 0.4s var(--out) both;
 }
 .empty-bal h2 {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 8px;
-  font-size: 16px;
-  font-weight: 650;
-  letter-spacing: -0.01em;
+  font-size: var(--fs-base);
+  font-weight: var(--fw-head);
+  letter-spacing: var(--track-tight);
+}
+.empty-bal h2 > .shield {
+  margin-top: calc((1lh - 18px) / 2);
 }
 .empty-bal p {
   margin-top: 6px;
-  font-size: 14px;
-  line-height: 1.5;
+  font-size: var(--fs-ui);
+  line-height: var(--lh-body);
   color: var(--ink-2);
 }
 @media (min-width: 560px) {
@@ -2824,7 +3335,7 @@ html.lenis body {
   display: inline-block;
   width: 72px;
   height: 14px;
-  border-radius: 6px;
+  border-radius: var(--r-xs);
   vertical-align: middle;
   background: linear-gradient(90deg, var(--well) 25%, var(--act) 50%, var(--well) 75%);
   background-size: 200% 100%;
@@ -2837,7 +3348,7 @@ html.lenis body {
 .skel--lg {
   width: 140px;
   height: 30px;
-  border-radius: 8px;
+  border-radius: var(--r-xs);
 }
 @keyframes shimmer {
   from {
@@ -2856,17 +3367,18 @@ html.lenis body {
   margin-bottom: 14px;
   padding: 10px 12px;
   border-radius: var(--r-md);
-  background: var(--box);
-  box-shadow: inset 0 0 0 1.5px var(--warn);
-  font-size: 13.5px;
-  line-height: 1.4;
+  background: var(--caution-surface);
+  box-shadow: var(--caution-ring);
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
 }
 .netbar p {
   flex: 1;
 }
 .netbar--info {
   flex-wrap: wrap;
-  box-shadow: inset 0 0 0 1px var(--line);
+  background: var(--tone-surface);
+  box-shadow: var(--tone-ring);
 }
 .netbar--info .chip {
   display: inline-flex;
@@ -2897,14 +3409,15 @@ html.lenis body {
   width: min(440px, 100%);
   justify-items: center;
   gap: 10px;
-  padding-top: clamp(8px, 4vh, 40px);
+  padding-top: var(--s-8);
   text-align: center;
 }
 .pf h1 {
   margin: 0;
-  font-size: 26px;
-  font-weight: 550;
-  letter-spacing: -0.015em;
+  font-size: var(--fs-h1);
+  font-weight: var(--fw-head);
+  line-height: var(--lh-tight);
+  letter-spacing: var(--track-display);
 }
 .pf--empty p {
   max-width: 34ch;
@@ -2912,39 +3425,42 @@ html.lenis body {
   color: var(--ink-2);
   text-wrap: pretty;
 }
+/* The page's two balance tiles, the same split as the connected page. */
 .pf__ghost {
   display: grid;
-  gap: 14px;
-  justify-items: start;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
   width: 100%;
-  margin-bottom: 18px;
-  padding: 20px;
-  border-radius: var(--r-xl);
-  box-shadow: inset 0 0 0 1px var(--hairline);
+  margin-top: 32px;
+  text-align: left;
 }
-.pf__ghost .skel {
-  animation: none;
-}
-.pf__ghost-rows {
+.pf__ghost-tile {
   display: grid;
-  gap: 12px;
-  width: 100%;
+  align-content: start;
+  gap: 8px;
+  padding: 16px;
+  border-radius: var(--r-lg);
+  text-align: left;
 }
-.pf__ghost-row {
+.pf__ghost-head {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
+  font-size: var(--fs-sm);
+  line-height: 20px;
+  font-weight: var(--fw-ui);
+  color: var(--ink-2);
 }
-.pf__ghost-row small {
-  margin-left: auto;
-  font-size: 12px;
-  color: var(--ink-3);
+.pf__ghost-tile small {
+  font-size: var(--fs-sm);
+  line-height: 20px;
+  color: var(--ink-2);
+  text-wrap: pretty;
 }
-.pf__ghost-dot {
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  background: var(--well);
+@media (max-width: 400px) {
+  .pf__ghost {
+    grid-template-columns: 1fr;
+  }
 }
 .pf__acts {
   display: grid;
@@ -2956,8 +3472,8 @@ html.lenis body {
   justify-items: center;
   gap: 8px;
   padding: 4px 0;
-  font-size: 13px;
-  font-weight: 550;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-ui);
   color: var(--ink);
   -webkit-tap-highlight-color: transparent;
 }
@@ -2967,21 +3483,18 @@ html.lenis body {
   width: 56px;
   height: 56px;
   border-radius: 50%;
-  background: var(--well);
+  background: var(--ic-bg);
+  color: var(--ic-fg);
   transition:
     background-color var(--d-fast) var(--ease-out),
     transform var(--d-fast) var(--ease-out);
-}
-.pf__act:first-child .pf__act-icon {
-  background: var(--accent);
-  color: var(--accent-ink);
 }
 .pf__act:active .pf__act-icon {
   transform: scale(0.94);
 }
 @media (hover: hover) and (pointer: fine) {
-  .pf__act:not(:first-child):hover .pf__act-icon {
-    background: var(--surface-hover);
+  .pf__act:hover .pf__act-icon:not(.ic--brand) {
+    background: color-mix(in srgb, var(--ic-fg) 18%, var(--box));
   }
 }
 .pf__head {
@@ -2991,9 +3504,9 @@ html.lenis body {
 }
 .pf__total {
   margin-top: 6px;
-  font-size: 40px;
-  font-weight: 550;
-  letter-spacing: -0.02em;
+  font-size: var(--fs-3xl);
+  font-weight: var(--fw-ui);
+  letter-spacing: var(--track-display);
   font-variant-numeric: tabular-nums;
 }
 .pf__split {
@@ -3006,12 +3519,6 @@ html.lenis body {
   gap: 8px;
   padding: 18px 20px;
   border-radius: var(--r-lg);
-  background: var(--box);
-  box-shadow: inset 0 0 0 1px var(--line);
-}
-.pf__card--private {
-  background: var(--well);
-  box-shadow: none;
 }
 .pf__card h2,
 .pf__sub {
@@ -3019,21 +3526,21 @@ html.lenis body {
   align-items: center;
   gap: 8px;
   margin: 0;
-  font-size: 14px;
-  font-weight: 600;
+  font-size: var(--fs-ui);
+  font-weight: var(--fw-ui);
   color: var(--ink-2);
 }
 .pf__sub {
   margin-top: 10px;
 }
 .pf__num {
-  font-size: 22px;
-  font-weight: 600;
+  font-size: var(--fs-xl);
+  font-weight: var(--fw-head);
   font-variant-numeric: tabular-nums;
 }
 .pf__bar {
   height: 6px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: var(--act);
   overflow: hidden;
 }
@@ -3046,10 +3553,10 @@ html.lenis body {
 }
 .pf__card .linkbtn {
   justify-self: start;
-  font-size: 14px;
+  font-size: var(--fs-ui);
 }
 .pf__note {
-  font-size: 14px;
+  font-size: var(--fs-ui);
   color: var(--ink-2);
 }
 .pf__list {
@@ -3073,15 +3580,15 @@ html.lenis body {
 .pf__name {
   display: grid;
   flex: 1;
-  font-size: 15px;
-  font-weight: 600;
-  line-height: 1.25;
+  font-size: var(--fs-base);
+  font-weight: var(--fw-ui);
+  line-height: var(--lh-heading);
 }
 .pf__name small,
 .pf__amt small,
 .pf__cols small {
-  font-size: 12px;
-  font-weight: 450;
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-body);
   color: var(--ink-2);
 }
 .pf__cols {
@@ -3090,8 +3597,8 @@ html.lenis body {
   gap: 12px;
   text-align: right;
   font-variant-numeric: tabular-nums;
-  font-size: 14px;
-  font-weight: 550;
+  font-size: var(--fs-ui);
+  font-weight: var(--fw-ui);
 }
 .pf__cols span {
   display: grid;
@@ -3106,7 +3613,7 @@ html.lenis body {
     grid-template-columns: 1fr;
   }
   .pf__total {
-    font-size: 36px;
+    font-size: var(--fs-amount);
   }
   .pf__cols {
     grid-template-columns: 84px 84px;
@@ -3268,15 +3775,15 @@ html.lenis body {
   margin: 0;
   padding: 12px 14px 12px 34px;
   border-radius: var(--r-md);
-  font-size: 13.5px;
-  line-height: 1.45;
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
   color: var(--ink-2);
   box-shadow: inset 0 0 0 1px var(--line);
   font-variant-numeric: tabular-nums;
 }
 .steps li::marker {
   color: var(--ink);
-  font-weight: 600;
+  font-weight: var(--fw-ui);
 }
 
 /* ---- Footer (src/components/Footer.tsx): one thin row, legal links left, Support right ---- */
@@ -3286,9 +3793,9 @@ html.lenis body {
   justify-content: space-between;
   gap: 12px;
   min-height: 44px;
-  padding: 0 clamp(16px, 2.6vw, 40px);
+  padding: 0 16px; /* the header logo and its buttons sit on the same 16px gutter */
   border-top: 1px solid var(--line);
-  font-size: 12.5px;
+  font-size: var(--fs-sm);
   color: var(--ink-3);
 }
 .sitefoot__legal {
@@ -3337,91 +3844,98 @@ html.lenis body {
 }
 .devnote {
   margin: 14px 4px 0;
-  font-size: 12.5px;
-  line-height: 1.5;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-body);
   color: var(--ink-3);
 }
 
 /* ---- Text pages: legal (src/pages/LegalPage.tsx), docs (DocsPage.tsx) and 404 (NotFound.tsx) ---- */
 .page {
-  padding: clamp(24px, 5vh, 56px) clamp(16px, 2.6vw, 40px) 72px;
+  padding: calc(var(--pad-top) + var(--s-4)) var(--gutter) var(--s-16);
 }
 /* The vote page loads as its own chunk; holding a screen of height keeps the footer from flashing up and jumping away. */
 .page--vote {
   min-height: 100svh;
 }
 .legal {
-  max-width: 720px;
+  position: relative;
+  max-width: var(--w-read);
   margin: 0 auto;
 }
 .legal__head {
-  padding-bottom: 28px;
-  margin-bottom: 28px;
+  padding-bottom: var(--s-6);
+  margin-bottom: var(--s-8);
   border-bottom: 1px solid var(--line);
 }
 .legal__head h1,
 .docs__head h1 {
-  font-size: clamp(34px, 5vw, 48px);
-  font-weight: 650;
-  line-height: 1.08;
-  letter-spacing: -0.025em;
+  font-size: var(--fs-h1);
+  font-weight: var(--fw-head);
+  line-height: var(--lh-tight);
+  letter-spacing: var(--track-display);
 }
 .legal__date {
-  margin-top: 14px;
-  font-size: 14px;
+  margin-top: var(--s-3);
+  font-size: var(--fs-ui);
   color: var(--ink-3);
   font-variant-numeric: tabular-nums;
 }
 
 .prose {
-  font-size: 16px;
-  line-height: 1.7;
+  font-size: var(--fs-base);
+  line-height: var(--lh-prose);
   color: var(--ink-2);
 }
 .prose > * + * {
-  margin-top: 16px;
+  margin-top: var(--s-4);
 }
 .prose h2,
 .prose h3,
 .prose h4 {
   color: var(--ink);
-  line-height: 1.3;
-  letter-spacing: -0.01em;
-  scroll-margin-top: 24px;
+  line-height: var(--lh-snug);
+  letter-spacing: var(--track-tight);
+  text-wrap: balance;
+  /* Clears the sticky header when a contents link jumps here. */
+  scroll-margin-top: var(--s-24);
 }
 .prose h2 {
-  margin-top: 44px;
-  font-size: 22px;
-  font-weight: 650;
+  margin-top: var(--s-12);
+  font-size: var(--fs-xl);
+  font-weight: var(--fw-head);
 }
 .prose h3 {
-  margin-top: 30px;
-  font-size: 17px;
-  font-weight: 620;
+  margin-top: var(--s-8);
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-head);
 }
 .prose h4 {
   margin-top: 24px;
-  font-size: 15px;
-  font-weight: 620;
+  font-size: var(--fs-base);
+  font-weight: var(--fw-head);
 }
 .prose h2 + *,
 .prose h3 + *,
 .prose h4 + * {
-  margin-top: 10px;
+  margin-top: var(--s-3);
+}
+.prose p,
+.prose li {
+  text-wrap: pretty;
 }
 .prose ul,
 .prose ol {
   margin-bottom: 0;
-  padding-left: 22px;
+  padding-left: var(--s-6);
 }
 .prose li + li {
-  margin-top: 6px;
+  margin-top: var(--s-2);
 }
 .prose li::marker {
   color: var(--ink-3);
 }
 .prose strong {
-  font-weight: 620;
+  font-weight: var(--fw-head);
   color: var(--ink);
 }
 .prose a {
@@ -3438,25 +3952,34 @@ html.lenis body {
   }
 }
 .prose code {
-  padding: 1px 5px;
-  border-radius: 5px;
+  padding: 2px 6px;
+  border-radius: var(--r-xs);
   background: var(--well);
   box-shadow: inset 0 0 0 1px var(--well-line);
   font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
-  font-size: 0.88em;
+  font-size: var(--fs-ui);
   color: var(--ink);
   overflow-wrap: anywhere;
 }
 .prose .md-caps {
-  font-size: 14px;
+  font-size: var(--fs-ui);
   letter-spacing: 0.01em;
 }
 .md-callout {
-  padding: 14px 18px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: var(--s-3);
+  padding: var(--s-4) var(--s-5);
   border-radius: var(--r-md);
-  background: var(--surface-soft);
-  box-shadow: inset 0 0 0 1px var(--hairline);
   color: var(--ink);
+}
+/* The disc centres on the first line of the callout's text. */
+.md-callout > .mark {
+  margin-top: calc((1lh - var(--mark)) / 2);
+}
+.md-callout > p {
+  margin: 0;
 }
 .md-callout * {
   max-width: none;
@@ -3469,18 +3992,24 @@ html.lenis body {
 .md-table table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 14px;
-  line-height: 1.5;
+  font-size: var(--fs-ui);
+  line-height: var(--lh-body);
 }
 .md-table th,
 .md-table td {
-  padding: 10px 14px;
+  padding: var(--s-3) var(--s-4);
   text-align: left;
   vertical-align: top;
 }
+.md-table .md-fig {
+  width: 1%;
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
 .md-table th {
   white-space: nowrap;
-  font-weight: 600;
+  font-weight: var(--fw-ui);
   color: var(--ink);
   background: var(--well);
 }
@@ -3494,23 +4023,23 @@ html.lenis body {
   grid-template-columns: 220px minmax(0, 720px);
   justify-content: center;
   align-items: start;
-  gap: clamp(32px, 5vw, 72px);
+  gap: var(--s-12);
 }
 .docs__toggle {
   display: none;
 }
 .docs__nav {
   position: sticky;
-  top: 24px;
+  top: var(--s-24);
   display: grid;
-  gap: 22px;
-  font-size: 14.5px;
+  gap: var(--s-6);
+  font-size: var(--fs-ui);
 }
 .docs__group h2 {
-  margin: 0 0 6px 12px;
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
+  margin: 0 0 var(--s-2) var(--s-3);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-head);
+  letter-spacing: var(--track-caps);
   text-transform: uppercase;
   color: var(--ink-3);
 }
@@ -3524,7 +4053,7 @@ html.lenis body {
 .docs__group a {
   display: flex;
   align-items: center;
-  min-height: 34px;
+  min-height: 36px;
   padding: 0 12px;
   border-radius: var(--r-sm);
   color: var(--ink-2);
@@ -3538,7 +4067,7 @@ html.lenis body {
 }
 .docs__group a[aria-current='page'] {
   color: var(--ink);
-  font-weight: 600;
+  font-weight: var(--fw-ui);
 }
 /* The current page's highlight is one shared marker that slides from link to link. */
 .docs__mark {
@@ -3554,61 +4083,172 @@ html.lenis body {
   }
 }
 .docs__head {
-  padding-bottom: 28px;
-  margin-bottom: 28px;
+  padding-bottom: var(--s-6);
+  margin-bottom: var(--s-8);
   border-bottom: 1px solid var(--line);
 }
-/* Wide screens: the reading column sits on the same centre line as the legal and ceremony pages, with the docs
-   menu outside it on the left. */
-@media (min-width: 1180px) {
+/* Wide screens: menu, reading column and contents share the wide container, so the menu starts on the same left
+   edge as the vote and relayer pages and the contents rail ends on their right edge. */
+@media (min-width: 1200px) {
   .docs {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 720px) minmax(0, 1fr);
+    grid-template-columns: 176px minmax(0, 720px) 176px;
+    justify-content: space-between;
+    gap: var(--s-6);
+    max-width: var(--w-wide);
+    margin: 0 auto;
   }
   .docs__nav {
     grid-column: 1;
-    justify-self: end;
-    width: 220px;
   }
   .docs__body {
+    position: relative;
     grid-column: 2;
   }
 }
+
+/* "On this page": a contents rail beside the reading column on wide screens, hidden where there is no room. */
+.toc-rail {
+  display: none;
+}
+@media (min-width: 1200px) {
+  .docs__body > .toc-rail {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: calc(100% + var(--s-6));
+    display: block;
+    width: 176px;
+  }
+}
+/* Legal pages centre their column, so the rail needs the room on the right side alone. */
+@media (min-width: 1320px) {
+  .legal > .toc-rail {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: calc(100% + var(--s-12));
+    display: block;
+    width: 200px;
+  }
+}
+.toc {
+  position: sticky;
+  top: var(--s-24);
+  max-height: calc(100svh - var(--s-24) - var(--s-8));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+.toc__title {
+  margin: 0 0 var(--s-2);
+  padding-left: var(--s-3);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-head);
+  letter-spacing: var(--track-caps);
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.toc ul {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  box-shadow: inset 1px 0 0 var(--hairline);
+}
+.toc a {
+  position: relative;
+  display: block;
+  padding: 6px 0 6px var(--s-3);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-snug);
+  color: var(--ink-3);
+  text-wrap: pretty;
+  transition: color var(--t) var(--ease);
+}
+.toc a[aria-current] {
+  color: var(--ink);
+  font-weight: var(--fw-ui);
+}
+@media (hover: hover) and (pointer: fine) {
+  .toc a:hover {
+    color: var(--ink);
+  }
+}
+.toc__mark {
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  left: 0;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--ink);
+}
+.legal__top {
+  margin: var(--s-12) 0 0;
+  padding-top: var(--s-6);
+  border-top: 1px solid var(--line);
+}
+.legal__toplink {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  font-size: var(--fs-ui);
+  font-weight: var(--fw-ui);
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--hairline-strong);
+  text-underline-offset: 3px;
+  transition: text-decoration-color var(--t) var(--ease);
+}
+.legal__toplink svg {
+  transition: transform var(--d-fast) var(--ease-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  .legal__toplink:hover {
+    text-decoration-color: currentColor;
+  }
+  .legal__toplink:hover svg {
+    transform: translateY(-2px);
+  }
+}
 .docs__eyebrow {
-  margin-bottom: 10px;
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
+  margin-bottom: var(--s-3);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-ui);
+  letter-spacing: var(--track-caps);
   text-transform: uppercase;
   color: var(--ink-3);
 }
 .docs__lede {
-  margin-top: 14px;
+  margin-top: var(--s-3);
   max-width: 60ch;
-  font-size: 18px;
-  line-height: 1.55;
+  text-wrap: balance;
+  font-size: var(--fs-lg);
+  line-height: var(--lh-body);
   color: var(--ink-2);
 }
 .docs__pager {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 12px;
-  margin-top: 56px;
+  margin-top: var(--s-12);
   padding-top: 24px;
   border-top: 1px solid var(--line);
 }
 .docs__step {
   display: grid;
   gap: 4px;
-  padding: 14px 16px;
+  padding: var(--s-4);
   border-radius: var(--r-md);
   box-shadow: inset 0 0 0 1px var(--line);
-  font-weight: 600;
+  font-weight: var(--fw-ui);
   color: var(--ink);
   transition: box-shadow var(--t) var(--ease);
 }
 .docs__step span {
-  font-size: 12.5px;
-  font-weight: 500;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-ui);
   color: var(--ink-3);
 }
 .docs__step--next {
@@ -3636,12 +4276,12 @@ html.lenis body {
     border-radius: var(--r-md);
     background: var(--box);
     box-shadow: inset 0 0 0 1px var(--line);
-    font-weight: 600;
+    font-weight: var(--fw-ui);
     text-align: left;
   }
   .docs__toggle-label {
     margin-right: 10px;
-    font-weight: 500;
+    font-weight: var(--fw-ui);
     color: var(--ink-3);
   }
   .docs__toggle svg {
@@ -3696,29 +4336,29 @@ html.lenis body {
     grid-column: 1;
   }
   .prose {
-    font-size: 15.5px;
+    font-size: var(--fs-base);
   }
 }
 
 .notfound {
   display: grid;
   justify-items: start;
-  gap: 14px;
+  gap: var(--s-4);
   max-width: 520px;
-  margin: clamp(24px, 10vh, 96px) auto 0;
+  margin: var(--s-16) auto 0;
 }
 .notfound__code {
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-head);
+  letter-spacing: var(--track-caps);
   color: var(--ink-3);
   font-variant-numeric: tabular-nums;
 }
 .notfound h1 {
-  font-size: clamp(30px, 5vw, 40px);
-  font-weight: 650;
-  letter-spacing: -0.02em;
-  line-height: 1.1;
+  font-size: var(--fs-h1);
+  font-weight: var(--fw-head);
+  letter-spacing: var(--track-display);
+  line-height: var(--lh-tight);
 }
 .notfound p {
   color: var(--ink-2);
@@ -3727,9 +4367,9 @@ html.lenis body {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 18px;
-  margin-top: 8px;
-  font-weight: 600;
+  gap: var(--s-5);
+  margin-top: var(--s-2);
+  font-weight: var(--fw-ui);
 }
 .notfound__links a {
   display: inline-flex;
@@ -3741,9 +4381,78 @@ html.lenis body {
   align-items: center;
   height: 44px;
   padding: 0 20px;
-  border-radius: 999px;
-  background: var(--primary);
-  color: var(--primary-ink);
+  border-radius: var(--r-lg);
+  background: var(--accent);
+  color: var(--accent-ink);
+  box-shadow: var(--accent-edge);
+  transition:
+    filter var(--t) var(--ease),
+    transform 120ms var(--ease-out);
+}
+.notfound__primary:active {
+  transform: scale(0.97);
+}
+.notfound__secondary {
+  gap: 6px;
+  color: var(--ink);
+}
+.notfound__secondary svg {
+  transition: transform var(--t) var(--ease);
+}
+@media (hover: hover) and (pointer: fine) {
+  .notfound__primary:hover {
+    filter: brightness(1.05);
+  }
+  .notfound__secondary:hover svg {
+    transform: translateX(2px);
+  }
+}
+.notfound__more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+  margin-top: var(--s-4);
+  padding-top: var(--s-5);
+  border-top: 1px solid var(--hairline);
+  width: 100%;
+  font-size: var(--fs-ui);
+  color: var(--ink-3);
+}
+.notfound__more ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.notfound__more a {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 var(--s-3);
+  border-radius: var(--r-pill);
+  background: var(--surface-soft);
+  box-shadow: var(--ring);
+  font-weight: var(--fw-ui);
+  color: var(--ink);
+  transition:
+    box-shadow var(--t) var(--ease),
+    transform 120ms var(--ease-out);
+}
+.notfound__more a:active {
+  transform: scale(0.97);
+}
+@media (hover: hover) and (pointer: fine) {
+  .notfound__more a:hover {
+    box-shadow: var(--ring-strong);
+  }
+}
+@media (pointer: coarse) {
+  .notfound__more a {
+    height: 40px;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .docs__toggle svg {
@@ -3755,33 +4464,79 @@ html.lenis body {
 
 /* Trusted setup ceremony page (ADR-0040) */
 /* Phase status under the title: one quiet row per phase, the open one marked in lime. */
+/* Status card: one row per phase with its state on the right, and the opening note under them. */
+.ceremony__status {
+  overflow: hidden;
+  margin: 0 0 var(--s-8);
+  padding: var(--pad-card);
+  border-radius: var(--r-lg);
+  background: var(--tone-surface);
+  box-shadow: var(--tone-ring), var(--elev-1);
+}
+.ceremony__status-title {
+  margin: 0 0 var(--s-2);
+  font-size: var(--fs-base);
+  font-weight: var(--fw-head);
+}
 .ceremony__phases {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin: 18px 0 0;
+  display: grid;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
 .ceremony__phases li {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 10px;
-  min-height: 36px;
-  padding: 0 14px;
-  border-radius: var(--r-pill);
-  background: var(--surface-soft);
-  box-shadow: inset 0 0 0 1px var(--hairline);
-  font-size: 14px;
-  color: var(--ink-2);
+  justify-content: space-between;
+  gap: var(--s-4);
+  padding: var(--s-3) 0;
+  font-size: var(--fs-ui);
 }
-.ceremony__phases b {
-  font-weight: 550;
+.ceremony__phases li + li {
+  border-top: 1px solid var(--hairline);
+}
+.ceremony__phase {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.ceremony__phase b {
+  font-weight: var(--fw-ui);
   color: var(--ink);
 }
-.ceremony__phases li[data-state='open'] {
-  background: rgb(204 255 0 / 0.35);
-  box-shadow: inset 0 0 0 1px rgb(12 13 12 / 0.12);
+.ceremony__phase span {
+  font-size: var(--fs-sm);
+  color: var(--ink-3);
+}
+.ceremony__state {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: var(--r-pill);
+  background: var(--well);
+  box-shadow: var(--ring);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-ui);
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+/* Not open yet is a wait, so it takes the waiting hue rather than a grey that reads as disabled. */
+.ceremony__phases li[data-state='idle'] .ceremony__state {
+  background: color-mix(in oklab, var(--hue-amber) 12%, var(--n-box));
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--hue-amber) 28%, transparent);
+  color: var(--ink);
+}
+.ceremony__phases li[data-state='open'] .ceremony__state {
+  background: var(--accent);
+  box-shadow: var(--accent-edge);
+  color: var(--accent-ink);
+}
+.ceremony__phases li[data-state='closed'] .ceremony__state {
+  background: var(--icon-ok-bg);
+  box-shadow: none;
+  color: var(--ok);
 }
 .ceremony__form {
   display: grid;
@@ -3792,7 +4547,7 @@ html.lenis body {
 .ceremony__field {
   display: grid;
   gap: 6px;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   color: var(--ink-2);
 }
 .ceremony__field input {
@@ -3810,12 +4565,51 @@ html.lenis body {
   color: var(--ink-2);
 }
 .ceremony__note {
-  margin: 28px 0;
-  padding: 14px 18px;
-  border-radius: var(--r-md);
-  background: var(--surface-soft);
-  box-shadow: inset 0 0 0 1px var(--hairline);
-  color: var(--ink);
+  margin: var(--s-2) 0 0;
+  padding: var(--s-3) var(--s-4);
+  border-radius: var(--r-sm);
+  background: var(--well);
+  font-size: var(--fs-ui);
+  line-height: var(--lh-body);
+  color: var(--ink-2);
+}
+.ceremony__foot {
+  margin-top: var(--s-8);
+}
+.ceremony .legal__head .itip {
+  --itip: 20px;
+}
+/* The three steps as numbered chips on a teal card, so the one how-to on the page reads as a sequence. */
+.prose ol.ceremony__steps {
+  display: grid;
+  gap: var(--s-3);
+  margin: var(--s-4) 0;
+  padding: var(--s-5);
+  border-radius: var(--r-lg);
+  list-style: none;
+  counter-reset: cstep;
+}
+.prose ol.ceremony__steps li {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: var(--s-3);
+  margin: 0;
+  padding: 0;
+  counter-increment: cstep;
+}
+.prose ol.ceremony__steps li::before {
+  content: counter(cstep);
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin-top: calc((1lh - 24px) / 2);
+  border-radius: 50%;
+  background: var(--hue-teal);
+  color: var(--n-box);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-head);
+  font-variant-numeric: tabular-nums;
 }
 .ceremony__done {
   margin: 24px 0;
@@ -3826,7 +4620,7 @@ html.lenis body {
 .ceremony__done h2,
 .ceremony__list h2 {
   margin: 0 0 8px;
-  font-size: 17px;
+  font-size: var(--fs-lg);
 }
 .ceremony__hash {
   margin: 12px 0;
@@ -3834,7 +4628,7 @@ html.lenis body {
   overflow-x: auto;
   border-radius: var(--r-sm);
   background: var(--line);
-  font-size: 12px;
+  font-size: var(--fs-xs);
   line-height: 1.6;
   white-space: pre-wrap;
   word-break: break-all;
@@ -3853,18 +4647,12 @@ html.lenis body {
   gap: 12px;
   padding: 10px 0;
   border-top: 1px solid var(--line);
-  font-size: 14px;
+  font-size: var(--fs-ui);
 }
 .ceremony__list code {
   color: var(--ink-3);
   font-variant-numeric: tabular-nums;
 }
-/* The network picker sits on the trade card, beside the tabs, rather than in the header. */
-.modes__tools .csel__btn {
-  height: 34px;
-  font-size: 14px;
-}
-
 /* Token logo with its network badge, as in the picker pill and list. */
 .tchain {
   position: relative;
@@ -3876,8 +4664,8 @@ html.lenis body {
   right: -3px;
   bottom: -3px;
   display: grid;
-  padding: 1.5px;
-  border-radius: 6px;
+  padding: 2px;
+  border-radius: var(--r-xs);
   background: var(--box);
 }
 
@@ -3894,10 +4682,10 @@ html.lenis body {
   gap: 12px;
 }
 .pill--strong {
-  height: 34px;
-  padding: 0 12px;
-  font-size: 14px;
-  font-weight: 535;
+  height: 36px;
+  padding: 0 14px;
+  font-size: var(--fs-ui);
+  font-weight: var(--fw-ui);
   transition: transform var(--d-fast) var(--ease-out);
 }
 .pill--strong:hover {
@@ -3918,7 +4706,7 @@ html.lenis body {
   height: 20px;
 }
 
-/* Sell and Buy: the paying side is white with a hairline, the receiving side a flat grey. */
+/* Sell and Buy share one flat panel, on /swap and on the home card alike. */
 .well {
   padding: 16px;
   gap: 8px;
@@ -3926,40 +4714,30 @@ html.lenis body {
   background: var(--surface-soft);
   box-shadow: none;
 }
-.box > .well:first-of-type,
-.hx-card .box__panel > .well:first-of-type {
-  background: var(--box);
-  box-shadow: inset 0 0 0 0.8px var(--hairline);
-}
 .well:focus-within {
-  box-shadow: inset 0 0 0 0.8px var(--hairline-strong);
+  box-shadow: var(--ring-strong);
 }
 .well__label {
-  font-size: 16px;
+  font-size: var(--fs-base);
   line-height: 20px;
-  font-weight: 485;
+  font-weight: var(--fw-ui);
 }
 .well__input {
-  font-size: 36px;
-  line-height: 1.2;
-  font-weight: 485;
+  font-size: var(--fs-amount);
+  line-height: var(--lh-heading);
+  font-weight: var(--fw-ui);
 }
-/* Both empty amounts, typed or quoted, share one faded ink that follows the theme. */
+/* Both empty amounts, typed or quoted, share one faded ink that follows the theme and clears 3:1 on the well. */
 .well__input::placeholder,
 .well__input--out[data-empty] {
-  color: color-mix(in srgb, var(--ink) 38%, transparent);
+  color: color-mix(in srgb, var(--ink) 46%, transparent);
 }
 .well__usd {
-  font-size: 14px;
+  font-size: var(--fs-ui);
   line-height: 18px;
 }
 [data-theme='dark'] .well {
   background: var(--well);
-}
-[data-theme='dark'] .box > .well:first-of-type,
-[data-theme='dark'] .hx-card .box__panel > .well:first-of-type {
-  background: var(--box);
-  box-shadow: inset 0 0 0 0.8px var(--line);
 }
 
 /* Token pill: one line, logo with its network badge, a stroke chevron. */
@@ -3967,21 +4745,21 @@ html.lenis body {
   height: 38px;
   padding: 0 10px 0 4px;
   gap: 6px;
-  box-shadow: inset 0 0 0 0.8px var(--hairline);
+  box-shadow: var(--ring);
   transition:
     background-color var(--d-fast) var(--ease-out),
     transform var(--d-fast) var(--ease-out);
 }
 .tsel__btn:hover {
   background: var(--surface-hover);
-  box-shadow: inset 0 0 0 0.8px var(--hairline-strong);
+  box-shadow: var(--ring-strong);
 }
 .tsel__btn .tsel__name {
   display: none;
 }
 .tsel__btn .tsel__sym {
-  font-size: 16px;
-  font-weight: 535;
+  font-size: var(--fs-base);
+  font-weight: var(--fw-ui);
 }
 .tsel__btn .tsel__caret {
   margin-left: 0;
@@ -4089,4 +4867,696 @@ html.lenis body {
 }
 .well__aside {
   display: flex;
+}
+
+/* ---- Foundations: numbers, ornaments, explain tips ---- */
+
+/* Amounts, prices and counts: digits share one width, so a changing value never shifts its neighbours. */
+.num {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
+}
+
+/* Ornaments (src/components/Ornament.tsx). Each is a CSS pattern faded out toward its edges, never an image, and
+   sits on its own layer behind the host's content. --orn-at moves the centre of the fade; --orn-inset grows or
+   shrinks the area. */
+.orn-host {
+  position: relative;
+  isolation: isolate;
+}
+.orn {
+  position: absolute;
+  inset: var(--orn-inset, 0);
+  z-index: -1;
+  pointer-events: none;
+  opacity: var(--orn-intensity);
+  -webkit-mask-image: radial-gradient(
+    closest-side at var(--orn-at, 50% 45%),
+    #000 25%,
+    transparent 100%
+  );
+  mask-image: radial-gradient(closest-side at var(--orn-at, 50% 45%), #000 25%, transparent 100%);
+}
+.orn--dots {
+  background-image: radial-gradient(circle at 1px 1px, var(--orn-ink) 1px, transparent 1.2px);
+  background-size: var(--orn-dot-gap) var(--orn-dot-gap);
+  background-position: center;
+}
+.orn--grid {
+  background-image:
+    linear-gradient(var(--orn-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--orn-line) 1px, transparent 1px);
+  background-size: var(--orn-grid-gap) var(--orn-grid-gap);
+  background-position: center;
+}
+/* Concentric rounded outlines echoing the card shape, like elevation lines around the main action. --orn-hole
+   (radii) keeps an oval clear of lines around the content they frame. */
+.orn--contour {
+  background-color: var(--orn-ink);
+  -webkit-mask-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 960 640' fill='none' stroke='%23000' stroke-width='1'%3E%3Crect x='300' y='170' width='360' height='300' rx='44'/%3E%3Crect x='248' y='126' width='464' height='388' rx='68'/%3E%3Crect x='192' y='80' width='576' height='480' rx='96'/%3E%3Crect x='132' y='32' width='696' height='576' rx='128'/%3E%3Crect x='68' y='-18' width='824' height='676' rx='164'/%3E%3C/svg%3E"),
+    radial-gradient(var(--orn-hole, 0px 0px) at var(--orn-at, 50% 45%), transparent 70%, #000 100%),
+    radial-gradient(closest-side at var(--orn-at, 50% 45%), #000 25%, transparent 100%);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 960 640' fill='none' stroke='%23000' stroke-width='1'%3E%3Crect x='300' y='170' width='360' height='300' rx='44'/%3E%3Crect x='248' y='126' width='464' height='388' rx='68'/%3E%3Crect x='192' y='80' width='576' height='480' rx='96'/%3E%3Crect x='132' y='32' width='696' height='576' rx='128'/%3E%3Crect x='68' y='-18' width='824' height='676' rx='164'/%3E%3C/svg%3E"),
+    radial-gradient(var(--orn-hole, 0px 0px) at var(--orn-at, 50% 45%), transparent 70%, #000 100%),
+    radial-gradient(closest-side at var(--orn-at, 50% 45%), #000 25%, transparent 100%);
+  mask-composite: intersect;
+  -webkit-mask-size:
+    960px 640px,
+    100% 100%,
+    100% 100%;
+  mask-size:
+    960px 640px,
+    100% 100%,
+    100% 100%;
+  -webkit-mask-position:
+    50% var(--orn-contour-y, 50%),
+    center,
+    center;
+  mask-position:
+    50% var(--orn-contour-y, 50%),
+    center,
+    center;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+}
+.orn--glow {
+  inset: var(--orn-glow-inset, 10% 15%);
+  background: radial-gradient(closest-side, var(--orn-glow), transparent);
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+/* Placements: a fixed field behind the trade card, the home hero, and quiet fills behind empty states. */
+.orn--stage {
+  inset: 0 0 auto;
+  height: 720px;
+  --orn-at: 50% 30%;
+}
+.orn--stage.orn--glow {
+  inset: 0 max(0px, calc(50% - 360px)) auto;
+  height: 560px;
+}
+.orn--hero {
+  /* Centred on the card, with a clear oval over the card and the line under it so no contour crosses text. */
+  --orn-at: 50% 43%;
+  --orn-contour-y: 42%;
+  --orn-hole: 620px 440px;
+}
+@media (max-width: 640px) {
+  .orn--hero {
+    --orn-hole: 300px 440px;
+  }
+}
+.orn--hero.orn--glow {
+  --orn-glow-inset: 12% 20% 30%;
+}
+.orn--notfound {
+  /* The text is left-aligned, so the fade centres on the heading rather than the middle of the column. */
+  --orn-inset: -48px -120px;
+  --orn-at: 30% 34%;
+  --orn-glow-inset: -10% 40% 30% -10%;
+}
+/* A phone has no gutter to bleed into, so the pattern stays inside the column there. */
+@media (max-width: 640px) {
+  .orn--notfound {
+    --orn-inset: -48px 0;
+  }
+}
+/* The pattern runs wider than a phone; clipping it here keeps it from widening the page's layout box. */
+.page:has(> .notfound) {
+  overflow-x: clip;
+}
+/* Windows turns "Transparency effects" off by default on many machines, and that maps to reduced transparency. The
+   patterns are opaque marks, not see-through surfaces, so only the soft glow goes; more contrast drops them all. */
+@media (prefers-reduced-transparency: reduce) {
+  .orn--glow {
+    display: none;
+  }
+}
+@media (prefers-contrast: more), (forced-colors: active) {
+  .orn {
+    display: none;
+  }
+}
+
+/* Explain tips (src/components/InfoTip.tsx): a 16px (?) or amber (!) whose centre sits on half the cap height of
+   the text it follows, so it lines up with the first line of a label at any size. */
+.itip {
+  --itip: 16px;
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: var(--itip);
+  height: var(--itip);
+  border-radius: var(--r-pill);
+  color: var(--ink-3);
+  vertical-align: calc(0.35em - var(--itip) / 2);
+  vertical-align: calc(0.5cap - var(--itip) / 2);
+  transition: color var(--d-fast) var(--ease-out);
+}
+/* The visible icon stays small; the hit area does not. */
+.itip::after {
+  content: '';
+  position: absolute;
+  inset: -6px;
+  border-radius: inherit;
+}
+@media (pointer: coarse) {
+  .itip::after {
+    inset: -10px;
+  }
+}
+.itip[data-open],
+.itip:hover {
+  color: var(--ink);
+}
+.itip--caution,
+.itip--caution[data-open],
+.itip--caution:hover {
+  color: var(--icon-warn);
+}
+.itip:focus-visible {
+  outline-offset: 2px;
+}
+.itip-pop {
+  position: fixed;
+  z-index: 1200;
+  width: max-content;
+  max-width: min(280px, calc(100vw - 16px));
+  padding: var(--s-2) var(--s-3);
+  border-radius: var(--r-sm);
+  background: var(--box);
+  box-shadow: var(--ring-strong), var(--elev-3);
+  color: var(--ink-2);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-body);
+  line-height: 20px;
+  letter-spacing: normal;
+  text-align: left;
+  text-wrap: pretty;
+  pointer-events: auto;
+}
+.itip-pop--caution {
+  box-shadow:
+    inset 0 0 0 1px color-mix(in oklab, var(--icon-warn) 35%, transparent),
+    var(--elev-3);
+}
+.term {
+  display: inline;
+}
+.term__tail {
+  white-space: nowrap;
+}
+
+/* Colour pairing.
+   The page stays white; boxes carry colour. A tint scope (.tint--violet and friends) mixes one hue into every
+   surface token below it, so the cards, wells, hovers, hairlines and muted text inside a scope all shift together
+   and nothing has to be restyled per page. Pick the scope by meaning, the same map as the icon hues:
+     trade  sky      privacy  green    governance  violet   relayers  blue
+     fees   orange   wallet   lime     docs        teal     caution   amber    info  blue
+   Hue scopes belong to the home page, where sibling cards each take a different hue. App screens (swap, vote,
+   relayers, portfolio, docs, dialogs) keep their boxes neutral so a dense view stays calm: colour lives in icons,
+   status chips and the lime button, plus at most one amber caution per view.
+   - A scope sets --tone (edges, text) and --tone-wash (fills; lime washes with the bright accent, not its olive ink).
+   - .tint paints an element as a lifted tinted surface: a soft top-to-bottom wash, a hue hairline and a lit top edge.
+     Callouts, stat tiles and empty states use it; plain cards just inherit the scope's --box.
+   - Muted text is pulled toward the hue, which keeps ink-3 above 4.5:1 on the tinted wells in both themes. */
+:root {
+  --tone-surface: var(--box);
+  --tone-ring: var(--ring);
+  --tone-edge: var(--hairline);
+  /* Cautions inside any scope use amber without needing a scope of their own. */
+  --caution-surface: linear-gradient(
+    180deg,
+    color-mix(in oklab, var(--hue-amber) var(--tone-top), var(--n-box)),
+    color-mix(in oklab, var(--hue-amber) var(--tone-bottom), var(--n-box))
+  );
+  --caution-ring:
+    inset 0 0 0 1px color-mix(in oklab, var(--hue-amber) var(--tone-line), transparent),
+    inset 0 1px 0 var(--tone-light);
+}
+.tint--lime {
+  --tone: var(--hue-lime);
+  --tone-wash: var(--accent);
+}
+/* On dark the lime hue is the bright accent itself, so its scope runs quieter or a lime card reads as selected. */
+[data-theme='dark'] .tint--lime {
+  --tone-card: 5%;
+  --tone-soft: 7%;
+  --tone-well: 8%;
+  --tone-top: 9%;
+  --tone-bottom: 3.5%;
+  --tone-line: 16%;
+}
+.tint--green {
+  --tone: var(--hue-green);
+}
+.tint--teal {
+  --tone: var(--hue-teal);
+}
+.tint--sky {
+  --tone: var(--hue-sky);
+}
+.tint--blue {
+  --tone: var(--hue-blue);
+}
+.tint--indigo {
+  --tone: var(--hue-indigo);
+}
+.tint--violet {
+  --tone: var(--hue-violet);
+}
+.tint--pink {
+  --tone: var(--hue-pink);
+}
+.tint--orange {
+  --tone: var(--hue-orange);
+}
+.tint--amber {
+  --tone: var(--hue-amber);
+}
+.tint--red {
+  --tone: var(--hue-red);
+}
+:is(
+  .tint--green,
+  .tint--teal,
+  .tint--sky,
+  .tint--blue,
+  .tint--indigo,
+  .tint--violet,
+  .tint--pink,
+  .tint--orange,
+  .tint--amber,
+  .tint--red
+) {
+  --tone-wash: var(--tone);
+}
+:is(
+  .tint--lime,
+  .tint--green,
+  .tint--teal,
+  .tint--sky,
+  .tint--blue,
+  .tint--indigo,
+  .tint--violet,
+  .tint--pink,
+  .tint--orange,
+  .tint--amber,
+  .tint--red
+) {
+  --box: color-mix(in oklab, var(--tone-wash) var(--tone-card), var(--n-box));
+  --surface-soft: color-mix(in oklab, var(--tone-wash) var(--tone-soft), var(--n-box));
+  --well: color-mix(in oklab, var(--tone-wash) var(--tone-well), var(--n-well));
+  --surface-hover: color-mix(in oklab, var(--tone-wash) var(--tone-hover), var(--n-well));
+  --tone-edge: color-mix(in oklab, var(--tone) var(--tone-line), transparent);
+  --hairline: color-mix(in oklab, var(--tone) 16%, transparent);
+  --hairline-strong: color-mix(in oklab, var(--tone) 30%, transparent);
+  --well-line: color-mix(in oklab, var(--tone) 10%, transparent);
+  --line: var(--hairline);
+  --ring: inset 0 0 0 1px var(--hairline);
+  --ring-strong: inset 0 0 0 1px var(--hairline-strong);
+  --ink-2: color-mix(in oklab, var(--tone) 10%, var(--n-ink-2));
+  /* A tenth of ink on top keeps muted text clear of 4.5:1 on the deepest tinted well in either theme. */
+  --ink-3: color-mix(
+    in oklab,
+    color-mix(in oklab, var(--tone) 14%, var(--n-ink-3)) 90%,
+    var(--ink)
+  );
+  --tone-surface: linear-gradient(
+    180deg,
+    color-mix(in oklab, var(--tone-wash) var(--tone-top), var(--n-box)),
+    color-mix(in oklab, var(--tone-wash) var(--tone-bottom), var(--n-box))
+  );
+  --tone-ring: inset 0 0 0 1px var(--tone-edge), inset 0 1px 0 var(--tone-light);
+}
+.tint {
+  background: var(--tone-surface);
+  box-shadow: var(--tone-ring);
+}
+
+/* Design rule: swap panels stay white and the card's outer edge stays very faint; do not darken either. */
+/* The swap card, on /swap and in the home hero. Its panels (Sell, Buy, Send's recipients, Withdraw) stay white with
+   a faint hairline and never take a tint; the soft neutral shell around them is what lets the white read. The flip
+   button's cut-out border reads --box, so it follows the shell. */
+.box {
+  --box: var(--pair-shell);
+  --surface-soft: var(--pair-well);
+  --well: var(--pair-well);
+  --surface-hover: var(--pair-hover);
+  box-shadow:
+    inset 0 0 0 1px var(--pair-edge),
+    inset 0 1px 0 var(--tone-light),
+    var(--shadow);
+}
+.box .well {
+  background: var(--pair-panel);
+  box-shadow: inset 0 0 0 1px var(--pair-panel-line);
+}
+.box .well:hover {
+  box-shadow: inset 0 0 0 1px var(--pair-panel-line-hover);
+}
+.box .well:focus-within {
+  box-shadow: inset 0 0 0 1px var(--hairline-strong);
+}
+.box .well:has(.well__input:focus-visible) {
+  box-shadow: inset 0 0 0 1.5px var(--ink);
+}
+.box .field {
+  background: var(--pair-panel);
+}
+.box .flip__btn,
+.box .flip__btn:hover {
+  background: var(--pair-panel);
+  box-shadow: inset 0 0 0 1px var(--pair-panel-line);
+}
+.box .flip__btn:hover {
+  box-shadow: inset 0 0 0 1px var(--pair-panel-line-hover);
+}
+
+/*
+ * Press feedback on the trade panels: pressing a Sell, Buy or recipient panel sinks it slightly, and letting go
+ * springs it back. A press on a control inside the panel (token pill, chips, buttons) gives only that control's own
+ * feedback, so the two never fire together.
+ */
+.well {
+  transition:
+    background-color var(--d-slow) var(--ease),
+    box-shadow var(--d-med) var(--ease-out),
+    transform 420ms var(--ease-spring);
+}
+.well:active:not(:has(button:active, a:active)):not([data-locked='true']) {
+  transform: scale(0.985);
+  transition-duration: var(--d-slow), var(--d-med), 110ms;
+  transition-timing-function: var(--ease), var(--ease-out), var(--ease-out);
+}
+@media (prefers-reduced-motion: reduce) {
+  .well,
+  .well:active {
+    transform: none;
+  }
+}
+
+/* The token pill gets the same press as the panels: it sinks while held and springs back on release. */
+.tsel__btn {
+  transition:
+    background-color var(--d-fast) var(--ease-out),
+    box-shadow var(--d-fast) var(--ease-out),
+    transform 420ms var(--ease-spring);
+}
+.tsel__btn:active {
+  transform: scale(0.94);
+  transition-duration: var(--d-fast), var(--d-fast), 110ms;
+  transition-timing-function: var(--ease-out), var(--ease-out), var(--ease-out);
+}
+@media (prefers-reduced-motion: reduce) {
+  .tsel__btn:active {
+    transform: none;
+  }
+}
+
+/*
+ * The app's lime is the logo's own lime (sampled from the ghost, #c6f800), so buttons, lime chips and lime boxes
+ * match the mark in the header. The home page keeps its brighter #ccff00.
+ */
+:root,
+[data-theme='dark'] {
+  --logo-lime: #c6f800;
+  --logo-lime-deep: #b2df00;
+}
+body:not(:has(.home)) {
+  --accent: var(--logo-lime);
+  --accent-deep: var(--logo-lime-deep);
+  --hue-brand-bg: var(--logo-lime);
+}
+[data-theme='dark'] body:not(:has(.home)) {
+  --primary: var(--logo-lime);
+  --hue-lime: var(--logo-lime);
+}
+
+/* In the app every callout, cautions included, wears the logo's lime in the soft gradient style; only the (!) mark
+   keeps its amber, so a caution still reads as one. The home page keeps its own colours. */
+body:not(:has(.home)) {
+  --caution-surface: linear-gradient(
+    180deg,
+    color-mix(in oklab, var(--logo-lime) 16%, var(--n-box)),
+    color-mix(in oklab, var(--logo-lime) 6%, var(--n-box))
+  );
+  --caution-ring:
+    inset 0 0 0 1px color-mix(in oklab, var(--logo-lime) 48%, transparent),
+    inset 0 1px 0 var(--tone-light);
+}
+[data-theme='dark'] body:not(:has(.home)) {
+  --caution-surface: linear-gradient(
+    180deg,
+    color-mix(in oklab, var(--logo-lime) 12%, var(--n-box)),
+    color-mix(in oklab, var(--logo-lime) 5%, var(--n-box))
+  );
+}
+
+/*
+ * In the app only a few boxes carry the logo's lime: the relayer stat tiles and the caution callouts (the public
+ * withdrawal note and the ones like it), plus the buttons. Every other card stays white.
+ */
+body:not(:has(.home)) :is(.rl-tile, .notes__public) {
+  --tone: var(--hue-lime);
+  --tone-wash: var(--logo-lime);
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklab, var(--logo-lime) 16%, var(--n-box)),
+    color-mix(in oklab, var(--logo-lime) 6%, var(--n-box))
+  );
+  box-shadow:
+    inset 0 0 0 1px color-mix(in oklab, var(--logo-lime) 48%, transparent),
+    inset 0 1px 0 var(--tone-light);
+}
+[data-theme='dark'] body:not(:has(.home)) :is(.rl-tile, .notes__public) {
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklab, var(--logo-lime) 12%, var(--n-box)),
+    color-mix(in oklab, var(--logo-lime) 5%, var(--n-box))
+  );
+}
+
+/* A (?) or (!) inside a coloured box takes that box's colour; elsewhere it keeps its own. */
+:is(.tint[class*='tint--'], [class*='tint--'] .tint, .rl-tile, .notes__public) .itip,
+:is(.tint[class*='tint--'], [class*='tint--'] .tint, .rl-tile, .notes__public) .itip--caution {
+  color: var(--tone);
+}
+
+/*
+ * One caution surface in the app. Every caution callout (the vote risk note, an unknown call, a docs caution, the
+ * wrong-network bar) wears the same logo lime as the public-withdrawal note. Example notices are not cautions, so
+ * they stay white like the cards, and keep their (!) mark and wording to say what they are.
+ */
+body:not(:has(.home)) :is(.vrisk.tint--amber, .vcall.tint--amber, .md-callout.tint--amber) {
+  --tone: var(--hue-lime);
+  --tone-wash: var(--logo-lime);
+  background: var(--caution-surface);
+  box-shadow: var(--caution-ring);
+}
+body:not(:has(.home)) :is(.vrisk.tint--amber, .vcall.tint--amber) .itip {
+  color: var(--tone);
+}
+body :is(.vexbanner, .rl-banner, .vdlg__demo) {
+  background: var(--box);
+  box-shadow: var(--ring);
+}
+
+/* Boxes nested inside a card are white with a hairline, never a third grey surface. */
+body :is(.rl-cancan__col, .vcall__diff, .ceremony__note) {
+  background: var(--n-box);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+}
+
+/* An empty state's dots keep to the card's right edge, clear of its text; a phone has no room, so drops them. */
+body .orn--card {
+  --orn-inset: 0 0 0 64%;
+  --orn-at: 60% 50%;
+}
+.orn-host:has(> .orn--card) > :not(.orn) {
+  max-width: 60%;
+}
+@media (max-width: 640px) {
+  .orn--card {
+    display: none;
+  }
+  .orn-host:has(> .orn--card) > :not(.orn) {
+    max-width: none;
+  }
+}
+
+/* A button that can't be pressed yet keeps its colour and only quiets its label, so nothing reads as greyed out. */
+body .act--accent:disabled {
+  background: var(--accent);
+  color: color-mix(in oklab, var(--accent-ink) 48%, var(--accent));
+  box-shadow: var(--accent-edge);
+  filter: none;
+}
+body .act--primary:disabled {
+  background: var(--primary);
+  color: color-mix(in oklab, var(--primary-ink) 55%, var(--primary));
+  filter: none;
+}
+
+/* Short lines of body copy should never end on a single word. */
+p,
+li {
+  text-wrap: pretty;
+}
+
+/* Lists and sheets inside the page use the slim hairline thumb; only the page's own scrollbar keeps the ink one. */
+body * {
+  scrollbar-width: thin;
+  scrollbar-color: var(--hairline-strong) transparent;
+}
+
+/* Lime is far lighter than the other hues, so at their mix a lime card on the home page reads as white beside its
+   tinted siblings. A deeper wash gives it the same presence; dark mode already runs it at its own levels. */
+:root:not([data-theme='dark']) .home .lcard.tint--lime {
+  --tone-top: 34%;
+  --tone-bottom: 12%;
+  --tone-card: 12%;
+}
+
+/*
+ * Every text field in the app matches the swap panels: white with a hairline, so typing looks the same in the trade
+ * card, the token search and the governance forms. Segmented tracks keep the neutral grey, as a control rather
+ * than a box.
+ */
+body :is(.vfield__box, .tpick__search) {
+  background: var(--n-box);
+}
+body .vfield__box {
+  box-shadow: inset 0 0 0 1px var(--hairline);
+}
+body .rl-mine__pending {
+  background: var(--n-box);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+}
+body .tpick__groupnow {
+  background: none;
+  color: var(--ink-3);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+}
+/* One neutral grey for every selected or track surface. */
+body .docs__mark {
+  background: var(--well);
+}
+
+/* An address field inside a trade panel is a single underline, so the card, the panel and the field never stack
+   three hairline boxes inside one another. */
+.well--field .field {
+  padding-inline: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: inset 0 -1px 0 var(--line);
+}
+.well--field .field:focus {
+  box-shadow: inset 0 -1.5px 0 var(--ink);
+}
+.well--field .field[aria-invalid='true'] {
+  box-shadow: inset 0 -1.5px 0 var(--danger);
+}
+
+/*
+ * Inside a lime box the (?), (!) and solid marks take the box's deep lime; icon chips keep their own hue.
+ */
+body:not(:has(.home))
+  :is(
+    .rl-tile,
+    .notes__public,
+    .netbar,
+    .rl-banner,
+    .vrisk.tint--amber,
+    .vcall.tint--amber,
+    .md-callout.tint--amber
+  ) {
+  --tone: var(--hue-lime);
+  --mark-tone: var(--hue-lime);
+  --shield-tone: var(--hue-lime);
+  --icon-warn: var(--hue-lime);
+  --icon-info: var(--hue-lime);
+  --icon-ok: var(--hue-lime);
+}
+body:not(:has(.home))
+  :is(
+    .rl-tile,
+    .notes__public,
+    .netbar,
+    .rl-banner,
+    .vrisk.tint--amber,
+    .vcall.tint--amber,
+    .md-callout.tint--amber
+  )
+  :is(.mark, .shield--solid, .itip) {
+  --mark-tone: var(--hue-lime);
+  --shield-tone: var(--hue-lime);
+  color: var(--hue-lime);
+}
+
+/* A (!) outside a coloured box is neutral like a (?): no amber dot on plain white surfaces. */
+.itip--caution,
+.itip--caution[data-open],
+.itip--caution:hover {
+  color: var(--ink-3);
+}
+.itip--caution:hover,
+.itip--caution[data-open] {
+  color: var(--ink);
+}
+body:not(:has(.home))
+  :is(
+    .rl-tile,
+    .notes__public,
+    .netbar,
+    .rl-banner,
+    .vrisk.tint--amber,
+    .vcall.tint--amber,
+    .md-callout.tint--amber
+  )
+  .itip--caution {
+  color: var(--hue-lime);
+}
+
+/* In the app a (!) mark on a plain surface is neutral ink, not amber; inside a lime box it takes the lime. */
+body:not(:has(.home)) .mark--warn {
+  --mark-tone: var(--ink-2);
+}
+body:not(:has(.home))
+  :is(
+    .rl-tile,
+    .notes__public,
+    .netbar,
+    .rl-banner,
+    .vrisk.tint--amber,
+    .vcall.tint--amber,
+    .md-callout.tint--amber
+  )
+  .mark--warn {
+  --mark-tone: var(--hue-lime);
+}
+
+/*
+ * No brown: the amber hue was a dark burnt tone that read as brown, so it is a clear gold now (icons keep their
+ * colour). A (!) mark on a plain surface stays neutral. Red and orange are unchanged.
+ */
+:root {
+  --hue-amber: #c48a00;
+  --hue-amber-bg: #fbf1d3;
+}
+[data-theme='dark'] {
+  --hue-amber: #f2c14e;
+  --hue-amber-bg: #3a3218;
+}
+.mark--warn {
+  --mark-tone: var(--ink-2);
+}
+.itip--caution,
+.itip--caution:hover,
+.itip--caution[data-open] {
+  color: var(--ink-3);
 }

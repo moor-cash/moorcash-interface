@@ -1,8 +1,10 @@
 import { useState } from 'react';
+import { ShieldWarning } from '@phosphor-icons/react';
 import {
   FEE,
   decimalsOf,
   floorTo,
+  feePct,
   fmt,
   poolAction,
   stableFor,
@@ -21,7 +23,8 @@ import { localToken, useLocalAction } from '../lib/localAction';
 import { TokenSelect } from '../components/TokenSelect';
 import { Review } from '../components/Review';
 import { FeeIncrease } from '../components/FeeIncrease';
-import { Shield } from '../components/Shield';
+import { Term } from '../components/InfoTip';
+import { TIPS } from './tips';
 import { swapRelayFees } from '../lib/split';
 import { ActionButton } from './parts';
 import { Hint } from './PrivatePanel';
@@ -32,6 +35,7 @@ import {
   fallbackNote,
   mixedSourcesRow,
   relayRow,
+  relayerFeeValue,
   senderNote,
   type Relay,
   useRelay,
@@ -91,6 +95,7 @@ export function PrivateWithdraw() {
   const maxOut =
     token === native && relayFee > 0 ? Math.max(balance - swapRelayFees(relayFee, 1), 0) : balance;
   const feeLine = withdrawFeeNote(relay, FEE.withdraw);
+  const relayerFee = relayerFeeValue(relay);
   const fallback = fallbackNote(relay);
 
   let label = 'Review withdrawal';
@@ -166,7 +171,7 @@ export function PrivateWithdraw() {
       <div className="well well--field">
         <div className="well__top">
           <label className="well__label" htmlFor="withdraw-to">
-            To address
+            To wallet
           </label>
           <button
             type="button"
@@ -191,7 +196,7 @@ export function PrivateWithdraw() {
         />
         <Hint id="withdraw-to-hint">
           {!dest
-            ? 'Any 0x wallet. It does not have to be the one you connected.'
+            ? 'Any 0x wallet. It doesn’t have to be the one you connected.'
             : destProblem
               ? EVM_ADDRESS_HINT[destProblem]
               : ownWallet
@@ -210,9 +215,9 @@ export function PrivateWithdraw() {
           </div>
           <div>
             <dt>Network gas</dt>
-            <dd>
+            <dd className={relay.noPool ? 'costs__note' : undefined}>
               {relay.noPool
-                ? 'Paid by a relayer once this chain has a Moor pool'
+                ? 'Paid by a relayer once this chain has a Moor pool.'
                 : relay.relay === 'network'
                   ? 'Paid by the relayer'
                   : 'Estimated in the review'}
@@ -220,16 +225,33 @@ export function PrivateWithdraw() {
           </div>
         </dl>
       </Reveal>
+      <dl className="costs costs--fees">
+        <div>
+          <dt>
+            <Term tip={TIPS.moorFeeWithdraw}>Moor fee</Term>
+          </dt>
+          <dd>{feePct(FEE.withdraw)} of the amount</dd>
+        </div>
+        {relayerFee && (
+          <div>
+            <dt>
+              <Term tip={TIPS.relayer}>Relayer fee</Term>
+            </dt>
+            <dd className={relay.noPool ? 'costs__note' : undefined}>{relayerFee}</dd>
+          </div>
+        )}
+      </dl>
       <div className="notes">
-        <p>{feeLine}</p>
         <Reveal show={value > 0 && !!fallback} gap={6}>
           <p>{fallback}</p>
         </Reveal>
         <p className="notes__public">
-          <Shield kind="public" size={14} tone />
+          <ShieldWarning size={20} weight="fill" className="notes__icon" aria-hidden="true" />
           <span>
-            A withdrawal is public: the destination address, the token and the amount are visible
-            onchain.
+            A withdrawal is public: the destination address, the token and the amount are visible{' '}
+            <Term tip={TIPS.crowd} label="What weakens a withdrawal’s privacy?">
+              onchain.
+            </Term>
           </span>
         </p>
       </div>

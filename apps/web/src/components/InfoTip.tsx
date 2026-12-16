@@ -1,0 +1,239 @@
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from 'react';
+import { createPortal } from 'react-dom';
+import { AnimatePresence, m } from 'motion/react';
+import { Question, WarningCircle } from '@phosphor-icons/react';
+import { EASE_OUT, SPRING } from '../lib/motion';
+
+type Tone = 'info' | 'caution';
+
+type Props = {
+  /** The explanation. Plain text or inline text formatting; it is not interactive, so no links. */
+  children: ReactNode;
+  /** Accessible name of the (?) button, such as "What is a Moor address?". */
+  label: string;
+  /** info draws a quiet (?); caution draws an amber (!) for things that can cost money or privacy. */
+  tone?: Tone | undefined;
+  className?: string | undefined;
+};
+
+type Place = { top: number; left: number; side: 'top' | 'bottom'; originX: number };
+
+const GAP = 8;
+const EDGE = 8;
+const HOVER_OPEN_MS = 80;
+const HOVER_CLOSE_MS = 120;
+
+/** Above the trigger when there is room, otherwise below; always kept 8px inside the viewport. */
+function place(trigger: DOMRect, bubble: { width: number; height: number }): Place {
+  const vw = document.documentElement.clientWidth;
+  const above = trigger.top - GAP - bubble.height;
+  const side = above >= EDGE ? 'top' : 'bottom';
+  const top = side === 'top' ? above : trigger.bottom + GAP;
+  const centre = trigger.left + trigger.width / 2;
+  const left = Math.min(Math.max(centre - bubble.width / 2, EDGE), vw - bubble.width - EDGE);
+  return { top, left, side, originX: centre - left };
+}
+
+/**
+ * A small (?) or (!) next to a term. On a mouse it opens on hover or keyboard focus; on touch a tap opens it and a
+ * second tap, a tap elsewhere or Escape closes it. A click on desktop pins it open the same way. Screen readers get
+ * the text as the button's description, so it is read without opening anything.
+ */
+export function InfoTip({ children, label, tone = 'info', className }: Props) {
+  const id = useId();
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const bubbleRef = useRef<HTMLDivElement>(null);
+  const timer = useRef<number | undefined>(undefined);
+  const [open, setOpen] = useState(false);
+  const [pinned, setPinned] = useState(false);
+  const [pos, setPos] = useState<Place | null>(null);
+
+  const clearTimer = () => window.clearTimeout(timer.current);
+  const close = useCallback(() => {
+    clearTimer();
+    setOpen(false);
+    setPinned(false);
+  }, []);
+  const later = (fn: () => void, ms: number) => {
+    clearTimer();
+    timer.current = window.setTimeout(fn, ms);
+  };
+
+  const measure = useCallback(() => {
+    const trigger = triggerRef.current;
+    const bubble = bubbleRef.current;
+    if (!trigger || !bubble) return;
+    setPos(place(trigger.getBoundingClientRect(), bubble.getBoundingClientRect()));
+  }, []);
+
+  // Measured before paint, so the bubble never shows a frame at its old spot.
+  useLayoutEffect(() => {
+    if (open) measure();
+  }, [open, measure]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: PointerEvent) => {
+      const t = e.target as Node;
+      if (triggerRef.current?.contains(t) || bubbleRef.current?.contains(t)) return;
+      close();
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') close();
+    };
+    document.addEventListener('pointerdown', onDown);
+    document.addEventListener('keydown', onKey);
+    window.addEventListener('scroll', measure, true);
+    window.addEventListener('resize', measure);
+    return () => {
+      document.removeEventListener('pointerdown', onDown);
+      document.removeEventListener('keydown', onKey);
+      window.removeEventListener('scroll', measure, true);
+      window.removeEventListener('resize', measure);
+    };
+  }, [open, close, measure]);
+
+  useEffect(() => clearTimer, []);
+
+  const hoverIn = (e: ReactPointerEvent) => {
+    if (e.pointerType !== 'mouse') return;
+    later(() => setOpen(true), HOVER_OPEN_MS);
+  };
+  const hoverOut = (e: ReactPointerEvent) => {
+    if (e.pointerType !== 'mouse' || pinned) return;
+    later(() => setOpen(false), HOVER_CLOSE_MS);
+  };
+
+  const Glyph = tone === 'caution' ? WarningCircle : Question;
+  const style: { top: number; left: number; transformOrigin?: string; visibility?: 'hidden' } = pos
+    ? {
+        top: pos.top,
+        left: pos.left,
+        transformOrigin: `${pos.originX}px ${pos.side === 'top' ? '100%' : '0%'}`,
+      }
+    : { top: 0, left: 0, visibility: 'hidden' };
+
+  return (
+    <>
+      <button
+        ref={triggerRef}
+        type="button"
+        className={`itip itip--${tone}${className ? ` ${className}` : ''}`}
+        aria-label={label}
+        aria-describedby={id}
+        data-open={open || undefined}
+        onPointerEnter={hoverIn}
+        onPointerLeave={hoverOut}
+        onFocus={(e) => {
+          if (e.currentTarget.matches(':focus-visible')) setOpen(true);
+        }}
+        onBlur={() => {
+          if (!pinned) close();
+        }}
+        onClick={() => {
+          clearTimer();
+          if (open && pinned) close();
+          else {
+            setOpen(true);
+            setPinned(true);
+          }
+        }}
+        onKeyDown={(e) => {
+          // Escape closes the tip without also closing a dialog the tip sits in.
+          if (e.key === 'Escape' && open) {
+            e.stopPropagation();
+            close();
+          }
+        }}
+      >
+        <Glyph size="100%" weight={tone === 'caution' ? 'fill' : 'bold'} />
+      </button>
+      <span id={id} hidden>
+        {children}
+      </span>
+      {createPortal(
+        <AnimatePresence>
+          {open && (
+            <m.div
+              ref={bubbleRef}
+              className={`itip-pop itip-pop--${tone}`}
+              style={style}
+              aria-hidden="true"
+              initial={{ opacity: 0, scale: 0.96, y: pos?.side === 'bottom' ? -4 : 4 }}
+              animate={{ opacity: 1, scale: 1, y: 0, transition: SPRING.snappy }}
+              exit={{ opacity: 0, scale: 0.98, transition: { duration: 0.1, ease: EASE_OUT } }}
+              onPointerEnter={(e) => e.pointerType === 'mouse' && clearTimer()}
+              onPointerLeave={hoverOut}
+            >
+              {children}
+            </m.div>
+          )}
+        </AnimatePresence>,
+        document.body,
+      )}
+    </>
+  );
+}
+
+type TermProps = {
+  children: ReactNode;
+  /** The explanation shown by the (?). */
+  tip: ReactNode;
+  /** Accessible name of the (?); defaults to termLabel(term) when the term is plain text. */
+  label?: string | undefined;
+  tone?: Tone | undefined;
+  className?: string | undefined;
+};
+
+/**
+ * Quoting the term keeps the question grammatical for any term: singular or plural, with or without an article, and
+ * whatever punctuation closes the sentence it was cut from.
+ */
+export function termLabel(term: string): string {
+  const clean = term.trim().replace(/[\s.,;:!?]+$/, '');
+  return `What does “${clean}” mean?`;
+}
+
+/**
+ * A label with its (?) attached. The no-break space keeps the icon on the same line as the last word, so it never
+ * wraps onto a line of its own.
+ */
+export function Term({ children, tip, label, tone, className }: TermProps) {
+  const name = label ?? (typeof children === 'string' ? termLabel(children) : 'More about this');
+  const icon = (
+    <InfoTip label={name} tone={tone}>
+      {tip}
+    </InfoTip>
+  );
+  // Chrome will still break before an inline-block after a no-break space, so the last word and the icon share a
+  // nowrap box instead.
+  if (typeof children === 'string') {
+    const cut = children.trimEnd().lastIndexOf(' ');
+    return (
+      <span className={className ? `term ${className}` : 'term'}>
+        {cut > 0 && children.slice(0, cut + 1)}
+        <span className="term__tail">
+          {children.slice(cut + 1).trimEnd()}
+          {'\u00a0'}
+          {icon}
+        </span>
+      </span>
+    );
+  }
+  return (
+    <span className={className ? `term ${className}` : 'term'}>
+      {children}
+      {'\u00a0'}
+      {icon}
+    </span>
+  );
+}

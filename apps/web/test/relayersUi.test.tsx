@@ -43,22 +43,21 @@ describe('relayer pages before the registry exists', () => {
     render(<App />);
     expect(await screen.findByRole('heading', { level: 1, name: 'Relayers' })).toBeInTheDocument();
     expect(
-      screen.getByText(/The relayer registry isn't deployed yet\. Registration opens once it is/),
+      screen.getByText(/The relayer registry isn’t deployed yet, so private transactions/),
     ).toBeInTheDocument();
     const summary = document.querySelector('.rl-summary') as HTMLElement;
     expect(within(summary).getAllByText('—')).toHaveLength(4);
-    expect(within(summary).getAllByText('Not deployed yet')).toHaveLength(4);
     expect(summary.textContent).not.toMatch(/\d/);
     expect(screen.getByRole('tab', { name: 'Active' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('tab', { name: 'All' })).toBeInTheDocument();
     expect(screen.getByRole('searchbox', { name: 'Search relayers' })).toBeInTheDocument();
-    expect(screen.getByRole('combobox', { name: 'Sort relayers' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Sort relayers: Most stake' })).toBeInTheDocument();
     expect(screen.getByText('No relayers registered yet')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Run a relayer/ })).toHaveAttribute(
       'href',
       '/relayers/join',
     );
-    expect(screen.getByRole('heading', { name: 'Moor runs no relayer' })).toBeInTheDocument();
+    expect(screen.getByText(/Moor runs none of them/)).toBeInTheDocument();
     expect(screen.getByText(/Spend your funds or change the amount/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Read how relayers work/ })).toHaveAttribute(
       'href',
@@ -83,9 +82,9 @@ describe('relayer pages before the registry exists', () => {
     window.history.replaceState(null, '', `/relayers/${A}`);
     render(<App />);
     expect(
-      await screen.findByText(/can't be looked up until the registry is live/),
+      await screen.findByText(/can’t be looked up until the registry is live/),
     ).toBeInTheDocument();
-    expect(screen.getByText(/The relayer registry isn't deployed yet/)).toBeInTheDocument();
+    expect(screen.getByText(/The relayer registry isn’t deployed yet/)).toBeInTheDocument();
   });
 
   it('shows the whole join flow and explains at the last step that nothing can be sent', async () => {
@@ -96,7 +95,7 @@ describe('relayer pages before the registry exists', () => {
     ).toBeInTheDocument();
     expect(document.title).toBe('Run a relayer');
     expect(screen.getByRole('heading', { name: 'Before you register' })).toBeInTheDocument();
-    expect(screen.getAllByText('Set when the registry is deployed')).toHaveLength(3);
+    expect(screen.getAllByText('Not set yet')).toHaveLength(3);
     const url = screen.getByRole('textbox', { name: /URL/ });
     fireEvent.change(url, { target: { value: 'http://relay.test' } });
     expect(
@@ -104,7 +103,9 @@ describe('relayer pages before the registry exists', () => {
     ).toBeInTheDocument();
     fireEvent.change(url, { target: { value: 'https://relay.test' } });
     fireEvent.click(screen.getByRole('button', { name: 'Register' }));
-    expect(await screen.findByText(/Nothing was sent\./)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/Nothing was sent: the registry isn’t deployed yet/),
+    ).toBeInTheDocument();
     expect(fetch).not.toHaveBeenCalledWith(expect.stringContaining('rpc'), expect.anything());
   });
 });
@@ -121,8 +122,7 @@ describe('the example relayer page', () => {
       screen.getByText('This is an example, not a real relayer. Nothing here is onchain.'),
     ).toBeInTheDocument();
     expect(screen.getByText('https://relayer.example')).toBeInTheDocument();
-    expect(await screen.findByRole('heading', { name: 'Example fee list' })).toBeInTheDocument();
-    expect(screen.getByText(/weren't read from any server/)).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: /^Example fee list/ })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Use this relayer' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'View on the explorer' })).toBeNull();
   });
@@ -256,7 +256,7 @@ describe('relayer list, fed a fixture', () => {
     ]);
     expect(rows[0]).toHaveAttribute('href', `/relayers/${A}`);
     expect(screen.getByText('75% of active stake')).toBeInTheDocument();
-    expect(screen.getByText(/A relayer outside that range isn't picked first/)).toBeInTheDocument();
+    expect(screen.getByText(/A relayer outside that range isn’t picked first/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Run a relayer/ })).toHaveAttribute(
       'href',
       '/relayers/join',
@@ -286,7 +286,7 @@ describe('relayer list, fed a fixture', () => {
       />,
     );
     expect(screen.getByText('No relayers registered yet')).toBeInTheDocument();
-    expect(screen.getByText(/The registry is live, but nobody has registered/)).toBeInTheDocument();
+    expect(screen.getByText(/The first relayers to stake show up here/)).toBeInTheDocument();
     // The example sits above the empty list but is counted nowhere: both filters and the summary say 0.
     expect(screen.getByRole('link', { name: /^Example relayer/ })).toHaveAttribute(
       'href',
@@ -311,7 +311,7 @@ describe('relayer list, fed a fixture', () => {
 describe('relayer detail, fed a fixture', () => {
   const doc: FeeDoc = { '1': {} };
 
-  it("shows stake, share, its own fee claim and what it can't do", async () => {
+  it('shows stake, share, its own fee claim and what it can’t do', async () => {
     const { live } = fixture();
     const probe = vi.fn(() => Promise.resolve(doc));
     render(
@@ -331,16 +331,13 @@ describe('relayer detail, fed a fixture', () => {
     expect(screen.getByText('75%')).toBeInTheDocument();
     expect(probe).toHaveBeenCalledWith('https://alpha.test');
     expect(
-      await screen.findByText(/Read from the relayer's own server just now/),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(/Spend your funds or change the amount or recipient/),
+      await screen.findByText(/Read from the relayer’s own server just now/),
     ).toBeInTheDocument();
     expect(screen.queryByText('Your relayer')).toBeNull();
     expect(await screen.findByRole('button', { name: 'Use this relayer' })).toBeInTheDocument();
   });
 
-  it("says when its fee list doesn't answer, and offers no pin", async () => {
+  it('says when its fee list doesn’t answer, and offers no pin', async () => {
     const { live } = fixture();
     render(
       <SessionProvider>
@@ -354,7 +351,7 @@ describe('relayer detail, fed a fixture', () => {
       </SessionProvider>,
     );
     expect(
-      await screen.findByText(/Its fee list didn't answer from this browser/),
+      await screen.findByText(/Its fee list didn’t answer from this browser/),
     ).toBeInTheDocument();
     expect(screen.getByText('Not active, so never picked')).toBeInTheDocument();
     expect(screen.getByText('Below minimum by')).toBeInTheDocument();
@@ -427,7 +424,7 @@ describe('stake dialog, fed a fixture', () => {
     fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: '1' } });
     expect(
       await within(dialog).findByText(
-        "You'll drop under the minimum and stop being offered from the moment this lands.",
+        'You’ll drop under the minimum and stop being offered from the moment this lands.',
       ),
     ).toBeInTheDocument();
     await act(async () => {

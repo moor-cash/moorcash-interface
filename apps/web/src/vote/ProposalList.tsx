@@ -25,6 +25,7 @@ import { Countdown } from '../components/chain/Countdown';
 import { useNow } from '../components/chain/useNow';
 import { NoteChip } from '../components/chain/parts';
 import { EXAMPLE_TITLE } from './example';
+import { Ornament } from '../components/Ornament';
 
 type Filter = 'all' | 'active' | 'closed';
 const FILTERS: { id: Filter; label: string }[] = [
@@ -52,7 +53,7 @@ function ExampleRow() {
   return (
     <Link className="vrow vrow--example" href={`${VOTE_PATH}/example`}>
       <span className="vrow__top">
-        <NoteChip>Example</NoteChip>
+        <NoteChip tone="example">Example</NoteChip>
         <span className="vrow__when">Not a real proposal</span>
       </span>
       <span className="vrow__title">{EXAMPLE_TITLE}</span>
@@ -94,7 +95,7 @@ export function ProposalList({
         <div>
           <h1 className="vhead__title">Vote</h1>
           <p className="vhead__sub">
-            Proposals to upgrade Moor&apos;s contracts or change the voting rules.
+            Proposals to upgrade Moor’s contracts or change the voting rules.
           </p>
         </div>
         <span
@@ -113,7 +114,7 @@ export function ProposalList({
           </button>
           {!canPropose && (
             <span id="vhead-need" className="sr-only">
-              Needs {pct}% of the supply locked
+              Needs {pct}% of the supply locked to propose.
             </span>
           )}
         </span>
@@ -144,16 +145,14 @@ export function ProposalList({
         ))}
       </div>
       {live === null || proposals.length === 0 ? (
-        <div className="vcard vempty">
-          <p className="vempty__title">No proposals yet.</p>
+        <div className="vcard vempty orn-host">
+          <Ornament pattern="dots" className="orn--card" />
+          <p className="vempty__title">No proposals yet</p>
           <p>
             {live
               ? `A proposal appears here the moment someone with ${pct}% of the supply locked makes one.`
-              : `Proposals appear here once voting opens. Anyone with ${pct}% of the supply locked can make one.`}
+              : 'Proposals show up here once voting opens.'}
           </p>
-          <Link className="act act--sm act--quiet vbtn" href={`${VOTE_PATH}/new`}>
-            {live ? 'Make a proposal' : 'Draft a proposal'}
-          </Link>
         </div>
       ) : (
         <>
@@ -206,7 +205,7 @@ export function ProposalListLoading() {
         <div>
           <h1 className="vhead__title">Vote</h1>
           <p className="vhead__sub">
-            Proposals to upgrade Moor&apos;s contracts or change the voting rules.
+            Proposals to upgrade Moor’s contracts or change the voting rules.
           </p>
         </div>
       </header>

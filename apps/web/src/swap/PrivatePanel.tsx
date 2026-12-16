@@ -18,6 +18,8 @@ import { useChainReset } from '../lib/useChainReset';
 import { getAddress } from 'viem';
 import { EVM_ADDRESS_HINT, evmAddressProblem, shortHex } from '../lib/address';
 import { TokenSelect } from '../components/TokenSelect';
+import { InfoTip } from '../components/InfoTip';
+import { TIPS } from './tips';
 import { Review } from '../components/Review';
 import { ActionButton } from './parts';
 import { AnimatePresence, m } from 'motion/react';
@@ -164,16 +166,22 @@ export function Fanout({
     setRecipients((list) => list.map((r, k) => (k === i ? { ...r, ...patch } : r)));
   return (
     <div className="fanout">
-      <label className="toggle">
-        <input
-          type="checkbox"
-          role="switch"
-          checked={on}
-          onChange={(e) => onToggle(e.target.checked)}
-        />
-        <span className="toggle__track" aria-hidden="true" />
-        <span>Send to a Moor address</span>
-      </label>
+      <div className="toggle-row">
+        <label className="toggle">
+          <input
+            type="checkbox"
+            role="switch"
+            checked={on}
+            onChange={(e) => onToggle(e.target.checked)}
+          />
+          <span className="toggle__track" aria-hidden="true" />
+          <span>Send to a Moor address</span>
+        </label>
+        <InfoTip label="What is a Moor address?">
+          A Moor address receives tokens into a private balance in the pool instead of a public
+          wallet, so the transfer does not show who paid whom.
+        </InfoTip>
+      </div>
       <Reveal show={on} gap={10}>
         <div className="fanout__body">
           <AnimatePresence initial={false}>
@@ -407,9 +415,12 @@ export function PrivateSend() {
           <label className="well__label" htmlFor="send-to-moor">
             To Moor address
           </label>
-          <span className="kind kind--moor">
-            <Shield kind="private" size={13} tone />
-            Stays private
+          <span className="kind-row">
+            <span className="kind kind--moor">
+              <Shield kind="private" size={13} />
+              Stays private
+            </span>
+            <InfoTip label="What stays private?">{TIPS.toMoor}</InfoTip>
           </span>
         </div>
         <input
@@ -429,7 +440,7 @@ export function PrivateSend() {
           {kind === 'evm'
             ? 'Clear the wallet field to send to a Moor address instead.'
             : !moor
-              ? 'Lands in their private balance. Neither side shows onchain.'
+              ? 'Lands in their private balance. Who received it and how much stay hidden.'
               : !moorValid
                 ? `A Moor address starts with ${prefix} and looks complete.`
                 : 'It shows up in their private balance next time they open Moor.'}
@@ -441,9 +452,14 @@ export function PrivateSend() {
           <label className="well__label" htmlFor="send-to-wallet">
             To wallet
           </label>
-          <span className="kind kind--evm">
-            <Shield kind="public" size={13} tone />
-            Arrives publicly
+          <span className="kind-row">
+            <span className="kind kind--evm">
+              <Shield kind="public" size={13} />
+              Arrives publicly
+            </span>
+            <InfoTip label="What does a wallet send show?" tone="caution">
+              {TIPS.toWallet}
+            </InfoTip>
           </span>
         </div>
         <input
@@ -480,9 +496,9 @@ export function PrivateSend() {
           </div>
           <div>
             <dt>Network gas</dt>
-            <dd>
+            <dd className={relay.noPool ? 'costs__note' : undefined}>
               {relay.noPool
-                ? 'Paid by a relayer once this chain has a Moor pool'
+                ? 'Paid by a relayer once this chain has a Moor pool.'
                 : relay.relay === 'network'
                   ? 'Paid by the relayer'
                   : 'Estimated in the review'}

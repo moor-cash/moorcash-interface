@@ -58,7 +58,7 @@ export function StageTimeline({
   const steps: Step[] = [
     { title: 'Proposed', note: p.createdAt !== null ? dateText(p.createdAt) : '', span: null },
     {
-      title: voting !== null ? `Voting, ${durationText(voting)}` : 'Voting',
+      title: voting !== null ? `Voting · ${durationText(voting)}` : 'Voting',
       note: defeated ? `Defeated: ${reason}` : `Ends ${dateText(p.voteEnd)}`,
       span: p.createdAt !== null ? [p.createdAt, p.voteEnd] : null,
     },
@@ -66,12 +66,12 @@ export function StageTimeline({
       ? []
       : [
           {
-            title: `Timelock, ${durationText(timelock)}`,
+            title: `Timelock · ${durationText(timelock)}`,
             note: `Ends ${dateText(p.executableAt)}`,
             span: [p.voteEnd, p.executableAt] as [number, number],
           },
           {
-            title: `Execute window, ${durationText(live.executionWindow)}`,
+            title: `Execute window · ${durationText(live.executionWindow)}`,
             note:
               state === 'executed'
                 ? 'Executed'
@@ -123,7 +123,7 @@ export function StageTimeline({
               </p>
               {here && s.span && (
                 <p className="vtime__count">
-                  <Countdown to={s.span[1]} />
+                  <Countdown to={s.span[1]} prefix="" suffix="left" />
                 </p>
               )}
               {s.link && (

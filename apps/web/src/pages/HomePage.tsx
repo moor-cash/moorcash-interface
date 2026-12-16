@@ -11,9 +11,9 @@ import {
 
 import {
   ArrowRight,
-  ArrowSquareOut,
   ArrowDown,
   ArrowLineDown,
+  ArrowLineUp,
   ArrowsLeftRight,
   ArrowUp,
   ArrowUpRight,
@@ -32,7 +32,6 @@ import {
   GasPump,
   HandCoins,
   HardDrives,
-  Info,
   Lightning,
   LinkSimple,
   LockSimple,
@@ -50,40 +49,19 @@ import {
   type Icon,
 } from '@phosphor-icons/react';
 import { AutoHeight } from '../components/AutoHeight';
+import { IconChip } from '../components/IconChip';
 import { Link } from '../components/Link';
+import { Mark } from '../components/Mark';
 import { Socials } from '../components/Socials';
 import { APP_PATH } from '../content/pages';
 import { FloatingCoins } from '../home/FloatingCoins';
+import { Term } from '../components/InfoTip';
+import { Ornament } from '../components/Ornament';
 import { Well } from '../components/Well';
-import { decimalsOf, fmt, toInput, usdOf, type Symbol } from '../lib/market';
+import { CHAINS, decimalsOf, fmt, toInput, usdOf, type Symbol } from '../lib/market';
 import { prefersReducedMotion } from '../lib/motion';
-import { FlipButton } from '../swap/parts';
-
-function ChevronDown() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
-      <path
-        d="M3 5l4 4 4-4"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.8"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
-/** Long copy on wide screens, a shorter line on phones. */
-function Copy({ long, short }: { long: string; short?: string | undefined }) {
-  if (!short) return long;
-  return (
-    <>
-      <span className="c-long">{long}</span>
-      <span className="c-short">{short}</span>
-    </>
-  );
-}
+import { STARTING_PARAMETERS } from '../lib/governance';
+import { FlipArrows, FlipButton } from '../swap/parts';
 
 /**
  * The app's own swap box, built from the same parts (wells, token picker, flip), so the home page and the app look
@@ -91,8 +69,9 @@ function Copy({ long, short }: { long: string; short?: string | undefined }) {
  * It holds no session: the action opens the app.
  */
 function SwapCard() {
-  const [from, setFrom] = useState<Symbol>('ETH');
-  const [to, setTo] = useState<Symbol>('USDG');
+  // Same opening pair as the app on Robinhood Chain: its stable in, its native coin out.
+  const [from, setFrom] = useState<Symbol>('USDG');
+  const [to, setTo] = useState<Symbol>('ETH');
   const [amount, setAmount] = useState('');
   const [flipped, setFlipped] = useState(false);
   const value = Number(amount) || 0;
@@ -143,22 +122,44 @@ function SwapCard() {
   );
 }
 
-/**
- * Only the coin field moves with the scroll, faster than the page and fading as it goes, so the coins read as a
- * layer in front of the content. The headline and card stay put and fully opaque. The cue goes once you scroll.
- */
-function useHeroParallax() {
-  const field = useRef<HTMLDivElement>(null);
+/** The scroll cue goes once you scroll. */
+function useScrollCue() {
   const cue = useRef<HTMLAnchorElement>(null);
   useEffect(() => {
     let raf = 0;
-    const still = prefersReducedMotion();
+    const onScroll = () => {
+      if (raf) return;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        cue.current?.toggleAttribute('data-gone', window.scrollY > 80);
+      });
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    onScroll();
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      cancelAnimationFrame(raf);
+    };
+  }, []);
+  return cue;
+}
+
+const others = CHAINS.filter((c) => c.id !== 'robinhood').map((c) => c.name);
+const OTHER_CHAINS = `${others.slice(0, -1).join(', ')} and ${others.at(-1)}. You pick the network in the token list.`;
+
+function Hero() {
+  const cue = useScrollCue();
+  const content = useRef<HTMLDivElement>(null);
+  const field = useRef<HTMLDivElement>(null);
+  // The coin field drifts up and fades a little slower than the page as the hero scrolls away.
+  useEffect(() => {
+    if (prefersReducedMotion()) return;
+    let raf = 0;
     const apply = () => {
       raf = 0;
       const y = window.scrollY;
-      cue.current?.toggleAttribute('data-gone', y > 80);
       const el = field.current;
-      if (!el || still || y > window.innerHeight * 1.5) return;
+      if (!el || y > window.innerHeight * 1.5) return;
       el.style.transform = `translate3d(0, ${(-y / 4).toFixed(1)}px, 0)`;
       el.style.opacity = String(Math.max(0, 1 - y / 700));
     };
@@ -172,14 +173,9 @@ function useHeroParallax() {
       cancelAnimationFrame(raf);
     };
   }, []);
-  return { field, cue };
-}
-
-function Hero() {
-  const content = useRef<HTMLDivElement>(null);
-  const { field, cue } = useHeroParallax();
   return (
     <section className="home-hero">
+      <Ornament pattern="contour" glow className="orn--hero" />
       <div className="fc-wrap" ref={field}>
         <FloatingCoins content={content} />
       </div>
@@ -189,10 +185,13 @@ function Hero() {
           <SwapCard />
         </div>
         <p className="home-hero__sub">
-          <Copy
-            long="Buy and sell any token on Robinhood Chain, Ethereum, Base, Arbitrum, Optimism and BNB Chain without showing your wallet."
-            short="Buy and sell any token on 6 chains without showing your wallet."
-          />
+          <strong className="home-hero__tag">👻 The Privacy Onchain Marketplace 👻</strong>
+          <span>
+            Trade any token on {'Robinhood\u00a0Chain'} and{' '}
+            <Term tip={OTHER_CHAINS} label="Which other chains?">
+              {others.length} other chains.
+            </Term>
+          </span>
         </p>
       </div>
       <a
@@ -209,24 +208,25 @@ function Hero() {
           });
         }}
       >
-        See what it does
-        <ChevronDown />
+        <span>See what it does</span>
+        <span className="home-scroll__dot">
+          <ArrowDown size={16} weight="bold" aria-hidden="true" />
+        </span>
       </a>
     </section>
   );
 }
 
+/** The card's hue, by what the product is about; it colours the card's mark and its picture. */
 type Hue =
-  'sky' | 'violet' | 'teal' | 'orange' | 'pink' | 'indigo' | 'green' | 'blue' | 'amber' | 'rose';
+  'lime' | 'green' | 'sky' | 'blue' | 'violet' | 'indigo' | 'teal' | 'pink' | 'orange' | 'amber';
 
 type Product = {
   hue: Hue;
   icon: Icon;
   name: string;
   title: string;
-  titleShort?: string;
-  body: string;
-  bodyShort?: string;
+  body: ReactNode;
 };
 
 type LiveKind = 'trade' | 'portfolio' | 'relayers' | 'governance';
@@ -361,14 +361,14 @@ function TradeMock({ live }: { live: boolean }) {
         <div className="tm__panel" data-on={tab === 0}>
           <TradeRow label="Sell" sym="ETH" />
           <span className="tm__flip">
-            <ArrowDown size={18} weight="bold" />
+            <FlipArrows />
           </span>
-          <TradeRow label="Buy" sym="AAPL" />
+          <TradeRow label="Buy" sym="NVDA" />
           <p className="tm__route">
-            <Path size={18} weight="duotone" />
+            <Path size={18} weight="fill" />
             <span>
               Best route
-              <span className="tm__route-more"> across Uniswap v2, v3, v4 and launchpads</span>
+              <span className="tm__route-more">Uniswap v2–v4, launchpads</span>
             </span>
             <b>0.20%</b>
           </p>
@@ -379,8 +379,8 @@ function TradeMock({ live }: { live: boolean }) {
             <span className="tm__label">To a Moor address</span>
             <code>moor1q8v…x4fd</code>
           </div>
-          <p className="tm__chip">
-            <CheckCircle size={18} weight="fill" className="ic--ok" />
+          <p className="tm__chip hue--green">
+            <Mark tone="ok" size={18} />
             No Moor fee
           </p>
         </div>
@@ -413,16 +413,16 @@ function TradeMock({ live }: { live: boolean }) {
 const layer = (d: number, style: CSSProperties): CSSProperties =>
   ({ ...style, '--d': d }) as CSSProperties;
 
-const WALLET_ACTIONS: [Icon, string][] = [
-  [ArrowsLeftRight, 'Swap'],
-  [PaperPlaneTilt, 'Send'],
-  [ArrowLineDown, 'Receive'],
-  [ArrowSquareOut, 'Withdraw'],
+const WALLET_ACTIONS: [Icon, string, Hue][] = [
+  [ArrowsLeftRight, 'Swap', 'sky'],
+  [PaperPlaneTilt, 'Send', 'blue'],
+  [ArrowLineDown, 'Receive', 'sky'],
+  [ArrowLineUp, 'Withdraw', 'sky'],
 ];
 const WALLET_TOKENS: { sym: string; w: number }[] = [
   { sym: 'ETH', w: 58 },
   { sym: 'USDG', w: 72 },
-  { sym: 'AAPL', w: 46 },
+  { sym: 'TSLA', w: 46 },
   { sym: 'NVDA', w: 64 },
   { sym: 'PEPE', w: 52 },
 ];
@@ -435,7 +435,7 @@ function WalletPhone() {
         <span className="pw__island" />
         <p className="pw__head">
           Private balance
-          <EyeSlash size={20} weight="duotone" />
+          <EyeSlash className="hue--green" size={20} weight="fill" />
         </p>
         <p className="pw__dots">
           {Array.from({ length: 6 }, (_, i) => (
@@ -443,10 +443,10 @@ function WalletPhone() {
           ))}
         </p>
         <ul className="pw__actions">
-          {WALLET_ACTIONS.map(([Glyph, name]) => (
+          {WALLET_ACTIONS.map(([Glyph, name, hue]) => (
             <li key={name}>
-              <i>
-                <Glyph size={22} weight="bold" />
+              <i className={`hue--${hue}`}>
+                <Glyph size={22} weight="fill" />
               </i>
               {name}
             </li>
@@ -469,8 +469,8 @@ function WalletPhone() {
           ))}
         </ul>
       </div>
-      <span className="mc-pill pw__hint mc__l mc-bob" style={layer(2.2, {})}>
-        <EyeSlash size={20} weight="duotone" />
+      <span className="mc-pill pw__hint hue--green mc__l mc-bob" style={layer(2.2, {})}>
+        <EyeSlash size={20} weight="fill" />
         Only you can read it
       </span>
     </>
@@ -484,20 +484,23 @@ function RelayerArt({ live }: { live: boolean }) {
   const picked = useStep(live, RELAYERS.length, 2400, 1);
   return (
     <>
-      <span className="ry__pump mc__l" style={layer(0.8, { left: 64, top: 36 })}>
-        <GasPump size={112} weight="duotone" />
+      <span className="ry__pump hue--orange mc__l" style={layer(0.8, { left: 76, top: 24 })}>
+        <GasPump size={84} weight="fill" />
       </span>
-      <span className="ry__bolt mc__l mc-bob" style={layer(1.8, { left: 206, top: 30 })}>
+      <span
+        className="ry__bolt hue--orange mc__l mc-bob"
+        style={layer(1.8, { left: 192, top: 16 })}
+      >
         <Lightning size={34} weight="fill" />
       </span>
-      <span className="mc-pill mc__l" style={layer(2.4, { left: 18, top: 226 })}>
-        <Receipt size={22} weight="duotone" />
+      <span className="mc-pill hue--orange mc__l" style={layer(2.4, { left: 40, top: 196 })}>
+        <Receipt size={22} weight="fill" />
         Gas paid by relayer
       </span>
-      <ul className="ry__list mc__l" style={layer(1.4, { left: 36, top: 318 })}>
+      <ul className="ry__list mc__l" style={layer(1.4, { left: 52, top: 284 })}>
         {RELAYERS.map((Glyph, i) => (
           <li key={i} data-picked={i === picked}>
-            <Glyph size={28} weight="duotone" />
+            <Glyph size={28} weight="fill" />
             <em>Picked</em>
           </li>
         ))}
@@ -506,22 +509,30 @@ function RelayerArt({ live }: { live: boolean }) {
   );
 }
 
-const STAGES = [['Proposal'], ['7‑day', 'vote'], ['14‑day', 'wait'], ['Live']];
+const days = (seconds: number) => `${seconds / 86_400}\u2011day`;
+const percent = (bps: number) => `${bps / 100}%`;
+const RULES = {
+  threshold: percent(STARTING_PARAMETERS.proposalThresholdBps),
+  quorum: percent(STARTING_PARAMETERS.quorumBps),
+  vote: days(STARTING_PARAMETERS.votingPeriod),
+  wait: days(STARTING_PARAMETERS.timelockDelay),
+};
+const STAGES = [['Proposal'], [RULES.vote, 'vote'], [RULES.wait, 'wait'], ['Live']];
 
 /** An upgrade proposal, its vote, and the path it must walk before it applies. */
 function GovernanceArt({ live }: { live: boolean }) {
   const reached = useFillOnce(live, STAGES.length, 900);
   return (
     <>
-      <span className="gv__back mc__l" style={layer(0.5, { left: 40, top: 70 })} />
+      <span className="gv__back mc__l" style={layer(0.5, { left: 16, top: 70 })} />
       <div className="gv mc__l" style={layer(1.2, { left: 0, top: 104 })}>
         <p className="gv__head">
           <i>
-            <LockSimple size={20} weight="duotone" />
+            <LockSimple size={20} weight="fill" />
           </i>
           <span>
             Upgrade proposal
-            <small>Opened with 1% locked</small>
+            <small>Opened with {RULES.threshold} locked</small>
           </span>
         </p>
         <div className="gv__vote">
@@ -545,60 +556,85 @@ function GovernanceArt({ live }: { live: boolean }) {
         </ol>
       </div>
       <span className="mc-badge mc__l mc-bob" style={layer(2.4, { left: 136, top: 84 })}>
-        <Scales size={18} weight="bold" />
-        10% quorum
+        <Scales size={18} weight="fill" />
+        {RULES.quorum} quorum
       </span>
     </>
   );
 }
 
+const MOOR_ADDRESS_TIP =
+  'A Moor address receives tokens into a private balance in the pool instead of a public wallet, so the transfer does not show who paid whom.';
+const POOL_TIP =
+  'One shared contract that holds every user’s tokens. Onchain it shows what the pool holds, not which part is whose.';
+const RELAYER_TIP =
+  'An independent operator that sends your transaction and pays its gas. Its fee comes out of your private balance, so your wallet is not shown as the sender.';
+const QUORUM_TIP = `At least ${RULES.quorum} of the Moor token supply has to vote, or the proposal fails.`;
+
 const LIVE: LiveProduct[] = [
   {
     kind: 'trade',
     Visual: TradeMock,
-    hue: 'green',
+    hue: 'sky',
     icon: ArrowsLeftRight,
     name: 'Trade',
-    title: 'Trade from a balance no one can trace to you',
-    titleShort: 'Swap, send and withdraw privately',
-    body: 'Swap any token on the best route across Uniswap and launchpads. Send to a Moor address with no Moor fee, or withdraw to any wallet.',
-    bodyShort: 'Any token, best route, 0.20%.',
+    title: 'Trade from a balance not tied to your wallet',
+    body: (
+      <>
+        Swap any token on the best route across Uniswap and launchpads. Send to a{' '}
+        <Term tip={MOOR_ADDRESS_TIP}>Moor address</Term> with no Moor fee, or withdraw to any
+        wallet.
+      </>
+    ),
     cta: 'Open the app',
     href: APP_PATH,
   },
   {
     kind: 'portfolio',
     Visual: WalletPhone,
-    hue: 'blue',
+    hue: 'lime',
     icon: Wallet,
     name: 'Portfolio',
-    title: 'A balance only your key reads',
-    body: 'Onchain, your tokens sit in the shared pool. Only your key can tell which ones are yours, and it never leaves your device.',
-    bodyShort: 'Only your key can tell which tokens in the pool are yours.',
+    title: 'A balance only your key can read',
+    body: (
+      <>
+        Onchain, your tokens sit in the <Term tip={POOL_TIP}>shared pool.</Term> Only your key can
+        tell which ones are yours, and it never leaves your device.
+      </>
+    ),
     cta: 'Open Portfolio',
     href: APP_PATH,
   },
   {
     kind: 'relayers',
     Visual: RelayerArt,
-    hue: 'amber',
+    hue: 'orange',
     icon: GasPump,
     name: 'Relayers',
     title: 'Your wallet never pays gas',
-    body: 'Independent relayers submit your transaction. Moor runs none of them and takes no share.',
-    bodyShort: 'Independent relayers send it. Moor takes no cut.',
+    body: (
+      <>
+        Independent <Term tip={RELAYER_TIP}>relayers</Term> send your transaction and pay its gas.
+        Moor runs none of them.
+      </>
+    ),
     cta: 'How relayers work',
     href: '/docs/relayers',
   },
   {
     kind: 'governance',
     Visual: GovernanceArt,
-    hue: 'rose',
+    hue: 'violet',
     icon: Bank,
     name: 'Governance',
     title: 'No quiet changes',
-    body: 'Upgrades need a token-lock vote, a 10% quorum and a 14‑day wait.',
-    bodyShort: 'Upgrades need a vote and a 14‑day wait.',
+    body: (
+      <>
+        Every upgrade needs a vote with locked Moor tokens, a{' '}
+        <Term tip={QUORUM_TIP}>{RULES.quorum} quorum</Term> and a {RULES.wait} wait before it
+        applies.
+      </>
+    ),
     cta: 'Read security',
     href: '/docs/security',
   },
@@ -638,7 +674,7 @@ function PhoneArt() {
         </ul>
       </div>
       <span className="mc-pill mc__l mc-bob" style={layer(2.4, { left: 20, top: 244 })}>
-        <PlusSquare size={22} weight="duotone" />
+        <PlusSquare size={22} weight="fill" />
         Add to Home Screen
       </span>
     </>
@@ -684,15 +720,15 @@ function OrdersArt() {
         <circle cx="228" cy="214" r="6.5" fill="currentColor" />
       </svg>
       <span className="mc-chip mc__l" style={layer(1.4, { left: 120, top: 24 })}>
-        <Target size={22} weight="duotone" />
+        <Target size={22} weight="fill" />
         Limit
       </span>
       <span className="mc-chip mc__l" style={layer(1.8, { left: 40, top: 96 })}>
-        <Repeat size={22} weight="duotone" />
+        <Repeat size={22} weight="fill" />
         Every week
       </span>
       <span className="mc-chip mc-chip--on mc__l mc-bob" style={layer(2.6, { left: 92, top: 172 })}>
-        <TrendDown size={22} weight="bold" />
+        <TrendDown size={22} weight="fill" />
         Buy the dip
       </span>
     </>
@@ -713,7 +749,7 @@ function ReceiptArt() {
     <>
       <div className="mc-sheet mc__l" style={layer(0.8, { left: 25, top: 30 })}>
         <p className="mc-sheet__head">
-          <Receipt size={18} weight="duotone" />
+          <Receipt size={18} weight="fill" />
           Statement
         </p>
         {STATEMENT_ROWS.map((row, i) =>
@@ -763,7 +799,7 @@ function ReceiptArt() {
         </span>
       </div>
       <span className="mc-badge mc__l" style={layer(2.8, { left: 168, top: 140 })}>
-        <LinkSimple size={18} weight="bold" />
+        <LinkSimple size={18} weight="fill" />
         Shared
       </span>
     </>
@@ -813,14 +849,14 @@ function DefiArt() {
         />
       </span>
       <span className="mc-up mc__l" style={layer(2, { left: 208, top: 40 })}>
-        <ArrowUp size={30} weight="bold" />
+        <ArrowUp size={30} weight="fill" />
       </span>
       <span className="mc-pill mc__l" style={layer(2.6, { left: 20, top: 26 })}>
-        <HandCoins size={20} weight="duotone" />
+        <HandCoins size={20} weight="fill" />
         Lend
       </span>
       <span className="mc-pill mc__l" style={layer(2.4, { left: 150, top: 170 })}>
-        <ArrowDown size={20} weight="bold" />
+        <ArrowDown size={20} weight="fill" />
         Borrow
       </span>
     </>
@@ -846,7 +882,7 @@ function SdkArt() {
           <span>{'})'}</span>
         </code>
       </div>
-      <span className="mc-proof mc__l mc-bob" style={layer(2.6, { left: 70, top: 250 })}>
+      <span className="mc-proof hue--green mc__l mc-bob" style={layer(2.6, { left: 70, top: 250 })}>
         <CheckCircle size={20} weight="fill" />
         Proof verified
       </span>
@@ -878,7 +914,7 @@ type NextProduct = Product & { Art: () => ReactNode };
 const NEXT: NextProduct[] = [
   {
     Art: PhoneArt,
-    hue: 'sky',
+    hue: 'pink',
     icon: DeviceMobile,
     name: 'Moor on your phone',
     title: 'An app on your home screen',
@@ -886,7 +922,7 @@ const NEXT: NextProduct[] = [
   },
   {
     Art: OrdersArt,
-    hue: 'teal',
+    hue: 'indigo',
     icon: ChartLineUp,
     name: 'Limit orders and DCA',
     title: 'Buy at a price, or every week',
@@ -894,7 +930,7 @@ const NEXT: NextProduct[] = [
   },
   {
     Art: ReceiptArt,
-    hue: 'violet',
+    hue: 'green',
     icon: ShareNetwork,
     name: 'Shareable details',
     title: 'Show one trade and nothing else',
@@ -906,11 +942,11 @@ const NEXT: NextProduct[] = [
     icon: Coins,
     name: 'Private DeFi',
     title: 'Lend, borrow and stake',
-    body: 'Lend, borrow and stake straight from your private balance.',
+    body: 'Put your private balance to work in lending markets without moving it back to a public wallet.',
   },
   {
     Art: SdkArt,
-    hue: 'pink',
+    hue: 'teal',
     icon: Code,
     name: 'SDK and clean-funds proofs',
     title: 'Other apps on the same pool',
@@ -918,31 +954,25 @@ const NEXT: NextProduct[] = [
   },
   {
     Art: WalletArt,
-    hue: 'indigo',
+    hue: 'violet',
     icon: ShieldCheck,
     name: 'Moor wallet',
-    title: 'A Moor wallet',
-    body: 'Every new address will start private, with no setup.',
+    title: 'Private from the first address',
+    body: 'A wallet where every new address starts private, with nothing to set up.',
   },
 ];
 
 /** Label, title, body and, for live products, a link. */
 function CardCopy({ p, cta }: { p: Product; cta?: { label: string; href: string } }) {
-  const Glyph = p.icon;
   return (
     <div className="mcard__copy">
       <p className="mcard__name">
-        <span className="mcard__mark">
-          <Glyph size={16} weight="bold" aria-hidden="true" />
-        </span>
-        {p.name}
+        {/* The brand chip is solid lime with an ink glyph, the way the logo reads. */}
+        <IconChip icon={p.icon} hue={p.hue === 'lime' ? 'brand' : p.hue} />
+        <span className="mcard__label">{p.name}</span>
       </p>
-      <h3>
-        <Copy long={p.title} short={p.titleShort} />
-      </h3>
-      <p className="mcard__body">
-        <Copy long={p.body} short={p.bodyShort} />
-      </p>
+      <h3>{p.title}</h3>
+      <p className="mcard__body">{p.body}</p>
       {cta && (
         <Link className="mcard__cta" href={cta.href}>
           {cta.label}
@@ -964,7 +994,7 @@ function Tile({ p }: { p: LiveProduct }) {
   return (
     <article
       ref={ref}
-      className={`mcard lcard lcard--${p.kind}${tall ? ' lcard--tall' : ''} hue--${p.hue}`}
+      className={`mcard lcard lcard--${p.kind}${tall ? ' lcard--tall' : ''} hue--${p.hue} tint--${p.hue}`}
       data-play={live && !held ? 'on' : 'off'}
       {...handlers}
     >
@@ -983,7 +1013,11 @@ function NextCard({ p }: { p: NextProduct }) {
   const live = useLive(ref);
   const { Art } = p;
   return (
-    <li ref={ref} className={`mcard ncard hue--${p.hue}`} data-play={live ? 'on' : 'off'}>
+    <li
+      ref={ref}
+      className={`mcard ncard hue--${p.hue} tint--${p.hue}`}
+      data-play={live ? 'on' : 'off'}
+    >
       <CardCopy p={p} />
       <div className="ncard__art" aria-hidden="true">
         <div className="mcard__stage">
@@ -1035,14 +1069,14 @@ function NextUp() {
 }
 
 const HIDDEN = [
-  'Which wallet owns a balance in the pool',
-  'What you swapped, and when',
-  'Who paid whom with Private Send',
+  'Which wallet owns a balance in the pool.',
+  'What you swapped, and when.',
+  'Who paid whom with Private Send.',
 ];
 const PUBLIC = [
-  'Your deposit, from your address',
-  'A withdrawal, to the address you pick',
-  'That a Moor transaction happened',
+  'Your deposit, from your address.',
+  'A withdrawal, to the address you pick.',
+  'That a Moor transaction happened.',
 ];
 
 function Privacy() {
@@ -1053,30 +1087,37 @@ function Privacy() {
           <h2 id="privacy-title">What stays private, and what doesn’t</h2>
         </header>
         <div className="pv-card">
-          <div className="pv pv--hidden">
+          <div className="pv pv--hidden tint tint--green">
             <h3>Hidden</h3>
             <ul>
               {HIDDEN.map((line) => (
                 <li key={line}>
-                  <EyeSlash size={18} weight="bold" className="ic--ok" aria-hidden="true" />
+                  <Mark tone="ok" size={20} icon={EyeSlash} />
                   {line}
                 </li>
               ))}
             </ul>
           </div>
-          <div className="pv">
-            <h3>On the record</h3>
+          <div className="pv pv--public tint tint--amber">
+            <h3>
+              <Term
+                tip="Onchain means written to the public blockchain, where anyone can look it up for good. Moving tokens into or out of the pool is always onchain."
+                label="What stays on the record?"
+              >
+                On the record
+              </Term>
+            </h3>
             <ul>
               {PUBLIC.map((line) => (
                 <li key={line}>
-                  <Eye size={18} weight="bold" className="ic--warn" aria-hidden="true" />
+                  <Mark tone="warn" size={20} icon={Eye} />
                   {line}
                 </li>
               ))}
             </ul>
           </div>
           <p className="pv-crowd">
-            <Info size={20} weight="bold" className="ic--info" aria-hidden="true" />
+            <Mark tone="info" size={20} />
             Privacy comes from the crowd. The app warns you when a token’s crowd is thin.
           </p>
         </div>
@@ -1085,24 +1126,27 @@ function Privacy() {
   );
 }
 
-const EXPLORE: { title: string; body: string; href: string; icon: Icon }[] = [
+const EXPLORE: { title: string; body: string; href: string; icon: Icon; hue: Hue }[] = [
   {
     title: 'Docs',
     body: 'How Moor works, how to use it, and what it costs.',
     href: '/docs',
     icon: BookOpenText,
+    hue: 'teal',
   },
   {
     title: 'Security',
     body: 'What the contracts can and cannot do, and who can change them.',
     href: '/docs/security',
     icon: ShieldCheck,
+    hue: 'green',
   },
   {
     title: 'Fees',
     body: 'Every fee, worked out on an example.',
     href: '/docs/fees',
     icon: Receipt,
+    hue: 'orange',
   },
 ];
 
@@ -1116,8 +1160,8 @@ function Explore() {
         <ul>
           {EXPLORE.map((e) => (
             <li key={e.title}>
-              <Link href={e.href}>
-                <e.icon size={26} weight="duotone" aria-hidden="true" />
+              <Link className={`hue--${e.hue}`} href={e.href}>
+                <IconChip icon={e.icon} hue={e.hue} />
                 <strong>{e.title}</strong>
                 <span>{e.body}</span>
                 <ArrowUpRight size={22} weight="bold" aria-hidden="true" />

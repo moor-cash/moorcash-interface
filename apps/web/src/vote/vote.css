@@ -1,18 +1,24 @@
 /* ---- Vote: /vote, /vote/{id}, /vote/new (src/pages/VotePage.tsx and src/vote/) ---- */
 
 .page--vote {
-  padding-top: clamp(20px, 4vh, 40px);
+  padding-top: var(--pad-top);
 }
 .vote {
-  max-width: 1120px;
+  max-width: var(--w-wide);
   margin: 0 auto;
+}
+/* A one-column view (the new proposal form) keeps its notice to the form's width, so both share one left edge. */
+.vote[data-narrow] > .reveal,
+.vote[data-narrow] .vstatus {
+  max-width: var(--w-read);
+  margin-inline: auto;
 }
 
 /* Layout: list + side panel; one column on phones with the panel first. */
 .vpage {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 360px;
-  gap: 32px;
+  gap: var(--s-8);
   align-items: start;
 }
 .vpage--single {
@@ -63,22 +69,23 @@
 }
 
 /* Cards */
+/* Cards are neutral lifted surfaces; only a caution takes a hue (see "Colour pairing" in index.css). */
 .vcard {
-  padding: 20px;
+  padding: var(--pad-card);
   border-radius: var(--r-lg);
-  background: var(--box);
-  box-shadow: inset 0 0 0 1px var(--hairline);
+  background: var(--tone-surface);
+  box-shadow: var(--tone-ring);
 }
 .vcard__title {
   margin: 0 0 12px;
-  font-size: 15px;
-  font-weight: 600;
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-head);
   letter-spacing: var(--track-tight);
 }
 .vsection__title {
   margin: 0 0 12px;
-  font-size: var(--fs-md);
-  font-weight: 600;
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-head);
   letter-spacing: var(--track-tight);
 }
 
@@ -87,8 +94,8 @@
   gap: 8px;
   padding: 0 18px;
   height: 44px;
-  font-size: 15px;
-  font-weight: 550;
+  font-size: var(--fs-base);
+  font-weight: var(--fw-ui);
   text-decoration: none;
   transition:
     background-color var(--t) var(--ease),
@@ -101,12 +108,6 @@
 }
 .vbtn:disabled {
   cursor: not-allowed;
-}
-.act--accent.vbtn:disabled {
-  background: var(--act);
-  color: var(--act-ink);
-  box-shadow: none;
-  filter: none;
 }
 .vbtn--wide {
   width: 100%;
@@ -130,7 +131,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-weight: 550;
+  font-weight: var(--fw-ui);
   color: var(--ink);
   text-decoration: underline;
   text-decoration-color: var(--hairline-strong);
@@ -147,13 +148,13 @@
   transform: translateX(2px);
 }
 .vlink--sm {
-  font-size: 13px;
+  font-size: var(--fs-sm);
 }
 .vlinkbtn {
   padding: 0;
   font: inherit;
-  font-size: 14px;
-  font-weight: 550;
+  font-size: var(--fs-ui);
+  font-weight: var(--fw-ui);
   color: var(--ink);
   text-decoration: underline;
   text-decoration-color: var(--hairline-strong);
@@ -182,8 +183,8 @@
 .verr {
   display: block;
   margin: 6px 0 0;
-  font-size: 13.5px;
-  line-height: 1.45;
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
   color: var(--danger);
 }
 
@@ -193,15 +194,15 @@
   align-items: center;
   gap: 6px;
   width: fit-content;
-  height: 26px;
+  height: 24px;
   padding: 0 10px;
   border-radius: var(--r-pill);
-  font-size: 12.5px;
-  font-weight: 600;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-ui);
   white-space: nowrap;
   background: var(--well);
   color: var(--ink-2);
-  box-shadow: inset 0 0 0 1px var(--hairline);
+  box-shadow: var(--ring);
   transition:
     background-color var(--d-med) var(--ease),
     color var(--d-med) var(--ease),
@@ -210,12 +211,12 @@
 .vchip[data-tone='active'] {
   background: var(--icon-ok-bg);
   color: var(--ok);
-  box-shadow: none;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ok) 18%, transparent);
 }
 .vchip[data-tone='timelocked'] {
   background: var(--icon-warn-bg);
   color: var(--warn);
-  box-shadow: none;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 18%, transparent);
 }
 /* Ready to execute is the one green chip that asks for something, so it keeps an edge the finished one lacks. */
 .vchip[data-tone='executable'] {
@@ -226,12 +227,20 @@
 .vchip[data-tone='executed'] {
   background: var(--icon-ok-bg);
   color: var(--ok);
-  box-shadow: none;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ok) 18%, transparent);
 }
 .vchip[data-tone='defeated'] {
   background: var(--icon-no-bg);
   color: var(--danger);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger) 18%, transparent);
+}
+/* Anything illustrative: a dashed outline, so it never passes for a real entry. */
+.vchip[data-tone='example'] {
+  background: transparent;
+  color: var(--ink-2);
   box-shadow: none;
+  outline: 1px dashed var(--hairline-strong);
+  outline-offset: -1px;
 }
 .vchip__dot {
   width: 6px;
@@ -252,18 +261,21 @@
   gap: 12px;
   padding: 16px;
   border-radius: var(--r-md);
-  background: var(--well);
-  box-shadow: inset 0 0 0 1px var(--well-line);
-  font-size: 14px;
-  line-height: 1.55;
+  background: var(--tone-surface);
+  box-shadow: var(--tone-ring);
+  font-size: var(--fs-ui);
+  line-height: var(--lh-body);
   color: var(--ink-2);
 }
 .vrisk p {
   margin: 0;
 }
+.vcalls + .vrisk {
+  margin-top: 12px;
+}
 .vrisk__icon {
   flex: none;
-  margin-top: 1px;
+  margin-top: calc((1lh - 20px) / 2);
   color: var(--icon-warn);
 }
 
@@ -271,21 +283,21 @@
 .vpre {
   display: grid;
   gap: 16px;
-  padding: clamp(20px, 4vw, 36px);
+  padding: var(--pad-lg);
   border-radius: var(--r-xl);
 }
 .vpre__title {
   margin: 4px 0 0;
-  font-size: clamp(30px, 4.4vw, 44px);
-  font-weight: 650;
-  line-height: 1.08;
-  letter-spacing: -0.025em;
+  font-size: var(--fs-h1);
+  font-weight: var(--fw-head);
+  line-height: var(--lh-tight);
+  letter-spacing: var(--track-display);
   text-wrap: balance;
 }
 .vpre__lead {
   margin: 0;
-  font-size: var(--fs-md);
-  line-height: 1.55;
+  font-size: var(--fs-lg);
+  line-height: var(--lh-body);
   color: var(--ink-2);
   text-wrap: pretty;
 }
@@ -295,17 +307,17 @@
   align-items: center;
   gap: 8px 12px;
   margin: 0;
-  font-size: 14px;
+  font-size: var(--fs-ui);
   color: var(--ink-2);
 }
 .vpre__sub {
   margin: 12px 0 0;
   font-size: var(--fs-base);
-  font-weight: 600;
+  font-weight: var(--fw-ui);
 }
 .vpre__note {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--fs-ui);
   color: var(--ink-2);
 }
 .vsteps {
@@ -316,9 +328,10 @@
   list-style: none;
   counter-reset: vstep;
 }
+/* An .ic-row: the 32px chip centres on the first line and the step text hangs beside it. */
 .vsteps__row {
-  display: flex;
-  gap: 14px;
+  --ic: 32px;
+  --ic-gap: 14px;
   padding: 14px 0;
   border-top: 1px solid var(--hairline);
 }
@@ -327,23 +340,13 @@
 }
 .vsteps__row p {
   margin: 0;
-  line-height: 1.55;
+  line-height: var(--lh-body);
   color: var(--ink-2);
   text-wrap: pretty;
 }
 .vsteps__row strong {
   color: var(--ink);
-  font-weight: 600;
-}
-.vsteps__icon {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: var(--r-sm);
-  background: var(--well);
-  color: var(--ink);
+  font-weight: var(--fw-ui);
 }
 
 /* Address with copy and explorer link */
@@ -355,7 +358,7 @@
 }
 .vaddr code {
   margin-right: 4px;
-  font-size: 13.5px;
+  font-size: var(--fs-ui);
   font-variant-numeric: tabular-nums;
   color: var(--ink);
 }
@@ -364,7 +367,7 @@
   place-items: center;
   width: 28px;
   height: 28px;
-  border-radius: 8px;
+  border-radius: var(--r-xs);
   color: var(--ink-3);
   transition:
     background-color var(--t) var(--ease),
@@ -382,24 +385,35 @@
 }
 
 /* List header */
+/* The action sits on the title's line, centred on it, and the sub-line runs full width underneath. */
 .vhead {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 16px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 16px;
   margin-bottom: 20px;
 }
-.vhead__title {
-  margin: 0;
-  font-size: clamp(30px, 4vw, 40px);
-  font-weight: 650;
-  line-height: 1.1;
-  letter-spacing: -0.025em;
+.vhead > div {
+  display: contents;
+}
+.vhead > :not(div) {
+  grid-area: 1 / 2;
 }
 .vhead__sub {
-  margin: 6px 0 0;
+  grid-column: 1 / -1;
+}
+.vhead__title {
+  grid-area: 1 / 1;
+  margin: 0;
+  font-size: var(--fs-h1);
+  font-weight: var(--fw-head);
+  line-height: var(--lh-tight);
+  letter-spacing: var(--track-display);
+}
+.vhead__sub {
+  margin: var(--s-2) 0 0;
   color: var(--ink-2);
+  text-wrap: pretty;
 }
 .vtip {
   position: relative;
@@ -411,11 +425,11 @@
   right: 0;
   bottom: calc(100% + 8px);
   padding: 6px 10px;
-  border-radius: 8px;
+  border-radius: var(--r-xs);
   background: var(--ink);
   color: var(--bg);
-  font-size: 12.5px;
-  font-weight: 500;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-ui);
   white-space: nowrap;
   pointer-events: none;
   opacity: 0;
@@ -444,6 +458,9 @@
 .vfilter {
   margin-bottom: 12px;
 }
+.vrow--example + .vfilter {
+  margin-top: 20px;
+}
 .vseg {
   display: grid;
   width: 100%;
@@ -454,23 +471,23 @@
   isolation: isolate;
   min-height: 36px;
   padding: 0 14px;
-  border-radius: 9px;
-  font-size: 13.5px;
-  font-weight: 550;
+  border-radius: var(--r-xs);
+  font-size: var(--fs-ui);
+  font-weight: var(--fw-ui);
   color: var(--ink-2);
   transition:
     color var(--t) var(--ease),
     transform 120ms var(--ease-out);
 }
 .vseg__opt {
-  min-height: 44px;
+  min-height: 42px;
   padding: 0 10px;
-  font-size: 15px;
+  font-size: var(--fs-base);
   white-space: nowrap;
 }
 @media (max-width: 380px) {
   .vseg__opt {
-    font-size: 14px;
+    font-size: var(--fs-ui);
   }
 }
 .vfilter__opt:hover,
@@ -496,8 +513,17 @@
     inset 0 0 0 1px var(--line),
     0 1px 2px rgb(12 13 12 / 0.08);
 }
-.vseg__opt[data-side='for'][aria-checked='true'] .vseg__label::before,
-.vseg__opt[data-side='against'][aria-checked='true'] .vseg__label::before {
+/* For and Against always show their colour key, so an empty choice reads as two options, not a disabled control. */
+.vseg__opt[data-side] {
+  color: var(--ink);
+}
+@media (hover: hover) and (pointer: fine) {
+  .vseg__opt[data-side]:hover:not([aria-checked='true']) {
+    background: color-mix(in srgb, var(--ink) 5%, transparent);
+  }
+}
+.vseg__opt[data-side='for'] .vseg__label::before,
+.vseg__opt[data-side='against'] .vseg__label::before {
   content: '';
   display: inline-block;
   width: 8px;
@@ -508,7 +534,7 @@
   background: var(--accent);
   box-shadow: var(--accent-edge);
 }
-.vseg__opt[data-side='against'][aria-checked='true'] .vseg__label::before {
+.vseg__opt[data-side='against'] .vseg__label::before {
   background: var(--ink);
   opacity: 0.75;
 }
@@ -534,7 +560,7 @@
   background: var(--box);
   color: inherit;
   text-decoration: none;
-  box-shadow: inset 0 0 0 1px var(--hairline);
+  box-shadow: var(--ring);
   transition:
     background-color var(--d-fast) var(--ease),
     box-shadow var(--d-fast) var(--ease),
@@ -542,7 +568,7 @@
 }
 .vrow:hover {
   background: var(--surface-hover);
-  box-shadow: inset 0 0 0 1px var(--hairline-strong);
+  box-shadow: var(--ring-strong);
 }
 .vrow:active {
   transform: scale(0.995);
@@ -554,20 +580,20 @@
   gap: 12px;
 }
 .vrow__when {
-  font-size: 13px;
+  font-size: var(--fs-sm);
   color: var(--ink-2);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 .vrow__title {
   overflow: hidden;
-  font-size: 16.5px;
-  font-weight: 600;
+  font-size: var(--fs-base);
+  font-weight: var(--fw-head);
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 .vrow__meta {
-  font-size: 13px;
+  font-size: var(--fs-sm);
   color: var(--ink-3);
 }
 .vrow--ghost {
@@ -576,14 +602,14 @@
 .vghost {
   display: block;
   height: 12px;
-  border-radius: 6px;
+  border-radius: var(--r-xs);
   background: var(--well);
   animation: vghost 1.2s var(--ease-in-out) infinite alternate;
 }
 .vghost--chip {
   width: 72px;
   height: 22px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
 }
 .vghost--title {
   width: 60%;
@@ -601,7 +627,14 @@
   }
 }
 
+/* A quiet dot field on the right half of an empty card, away from its text, drawn in the card's own hue. */
+.orn--card {
+  --orn-inset: 0 0 0 50%;
+  --orn-at: 70% 50%;
+  --orn-ink: color-mix(in oklab, var(--tone, var(--ink)) 34%, transparent);
+}
 .vempty {
+  overflow: hidden;
   display: grid;
   justify-items: start;
   gap: 8px;
@@ -611,8 +644,8 @@
   margin: 0;
 }
 .vempty__title {
-  font-size: var(--fs-md);
-  font-weight: 600;
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-head);
   color: var(--ink);
 }
 .vempty .vbtn {
@@ -627,13 +660,13 @@
 .vbar {
   display: flex;
   overflow: hidden;
-  border-radius: 4px;
+  border-radius: var(--r-xs);
   background: var(--well);
-  box-shadow: inset 0 0 0 1px var(--hairline);
+  box-shadow: var(--ring);
 }
 .vbar--full {
   height: 8px;
-  margin: 16px 0 12px;
+  margin: var(--s-4) 0 0;
 }
 .vbar--mini {
   height: 4px;
@@ -652,9 +685,9 @@
 .vquorum__track {
   position: relative;
   height: 6px;
-  border-radius: 3px;
+  border-radius: var(--r-xs);
   background: var(--well);
-  box-shadow: inset 0 0 0 1px var(--hairline);
+  box-shadow: var(--ring);
 }
 .vquorum__fill {
   position: absolute;
@@ -675,10 +708,30 @@
   border-radius: 1px;
   background: var(--ink);
 }
+.vquorum {
+  margin-top: var(--s-4);
+  padding-top: calc(var(--s-4) + 18px);
+  border-top: 1px solid var(--hairline);
+}
 .vquorum__text {
-  margin: 8px 0 0;
-  font-size: 13px;
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s-3);
+  margin: var(--s-2) 0 0;
+  font-size: var(--fs-sm);
   color: var(--ink-2);
+}
+/* The tick names itself from above, so there is no separate legend to match up with it. */
+.vquorum__ticklabel {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: var(--fs-xs);
+  line-height: 14px;
+  font-weight: var(--fw-ui);
+  color: var(--ink-3);
+  white-space: nowrap;
 }
 
 /* Lock panel */
@@ -699,7 +752,7 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font-size: 14px;
+  font-size: var(--fs-ui);
   color: var(--ink-2);
   font-variant-numeric: tabular-nums;
 }
@@ -726,21 +779,21 @@
 }
 .vlock__rows {
   display: grid;
-  gap: 10px;
+  gap: 12px;
   margin: 0;
 }
 .vlock__rows div {
   display: flex;
   justify-content: space-between;
   gap: 12px;
-  font-size: 14.5px;
+  font-size: var(--fs-ui);
 }
 .vlock__rows dt {
   color: var(--ink-2);
 }
 .vlock__rows dd {
   margin: 0;
-  font-weight: 550;
+  font-weight: var(--fw-ui);
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
@@ -752,20 +805,19 @@
 .vlock__caption,
 .vlock__foot {
   margin: 0;
-  font-size: 13px;
-  line-height: 1.5;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-body);
   color: var(--ink-2);
 }
 .vlock__foot {
-  padding-top: 12px;
-  border-top: 1px solid var(--hairline);
+  padding-top: 4px;
   color: var(--ink-3);
 }
 .vlock__old {
   display: flex;
   justify-content: space-between;
   gap: 12px;
-  font-size: 13.5px;
+  font-size: var(--fs-ui);
   color: var(--ink-2);
 }
 
@@ -792,8 +844,8 @@
 }
 .vdlg__head h2 {
   margin: 0;
-  font-size: 18px;
-  font-weight: 600;
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-head);
 }
 .vdlg__close {
   display: grid;
@@ -816,12 +868,12 @@
   justify-content: space-between;
   gap: 12px;
   margin: 0;
-  font-size: 14.5px;
+  font-size: var(--fs-ui);
   color: var(--ink-2);
 }
 .vdlg__row strong {
   color: var(--ink);
-  font-weight: 600;
+  font-weight: var(--fw-ui);
   font-variant-numeric: tabular-nums;
 }
 .vdlg__notes {
@@ -829,14 +881,14 @@
   gap: 6px;
   margin: 0;
   padding-left: 18px;
-  font-size: 14px;
-  line-height: 1.5;
+  font-size: var(--fs-ui);
+  line-height: var(--lh-body);
   color: var(--ink-2);
 }
 .vdlg__note {
   margin: 0;
-  font-size: 14px;
-  line-height: 1.5;
+  font-size: var(--fs-ui);
+  line-height: var(--lh-body);
   color: var(--ink-2);
 }
 .vdlg__form {
@@ -850,12 +902,9 @@
   padding: 8px 0 0;
   text-align: center;
 }
-.vdlg__done svg {
-  color: var(--icon-ok);
-}
 .vdlg__done p {
   margin: 0;
-  font-weight: 550;
+  font-weight: var(--fw-ui);
 }
 
 /* Form fields */
@@ -885,12 +934,12 @@
   display: flex;
   justify-content: space-between;
   gap: 8px;
-  font-size: 13.5px;
-  font-weight: 550;
+  font-size: var(--fs-ui);
+  font-weight: var(--fw-ui);
   color: var(--ink-2);
 }
 .vfield__count {
-  font-weight: 500;
+  font-weight: var(--fw-ui);
   color: var(--ink-3);
   font-variant-numeric: tabular-nums;
   transition: color var(--t) var(--ease);
@@ -922,21 +971,21 @@
   border: 0;
   background: none;
   font: inherit;
-  font-size: 16px;
+  font-size: var(--fs-base);
   color: var(--ink);
   outline: none;
   font-variant-numeric: tabular-nums;
 }
 .vfield__unit {
-  font-size: 14px;
+  font-size: var(--fs-ui);
   color: var(--ink-3);
 }
 .vfield__max {
   height: 32px;
   padding: 0 10px;
-  border-radius: 8px;
-  font-size: 13px;
-  font-weight: 600;
+  border-radius: var(--r-xs);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-ui);
   background: var(--pill);
   box-shadow: inset 0 0 0 1px var(--line);
   transition:
@@ -950,7 +999,7 @@
   transform: scale(0.96);
 }
 .vfield__hint {
-  font-size: 13px;
+  font-size: var(--fs-sm);
   color: var(--ink-3);
   font-variant-numeric: tabular-nums;
 }
@@ -964,7 +1013,7 @@
   background: var(--well);
   box-shadow: inset 0 0 0 1px var(--well-line);
   font: inherit;
-  font-size: 16px;
+  font-size: var(--fs-base);
   color: var(--ink);
   outline: none;
   transition: box-shadow var(--t) var(--ease);
@@ -996,7 +1045,7 @@ fieldset.vfield > legend {
   gap: 2px;
   min-height: 48px;
   padding: 8px 12px;
-  border-radius: 9px;
+  border-radius: var(--r-xs);
   cursor: pointer;
   transition: transform 120ms var(--ease-out);
 }
@@ -1017,8 +1066,8 @@ fieldset.vfield > legend {
     0 1px 2px rgb(12 13 12 / 0.08);
 }
 .vpick__name {
-  font-size: 15px;
-  font-weight: 550;
+  font-size: var(--fs-base);
+  font-weight: var(--fw-ui);
   color: var(--ink-2);
   transition: color var(--t) var(--ease);
 }
@@ -1028,7 +1077,7 @@ fieldset.vfield > legend {
 }
 .vpick__meta {
   overflow-wrap: anywhere;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   color: var(--ink-3);
   font-variant-numeric: tabular-nums;
 }
@@ -1039,11 +1088,11 @@ fieldset.vfield > legend {
 }
 .vfield__area {
   resize: vertical;
-  line-height: 1.5;
+  line-height: var(--lh-body);
 }
 .vfield__area--mono {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 13.5px;
+  font-size: var(--fs-ui);
 }
 
 /* Lock stepper: allow, then lock */
@@ -1054,7 +1103,7 @@ fieldset.vfield > legend {
   margin: 0;
   padding: 0;
   list-style: none;
-  font-size: 14px;
+  font-size: var(--fs-ui);
   color: var(--ink-2);
 }
 .vstepper li {
@@ -1089,10 +1138,10 @@ fieldset.vfield > legend {
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-ui);
   background: var(--well);
-  box-shadow: inset 0 0 0 1px var(--hairline-strong);
+  box-shadow: var(--ring-strong);
   transition:
     background-color var(--d-med) var(--ease),
     color var(--d-med) var(--ease),
@@ -1105,8 +1154,8 @@ fieldset.vfield > legend {
   box-shadow: var(--accent-edge);
 }
 .vstepper__mark[data-phase='done'] {
-  background: var(--icon-ok-bg);
-  color: var(--icon-ok);
+  background: var(--icon-ok);
+  color: var(--icon-on);
   box-shadow: none;
 }
 
@@ -1117,8 +1166,8 @@ fieldset.vfield > legend {
   gap: 6px;
   min-height: 44px;
   margin: -8px 0 8px;
-  font-size: 14px;
-  font-weight: 550;
+  font-size: var(--fs-ui);
+  font-weight: var(--fw-ui);
   color: var(--ink-2);
   text-decoration: none;
   transition: color var(--t) var(--ease);
@@ -1132,6 +1181,26 @@ fieldset.vfield > legend {
 .vback:hover svg {
   transform: translateX(-2px);
 }
+.vexbanner {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0 0 20px;
+  padding: 12px 16px;
+  border-radius: var(--r-md);
+  font-size: var(--fs-ui);
+  font-weight: var(--fw-ui);
+  line-height: var(--lh-ui);
+  text-wrap: pretty;
+}
+.vexbanner > :first-child {
+  flex: none;
+}
+.vnotyet {
+  margin: 8px 0 0;
+  font-size: var(--fs-sm);
+  color: var(--ink-2);
+}
 .vdetail__head {
   display: grid;
   gap: 10px;
@@ -1140,16 +1209,16 @@ fieldset.vfield > legend {
 .vdetail__title {
   margin: 0;
   max-width: 28ch;
-  font-size: clamp(28px, 4vw, 40px);
-  font-weight: 650;
-  line-height: 1.12;
-  letter-spacing: -0.025em;
+  font-size: var(--fs-h1);
+  font-weight: var(--fw-head);
+  line-height: var(--lh-tight);
+  letter-spacing: var(--track-display);
   text-wrap: balance;
   overflow-wrap: anywhere;
 }
 .vdetail__meta {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--fs-ui);
   color: var(--ink-3);
 }
 .vdetail__grid {
@@ -1198,32 +1267,27 @@ fieldset.vfield > legend {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 14.5px;
+  font-size: var(--fs-ui);
 }
 .vresults__val {
   margin-left: auto;
   color: var(--ink-2);
   font-variant-numeric: tabular-nums;
 }
-.vcheck {
-  display: block;
-  color: var(--icon-neutral);
-}
-.vcheck--ok {
-  color: var(--icon-ok);
+/* The mark sits in a Swap; as a grid it drops the inline line box that would push the mark off the text's centre. */
+.vresults__checks li > .swap {
+  display: grid;
 }
 .vresults__rows {
   display: grid;
   gap: 8px;
-  margin: 16px 0 0;
-  padding-top: 14px;
-  border-top: 1px solid var(--hairline);
+  margin: var(--s-3) 0 0;
 }
 .vresults__rows div {
   display: flex;
   justify-content: space-between;
   gap: 12px;
-  font-size: 14.5px;
+  font-size: var(--fs-ui);
 }
 .vresults__rows dt {
   display: inline-flex;
@@ -1232,18 +1296,18 @@ fieldset.vfield > legend {
 }
 .vresults__rows dd {
   margin: 0;
-  font-weight: 550;
+  font-weight: var(--fw-ui);
   font-variant-numeric: tabular-nums;
 }
 .vresults__pct {
   margin-left: 6px;
-  font-weight: 450;
+  font-weight: var(--fw-body);
   color: var(--ink-3);
 }
 .vkey {
   width: 10px;
   height: 10px;
-  border-radius: 3px;
+  border-radius: var(--r-xs);
 }
 .vkey--for {
   background: var(--accent);
@@ -1258,9 +1322,10 @@ fieldset.vfield > legend {
   display: grid;
 }
 .vaction__caption {
-  margin: 8px 0 0;
-  font-size: 13px;
-  line-height: 1.5;
+  margin: var(--s-2) 0 0;
+  padding-inline: var(--pad-card);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-body);
   color: var(--ink-2);
 }
 .vbar-sticky {
@@ -1278,8 +1343,8 @@ fieldset.vfield > legend {
 
 .vyours p {
   margin: 0;
-  font-size: 14.5px;
-  line-height: 1.55;
+  font-size: var(--fs-ui);
+  line-height: var(--lh-body);
   color: var(--ink-2);
 }
 .vyours strong {
@@ -1298,7 +1363,7 @@ fieldset.vfield > legend {
   display: grid;
   grid-template-columns: 22px minmax(0, 1fr);
   gap: 12px;
-  padding-bottom: 18px;
+  padding-bottom: var(--s-5);
 }
 .vtime__step:last-child {
   padding-bottom: 0;
@@ -1320,15 +1385,21 @@ fieldset.vfield > legend {
     box-shadow var(--d-med) var(--ease);
 }
 .vtime__step[data-state='done'] .vtime__mark {
-  background: var(--icon-ok-bg);
+  background: var(--ink);
   box-shadow: none;
-  color: var(--icon-ok);
+  color: var(--bg);
 }
+/* The stage running now: the lime step disc of the proposal form, with an ink centre instead of a glow. */
 .vtime__step[data-state='current'] .vtime__mark {
   background: var(--accent);
-  box-shadow:
-    var(--accent-edge),
-    0 0 0 4px color-mix(in srgb, var(--accent) 30%, transparent);
+  box-shadow: var(--accent-edge);
+}
+.vtime__step[data-state='current'] .vtime__mark::after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent-ink);
 }
 .vtime__line {
   position: absolute;
@@ -1349,23 +1420,28 @@ fieldset.vfield > legend {
   margin: 0;
 }
 .vtime__title {
-  font-size: 14.5px;
-  font-weight: 600;
+  font-size: var(--fs-ui);
+  font-weight: var(--fw-head);
 }
 .vtime__step[data-state='next'] .vtime__title {
   color: var(--ink-2);
-  font-weight: 550;
+  font-weight: var(--fw-ui);
 }
 .vtime__note,
 .vtime__count {
-  font-size: 13px;
+  font-size: var(--fs-sm);
   color: var(--ink-2);
   font-variant-numeric: tabular-nums;
 }
 .vtime__count {
-  margin-top: 2px;
+  display: inline-flex;
+  margin-top: var(--s-2);
+  padding: 2px var(--s-2);
+  border-radius: var(--r-pill);
+  background: var(--well);
+  box-shadow: var(--ring);
   color: var(--ink);
-  font-weight: 550;
+  font-weight: var(--fw-ui);
 }
 
 /* Description */
@@ -1399,16 +1475,13 @@ fieldset.vfield > legend {
   gap: 10px;
   padding: 16px;
   border-radius: var(--r-md);
-  background: var(--box);
-  box-shadow: inset 0 0 0 1px var(--hairline);
-}
-.vcall[data-tone='warn'] {
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 45%, transparent);
+  background: var(--tone-surface);
+  box-shadow: var(--tone-ring);
 }
 .vcall__count {
   margin: 0;
-  font-size: 12.5px;
-  font-weight: 600;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-ui);
   letter-spacing: 0.02em;
   color: var(--ink-3);
 }
@@ -1418,22 +1491,20 @@ fieldset.vfield > legend {
   align-items: center;
   gap: 4px 6px;
   margin: 0;
-  font-size: 16px;
-  font-weight: 600;
+  font-size: var(--fs-base);
+  font-weight: var(--fw-head);
   overflow-wrap: anywhere;
 }
 .vcall__warn {
   display: flex;
   gap: 8px;
   margin: 0;
-  font-size: 13.5px;
-  line-height: 1.45;
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
   color: var(--warn);
 }
-.vcall__warn svg {
-  flex: none;
-  margin-top: 2px;
-  color: var(--icon-warn);
+.vcall__warn > .mark {
+  margin-top: calc((1lh - var(--mark)) / 2);
 }
 .vcall__diff {
   display: flex;
@@ -1450,7 +1521,7 @@ fieldset.vfield > legend {
   gap: 8px;
 }
 .vcall__k {
-  font-size: 13px;
+  font-size: var(--fs-sm);
   color: var(--ink-3);
 }
 .vcall__arrow {
@@ -1472,13 +1543,13 @@ fieldset.vfield > legend {
   }
 }
 .vcall__muted {
-  font-size: 13.5px;
+  font-size: var(--fs-ui);
   color: var(--ink-3);
 }
 .vcall__setup p,
 .vcall__foot {
   margin: 0;
-  font-size: 13.5px;
+  font-size: var(--fs-ui);
   color: var(--ink-2);
 }
 .vcall__foot {
@@ -1491,15 +1562,15 @@ fieldset.vfield > legend {
   overflow: auto;
   border-radius: var(--r-sm);
   background: var(--well);
-  font-size: 12px;
-  line-height: 1.5;
+  font-size: var(--fs-xs);
+  line-height: var(--lh-body);
   white-space: pre-wrap;
   word-break: break-all;
 }
 .vrules {
   width: 100%;
   border-collapse: collapse;
-  font-size: 14px;
+  font-size: var(--fs-ui);
   font-variant-numeric: tabular-nums;
 }
 .vrules th,
@@ -1507,12 +1578,12 @@ fieldset.vfield > legend {
   padding: 8px 0;
   border-top: 1px solid var(--hairline);
   text-align: left;
-  font-weight: 450;
+  font-weight: var(--fw-body);
 }
 .vrules thead th {
   border-top: 0;
-  font-size: 12.5px;
-  font-weight: 600;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-ui);
   color: var(--ink-3);
 }
 .vrules td {
@@ -1520,7 +1591,7 @@ fieldset.vfield > legend {
 }
 .vrules tr[data-changed] th,
 .vrules tr[data-changed] td:last-child {
-  font-weight: 650;
+  font-weight: var(--fw-ui);
   color: var(--ink);
 }
 
@@ -1537,8 +1608,8 @@ fieldset.vfield > legend {
   align-items: center;
   gap: 6px;
   min-height: 44px;
-  font-size: 14.5px;
-  font-weight: 550;
+  font-size: var(--fs-ui);
+  font-weight: var(--fw-ui);
   color: var(--ink-2);
   transition: color var(--t) var(--ease);
 }
@@ -1547,7 +1618,7 @@ fieldset.vfield > legend {
   color: var(--ink);
 }
 .vtabs__count {
-  font-size: 12.5px;
+  font-size: var(--fs-sm);
   color: var(--ink-3);
   font-variant-numeric: tabular-nums;
 }
@@ -1567,16 +1638,54 @@ fieldset.vfield > legend {
   list-style: none;
 }
 .vvoters__row {
+  display: grid;
+  gap: 8px;
+  padding: var(--s-3) 0;
+  border-bottom: 1px solid var(--hairline-faint);
+}
+.vvoters__line {
   display: flex;
   justify-content: space-between;
   gap: 12px;
-  padding: 10px 0;
-  border-bottom: 1px solid var(--hairline-faint);
-  font-size: 14px;
+  font-size: var(--fs-ui);
   font-variant-numeric: tabular-nums;
 }
-.vvoters__row span {
+.vvoters__line span {
   color: var(--ink-2);
+}
+.vcomments {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+}
+.vcomments__list {
+  display: grid;
+  gap: 10px;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.vcomment {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  padding-left: 12px;
+  border-left: 2px solid var(--hairline);
+}
+.vcomment__text {
+  margin: 0;
+  font-size: var(--fs-ui);
+  color: var(--ink);
+  line-height: var(--lh-body);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.vcomment__meta {
+  margin: 0;
+  font-size: var(--fs-xs);
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
 }
 .vvoters__empty {
   margin: 12px 0;
@@ -1589,8 +1698,8 @@ fieldset.vfield > legend {
 /* Propose flow */
 .vpropose {
   display: grid;
-  gap: 20px;
-  max-width: 760px;
+  gap: var(--s-5);
+  max-width: var(--w-read);
   margin: 0 auto;
 }
 .vpropose .vback {
@@ -1608,8 +1717,8 @@ fieldset.vfield > legend {
   flex: 1;
   align-items: center;
   gap: 8px;
-  font-size: 14px;
-  font-weight: 550;
+  font-size: var(--fs-ui);
+  font-weight: var(--fw-ui);
   color: var(--ink-3);
   transition: color var(--d-med) var(--ease);
 }
@@ -1627,10 +1736,10 @@ fieldset.vfield > legend {
   width: 24px;
   height: 24px;
   border-radius: 50%;
-  font-size: 12px;
-  font-weight: 650;
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-ui);
   background: var(--well);
-  box-shadow: inset 0 0 0 1px var(--hairline-strong);
+  box-shadow: var(--ring-strong);
   transition:
     background-color var(--d-med) var(--ease),
     color var(--d-med) var(--ease),
@@ -1648,6 +1757,7 @@ fieldset.vfield > legend {
 }
 .vprog__line {
   flex: 1;
+  margin-inline: var(--s-1);
   height: 2px;
   min-width: 12px;
   overflow: hidden;
@@ -1660,13 +1770,18 @@ fieldset.vfield > legend {
   background: var(--ink);
   transform-origin: left;
 }
+/* Phones keep every label: smaller type and tighter joins fit all three steps on a 320px row. */
 @media (max-width: 480px) {
-  .vprog__step:not([data-state='current']) .vprog__label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
+  .vprog {
+    gap: 6px;
+  }
+  .vprog__step {
+    gap: 6px;
+    font-size: var(--fs-sm);
+  }
+  .vprog__line {
+    min-width: 8px;
+    margin-inline: 0;
   }
 }
 .vpropose__step {
@@ -1675,8 +1790,31 @@ fieldset.vfield > legend {
 }
 .vpropose__nav {
   display: flex;
+  align-items: center;
   justify-content: flex-end;
   gap: 8px;
+}
+.vpropose__why {
+  margin-right: auto;
+}
+.vpropose__why p {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--ink-3);
+}
+/* On a phone the step's button runs full width under its reason, like every other row in the form. */
+@media (max-width: 640px) {
+  .vpropose__nav {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .vpropose__why {
+    margin-right: 0;
+  }
+}
+.vform__note {
+  display: block;
+  margin: 0;
 }
 .vchanges {
   display: grid;
@@ -1704,8 +1842,8 @@ fieldset.vfield > legend {
   padding: 14px 16px;
   border-radius: var(--r-md);
   background: var(--well);
-  font-size: 14.5px;
-  line-height: 1.5;
+  font-size: var(--fs-ui);
+  line-height: var(--lh-body);
   color: var(--ink-2);
   transition: background-color var(--d-med) var(--ease);
 }
@@ -1721,19 +1859,21 @@ fieldset.vfield > legend {
 .verror {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-start;
   gap: 12px;
   max-width: 720px;
   margin: 0 auto;
-}
-.verror > svg {
-  flex: none;
-  color: var(--icon-no);
 }
 .verror p {
   flex: 1;
   min-width: 200px;
   margin: 0;
+}
+.verror > .mark {
+  margin-top: calc((1lh - var(--mark)) / 2);
+}
+.verror > .vbtn {
+  align-self: center;
 }
 .vmissing {
   display: grid;
@@ -1751,9 +1891,6 @@ fieldset.vfield > legend {
   .vcard {
     padding: 16px;
   }
-  .vhead {
-    align-items: flex-start;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1767,114 +1904,81 @@ fieldset.vfield > legend {
 .vstatus {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
+  align-items: start;
   gap: 8px 12px;
   margin: 0 0 24px;
   padding: 12px 16px;
   border-radius: var(--r-md);
-  background: var(--well);
-  box-shadow: inset 0 0 0 1px var(--well-line);
-  font-size: 14px;
-  line-height: 1.5;
+  background: var(--tone-surface);
+  box-shadow: var(--tone-ring);
+  font-size: var(--fs-ui);
+  line-height: var(--lh-body);
   color: var(--ink-2);
-}
-.vstatus__icon {
-  flex: none;
-  color: var(--icon-info);
 }
 .vstatus__text {
   margin: 0;
-  text-wrap: pretty;
+  text-wrap: balance;
+}
+.vstatus__icon {
+  margin-top: calc((1lh - var(--mark)) / 2);
+}
+/* The link sits on the first line of the notice, not centred on a two-line block. */
+.vstatus__text,
+.vstatus__link {
+  align-self: baseline;
+}
+.vstatus__link {
+  white-space: nowrap;
 }
 @media (max-width: 640px) {
-  .vstatus {
-    align-items: start;
-  }
-  .vstatus__icon {
-    margin-top: 2px;
-  }
   .vstatus__link {
     grid-column: 2;
     justify-self: start;
   }
 }
 
-/* An action that can't run yet: looks disabled, still pressable so it can say why */
+/* An action that can't run yet keeps its colour; pressing it says why instead of looking switched off. */
 .vbtn.is-notyet {
-  opacity: 0.5;
-  cursor: not-allowed;
+  cursor: help;
 }
-.vbtn.is-notyet:active {
-  transform: none;
+/* A lime action that can't run yet quiets its label, like a disabled one, so it never reads as ready to send. */
+.vbtn.is-notyet.act--accent {
+  color: color-mix(in oklab, var(--accent-ink) 48%, var(--accent));
 }
-.vnotyet {
-  margin: 0;
-  padding-top: 4px;
-  font-size: 13px;
-  line-height: 1.5;
-  color: var(--ink-2);
-  text-wrap: pretty;
+/*
+ * Unlock, Unstake and the other secondary actions (Change URL, Cancel unstake, Add another change) are white with a
+ * hairline and dark text: the quiet counterpart to the lime Lock and Add stake.
+ */
+.vbtn--unlock.act,
+.vbtn.act--quiet {
+  background: var(--n-box);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--hairline-strong);
+}
+.vbtn--unlock.act:hover:not(:disabled),
+.vbtn.act--quiet:hover:not(:disabled) {
+  background: var(--surface-hover);
+}
+.vbtn--unlock.act:disabled:not(.is-notyet),
+.vbtn.act--quiet:disabled {
+  color: var(--ink-3);
 }
 
-/* The rules card */
-.vrulecard .vlock__rows {
-  margin-bottom: 12px;
-}
-
-/* The example: set apart from real proposals on the list, labelled on every surface */
-.vrow--example {
-  margin-bottom: 20px;
-  background: transparent;
-  box-shadow: none;
-  border: 1px dashed var(--hairline-strong);
-}
-.vrow--example .vrow__title {
-  color: var(--ink-2);
-}
-.vexbanner {
+/* The example notice in the vote dialog: one short line with an info mark, set apart on a soft surface. */
+.vdlg__demo {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
-  margin: 0 0 20px;
-  padding: 12px 16px;
-  border-radius: var(--r-md);
-  background: color-mix(in srgb, var(--warn) 12%, transparent);
-  color: var(--ink);
-  font-size: 14.5px;
-  font-weight: 550;
-  line-height: 1.45;
-}
-.vexbanner svg {
-  flex: none;
-  margin-top: 1px;
-  color: var(--icon-warn);
-}
-.vdetail__chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.vname {
-  font-size: 13.5px;
-  font-weight: 550;
-  overflow-wrap: anywhere;
-}
-.vdlg__demo {
+  gap: var(--s-2);
   margin: 0;
-  padding: 10px 12px;
-  border-radius: var(--r-sm);
-  background: color-mix(in srgb, var(--warn) 12%, transparent);
-  font-size: 13.5px;
-  line-height: 1.5;
-  color: var(--ink);
+  padding: var(--s-3) var(--s-4);
+  border-radius: var(--r-md);
+  background: var(--surface-soft);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-ui);
+  color: var(--ink-2);
 }
-
-@media (max-width: 900px) {
-  .vpage:has(> .vpage__main > .vlist) > .vpage__side > .vrulecard {
-    order: 1;
-    margin: 24px 0 0;
-  }
-  .vpage:has(> .vpage__main > .vlist) > .vpage__side > .vrulecard + .vrisk {
-    margin-top: 16px;
-  }
+.vdlg__demo > .mark {
+  flex: none;
+  margin-top: calc((1lh - var(--mark)) / 2);
 }

@@ -19,7 +19,7 @@ Robinhood Chain first, then Base, Ethereum, Arbitrum, Optimism and BNB Chain. No
 
 ## Does Moor hold my money?
 
-No. Your funds sit in contracts that have no owner or admin. Nobody, Moor included, can move or recover them through the contracts as they are. The contracts can be upgraded, but only by a vote of Moor token holders followed by a 14-day wait, and nobody can upgrade them before the Moor token exists. Some token issuers can freeze addresses, including a Moor vault, and chain operators can delay or block transactions. See [Security](/docs/security).
+No. Your funds sit in contracts that have no owner or admin. Nobody, Moor included, can move or recover them through the contracts as they are. The contracts can be upgraded, but only by a vote of Moor token holders followed by a 7-day wait, and nobody can upgrade them before the Moor token exists. Some token issuers can freeze addresses, including a Moor vault, and chain operators can delay or block transactions. See [Security](/docs/security).
 
 ## Does Moor make me anonymous?
 

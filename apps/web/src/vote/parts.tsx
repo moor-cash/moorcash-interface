@@ -1,26 +1,27 @@
-import { ArrowRight, Info, ShieldWarning } from '@phosphor-icons/react';
+import { ArrowRight, ShieldWarning } from '@phosphor-icons/react';
 
 import { Addr } from '../components/chain/parts';
+import { Term, termLabel } from '../components/InfoTip';
 import { Link } from '../components/Link';
+import { Mark } from '../components/Mark';
 import { Reveal } from '../components/Presence';
-import { bpsText, durationText, type Parameters } from '../lib/governance';
+import { bpsText, durationText, STARTING_PARAMETERS, type Parameters } from '../lib/governance';
 import type { PendingGov } from './pending';
 import type { NotYet } from './useNotYet';
+import { TIPS } from './tips';
 
 /**
  * The risk every vote carries, said plainly. `timelock` is read from the contract once it is live; before that the
  * contract's starting value applies.
  */
 export function RiskNote({ timelock }: { timelock: number | null }) {
-  const wait = timelock === null ? '14 days' : durationText(timelock);
+  const wait = durationText(timelock ?? STARTING_PARAMETERS.timelockDelay);
   return (
-    <aside className="vrisk" aria-label="Risk">
-      <ShieldWarning size={20} className="vrisk__icon" aria-hidden="true" />
+    <aside className="vrisk tint--amber" aria-label="Risk">
+      <ShieldWarning size={20} weight="fill" className="vrisk__icon" aria-hidden="true" />
       <p>
-        A passed vote can replace the code of the Pool and the Vaults that hold deposits. If one
-        group gathered enough votes, it could install code that takes funds. That is why every
-        passed proposal waits {wait} before it can run: you can read exactly what it changes and
-        withdraw first.
+        A passed vote can replace the Pool and Vault code, even with code that takes funds. Each
+        passed proposal waits {wait} before it runs, so you can withdraw first.
       </p>
     </aside>
   );
@@ -30,7 +31,7 @@ export function RiskNote({ timelock }: { timelock: number | null }) {
 export function PendingLine({ pending }: { pending: PendingGov }) {
   return (
     <div className="vstatus" role="status">
-      <Info size={18} className="vstatus__icon" aria-hidden="true" />
+      <Mark tone="info" size={18} className="vstatus__icon" />
       <p className="vstatus__text">
         {pending.config ? (
           <>
@@ -62,10 +63,10 @@ export function RulesCard({
 }) {
   const rows = [
     ['To propose', `${bpsText(p.proposalThresholdBps)}% of supply locked`],
-    ['Quorum', `${bpsText(p.quorumBps)}% of supply`],
+    ['Quorum', `${bpsText(p.quorumBps)}% of supply`, TIPS.quorum],
     ['Voting', durationText(p.votingPeriod)],
     ['Wait after passing', durationText(p.timelockDelay)],
-    ['Window to run it', durationText(executionWindow)],
+    ['Window to run it', durationText(executionWindow), TIPS.window],
   ] as const;
   return (
     <section className="vcard vrulecard" aria-labelledby="vrulecard-title">
@@ -73,17 +74,23 @@ export function RulesCard({
         The rules
       </h2>
       <dl className="vlock__rows">
-        {rows.map(([k, v]) => (
+        {rows.map(([k, v, tip]: readonly [string, string, string?]) => (
           <div key={k}>
-            <dt>{k}</dt>
-            <dd>{v}</dd>
+            <dt>
+              {tip ? (
+                <Term tip={tip} label={termLabel(k)}>
+                  {k}
+                </Term>
+              ) : (
+                k
+              )}
+            </dt>
+            <dd className="num">{v}</dd>
           </div>
         ))}
       </dl>
       <p className="vlock__foot">
-        {fromChain
-          ? 'Read from the Governance contract. Only a vote can change them.'
-          : 'What Governance starts with. Only a vote can change them later.'}
+        {fromChain ? 'Read from Governance.' : 'Starting values.'} Only a vote can change them.
       </p>
     </section>
   );

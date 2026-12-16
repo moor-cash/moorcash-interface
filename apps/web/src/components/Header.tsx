@@ -1,20 +1,15 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState } from 'react';
 import { AnimatePresence, m } from 'motion/react';
 import { EASE_OUT, SPRING } from '../lib/motion';
-import {
-  CaretDown,
-  ChartPieSlice,
-  ClockCounterClockwise,
-  GearSix,
-  Scales,
-} from '@phosphor-icons/react';
+import { CaretDown, ClockCounterClockwise, GearSix } from '@phosphor-icons/react';
 
 import { Brand } from './Brand';
 import { Link } from './Link';
 import { MobileMenu } from './MobileMenu';
 import { useMenuBar } from '../lib/menuBar';
 import { NavMenu } from './NavMenu';
-import { LINK_GROUPS, TAB_ICONS, TABS, type HeaderPanel, type Page, type Tab } from './navItems';
+import { LINK_GROUPS, NAV_GLYPHS, TABS, type HeaderPanel, type Page, type Tab } from './navItems';
+import { IconChip } from './IconChip';
 import { PrefsMenu } from './PrefsMenu';
 import { Socials } from './Socials';
 
@@ -80,33 +75,26 @@ export function Header({
   const products: {
     title: string;
     body: string;
-    icon: ReactNode;
+    glyph: keyof typeof NAV_GLYPHS;
     run: () => void;
-    lead?: boolean;
   }[] = [
-    {
-      title: 'Private Swap',
-      body: 'Trade any token',
-      icon: TAB_ICONS.swap,
-      run: () => openTab('swap'),
-      lead: true,
-    },
+    { title: 'Private Swap', body: 'Trade any token.', glyph: 'swap', run: () => openTab('swap') },
     {
       title: 'Portfolio',
-      body: 'Your private balance',
-      icon: <ChartPieSlice size={20} aria-hidden="true" />,
+      body: 'Your private balance.',
+      glyph: 'portfolio',
       run: () => showPage('portfolio'),
     },
     {
       title: 'Private Send',
-      body: 'Pay any Moor address',
-      icon: TAB_ICONS.send,
+      body: 'Pay any Moor address.',
+      glyph: 'send',
       run: () => openTab('send'),
     },
     {
       title: 'Vote',
-      body: 'Decide upgrades with locked Moor',
-      icon: <Scales size={20} aria-hidden="true" />,
+      body: 'Lock Moor to vote.',
+      glyph: 'vote',
       run: () => showPage('vote'),
     },
   ];
@@ -145,12 +133,10 @@ export function Header({
                 key={p.title}
                 type="button"
                 role="menuitem"
-                className="bmenu__product"
+                className="bmenu__product ic-row"
                 onClick={p.run}
               >
-                <span className="bmenu__icon" data-lead={p.lead || undefined}>
-                  {p.icon}
-                </span>
+                <IconChip {...NAV_GLYPHS[p.glyph]} />
                 <span>
                   <strong>{p.title}</strong>
                   <small>{p.body}</small>
@@ -199,6 +185,7 @@ export function Header({
               <button
                 type="button"
                 className="nav__link"
+                data-label="Trade"
                 aria-current={page === 'swap' ? 'page' : undefined}
                 {...props}
                 onClick={() => {
@@ -220,7 +207,7 @@ export function Header({
                 aria-current={page === 'swap' && tab === t.id ? 'true' : undefined}
                 onClick={() => openTab(t.id)}
               >
-                {TAB_ICONS[t.id]}
+                <IconChip {...NAV_GLYPHS[t.id]} size={28} />
                 {t.label}
               </button>
             ))}
@@ -228,6 +215,7 @@ export function Header({
           <button
             type="button"
             className="nav__link"
+            data-label="Vote"
             aria-current={page === 'vote' ? 'page' : undefined}
             onClick={() => showPage('vote')}
           >
@@ -237,6 +225,7 @@ export function Header({
           <button
             type="button"
             className="nav__link"
+            data-label="Relayers"
             aria-current={page === 'relayers' ? 'page' : undefined}
             onClick={() => showPage('relayers')}
           >
@@ -246,6 +235,7 @@ export function Header({
           <button
             type="button"
             className="nav__link"
+            data-label="Portfolio"
             aria-current={page === 'portfolio' ? 'page' : undefined}
             onClick={() => showPage('portfolio')}
           >

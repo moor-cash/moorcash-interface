@@ -13,6 +13,7 @@ import {
   type AccountGov,
   type LiveGov,
   type ProposalData,
+  type VoteComment,
 } from '../lib/governance';
 import type { GovActions, OnStage } from './useGovernance';
 
@@ -52,7 +53,7 @@ export const EXAMPLE_NAMES: ReadonlyMap<string, string> = new Map([
   ...VOTERS.map((v) => [v.voter, v.name] as const),
 ]);
 
-const BODY = `The new Pool version rounds fees on very small withdrawals in the depositor's favor and emits one more event, so relayers can confirm a withdrawal without re-reading the whole block.
+const BODY = `The new Pool version rounds fees on very small withdrawals in the depositor’s favor and emits one more event, so relayers can confirm a withdrawal without re-reading the whole block.
 
 Nothing about deposits changes. The storage layout is the same, so every balance carries over as it is.
 
@@ -61,6 +62,37 @@ Nothing about deposits changes. The storage layout is the same, so every balance
 - Compare the new code with the current code on the explorer.
 - Read the security review of the change.
 - A real proposal links both here. This example has nothing to link to.`;
+
+/** Example comments, written for this page only. ana.example changed their mind once, so one comment is older. */
+function exampleComments(createdAt: number): VoteComment[] {
+  const by = (name: string) => VOTERS.find((v) => v.name === name)!.voter;
+  return [
+    {
+      voter: by('ana.example'),
+      text: 'Waiting for the security review before I decide.',
+      support: false,
+      blockNumber: 1n,
+      logIndex: 0,
+      at: createdAt + 5 * HOUR,
+    },
+    {
+      voter: by('ana.example'),
+      text: 'Read the security review and the diff. The storage layout matches, so switching to For.',
+      support: true,
+      blockNumber: 2n,
+      logIndex: 0,
+      at: createdAt + 2 * DAY,
+    },
+    {
+      voter: by('eli.example'),
+      text: 'The fee change is fine, but I would rather ship it with the next relayer update.',
+      support: false,
+      blockNumber: 3n,
+      logIndex: 0,
+      at: createdAt + 2 * DAY + 6 * HOUR,
+    },
+  ];
+}
 
 /** The example at a mid-vote point: three days in, four to go, quorum not reached yet. Built from `now`. */
 export function exampleGov(now: number): {
@@ -95,9 +127,11 @@ export function exampleGov(now: number): {
     body: BODY,
     targets: [POOL],
     calldatas: [encodeUpgrade(target, POOL_V2, null)] as Hex[],
+    textOnly: false,
     createdAt,
     executedTx: null,
     voters,
+    comments: exampleComments(createdAt),
   };
   const live: LiveGov = {
     config: {
@@ -144,7 +178,7 @@ export const DEMO_ACTIONS: GovActions = {
   approve: (_amount, onStage) => walkThrough(onStage),
   lock: (_amount, onStage) => walkThrough(onStage),
   unlock: (_token, _amount, onStage) => walkThrough(onStage),
-  vote: (_id, _support, onStage) => walkThrough(onStage),
+  vote: (_id, _support, _comment, onStage) => walkThrough(onStage),
   execute: (_p, onStage) => walkThrough(onStage),
   propose: (_targets, _calldatas, _description, onStage) => walkThrough(onStage).then(() => 0n),
 };

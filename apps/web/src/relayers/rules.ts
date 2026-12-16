@@ -32,7 +32,7 @@ export function unstakeWarnings(
   return {
     drop:
       account.staked >= rules.minStake && after < rules.minStake
-        ? "You'll drop under the minimum and stop being offered from the moment this lands."
+        ? 'You’ll drop under the minimum and stop being offered from the moment this lands.'
         : null,
     restart:
       account.pending > 0n
@@ -55,14 +55,14 @@ export function stakeHint(
       text: `Your wallet holds ${amountText(wallet, token.decimals)} ${token.symbol}.`,
       block: true,
     };
-  if (amount >= minStake) return { text: "You'll be listed as soon as this lands.", block: false };
+  if (amount >= minStake) return { text: 'You’ll be listed as soon as this lands.', block: false };
   if (amount > 0n)
     return {
-      text: `Below the ${min} minimum: you'll be registered but not offered until you add more.`,
+      text: `Below the ${min} minimum: you’ll be registered but not offered until you add more.`,
       block: false,
     };
   return {
-    text: "You can register now and stake later. You won't be offered until you reach the minimum.",
+    text: 'You can register now and stake later. You won’t be offered until you reach the minimum.',
     block: false,
   };
 }
@@ -81,12 +81,12 @@ export function relayerWarnings(
   return {
     below: active
       ? null
-      : `Your stake is under the ${amountText(minStake, token.decimals)} ${token.symbol} minimum, so the app doesn't offer you. Add ${amountText(minStake - account.staked, token.decimals)} ${token.symbol} to be listed again.`,
+      : `Your stake is under the ${amountText(minStake, token.decimals)} ${token.symbol} minimum, so the app doesn’t offer you. Add ${amountText(minStake - account.staked, token.decimals)} ${token.symbol} to be listed again.`,
     headroom:
       active && router && account.staked * HEADROOM_DEN < minStake * HEADROOM_NUM
-        ? "Each relay burns part of your stake. You're within 10% of the minimum."
+        ? 'Each relay burns part of your stake. You’re within 10% of the minimum.'
         : null,
-    https: https ? null : "Your URL isn't https, so the app can't reach you. Change it.",
+    https: https ? null : 'Your URL isn’t https, so the app can’t reach you. Change it.',
   };
 }
 

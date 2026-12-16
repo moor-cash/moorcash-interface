@@ -13,7 +13,7 @@ import { REGISTRY_FAILED } from '../lib/relayersTx';
 import { DemoNote } from './DemoNote';
 import { StakeDialog } from './StakeDialog';
 import { relayerWarnings } from './rules';
-import { ExampleChip, RelayerChip } from './StatusChip';
+import { RelayerChip } from './StatusChip';
 import { UrlDialog } from './UrlDialog';
 import type { FeeProbe, RelayerActions } from './useRelayers';
 import { ErrorLine, TxButton } from '../components/chain/parts';
@@ -59,21 +59,9 @@ export function YourRelayer({
     <section className="vcard rl-mine" aria-labelledby="rl-mine-title">
       <h2 id="rl-mine-title" className="vcard__title rl-mine__title">
         Your relayer
-        {demo && <ExampleChip />}
       </h2>
-      {demo && (
-        <p className="rl-mine__demo">
-          What the owner of a relayer sees. Try the buttons: each one walks through its steps and
-          sends nothing.
-        </p>
-      )}
+      {/* Stake and share have their own card below; this one is about what the owner can do. */}
       <dl className="vlock__rows">
-        <div>
-          <dt>Stake</dt>
-          <dd>
-            {amountText(account.staked, decimals)} {symbol}
-          </dd>
-        </div>
         <div>
           <dt>Status</dt>
           <dd>
@@ -122,7 +110,7 @@ export function YourRelayer({
           </button>
           <button
             type="button"
-            className="act act--sm act--quiet vbtn"
+            className="act act--sm vbtn vbtn--unlock"
             disabled={account.staked === 0n}
             onClick={() => show('unstake')}
           >

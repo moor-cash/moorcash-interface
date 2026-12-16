@@ -6,11 +6,20 @@ import { gasPrice, isUserRejection } from '../lib/onchain';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, m } from 'motion/react';
 import { Shield } from './Shield';
+import { Term } from './InfoTip';
+import { TIPS } from '../swap/tips';
 import { AutoHeight } from './AutoHeight';
 import { Pop, Reveal, Swap } from './Presence';
 import { DURATION, EASE_OUT } from '../lib/motion';
 
-export type ReviewRow = { label: string; value: ReactNode; strong?: boolean };
+export type ReviewRow = {
+  label: string;
+  value: ReactNode;
+  strong?: boolean;
+  /** Puts a (?) after the label; a caution tone draws (!) for things that cost privacy. */
+  tip?: ReactNode;
+  tone?: 'info' | 'caution';
+};
 
 type Props = {
   title: string;
@@ -202,18 +211,32 @@ export function Review({
                 <dl className="sheet__rows">
                   {rows.map((r) => (
                     <div key={r.label} className={r.strong ? 'is-strong' : undefined}>
-                      <dt>{r.label}</dt>
+                      <dt>
+                        {r.tip ? (
+                          <Term tip={r.tip} tone={r.tone} label={`About ${r.label.toLowerCase()}`}>
+                            {r.label}
+                          </Term>
+                        ) : (
+                          r.label
+                        )}
+                      </dt>
                       <dd>{r.value}</dd>
                     </div>
                   ))}
                   {relayed ? (
                     <div>
-                      <dt>Network gas</dt>
+                      <dt>
+                        <Term tip={TIPS.gas}>Network gas</Term>
+                      </dt>
                       <dd>Paid by the relayer</dd>
                     </div>
                   ) : (
                     <div>
-                      <dt>Network gas (est.)</dt>
+                      <dt>
+                        <Term tip={TIPS.gas} label="What is network gas?">
+                          Network gas (est.)
+                        </Term>
+                      </dt>
                       <dd>{gas ?? <span className="skel skel--sm" aria-label="Estimating" />}</dd>
                     </div>
                   )}
@@ -221,13 +244,13 @@ export function Review({
                 {after}
                 {privacy && (
                   <p className={`expo expo--${privacy.kind}`}>
-                    <Shield kind={privacy.kind} size={18} tone />
+                    <Shield kind={privacy.kind} size={18} />
                     <span>{privacy.text}</span>
                   </p>
                 )}
                 {blocked && (
                   <p className="expo expo--link" role="note">
-                    <Shield kind="public" size={18} tone />
+                    <Shield kind="public" size={18} />
                     <span>{fromWallet.warning}</span>
                   </p>
                 )}

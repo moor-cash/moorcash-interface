@@ -1,18 +1,27 @@
 import type { ReactNode } from 'react';
 
 import { Link } from '../components/Link';
+import { Mark } from '../components/Mark';
 import type { Block } from './parse';
 
 // Code spans come first so their contents are never read as bold or links.
 const INLINE =
   /`([^`]+)`|\*\*([^*]+)\*\*|\[([^\]]+)\]\(([^)\s]+)\)|(https:\/\/[^\s)`]+[^\s).,;:`])/g;
 
+// A quote that tells the reader not to do something is a caution; any other quote is a pointer.
+const CAUTION = /\b(do not|not live|never)\b/i;
+const isCaution = (text: string) => CAUTION.test(text);
+
+// The sources are typed with straight apostrophes; the page sets them curly, as the rest of the site does. Code spans
+// and URLs are matched before this runs, so their characters are kept as written.
+const typeset = (plain: string) => plain.replace(/(?<=\p{L})'(?=\p{L})/gu, '’');
+
 export function Inline({ text }: { text: string }) {
   const out: ReactNode[] = [];
   let last = 0;
   for (const m of text.matchAll(INLINE)) {
     const at = m.index;
-    if (at > last) out.push(text.slice(last, at));
+    if (at > last) out.push(typeset(text.slice(last, at)));
     const [, code, bold, label, href, bare] = m;
     if (code !== undefined) out.push(<code key={at}>{code}</code>);
     else if (bold !== undefined)
@@ -35,13 +44,22 @@ export function Inline({ text }: { text: string }) {
       );
     last = at + m[0].length;
   }
-  if (last < text.length) out.push(text.slice(last));
+  if (last < text.length) out.push(typeset(text.slice(last)));
   return <>{out}</>;
 }
 
 /** Long all-caps legal clauses are set in small caps, so they stay readable without losing their emphasis. */
 const isShouting = (text: string) =>
   text.length > 80 && text === text.toUpperCase() && /[A-Z]/.test(text);
+
+/** A column of figures (or "None") reads as a ledger: right-aligned, tabular, kept on one line. */
+const FIGURE = /^(none|[$€]?[\d.,]+\s?%?)$/i;
+const figureColumns = (rows: string[][]) =>
+  new Set(
+    (rows[0] ?? [])
+      .map((_, j) => j)
+      .filter((j) => j > 0 && rows.every((row) => FIGURE.test((row[j] ?? '').trim()))),
+  );
 
 export function Markdown({ blocks }: { blocks: Block[] }) {
   return blocks.map((block, i) => {
@@ -72,22 +90,26 @@ export function Markdown({ blocks }: { blocks: Block[] }) {
           </Tag>
         );
       }
-      case 'quote':
+      case 'quote': {
+        const caution = isCaution(block.text);
         return (
-          <aside key={i} className="md-callout">
+          <aside key={i} className={`md-callout tint${caution ? ' tint--amber' : ''}`}>
+            <Mark tone={caution ? 'warn' : 'info'} size={20} />
             <p>
               <Inline text={block.text} />
             </p>
           </aside>
         );
-      case 'table':
+      }
+      case 'table': {
+        const figures = figureColumns(block.rows);
         return (
           <div key={i} className="md-table" role="region" aria-label="Table" tabIndex={0}>
             <table>
               <thead>
                 <tr>
                   {block.head.map((c, j) => (
-                    <th key={j} scope="col">
+                    <th key={j} scope="col" className={figures.has(j) ? 'md-fig' : undefined}>
                       <Inline text={c} />
                     </th>
                   ))}
@@ -97,7 +119,7 @@ export function Markdown({ blocks }: { blocks: Block[] }) {
                 {block.rows.map((row, r) => (
                   <tr key={r}>
                     {row.map((c, j) => (
-                      <td key={j}>
+                      <td key={j} className={figures.has(j) ? 'md-fig' : undefined}>
                         <Inline text={c} />
                       </td>
                     ))}
@@ -107,6 +129,7 @@ export function Markdown({ blocks }: { blocks: Block[] }) {
             </table>
           </div>
         );
+      }
     }
   });
 }

@@ -34,6 +34,7 @@ import {
   walletChoice,
 } from './privacy';
 import { Fanout, type Recipient } from './PrivatePanel';
+import { TIPS } from './tips';
 import type {
   Done,
   LocalQuote,
@@ -203,13 +204,13 @@ function PrivateSwapForm() {
   if (!value) label = 'Enter an amount';
   else if (value > balance) label = 'Insufficient private balance';
   else if (loading) label = 'Getting a quote…';
-  else if (failed) label = "Couldn't reach the test router";
+  else if (failed) label = 'Couldn’t reach the test router';
   else if (!quote) label = 'The fee is more than the amount';
   else if (problem === 'no-address') label = 'Add a Moor address';
   else if (problem === 'bad-address') label = 'Check the Moor addresses';
   else if (problem === 'no-amount') label = 'Enter an amount for each address';
   else if (problem === 'over-minimum')
-    label = `More than the swap's minimum of ${fmt(floor, decimalsOf(to))} ${to}`;
+    label = `More than the swap’s minimum of ${fmt(floor, decimalsOf(to))} ${to}`;
   else if (problem === 'lone-takes-all')
     label = 'Keep a little of the output yourself, or add another address';
   else if (minOut > quote.amountOut)
@@ -304,13 +305,13 @@ function PrivateSwapForm() {
             {extraSends > 0
               ? `, then ${extraSends === 1 ? 'one private send' : `${extraSends} private sends`}`
               : ', in one transaction'}
-            . The pair, the amount in, the router's output, the minimum and the route are public
+            . The pair, the amount in, the router’s output, the minimum and the route are public
             {liveRelay.relay === 'self' && !liveRelay.fallback
               ? '. Your wallet sends it, so it shows as the sender.'
               : '; who swapped stays private.'}
           </p>
           <p>
-            Prices here come from the local chain's test router, at a fixed rate. It is not Uniswap.
+            Prices here come from the local chain’s test router, at a fixed rate. It is not Uniswap.
           </p>
         </div>
       )}
@@ -458,7 +459,11 @@ function LocalSwapReview({
             value: `${fmt(quote.out, dTo)} ${to}`,
             strong: true,
           },
-          { label: 'Minimum, or nothing swaps', value: `${fmt(floor, dTo)} ${to}` },
+          {
+            label: 'Minimum, or nothing swaps',
+            value: `${fmt(floor, dTo)} ${to}`,
+            tip: TIPS.minimum,
+          },
           ...recipients.map((r, i) => ({
             label: `Address ${i + 1}`,
             value: (
@@ -473,6 +478,7 @@ function LocalSwapReview({
                 {
                   label: 'Stays in your private balance',
                   value: `${fmt(Math.max(quote.out - sent, 0), dTo)} ${to}`,
+                  tip: TIPS.staysPrivate,
                 },
               ]
             : []),
@@ -500,7 +506,7 @@ function LocalSwapReview({
           kind: 'private',
           text:
             (fanout
-              ? `Public onchain: the pair, the amount in, what the router returned, the minimum and anything above it. The minimum is what the addresses paid inside the swap and you get together. Which addresses are paid, and each one's share, stay private.${plan.followUpSends > 0 ? ' The private sends after it show as transactions, without who they pay or how much.' : ''}`
+              ? `Public onchain: the pair, the amount in, what the router returned, the minimum and anything above it. The minimum is what the addresses paid inside the swap and you get together. Which addresses are paid, and each one’s share, stay private.${plan.followUpSends > 0 ? ' The private sends after it show as transactions, without who they pay or how much.' : ''}`
               : 'The pair, the amounts and the route are public.' +
                 (relay.relay === 'self' ? '' : ' Who swapped stays private.')) +
             senderNote(relay.relay),

@@ -1,8 +1,9 @@
 import { useContext, useEffect, useState, type ReactNode } from 'react';
 import { AnimatePresence, m } from 'motion/react';
-import { ArrowClockwise, WarningCircle } from '@phosphor-icons/react';
+import { ArrowClockwise } from '@phosphor-icons/react';
 
 import { Link } from '../components/Link';
+import { Mark } from '../components/Mark';
 import { PresenceBoundary } from '../components/Presence';
 import { RELAYERS_PATH, type RelayersView } from '../content/pages';
 import { chainOf } from '../lib/market';
@@ -58,11 +59,11 @@ function Missing() {
 function ReadError({ customRpc, onRetry }: { customRpc: boolean; onRetry: () => void }) {
   return (
     <section className="vcard verror" role="alert">
-      <WarningCircle size={22} aria-hidden="true" />
+      <Mark tone="no" size={22} />
       <p>
-        Couldn&apos;t read the relayer registry from{' '}
+        Couldn’t read the relayer registry from{' '}
         {chainOf(RELAYER_REGISTRY?.chain ?? 'robinhood').name}.
-        {customRpc && " You're using a custom RPC from Settings."}
+        {customRpc && ' You’re using a custom RPC from Settings.'}
       </p>
       <button type="button" className="act act--sm act--quiet vbtn" onClick={onRetry}>
         <ArrowClockwise size={16} aria-hidden="true" />
@@ -83,7 +84,7 @@ function ExampleRelayer() {
   const [now] = useState(nowSeconds);
   const { row, account } = exampleRelayer(unstake, now);
   const controls = (
-    <div className="vfilter rl-banner__toggle" role="tablist" aria-label="Example unstake state">
+    <div className="vfilter rl-banner__toggle" role="tablist" aria-label="Show the unstake as">
       {UNSTAKE_STATES.map((s) => (
         <button
           key={s.id}

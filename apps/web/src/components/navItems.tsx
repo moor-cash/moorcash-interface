@@ -1,20 +1,40 @@
-import type { ReactNode } from 'react';
-import { ArrowLineUp, ArrowsDownUp, PaperPlaneTilt } from '@phosphor-icons/react';
+import {
+  ArrowLineUp,
+  ArrowsDownUp,
+  Broadcast,
+  ChartPieSlice,
+  ClockCounterClockwise,
+  GearSix,
+  PaperPlaneTilt,
+  Scales,
+  type Icon,
+} from '@phosphor-icons/react';
+
+import type { Hue } from './IconChip';
 
 export type Tab = 'swap' | 'send' | 'withdraw';
 export type Page = 'swap' | 'portfolio' | 'vote' | 'relayers';
 export type HeaderPanel = 'history' | 'settings';
 
-export const TABS: { id: Tab; label: string }[] = [
-  { id: 'swap', label: 'Swap' },
-  { id: 'send', label: 'Send' },
-  { id: 'withdraw', label: 'Withdraw' },
+/** `label` names the tab on the swap card; `title` names the same screen in the menus, matching the logo menu. */
+export const TABS: { id: Tab; label: string; title: string }[] = [
+  { id: 'swap', label: 'Swap', title: 'Private Swap' },
+  { id: 'send', label: 'Send', title: 'Private Send' },
+  { id: 'withdraw', label: 'Withdraw', title: 'Withdraw' },
 ];
 
-export const TAB_ICONS: Record<Tab, ReactNode> = {
-  swap: <ArrowsDownUp size={20} aria-hidden="true" />,
-  send: <PaperPlaneTilt size={20} aria-hidden="true" />,
-  withdraw: <ArrowLineUp size={20} aria-hidden="true" />,
+type Glyph = { icon: Icon; hue: Hue };
+
+/** One glyph and hue per destination, shared by the logo menu, the Trade menu and the phone menu. */
+export const NAV_GLYPHS: Record<Tab | Exclude<Page, 'swap'> | HeaderPanel, Glyph> = {
+  swap: { icon: ArrowsDownUp, hue: 'sky' },
+  send: { icon: PaperPlaneTilt, hue: 'blue' },
+  withdraw: { icon: ArrowLineUp, hue: 'sky' },
+  portfolio: { icon: ChartPieSlice, hue: 'lime' },
+  vote: { icon: Scales, hue: 'violet' },
+  relayers: { icon: Broadcast, hue: 'blue' },
+  history: { icon: ClockCounterClockwise, hue: 'amber' },
+  settings: { icon: GearSix, hue: 'indigo' },
 };
 
 /** The logo menu's link columns; the phone menu shows the same groups. */
@@ -22,7 +42,6 @@ export const LINK_GROUPS: { title: string; links: { label: string; href: string 
   {
     title: 'Protocol',
     links: [
-      { label: 'Security', href: '/docs/security' },
       { label: 'Relayers', href: '/relayers' },
       { label: 'Fees', href: '/docs/fees' },
       { label: 'Governance', href: '/docs/governance' },
@@ -34,6 +53,7 @@ export const LINK_GROUPS: { title: string; links: { label: string; href: string 
     links: [
       { label: 'Docs', href: '/docs' },
       { label: 'How privacy works', href: '/docs/how-privacy-works' },
+      { label: 'Security', href: '/docs/security' },
       { label: 'FAQ', href: '/docs/faq' },
     ],
   },

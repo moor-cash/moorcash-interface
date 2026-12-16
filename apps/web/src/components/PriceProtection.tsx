@@ -1,13 +1,14 @@
 import { AnimatePresence, m } from 'motion/react';
 import { usePopover } from '../lib/hooks';
 import { DURATION, EASE_OUT, SPRING } from '../lib/motion';
+import { Term } from './InfoTip';
 import { Reveal } from './Presence';
 import { useSession } from '../lib/session';
 import { NO_PROTECTION } from '../lib/market';
 
 const STEPS = [0.001, 0.003, 0.005, 0.01, 0.02, 0.03, 0.05, NO_PROTECTION];
 const PICKS = [0.001, 0.005, 0.01, 0.03];
-/** The session's starting value; the trigger shows a number only once someone moves away from it. */
+/** The session's starting value; the trigger is highlighted once someone moves away from it. */
 const DEFAULT = 0.005;
 /** Above this the swap can fill at a price most people would not accept. */
 const RISKY = 0.03;
@@ -49,7 +50,7 @@ export function PriceProtection() {
           <circle cx="13" cy="6" r="2" fill="none" stroke="currentColor" strokeWidth="1.6" />
           <circle cx="7" cy="14" r="2" fill="none" stroke="currentColor" strokeWidth="1.6" />
         </svg>
-        {value !== DEFAULT && <span>{label(value)}</span>}
+        <span>{label(value)}</span>
       </button>
       <AnimatePresence>
         {open && (
@@ -63,7 +64,11 @@ export function PriceProtection() {
             transition={SPRING.snappy}
           >
             <div className="pp__head">
-              <h3>Price protection</h3>
+              <h3>
+                <Term tip="Often called slippage tolerance. The swap sets the least it must return; if the price moves past this limit before it lands, it stops instead of filling at a worse price.">
+                  Price protection
+                </Term>
+              </h3>
               <b data-risky={risky ? '' : undefined}>{label(value)}</b>
             </div>
             <p>

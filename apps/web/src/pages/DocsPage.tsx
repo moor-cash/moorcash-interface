@@ -4,6 +4,7 @@ import { AnimatePresence, m } from 'motion/react';
 import { Markdown } from '../content/Markdown';
 import { DOC_GROUPS, DOC_PAGES, type DocPage } from '../content/pages';
 import { Link } from '../components/Link';
+import { OnThisPage } from '../components/OnThisPage';
 import { PresenceBoundary } from '../components/Presence';
 import { DURATION, EASE_OUT, SPRING } from '../lib/motion';
 
@@ -53,7 +54,8 @@ export function DocsPage({ page }: { page: DocPage }) {
       <nav id="docs-nav" className={`docs__nav${navOpen ? ' is-open' : ''}`} aria-label="Docs">
         {DOC_GROUPS.map((group) => (
           <div key={group.label || 'main'} className="docs__group">
-            {group.label && <h2>{group.label}</h2>}
+            {/* Ungrouped pages come first; naming them too keeps both lists on the same footing. */}
+            <h2>{group.label || 'Guide'}</h2>
             <ul>
               {group.pages.map((p) => (
                 <li key={p.slug}>
@@ -85,15 +87,18 @@ export function DocsPage({ page }: { page: DocPage }) {
             <div className="prose">
               <Markdown blocks={page.blocks} />
             </div>
+            <div className="toc-rail">
+              <OnThisPage blocks={page.blocks} />
+            </div>
             <nav className="docs__pager" aria-label="Previous and next">
               {prev && (
-                <Link className="docs__step docs__step--prev" href={prev.path}>
+                <Link className="docs__step docs__step--prev tint" href={prev.path}>
                   <span>Previous</span>
                   {prev.title}
                 </Link>
               )}
               {next && (
-                <Link className="docs__step docs__step--next" href={next.path}>
+                <Link className="docs__step docs__step--next tint" href={next.path}>
                   <span>Next</span>
                   {next.title}
                 </Link>

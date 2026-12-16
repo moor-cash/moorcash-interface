@@ -1,8 +1,9 @@
 import { useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AnimatePresence, m } from 'motion/react';
-import { ArrowClockwise, WarningCircle } from '@phosphor-icons/react';
+import { ArrowClockwise } from '@phosphor-icons/react';
 
 import { Link } from '../components/Link';
+import { Mark } from '../components/Mark';
 import { PresenceBoundary, Reveal } from '../components/Presence';
 import { VOTE_PATH, type VoteView } from '../content/pages';
 import { DURATION, EASE_OUT } from '../lib/motion';
@@ -60,10 +61,10 @@ function ExampleProposal() {
 function ReadError({ customRpc, onRetry }: { customRpc: boolean; onRetry: () => void }) {
   return (
     <section className="vcard verror" role="alert">
-      <WarningCircle size={22} aria-hidden="true" />
+      <Mark tone="no" size={22} />
       <p>
-        Couldn&apos;t read Governance from Robinhood Chain.
-        {customRpc && " You're using a custom RPC from Settings."}
+        Couldn’t read Governance from Robinhood Chain.
+        {customRpc && ' You’re using a custom RPC from Settings.'}
       </p>
       <button type="button" className="act act--sm act--quiet vbtn" onClick={onRetry}>
         <ArrowClockwise size={16} aria-hidden="true" />
@@ -214,7 +215,7 @@ export default function VotePage({
   }
 
   return (
-    <div className="vote">
+    <div className="vote" data-narrow={view.view === 'new' || undefined}>
       <Reveal show={!!pending && view.view !== 'example' && view.view !== 'missing'}>
         {pending && <PendingLine pending={pending} />}
       </Reveal>

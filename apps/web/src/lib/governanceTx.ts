@@ -4,6 +4,7 @@ import {
   amountText,
   dateTimeText,
   governanceAbi,
+  MAX_COMMENT_BYTES,
   type GovConfig,
   type TokenInfo,
 } from './governance';
@@ -65,7 +66,13 @@ export function revertText(
     case 'ZeroAmount':
       return 'Enter an amount above zero.';
     case 'InvalidActions':
-      return 'A proposal needs between 1 and 16 changes.';
+      return 'A proposal can make up to 16 changes, each with its own call.';
+    case 'CommentTooLong': {
+      const length = args[0] as bigint | undefined;
+      return `A comment can be up to ${amountText(BigInt(MAX_COMMENT_BYTES), 0)} bytes${
+        length !== undefined ? `; this one is ${amountText(length, 0)}` : ''
+      }. Shorten it and vote again.`;
+    }
     default:
       return FAILED;
   }
@@ -105,12 +112,21 @@ export const unlock = (
   onStage: (s: TxStage) => void,
 ) => send(ctx, { ...gov(ctx), functionName: 'unlock', args: [token, amount] }, onStage);
 
+/** An empty comment sends a plain castVote, so a vote without words costs no more gas. */
 export const castVote = (
   ctx: TxContext,
   id: bigint,
   support: boolean,
+  comment: string,
   onStage: (s: TxStage) => void,
-) => send(ctx, { ...gov(ctx), functionName: 'castVote', args: [id, support] }, onStage);
+) =>
+  send(
+    ctx,
+    comment
+      ? { ...gov(ctx), functionName: 'castVoteWithComment', args: [id, support, comment] }
+      : { ...gov(ctx), functionName: 'castVote', args: [id, support] },
+    onStage,
+  );
 
 export const execute = (
   ctx: TxContext,
@@ -120,7 +136,7 @@ export const execute = (
   onStage: (s: TxStage) => void,
 ) => send(ctx, { ...gov(ctx), functionName: 'execute', args: [id, targets, calldatas] }, onStage);
 
-/** Submits a proposal and returns its id, read from the ProposalCreated event. */
+/** Submits a proposal and returns its id, read from the ProposalCreated event. Empty lists make a text-only proposal. */
 export async function propose(
   ctx: TxContext,
   targets: readonly Address[],

@@ -56,19 +56,23 @@ describe('vote page before Governance exists', () => {
     );
     expect(screen.getByRole('button', { name: 'New proposal' })).toBeEnabled();
     expect(screen.getByRole('tablist', { name: 'Filter proposals' })).toBeInTheDocument();
-    expect(screen.getByText('No proposals yet.')).toBeInTheDocument();
-    expect(screen.getByText('Your voting power')).toBeInTheDocument();
+    expect(screen.getByText('No proposals yet')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /^Your voting power/ })).toBeInTheDocument();
     // The rules are Governance's starting values while there is no contract to read them from.
     const rules = screen.getByRole('region', { name: 'The rules' });
     for (const [k, v] of [
-      ['To propose', '1% of supply locked'],
+      ['To propose', '0.1% of supply locked'],
       ['Quorum', '10% of supply'],
-      ['Voting', '7 days'],
-      ['Wait after passing', '14 days'],
-      ['Window to run it', '14 days'],
-    ] as const)
-      expect(within(rules).getByText(k).nextElementSibling).toHaveTextContent(v);
-    expect(screen.getByText(/could install code that takes funds/)).toBeInTheDocument();
+      ['Voting', '5 days'],
+      ['Wait after passing', '7 days'],
+      ['Window to run it', '7 days'],
+    ] as const) {
+      const dt = [...rules.querySelectorAll('dt')].find(
+        (d) => d.textContent === k || d.textContent?.startsWith(`${k}\u00a0`),
+      );
+      expect(dt?.nextElementSibling).toHaveTextContent(v);
+    }
+    expect(screen.getByText(/even with code that takes funds/)).toBeInTheDocument();
     expect(document.title).toBe('Vote');
     const nav = screen.getByRole('navigation', { name: 'Main' });
     expect(within(nav).getByRole('button', { name: 'Vote' })).toHaveAttribute(
@@ -77,14 +81,13 @@ describe('vote page before Governance exists', () => {
     );
   });
 
-  it('explains why Lock cannot run yet when it is pressed', async () => {
+  it('says why Lock cannot run yet next to the button, and pressing it opens nothing', async () => {
     window.history.replaceState(null, '', '/vote');
     render(<App />);
     const lock = await screen.findByRole('button', { name: 'Lock' });
     expect(lock).toHaveAttribute('aria-disabled', 'true');
-    expect(screen.queryByText(/Locking opens once/)).toBeNull();
+    expect(lock).toHaveAccessibleDescription(/Opens once the Moor token is set/);
     fireEvent.click(lock);
-    expect(await screen.findByText(/Locking opens once the Moor token is set/)).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
@@ -96,9 +99,9 @@ describe('vote page before Governance exists', () => {
     expect(within(example).getByText('Example')).toBeInTheDocument();
     expect(within(example).getByText('Not a real proposal')).toBeInTheDocument();
     // The real list is still empty, and the example stays out of every filter.
-    expect(screen.getByText('No proposals yet.')).toBeInTheDocument();
+    expect(screen.getByText('No proposals yet')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: 'Active' }));
-    expect(screen.getByText('No proposals yet.')).toBeInTheDocument();
+    expect(screen.getByText('No proposals yet')).toBeInTheDocument();
     expect(screen.getAllByRole('link', { name: /Upgrade the Pool/ })).toHaveLength(1);
   });
 
@@ -108,13 +111,13 @@ describe('vote page before Governance exists', () => {
     expect(await screen.findByRole('heading', { name: 'New proposal' })).toBeInTheDocument();
     expect(screen.getByText(/Voting opens once/)).toBeInTheDocument();
     fireEvent.click(await screen.findByRole('radio', { name: 'Voting rules' }));
-    fireEvent.change(screen.getByLabelText(/Quorum/), { target: { value: '15' } });
+    fireEvent.change(screen.getByRole('textbox', { name: /^Quorum/ }), { target: { value: '15' } });
     fireEvent.click(screen.getByRole('button', { name: 'Next' }));
     fireEvent.change(await screen.findByLabelText(/Title/), { target: { value: 'Raise quorum' } });
     fireEvent.change(screen.getByLabelText('Why'), { target: { value: 'More votes.' } });
     fireEvent.click(screen.getByRole('button', { name: 'Review' }));
     const submit = await screen.findByRole('button', { name: 'Submit proposal' });
-    expect(screen.getByText(/can't be sent until voting opens/)).toBeInTheDocument();
+    expect(screen.getByText(/can’t be sent until voting opens/)).toBeInTheDocument();
     fireEvent.click(submit);
     expect(await screen.findByText(/Nothing was sent\./)).toBeInTheDocument();
   });
@@ -140,7 +143,7 @@ describe('the example proposal', () => {
     expect(
       screen.getByRole('heading', { level: 1, name: 'Upgrade the Pool to a new version' }),
     ).toBeInTheDocument();
-    expect(screen.getByText('Example')).toBeInTheDocument();
+    expect(screen.getByText(/^Example proposal · by/)).toBeInTheDocument();
     expect(screen.getByText(/by proposer\.example/)).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Replace the Pool logic' })).toBeInTheDocument();
     expect(screen.getByText('pool-v2.example')).toBeInTheDocument();
@@ -156,7 +159,7 @@ describe('the example proposal', () => {
     const fetchMock = vi.mocked(fetch);
     fireEvent.click((await screen.findAllByRole('button', { name: 'Try voting' }))[0]!);
     const dialog = await screen.findByRole('dialog', { name: 'Vote on the example' });
-    expect(within(dialog).getByText(/No wallet opens and nothing is sent/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/Nothing is sent and no wallet opens/)).toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole('radio', { name: 'For' }));
     const send = await within(dialog).findByRole('button', { name: 'Vote for' });
     const before = fetchMock.mock.calls.length;
@@ -176,6 +179,18 @@ describe('the example proposal', () => {
     expect((window as { ethereum?: unknown }).ethereum).toBeUndefined();
   });
 });
+
+function fakeActions(over: Partial<GovActions> = {}): GovActions {
+  return {
+    approve: vi.fn(),
+    lock: vi.fn(),
+    unlock: vi.fn(),
+    vote: vi.fn(),
+    execute: vi.fn(),
+    propose: vi.fn(),
+    ...over,
+  };
+}
 
 function fixture() {
   const now = Math.floor(Date.now() / 1000);
@@ -210,12 +225,14 @@ function fixture() {
       encodeUpgrade(target, NEW_IMPL, null),
       encodeRules({ ...parameters, quorumBps: 1_500 }),
     ] as Hex[],
+    textOnly: false,
     createdAt: now - 4 * DAY + 5 * 3600,
     executedTx: null,
     voters: [
       { voter: ME, support: true, votes: 40n * UNIT },
       { voter: OTHER, support: false, votes: 25n * UNIT },
     ],
+    comments: [],
   };
   const live: LiveGov = {
     config: { chain: 'robinhood', address: GOV, fromBlock: 0n, pageSize: 1_000n, multicall: true },
@@ -260,34 +277,27 @@ describe('proposal detail, fed a fixture', () => {
     expect(screen.getByText('65 of 100')).toBeInTheDocument();
     expect(screen.getByText('65% of the quorum reached')).toBeInTheDocument();
     expect(screen.getByText('Yes')).toBeInTheDocument();
-    expect(screen.getByText('Voting, 7 days')).toBeInTheDocument();
-    expect(screen.getByText('Timelock, 14 days')).toBeInTheDocument();
-    expect(screen.getByText('Ends in 3 days 5 hours')).toBeInTheDocument();
+    expect(screen.getByText('Voting · 7 days')).toBeInTheDocument();
+    expect(screen.getByText('Timelock · 14 days')).toBeInTheDocument();
+    expect(screen.getByText('3 days 5 hours left')).toBeInTheDocument();
     expect(screen.getByText('Change 1 of 2')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Replace the Pool logic' })).toBeInTheDocument();
     const rules = screen.getByRole('table');
     expect(within(rules).getByRole('row', { name: /Quorum 10% 15%/ })).toHaveAttribute(
       'data-changed',
     );
-    expect(screen.getByText(/could install code that takes funds/)).toBeInTheDocument();
+    expect(screen.getByText(/even with code that takes funds/)).toBeInTheDocument();
     expect(screen.getByText(/You voted/)).toHaveTextContent('You voted For with 40 TEST.');
     expect(screen.getByRole('tab', { name: /For/ })).toHaveAttribute('aria-selected', 'true');
   });
 
   it('opens the vote dialog with the earlier vote, and sends the new one', async () => {
     const { live, proposal, account } = fixture();
-    const vote = vi.fn<GovActions['vote']>((_id, _support, onStage) => {
+    const vote = vi.fn<GovActions['vote']>((_id, _support, _comment, onStage) => {
       onStage('sending');
       return Promise.resolve();
     });
-    const actions: GovActions = {
-      approve: vi.fn(),
-      lock: vi.fn(),
-      unlock: vi.fn(),
-      vote,
-      execute: vi.fn(),
-      propose: vi.fn(),
-    };
+    const actions = fakeActions({ vote });
     render(
       <ProposalDetail
         live={live}
@@ -309,8 +319,121 @@ describe('proposal detail, fed a fixture', () => {
       fireEvent.click(within(dialog).getByRole('button', { name: 'Vote against' }));
       await Promise.resolve();
     });
-    expect(vote).toHaveBeenCalledWith(7n, false, expect.any(Function));
+    expect(vote).toHaveBeenCalledWith(7n, false, '', expect.any(Function));
     expect(await within(dialog).findByText(/Vote counted: Against/)).toBeInTheDocument();
+  });
+
+  it('sends a comment with the vote, counting UTF-8 bytes and stopping past 1000', async () => {
+    const { live, proposal, account } = fixture();
+    const vote = vi.fn<GovActions['vote']>((_id, _support, _comment, onStage) => {
+      onStage('sending');
+      return Promise.resolve();
+    });
+    render(
+      <ProposalDetail
+        live={live}
+        proposal={proposal}
+        account={account}
+        connected
+        actions={fakeActions({ vote })}
+        onConnect={() => {}}
+      />,
+    );
+    fireEvent.click(screen.getAllByRole('button', { name: 'Change vote' })[0]!);
+    const dialog = await screen.findByRole('dialog', { name: 'Vote on proposal 7' });
+    const box = within(dialog).getByRole('textbox', { name: /Comment/ });
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'For' }));
+    // "ồ" is three bytes in UTF-8: 334 of them pass the limit by two bytes while staying under 1000 characters.
+    fireEvent.change(box, { target: { value: 'ồ'.repeat(334) } });
+    expect(within(dialog).getByText('1002/1000 bytes')).toHaveAttribute('data-over');
+    expect(within(dialog).getByRole('button', { name: 'Shorten your comment' })).toBeDisabled();
+    fireEvent.change(box, { target: { value: '  Đồng ý với đề xuất này.  ' } });
+    expect(within(dialog).getByText('35/1000 bytes')).not.toHaveAttribute('data-over');
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Vote for' }));
+      await Promise.resolve();
+    });
+    expect(vote).toHaveBeenCalledWith(7n, true, 'Đồng ý với đề xuất này.', expect.any(Function));
+  });
+
+  it("shows each voter's comments as plain text, newest first, with older ones folded", () => {
+    const { live, proposal, account } = fixture();
+    const markup =
+      '<img src=x onerror="alert(1)"> [docs](https://evil.example) https://evil.example';
+    proposal.comments = [
+      {
+        voter: OTHER,
+        text: 'First thought',
+        support: true,
+        blockNumber: 5n,
+        logIndex: 1,
+        at: null,
+      },
+      {
+        voter: OTHER,
+        text: markup,
+        support: false,
+        blockNumber: 9n,
+        logIndex: 0,
+        at: 1_700_000_000,
+      },
+    ];
+    render(
+      <ProposalDetail
+        live={live}
+        proposal={proposal}
+        account={account}
+        connected
+        actions={null}
+        onConnect={() => {}}
+      />,
+    );
+    fireEvent.click(screen.getByRole('tab', { name: /Against/ }));
+    const latest = screen.getByText(markup);
+    expect(latest.tagName).toBe('P');
+    expect(document.querySelector('.vcomments img')).toBeNull();
+    expect(document.querySelector('.vcomments a')).toBeNull();
+    expect(latest.parentElement?.querySelector('time')).toHaveAttribute(
+      'datetime',
+      new Date(1_700_000_000_000).toISOString(),
+    );
+    const more = screen.getByRole('button', { name: '1 earlier comment' });
+    expect(more).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(more);
+    expect(screen.getByText('First thought')).toBeInTheDocument();
+    expect(screen.getByText('voted For then')).toBeInTheDocument();
+  });
+
+  it('shows a text-only proposal as changing nothing, with an optional run', () => {
+    const { live, proposal, account } = fixture();
+    const now = Math.floor(Date.now() / 1000);
+    Object.assign(proposal, {
+      targets: [],
+      calldatas: [],
+      textOnly: true,
+      voteEnd: now - 10 * DAY,
+      executableAt: now - DAY,
+      forVotes: 200n * UNIT,
+      againstVotes: 0n,
+    });
+    const execute = vi.fn<GovActions['execute']>(() => Promise.resolve());
+    render(
+      <ProposalDetail
+        live={live}
+        proposal={proposal}
+        account={account}
+        connected
+        actions={fakeActions({ execute })}
+        onConnect={() => {}}
+      />,
+    );
+    expect(
+      screen.getByText('No onchain changes. This is a text-only proposal.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Change 1 of/)).toBeNull();
+    expect(screen.getByText(/^Optional\. This changes nothing onchain/)).toBeInTheDocument();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Mark as executed' })[0]!);
+    expect(execute).toHaveBeenCalledWith(proposal, expect.any(Function));
   });
 
   it('asks to connect before anything else when no wallet is connected', () => {
@@ -333,6 +456,42 @@ describe('proposal detail, fed a fixture', () => {
 });
 
 describe('propose flow, fed a fixture', () => {
+  it('sends a text-only proposal with no targets and no calldata', async () => {
+    const { live, account } = fixture();
+    const propose = vi.fn<GovActions['propose']>(() => Promise.resolve(8n));
+    render(
+      <ProposeFlow
+        live={live}
+        account={account}
+        connected
+        actions={fakeActions({ propose })}
+        codeCheck={() => Promise.resolve(true)}
+        onConnect={() => {}}
+      />,
+    );
+    fireEvent.click(screen.getByRole('radio', { name: 'Text only' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Next' }));
+    fireEvent.change(await screen.findByRole('textbox', { name: /Title/ }), {
+      target: { value: 'Ask the team for a quarterly report' },
+    });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Text' }), {
+      target: { value: 'Holders want a short report every quarter.' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Review' }));
+    expect(await screen.findByText('No onchain changes')).toBeInTheDocument();
+    expect(screen.getByText('Holders want a short report every quarter.')).toBeInTheDocument();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Submit proposal' }));
+      await Promise.resolve();
+    });
+    expect(propose).toHaveBeenCalledWith(
+      [],
+      [],
+      '# Ask the team for a quarterly report\n\nHolders want a short report every quarter.',
+      expect.any(Function),
+    );
+  });
+
   it('lists each contract as a two-line option a phone can read in full', () => {
     const { live, account } = fixture();
     const vault = getAddress('0x5000000000000000000000000000000000000005');

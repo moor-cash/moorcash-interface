@@ -20,9 +20,25 @@ import { StatusLine } from './PreLaunch';
 import { UrlField } from './UrlField';
 import type { FeeProbe, RelayerActions } from './useRelayers';
 import { Card, ErrorLine, TxButton } from '../components/chain/parts';
+import { Term, termLabel } from '../components/InfoTip';
+import { TIPS } from './tips';
 import { stepVariants } from '../lib/motion';
 
-const NOT_SET = 'Set when the registry is deployed';
+const NOT_SET = 'Not set yet';
+
+function RuleTerm({ children, tip }: { children: string; tip?: string }) {
+  return (
+    <dt>
+      {tip ? (
+        <Term tip={tip} label={termLabel(children)}>
+          {children}
+        </Term>
+      ) : (
+        children
+      )}
+    </dt>
+  );
+}
 
 function Rules({ live }: { live: LiveRegistry | null }) {
   if (!live)
@@ -30,27 +46,26 @@ function Rules({ live }: { live: LiveRegistry | null }) {
       <Card title="Rules" className="rl-rules">
         <dl className="vlock__rows rl-rules__rows">
           <div>
-            <dt>Minimum stake</dt>
+            <RuleTerm>Minimum stake</RuleTerm>
             <dd className="rl-rules__unset">{NOT_SET}</dd>
           </div>
           <div>
-            <dt>Unstake wait</dt>
+            <RuleTerm tip={TIPS.unstake}>Unstake wait</RuleTerm>
             <dd className="rl-rules__unset">{NOT_SET}</dd>
           </div>
           <div>
-            <dt>Burn per relay</dt>
+            <RuleTerm tip={TIPS.burn}>Burn per relay</RuleTerm>
             <dd className="rl-rules__unset">{NOT_SET}</dd>
           </div>
           <div>
-            <dt>Slashing</dt>
+            <RuleTerm>Slashing</RuleTerm>
             <dd>None. Stake is never slashed.</dd>
           </div>
         </dl>
         <p className="vlock__foot">
-          Once the registry is deployed, these are read from it and fixed in the contract. Only a
-          passed Governance vote, after its timelock, can upgrade it.{' '}
+          Set at deployment. Only a passed Governance vote can change them, after its timelock.{' '}
           <Link className="vlink" href={VOTE_PATH}>
-            Vote
+            See Vote
           </Link>
         </p>
       </Card>
@@ -61,33 +76,32 @@ function Rules({ live }: { live: LiveRegistry | null }) {
     <Card title="Rules, read from the registry" className="rl-rules">
       <dl className="vlock__rows rl-rules__rows">
         <div>
-          <dt>Minimum stake</dt>
+          <RuleTerm>Minimum stake</RuleTerm>
           <dd>
             {amountText(rules.minStake, decimals)} {symbol}
           </dd>
         </div>
         <div>
-          <dt>Unstake wait</dt>
+          <RuleTerm tip={TIPS.unstake}>Unstake wait</RuleTerm>
           <dd>{durationText(rules.unstakeDelay)}</dd>
         </div>
         <div>
-          <dt>Burn per relay</dt>
+          <RuleTerm tip={TIPS.burn}>Burn per relay</RuleTerm>
           <dd>
             {rules.burnBps !== null
-              ? `${bpsText(rules.burnBps)}% of each relayer fee, taken from your stake`
+              ? `${bpsText(rules.burnBps)}% of each relayer fee, from your stake`
               : 'None configured'}
           </dd>
         </div>
         <div>
-          <dt>Slashing</dt>
+          <RuleTerm>Slashing</RuleTerm>
           <dd>None. Stake is never slashed.</dd>
         </div>
       </dl>
       <p className="vlock__foot">
-        These rules are fixed in the contract. Only a passed Governance vote, after its timelock,
-        can upgrade it.{' '}
+        Only a passed Governance vote can change these, after its timelock.{' '}
         <Link className="vlink" href={VOTE_PATH}>
-          Vote
+          See Vote
         </Link>
       </p>
     </Card>
@@ -103,14 +117,15 @@ function Before({ burn }: { burn: boolean }) {
           their own repository.
         </li>
         <li>
-          Serve your fee list at your URL plus <code>/fees</code> over https, readable from any site
-          (<code>Access-Control-Allow-Origin: *</code>).
+          Serve your fee list at your URL plus <code>/fees</code> over https. Any site must be able
+          to read it, so send this header:
+          <code className="rl-codeline">Access-Control-Allow-Origin: *</code>
         </li>
         <li>
           Register from the wallet your relayer sends from.
           {burn && ' The burn comes out of the stake of whoever sends through the relay router.'}
         </li>
-        <li>You&apos;re responsible for following the law that applies to you.</li>
+        <li>You’re responsible for following the law that applies to you.</li>
       </ul>
     </Card>
   );
@@ -176,13 +191,11 @@ function Form({
   };
 
   return (
-    <div className="rl-join__form">
-      <Card title="Your URL">
-        <UrlField value={url} onChange={setUrl} check={check} disabled={busy} />
-      </Card>
+    <Card title="Register" className="rl-join__form">
+      <UrlField value={url} onChange={setUrl} check={check} disabled={busy} />
       <Reveal show={check.ready}>
         <m.div variants={stepVariants} custom={1} initial="initial" animate="animate">
-          <Card title="Stake">
+          <div className="rl-join__register">
             <label className="vfield" htmlFor={`${id}-amt`}>
               <span className="vfield__label">Amount</span>
               <span className="vfield__box" data-bad={hint.block || undefined}>
@@ -218,54 +231,46 @@ function Form({
                 later.
               </p>
             )}
-          </Card>
+          </div>
         </m.div>
       </Reveal>
       <Reveal show={check.ready && !hint.block}>
         <m.div variants={stepVariants} custom={1} initial="initial" animate="animate">
-          <Card title="Register">
-            <div className="rl-join__register">
-              {amount > 0n && (
-                <Stepper
-                  steps={[
-                    { label: `Allow ${symbol}`, phase: allowPhase },
-                    { label: 'Register', phase: regPhase },
-                  ]}
-                />
-              )}
-              <TxButton
-                wide
-                phase={needsAllow ? approve.phase : reg.phase}
-                idle={
-                  needsAllow
-                    ? `Allow ${shown} ${symbol}`
-                    : check.probe.kind === 'fail'
-                      ? 'Register anyway'
-                      : 'Register'
-                }
-                sending={needsAllow ? 'Allowing…' : 'Registering…'}
-                done={needsAllow ? 'Allowed' : 'Registered'}
-                disabled={!actions || !check.ready || hint.block}
-                onClick={submit}
+          <div className="rl-join__register">
+            {amount > 0n && (
+              <Stepper
+                steps={[
+                  { label: `Allow ${symbol}`, phase: allowPhase },
+                  { label: 'Register', phase: regPhase },
+                ]}
               />
-              <ErrorLine text={approve.error || reg.error} />
-              {amount > 0n && (
-                <p className="vdlg__note">
-                  Two wallet confirmations when you stake: one to allow the registry to take{' '}
-                  {symbol}, one to register.
-                </p>
-              )}
-            </div>
-          </Card>
+            )}
+            <TxButton
+              wide
+              phase={needsAllow ? approve.phase : reg.phase}
+              idle={
+                needsAllow
+                  ? `Allow ${shown} ${symbol}`
+                  : check.probe.kind === 'fail'
+                    ? 'Register anyway'
+                    : 'Register'
+              }
+              sending={needsAllow ? 'Allowing…' : 'Registering…'}
+              done={needsAllow ? 'Allowed' : 'Registered'}
+              disabled={!actions || !check.ready || hint.block}
+              onClick={submit}
+            />
+            <ErrorLine text={approve.error || reg.error} />
+          </div>
         </m.div>
       </Reveal>
-    </div>
+    </Card>
   );
 }
 
 const PREVIEW_DECIMALS = 18;
 const NOT_SENT =
-  "The relayer registry isn't deployed yet, so there's nothing to register with. Nothing was sent. The URL check above works today, so you can get your server ready.";
+  'Nothing was sent: the registry isn’t deployed yet. The URL check above already works.';
 
 /**
  * Before the registry exists: the same URL, stake and register steps, with the URL checks running for real. Nothing
@@ -280,53 +285,40 @@ function PreviewForm({ probe }: { probe: FeeProbe }) {
   const amount = toUnits(text || '0', PREVIEW_DECIMALS);
 
   return (
-    <div className="rl-join__form">
-      <Card title="Your URL">
-        <UrlField value={url} onChange={setUrl} check={check} />
-      </Card>
-      <Card title="Stake">
-        <label className="vfield" htmlFor={`${id}-amt`}>
-          <span className="vfield__label">Amount</span>
-          <span className="vfield__box">
-            <input
-              id={`${id}-amt`}
-              inputMode="decimal"
-              autoComplete="off"
-              placeholder="0"
-              value={text}
-              onChange={(e) => setText(cleanAmount(e.target.value, PREVIEW_DECIMALS))}
-            />
-            <span className="vfield__unit">Stake token</span>
-          </span>
-          <span className="vfield__hint">
-            The stake token and the minimum are set when the registry is deployed.
-          </span>
-        </label>
-      </Card>
-      <Card title="Register">
-        <div className="rl-join__register">
-          <Stepper
-            steps={[
-              { label: 'Allow the stake token', phase: 'pending' },
-              { label: 'Register', phase: 'pending' },
-            ]}
+    <Card title="Register" className="rl-join__form">
+      <UrlField value={url} onChange={setUrl} check={check} />
+      <label className="vfield" htmlFor={`${id}-amt`}>
+        <span className="vfield__label">Amount</span>
+        <span className="vfield__box">
+          <input
+            id={`${id}-amt`}
+            inputMode="decimal"
+            autoComplete="off"
+            placeholder="0"
+            value={text}
+            onChange={(e) => setText(cleanAmount(e.target.value, PREVIEW_DECIMALS))}
           />
-          <button
-            type="button"
-            className="act act--sm act--accent vbtn vbtn--wide"
-            onClick={() => setTried(true)}
-          >
-            {amount > 0n ? 'Allow and register' : 'Register'}
-          </button>
-          <DemoNote show={tried} text={NOT_SENT} />
-          <p className="vdlg__note">
-            Once it&apos;s live, staking takes two wallet confirmations: one to allow the registry
-            to take the token, one to register. Connect the wallet your relayer sends from; it
-            becomes the registered address.
-          </p>
-        </div>
-      </Card>
-    </div>
+          <span className="vfield__unit">Stake token</span>
+        </span>
+      </label>
+      <div className="rl-join__register">
+        <Stepper
+          steps={[
+            { label: 'Allow the stake token', phase: 'pending' },
+            { label: 'Register', phase: 'pending' },
+          ]}
+        />
+        <button
+          type="button"
+          className="act act--sm act--accent vbtn vbtn--wide is-notyet"
+          aria-disabled="true"
+          onClick={() => setTried(true)}
+        >
+          {amount > 0n ? 'Allow and register' : 'Register'}
+        </button>
+        <DemoNote show={tried} text={NOT_SENT} />
+      </div>
+    </Card>
   );
 }
 
@@ -361,11 +353,11 @@ export function JoinFlow({
         <span className="rl-done__mark">
           <Check size={22} weight="bold" aria-hidden="true" />
         </span>
-        <p className="rl-done__title">You&apos;re registered.</p>
+        <p className="rl-done__title">You’re registered.</p>
         <p>
           {done.staked >= live.rules.minStake
             ? 'Your stake meets the minimum, so the app offers you once your fee list answers.'
-            : `You're listed but not offered until your stake reaches ${amountText(live.rules.minStake, decimals)} ${symbol}.`}
+            : `You’re listed but not offered until your stake reaches ${amountText(live.rules.minStake, decimals)} ${symbol}.`}
         </p>
         <button
           type="button"
@@ -427,9 +419,8 @@ export function JoinFlow({
       {!live && <StatusLine />}
       <h1 className="vhead__title">Run a relayer</h1>
       <p className="rl-join__lead">
-        A relayer takes proofs from people&apos;s browsers, sends them to the chain and pays the
-        gas. It earns the fee each user agrees to, in the chain&apos;s native coin. Moor runs none
-        and takes no share of the fee.
+        A relayer sends people’s private transactions, pays the gas and earns the fee each one
+        agrees to.
       </p>
       <Before burn={!!live?.rules.router} />
       <Rules live={live} />

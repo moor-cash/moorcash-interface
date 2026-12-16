@@ -86,12 +86,12 @@ export const GOVERNANCE: GovConfig | null = readConfig();
 
 /** Governance's constructor values: the rules that apply from deployment until a vote changes them. */
 export const STARTING_PARAMETERS: Parameters = {
-  proposalThresholdBps: 100,
+  proposalThresholdBps: 10,
   quorumBps: 1_000,
-  votingPeriod: 7 * DAY,
-  timelockDelay: 14 * DAY,
+  votingPeriod: 5 * DAY,
+  timelockDelay: 7 * DAY,
 };
-export const STARTING_EXECUTION_WINDOW = 14 * DAY;
+export const STARTING_EXECUTION_WINDOW = 7 * DAY;
 export const STARTING_MAX_ACTIONS = 16;
 
 export const TARGET_LABEL: Record<TargetKind, string> = {
@@ -181,6 +181,41 @@ export type VoteEvent = {
 };
 export type Voter = { voter: Address; support: boolean; votes: bigint };
 
+/** A VoteComment, with the side of the VoteCast sent in the same transaction when it was found. */
+export type VoteComment = {
+  voter: Address;
+  text: string;
+  support: boolean | null;
+  blockNumber: bigint;
+  logIndex: number;
+  /** Block time; null if the block could not be read. */
+  at: number | null;
+};
+
+/** Governance.MAX_COMMENT_LENGTH: the contract counts a comment's UTF-8 bytes, not its characters. */
+export const MAX_COMMENT_BYTES = 1_000;
+
+const utf8 = new TextEncoder();
+export const commentBytes = (text: string) => utf8.encode(text).length;
+
+/** Each voter's comments, newest first. A later vote replaces the vote, but every comment stays in the log. */
+export function commentsByVoter(comments: readonly VoteComment[]): Map<string, VoteComment[]> {
+  const out = new Map<string, VoteComment[]>();
+  for (const c of comments) {
+    const key = c.voter.toLowerCase();
+    out.set(key, [...(out.get(key) ?? []), c]);
+  }
+  for (const list of out.values())
+    list.sort((a, b) =>
+      a.blockNumber === b.blockNumber
+        ? b.logIndex - a.logIndex
+        : a.blockNumber > b.blockNumber
+          ? -1
+          : 1,
+    );
+  return out;
+}
+
 /** A later vote by the same voter replaces the earlier one: keep each voter's last VoteCast, largest first. */
 export function latestVotes(events: readonly VoteEvent[]): Voter[] {
   const last = new Map<string, VoteEvent>();
@@ -268,7 +303,7 @@ export function parseRule(
   const { min, max, unit } = RULE_BOUNDS[field];
   const n = Number(text.trim());
   if (!text.trim() || !Number.isFinite(n) || n < min || n > max)
-    return { value: null, problem: `Must be between ${min} and ${max}` };
+    return { value: null, problem: `Must be between ${min} and ${max}.` };
   const value = unit === '%' ? Math.round(n * 100) : Math.round(n * DAY);
   return { value, problem: null };
 }
@@ -372,10 +407,13 @@ export type ProposalData = Tally & {
   body: string;
   targets: Address[];
   calldatas: Hex[];
+  /** No calls: passing it changes nothing onchain, and executing it only marks it executed. */
+  textOnly: boolean;
   /** Block time of ProposalCreated; null if its log was not found. */
   createdAt: number | null;
   executedTx: Hex | null;
   voters: Voter[];
+  comments: VoteComment[];
 };
 
 export type LiveGov = {
@@ -434,6 +472,7 @@ type LogCache = {
   scannedTo: bigint;
   created: Map<string, Created>;
   votes: Map<string, VoteEvent[]>;
+  comments: Map<string, Omit<VoteComment, 'at'>[]>;
   executed: Map<string, Hex>;
   tokens: Address[];
   blockTimes: Map<bigint, number>;
@@ -442,6 +481,7 @@ const caches = new Map<string, LogCache>();
 
 const createdEvent = governanceAbi.find((e) => e.type === 'event' && e.name === 'ProposalCreated')!;
 const voteEvent = governanceAbi.find((e) => e.type === 'event' && e.name === 'VoteCast')!;
+const commentEvent = governanceAbi.find((e) => e.type === 'event' && e.name === 'VoteComment')!;
 const executedEvent = governanceAbi.find(
   (e) => e.type === 'event' && e.name === 'ProposalExecuted',
 )!;
@@ -453,6 +493,7 @@ async function scanLogs(client: PublicClient, config: GovConfig): Promise<LogCac
     scannedTo: config.fromBlock - 1n,
     created: new Map(),
     votes: new Map(),
+    comments: new Map(),
     executed: new Map(),
     tokens: [],
     blockTimes: new Map(),
@@ -462,11 +503,13 @@ async function scanLogs(client: PublicClient, config: GovConfig): Promise<LogCac
     const to = from + config.pageSize - 1n > head ? head : from + config.pageSize - 1n;
     const logs = await client.getLogs({
       address: config.address,
-      events: [createdEvent, voteEvent, executedEvent, tokenSetEvent],
+      events: [createdEvent, voteEvent, commentEvent, executedEvent, tokenSetEvent],
       fromBlock: from,
       toBlock: to,
       strict: true,
     });
+    // castVoteWithComment emits VoteCast then VoteComment in one transaction, so both land in the same page.
+    const sides = new Map<string, boolean>();
     for (const log of logs) {
       if (log.eventName === 'ProposalCreated') {
         const a = log.args;
@@ -488,6 +531,18 @@ async function scanLogs(client: PublicClient, config: GovConfig): Promise<LogCac
           logIndex: log.logIndex,
         });
         cache.votes.set(a.id.toString(), list);
+        sides.set(`${log.transactionHash}:${a.id}:${a.voter.toLowerCase()}`, a.support);
+      } else if (log.eventName === 'VoteComment') {
+        const a = log.args;
+        const list = cache.comments.get(a.id.toString()) ?? [];
+        list.push({
+          voter: a.voter,
+          text: a.comment,
+          support: sides.get(`${log.transactionHash}:${a.id}:${a.voter.toLowerCase()}`) ?? null,
+          blockNumber: log.blockNumber,
+          logIndex: log.logIndex,
+        });
+        cache.comments.set(a.id.toString(), list);
       } else if (log.eventName === 'ProposalExecuted') {
         cache.executed.set(log.args.id.toString(), log.transactionHash);
       } else if (log.eventName === 'TokenSet') {
@@ -506,6 +561,19 @@ async function scanLogs(client: PublicClient, config: GovConfig): Promise<LogCac
       const blk = await client.getBlock({ blockNumber: b });
       cache.blockTimes.set(b, Number(blk.timestamp));
     }),
+  );
+  // A comment without its time still shows, so these reads may fail without failing the page.
+  const commentBlocks = [...cache.comments.values()]
+    .flat()
+    .map((c) => c.blockNumber)
+    .filter((b) => !cache.blockTimes.has(b));
+  await Promise.all(
+    [...new Set(commentBlocks)].map((b) =>
+      client
+        .getBlock({ blockNumber: b })
+        .then((blk) => cache.blockTimes.set(b, Number(blk.timestamp)))
+        .catch(() => undefined),
+    ),
   );
   return cache;
 }
@@ -634,9 +702,14 @@ export async function readGovernance(config: GovConfig, rpcUrl: string): Promise
       body,
       targets: created?.targets ?? [],
       calldatas: created?.calldatas ?? [],
+      textOnly: created !== undefined && created.targets.length === 0,
       createdAt: created ? (logs.blockTimes.get(created.blockNumber) ?? null) : null,
       executedTx: logs.executed.get(id.toString()) ?? null,
       voters: latestVotes(logs.votes.get(id.toString()) ?? []),
+      comments: (logs.comments.get(id.toString()) ?? []).map((c) => ({
+        ...c,
+        at: logs.blockTimes.get(c.blockNumber) ?? null,
+      })),
     };
   });
   return {

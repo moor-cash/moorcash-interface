@@ -1,3 +1,5 @@
+import { ChatCircleDots } from '@phosphor-icons/react';
+
 import { Link } from './Link';
 
 const SUPPORT_URL = 'https://github.com/moorcash';
@@ -22,15 +24,7 @@ export function Footer({ path }: { path: string }) {
         </Link>
       </nav>
       <Link className="sitefoot__support" href={SUPPORT_URL}>
-        <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-          <path
-            d="M2.75 4.25a1.5 1.5 0 0 1 1.5-1.5h7.5a1.5 1.5 0 0 1 1.5 1.5v5a1.5 1.5 0 0 1-1.5 1.5H7.5l-3 2.5v-2.5h-.25a1.5 1.5 0 0 1-1.5-1.5z"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.3"
-            strokeLinejoin="round"
-          />
-        </svg>
+        <ChatCircleDots className="ic-glyph ic--blue" size={16} weight="fill" aria-hidden="true" />
         Support
         <span className="sr-only"> (opens in a new tab)</span>
       </Link>

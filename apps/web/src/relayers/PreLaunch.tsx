@@ -1,15 +1,9 @@
-import {
-  ArrowLeft,
-  ArrowRight,
-  Broadcast,
-  Fire,
-  Hourglass,
-  Info,
-  Shuffle,
-} from '@phosphor-icons/react';
+import { ArrowLeft, ArrowRight, Broadcast, Fire, Hourglass, Shuffle } from '@phosphor-icons/react';
 import type { Address } from 'viem';
 
+import { IconChip } from '../components/IconChip';
 import { Link } from '../components/Link';
+import { Mark } from '../components/Mark';
 import { RELAYERS_PATH } from '../content/pages';
 import { shortHex } from '../lib/address';
 import { Card } from '../components/chain/parts';
@@ -19,10 +13,9 @@ import { EXAMPLE_PATH } from './example';
 export function StatusLine() {
   return (
     <p className="rl-status" role="status">
-      <Info size={16} aria-hidden="true" />
+      <Mark tone="info" size={16} />
       <span>
-        The relayer registry isn&apos;t deployed yet. Registration opens once it is, and until then
-        the app sends private transactions from your own wallet.
+        The relayer registry isn’t deployed yet, so private transactions send from your own wallet.
       </span>
     </p>
   );
@@ -30,24 +23,20 @@ export function StatusLine() {
 
 const STEPS = [
   {
-    icon: <Broadcast size={20} aria-hidden="true" />,
-    title: 'Register a URL and a stake.',
-    body: "Your relayer lists the address clients send proofs to, and stakes the registry's token. It's listed once its stake reaches the minimum, which is set when the registry is deployed.",
+    icon: <IconChip icon={Broadcast} hue="blue" />,
+    title: 'Register a URL and stake the registry’s token.',
   },
   {
-    icon: <Shuffle size={20} aria-hidden="true" />,
-    title: 'The app picks one at random.',
-    body: 'Among relayers whose fee is within 20% of the cheapest, the chance of being picked follows stake.',
+    icon: <IconChip icon={Shuffle} hue="violet" />,
+    title: 'The app picks one at random among the cheapest, weighted by stake.',
   },
   {
-    icon: <Fire size={20} aria-hidden="true" />,
-    title: 'Each relay burns part of the stake.',
-    body: 'Relayers send through the relay router, which burns stake worth a fixed share of each relayer fee.',
+    icon: <IconChip icon={Fire} hue="orange" />,
+    title: 'Each relay burns a fixed share of its fee from the stake.',
   },
   {
-    icon: <Hourglass size={20} aria-hidden="true" />,
-    title: 'Unstaking waits.',
-    body: 'Stake you take out waits a fixed delay before you can withdraw it. Stake is never slashed.',
+    icon: <IconChip icon={Hourglass} hue="amber" />,
+    title: 'Unstaked tokens wait a fixed delay. Stake is never slashed.',
   },
 ];
 
@@ -57,11 +46,9 @@ export function HowItWorks() {
     <Card title="How it will work" className="rl-how">
       <ol className="vsteps">
         {STEPS.map((s) => (
-          <li key={s.title} className="vsteps__row">
-            <span className="vsteps__icon">{s.icon}</span>
-            <p>
-              <strong>{s.title}</strong> {s.body}
-            </p>
+          <li key={s.title} className="vsteps__row ic-row">
+            {s.icon}
+            <p>{s.title}</p>
           </li>
         ))}
       </ol>
@@ -82,7 +69,7 @@ export function NotLiveRelayer({ address }: { address: Address }) {
         <h1 id="rl-notlive-title" className="vhead__title">
           Relayer <code>{shortHex(address)}</code>
         </h1>
-        <p>This relayer can&apos;t be looked up until the registry is live.</p>
+        <p>This relayer can’t be looked up until the registry is live.</p>
         <Link className="vlink vlink--sm" href={EXAMPLE_PATH}>
           See an example relayer page
           <ArrowRight size={14} aria-hidden="true" />

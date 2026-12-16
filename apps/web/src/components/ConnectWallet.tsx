@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ComponentType } from 'react';
 import { AnimatePresence, m } from 'motion/react';
-import { ArrowLeft, ArrowUpRight, CaretRight, X } from '@phosphor-icons/react';
+import { ArrowLeft, ArrowUpRight, CaretRight, Wallet, X } from '@phosphor-icons/react';
 import { Link } from './Link';
 import WalletCoinbase from '@web3icons/react/icons/wallets/WalletCoinbase';
 import WalletMetamask from '@web3icons/react/icons/wallets/WalletMetamask';
@@ -135,7 +135,7 @@ function ConnectBody({ onClose }: { onClose: () => void }) {
       pick(TEST_KEY, createTestWallet(LOCAL_CHAIN));
     } catch {
       // Seen when the dev server restarts under an open page: the chunk is gone until a reload.
-      setTestError("The test wallet didn't load. Reload the page and try again.");
+      setTestError('The test wallet didn’t load. Reload the page and try again.');
     } finally {
       setLoadingTest(false);
     }
@@ -240,19 +240,8 @@ function ConnectBody({ onClose }: { onClose: () => void }) {
                     className="cw__wallet cw__more"
                     onClick={() => setView('other')}
                   >
-                    <span className="cw__tile" aria-hidden="true">
-                      <svg viewBox="0 0 24 24" width="22" height="22">
-                        <rect
-                          x="3"
-                          y="6"
-                          width="18"
-                          height="13"
-                          rx="3"
-                          fill="currentColor"
-                          opacity="0.25"
-                        />
-                        <rect x="3" y="9" width="18" height="3" fill="currentColor" />
-                      </svg>
+                    <span className="cw__tile cw__tile--more ic--brand" aria-hidden="true">
+                      <Wallet size={18} weight="fill" />
                     </span>
                     <span className="cw__name">Other wallets</span>
                     <CaretRight className="cw__chev" size={18} weight="bold" aria-hidden="true" />
@@ -271,7 +260,7 @@ function ConnectBody({ onClose }: { onClose: () => void }) {
             >
               {!hasFound && (
                 <p className="cw__lead">
-                  No wallet found in this browser. Install one to continue.
+                  <b>No wallet found in this browser.</b> Install one below to continue.
                 </p>
               )}
               {/* An install suggestion needs the wallet's real logo; without one it is left out rather than drawn. */}

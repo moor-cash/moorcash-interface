@@ -37,10 +37,8 @@ describe('app without a deployed pool', () => {
     fireEvent.change(screen.getByRole('textbox', { name: 'Withdraw amount' }), {
       target: { value: '5' },
     });
-    expect(screen.getByText(/Moor fee: 0\.10% of the amount entered/)).toBeInTheDocument();
-    expect(
-      screen.getByText(/Relayer fee: quoted once this chain has a Moor pool/),
-    ).toBeInTheDocument();
+    expect(screen.getByText('0.10% of the amount')).toBeInTheDocument();
+    expect(screen.getByText('Quoted once this chain has a Moor pool.')).toBeInTheDocument();
   });
 
   it('never says a relayer pays the gas, or quotes a minimum, on a chain with no pool', async () => {
@@ -52,7 +50,7 @@ describe('app without a deployed pool', () => {
     });
     expect(screen.queryByText('Paid by the relayer')).toBeNull();
     expect(
-      screen.getByText('Paid by a relayer once this chain has a Moor pool'),
+      screen.getByText('Paid by a relayer once this chain has a Moor pool.'),
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: 'Withdraw' }));
     fireEvent.change(screen.getByRole('textbox', { name: 'Withdraw amount' }), {
@@ -72,7 +70,7 @@ describe('app without a deployed pool', () => {
     render(<App />);
     await act(() => Promise.resolve());
     fireEvent.click(screen.getByRole('tab', { name: 'Withdraw' }));
-    const to = screen.getByRole('textbox', { name: 'To address' });
+    const to = screen.getByRole('textbox', { name: 'To wallet' });
     fireEvent.change(to, { target: { value: '0x0000000000000000000000000000000000000000' } });
     expect(
       screen.getByText('That is the zero address. Funds sent there are gone.'),
@@ -213,7 +211,7 @@ describe('pages inside the app', () => {
     render(<App />);
     await act(() => Promise.resolve());
     expect(
-      screen.getByRole('heading', { level: 1, name: "This page isn't here" }),
+      screen.getByRole('heading', { level: 1, name: 'This page isn’t here' }),
     ).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Back to the app' })).toHaveAttribute('href', '/swap');
   });

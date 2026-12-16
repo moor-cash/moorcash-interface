@@ -4,6 +4,8 @@ import { feesBySymbol } from '../lib/registry';
 import { RELAYER_REGISTRY } from '../lib/relayers';
 import type { FeeRead } from './hooks';
 import { Card } from '../components/chain/parts';
+import { Term } from '../components/InfoTip';
+import { TIPS } from './tips';
 
 /** The public chains, plus the local test chain when the registry being read lives there. */
 const FEE_CHAINS = RELAYER_REGISTRY?.chain === 'local' ? [...CHAINS, chainOf('local')] : CHAINS;
@@ -26,7 +28,14 @@ export function FeeList({ read, example = false }: { read: FeeRead; example?: bo
         )
       : [];
   return (
-    <Card title={example ? 'Example fee list' : 'Fees this relayer publishes'} className="rl-fees">
+    <Card
+      title={
+        <Term tip={TIPS.feeList} label="What is a fee list?">
+          {example ? 'Example fee list' : 'Fees this relayer publishes'}
+        </Term>
+      }
+      className="rl-fees"
+    >
       <Swap k={read.kind} y={3} as="div">
         {read.kind === 'loading' ? (
           <div className="rl-fees__ghost" aria-busy="true" aria-label="Loading fees">
@@ -35,8 +44,8 @@ export function FeeList({ read, example = false }: { read: FeeRead; example?: bo
           </div>
         ) : read.kind === 'fail' ? (
           <p className="rl-fees__note">
-            Its fee list didn&apos;t answer from this browser, so the app won&apos;t offer this
-            relayer right now.
+            Its fee list didn’t answer from this browser, so the app won’t offer this relayer right
+            now.
           </p>
         ) : (
           <>
@@ -66,15 +75,10 @@ export function FeeList({ read, example = false }: { read: FeeRead; example?: bo
                 Its fee list answered, but quotes no chain or token the app uses.
               </p>
             )}
-            {example ? (
+            {!example && (
               <p className="rl-fees__note">
-                Sample fees to show the format. They weren&apos;t read from any server and no
-                relayer charges them.
-              </p>
-            ) : (
-              <p className="rl-fees__note">
-                Read from the relayer&apos;s own server just now. It can change them at any time;
-                the fee you agree to is fixed in each transaction&apos;s proof.
+                Read from the relayer’s own server just now. It can change them at any time, but the
+                fee you agree to is fixed in each transaction’s proof.
               </p>
             )}
           </>

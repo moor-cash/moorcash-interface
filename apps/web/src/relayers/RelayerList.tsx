@@ -20,10 +20,12 @@ import {
   type RelayerSort,
 } from '../lib/relayers';
 import { EXAMPLE_REGISTRY, exampleRelayer } from './example';
+import { Ornament } from '../components/Ornament';
 import { Notes } from './parts';
 import { StatusLine } from './PreLaunch';
 import { RelayerRow } from './RelayerRow';
 import { RelayerChip } from './StatusChip';
+import { SortMenu } from './SortMenu';
 import { SummaryGhost, SummaryStrip } from './SummaryStrip';
 import { Countdown } from '../components/chain/Countdown';
 import { nowSeconds, useNow } from '../components/chain/useNow';
@@ -89,9 +91,7 @@ function ExampleRow() {
   const [{ row }] = useState(() => exampleRelayer('waiting', nowSeconds()));
   return (
     <div className="rl-example">
-      <p className="rl-example__cap">
-        Not a real relayer. It shows what a relayer page looks like and isn&apos;t counted anywhere.
-      </p>
+      <p className="rl-example__cap">Example relayer, not a real one and not counted anywhere.</p>
       <RelayerRow row={row} token={EXAMPLE_REGISTRY.rules.token} relays={null} example />
     </div>
   );
@@ -166,42 +166,26 @@ export function RelayerList({
             <input
               type="search"
               aria-label="Search relayers"
-              placeholder="Search host or address"
+              placeholder="Host or address"
               autoComplete="off"
               spellCheck={false}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
           </label>
-          <select
-            className="field field--select rl-sort"
-            aria-label="Sort relayers"
-            value={sort}
-            onChange={(e) => setSort(e.target.value as RelayerSort)}
-          >
-            {SORTS.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.label}
-              </option>
-            ))}
-          </select>
+          <SortMenu value={sort} options={SORTS} onChange={setSort} label="Sort relayers" />
         </div>
       </div>
 
-      {empty && <ExampleRow />}
-
       {empty ? (
-        <div className="vcard vempty rl-empty">
-          <p className="vempty__title">No relayers registered yet</p>
-          <p>
-            {live
-              ? 'The registry is live, but nobody has registered. Until someone does, the app sends private transactions from your own wallet.'
-              : 'Nobody can register until the registry is deployed. Until a relayer registers, the app sends private transactions from your own wallet.'}
-          </p>
-          <Link className="act act--sm act--quiet vbtn" href={`${RELAYERS_PATH}/join`}>
-            See how to run one
-          </Link>
-        </div>
+        <>
+          <div className="vcard vempty rl-empty orn-host">
+            <Ornament pattern="dots" className="orn--card" />
+            <p className="vempty__title">No relayers registered yet</p>
+            <p>The first relayers to stake show up here.</p>
+          </div>
+          <ExampleRow />
+        </>
       ) : (
         <>
           <div className="rl-table" data-relays={relays ? '' : undefined}>
@@ -249,9 +233,9 @@ export function RelayerList({
           </Reveal>
           <Reveal show={activeCount > 0}>
             <p className="rl-foot">
-              Share of active stake. Among relayers whose fees are within 20% of the cheapest,
-              it&apos;s the chance of being picked first. A relayer outside that range isn&apos;t
-              picked first, whatever its stake.
+              Share of active stake. Among relayers whose fees are within 20% of the cheapest, it’s
+              the chance of being picked first. A relayer outside that range isn’t picked first,
+              whatever its stake.
             </p>
           </Reveal>
           {live && live.total > live.scanned && (

@@ -56,7 +56,7 @@ export function FeeIncrease({ native, previousFee, newFee, relayer, onContinue, 
           <h2 id="fee-up-title">The next relayer costs more</h2>
         </header>
         <p className="sheet__lead" id="fee-up-text">
-          The relayer for this transaction didn't get it through. The next one in line charges a
+          The relayer for this transaction didn’t get it through. The next one in line charges a
           higher fee.
         </p>
         <dl className="sheet__rows">

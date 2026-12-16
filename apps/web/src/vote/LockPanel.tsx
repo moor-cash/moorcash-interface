@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { Term, termLabel } from '../components/InfoTip';
+import { TIPS } from './tips';
 import { CaretDown } from '@phosphor-icons/react';
 import { AutoHeight } from '../components/AutoHeight';
 import { Reveal, Swap } from '../components/Presence';
@@ -13,7 +15,6 @@ import { usePhone } from '../lib/motion';
 import { LockHost, type LockAsk, type LockRequest } from './LockDialog';
 import type { GovActions } from './useGovernance';
 import { useNow } from '../components/chain/useNow';
-import { NotYetNote } from './parts';
 import { useNotYet } from './useNotYet';
 
 /**
@@ -60,24 +61,39 @@ export function LockPanel({
       <dl className="vlock__rows">
         <div>
           <dt>Locked</dt>
-          <dd>Nothing yet</dd>
+          <dd>None yet</dd>
         </div>
         <div>
-          <dt>Held by open votes</dt>
-          <dd>None</dd>
+          <dt>
+            <Term tip={TIPS.held} label={termLabel('Held by open votes')}>
+              Held by open votes
+            </Term>
+          </dt>
+          <dd>None yet</dd>
         </div>
       </dl>
       <div className="vlock__acts">
-        <button type="button" className="act act--sm act--accent vbtn is-notyet" {...notYet.button}>
+        <button
+          type="button"
+          className="act act--sm act--accent vbtn is-notyet"
+          {...notYet.button}
+          aria-describedby={notYet.id}
+        >
           Lock
         </button>
-        <button type="button" className="act act--sm act--quiet vbtn is-notyet" {...notYet.button}>
+        <button
+          type="button"
+          className="act act--sm vbtn vbtn--unlock is-notyet"
+          {...notYet.button}
+          aria-describedby={notYet.id}
+        >
           Unlock
         </button>
       </div>
-      <NotYetNote notYet={notYet}>
-        Locking opens once the Moor token is set in Governance. Until then there is nothing to lock.
-      </NotYetNote>
+      {/* Said up front, so the greyed buttons never look broken. */}
+      <p id={notYet.id} className="vnotyet">
+        Opens once the Moor token is set.
+      </p>
     </>
   ) : !connected || !token ? (
     <div className="vlock__guest">
@@ -108,7 +124,11 @@ export function LockPanel({
           </dd>
         </div>
         <div>
-          <dt>Can unlock</dt>
+          <dt>
+            <Term tip={TIPS.held} label="When can locked tokens be unlocked?">
+              Can unlock
+            </Term>
+          </dt>
           <dd>
             <Swap k={held ? account.unlockAt : 'none'}>
               {held ? `After ${dateText(account.unlockAt)}` : 'Any time'}
@@ -127,7 +147,7 @@ export function LockPanel({
         </button>
         <button
           type="button"
-          className="act act--sm act--quiet vbtn"
+          className="act act--sm vbtn vbtn--unlock"
           disabled={!actions || held || account.locked === 0n}
           aria-describedby={held ? 'vlock-held' : undefined}
           onClick={() =>

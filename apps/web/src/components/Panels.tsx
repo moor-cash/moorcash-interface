@@ -23,7 +23,11 @@ import { shortMoor } from '../lib/address';
 import { Review } from './Review';
 import { MetaMaskMark, TokenIcon } from './Logos';
 import { TokenSelect } from './TokenSelect';
-import { Shield } from './Shield';
+import { PublicEye, Shield } from './Shield';
+import { IconChip } from './IconChip';
+import { NAV_GLYPHS } from './navItems';
+import { Term } from './InfoTip';
+import { TIPS } from '../swap/tips';
 import { Reveal } from './Presence';
 import { localToken, useLocalAction } from '../lib/localAction';
 import { TestAccounts } from '../dev/DevWallet';
@@ -47,8 +51,7 @@ export function Drawer({
   useEffect(() => {
     // A sheet or menu on top takes the Escape press first; the drawer closes only when it is the top layer.
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !document.querySelector('.sheet, [data-overlay], .csel__menu'))
-        onClose();
+      if (e.key === 'Escape' && !document.querySelector('.sheet, [data-overlay]')) onClose();
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
@@ -286,11 +289,15 @@ function MoveInForm({ onDone }: { onDone: (message: string) => void }) {
       </div>
       <dl className="costs">
         <div>
-          <dt>Moor fee</dt>
+          <dt>
+            <Term tip={TIPS.moorFeeFree}>Moor fee</Term>
+          </dt>
           <dd>Free</dd>
         </div>
         <div>
-          <dt>Network gas</dt>
+          <dt>
+            <Term tip={TIPS.gas}>Network gas</Term>
+          </dt>
           <dd>Estimated in the review</dd>
         </div>
       </dl>
@@ -327,7 +334,7 @@ function MoveInForm({ onDone }: { onDone: (message: string) => void }) {
           rows={[
             { label: 'From your wallet', value: `${fmt(value)} ${symbol}`, strong: true },
             { label: 'To', value: 'Your private balance' },
-            { label: 'Moor fee', value: 'Free' },
+            { label: 'Moor fee', value: 'Free', tip: TIPS.moorFeeFree },
           ]}
           privacy={{
             kind: 'public',
@@ -486,14 +493,14 @@ export function WalletPanel({
 
       <section className="wsec">
         <h3>
-          <Shield kind="public" size={16} />
+          <PublicEye />
           Public wallet
         </h3>
         <p className="wsec__sub">
           {balanceStatus === 'loading'
             ? `Reading from ${chainOf(chain).name}…`
             : balanceStatus === 'error'
-              ? `Couldn't reach ${chainOf(chain).name}.${publicByChain[chain] ? ' Showing the last figures read.' : ' Try again in a moment.'}`
+              ? `Couldn’t reach ${chainOf(chain).name}.${publicByChain[chain] ? ' Showing the last figures read.' : ' Try again in a moment.'}`
               : `Read live from ${chainOf(chain).name}.`}
         </p>
         {(publicByChain[chain] || balanceStatus === 'loading') && (
@@ -523,7 +530,7 @@ export function WalletPanel({
 
       <button
         type="button"
-        className="act act--sm act--accent"
+        className="act act--sm act--quiet"
         onClick={() => {
           disconnect();
           onClose();
@@ -549,13 +556,25 @@ function LocalSync() {
             : 'Your private balance is up to date',
         ),
       )
-      .catch(() => notify("Couldn't read the local pool. Is the local chain running?", 'error'))
+      .catch(() => notify('Couldn’t read the local pool. Is the local chain running?', 'error'))
       .finally(() => setBusy(false));
   };
   return (
     <button type="button" className="chip" onClick={sync} disabled={busy}>
       {busy ? 'Syncing…' : 'Sync'}
     </button>
+  );
+}
+
+function HistoryEmpty({ children }: { children: ReactNode }) {
+  return (
+    <div className="hist-empty">
+      <IconChip {...NAV_GLYPHS.history} size={40} />
+      <p className="empty">{children}</p>
+      <p className="hist-empty__sub">
+        Your swaps, sends and withdrawals on this network will be listed here.
+      </p>
+    </div>
   );
 }
 
@@ -569,13 +588,11 @@ export function HistoryPanel({ onClose }: { onClose: () => void }) {
   return (
     <Drawer title="History" onClose={onClose}>
       {!connected ? (
-        <p className="empty">Connect your wallet to see your history.</p>
-      ) : !live ? (
-        <p className="empty">No activity on {chainOf(chain).name} yet.</p>
-      ) : !unlocked ? (
-        <p className="empty">Sign on the main screen to read your history on this device.</p>
-      ) : items.length === 0 ? (
-        <p className="empty">No activity on {chainOf(chain).name} yet.</p>
+        <HistoryEmpty>Connect your wallet to see your history.</HistoryEmpty>
+      ) : live && !unlocked ? (
+        <HistoryEmpty>Sign on the main screen to read your history on this device.</HistoryEmpty>
+      ) : !live || items.length === 0 ? (
+        <HistoryEmpty>No activity on {chainOf(chain).name} yet.</HistoryEmpty>
       ) : (
         <ol className="hist">
           {items.map((a) => (

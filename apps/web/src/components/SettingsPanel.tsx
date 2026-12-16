@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowRight } from '@phosphor-icons/react';
+import { ArrowRight, CircleHalf, Moon, Sun } from '@phosphor-icons/react';
 import { RELAYERS_PATH } from '../content/pages';
 import { useSession, type Settings } from '../lib/session';
 import {
@@ -14,6 +14,7 @@ import {
 import { NETWORKS, rpcChainId } from '../lib/onchain';
 import { MOOR_REGISTRY, refreshRegistry, useRegistry } from '../lib/registry';
 import { Link } from './Link';
+import { Listbox } from './Listbox';
 import { Drawer } from './Panels';
 import { Shield } from './Shield';
 import { m } from 'motion/react';
@@ -65,7 +66,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
       : registry.relayers.length || chain === 'local'
         ? `No relayer takes ${native} on ${chainOf(chain).name} yet.`
         : registry.status === 'failed'
-          ? "Couldn't read the relayer registry."
+          ? 'Couldn’t read the relayer registry.'
           : 'No staked relayers yet.';
   const [rpc, setRpc] = useState(settings.rpc);
   const rpcValid = !rpc.trim() || /^https:\/\/[^\s/$.?#].[^\s]*$/i.test(rpc.trim());
@@ -100,7 +101,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
         if (!networkNameOf(id)) {
           setRpcCheck({
             checking: false,
-            error: `That RPC serves chain ${id}, which Moor doesn't use.`,
+            error: `That RPC serves chain ${id}, which Moor doesn’t use.`,
           });
           return;
         }
@@ -108,7 +109,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
         setSettings({ rpc: url });
       })
       .catch(() =>
-        setRpcCheck({ checking: false, error: "Couldn't reach that RPC. Nothing was saved." }),
+        setRpcCheck({ checking: false, error: 'Couldn’t reach that RPC. Nothing was saved.' }),
       );
   };
 
@@ -126,11 +127,11 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
             />
             <span className="opt__body">
               <b>
-                <Shield kind="private" size={14} tone />A relayer (recommended)
+                <Shield kind="private" size={14} />A relayer (recommended)
               </b>
               <span>
                 It submits for you for a fixed fee, shown in each review. When a relayer sends, your
-                wallet doesn't show up as the sender.
+                wallet doesn’t show up as the sender.
               </span>
             </span>
           </label>
@@ -138,23 +139,19 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
             <div className="relayers">
               {relayer ? (
                 <>
-                  <label className="relayers__label" htmlFor="relayer-pick">
-                    Relayer
-                  </label>
-                  <select
-                    id="relayer-pick"
-                    name="relayer"
-                    className="field field--select"
+                  <Listbox
+                    label="Relayer"
                     value={auto ? AUTO_RELAYER : relayer.id}
-                    onChange={(e) => setSettings({ relayerId: e.target.value })}
-                  >
-                    <option value={AUTO_RELAYER}>Choose automatically</option>
-                    {choices.map((r) => (
-                      <option key={r.id} value={r.id}>
-                        {r.address} · {r.host} · {fmt(r.fee, 6)} {native}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(relayerId) => setSettings({ relayerId })}
+                    options={[
+                      { value: AUTO_RELAYER, label: 'Choose automatically' },
+                      ...choices.map((r) => ({
+                        value: r.id,
+                        label: r.address,
+                        detail: `${r.host} · ${fmt(r.fee, 6)} ${native}`,
+                      })),
+                    ]}
+                  />
                   <dl className="costs">
                     <div>
                       <dt>Fee per transaction</dt>
@@ -165,7 +162,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
                     <p className="set__sub">
                       Picks a staked relayer at random for each transaction, among those within 20%
                       of the lowest fee. More stake means more likely. If it fails and the next one
-                      costs more, you're asked first.
+                      costs more, you’re asked first.
                     </p>
                   </Reveal>
                   <p className="set__sub">
@@ -191,7 +188,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
             />
             <span className="opt__body">
               <b>
-                <Shield kind="public" size={14} tone />
+                <Shield kind="public" size={14} />
                 My own wallet
               </b>
               <span>
@@ -273,7 +270,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
           <span className="toggle__track" aria-hidden="true" />
           <span>Hide balances</span>
         </label>
-        <p className="set__sub">Lock the private balance when idle for</p>
+        <p className="set__sub">Lock the private balance after it sits idle for:</p>
         <div className="set__chips" role="group" aria-label="Auto-lock">
           {AUTO_LOCK.map((a) => (
             <button
@@ -332,33 +329,13 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
   );
 }
 
+const THEME_ICONS = {
+  light: [Sun, 'amber'],
+  dark: [Moon, 'indigo'],
+  system: [CircleHalf, 'pink'],
+} as const;
+
 function ThemeIcon({ kind }: { kind: ThemePref }) {
-  return (
-    <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
-      {kind === 'light' ? (
-        <>
-          <circle cx="8" cy="8" r="3" fill="none" stroke="currentColor" strokeWidth="1.5" />
-          <path
-            d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1.06 1.06M11.54 11.54l1.06 1.06M3.4 12.6l1.06-1.06M11.54 4.46l1.06-1.06"
-            stroke="currentColor"
-            strokeWidth="1.5"
-            strokeLinecap="round"
-          />
-        </>
-      ) : kind === 'dark' ? (
-        <path
-          d="M13.2 9.6A5.6 5.6 0 0 1 6.4 2.8a5.6 5.6 0 1 0 6.8 6.8Z"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.5"
-          strokeLinejoin="round"
-        />
-      ) : (
-        <>
-          <circle cx="8" cy="8" r="5.75" fill="none" stroke="currentColor" strokeWidth="1.5" />
-          <path d="M8 2.25a5.75 5.75 0 0 1 0 11.5Z" fill="currentColor" />
-        </>
-      )}
-    </svg>
-  );
+  const [Glyph, hue] = THEME_ICONS[kind];
+  return <Glyph className={`ic-glyph ic--${hue}`} size={16} weight="fill" aria-hidden="true" />;
 }

@@ -13,7 +13,8 @@ import {
 } from '../lib/market';
 import { useMask, useSession } from '../lib/session';
 import { ChainMark, TokenIcon } from '../components/Logos';
-import { Shield } from '../components/Shield';
+import { PublicEye, Shield } from '../components/Shield';
+import { Term } from '../components/InfoTip';
 import type { Tab } from '../components/navItems';
 
 /** Dollar value of a set of balances; null while any held token has no live price. */
@@ -27,6 +28,11 @@ function value(b: Balances): number | null {
   }
   return sum;
 }
+
+const PUBLIC_TIP =
+  'What the connected wallet holds outside Moor. Like any wallet, anyone can look it up onchain.';
+const PRIVATE_TIP =
+  'Tokens you hold inside the Moor pool. Onchain they sit in the pool rather than under your address; moving tokens in or out is public.';
 
 const sumOrNull = (list: (number | null)[]) =>
   list.some((v) => v === null) ? null : list.reduce<number>((s, v) => s + (v ?? 0), 0);
@@ -55,24 +61,28 @@ export function Portfolio({
   if (!connected) {
     return (
       <section className="pf pf--empty">
-        {/* The outline of the real page, with no figures in it, so it is clear what connecting shows. */}
-        <div className="pf__ghost" aria-hidden="true">
-          <span className="skel skel--lg" />
-          <div className="pf__ghost-rows">
-            {['Private', 'Wallet', 'Wallet'].map((kind, i) => (
-              <div key={i} className="pf__ghost-row">
-                <span className="pf__ghost-dot" />
-                <span className="skel skel--sm" />
-                <small>{kind}</small>
-              </div>
-            ))}
-          </div>
-        </div>
         <h1>Portfolio</h1>
         <p>Connect a wallet to see what it holds on every network, in public and in private.</p>
         <button type="button" className="act act--accent act--sm" onClick={onConnect}>
           Connect wallet
         </button>
+        {/* The two balances the page shows once connected and what sets them apart. No figures until then. */}
+        <div className="pf__ghost">
+          <div className="pf__ghost-tile tint">
+            <span className="pf__ghost-head">
+              <PublicEye />
+              Public wallet
+            </span>
+            <small>What the wallet holds outside Moor. Anyone can look it up onchain.</small>
+          </div>
+          <div className="pf__ghost-tile tint">
+            <span className="pf__ghost-head">
+              <Shield kind="private" size={16} />
+              Private balance
+            </span>
+            <small>What you hold in the Moor pool. Your own key reads it from the chain.</small>
+          </div>
+        </div>
       </section>
     );
   }
@@ -125,15 +135,15 @@ export function Portfolio({
       <nav className="pf__acts" aria-label="Actions">
         {(
           [
-            ['Deposit', ArrowLineDown, onMoveIn],
-            ['Swap', ArrowsDownUp, () => onTab('swap')],
-            ['Send', PaperPlaneTilt, () => onTab('send')],
-            ['Withdraw', ArrowLineUp, () => onTab('withdraw')],
+            ['Deposit', ArrowLineDown, 'brand', onMoveIn],
+            ['Swap', ArrowsDownUp, 'sky', () => onTab('swap')],
+            ['Send', PaperPlaneTilt, 'blue', () => onTab('send')],
+            ['Withdraw', ArrowLineUp, 'sky', () => onTab('withdraw')],
           ] as const
-        ).map(([name, Icon, run]) => (
+        ).map(([name, Icon, hue, run]) => (
           <button key={name} type="button" className="pf__act" onClick={run}>
-            <span className="pf__act-icon">
-              <Icon size={22} weight="regular" aria-hidden="true" />
+            <span className={`pf__act-icon ic--${hue}`}>
+              <Icon size={24} weight="fill" aria-hidden="true" />
             </span>
             {name}
           </button>
@@ -141,20 +151,20 @@ export function Portfolio({
       </nav>
 
       <div className="pf__split">
-        <div className="pf__card">
+        <div className="pf__card tint">
           <h2>
-            <Shield kind="public" size={16} />
-            Public wallet
+            <PublicEye />
+            <Term tip={PUBLIC_TIP}>Public wallet</Term>
           </h2>
           <p className="pf__num">{mask(usdText(pubTotal))}</p>
           <span className="pf__bar">
             <span style={{ width: share(pubTotal) }} />
           </span>
         </div>
-        <div className="pf__card pf__card--private">
+        <div className="pf__card tint">
           <h2>
             <Shield kind="private" size={16} />
-            Private balance
+            <Term tip={PRIVATE_TIP}>Private balance</Term>
           </h2>
           {!anyPrivate ? (
             <p className="pf__note">{COMING_SOON}</p>

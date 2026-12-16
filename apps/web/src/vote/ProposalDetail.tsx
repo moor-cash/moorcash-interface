@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { ArrowLeft, CheckCircle, Circle, Info } from '@phosphor-icons/react';
+import { ArrowLeft, HourglassMedium } from '@phosphor-icons/react';
 
 import { Link } from '../components/Link';
+import { Mark } from '../components/Mark';
 import { AutoWidth, Reveal, Swap } from '../components/Presence';
 import { VOTE_PATH } from '../content/pages';
 import {
@@ -15,7 +16,9 @@ import {
   type ProposalData,
 } from '../lib/governance';
 import { usePhone } from '../lib/motion';
+import { Term } from '../components/InfoTip';
 import { CallCard } from './CallCard';
+import { TIPS } from './tips';
 import { LockHost, type LockRequest } from './LockDialog';
 import { RiskNote } from './parts';
 import { useTx } from './useTx';
@@ -28,21 +31,24 @@ import { VoteBar } from './VoteBar';
 import { VoteDialog } from './VoteDialog';
 import { Voters } from './Voters';
 import type { GovActions } from './useGovernance';
-import { ErrorLine, NoteChip, TxButton } from '../components/chain/parts';
+import { ErrorLine, TxButton } from '../components/chain/parts';
 import { ShortWho } from './names';
 import { useNow } from '../components/chain/useNow';
 
-function Results({ live, p }: { live: LiveGov; p: ProposalData }) {
+function Results({ live, p, closed }: { live: LiveGov; p: ProposalData; closed: boolean }) {
   const { decimals, symbol } = live.token;
   const cast = p.forVotes + p.againstVotes;
   const quorumMet = cast >= p.quorum;
   const majority = p.forVotes > p.againstVotes;
   const amount = (v: bigint) => `${amountText(v, decimals)} ${symbol}`;
+  // While the vote is open a short count is only pending, so it stays an empty ring until voting closes.
   const check = (ok: boolean) =>
     ok ? (
-      <CheckCircle size={18} weight="fill" className="vcheck vcheck--ok" aria-hidden="true" />
+      <Mark tone="ok" size={18} />
+    ) : closed ? (
+      <Mark tone="no" size={18} />
     ) : (
-      <Circle size={18} className="vcheck" aria-hidden="true" />
+      <Mark tone="wait" size={18} icon={HourglassMedium} />
     );
   return (
     <section className="vcard vresults" aria-labelledby="vresults-title">
@@ -54,7 +60,9 @@ function Results({ live, p }: { live: LiveGov; p: ProposalData }) {
           <Swap k={String(quorumMet)} y={0} scale={0.7}>
             {check(quorumMet)}
           </Swap>
-          <span>Quorum</span>
+          <span>
+            <Term tip={TIPS.quorum}>Quorum</Term>
+          </span>
           <span className="vresults__val">
             <Swap k={`${cast}/${p.quorum}`}>
               {amountText(cast, decimals)} of {amountText(p.quorum, decimals)}
@@ -72,7 +80,6 @@ function Results({ live, p }: { live: LiveGov; p: ProposalData }) {
         </li>
       </ul>
       <VoteBar forVotes={p.forVotes} againstVotes={p.againstVotes} />
-      <QuorumMeter cast={cast} quorum={p.quorum} />
       <dl className="vresults__rows">
         <div>
           <dt>
@@ -99,6 +106,7 @@ function Results({ live, p }: { live: LiveGov; p: ProposalData }) {
           </dd>
         </div>
       </dl>
+      <QuorumMeter cast={cast} quorum={p.quorum} />
     </section>
   );
 }
@@ -148,13 +156,13 @@ export function ProposalDetail({
     setLockOpen(true);
   };
 
-  let action: { label: string; run?: () => void; caption?: string } | null = null;
+  let action: { label: string; run?: () => void; caption?: string; execute?: boolean } | null =
+    null;
+  const runCaption = p.textOnly
+    ? 'Optional. This changes nothing onchain; running it only marks the proposal executed. You pay the gas.'
+    : 'Anyone can run a passed proposal once its wait is over. You pay the gas.';
   if (state === 'active' && example) {
-    action = {
-      label: 'Try voting',
-      run: openVote,
-      caption: 'Walks through a vote step by step. Nothing is sent.',
-    };
+    action = { label: 'Try voting', run: openVote };
   } else if (state === 'active') {
     if (!connected) action = { label: 'Connect wallet', run: onConnect };
     else if (account && account.locked === 0n && !receipt)
@@ -167,30 +175,29 @@ export function ProposalDetail({
   } else if (state === 'timelocked') {
     action = {
       label: `Runs from ${dateText(p.executableAt)}`,
-      caption: 'This passed. Until then, read what it changes and withdraw first if you disagree.',
+      caption: p.textOnly
+        ? 'This passed. It changes nothing onchain.'
+        : 'This passed. Until then, read what it changes and withdraw first if you disagree.',
     };
   } else if (state === 'executable') {
     action = connected
       ? {
-          label: 'Execute',
-          caption: 'Anyone can run a passed proposal once its wait is over. You pay the gas.',
+          label: p.textOnly ? 'Mark as executed' : 'Execute',
+          execute: true,
+          caption: runCaption,
           ...(actions ? { run: () => void exec.run((s) => actions.execute(p, s)) } : {}),
         }
-      : {
-          label: 'Connect wallet',
-          run: onConnect,
-          caption: 'Anyone can run a passed proposal once its wait is over. You pay the gas.',
-        };
+      : { label: 'Connect wallet', run: onConnect, caption: runCaption };
   }
 
   const actionBlock = action && (
     <div className="vaction">
-      {action.label === 'Execute' ? (
+      {action.execute ? (
         <TxButton
           wide
           phase={exec.phase}
-          idle="Execute"
-          sending="Executing…"
+          idle={action.label}
+          sending={p.textOnly ? 'Marking…' : 'Executing…'}
           done="Executed"
           disabled={!action.run}
           onClick={() => action?.run?.()}
@@ -224,14 +231,13 @@ export function ProposalDetail({
       </Link>
       {example && (
         <p className="vexbanner" role="note">
-          <Info size={18} weight="bold" aria-hidden="true" />
+          <Mark tone="warn" size={18} />
           This is an example, not a real proposal. Nothing here is onchain.
         </p>
       )}
       <header className="vdetail__head">
         <span className="vdetail__chips">
           <StatusChip state={state} />
-          {example && <NoteChip>Example</NoteChip>}
         </span>
         <h1 className="vdetail__title">
           <ProposalTitle p={p} />
@@ -245,7 +251,7 @@ export function ProposalDetail({
 
       <div className="vdetail__grid">
         <aside className="vdetail__aside">
-          <Results live={live} p={p} />
+          <Results live={live} p={p} closed={state !== 'active'} />
           {!phone && actionBlock}
           <section className="vcard" aria-labelledby="vstages-title">
             <h2 id="vstages-title" className="vcard__title">
@@ -274,8 +280,8 @@ export function ProposalDetail({
                   </p>
                 ) : (
                   <p>
-                    You haven&apos;t voted. Your voting power:{' '}
-                    <strong>{amount(account.locked)}</strong>
+                    You haven’t voted yet. You have <strong>{amount(account.locked)}</strong> to
+                    vote with.
                   </p>
                 )}
               </Swap>
@@ -294,7 +300,9 @@ export function ProposalDetail({
             <h2 id="vcalls-title" className="vsection__title">
               What this changes
             </h2>
-            {calls.length === 0 ? (
+            {p.textOnly ? (
+              <p className="vdesc__empty">No onchain changes. This is a text-only proposal.</p>
+            ) : calls.length === 0 ? (
               <p className="vdesc__empty">
                 The calls of this proposal could not be read from its event.
               </p>
@@ -307,7 +315,7 @@ export function ProposalDetail({
             )}
             {hasUpgrade && <RiskNote timelock={live.parameters.timelockDelay} />}
           </section>
-          <Voters voters={p.voters} token={live.token} />
+          <Voters voters={p.voters} comments={p.comments} token={live.token} />
         </div>
       </div>
 

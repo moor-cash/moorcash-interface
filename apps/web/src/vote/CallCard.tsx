@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { ArrowRight, Warning } from '@phosphor-icons/react';
+import { ArrowRight } from '@phosphor-icons/react';
 
+import { Mark } from '../components/Mark';
 import { Reveal } from '../components/Presence';
 import {
   RULE_BOUNDS,
@@ -50,7 +51,10 @@ export function CallCard({
     const known = live.targets.find((t) => t.address.toLowerCase() === call.target.toLowerCase());
     const current = known?.implementation ?? null;
     return (
-      <article className="vcall" data-tone={known ? undefined : 'warn'}>
+      <article
+        className={known ? 'vcall' : 'vcall tint--amber'}
+        data-tone={known ? undefined : 'warn'}
+      >
         {head}
         <h3 className="vcall__title">
           {known ? (
@@ -63,8 +67,8 @@ export function CallCard({
         </h3>
         {!known && (
           <p className="vcall__warn">
-            <Warning size={16} aria-hidden="true" />
-            This app doesn&apos;t recognize this contract as one Moor governs.
+            <Mark tone="warn" size={16} />
+            This app doesn’t recognize this contract as one Moor governs.
           </p>
         )}
         <div className="vcall__diff">
@@ -128,13 +132,13 @@ export function CallCard({
 
   if (call.kind === 'token') {
     return (
-      <article className="vcall" data-tone="warn">
+      <article className="vcall tint--amber" data-tone="warn">
         {head}
         <h3 className="vcall__title">
           Change the voting token to <Who address={call.token} chain={chain} />
         </h3>
         <p className="vcall__warn">
-          <Warning size={16} aria-hidden="true" />
+          <Mark tone="warn" size={16} />
           Tokens locked under the current token stay unlockable.
         </p>
       </article>
@@ -142,14 +146,13 @@ export function CallCard({
   }
 
   return (
-    <article className="vcall" data-tone="warn">
+    <article className="vcall tint--amber" data-tone="warn">
       {head}
       <h3 className="vcall__title">
-        Call to <Who address={call.target} chain={chain} />, a contract this app doesn&apos;t
-        recognize
+        Call to <Who address={call.target} chain={chain} />, a contract this app doesn’t recognize
       </h3>
       <p className="vcall__warn">
-        <Warning size={16} aria-hidden="true" />
+        <Mark tone="warn" size={16} />
         Function selector <code>{call.selector}</code>. Read the data before you vote.
       </p>
       <RawData data={call.data} />

@@ -1,6 +1,6 @@
-import { CheckCircle, XCircle } from '@phosphor-icons/react';
 import { useEffect, useId, useRef, type Ref } from 'react';
 
+import { Mark } from '../components/Mark';
 import { Reveal, Swap } from '../components/Presence';
 import { hostOf } from '../lib/relayers';
 import { PROBE_FAILED } from '../lib/relayerUrl';
@@ -87,12 +87,12 @@ export function UrlField({
               </span>
             ) : probe.kind === 'ok' ? (
               <span className="rl-probe__line rl-probe__line--ok" role="status">
-                <CheckCircle size={16} className="ic--ok" aria-hidden="true" />
+                <Mark tone="ok" size={16} />
                 {probe.text}
               </span>
             ) : probe.kind === 'fail' ? (
               <span className="rl-probe__line rl-probe__line--fail" role="status">
-                <XCircle size={16} className="ic--no" aria-hidden="true" />
+                <Mark tone="no" size={16} />
                 {PROBE_FAILED}
               </span>
             ) : (
@@ -103,13 +103,13 @@ export function UrlField({
             <details className="rl-causes">
               <summary>Common causes</summary>
               <ul>
-                <li>The address isn&apos;t https.</li>
+                <li>The address isn’t https.</li>
                 <li>
                   The reply lacks <code>Access-Control-Allow-Origin: *</code>.
                 </li>
                 <li>It redirects. The app refuses redirects.</li>
                 <li>The reply is over 16 KB.</li>
-                <li>The JSON isn&apos;t version 1 of the fee list.</li>
+                <li>The JSON isn’t version 1 of the fee list.</li>
               </ul>
             </details>
           </Reveal>

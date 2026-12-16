@@ -16,6 +16,7 @@ import { PrivateWithdraw } from './swap/PrivateWithdraw';
 import { HistoryPanel, WalletPanel } from './components/Panels';
 import { SettingsPanel } from './components/SettingsPanel';
 import { Header } from './components/Header';
+import { Ornament } from './components/Ornament';
 import { TABS, type Page, type Tab } from './components/navItems';
 import { PriceProtection } from './components/PriceProtection';
 import { Intro } from './components/Intro';
@@ -261,7 +262,7 @@ function Shell() {
               <main
                 className={
                   onApp
-                    ? 'stage'
+                    ? 'stage orn-host'
                     : route.kind === 'home'
                       ? 'home-main'
                       : route.kind === 'vote'
@@ -273,6 +274,7 @@ function Shell() {
                 id="main"
                 tabIndex={-1}
               >
+                {onApp && <Ornament pattern="dots" glow className="orn--stage" />}
                 {route.kind === 'home' ? (
                   <Suspense fallback={null}>
                     <HomePage />

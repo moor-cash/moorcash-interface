@@ -25,7 +25,9 @@ export function QuorumMeter({ cast, quorum }: { cast: bigint; quorum: bigint }) 
           animate={{ width: `${fill}%` }}
           transition={SPRING.soft}
         />
-        <span className="vquorum__tick" style={{ left: `${tick}%` }} />
+        <span className="vquorum__tick" style={{ left: `${tick}%` }}>
+          <span className="vquorum__ticklabel">Quorum</span>
+        </span>
       </div>
       <p className="vquorum__text">
         <Swap k={text}>{text}</Swap>
