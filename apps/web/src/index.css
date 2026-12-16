@@ -514,11 +514,10 @@ html.lenis body {
 .mark > svg {
   display: block;
 }
-/* A custom glyph (an eye, an hourglass) has no circle of its own, so it sits on a drawn disc. */
-.mark--disc {
-  border-radius: var(--r-pill);
-  background: var(--mark-tone);
-  color: var(--icon-on);
+/* In a list row, note or banner the mark is a bare content icon in its tone, so the lime and neutral overrides below
+   still apply. */
+.mark--chip {
+  --ic-fg: var(--mark-tone);
 }
 .mark--ok {
   --mark-tone: var(--icon-ok);
@@ -536,11 +535,6 @@ html.lenis body {
 .mark--wait {
   --mark-tone: var(--ink-3);
 }
-.mark--wait.mark--disc {
-  background: var(--well);
-  color: var(--ink-3);
-  box-shadow: var(--ring-strong);
-}
 /* On a filled lime or ink button a tone would fight the fill (green on lime is unreadable), so the circle takes the
    button's ink and the cut-out shows its fill. */
 .act--primary .mark {
@@ -552,8 +546,8 @@ html.lenis body {
   --icon-on: var(--accent);
 }
 
-/* Content icons (features, products, steps, rules) sit in a chip tinted with the hue of what they mean, the glyph
-   drawn filled in that hue. Controls (close, chevrons, search, back, external links, copy) never get a hue. */
+/* Content icons (features, products, steps, rules) are bare Solar glyphs drawn filled in the hue of what they mean,
+   with no tile behind them; --ic-bg tints the few round action buttons. Controls (close, chevrons, search, back, external links, copy) never get a hue. */
 .ic--brand {
   --ic-fg: var(--hue-brand);
   --ic-bg: var(--hue-brand-bg);
@@ -606,13 +600,11 @@ html.lenis body {
   display: inline-grid;
   place-items: center;
   flex: none;
-  width: var(--ic, 32px);
-  height: var(--ic, 32px);
-  border-radius: min(var(--r-sm), calc(var(--ic, 32px) * 0.3));
-  background: var(--ic-bg);
+  width: var(--ic, 20px);
+  height: var(--ic, 20px);
   color: var(--ic-fg);
 }
-/* --ic-glyph must be a whole Solar grid step (16, 20 or 24px); set it wherever --ic is set. */
+/* --ic is the slot and --ic-glyph the glyph; both are the same whole Solar grid step (16, 20, 24 or 32px). */
 .ic-chip > svg {
   display: block;
   width: var(--ic-glyph, 20px);
@@ -624,19 +616,19 @@ html.lenis body {
   color: var(--ic-fg);
 }
 /* Icon + text row: the icon centres on the first line of text and wrapped lines hang in their own column.
-   --ic is the icon box, --lh-first the first line's height; when the icon is taller than that line the text is
+   --ic is the glyph size, --lh-first the first line's height; when the icon is taller than that line the text is
    pushed down instead, so both centres still meet. */
 .ic-row {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
-  column-gap: var(--ic-gap, 12px);
+  column-gap: var(--ic-gap, 10px);
   align-items: start;
 }
 .ic-row > :first-child {
-  margin-top: max(0px, calc((var(--lh-first, 1lh) - var(--ic, 32px)) / 2));
+  margin-top: max(0px, calc((var(--lh-first, 1lh) - var(--ic, 20px)) / 2));
 }
 .ic-row > :nth-child(2) {
-  padding-top: max(0px, calc((var(--ic, 32px) - var(--lh-first, 1lh)) / 2));
+  padding-top: max(0px, calc((var(--ic, 20px) - var(--lh-first, 1lh)) / 2));
 }
 
 /* App frame */
@@ -995,14 +987,14 @@ html.lenis body {
   align-items: center;
 }
 
-/* Shield mark: green with a check for private, amber with a bang for public. */
+/* Privacy mark: a green lock for private, a calm blue globe for public. */
 .shield {
   flex: none;
   --shield-tone: var(--icon-ok);
   color: var(--shield-tone);
 }
 .shield--public {
-  --shield-tone: var(--icon-warn);
+  --shield-tone: var(--hue-blue);
 }
 .act--primary .shield {
   --shield-tone: var(--primary-ink);
@@ -1963,9 +1955,8 @@ html.lenis body {
 }
 .notes__icon {
   flex: none;
-  margin-top: calc((1lh - 20px) / 2);
-  margin-top: round(nearest, (1lh - 20px) / 2, 1px);
-  color: var(--icon-warn);
+  margin-top: calc((1lh - var(--mark)) / 2);
+  margin-top: round(nearest, (1lh - var(--mark)) / 2, 1px);
 }
 .rate {
   display: flex;
@@ -3232,15 +3223,14 @@ html.lenis body {
   color: var(--ink-2);
   text-wrap: pretty;
 }
-.intro__row svg {
-  flex: none;
-  margin-top: calc((1lh - 16px) / 2);
-  margin-top: round(nearest, (1lh - 16px) / 2, 1px);
+.intro__row .ic-chip {
+  margin-top: calc((1lh - var(--ic)) / 2);
+  margin-top: round(nearest, (1lh - var(--ic)) / 2, 1px);
 }
 .intro__ok {
   justify-self: start;
   height: 40px;
-  margin-left: 26px;
+  margin-left: 34px;
   padding: 0 14px;
   border-radius: var(--r-sm);
   font-size: var(--fs-ui);
@@ -5332,12 +5322,6 @@ body:not(:has(.home)) :is(.rl-tile, .notes__public) {
   );
 }
 
-/* A (?) or (!) inside a coloured box takes that box's colour; elsewhere it keeps its own. */
-:is(.tint[class*='tint--'], [class*='tint--'] .tint, .rl-tile, .notes__public) .itip,
-:is(.tint[class*='tint--'], [class*='tint--'] .tint, .rl-tile, .notes__public) .itip--caution {
-  color: var(--tone);
-}
-
 /*
  * One caution surface in the app. Every caution callout (the vote risk note, an unknown call, a docs caution, the
  * wrong-network bar) wears the same logo lime as the public-withdrawal note. Example notices are not cautions, so
@@ -5348,9 +5332,6 @@ body:not(:has(.home)) :is(.vrisk.tint--amber, .vcall.tint--amber, .md-callout.ti
   --tone-wash: var(--logo-lime);
   background: var(--caution-surface);
   box-shadow: var(--caution-ring);
-}
-body:not(:has(.home)) :is(.vrisk.tint--amber, .vcall.tint--amber) .itip {
-  color: var(--tone);
 }
 body :is(.vexbanner, .rl-banner, .vdlg__demo) {
   background: var(--box);
@@ -5483,22 +5464,9 @@ body:not(:has(.home))
     .vcall.tint--amber,
     .md-callout.tint--amber
   )
-  :is(.mark, .shield, .itip) {
+  :is(.mark, .shield) {
   --mark-tone: var(--hue-lime);
   --shield-tone: var(--hue-lime);
-}
-body:not(:has(.home))
-  :is(
-    .rl-tile,
-    .notes__public,
-    .netbar,
-    .rl-banner,
-    .vrisk.tint--amber,
-    .vcall.tint--amber,
-    .md-callout.tint--amber
-  )
-  .itip {
-  color: var(--hue-lime);
 }
 
 /* A (!) outside a coloured box is neutral like a (?): no amber dot on plain white surfaces. */
@@ -5510,19 +5478,6 @@ body:not(:has(.home))
 .itip--caution:hover,
 .itip--caution[data-open] {
   color: var(--ink);
-}
-body:not(:has(.home))
-  :is(
-    .rl-tile,
-    .notes__public,
-    .netbar,
-    .rl-banner,
-    .vrisk.tint--amber,
-    .vcall.tint--amber,
-    .md-callout.tint--amber
-  )
-  .itip--caution {
-  color: var(--hue-lime);
 }
 
 /* In the app a (!) mark on a plain surface is neutral ink, not amber; inside a lime box it takes the lime. */
@@ -5562,4 +5517,40 @@ body:not(:has(.home))
 .itip--caution:hover,
 .itip--caution[data-open] {
   color: var(--ink-3);
+}
+
+/*
+ * (?) and (!) are a small white circle with a hairline and a text glyph. Text stays sharp at any position, where a
+ * 16px vector with a cut-out symbol blurred and broke up. No colour, inside coloured boxes too (doubled class so it
+ * wins over the tone rules above). The circle centres on the cap height of the text it follows.
+ */
+.itip.itip {
+  --itip: 16px;
+  /* Buttons do not inherit the text font; without it the cap unit below measures the browser's button font. */
+  font: inherit;
+  width: var(--itip);
+  height: var(--itip);
+  border-radius: 50%;
+  background: var(--n-box);
+  box-shadow: inset 0 0 0 1px rgb(11 13 12 / 0.16);
+  color: var(--ink-2);
+  /* The tip's baseline is its glyph's baseline, which sits about 4px below the circle's centre. Raising it by half
+     the surrounding cap height minus those 4px puts the circle's centre on the middle of the capitals beside it. */
+  vertical-align: calc(0.5cap - 4px);
+  transition:
+    color var(--d-fast) var(--ease-out),
+    box-shadow var(--d-fast) var(--ease-out);
+}
+.itip.itip:hover,
+.itip.itip[data-open] {
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--ink-3);
+}
+.itip__glyph {
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: normal;
+  pointer-events: none;
+  user-select: none;
 }

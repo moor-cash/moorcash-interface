@@ -24,7 +24,7 @@ import { shortMoor } from '../lib/address';
 import { Review } from './Review';
 import { MetaMaskMark, TokenIcon } from './Logos';
 import { TokenSelect } from './TokenSelect';
-import { PublicEye, Shield } from './Shield';
+import { PublicMark, Shield } from './Shield';
 import { IconChip } from './IconChip';
 import { NAV_GLYPHS } from './navItems';
 import { Term } from './InfoTip';
@@ -484,7 +484,7 @@ export function WalletPanel({
 
       <section className="wsec">
         <h3>
-          <PublicEye />
+          <PublicMark />
           Public wallet
         </h3>
         <p className="wsec__sub">

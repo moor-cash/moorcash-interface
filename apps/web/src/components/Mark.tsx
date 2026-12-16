@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react';
+import { CHIP_GLYPH, type ChipSize } from './chipSize';
 import {
   CheckCircleBold,
   ClockCircleBold,
@@ -10,7 +11,7 @@ import {
 
 export type Tone = 'ok' | 'no' | 'warn' | 'info' | 'wait';
 
-/** Whole steps of Solar's 24px grid, so the disc and its glyph keep sharp edges. */
+/** Whole steps of Solar's 24px grid, so the glyph keeps sharp edges. */
 export type MarkSize = 16 | 20 | 24 | 32;
 
 const TONE_GLYPH: Record<Tone, Icon> = {
@@ -21,15 +22,17 @@ const TONE_GLYPH: Record<Tone, Icon> = {
   wait: ClockCircleBold,
 };
 
-/** A custom glyph sits inside a drawn disc, so it is a grid step smaller than the disc. */
-const DISC_GLYPH: Record<MarkSize, number> = { 16: 16, 20: 16, 24: 20, 32: 24 };
-
 type Props = {
   tone: Tone;
   size?: MarkSize;
   /** Draw another tone's circle glyph in this tone, such as a (!) on a red error. */
   glyph?: Tone;
-  /** A Solar glyph to draw on a solid disc in the tone instead of a circle glyph. */
+  /**
+   * Size the mark for a list row, note or banner slot of this size; the glyph is drawn bare at the slot's mapped size.
+   * Inline marks (a done check beside a value, a selected row) use `size` instead.
+   */
+  chip?: ChipSize;
+  /** A glyph for the slot in place of the tone's circle, such as an hourglass for a count still pending. */
   icon?: Icon;
   className?: string;
 };
@@ -38,15 +41,20 @@ type Props = {
  * An icon that carries meaning: a solid circle in its tone with the check, cross, bang or i cut out of it, so the state
  * reads at a glance instead of living in a thin coloured outline. Close buttons, chevrons and decoration stay plain.
  */
-export function Mark({ tone, size = 16, glyph, icon: Glyph, className }: Props) {
-  const Circle = TONE_GLYPH[glyph ?? tone];
+export function Mark({ tone, size = 16, glyph, chip, icon, className }: Props) {
+  const Glyph = icon ?? TONE_GLYPH[glyph ?? tone];
+  const glyphPx = `${chip ? CHIP_GLYPH[chip] : size}px`;
+  const vars: Record<string, string> = chip
+    ? { '--mark': glyphPx, '--ic': glyphPx, '--ic-glyph': glyphPx }
+    : { '--mark': glyphPx };
+  const style = vars as CSSProperties;
   return (
     <span
-      className={`mark mark--${tone}${Glyph ? ' mark--disc' : ''}${className ? ` ${className}` : ''}`}
-      style={{ '--mark': `${size}px` } as CSSProperties}
+      className={`mark mark--${tone}${chip ? ' mark--chip ic-chip' : ''}${className ? ` ${className}` : ''}`}
+      style={style}
       aria-hidden="true"
     >
-      {Glyph ? <Glyph size={DISC_GLYPH[size]} /> : <Circle size={size} />}
+      {chip ? <Glyph /> : <Glyph size={size} />}
     </span>
   );
 }

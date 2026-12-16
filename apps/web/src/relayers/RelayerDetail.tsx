@@ -268,7 +268,7 @@ export function RelayerDetail({
 
       <Reveal show={row.bypassing}>
         <aside className="vrisk tint--amber" aria-label="Skipped on this device">
-          <ShieldWarningBold size={20} className="vrisk__icon" aria-hidden="true" />
+          <Mark tone="warn" chip={24} icon={ShieldWarningBold} className="vrisk__icon" />
           <p>
             This device saw this relayer send a transaction around the relay router, skipping the
             stake burn. The app no longer offers it here.

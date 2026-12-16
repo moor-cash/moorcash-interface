@@ -12,40 +12,37 @@ import {
 import {
   AddSquareBold,
   AltArrowDownLinear,
-  ArchiveDownMinimalisticBold,
-  ArchiveUpMinimalisticBold,
   ArrowDownLinear,
   ArrowRightLinear,
+  ArrowRightUpBold,
   ArrowRightUpLinear,
-  ArrowUpBold,
   BankBold,
   BillListBold,
   BoltBold,
+  BookBold,
   CheckCircleBold,
-  CodeSquareBold,
+  CodeBold,
   CoinsBold,
-  CpuBold,
-  EyeBold,
-  EyeClosedBold,
+  DocumentTextBold,
   GasStationBold,
+  GlobalBold,
   GraphDownBold,
   GraphUpBold,
   HandMoneyBold,
-  LinkMinimalistic2Bold,
+  LayersMinimalisticBold,
   LockKeyholeMinimalisticBold,
-  NotebookMinimalisticBold,
-  PlaneBold,
   RepeatBold,
-  RevoteBold,
   RoutingBold,
-  ServerBold,
   ShareBold,
   ShieldCheckBold,
   SmartphoneBold,
-  StationBold,
+  DownloadMinimalisticBold,
+  UploadMinimalisticBold,
   TargetBold,
   TransferHorizontalBold,
+  UsersGroupRoundedBold,
   WalletBold,
+  WalletMoneyBold,
   type Icon,
 } from '../components/icons';
 import { AutoHeight } from '../components/AutoHeight';
@@ -421,9 +418,9 @@ const art = (px: 16 | 20 | 24 | 32 | 72, className?: string) => ({
 
 const WALLET_ACTIONS: [Icon, string, Hue][] = [
   [TransferHorizontalBold, 'Swap', 'sky'],
-  [PlaneBold, 'Send', 'blue'],
-  [ArchiveDownMinimalisticBold, 'Receive', 'sky'],
-  [ArchiveUpMinimalisticBold, 'Withdraw', 'sky'],
+  [ArrowRightUpBold, 'Send', 'blue'],
+  [DownloadMinimalisticBold, 'Receive', 'sky'],
+  [UploadMinimalisticBold, 'Withdraw', 'sky'],
 ];
 const WALLET_TOKENS: { sym: string; w: number }[] = [
   { sym: 'ETH', w: 58 },
@@ -441,7 +438,7 @@ function WalletPhone() {
         <span className="pw__island" />
         <p className="pw__head">
           Private balance
-          <EyeClosedBold {...art(20, 'hue--green')} />
+          <LockKeyholeMinimalisticBold {...art(20, 'hue--green')} />
         </p>
         <p className="pw__dots">
           {Array.from({ length: 6 }, (_, i) => (
@@ -476,18 +473,18 @@ function WalletPhone() {
         </ul>
       </div>
       <span className="mc-pill pw__hint hue--green mc__l mc-bob" style={layer(2.2, {})}>
-        <EyeClosedBold {...art(20)} />
+        <LockKeyholeMinimalisticBold {...art(20)} />
         Only you can read it
       </span>
     </>
   );
 }
 
-const RELAYERS: Icon[] = [ServerBold, CpuBold, StationBold];
+const RELAYERS = 3;
 
 /** A pump with no wallet behind it: an independent relayer is picked and pays the gas. */
 function RelayerArt({ live }: { live: boolean }) {
-  const picked = useStep(live, RELAYERS.length, 2400, 1);
+  const picked = useStep(live, RELAYERS, 2400, 1);
   return (
     <>
       <span className="ry__pump hue--orange mc__l" style={layer(0.8, { left: 76, top: 24 })}>
@@ -500,13 +497,13 @@ function RelayerArt({ live }: { live: boolean }) {
         <BoltBold {...art(32)} />
       </span>
       <span className="mc-pill hue--orange mc__l" style={layer(2.4, { left: 40, top: 196 })}>
-        <BillListBold {...art(24)} />
+        <GasStationBold {...art(24)} />
         Gas paid by relayer
       </span>
       <ul className="ry__list mc__l" style={layer(1.4, { left: 52, top: 284 })}>
-        {RELAYERS.map((Glyph, i) => (
+        {Array.from({ length: RELAYERS }, (_, i) => (
           <li key={i} data-picked={i === picked}>
-            <Glyph {...art(24)} />
+            <LayersMinimalisticBold {...art(24)} />
             <em>Picked</em>
           </li>
         ))}
@@ -534,7 +531,7 @@ function GovernanceArt({ live }: { live: boolean }) {
       <div className="gv mc__l" style={layer(1.2, { left: 0, top: 104 })}>
         <p className="gv__head">
           <i>
-            <LockKeyholeMinimalisticBold {...art(20)} />
+            <BankBold {...art(20)} />
           </i>
           <span>
             Upgrade proposal
@@ -562,7 +559,7 @@ function GovernanceArt({ live }: { live: boolean }) {
         </ol>
       </div>
       <span className="mc-badge mc__l mc-bob" style={layer(2.4, { left: 136, top: 84 })}>
-        <RevoteBold {...art(20)} />
+        <UsersGroupRoundedBold {...art(20)} />
         {RULES.quorum} quorum
       </span>
     </>
@@ -615,7 +612,7 @@ const LIVE: LiveProduct[] = [
     kind: 'relayers',
     Visual: RelayerArt,
     hue: 'orange',
-    icon: GasStationBold,
+    icon: LayersMinimalisticBold,
     name: 'Relayers',
     title: 'Your wallet never pays gas',
     body: (
@@ -755,7 +752,7 @@ function ReceiptArt() {
     <>
       <div className="mc-sheet mc__l" style={layer(0.8, { left: 25, top: 30 })}>
         <p className="mc-sheet__head">
-          <BillListBold {...art(20)} />
+          <DocumentTextBold {...art(20)} />
           Statement
         </p>
         {STATEMENT_ROWS.map((row, i) =>
@@ -805,7 +802,7 @@ function ReceiptArt() {
         </span>
       </div>
       <span className="mc-badge mc__l" style={layer(2.8, { left: 168, top: 140 })}>
-        <LinkMinimalistic2Bold {...art(20)} />
+        <ShareBold {...art(20)} />
         Shared
       </span>
     </>
@@ -855,14 +852,14 @@ function DefiArt() {
         />
       </span>
       <span className="mc-up mc__l" style={layer(2, { left: 208, top: 40 })}>
-        <ArrowUpBold {...art(32)} />
+        <GraphUpBold {...art(32)} />
       </span>
       <span className="mc-pill mc__l" style={layer(2.6, { left: 20, top: 26 })}>
         <HandMoneyBold {...art(20)} />
         Lend
       </span>
       <span className="mc-pill mc__l" style={layer(2.4, { left: 150, top: 170 })}>
-        <ArrowDownLinear {...art(20)} />
+        <WalletMoneyBold {...art(20)} />
         Borrow
       </span>
     </>
@@ -929,7 +926,7 @@ const NEXT: NextProduct[] = [
   {
     Art: OrdersArt,
     hue: 'indigo',
-    icon: GraphUpBold,
+    icon: TargetBold,
     name: 'Limit orders and DCA',
     title: 'Buy at a price, or every week',
     body: 'Set a price or a schedule, and the trade will run from your private balance.',
@@ -953,7 +950,7 @@ const NEXT: NextProduct[] = [
   {
     Art: SdkArt,
     hue: 'teal',
-    icon: CodeSquareBold,
+    icon: CodeBold,
     name: 'SDK and clean-funds proofs',
     title: 'Other apps on the same pool',
     body: 'Other apps will be able to send their users’ trades through the Moor pool.',
@@ -961,7 +958,7 @@ const NEXT: NextProduct[] = [
   {
     Art: WalletArt,
     hue: 'violet',
-    icon: ShieldCheckBold,
+    icon: WalletBold,
     name: 'Moor wallet',
     title: 'Private from the first address',
     body: 'A wallet where every new address starts private, with nothing to set up.',
@@ -1098,7 +1095,7 @@ function Privacy() {
             <ul>
               {HIDDEN.map((line) => (
                 <li key={line}>
-                  <Mark tone="ok" size={20} icon={EyeClosedBold} />
+                  <IconChip icon={LockKeyholeMinimalisticBold} hue="green" />
                   {line}
                 </li>
               ))}
@@ -1116,14 +1113,14 @@ function Privacy() {
             <ul>
               {PUBLIC.map((line) => (
                 <li key={line}>
-                  <Mark tone="warn" size={20} icon={EyeBold} />
+                  <IconChip icon={GlobalBold} hue="blue" />
                   {line}
                 </li>
               ))}
             </ul>
           </div>
           <p className="pv-crowd">
-            <Mark tone="info" size={20} />
+            <IconChip icon={UsersGroupRoundedBold} hue="blue" />
             Privacy comes from the crowd. The app warns you when a token’s crowd is thin.
           </p>
         </div>
@@ -1137,7 +1134,7 @@ const EXPLORE: { title: string; body: string; href: string; icon: Icon; hue: Hue
     title: 'Docs',
     body: 'How Moor works, how to use it, and what it costs.',
     href: '/docs',
-    icon: NotebookMinimalisticBold,
+    icon: BookBold,
     hue: 'teal',
   },
   {

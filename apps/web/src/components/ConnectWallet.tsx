@@ -31,7 +31,7 @@ type IconProps = {
   'aria-hidden'?: boolean;
 };
 
-// Bundled marks for the wallets web3icons covers. Binance WalletBold and Brave WalletBold use the icon they announce, or a letter.
+// Bundled marks for the wallets web3icons covers. Binance Wallet and Brave Wallet use the icon they announce, or a letter.
 const MARKS: Partial<Record<WalletId, ComponentType<IconProps>>> = {
   metamask: WalletMetamask,
   rabby: WalletRabby,
@@ -71,7 +71,7 @@ function WalletIcon({ row }: { row: Pick<WalletRow, 'id' | 'name' | 'icon'> }) {
 }
 
 /**
- * The Connect WalletBold dialog: a panel under the header on larger screens, a bottom sheet on phones. Wallets found in
+ * The Connect Wallet dialog: a panel under the header on larger screens, a bottom sheet on phones. Wallets found in
  * this browser come first; it closes itself once the picked wallet connects.
  */
 export function ConnectWallet({ open, onClose }: { open: boolean; onClose: () => void }) {

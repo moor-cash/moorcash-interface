@@ -94,7 +94,7 @@ export function Markdown({ blocks }: { blocks: Block[] }) {
         const caution = isCaution(block.text);
         return (
           <aside key={i} className={`md-callout tint${caution ? ' tint--amber' : ''}`}>
-            <Mark tone={caution ? 'warn' : 'info'} size={20} />
+            <Mark tone={caution ? 'warn' : 'info'} chip={24} />
             <p>
               <Inline text={block.text} />
             </p>

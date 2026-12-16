@@ -59,7 +59,7 @@ function Missing() {
 function ReadError({ customRpc, onRetry }: { customRpc: boolean; onRetry: () => void }) {
   return (
     <section className="vcard verror" role="alert">
-      <Mark tone="no" size={24} />
+      <Mark tone="no" chip={32} />
       <p>
         Couldn’t read the relayer registry from{' '}
         {chainOf(RELAYER_REGISTRY?.chain ?? 'robinhood').name}.

@@ -68,14 +68,17 @@
 }
 .rl-tile dt {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--s-2);
   min-width: 0;
   font-size: var(--fs-sm);
   color: var(--ink-2);
 }
-.rl-tile dt .ic-chip {
+/* Centred on the label's line, so a (?) hanging below it does not pull the glyph down. */
+.rl-tile dt .ic-glyph {
   flex: none;
+  margin-top: calc((1lh - 16px) / 2);
+  margin-top: round(nearest, (1lh - 16px) / 2, 1px);
 }
 .rl-tile dd {
   display: grid;
@@ -496,11 +499,12 @@
 }
 .rl-cancan li {
   display: grid;
-  grid-template-columns: 16px minmax(0, 1fr);
-  gap: 8px;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 10px;
 }
 .rl-cancan li > .mark {
-  margin-top: 2px;
+  margin-top: calc((1lh - var(--mark)) / 2);
+  margin-top: round(nearest, (1lh - var(--mark)) / 2, 1px);
 }
 
 /* Your relayer */
@@ -756,15 +760,6 @@
   }
   .rl-mine__acts .vbtn {
     width: 100%;
-  }
-}
-
-/* Two tiles to a row leave a narrow phone too little width for chip and label side by side, so the label wrapped
-   and drifted off the chip; stacked, every label stays on one line. */
-@media (max-width: 420px) {
-  .rl-tile dt {
-    flex-direction: column;
-    align-items: flex-start;
   }
 }
 

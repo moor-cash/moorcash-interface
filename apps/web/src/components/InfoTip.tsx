@@ -10,7 +10,6 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, m } from 'motion/react';
-import { DangerCircleBold, QuestionCircleBold } from './icons';
 import { EASE_OUT, SPRING } from '../lib/motion';
 
 type Tone = 'info' | 'caution';
@@ -113,7 +112,6 @@ export function InfoTip({ children, label, tone = 'info', className }: Props) {
     later(() => setOpen(false), HOVER_CLOSE_MS);
   };
 
-  const Glyph = tone === 'caution' ? DangerCircleBold : QuestionCircleBold;
   const style: { top: number; left: number; transformOrigin?: string; visibility?: 'hidden' } = pos
     ? {
         top: pos.top,
@@ -155,7 +153,9 @@ export function InfoTip({ children, label, tone = 'info', className }: Props) {
           }
         }}
       >
-        <Glyph />
+        <span className="itip__glyph" aria-hidden="true">
+          {tone === 'caution' ? '!' : '?'}
+        </span>
       </button>
       <span id={id} hidden>
         {children}

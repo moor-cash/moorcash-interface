@@ -14,15 +14,15 @@ export function CanCant() {
           <p className="rl-cancan__head">It can</p>
           <ul>
             <li>
-              <Mark tone="ok" size={16} />
+              <Mark tone="ok" chip={24} />
               See your IP address and the transaction it sends.
             </li>
             <li>
-              <Mark tone="ok" size={16} />
+              <Mark tone="ok" chip={24} />
               Refuse to send it, or be offline.
             </li>
             <li>
-              <Mark tone="ok" size={16} />
+              <Mark tone="ok" chip={24} />
               Log what it sees.
             </li>
           </ul>
@@ -31,15 +31,15 @@ export function CanCant() {
           <p className="rl-cancan__head">It can’t</p>
           <ul>
             <li>
-              <Mark tone="no" size={16} />
+              <Mark tone="no" chip={24} />
               Spend your funds or change the amount or recipient: the proof fixes them.
             </li>
             <li>
-              <Mark tone="no" size={16} />
+              <Mark tone="no" chip={24} />
               Charge more than the fee in the proof.
             </li>
             <li>
-              <Mark tone="no" size={16} />
+              <Mark tone="no" chip={24} />
               Read your private balance or your history.
             </li>
           </ul>

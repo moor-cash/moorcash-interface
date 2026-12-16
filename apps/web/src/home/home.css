@@ -309,8 +309,8 @@
   max-width: 46%;
 }
 .mcard__name {
-  --ic: 28px;
-  --ic-glyph: 16px;
+  --ic: 20px;
+  --ic-glyph: 20px;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   align-items: start;
@@ -320,7 +320,7 @@
   font-weight: var(--fw-ui);
   color: var(--ink-2);
 }
-/* The chip is taller than the line, so the name drops by half the difference and a wrapped name hangs beside it. */
+/* If the glyph is taller than the 20px line, the name drops by half the difference and a wrapped name hangs beside it. */
 .mcard__label {
   padding-top: calc((var(--ic) - 20px) / 2);
 }
@@ -628,21 +628,27 @@
 .pv li {
   display: flex;
   align-items: flex-start;
-  gap: 12px;
+  gap: 10px;
   padding: 8px 0;
   font-size: var(--fs-lg);
   line-height: 28px;
 }
-.pv li > .mark,
-.pv-crowd > .mark {
-  flex: none;
-  margin-top: 4px;
+.pv,
+.pv-crowd {
+  --ic: 20px;
+  --ic-glyph: 20px;
+}
+/* The bare glyph centres on the first line of its row. */
+.pv li > .ic-chip,
+.pv-crowd > .ic-chip {
+  margin-top: calc((1lh - var(--ic)) / 2);
+  margin-top: round(nearest, (1lh - var(--ic)) / 2, 1px);
 }
 .pv-crowd {
   grid-column: 1 / -1;
   display: flex;
   align-items: flex-start;
-  gap: 12px;
+  gap: 10px;
   padding: 12px 28px 16px;
   font-size: var(--fs-lg);
   line-height: 28px;
@@ -663,10 +669,10 @@
   border-top: 1px solid var(--hairline);
 }
 .home-explore a {
-  --ic: 28px;
-  --ic-glyph: 16px;
+  --ic: 24px;
+  --ic-glyph: 24px;
   display: grid;
-  grid-template-columns: 28px 180px 1fr 24px;
+  grid-template-columns: 24px 180px 1fr 24px;
   align-items: center;
   gap: 20px;
   margin-inline: -16px;
@@ -1878,9 +1884,9 @@
     font-size: var(--fs-base);
     line-height: 24px;
   }
-  .pv li > .mark,
-  .pv-crowd > .mark {
-    margin-top: 2px;
+  .pv,
+  .pv-crowd {
+    --ic: 20px;
   }
   .pv-crowd {
     padding: 12px 20px 12px;
@@ -1889,15 +1895,19 @@
   }
 
   .home-explore a {
-    --ic: 24px;
-    --ic-glyph: 16px;
-    grid-template-columns: 24px 1fr 20px;
+    --ic: 20px;
+    --ic-glyph: 20px;
+    grid-template-columns: 20px 1fr 20px;
     gap: 4px 14px;
     padding: 16px;
   }
+  /* Both icons centre on the 26px title line. */
   .home-explore a > .ic-chip,
   .home-explore a > svg {
     align-self: start;
+    margin-top: calc((26px - var(--ic)) / 2);
+  }
+  .home-explore a > svg:last-child {
     margin-top: 1px;
   }
   .home-explore strong {

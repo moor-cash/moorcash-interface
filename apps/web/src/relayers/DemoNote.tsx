@@ -7,7 +7,7 @@ export function DemoNote({ show, text = DEMO_SENT_NOTE }: { show: boolean; text?
   return (
     <Reveal show={show}>
       <p className="rl-demo-note" role="status">
-        <Mark tone="info" size={16} />
+        <Mark tone="info" chip={24} />
         <span>{text}</span>
       </p>
     </Reveal>

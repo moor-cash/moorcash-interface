@@ -1,6 +1,11 @@
 import { useState } from 'react';
 import { AnimatePresence, m } from 'motion/react';
-import { AddLinear, ArrowRightLinear, MagnifierLinear, UserLinear } from '../components/icons';
+import {
+  AddLinear,
+  ArrowRightLinear,
+  LayersMinimalisticLinear,
+  MagnifierLinear,
+} from '../components/icons';
 
 import { Link } from '../components/Link';
 import { Reveal, Swap } from '../components/Presence';
@@ -41,7 +46,7 @@ function Head({ mine }: { mine: RelayerAccount | null }) {
       </div>
       {mine?.registered ? (
         <Link className="act act--sm act--quiet vbtn" href={`${RELAYERS_PATH}/${mine.address}`}>
-          <UserLinear size={16} aria-hidden="true" />
+          <LayersMinimalisticLinear size={16} aria-hidden="true" />
           Your relayer
         </Link>
       ) : (

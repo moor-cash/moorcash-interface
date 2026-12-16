@@ -1,9 +1,11 @@
 import { useEffect } from 'react';
 import {
-  ArchiveDownMinimalisticBold,
-  ArchiveUpMinimalisticBold,
-  PlaneBold,
-  TransferVerticalBold,
+  ArrowRightUpBold,
+  GlobalBold,
+  LockKeyholeMinimalisticBold,
+  DownloadMinimalisticBold,
+  UploadMinimalisticBold,
+  TransferHorizontalBold,
 } from '../components/icons';
 import {
   CHAINS,
@@ -18,7 +20,7 @@ import {
 } from '../lib/market';
 import { useMask, useSession } from '../lib/session';
 import { ChainMark, TokenIcon } from '../components/Logos';
-import { PublicEye, Shield } from '../components/Shield';
+import { IconChip } from '../components/IconChip';
 import { Term } from '../components/InfoTip';
 import type { Tab } from '../components/navItems';
 
@@ -75,14 +77,14 @@ export function Portfolio({
         <div className="pf__ghost">
           <div className="pf__ghost-tile tint">
             <span className="pf__ghost-head">
-              <PublicEye />
+              <IconChip icon={GlobalBold} hue="blue" size={24} />
               Public wallet
             </span>
             <small>What the wallet holds outside Moor. Anyone can look it up onchain.</small>
           </div>
           <div className="pf__ghost-tile tint">
             <span className="pf__ghost-head">
-              <Shield kind="private" size={16} />
+              <IconChip icon={LockKeyholeMinimalisticBold} hue="green" size={24} />
               Private balance
             </span>
             <small>What you hold in the Moor pool. Your own key reads it from the chain.</small>
@@ -140,10 +142,10 @@ export function Portfolio({
       <nav className="pf__acts" aria-label="Actions">
         {(
           [
-            ['Deposit', ArchiveDownMinimalisticBold, 'brand', onMoveIn],
-            ['Swap', TransferVerticalBold, 'sky', () => onTab('swap')],
-            ['Send', PlaneBold, 'blue', () => onTab('send')],
-            ['Withdraw', ArchiveUpMinimalisticBold, 'sky', () => onTab('withdraw')],
+            ['Deposit', DownloadMinimalisticBold, 'brand', onMoveIn],
+            ['Swap', TransferHorizontalBold, 'sky', () => onTab('swap')],
+            ['Send', ArrowRightUpBold, 'blue', () => onTab('send')],
+            ['Withdraw', UploadMinimalisticBold, 'sky', () => onTab('withdraw')],
           ] as const
         ).map(([name, Icon, hue, run]) => (
           <button key={name} type="button" className="pf__act" onClick={run}>
@@ -158,7 +160,7 @@ export function Portfolio({
       <div className="pf__split">
         <div className="pf__card tint">
           <h2>
-            <PublicEye />
+            <IconChip icon={GlobalBold} hue="blue" size={24} />
             <Term tip={PUBLIC_TIP}>Public wallet</Term>
           </h2>
           <p className="pf__num">{mask(usdText(pubTotal))}</p>
@@ -168,7 +170,7 @@ export function Portfolio({
         </div>
         <div className="pf__card tint">
           <h2>
-            <Shield kind="private" size={16} />
+            <IconChip icon={LockKeyholeMinimalisticBold} hue="green" size={24} />
             <Term tip={PRIVATE_TIP}>Private balance</Term>
           </h2>
           {!anyPrivate ? (

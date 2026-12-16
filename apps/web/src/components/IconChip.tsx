@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react';
+import { CHIP_GLYPH, type ChipSize } from './chipSize';
 import type { Icon } from './icons';
 
 /**
@@ -21,27 +22,23 @@ export type Hue =
   | 'orange'
   | 'amber';
 
-/** Chip box sizes in px. Each maps to a glyph size that is a whole step of Solar's 24px grid, so edges stay sharp. */
-export type ChipSize = 24 | 28 | 32 | 40 | 48;
-
-const GLYPH: Record<ChipSize, number> = { 24: 16, 28: 16, 32: 20, 40: 24, 48: 24 };
+export type { ChipSize };
 
 type Props = {
   icon: Icon;
   hue: Hue;
   /**
-   * Box size in px. Leave it out inside an `.ic-row`, whose CSS sets `--ic` and `--ic-glyph` for the chip and the text
-   * offset.
+   * Slot size in px, mapped to the glyph drawn. Leave it out inside an `.ic-row`, whose CSS sets `--ic` and `--ic-glyph`
+   * for the glyph and the text offset.
    */
   size?: ChipSize;
   className?: string;
 };
 
-/** A content icon: the glyph drawn solid in its hue on a soft tint of the same hue, centred by the grid. */
+/** A content icon: the bare Solar glyph drawn solid in its hue, with no tile behind it. */
 export function IconChip({ icon: Glyph, hue, size, className }: Props) {
-  const style = size
-    ? ({ '--ic': `${size}px`, '--ic-glyph': `${GLYPH[size]}px` } as CSSProperties)
-    : undefined;
+  const glyph = size ? `${CHIP_GLYPH[size]}px` : undefined;
+  const style = glyph ? ({ '--ic': glyph, '--ic-glyph': glyph } as CSSProperties) : undefined;
   return (
     <span
       className={`ic-chip ic--${hue}${className ? ` ${className}` : ''}`}

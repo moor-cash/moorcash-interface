@@ -275,9 +275,8 @@
 }
 .vrisk__icon {
   flex: none;
-  margin-top: calc((1lh - 20px) / 2);
-  margin-top: round(nearest, (1lh - 20px) / 2, 1px);
-  color: var(--icon-warn);
+  margin-top: calc((1lh - var(--mark)) / 2);
+  margin-top: round(nearest, (1lh - var(--mark)) / 2, 1px);
 }
 
 /* Pre-launch */
@@ -329,11 +328,11 @@
   list-style: none;
   counter-reset: vstep;
 }
-/* An .ic-row: the 32px chip centres on the first line and the step text hangs beside it. */
+/* An .ic-row: the 20px glyph centres on the first line and the step text hangs beside it. */
 .vsteps__row {
-  --ic: 32px;
+  --ic: 20px;
   --ic-glyph: 20px;
-  --ic-gap: 14px;
+  --ic-gap: 12px;
   padding: 14px 0;
   border-top: 1px solid var(--hairline);
 }
@@ -1197,6 +1196,8 @@ fieldset.vfield > legend {
 }
 .vexbanner > :first-child {
   flex: none;
+  margin-top: calc((1lh - var(--mark)) / 2);
+  margin-top: round(nearest, (1lh - var(--mark)) / 2, 1px);
 }
 .vnotyet {
   margin: 8px 0 0;

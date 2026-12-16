@@ -48,9 +48,9 @@ export function Toaster() {
           >
             {/* A bang rather than a cross, so the mark can't be mistaken for the dismiss button beside it. */}
             {t.tone === 'ok' ? (
-              <Mark tone="ok" size={20} />
+              <Mark tone="ok" chip={28} />
             ) : (
-              <Mark tone="no" size={20} glyph="warn" />
+              <Mark tone="no" chip={28} glyph="warn" />
             )}
             <span className="toast__text">{t.text}</span>
             <button type="button" aria-label="Dismiss" onClick={() => dismissToast(t.id)}>

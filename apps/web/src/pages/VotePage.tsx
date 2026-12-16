@@ -61,7 +61,7 @@ function ExampleProposal() {
 function ReadError({ customRpc, onRetry }: { customRpc: boolean; onRetry: () => void }) {
   return (
     <section className="vcard verror" role="alert">
-      <Mark tone="no" size={24} />
+      <Mark tone="no" chip={32} />
       <p>
         Couldn’t read Governance from Robinhood Chain.
         {customRpc && ' You’re using a custom RPC from Settings.'}

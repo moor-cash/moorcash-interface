@@ -18,7 +18,7 @@ export function RiskNote({ timelock }: { timelock: number | null }) {
   const wait = durationText(timelock ?? STARTING_PARAMETERS.timelockDelay);
   return (
     <aside className="vrisk tint--amber" aria-label="Risk">
-      <ShieldWarningBold size={20} className="vrisk__icon" aria-hidden="true" />
+      <Mark tone="warn" chip={24} icon={ShieldWarningBold} className="vrisk__icon" />
       <p>
         A passed vote can replace the Pool and Vault code, even with code that takes funds. Each
         passed proposal waits {wait} before it runs, so you can withdraw first.
@@ -31,7 +31,7 @@ export function RiskNote({ timelock }: { timelock: number | null }) {
 export function PendingLine({ pending }: { pending: PendingGov }) {
   return (
     <div className="vstatus" role="status">
-      <Mark tone="info" size={20} className="vstatus__icon" />
+      <Mark tone="info" chip={24} className="vstatus__icon" />
       <p className="vstatus__text">
         {pending.config ? (
           <>

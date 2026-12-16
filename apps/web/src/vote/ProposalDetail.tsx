@@ -44,11 +44,11 @@ function Results({ live, p, closed }: { live: LiveGov; p: ProposalData; closed: 
   // While the vote is open a short count is only pending, so it stays an empty ring until voting closes.
   const check = (ok: boolean) =>
     ok ? (
-      <Mark tone="ok" size={20} />
+      <Mark tone="ok" chip={24} />
     ) : closed ? (
-      <Mark tone="no" size={20} />
+      <Mark tone="no" chip={24} />
     ) : (
-      <Mark tone="wait" size={20} icon={HourglassBold} />
+      <Mark tone="wait" chip={24} icon={HourglassBold} />
     );
   return (
     <section className="vcard vresults" aria-labelledby="vresults-title">
@@ -231,7 +231,7 @@ export function ProposalDetail({
       </Link>
       {example && (
         <p className="vexbanner" role="note">
-          <Mark tone="warn" size={20} />
+          <Mark tone="warn" chip={24} />
           This is an example, not a real proposal. Nothing here is onchain.
         </p>
       )}

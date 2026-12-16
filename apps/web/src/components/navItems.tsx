@@ -1,12 +1,12 @@
 import {
-  ArchiveUpMinimalisticBold,
+  ArrowRightUpBold,
+  BankBold,
   HistoryBold,
+  LayersMinimalisticBold,
   PieChart2Bold,
-  PlaneBold,
-  RevoteBold,
   SettingsBold,
-  StationBold,
-  TransferVerticalBold,
+  UploadMinimalisticBold,
+  TransferHorizontalBold,
   type Icon,
 } from './icons';
 
@@ -27,12 +27,12 @@ type Glyph = { icon: Icon; hue: Hue };
 
 /** One glyph and hue per destination, shared by the logo menu, the Trade menu and the phone menu. */
 export const NAV_GLYPHS: Record<Tab | Exclude<Page, 'swap'> | HeaderPanel, Glyph> = {
-  swap: { icon: TransferVerticalBold, hue: 'sky' },
-  send: { icon: PlaneBold, hue: 'blue' },
-  withdraw: { icon: ArchiveUpMinimalisticBold, hue: 'sky' },
+  swap: { icon: TransferHorizontalBold, hue: 'sky' },
+  send: { icon: ArrowRightUpBold, hue: 'blue' },
+  withdraw: { icon: UploadMinimalisticBold, hue: 'sky' },
   portfolio: { icon: PieChart2Bold, hue: 'lime' },
-  vote: { icon: RevoteBold, hue: 'violet' },
-  relayers: { icon: StationBold, hue: 'blue' },
+  vote: { icon: BankBold, hue: 'violet' },
+  relayers: { icon: LayersMinimalisticBold, hue: 'blue' },
   history: { icon: HistoryBold, hue: 'amber' },
   settings: { icon: SettingsBold, hue: 'indigo' },
 };

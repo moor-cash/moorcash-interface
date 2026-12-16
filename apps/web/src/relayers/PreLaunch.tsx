@@ -3,8 +3,8 @@ import {
   ArrowRightLinear,
   FireBold,
   HourglassBold,
-  ShuffleBold,
-  StationBold,
+  LayersMinimalisticBold,
+  ShuffleLinear,
 } from '../components/icons';
 import type { Address } from 'viem';
 
@@ -20,7 +20,7 @@ import { EXAMPLE_PATH } from './example';
 export function StatusLine() {
   return (
     <p className="rl-status" role="status">
-      <Mark tone="info" size={16} />
+      <Mark tone="info" chip={24} />
       <span>
         The relayer registry isn’t deployed yet, so private transactions send from your own wallet.
       </span>
@@ -30,11 +30,11 @@ export function StatusLine() {
 
 const STEPS = [
   {
-    icon: <IconChip icon={StationBold} hue="blue" />,
+    icon: <IconChip icon={LayersMinimalisticBold} hue="blue" />,
     title: 'Register a URL and stake the registry’s token.',
   },
   {
-    icon: <IconChip icon={ShuffleBold} hue="violet" />,
+    icon: <IconChip icon={ShuffleLinear} hue="violet" />,
     title: 'The app picks one at random among the cheapest, weighted by stake.',
   },
   {

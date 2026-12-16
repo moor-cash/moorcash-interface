@@ -1,6 +1,6 @@
-import { EyeBold, ShieldCheckBold, ShieldWarningBold } from './icons';
+import { GlobalBold, LockKeyholeMinimalisticBold } from './icons';
 
-/** Whole steps of Solar's 24px grid, so the shield keeps sharp edges. */
+/** Whole steps of Solar's 24px grid, so the glyph keeps sharp edges. */
 type GlyphSize = 16 | 20 | 24;
 
 type Props = {
@@ -9,15 +9,15 @@ type Props = {
 };
 
 /**
- * One mark for privacy across the app: a solid green shield with a check cut out for private, a solid amber one with a
- * bang for public.
+ * One mark for privacy across the app, the way wallets show it: a green lock for private, a blue globe for what is
+ * public onchain.
  */
 export function Shield({ kind, size = 16 }: Props) {
-  const Glyph = kind === 'private' ? ShieldCheckBold : ShieldWarningBold;
+  const Glyph = kind === 'private' ? LockKeyholeMinimalisticBold : GlobalBold;
   return <Glyph className={`shield shield--${kind}`} size={size} />;
 }
 
-/** A public balance is simply visible, not a danger, so its label gets an eye rather than the warning shield. */
-export function PublicEye({ size = 16 }: { size?: GlyphSize }) {
-  return <EyeBold className="ic-glyph ic--amber" size={size} />;
+/** A public balance label: the same globe, without the shield's button and lime-box overrides. */
+export function PublicMark({ size = 16 }: { size?: GlyphSize }) {
+  return <GlobalBold className="ic-glyph ic--blue" size={size} />;
 }

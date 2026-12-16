@@ -67,7 +67,7 @@ export function CallCard({
         </h3>
         {!known && (
           <p className="vcall__warn">
-            <Mark tone="warn" size={16} />
+            <Mark tone="warn" chip={24} />
             This app doesn’t recognize this contract as one Moor governs.
           </p>
         )}
@@ -138,7 +138,7 @@ export function CallCard({
           Change the voting token to <Who address={call.token} chain={chain} />
         </h3>
         <p className="vcall__warn">
-          <Mark tone="warn" size={16} />
+          <Mark tone="warn" chip={24} />
           Tokens locked under the current token stay unlockable.
         </p>
       </article>
@@ -152,7 +152,7 @@ export function CallCard({
         Call to <Who address={call.target} chain={chain} />, a contract this app doesn’t recognize
       </h3>
       <p className="vcall__warn">
-        <Mark tone="warn" size={16} />
+        <Mark tone="warn" chip={24} />
         Function selector <code>{call.selector}</code>. Read the data before you vote.
       </p>
       <RawData data={call.data} />

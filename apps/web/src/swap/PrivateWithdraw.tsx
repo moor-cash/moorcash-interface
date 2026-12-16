@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { ShieldWarningBold } from '../components/icons';
+import { GlobalBold } from '../components/icons';
+import { Mark } from '../components/Mark';
 import {
   FEE,
   decimalsOf,
@@ -246,7 +247,7 @@ export function PrivateWithdraw() {
           <p>{fallback}</p>
         </Reveal>
         <p className="notes__public">
-          <ShieldWarningBold size={20} className="notes__icon" aria-hidden="true" />
+          <Mark tone="warn" chip={24} icon={GlobalBold} className="notes__icon" />
           <span>
             A withdrawal is public: the destination address, the token and the amount are visible{' '}
             <Term tip={TIPS.crowd} label="What weakens a withdrawal’s privacy?">

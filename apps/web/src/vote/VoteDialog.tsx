@@ -66,7 +66,7 @@ export function VoteDialog({
           <Swap k={done ? 'done' : 'form'} as="div" y={6}>
             {done ? (
               <div className="vdlg__done" role="status">
-                <Mark tone="ok" size={32} />
+                <Mark tone="ok" chip={48} />
                 {demo ? (
                   <p>
                     In a live vote this would send your vote: {choice ? 'For' : 'Against'} with{' '}
@@ -139,7 +139,7 @@ export function VoteDialog({
                 </p>
                 {demo && (
                   <p className="vdlg__demo">
-                    <Mark tone="info" size={16} />
+                    <Mark tone="info" chip={24} />
                     <span>Example only. Nothing is sent and no wallet opens.</span>
                   </p>
                 )}
