@@ -45,7 +45,7 @@ describe('split checks', () => {
 });
 
 describe('swap relayer fees', () => {
-  it('charges one relayer fee per transaction, with no MOOR fee on top (ADR-0033)', () => {
+  it('charges one relayer fee per transaction, with no Moor fee on top (ADR-0033)', () => {
     expect(swapRelayFees(0.003, 1)).toBeCloseTo(0.003, 12);
     expect(swapRelayFees(0.003, 3)).toBeCloseTo(0.009, 12);
     expect(swapRelayFees(0, 4)).toBe(0);

@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { ArrowLineDown, ArrowLineUp, ArrowsDownUp, PaperPlaneTilt } from '@phosphor-icons/react';
 import {
   CHAINS,
   COMING_SOON,
@@ -13,6 +14,7 @@ import {
 import { useMask, useSession } from '../lib/session';
 import { ChainMark, TokenIcon } from '../components/Logos';
 import { Shield } from '../components/Shield';
+import type { Tab } from '../components/navItems';
 
 /** Dollar value of a set of balances; null while any held token has no live price. */
 function value(b: Balances): number | null {
@@ -29,13 +31,17 @@ function value(b: Balances): number | null {
 const sumOrNull = (list: (number | null)[]) =>
   list.some((v) => v === null) ? null : list.reduce<number>((s, v) => s + (v ?? 0), 0);
 
-/** Everything the wallet holds across MOOR's six networks, wallet and private balance side by side. */
+/** Everything the wallet holds across Moor's six networks, wallet and private balance side by side. */
 export function Portfolio({
   onOpenPrivate,
   onConnect,
+  onTab,
+  onMoveIn,
 }: {
   onOpenPrivate: () => void;
   onConnect: () => void;
+  onTab: (t: Tab) => void;
+  onMoveIn: () => void;
 }) {
   const { connected, unlocked, publicByChain, privateByChain, loadAllChains, allLoading } =
     useSession();
@@ -49,8 +55,21 @@ export function Portfolio({
   if (!connected) {
     return (
       <section className="pf pf--empty">
+        {/* The outline of the real page, with no figures in it, so it is clear what connecting shows. */}
+        <div className="pf__ghost" aria-hidden="true">
+          <span className="skel skel--lg" />
+          <div className="pf__ghost-rows">
+            {['Private', 'Wallet', 'Wallet'].map((kind, i) => (
+              <div key={i} className="pf__ghost-row">
+                <span className="pf__ghost-dot" />
+                <span className="skel skel--sm" />
+                <small>{kind}</small>
+              </div>
+            ))}
+          </div>
+        </div>
         <h1>Portfolio</h1>
-        <p>Connect your wallet to see what it holds on every network.</p>
+        <p>Connect a wallet to see what it holds on every network, in public and in private.</p>
         <button type="button" className="act act--accent act--sm" onClick={onConnect}>
           Connect wallet
         </button>
@@ -102,6 +121,24 @@ export function Portfolio({
           {allLoading ? 'Reading…' : 'Refresh'}
         </button>
       </header>
+
+      <nav className="pf__acts" aria-label="Actions">
+        {(
+          [
+            ['Deposit', ArrowLineDown, onMoveIn],
+            ['Swap', ArrowsDownUp, () => onTab('swap')],
+            ['Send', PaperPlaneTilt, () => onTab('send')],
+            ['Withdraw', ArrowLineUp, () => onTab('withdraw')],
+          ] as const
+        ).map(([name, Icon, run]) => (
+          <button key={name} type="button" className="pf__act" onClick={run}>
+            <span className="pf__act-icon">
+              <Icon size={22} weight="regular" aria-hidden="true" />
+            </span>
+            {name}
+          </button>
+        ))}
+      </nav>
 
       <div className="pf__split">
         <div className="pf__card">

@@ -5,6 +5,8 @@ import App from '../src/App';
 
 // No network in unit tests: the price feed and RPC reads fail, as they would offline.
 beforeEach(() => {
+  // The app screen lives at /swap; the root is the home page.
+  window.history.replaceState(null, '', '/swap');
   vi.stubGlobal(
     'fetch',
     vi.fn(() => Promise.reject(new Error('offline'))),
@@ -20,21 +22,24 @@ afterEach(() => {
 });
 
 describe('app without a deployed pool', () => {
-  it('opens on Base with every private screen, each waiting on a Coming soon button', async () => {
+  it('opens on Base with every private screen, each leading to Connect wallet before anything else', async () => {
     render(<App />);
     await act(() => Promise.resolve());
     expect(screen.queryByText(/Not available on this chain yet/)).toBeNull();
     for (const name of ['Swap', 'Send', 'Withdraw']) {
       fireEvent.click(screen.getByRole('tab', { name }));
       expect(screen.getByRole('tab', { name })).toHaveAttribute('aria-selected', 'true');
-      expect(screen.getByRole('button', { name: 'Coming soon' })).toBeDisabled();
+      // No wallet yet: the main button is the next step, not a dead "Coming soon".
+      expect(screen.queryByRole('button', { name: 'Coming soon' })).toBeNull();
+      const panel = screen.getByRole('tabpanel');
+      expect(within(panel).getByRole('button', { name: 'Connect wallet' })).toBeEnabled();
     }
     fireEvent.change(screen.getByRole('textbox', { name: 'Withdraw amount' }), {
       target: { value: '5' },
     });
-    expect(screen.getByText(/MOOR fee: 0\.10% of the amount entered/)).toBeInTheDocument();
+    expect(screen.getByText(/Moor fee: 0\.10% of the amount entered/)).toBeInTheDocument();
     expect(
-      screen.getByText(/Relayer fee: quoted once this chain has a MOOR pool/),
+      screen.getByText(/Relayer fee: quoted once this chain has a Moor pool/),
     ).toBeInTheDocument();
   });
 
@@ -47,7 +52,7 @@ describe('app without a deployed pool', () => {
     });
     expect(screen.queryByText('Paid by the relayer')).toBeNull();
     expect(
-      screen.getByText('Paid by a relayer once this chain has a MOOR pool'),
+      screen.getByText('Paid by a relayer once this chain has a Moor pool'),
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: 'Withdraw' }));
     fireEvent.change(screen.getByRole('textbox', { name: 'Withdraw amount' }), {
@@ -58,7 +63,7 @@ describe('app without a deployed pool', () => {
     fireEvent.change(screen.getByRole('textbox', { name: 'Sell amount' }), {
       target: { value: '5' },
     });
-    fireEvent.click(screen.getByRole('switch', { name: 'Send the output to MOOR addresses' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Send to a Moor address' }));
     expect(screen.queryByText(/of at least/)).toBeNull();
     expect(screen.queryByText(/Runs now/)).toBeNull();
   });
@@ -88,16 +93,22 @@ describe('app without a deployed pool', () => {
     expect(screen.queryByRole('switch', { name: /mode/i })).toBeNull();
     expect(screen.queryByRole('tab', { name: 'Limit' })).toBeNull();
     expect(screen.queryByText(/Public swap/i)).toBeNull();
+    // Networks are chosen inside the token picker, as on the trade card.
+    fireEvent.click(screen.getAllByRole('button', { name: /^Sell token:/ })[0]!);
     fireEvent.click(screen.getByRole('button', { name: /^Network:/ }));
-    expect(screen.getByRole('button', { name: 'Robinhood Chain' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Avalanche/ })).toBeNull();
+    const networks = screen.getByRole('group', { name: 'Network' });
+    expect(within(networks).getByTitle('Robinhood Chain')).toBeInTheDocument();
+    expect(within(networks).queryByTitle(/Avalanche/)).toBeNull();
   });
 
   it('opens the Connect Wallet dialog and offers installs, without inventing a wallet', async () => {
     render(<App />);
     await act(() => Promise.resolve());
     fireEvent.click(screen.getAllByRole('button', { name: 'Connect wallet' })[0]!);
-    const dialog = await screen.findByRole('dialog', { name: 'Connect Wallet' });
+    const dialog = await screen.findByRole('dialog', { name: 'Connect a wallet' });
+    // With no wallet in this browser the dialog opens straight on the installs, with no empty first step.
+    expect(within(dialog).queryByRole('button', { name: 'Other wallets' })).toBeNull();
+    expect(dialog).toHaveTextContent('No wallet found in this browser');
     expect(dialog).toHaveTextContent('MetaMask');
     expect(
       screen.getByRole('link', { name: 'Install MetaMask (opens in a new tab)' }),
@@ -137,7 +148,7 @@ describe('app without a deployed pool', () => {
 
 describe('pages inside the app', () => {
   afterEach(() => {
-    window.history.replaceState(null, '', '/');
+    window.history.replaceState(null, '', '/swap');
   });
 
   it('opens a legal page from the footer without a reload, and goes back to the swap screen', async () => {
@@ -147,16 +158,19 @@ describe('pages inside the app', () => {
       within(screen.getByRole('contentinfo')).getByRole('link', { name: 'Terms of Use' }),
     );
     expect(window.location.pathname).toBe('/terms-of-use');
-    expect(screen.getByRole('heading', { level: 1, name: 'Terms of Use' })).toBeInTheDocument();
+    // The next page fades in once the old one has faded out.
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Terms of Use' }),
+    ).toBeInTheDocument();
     expect(screen.getByText('Last Updated: December 15, 2026')).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /Risk Policy/ })).toBeNull();
-    expect(document.title).toBe('Terms of Use · MOOR');
+    expect(document.title).toBe('Terms of Use');
 
     act(() => {
       window.history.back();
     });
     await screen.findByRole('tab', { name: 'Swap' });
-    expect(window.location.pathname).toBe('/');
+    expect(window.location.pathname).toBe('/swap');
   });
 
   it('shows a doc with its sidebar and next link, and follows an in-text link', async () => {
@@ -169,10 +183,29 @@ describe('pages inside the app', () => {
       'aria-current',
       'page',
     );
-    fireEvent.click(screen.getByRole('link', { name: /Next\s*What is MOOR/ }));
+    fireEvent.click(screen.getByRole('link', { name: /Next\s*What is Moor/ }));
     expect(window.location.pathname).toBe('/docs/what-is-moor');
-    expect(screen.getByRole('heading', { level: 1, name: 'What is MOOR' })).toBeInTheDocument();
+    // The next page fades in once the old one has faded out.
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'What is Moor' }),
+    ).toBeInTheDocument();
     expect(document.activeElement).toBe(document.getElementById('main'));
+  });
+
+  it('gives Portfolio its own path, so Back returns to the swap screen', async () => {
+    render(<App />);
+    await act(() => Promise.resolve());
+    fireEvent.click(
+      within(screen.getByRole('banner')).getAllByRole('button', { name: 'Portfolio' })[0]!,
+    );
+    expect(window.location.pathname).toBe('/portfolio');
+    // The next page fades in once the old one has faded out.
+    expect(await screen.findByRole('heading', { level: 1, name: 'Portfolio' })).toBeInTheDocument();
+    act(() => {
+      window.history.back();
+    });
+    await screen.findByRole('tab', { name: 'Swap' });
+    expect(window.location.pathname).toBe('/swap');
   });
 
   it('shows its own 404 for an unknown path, and has no Risk Policy page', async () => {
@@ -182,6 +215,6 @@ describe('pages inside the app', () => {
     expect(
       screen.getByRole('heading', { level: 1, name: "This page isn't here" }),
     ).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Back to the app' })).toHaveAttribute('href', '/');
+    expect(screen.getByRole('link', { name: 'Back to the app' })).toHaveAttribute('href', '/swap');
   });
 });

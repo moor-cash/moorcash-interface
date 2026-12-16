@@ -24,7 +24,9 @@ describe('paths', () => {
 
 describe('routes', () => {
   it('maps the swap screen, both legal pages, docs and nested docs', () => {
-    expect(resolveRoute('/')).toEqual({ kind: 'app' });
+    expect(resolveRoute('/')).toEqual({ kind: 'home' });
+    expect(resolveRoute('/swap')).toEqual({ kind: 'app', page: 'swap' });
+    expect(resolveRoute('/portfolio')).toEqual({ kind: 'app', page: 'portfolio' });
     expect(resolveRoute('/ceremony')).toEqual({ kind: 'ceremony' });
     const privacy = resolveRoute('/privacy-policy');
     expect(privacy.kind === 'legal' && privacy.page.title).toBe('Privacy Policy');

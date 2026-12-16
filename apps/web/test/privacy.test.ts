@@ -22,9 +22,9 @@ const base: Relay = {
 };
 
 describe('fee lines', () => {
-  it('names the MOOR fee and the relayer fee separately', () => {
+  it('names the Moor fee and the relayer fee separately', () => {
     expect(feeNote(base, { moorRate: 0.001 })).toBe(
-      'Includes a 0.10% MOOR fee. Relayer fee: 0.003 ETH from your private ETH.',
+      'Includes a 0.10% Moor fee. Relayer fee: 0.003 ETH from your private ETH.',
     );
   });
 
@@ -38,7 +38,7 @@ describe('fee lines', () => {
   it('has no relayer fee when the wallet sends', () => {
     expect(feeNote({ ...base, relay: 'self', fee: 0 })).toBe('No fees.');
     expect(feeNote({ ...base, relay: 'self', fee: 0 }, { moorRate: 0.002, pool: true })).toBe(
-      'Includes a 0.20% MOOR fee and the pool fee.',
+      'Includes a 0.20% Moor fee and the pool fee.',
     );
   });
 
@@ -52,12 +52,12 @@ describe('fee lines', () => {
     expect(fallbackNote(base)).toBeNull();
   });
 
-  it('puts the MOOR fee of a withdrawal on the amount entered', () => {
+  it('puts the Moor fee of a withdrawal on the amount entered', () => {
     expect(withdrawFeeNote(base, 0.001)).toBe(
-      'MOOR fee: 0.10% of the amount entered. Relayer fee: 0.003 ETH from your private ETH.',
+      'Moor fee: 0.10% of the amount entered. Relayer fee: 0.003 ETH from your private ETH.',
     );
     expect(withdrawFeeNote({ ...base, relay: 'self', fee: 0 }, 0.001)).toBe(
-      'MOOR fee: 0.10% of the amount entered.',
+      'Moor fee: 0.10% of the amount entered.',
     );
   });
 });

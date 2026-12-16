@@ -67,10 +67,10 @@ export function useLocalAction() {
 export const localToken = (s: string): LocalToken =>
   s === 'ETH' || s === 'DAI' || s === 'USDG' ? s : 'USDC';
 
-/** The MOOR address prefix on a chain: the test prefix on the local chain, `moor` on a main network. */
+/** The Moor address prefix on a chain: the test prefix on the local chain, `moor` on a main network. */
 export const moorPrefix = (chain: ChainId) => (chain === 'local' ? 'moort1' : 'moor1');
 
-/** A quick shape check for a MOOR address on `chain`; the engine checks the rest, the chain id included. */
+/** A quick shape check for a Moor address on `chain`; the engine checks the rest, the chain id included. */
 export const moorAddressCheck = (chain: ChainId) => {
   const prefix = moorPrefix(chain);
   return (a: string) => {

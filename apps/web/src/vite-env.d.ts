@@ -3,11 +3,20 @@
 interface ImportMetaEnv {
   /** RelayerRegistry on Robinhood Chain; empty until it is deployed, and then no relayer is offered. */
   readonly VITE_MOOR_REGISTRY?: string;
+  /** Optional: the registry's deployment block. Set, the relayer pages count each relayer's relays from the chain. */
+  readonly VITE_MOOR_REGISTRY_BLOCK?: string;
   /** The ceremony coordinator's origin (ADR-0040); unset means the ceremony has not opened. */
   readonly VITE_MOOR_CEREMONY_URL?: string;
   /** The Robinhood Chain pool and its deployment block (ADR-0042); both unset until it is deployed. */
   readonly VITE_MOOR_POOL_ROBINHOOD?: string;
   readonly VITE_MOOR_POOL_ROBINHOOD_BLOCK?: string;
+  /** Governance on Robinhood Chain and its deployment block (ADR-0046); unset shows the vote pages' pre-launch state. */
+  readonly VITE_MOOR_GOVERNANCE_ROBINHOOD?: string;
+  readonly VITE_MOOR_GOVERNANCE_ROBINHOOD_BLOCK?: string;
+  /** Governed contracts the vote pages name in proposals; each is checked onchain to answer to Governance. */
+  readonly VITE_MOOR_RELAY_ROUTER_ROBINHOOD?: string;
+  readonly VITE_MOOR_SWAP_ADAPTER_ROBINHOOD?: string;
+  readonly VITE_MOOR_VAULT_BEACON_ROBINHOOD?: string;
   /** https origin and path serving joinsplit.wasm and the ceremony's final joinsplit.zkey. */
   readonly VITE_MOOR_PROVING_URL?: string;
   // Dev only, written by `pnpm dev:chain`; a production build never reads them.
@@ -19,6 +28,7 @@ interface ImportMetaEnv {
   readonly VITE_MOOR_SWAP_ROUTER_LOCAL?: string;
   readonly VITE_MOOR_WETH_LOCAL?: string;
   readonly VITE_MOOR_REGISTRY_LOCAL?: string;
+  readonly VITE_MOOR_GOVERNANCE_LOCAL?: string;
 }
 
 interface ImportMeta {

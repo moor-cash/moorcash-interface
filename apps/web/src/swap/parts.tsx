@@ -1,9 +1,24 @@
-import { decimalsOf, fmt, type Symbol } from '../lib/market';
+import { useContext, useId, useState } from 'react';
+import { chainOf, COMING_SOON, decimalsOf, fmt, type Symbol } from '../lib/market';
+import { useSession } from '../lib/session';
+import { OpenConnect } from './connect';
+import { Reveal, Swap } from '../components/Presence';
 
 export function FlipButton({ onClick }: { onClick: () => void }) {
+  // Each press turns the arrows half a turn further, so the motion always reads as one flip.
+  const [turns, setTurns] = useState(0);
   return (
     <div className="flip">
-      <button type="button" className="flip__btn" aria-label="Switch tokens" onClick={onClick}>
+      <button
+        type="button"
+        className="flip__btn"
+        aria-label="Switch tokens"
+        style={{ ['--turn' as string]: `${turns * 180}deg` }}
+        onClick={() => {
+          setTurns((t) => t + 1);
+          onClick();
+        }}
+      >
         <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
           <path
             d="M7 3.5v12M7 15.5l-3-3M7 15.5l3-3M13 16.5v-12M13 4.5l-3 3M13 4.5l3 3"
@@ -30,16 +45,35 @@ export function ActionButton({
   onClick: () => void;
   primary?: boolean;
 }) {
+  const openConnect = useContext(OpenConnect);
+  const { connected, chain } = useSession();
+  const noteId = useId();
+  const soon = label === COMING_SOON;
+  // On a chain with no pool the next step is still the wallet: connect first, and only then explain the wait.
+  const connectFirst = soon && !connected && !!openConnect;
+  const text = connectFirst ? 'Connect wallet' : label;
+  const where = chain === 'local' ? 'the local test chain' : chainOf(chain).name;
+  // Every box falls back to "Connect wallet" before anything else; that one step gets the brand colour.
+  const tone = text === 'Connect wallet' ? 'act--accent' : !soon && primary ? 'act--primary' : '';
   return (
-    // Every box falls back to "Connect wallet" before anything else; that one step gets the brand colour.
-    <button
-      type="button"
-      className={`act ${label === 'Connect wallet' ? 'act--accent' : primary ? 'act--primary' : ''}`}
-      disabled={disabled}
-      onClick={onClick}
-    >
-      {label}
-    </button>
+    <>
+      <button
+        type="button"
+        className={`act ${tone}`}
+        disabled={soon ? !connectFirst : disabled}
+        aria-describedby={soon && !connectFirst ? noteId : undefined}
+        onClick={connectFirst ? (openConnect ?? undefined) : onClick}
+      >
+        <Swap k={text} y={3} enter={0.14} exit={0.1}>
+          {text}
+        </Swap>
+      </button>
+      <Reveal show={soon && !connectFirst}>
+        <p className="act__note" id={noteId}>
+          Private trading opens here once the Moor pool on {where} is live.
+        </p>
+      </Reveal>
+    </>
   );
 }
 

@@ -114,7 +114,7 @@ type Session = {
   /** Reads live public balances on all chains. */
   loadAllChains: () => void;
   allLoading: boolean;
-  /** The private balance is open: the wallet signed the MOOR message and the pool was scanned. */
+  /** The private balance is open: the wallet signed the Moor message and the pool was scanned. */
   unlocked: boolean;
   /** Every balance, address and history entry below belongs to this chain's pool. */
   chain: ChainId;
@@ -332,7 +332,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           {
             id: r.id,
             kind: 'Receive',
-            title: 'From a MOOR address',
+            title: 'From a Moor address',
             amount: `+${fmt(r.amount)} ${r.token}`,
           },
           r.time,
@@ -418,9 +418,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
               setBalanceStatus('live');
             })
           : gasPrice(c, settings.rpc || undefined).then(() => undefined);
-        // The loading screen stays at least 3 s, longer if the RPC is slow.
-        const settle = new Promise((resolve) => window.setTimeout(resolve, 3000));
-        return Promise.all([load, settle])
+        return load
           .then(() => setChain(c))
           .catch(() =>
             notify(

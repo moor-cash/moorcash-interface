@@ -136,34 +136,58 @@ export function CeremonyPage() {
   };
 
   const busy = !['idle', 'done', 'failed'].includes(step.kind);
+  // Only what the coordinator reports: no dates or counts until there are real ones.
+  const phaseState = (n: 1 | 2) => {
+    if (!CEREMONY_URL) return 'Not open yet';
+    if (!status) return loadError ? 'Unknown' : 'Checking…';
+    const now = status.phase ?? 2;
+    return now > n ? 'Closed' : now === n ? 'Open' : 'Not open yet';
+  };
 
   return (
     <article className="legal ceremony">
       <header className="legal__head">
         <h1>Trusted setup ceremony</h1>
-        <p className="legal__date">
-          {status ? `Phase ${status.phase ?? 2} of 2` : 'Two phases'} · MOOR&apos;s proving key
-        </p>
+        <ol className="ceremony__phases" aria-label="Ceremony phases">
+          {([1, 2] as const).map((n) => {
+            const state = phaseState(n);
+            return (
+              <li
+                key={n}
+                data-state={state === 'Open' ? 'open' : state === 'Closed' ? 'closed' : 'idle'}
+              >
+                <span>Phase {n}</span>
+                <b>{state}</b>
+              </li>
+            );
+          })}
+        </ol>
       </header>
 
       <div className="prose">
         <p>
-          MOOR&apos;s proofs need a key made from secret random numbers. Whoever knew all of them
+          Moor&apos;s proofs need a key made from secret random numbers. Whoever knew all of them
           could forge a proof and drain the pool. So the key is made by many people in turn: each
           one mixes in their own randomness and throws it away. The key is made in two phases, and
           as long as one person in each phase was honest, nobody can forge a proof.
         </p>
-        <p>
-          You can be that person. Your browser downloads the latest file (about{' '}
-          {status?.phase === 1 ? '150' : '85'} MB), adds randomness that never leaves this page, and
-          sends the new file back. It takes a few minutes on a computer; a phone may struggle. You
-          can stay anonymous, and if you took part in phase 1, please come back for phase 2.
-        </p>
+        <h2>How to take part</h2>
+        <ol>
+          <li>
+            Your browser downloads the latest file, about {status?.phase === 1 ? '150' : '85'} MB.
+          </li>
+          <li>It mixes in randomness that never leaves this page.</li>
+          <li>
+            It sends the new file back to be checked. That takes a few minutes on a computer; a
+            phone may struggle.
+          </li>
+        </ol>
+        <p>You can stay anonymous. If you took part in phase 1, please come back for phase 2.</p>
       </div>
 
       {!CEREMONY_URL ? (
         <p className="ceremony__note" role="status">
-          The ceremony hasn&apos;t opened yet. The date will be announced on MOOR&apos;s channels.
+          The ceremony hasn&apos;t opened yet. The date will be announced on Moor&apos;s channels.
         </p>
       ) : (
         <>

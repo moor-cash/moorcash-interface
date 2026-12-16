@@ -1,0 +1,125 @@
+/* Floating coins: the logo alone, blurred by size (500/size, like the reference), drifting on a soft sine. They fade
+   and settle in once after the content, sharpen on hover, and never sit behind the content. */
+.fc-field {
+  position: absolute;
+  inset: -72px 0 0;
+  z-index: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+.fc {
+  all: unset;
+  position: absolute;
+  width: var(--s);
+  height: var(--s);
+  margin: calc(var(--s) / -2) 0 0 calc(var(--s) / -2);
+  pointer-events: auto;
+  cursor: pointer;
+  animation: fc-enter 600ms var(--ease-out) var(--enter) both;
+  transition: opacity var(--d-slow) var(--ease-out);
+}
+.fc[data-hidden] {
+  opacity: 0;
+  pointer-events: none;
+}
+.fc__float {
+  width: 100%;
+  height: 100%;
+  animation: fc-float var(--float) cubic-bezier(0.37, 0, 0.63, 1) infinite alternate;
+}
+.fc__spin {
+  width: 100%;
+  height: 100%;
+  rotate: var(--rot);
+  animation: fc-spin var(--spin) cubic-bezier(0.37, 0, 0.63, 1) infinite alternate;
+}
+.fc__coin {
+  width: 100%;
+  height: 100%;
+  opacity: var(--o);
+  filter: blur(var(--blur));
+  transition:
+    opacity 350ms var(--ease-out),
+    filter 350ms var(--ease-out),
+    scale 350ms var(--ease-out);
+}
+.fc__coin > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  user-select: none;
+}
+.fc__label {
+  position: absolute;
+  top: 50%;
+  left: calc(var(--s) * 1.12);
+  translate: 0 -50%;
+  font-size: 0.875rem;
+  font-weight: 535;
+  color: var(--tone);
+  white-space: nowrap;
+  opacity: 0;
+  transform: translateX(-6px);
+  transition:
+    opacity 180ms var(--ease-out),
+    transform 180ms var(--ease-out);
+  pointer-events: none;
+}
+.fc--label-left .fc__label {
+  left: auto;
+  right: calc(var(--s) * 1.12);
+  transform: translateX(6px);
+}
+@media (hover: hover) {
+  .fc:hover .fc__coin {
+    opacity: 1;
+    filter: blur(0);
+    scale: 1.14;
+    transition-duration: 220ms;
+  }
+  .fc:hover .fc__label {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+.fc-field[data-paused] * {
+  animation-play-state: paused !important;
+}
+@keyframes fc-enter {
+  from {
+    opacity: 0;
+    scale: 0.8;
+  }
+}
+@keyframes fc-float {
+  from {
+    transform: translateY(-7px);
+  }
+  to {
+    transform: translateY(7px);
+  }
+}
+@keyframes fc-spin {
+  from {
+    transform: rotate(-10deg);
+  }
+  to {
+    transform: rotate(10deg);
+  }
+}
+@media (max-width: 520px) {
+  .fc {
+    pointer-events: none;
+  }
+  .fc__label {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fc,
+  .fc__float,
+  .fc__spin {
+    animation: none;
+  }
+}

@@ -5,7 +5,7 @@ test.beforeEach(async ({ page }) => {
   await page.route(/^https:\/\//, (route) => route.abort());
 });
 
-test('a chain without a pool shows every screen with Coming soon, with no errors', async ({
+test('a chain without a pool shows every screen, each leading to Connect wallet, with no errors', async ({
   page,
 }) => {
   const errors: string[] = [];
@@ -14,12 +14,14 @@ test('a chain without a pool shows every screen with Coming soon, with no errors
     if (m.type() === 'error' && !/ERR_FAILED|Failed to load resource/.test(m.text()))
       errors.push(m.text());
   });
-  await page.goto('/');
+  await page.goto('/swap');
 
   await expect(page.getByText('Not available on this chain yet')).toHaveCount(0);
   for (const name of ['Swap', 'Send', 'Withdraw']) {
     await page.getByRole('tab', { name }).click();
-    await expect(page.getByRole('button', { name: 'Coming soon' })).toBeDisabled();
+    await expect(
+      page.getByRole('tabpanel').getByRole('button', { name: 'Connect wallet' }),
+    ).toBeEnabled();
   }
   await expect(page.getByRole('contentinfo').getByRole('link', { name: /Support/ })).toBeVisible();
   await expect(page.getByRole('switch', { name: /mode/i })).toHaveCount(0);
@@ -29,7 +31,7 @@ test('a chain without a pool shows every screen with Coming soon, with no errors
 });
 
 test('the local test chain is not offered in a production build', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/swap');
   await page.getByRole('button', { name: /^Network:/ }).click();
   await expect(page.getByRole('button', { name: 'Ethereum' })).toBeVisible();
   await expect(page.getByRole('button', { name: /Avalanche/ })).toHaveCount(0);

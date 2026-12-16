@@ -14,11 +14,17 @@ import {
 } from '../lib/market';
 import { usePoolLive } from '../lib/pool';
 import { useMask, useSession } from '../lib/session';
+import { useChainReset } from '../lib/useChainReset';
 import { getAddress } from 'viem';
 import { EVM_ADDRESS_HINT, evmAddressProblem, shortHex } from '../lib/address';
 import { TokenSelect } from '../components/TokenSelect';
 import { Review } from '../components/Review';
 import { ActionButton } from './parts';
+import { AnimatePresence, m } from 'motion/react';
+import { EASE_OUT } from '../lib/motion';
+import { Pop, Reveal, Swap } from '../components/Presence';
+import { Chips } from '../components/Well';
+import { AutoHeight } from '../components/AutoHeight';
 import { Shield } from '../components/Shield';
 import {
   drawRelay,
@@ -38,7 +44,7 @@ import type { LocalPlan } from '../private/localPool';
 import { swapRelayFees } from '../lib/split';
 
 /**
- * Shown until the connected wallet has signed the MOOR key message: the wallet signs it twice, so the
+ * Shown until the connected wallet has signed the Moor key message: the wallet signs it twice, so the
  * engine can check it signs the same way every time, keys are derived in this page and the pool is scanned.
  */
 export function PrivateGate({ onConnect }: { onConnect: () => void }) {
@@ -73,7 +79,7 @@ export function PrivateGate({ onConnect }: { onConnect: () => void }) {
       </h2>
       <p className="gate__text">
         {connected
-          ? 'Your wallet asks you to sign the MOOR message twice. The second signature checks that it signs the same way every time, so your keys can always be rebuilt. No gas, nothing moves.'
+          ? 'Your wallet asks you to sign the Moor message twice. The second signature checks that it signs the same way every time, so your keys can always be rebuilt. No gas, nothing moves.'
           : `Connect your wallet, then sign to open your private balance on ${chain === 'local' ? 'the local test chain' : chainOf(chain).name}.`}
       </p>
       {notice && (
@@ -87,11 +93,11 @@ export function PrivateGate({ onConnect }: { onConnect: () => void }) {
         onClick={connected ? sign : onConnect}
         primary
       />
-      {error && (
+      <Reveal show={!!error}>
         <p className="sheet__err" role="alert">
           {error}
         </p>
-      )}
+      </Reveal>
       {chain === 'local' && (
         <p className="gate__sim">Local test chain on UNSAFE test keys: real proofs, test money.</p>
       )}
@@ -99,7 +105,34 @@ export function PrivateGate({ onConnect }: { onConnect: () => void }) {
   );
 }
 
-export type Recipient = { address: string; amount: string };
+/** A field's hint line: a new hint crossfades over the old one, and the field eases to its height. */
+export function Hint({ id, children }: { id: string; children: string }) {
+  return (
+    <AutoHeight>
+      <span className="field__hint" id={id}>
+        <Swap k={children} y={0} enter={0.14} exit={0.1}>
+          {children}
+        </Swap>
+      </span>
+    </AutoHeight>
+  );
+}
+
+/** `id` keys added rows, so removing one animates that row out rather than the last one. */
+export type Recipient = { address: string; amount: string; id?: number };
+let nextRow = 1;
+
+const rowMotion = {
+  initial: { opacity: 0, y: -4 },
+  animate: { opacity: 1, y: 0, transition: { duration: 0.18, ease: EASE_OUT } },
+  exit: {
+    opacity: 0,
+    height: 0,
+    marginTop: -8,
+    overflow: 'hidden',
+    transition: { duration: 0.14, ease: EASE_OUT },
+  },
+};
 
 type FanoutProps = {
   on: boolean;
@@ -115,7 +148,7 @@ type FanoutProps = {
   note?: ReactNode;
 };
 
-/** Option A: the swap's output goes to MOOR addresses, each an exact amount; the rest stays with the sender. */
+/** Option A: the swap's output goes to Moor addresses, each an exact amount; the rest stays with the sender. */
 export function Fanout({
   on,
   onToggle,
@@ -139,77 +172,83 @@ export function Fanout({
           onChange={(e) => onToggle(e.target.checked)}
         />
         <span className="toggle__track" aria-hidden="true" />
-        <span>Send the output to MOOR addresses</span>
+        <span>Send to a Moor address</span>
       </label>
-      {on && (
+      <Reveal show={on} gap={10}>
         <div className="fanout__body">
-          {recipients.map((r, i) => (
-            <div key={i} className="fanout__row">
-              <input
-                className="field"
-                name={`fanout-address-${i + 1}`}
-                placeholder={placeholder}
-                spellCheck={false}
-                autoComplete="off"
-                aria-label={`MOOR address ${i + 1}`}
-                value={r.address}
-                aria-invalid={!!r.address.trim() && !isValid(r.address)}
-                onChange={(e) => setRow(i, { address: e.target.value })}
-              />
-              <input
-                className="field fanout__amt"
-                name={`fanout-amount-${i + 1}`}
-                inputMode="decimal"
-                placeholder={`0 ${to}`}
-                autoComplete="off"
-                aria-label={`Amount of ${to} for address ${i + 1}`}
-                value={r.amount}
-                onChange={(e) => {
-                  const v = e.target.value.replace(',', '.');
-                  if (/^\d*\.?\d*$/.test(v)) setRow(i, { amount: v });
-                }}
-              />
-              {recipients.length > 1 && (
-                <button
-                  type="button"
-                  className="chip chip--xs fanout__x"
-                  aria-label={`Remove address ${i + 1}`}
-                  onClick={() => setRecipients((list) => list.filter((_, k) => k !== i))}
-                >
-                  <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
-                    <path
-                      d="M4 4l8 8M12 4l-8 8"
-                      stroke="currentColor"
-                      strokeWidth="1.6"
-                      strokeLinecap="round"
-                    />
-                  </svg>
-                </button>
-              )}
-            </div>
-          ))}
+          <AnimatePresence initial={false}>
+            {recipients.map((r, i) => (
+              <m.div key={r.id ?? 'first'} className="fanout__row" {...rowMotion}>
+                <input
+                  className="field"
+                  name={`fanout-address-${i + 1}`}
+                  placeholder={placeholder}
+                  spellCheck={false}
+                  autoComplete="off"
+                  aria-label={`Moor address ${i + 1}`}
+                  value={r.address}
+                  aria-invalid={!!r.address.trim() && !isValid(r.address)}
+                  onChange={(e) => setRow(i, { address: e.target.value })}
+                />
+                <input
+                  className="field fanout__amt"
+                  name={`fanout-amount-${i + 1}`}
+                  inputMode="decimal"
+                  placeholder={`0 ${to}`}
+                  autoComplete="off"
+                  aria-label={`Amount of ${to} for address ${i + 1}`}
+                  value={r.amount}
+                  onChange={(e) => {
+                    const v = e.target.value.replace(',', '.');
+                    if (/^\d*\.?\d*$/.test(v)) setRow(i, { amount: v });
+                  }}
+                />
+                <Pop show={recipients.length > 1} className="fanout__xwrap">
+                  <button
+                    type="button"
+                    className="chip chip--xs fanout__x"
+                    aria-label={`Remove address ${i + 1}`}
+                    onClick={() => setRecipients((list) => list.filter((_, k) => k !== i))}
+                  >
+                    <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
+                      <path
+                        d="M4 4l8 8M12 4l-8 8"
+                        stroke="currentColor"
+                        strokeWidth="1.6"
+                        strokeLinecap="round"
+                      />
+                    </svg>
+                  </button>
+                </Pop>
+              </m.div>
+            ))}
+          </AnimatePresence>
           <div className="fanout__foot">
             <button
               type="button"
               className="chip chip--xs"
-              onClick={() => setRecipients((list) => [...list, { address: '', amount: '' }])}
+              onClick={() =>
+                setRecipients((list) => [...list, { address: '', amount: '', id: nextRow++ }])
+              }
             >
               Add address
             </button>
             <span className="fanout__sum">{sum}</span>
           </div>
-          {note && <p className="fanout__note">{note}</p>}
+          <Reveal show={!!note}>
+            <p className="fanout__note">{note}</p>
+          </Reveal>
           <p className="field__hint">
             Onchain, only the swap shows. Who gets the {to} and how much stays private.
           </p>
         </div>
-      )}
+      </Reveal>
     </div>
   );
 }
 
 export function PrivateSend() {
-  const { privateBalance, chain, walletShort } = useSession();
+  const { privateBalance, chain, walletShort, connected } = useSession();
   const local = useLocalAction();
   const prefix = moorPrefix(chain);
   const mask = useMask();
@@ -221,6 +260,13 @@ export function PrivateSend() {
   const [amount, setAmount] = useState('');
   const [toMoor, setToMoor] = useState('');
   const [toWallet, setToWallet] = useState('');
+  useChainReset((c) => {
+    setToken(stableFor(c));
+    setAmount('');
+    setToMoor('');
+    setToWallet('');
+    setDrawn(null);
+  });
 
   const value = parseFloat(amount) || 0;
   const balance = privateBalance[token];
@@ -235,7 +281,7 @@ export function PrivateSend() {
   const target = kind === 'moor' ? moor : wallet;
   const moorValid = moorAddressCheck(chain)(moor);
   const validTo = kind === 'moor' ? moorValid : kind === 'evm' ? walletValid : false;
-  // A send that stays inside MOOR is free; paying a 0x wallet leaves private and is charged as a withdrawal,
+  // A send that stays inside Moor is free; paying a 0x wallet leaves private and is charged as a withdrawal,
   // taken out of the amount sent. The relayer fee comes out of the private native coin instead.
   const feeRate = kind === 'evm' ? FEE.withdraw : 0;
   const fee = value * feeRate;
@@ -253,7 +299,7 @@ export function PrivateSend() {
           ? local.pool.planWithdraw(localToken(token), amount, relayFee)
           : local.pool.planSend(localToken(token), amount, relayFee);
     } catch (e) {
-      planError = e instanceof Error ? e.message : 'MOOR could not plan this send.';
+      planError = e instanceof Error ? e.message : 'Moor could not plan this send.';
     }
   }
   const transactions = (merge?.merges ?? 0) + 1;
@@ -285,7 +331,7 @@ export function PrivateSend() {
     label = 'Add a recipient';
     disabled = true;
   } else if (!validTo) {
-    label = kind === 'evm' ? 'Check the wallet address' : 'Check the MOOR address';
+    label = kind === 'evm' ? 'Check the wallet address' : 'Check the Moor address';
     disabled = true;
   } else if (received <= 0) {
     label = 'Fees are more than the amount';
@@ -321,46 +367,48 @@ export function PrivateSend() {
           </div>
           <TokenSelect value={token} onChange={setToken} label="Send token" />
         </div>
-        <div className="well__foot">
-          <div className="well__chips">
-            <button type="button" className="chip" onClick={() => setAmount('')}>
-              Clear
-            </button>
-            <button
-              type="button"
-              className="chip"
-              onClick={() =>
-                setAmount(
-                  toInput(
-                    floorTo(Math.min(balance / 2, maxSend), decimalsOf(token)),
-                    decimalsOf(token),
-                  ),
-                )
-              }
-            >
-              50%
-            </button>
-            <button
-              type="button"
-              className="chip"
-              onClick={() =>
-                setAmount(toInput(floorTo(maxSend, decimalsOf(token)), decimalsOf(token)))
-              }
-            >
-              Max
-            </button>
+        <Reveal show={connected || !!amount || maxSend > 0} gap={8}>
+          <div className="well__foot">
+            <Chips
+              items={[
+                amount ? { key: 'clear', label: 'Clear', onClick: () => setAmount('') } : null,
+                maxSend > 0
+                  ? {
+                      key: 'half',
+                      label: '50%',
+                      onClick: () =>
+                        setAmount(
+                          toInput(
+                            floorTo(Math.min(balance / 2, maxSend), decimalsOf(token)),
+                            decimalsOf(token),
+                          ),
+                        ),
+                    }
+                  : null,
+                maxSend > 0
+                  ? {
+                      key: 'max',
+                      label: 'Max',
+                      onClick: () =>
+                        setAmount(toInput(floorTo(maxSend, decimalsOf(token)), decimalsOf(token))),
+                    }
+                  : null,
+              ]}
+            />
+            {connected && (
+              <span className="well__bal">Private balance: {mask(`${fmt(balance)} ${token}`)}</span>
+            )}
           </div>
-          <span className="well__bal">Private balance: {mask(`${fmt(balance)} ${token}`)}</span>
-        </div>
+        </Reveal>
       </div>
 
       <div className="well well--field" data-locked={kind === 'evm'}>
         <div className="well__top">
           <label className="well__label" htmlFor="send-to-moor">
-            To MOOR address
+            To Moor address
           </label>
           <span className="kind kind--moor">
-            <Shield kind="private" size={13} />
+            <Shield kind="private" size={13} tone />
             Stays private
           </span>
         </div>
@@ -377,12 +425,15 @@ export function PrivateSend() {
           aria-invalid={!!moor && !moorValid}
           aria-describedby="send-to-moor-hint"
         />
-        <span className="field__hint" id="send-to-moor-hint">
-          {kind === 'evm' && 'Clear the wallet field to send to a MOOR address instead.'}
-          {kind !== 'evm' && !moor && 'Lands in their private balance. Neither side shows onchain.'}
-          {moor && !moorValid && `A MOOR address starts with ${prefix} and looks complete.`}
-          {moor && moorValid && 'It shows up in their private balance next time they open MOOR.'}
-        </span>
+        <Hint id="send-to-moor-hint">
+          {kind === 'evm'
+            ? 'Clear the wallet field to send to a Moor address instead.'
+            : !moor
+              ? 'Lands in their private balance. Neither side shows onchain.'
+              : !moorValid
+                ? `A Moor address starts with ${prefix} and looks complete.`
+                : 'It shows up in their private balance next time they open Moor.'}
+        </Hint>
       </div>
 
       <div className="well well--field" data-locked={kind === 'moor'}>
@@ -391,7 +442,7 @@ export function PrivateSend() {
             To wallet
           </label>
           <span className="kind kind--evm">
-            <Shield kind="public" size={13} />
+            <Shield kind="public" size={13} tone />
             Arrives publicly
           </span>
         </div>
@@ -408,15 +459,18 @@ export function PrivateSend() {
           aria-invalid={!!wallet && !walletValid}
           aria-describedby="send-to-wallet-hint"
         />
-        <span className="field__hint" id="send-to-wallet-hint">
-          {kind === 'moor' && 'Clear the MOOR field to send to a wallet instead.'}
-          {kind !== 'moor' && !wallet && 'Lands in an ordinary wallet. Anyone can see it arrive.'}
-          {walletProblem && EVM_ADDRESS_HINT[walletProblem]}
-          {wallet && walletValid && 'Anyone can see this wallet receive the amount.'}
-        </span>
+        <Hint id="send-to-wallet-hint">
+          {kind === 'moor'
+            ? 'Clear the Moor field to send to a wallet instead.'
+            : !wallet
+              ? 'Lands in an ordinary wallet. Anyone can see it arrive.'
+              : walletProblem
+                ? EVM_ADDRESS_HINT[walletProblem]
+                : 'Anyone can see this wallet receive the amount.'}
+        </Hint>
       </div>
 
-      {value > 0 && (
+      <Reveal show={value > 0} gap={6}>
         <dl className="costs costs--inline">
           <div>
             <dt>Recipient gets</dt>
@@ -428,16 +482,18 @@ export function PrivateSend() {
             <dt>Network gas</dt>
             <dd>
               {relay.noPool
-                ? 'Paid by a relayer once this chain has a MOOR pool'
+                ? 'Paid by a relayer once this chain has a Moor pool'
                 : relay.relay === 'network'
                   ? 'Paid by the relayer'
                   : 'Estimated in the review'}
             </dd>
           </div>
         </dl>
-      )}
-      {value > 0 && <p className="rate__note">{feeLine}</p>}
-      {value > 0 && fallback && <p className="rate__note">{fallback}</p>}
+        <p className="rate__note">{feeLine}</p>
+        <Reveal show={!!fallback}>
+          <p className="rate__note">{fallback}</p>
+        </Reveal>
+      </Reveal>
 
       <ActionButton
         label={action.label}

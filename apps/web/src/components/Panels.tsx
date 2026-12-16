@@ -24,6 +24,7 @@ import { Review } from './Review';
 import { MetaMaskMark, TokenIcon } from './Logos';
 import { TokenSelect } from './TokenSelect';
 import { Shield } from './Shield';
+import { Reveal } from './Presence';
 import { localToken, useLocalAction } from '../lib/localAction';
 import { TestAccounts } from '../dev/DevWallet';
 
@@ -46,7 +47,7 @@ export function Drawer({
   useEffect(() => {
     // A sheet or menu on top takes the Escape press first; the drawer closes only when it is the top layer.
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !document.querySelector('.sheet, .tsel__menu, .csel__menu'))
+      if (e.key === 'Escape' && !document.querySelector('.sheet, [data-overlay], .csel__menu'))
         onClose();
     };
     document.addEventListener('keydown', onKey);
@@ -285,7 +286,7 @@ function MoveInForm({ onDone }: { onDone: (message: string) => void }) {
       </div>
       <dl className="costs">
         <div>
-          <dt>MOOR fee</dt>
+          <dt>Moor fee</dt>
           <dd>Free</dd>
         </div>
         <div>
@@ -293,7 +294,7 @@ function MoveInForm({ onDone }: { onDone: (message: string) => void }) {
           <dd>Estimated in the review</dd>
         </div>
       </dl>
-      {nudge !== null && (
+      <Reveal show={nudge !== null} gap={10}>
         <p className="move__note move__nudge">
           Relayer fees are paid in {native} from your private balance. Add a little {native} too, or
           private actions will have to be sent from your wallet, which shows it as the sender.{' '}
@@ -302,13 +303,13 @@ function MoveInForm({ onDone }: { onDone: (message: string) => void }) {
             className="chip"
             onClick={() => {
               setSymbol(native);
-              setAmount(toInput(floorTo(nudge, decimalsOf(native)), decimalsOf(native)));
+              setAmount(toInput(floorTo(nudge ?? 0, decimalsOf(native)), decimalsOf(native)));
             }}
           >
-            Move {fmt(floorTo(nudge, decimalsOf(native)), decimalsOf(native))} {native}
+            Move {fmt(floorTo(nudge ?? 0, decimalsOf(native)), decimalsOf(native))} {native}
           </button>
         </p>
-      )}
+      </Reveal>
       <p className="move__note">
         Public onchain: your wallet {walletShort}, {symbol} and the amount.
       </p>
@@ -326,7 +327,7 @@ function MoveInForm({ onDone }: { onDone: (message: string) => void }) {
           rows={[
             { label: 'From your wallet', value: `${fmt(value)} ${symbol}`, strong: true },
             { label: 'To', value: 'Your private balance' },
-            { label: 'MOOR fee', value: 'Free' },
+            { label: 'Moor fee', value: 'Free' },
           ]}
           privacy={{
             kind: 'public',
@@ -420,7 +421,7 @@ export function WalletPanel({
           </button>
         </div>
         <div className="wcard__addr">
-          <span className="wcard__kind">MOOR</span>
+          <span className="wcard__kind">Moor</span>
           {unlocked ? (
             <>
               <span className="wcard__val" title={moorAddress}>
@@ -430,7 +431,7 @@ export function WalletPanel({
                 <button
                   type="button"
                   className="chip"
-                  aria-label="New MOOR address"
+                  aria-label="New Moor address"
                   title="New address for the next sender"
                   onClick={newMoorAddress}
                 >
@@ -463,13 +464,17 @@ export function WalletPanel({
       </section>
 
       <MoveInButton open={moving !== null} onOpen={setMoving} disabled={live && !unlocked} />
-      {live && !unlocked && <p className="wsec__sub">Sign to open your private balance first.</p>}
+      <Reveal show={live && !unlocked} gap={24}>
+        <p className="wsec__sub">Sign to open your private balance first.</p>
+      </Reveal>
       {/* Without a pool the form still shows, so the deposit can be filled in; its button reads Coming soon. */}
-      {moving && (unlocked || !live) && <MoveInForm onDone={finish} />}
-      {unlocked && live && !moving && (
+      <Reveal show={!!moving && (unlocked || !live)} gap={24}>
+        <MoveInForm onDone={finish} />
+      </Reveal>
+      <Reveal show={unlocked && live && !moving} gap={24}>
         <p className="wsec__sub">To take funds out, use Withdraw on the main screen.</p>
-      )}
-      {done && !moving && (
+      </Reveal>
+      <Reveal show={!!done && !moving} gap={24}>
         <p className="moved" role="status">
           <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
             <circle cx="12" cy="12" r="10" className="moved__ring" />
@@ -477,7 +482,7 @@ export function WalletPanel({
           </svg>
           {done}
         </p>
-      )}
+      </Reveal>
 
       <section className="wsec">
         <h3>
@@ -591,7 +596,7 @@ export function HistoryPanel({ onClose }: { onClose: () => void }) {
                   <span className={`status status--${a.status.toLowerCase()}`}>{a.status}</span>
                 </span>
               </button>
-              {open === a.id && (
+              <Reveal show={open === a.id}>
                 <dl className="hist__detail">
                   <div>
                     <dt>Type</dt>
@@ -634,7 +639,7 @@ export function HistoryPanel({ onClose }: { onClose: () => void }) {
                     </div>
                   )}
                 </dl>
-              )}
+              </Reveal>
             </li>
           ))}
         </ol>

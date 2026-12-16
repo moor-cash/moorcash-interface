@@ -1,8 +1,16 @@
+type Props = {
+  kind: 'private' | 'public';
+  size?: number;
+  /** Colour it green for private and amber for public, where the shield is the point of the line, not a label. */
+  tone?: boolean;
+};
+
 /** One mark for privacy across the app: a closed shield for private, a struck-through shield for public. */
-export function Shield({ kind, size = 16 }: { kind: 'private' | 'public'; size?: number }) {
+export function Shield({ kind, size = 16, tone = false }: Props) {
+  const toneClass = tone ? (kind === 'private' ? ' ic--ok' : ' ic--warn') : '';
   return (
     <svg
-      className={`shield shield--${kind}`}
+      className={`shield shield--${kind}${toneClass}`}
       viewBox="0 0 20 20"
       width={size}
       height={size}

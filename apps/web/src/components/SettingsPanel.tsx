@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { ArrowRight } from '@phosphor-icons/react';
+import { RELAYERS_PATH } from '../content/pages';
 import { useSession, type Settings } from '../lib/session';
 import {
   AUTO_RELAYER,
@@ -11,8 +13,12 @@ import {
 } from '../lib/market';
 import { NETWORKS, rpcChainId } from '../lib/onchain';
 import { MOOR_REGISTRY, refreshRegistry, useRegistry } from '../lib/registry';
+import { Link } from './Link';
 import { Drawer } from './Panels';
 import { Shield } from './Shield';
+import { m } from 'motion/react';
+import { SPRING } from '../lib/motion';
+import { Reveal, Swap } from './Presence';
 import { useTheme, type ThemePref } from '../theme';
 
 const AUTO_LOCK: { value: Settings['autoLock']; label: string }[] = [
@@ -52,7 +58,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
   const source =
     chain === 'local'
       ? 'Relayers registered on the local test chain.'
-      : 'Relayers staked in the MOOR registry on Robinhood Chain.';
+      : 'Relayers staked in the Moor registry on Robinhood Chain.';
   const none =
     chain !== 'local' && !MOOR_REGISTRY
       ? 'The relayer registry is not deployed yet, so no relayer can send for you.'
@@ -80,7 +86,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
     };
   }, [settings.rpc]);
 
-  // An RPC is kept only if it answers and serves one of MOOR's chains; it is then used for that chain alone.
+  // An RPC is kept only if it answers and serves one of Moor's chains; it is then used for that chain alone.
   const saveRpc = () => {
     const url = rpc.trim();
     if (!url) {
@@ -94,7 +100,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
         if (!networkNameOf(id)) {
           setRpcCheck({
             checking: false,
-            error: `That RPC serves chain ${id}, which MOOR doesn't use.`,
+            error: `That RPC serves chain ${id}, which Moor doesn't use.`,
           });
           return;
         }
@@ -120,7 +126,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
             />
             <span className="opt__body">
               <b>
-                <Shield kind="private" size={14} />A relayer (recommended)
+                <Shield kind="private" size={14} tone />A relayer (recommended)
               </b>
               <span>
                 It submits for you for a fixed fee, shown in each review. When a relayer sends, your
@@ -128,7 +134,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
               </span>
             </span>
           </label>
-          {settings.relay === 'network' && (
+          <Reveal show={settings.relay === 'network'}>
             <div className="relayers">
               {relayer ? (
                 <>
@@ -155,13 +161,13 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
                       <dd>{auto ? bandFees : `${fmt(relayer.fee, 6)} ${native}`}</dd>
                     </div>
                   </dl>
-                  {auto && (
+                  <Reveal show={auto} gap={8}>
                     <p className="set__sub">
                       Picks a staked relayer at random for each transaction, among those within 20%
                       of the lowest fee. More stake means more likely. If it fails and the next one
                       costs more, you're asked first.
                     </p>
-                  )}
+                  </Reveal>
                   <p className="set__sub">
                     Each relayer sets a fixed fee per transaction, paid from your private {native},
                     so the fee never shows which token you move. {source}
@@ -170,8 +176,12 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
               ) : (
                 <p className="set__sub">{none} Your wallet will send it.</p>
               )}
+              <Link className="set__link" href={RELAYERS_PATH} onClick={onClose}>
+                See all relayers
+                <ArrowRight size={14} aria-hidden="true" />
+              </Link>
             </div>
-          )}
+          </Reveal>
           <label className="opt">
             <input
               type="radio"
@@ -181,7 +191,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
             />
             <span className="opt__body">
               <b>
-                <Shield kind="public" size={14} />
+                <Shield kind="public" size={14} tone />
                 My own wallet
               </b>
               <span>
@@ -219,16 +229,20 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
             disabled={!rpcValid || rpcCheck.checking || rpc.trim() === settings.rpc}
             onClick={saveRpc}
           >
-            {rpcCheck.checking ? 'Checking…' : 'Save'}
+            <Swap k={rpcCheck.checking ? 'checking' : 'save'} y={0} enter={0.14} exit={0.1}>
+              {rpcCheck.checking ? 'Checking…' : 'Save'}
+            </Swap>
           </button>
         </div>
-        {!rpcValid && <p className="set__err">Use a full https:// address.</p>}
-        {rpcValid && rpcCheck.error && (
+        <Reveal show={!rpcValid} gap={10}>
+          <p className="set__err">Use a full https:// address.</p>
+        </Reveal>
+        <Reveal show={rpcValid && !!rpcCheck.error} gap={10}>
           <p className="set__err" role="alert">
             {rpcCheck.error}
           </p>
-        )}
-        {rpcValid && !rpcCheck.error && settings.rpc && (
+        </Reveal>
+        <Reveal show={rpcValid && !rpcCheck.error && !!settings.rpc} gap={10}>
           <p className="set__sub">
             Using {settings.rpc}
             {rpcServes ? ` for ${rpcServes}. Other networks use their public RPC.` : '.'}{' '}
@@ -244,7 +258,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
               Use the default
             </button>
           </p>
-        )}
+        </Reveal>
       </section>
 
       <section className="set">
@@ -291,6 +305,14 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
         <div className="seg" role="radiogroup" aria-labelledby="theme-label">
           {THEMES.map((t) => (
             <label key={t.value} className="seg__opt">
+              {theme === t.value && (
+                <m.span
+                  className="seg__thumb"
+                  layoutId="settings-theme"
+                  transition={SPRING.snappy}
+                  aria-hidden="true"
+                />
+              )}
               <input
                 type="radio"
                 name="theme"

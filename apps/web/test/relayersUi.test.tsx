@@ -1,0 +1,459 @@
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { getAddress } from 'viem';
+
+import App from '../src/App';
+import { SessionProvider } from '../src/lib/session';
+import { toRows, type LiveRegistry, type RelayerAccount } from '../src/lib/relayers';
+import type { FeeDoc } from '../src/lib/registry';
+import { RelayerDetail } from '../src/relayers/RelayerDetail';
+import { RelayerList } from '../src/relayers/RelayerList';
+import { StakeDialog } from '../src/relayers/StakeDialog';
+import type { RelayerActions } from '../src/relayers/useRelayers';
+
+// Everything below the App tests is a made-up fixture, fed straight into the components; the real pages only ever
+// show what they read from the registry onchain.
+const REGISTRY = getAddress('0x1000000000000000000000000000000000000001');
+const TOKEN = getAddress('0x2000000000000000000000000000000000000002');
+const A = getAddress('0xa000000000000000000000000000000000000001');
+const B = getAddress('0xb000000000000000000000000000000000000002');
+const C = getAddress('0xc000000000000000000000000000000000000003');
+const UNIT = 10n ** 18n;
+const DAY = 86_400;
+const now = Math.floor(Date.now() / 1000);
+
+beforeEach(() => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(() => Promise.reject(new Error('offline'))),
+  );
+  Object.defineProperty(document, 'fonts', {
+    value: { ready: Promise.resolve() },
+    configurable: true,
+  });
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  window.history.replaceState(null, '', '/');
+});
+
+describe('relayer pages before the registry exists', () => {
+  it('shows the real layout with a status line, dashes for every figure and no relayer', async () => {
+    window.history.replaceState(null, '', '/relayers');
+    render(<App />);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Relayers' })).toBeInTheDocument();
+    expect(
+      screen.getByText(/The relayer registry isn't deployed yet\. Registration opens once it is/),
+    ).toBeInTheDocument();
+    const summary = document.querySelector('.rl-summary') as HTMLElement;
+    expect(within(summary).getAllByText('—')).toHaveLength(4);
+    expect(within(summary).getAllByText('Not deployed yet')).toHaveLength(4);
+    expect(summary.textContent).not.toMatch(/\d/);
+    expect(screen.getByRole('tab', { name: 'Active' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: 'All' })).toBeInTheDocument();
+    expect(screen.getByRole('searchbox', { name: 'Search relayers' })).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Sort relayers' })).toBeInTheDocument();
+    expect(screen.getByText('No relayers registered yet')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Run a relayer/ })).toHaveAttribute(
+      'href',
+      '/relayers/join',
+    );
+    expect(screen.getByRole('heading', { name: 'Moor runs no relayer' })).toBeInTheDocument();
+    expect(screen.getByText(/Spend your funds or change the amount/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Read how relayers work/ })).toHaveAttribute(
+      'href',
+      '/docs/relayers',
+    );
+    expect(document.title).toBe('Relayers');
+  });
+
+  it('sets the example apart: badged, linked to its own page, counted nowhere', async () => {
+    window.history.replaceState(null, '', '/relayers');
+    render(<App />);
+    const example = await screen.findByRole('link', { name: /^Example relayer relayer\.example/ });
+    expect(example).toHaveAttribute('href', '/relayers/example');
+    expect(within(example).getByText('Example')).toBeInTheDocument();
+    expect(document.querySelectorAll('.rl-rows .rl-row')).toHaveLength(0);
+    // No count beside the filter and nothing but dashes in the summary.
+    expect(screen.getByRole('tab', { name: 'All' }).textContent).toBe('All');
+    expect(document.querySelector('.rl-summary')!.textContent).not.toMatch(/25,000|STAKE/);
+  });
+
+  it('tells a relayer link it has nothing to look up yet', async () => {
+    window.history.replaceState(null, '', `/relayers/${A}`);
+    render(<App />);
+    expect(
+      await screen.findByText(/can't be looked up until the registry is live/),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/The relayer registry isn't deployed yet/)).toBeInTheDocument();
+  });
+
+  it('shows the whole join flow and explains at the last step that nothing can be sent', async () => {
+    window.history.replaceState(null, '', '/relayers/join');
+    render(<App />);
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Run a relayer' }),
+    ).toBeInTheDocument();
+    expect(document.title).toBe('Run a relayer');
+    expect(screen.getByRole('heading', { name: 'Before you register' })).toBeInTheDocument();
+    expect(screen.getAllByText('Set when the registry is deployed')).toHaveLength(3);
+    const url = screen.getByRole('textbox', { name: /URL/ });
+    fireEvent.change(url, { target: { value: 'http://relay.test' } });
+    expect(
+      await screen.findByText('Use an https:// address.', { exact: false }),
+    ).toBeInTheDocument();
+    fireEvent.change(url, { target: { value: 'https://relay.test' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Register' }));
+    expect(await screen.findByText(/Nothing was sent\./)).toBeInTheDocument();
+    expect(fetch).not.toHaveBeenCalledWith(expect.stringContaining('rpc'), expect.anything());
+  });
+});
+
+describe('the example relayer page', () => {
+  it('carries the banner and the Example label, with sample fees marked as such', async () => {
+    window.history.replaceState(null, '', '/relayers/example');
+    render(<App />);
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Example relayer' }),
+    ).toBeInTheDocument();
+    expect(document.title).toBe('Example relayer');
+    expect(
+      screen.getByText('This is an example, not a real relayer. Nothing here is onchain.'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('https://relayer.example')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Example fee list' })).toBeInTheDocument();
+    expect(screen.getByText(/weren't read from any server/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Use this relayer' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'View on the explorer' })).toBeNull();
+  });
+
+  it('walks the owner actions through their steps and sends nothing', async () => {
+    window.history.replaceState(null, '', '/relayers/example');
+    render(<App />);
+    await screen.findByRole('heading', { level: 1, name: 'Example relayer' });
+    fireEvent.click(screen.getByRole('tab', { name: 'Ready to withdraw' }));
+    const requests = vi.mocked(fetch).mock.calls.length;
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      fireEvent.click(await screen.findByRole('button', { name: /^Withdraw/ }));
+      await act(() => vi.advanceTimersByTimeAsync(1000));
+      expect(screen.getByRole('button', { name: /Nothing sent/ })).toBeDisabled();
+      expect(
+        screen.getByText('In a live registry this would send the transaction. Nothing was sent.'),
+      ).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Add stake' }));
+      const dialog = await screen.findByRole('dialog');
+      expect(within(dialog).getByText('Example')).toBeInTheDocument();
+      fireEvent.change(within(dialog).getByPlaceholderText('0'), { target: { value: '10' } });
+      fireEvent.click(within(dialog).getByRole('button', { name: /Allow 10 STAKE/ }));
+      await act(() => vi.advanceTimersByTimeAsync(1000));
+      // The label crossfades, so the old one can still be fading out beside the new.
+      fireEvent.click(within(dialog).getByRole('button', { name: /^Add stake/ }));
+      await act(() => vi.advanceTimersByTimeAsync(1000));
+      expect(within(dialog).getByText(/Nothing was sent\./)).toBeInTheDocument();
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+    // No wallet exists in the test, and the walk-through made no request of any kind.
+    expect(vi.mocked(fetch).mock.calls.length).toBe(requests);
+  });
+});
+
+function fixture(): { live: LiveRegistry; account: RelayerAccount } {
+  const minStake = 100n * UNIT;
+  const { rows, totalActiveStake } = toRows(
+    [
+      {
+        address: A,
+        url: 'https://alpha.test',
+        staked: 300n * UNIT,
+        pending: 0n,
+        unlockAt: 0,
+        index: 0,
+      },
+      {
+        address: B,
+        url: 'https://beta.test',
+        staked: 100n * UNIT,
+        pending: 0n,
+        unlockAt: 0,
+        index: 1,
+      },
+      {
+        address: C,
+        url: 'http://gamma.test',
+        staked: 10n * UNIT,
+        pending: 90n * UNIT,
+        unlockAt: now + 3 * DAY,
+        index: 2,
+      },
+    ],
+    minStake,
+    () => false,
+  );
+  const live: LiveRegistry = {
+    config: {
+      chain: 'robinhood',
+      address: REGISTRY,
+      multicall: true,
+      fromBlock: null,
+      pageSize: 1_000n,
+    },
+    rules: {
+      token: { address: TOKEN, symbol: 'TEST', decimals: 18 },
+      minStake,
+      unstakeDelay: 7 * DAY,
+      router: null,
+      burnBps: null,
+    },
+    relayers: rows,
+    total: 3,
+    scanned: 3,
+    totalActiveStake,
+    relays: null,
+  };
+  const account: RelayerAccount = {
+    address: B,
+    registered: true,
+    url: 'https://beta.test',
+    staked: 100n * UNIT,
+    pending: 5n * UNIT,
+    unlockAt: now + 2 * DAY,
+    wallet: 50n * UNIT,
+    allowance: 0n,
+  };
+  return { live, account };
+}
+
+const noActions: RelayerActions = {
+  approve: vi.fn(),
+  register: vi.fn(),
+  stake: vi.fn(),
+  setUrl: vi.fn(),
+  requestUnstake: vi.fn(),
+  cancelUnstake: vi.fn(),
+  withdraw: vi.fn(),
+};
+
+describe('relayer list, fed a fixture', () => {
+  it('shows the summary, active relayers by stake, and the share caveat', () => {
+    const { live } = fixture();
+    const { container } = render(<RelayerList live={live} account={null} />);
+    const summary = within(container.querySelector<HTMLElement>('.rl-summary')!);
+    expect(summary.getByText('of 3 registered')).toBeInTheDocument();
+    expect(summary.getByText('400 TEST')).toBeInTheDocument();
+    expect(summary.getByText('100 TEST')).toBeInTheDocument();
+    expect(summary.getByText('7 days')).toBeInTheDocument();
+    // No burn tile without a router, and no last-relay column without the relay log.
+    expect(screen.queryByText('Burn per relay')).toBeNull();
+    expect(screen.queryByText('Last relay')).toBeNull();
+    const rows = screen.getAllByRole('link', { name: /TEST staked$/ });
+    expect(rows.map((r) => r.getAttribute('aria-label'))).toEqual([
+      'alpha.test, Active, 300 TEST staked',
+      'beta.test, Active, 100 TEST staked',
+    ]);
+    expect(rows[0]).toHaveAttribute('href', `/relayers/${A}`);
+    expect(screen.getByText('75% of active stake')).toBeInTheDocument();
+    expect(screen.getByText(/A relayer outside that range isn't picked first/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Run a relayer/ })).toHaveAttribute(
+      'href',
+      '/relayers/join',
+    );
+  });
+
+  it('shows every registered relayer under All, with its flags, and searches them', async () => {
+    const { live } = fixture();
+    render(<RelayerList live={live} account={null} />);
+    fireEvent.click(screen.getByRole('tab', { name: /All/ }));
+    const gamma = await screen.findByRole('link', {
+      name: 'gamma.test, Unstaking, 10 TEST staked',
+    });
+    expect(within(gamma).getByText('Not https')).toBeInTheDocument();
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search relayers' }), {
+      target: { value: 'nothing-matches' },
+    });
+    expect(await screen.findByText(/No relayers match\./)).toBeInTheDocument();
+  });
+
+  it('says so when the registry is live but empty', () => {
+    const { live } = fixture();
+    render(
+      <RelayerList
+        live={{ ...live, relayers: [], total: 0, scanned: 0, totalActiveStake: 0n }}
+        account={null}
+      />,
+    );
+    expect(screen.getByText('No relayers registered yet')).toBeInTheDocument();
+    expect(screen.getByText(/The registry is live, but nobody has registered/)).toBeInTheDocument();
+    // The example sits above the empty list but is counted nowhere: both filters and the summary say 0.
+    expect(screen.getByRole('link', { name: /^Example relayer/ })).toHaveAttribute(
+      'href',
+      '/relayers/example',
+    );
+    expect(screen.getByRole('tab', { name: 'Active 0' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'All 0' })).toBeInTheDocument();
+    expect(screen.getByText('of 0 registered')).toBeInTheDocument();
+  });
+
+  it('links a registered wallet to its own page instead of the join page', () => {
+    const { live, account } = fixture();
+    render(<RelayerList live={live} account={account} />);
+    expect(screen.getByRole('link', { name: /Your relayer/ })).toHaveAttribute(
+      'href',
+      `/relayers/${B}`,
+    );
+    expect(screen.getByRole('link', { name: /Manage/ })).toBeInTheDocument();
+  });
+});
+
+describe('relayer detail, fed a fixture', () => {
+  const doc: FeeDoc = { '1': {} };
+
+  it("shows stake, share, its own fee claim and what it can't do", async () => {
+    const { live } = fixture();
+    const probe = vi.fn(() => Promise.resolve(doc));
+    render(
+      <SessionProvider>
+        <RelayerDetail
+          live={live}
+          row={live.relayers[0]!}
+          account={null}
+          actions={null}
+          probe={probe}
+        />
+      </SessionProvider>,
+    );
+    expect(screen.getByRole('heading', { level: 1, name: 'alpha.test' })).toBeInTheDocument();
+    expect(screen.getByText('https://alpha.test')).toBeInTheDocument();
+    expect(screen.getByText('Registered #1')).toBeInTheDocument();
+    expect(screen.getByText('75%')).toBeInTheDocument();
+    expect(probe).toHaveBeenCalledWith('https://alpha.test');
+    expect(
+      await screen.findByText(/Read from the relayer's own server just now/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Spend your funds or change the amount or recipient/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Your relayer')).toBeNull();
+    expect(await screen.findByRole('button', { name: 'Use this relayer' })).toBeInTheDocument();
+  });
+
+  it("says when its fee list doesn't answer, and offers no pin", async () => {
+    const { live } = fixture();
+    render(
+      <SessionProvider>
+        <RelayerDetail
+          live={live}
+          row={live.relayers[2]!}
+          account={null}
+          actions={null}
+          probe={() => Promise.resolve(null)}
+        />
+      </SessionProvider>,
+    );
+    expect(
+      await screen.findByText(/Its fee list didn't answer from this browser/),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Not active, so never picked')).toBeInTheDocument();
+    expect(screen.getByText('Below minimum by')).toBeInTheDocument();
+    expect(screen.getByText(/Unlocks in 3 days|Unlocks in 2 days 23 hours/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Use this relayer' })).toBeNull();
+  });
+
+  it('gives the owner its panel, with the unstake countdown and cancel', () => {
+    const { live, account } = fixture();
+    render(
+      <SessionProvider>
+        <RelayerDetail
+          live={live}
+          row={live.relayers[1]!}
+          account={account}
+          actions={noActions}
+          probe={() => Promise.resolve(null)}
+        />
+      </SessionProvider>,
+    );
+    const panel = screen.getByRole('heading', { name: 'Your relayer' }).closest('section')!;
+    expect(within(panel).getByText('Unstaking 5 TEST')).toBeInTheDocument();
+    expect(within(panel).getByText(/^Unlocks in /)).toBeInTheDocument();
+    expect(within(panel).getByRole('button', { name: 'Cancel unstake' })).toBeInTheDocument();
+    expect(within(panel).queryByRole('button', { name: /^Withdraw/ })).toBeNull();
+    expect(within(panel).getByRole('button', { name: 'Add stake' })).toBeInTheDocument();
+  });
+
+  it('offers withdraw once the wait is over', () => {
+    const { live, account } = fixture();
+    render(
+      <SessionProvider>
+        <RelayerDetail
+          live={live}
+          row={live.relayers[1]!}
+          account={{ ...account, unlockAt: now - 60 }}
+          actions={noActions}
+          probe={() => Promise.resolve(null)}
+        />
+      </SessionProvider>,
+    );
+    expect(screen.getByRole('button', { name: 'Withdraw 5 TEST' })).toBeInTheDocument();
+    expect(screen.getAllByText('Ready to withdraw').length).toBeGreaterThan(0);
+  });
+});
+
+describe('stake dialog, fed a fixture', () => {
+  it('warns about dropping under the minimum and the restarted wait, then requests the unstake', async () => {
+    const { live, account } = fixture();
+    const requestUnstake = vi.fn<RelayerActions['requestUnstake']>((_a, onStage) => {
+      onStage('sending');
+      return Promise.resolve();
+    });
+    render(
+      <StakeDialog
+        open
+        onClose={() => {}}
+        mode="unstake"
+        rules={live.rules}
+        account={account}
+        actions={{ ...noActions, requestUnstake }}
+      />,
+    );
+    const dialog = await screen.findByRole('dialog', { name: 'Unstake' });
+    expect(
+      within(dialog).getByText(
+        'You already have 5 TEST waiting. A new request restarts the wait for all of it: 7 days again from when this lands.',
+      ),
+    ).toBeInTheDocument();
+    fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: '1' } });
+    expect(
+      await within(dialog).findByText(
+        "You'll drop under the minimum and stop being offered from the moment this lands.",
+      ),
+    ).toBeInTheDocument();
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Request unstake' }));
+      await Promise.resolve();
+    });
+    expect(requestUnstake).toHaveBeenCalledWith(UNIT, expect.any(Function));
+    expect(await within(dialog).findByText('Requested')).toBeInTheDocument();
+  });
+
+  it('asks to allow the token before adding stake', async () => {
+    const { live, account } = fixture();
+    render(
+      <StakeDialog
+        open
+        onClose={() => {}}
+        mode="stake"
+        rules={live.rules}
+        account={account}
+        actions={noActions}
+      />,
+    );
+    const dialog = await screen.findByRole('dialog', { name: 'Add stake' });
+    fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: '20' } });
+    expect(within(dialog).getByRole('button', { name: 'Allow 20 TEST' })).toBeEnabled();
+    fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: '60' } });
+    expect(within(dialog).getByText('That is more than your wallet holds.')).toBeInTheDocument();
+  });
+});

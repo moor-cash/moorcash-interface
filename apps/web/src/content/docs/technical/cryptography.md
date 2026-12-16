@@ -1,6 +1,6 @@
 ---
 title: Cryptography
-description: The proof system, hash and encryption MOOR uses, and what is still missing before real funds.
+description: The proof system, hash and encryption Moor uses, and what is still missing before real funds.
 slug: technical/cryptography
 group: Technical
 order: 11
@@ -14,7 +14,7 @@ updated: 2026-12-15
 - **Proofs:** Groth16 on the BLS12-381 curve, built in your browser. Your keys never leave your device to make a proof.
 - **Hash:** Poseidon2.
 - **Note encryption:** ChaCha20-Poly1305, with keys agreed over ristretto255.
-- **Keys:** derived from your wallet's signature of the "MOOR account key" message. See [Wallet keys](/docs/technical/wallet-keys).
+- **Keys:** derived from your wallet's signature of the "Moor account key" message. See [Wallet keys](/docs/technical/wallet-keys).
 
 ## Notes and proofs
 
@@ -24,7 +24,7 @@ One circuit covers every action and every chain, with one verifying key. That ke
 
 ## The trusted setup ceremony
 
-Groth16 needs a one-time setup for each circuit. The setup has two phases, and it is safe if each phase had at least one participant who was honest and destroyed their secret. MOOR's ceremony has not happened yet. It runs once, after the circuit is final.
+Groth16 needs a one-time setup for each circuit. The setup has two phases, and it is safe if each phase had at least one participant who was honest and destroyed their secret. Moor's ceremony has not happened yet. It runs once, after the circuit is final.
 
 ## Before real funds
 

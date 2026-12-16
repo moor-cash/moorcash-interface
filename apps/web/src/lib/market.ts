@@ -2,7 +2,7 @@ import { LOCAL_CHAIN } from './localChain';
 import { isBypassing } from './bypass';
 import { poolChain } from './poolChains';
 
-/** Chains, tokens, live prices and MOOR's fees. Every figure here is either fixed by MOOR or read live. */
+/** Chains, tokens, live prices and Moor's fees. Every figure here is either fixed by Moor or read live. */
 
 export type Symbol = 'ETH' | 'BNB' | 'USDC' | 'USDT' | 'DAI' | 'WBTC' | 'USDG';
 
@@ -26,8 +26,8 @@ export type ChainId = 'base' | 'robinhood' | 'ethereum' | 'arbitrum' | 'optimism
 export type Chain = { id: ChainId; name: string; short: string; native: Symbol; color: string };
 
 /**
- * MOOR's six chains (ADR-0031), each its own pool and its own anonymity set; the native coin pays gas there.
- * Robinhood Chain comes first because MOOR launches there (ADR-0032 R2, ADR-0042). Naming a chain here is not a claim that MOOR runs on it.
+ * Moor's six chains (ADR-0031), each its own pool and its own anonymity set; the native coin pays gas there.
+ * Robinhood Chain comes first because Moor launches there (ADR-0032 R2, ADR-0042). Naming a chain here is not a claim that Moor runs on it.
  */
 export const CHAINS: Chain[] = [
   { id: 'robinhood', name: 'Robinhood Chain', short: 'RH', native: 'ETH', color: '#2a2f2c' },
@@ -54,7 +54,7 @@ export const chainOf = (id: ChainId): Chain =>
   id === 'local' ? LOCAL : CHAINS.find((c) => c.id === id)!;
 
 /**
- * Whether a MOOR pool is deployed on a chain, so its final actions (move in, swap, send, withdraw) can go through: the
+ * Whether a Moor pool is deployed on a chain, so its final actions (move in, swap, send, withdraw) can go through: the
  * dev-only local test chain, and Robinhood Chain once its pool is configured (poolChains.ts). Every chain still shows
  * the full Private screens; where this is false their primary button reads COMING_SOON and stays disabled.
  */
@@ -119,8 +119,8 @@ export const ZERO_BALANCES: Balances = {
 };
 
 /**
- * MOOR fees, set on 2026-12-09: swap 0.20%; leaving private for any 0x wallet, the user's own included,
- * 0.10%; moving in and sending to a MOOR address are free.
+ * Moor fees, set on 2026-12-09: swap 0.20%; leaving private for any 0x wallet, the user's own included,
+ * 0.10%; moving in and sending to a Moor address are free.
  */
 export const FEE = { privateSwap: 0.002, withdraw: 0.001 };
 
@@ -162,7 +162,7 @@ export const feePct = (rate: number) => `${(rate * 100).toFixed(2)}%`;
 /** settings.relayerId for the stake-weighted random pick within the price band (ADR-0029). */
 export const AUTO_RELAYER = 'auto';
 
-/** A relayer staked in a MOOR registry, with the fixed fee it publishes per chain and token, in token units. */
+/** A relayer staked in a Moor registry, with the fixed fee it publishes per chain and token, in token units. */
 export type StakedRelayer = {
   address: string;
   short: string;

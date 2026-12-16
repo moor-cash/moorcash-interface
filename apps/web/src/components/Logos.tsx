@@ -26,7 +26,7 @@ function Img({ file, size }: { file: string; size: number }) {
   return (
     <img
       className="logo logo--round"
-      src={`/logos/${file}.png`}
+      src={`/logos/${file}.webp`}
       width={size}
       height={size}
       alt=""
@@ -43,8 +43,12 @@ export function ChainMark({ id, size = 20 }: { id: ChainId; size?: number }) {
   const file = CHAIN_FILE[id];
   if (file) return <Img file={file} size={size} />;
   if (id === 'local') return <LocalMark size={size} />;
-  const Mark = id === 'base' ? NetworkBase : NetworkRobinhood;
-  return <Mark size={size} variant="background" className="logo logo--round" aria-hidden />;
+  // Base's official mark is a solid blue square; its "background" variant draws it hollow.
+  if (id === 'base')
+    return <NetworkBase size={size} variant="branded" className="logo" aria-hidden />;
+  return (
+    <NetworkRobinhood size={size} variant="background" className="logo logo--round" aria-hidden />
+  );
 }
 
 /** The dev-only local test chain: a plain ring with a dot, nothing that passes for a real network's logo. */

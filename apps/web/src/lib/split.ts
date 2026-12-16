@@ -1,7 +1,7 @@
 import { NO_PROTECTION } from './market';
 
 /**
- * Splitting a Private Swap's output across MOOR addresses (ADR-0030). Amounts are in base units of the token bought.
+ * Splitting a Private Swap's output across Moor addresses (ADR-0030). Amounts are in base units of the token bought.
  * The addresses together take an exact amount; the minimum the swap accepts covers them, and whatever the router
  * returns above that stays in the sender's private balance.
  */
@@ -51,7 +51,7 @@ export function splitProblem(
 }
 
 /**
- * Native coin the relayers take over `transactions` transactions: each pays its relayer fee, with no MOOR fee on top
+ * Native coin the relayers take over `transactions` transactions: each pays its relayer fee, with no Moor fee on top
  * (ADR-0033 F1).
  */
 export const swapRelayFees = (relayFee: number, transactions: number) => relayFee * transactions;

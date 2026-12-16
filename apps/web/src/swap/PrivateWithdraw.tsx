@@ -13,6 +13,7 @@ import {
 } from '../lib/market';
 import { usePoolLive } from '../lib/pool';
 import { useMask, useSession } from '../lib/session';
+import { useChainReset } from '../lib/useChainReset';
 import { sanctionsBlock, useSanctions } from '../lib/sanctions';
 import { getAddress } from 'viem';
 import { EVM_ADDRESS_HINT, evmAddressProblem, shortHex } from '../lib/address';
@@ -23,6 +24,9 @@ import { FeeIncrease } from '../components/FeeIncrease';
 import { Shield } from '../components/Shield';
 import { swapRelayFees } from '../lib/split';
 import { ActionButton } from './parts';
+import { Hint } from './PrivatePanel';
+import { Reveal } from '../components/Presence';
+import { Chips } from '../components/Well';
 import {
   drawRelay,
   fallbackNote,
@@ -40,7 +44,7 @@ import {
  * destination, the token and the amount show; which private balance paid stays private.
  */
 export function PrivateWithdraw() {
-  const { privateBalance, chain, walletAddress, walletShort, settings } = useSession();
+  const { privateBalance, chain, walletAddress, walletShort, settings, connected } = useSession();
   const local = useLocalAction();
   const mask = useMask();
   const [token, setToken] = useState<Symbol>(stableFor(chain));
@@ -49,6 +53,11 @@ export function PrivateWithdraw() {
   const liveRelay = useRelay();
   // Drawn when the review opens and kept until it closes, so the fee shown is the fee charged.
   const [drawn, setDrawn] = useState<Relay | null>(null);
+  useChainReset((c) => {
+    setToken(stableFor(c));
+    setAmount('');
+    setDrawn(null);
+  });
   const relay = drawn ?? liveRelay;
 
   const value = parseFloat(amount) || 0;
@@ -74,7 +83,7 @@ export function PrivateWithdraw() {
     try {
       ({ merges, mixesLabels } = local.pool.planWithdraw(localToken(token), amount, relayFee));
     } catch (e) {
-      planError = e instanceof Error ? e.message : 'MOOR could not plan this withdrawal.';
+      planError = e instanceof Error ? e.message : 'Moor could not plan this withdrawal.';
     }
   }
   const relayFees = swapRelayFees(relayFee, merges + 1);
@@ -138,20 +147,20 @@ export function PrivateWithdraw() {
             label="Withdraw token"
           />
         </div>
-        <div className="well__foot">
-          <div className="well__chips">
-            <button type="button" className="chip" onClick={() => setAmount('')}>
-              Clear
-            </button>
-            <button type="button" className="chip" onClick={() => setPart(0.5)}>
-              50%
-            </button>
-            <button type="button" className="chip" onClick={() => setPart(1)}>
-              Max
-            </button>
+        <Reveal show={connected || !!amount || maxOut > 0} gap={8}>
+          <div className="well__foot">
+            <Chips
+              items={[
+                amount ? { key: 'clear', label: 'Clear', onClick: () => setAmount('') } : null,
+                maxOut > 0 ? { key: 'half', label: '50%', onClick: () => setPart(0.5) } : null,
+                maxOut > 0 ? { key: 'max', label: 'Max', onClick: () => setPart(1) } : null,
+              ]}
+            />
+            {connected && (
+              <span className="well__bal">Private balance: {mask(`${fmt(balance)} ${token}`)}</span>
+            )}
           </div>
-          <span className="well__bal">Private balance: {mask(`${fmt(balance)} ${token}`)}</span>
-        </div>
+        </Reveal>
       </div>
 
       <div className="well well--field">
@@ -180,15 +189,18 @@ export function PrivateWithdraw() {
           aria-invalid={!!dest && !destValid}
           aria-describedby="withdraw-to-hint"
         />
-        <span className="field__hint" id="withdraw-to-hint">
-          {!dest && 'Any 0x wallet. It does not have to be the one you connected.'}
-          {destProblem && EVM_ADDRESS_HINT[destProblem]}
-          {destValid &&
-            (ownWallet ? `Your connected wallet ${walletShort}.` : 'Not your connected wallet.')}
-        </span>
+        <Hint id="withdraw-to-hint">
+          {!dest
+            ? 'Any 0x wallet. It does not have to be the one you connected.'
+            : destProblem
+              ? EVM_ADDRESS_HINT[destProblem]
+              : ownWallet
+                ? `Your connected wallet ${walletShort}.`
+                : 'Not your connected wallet.'}
+        </Hint>
       </div>
 
-      {value > 0 && (
+      <Reveal show={value > 0} gap={6}>
         <dl className="costs costs--inline">
           <div>
             <dt>Arrives</dt>
@@ -200,20 +212,27 @@ export function PrivateWithdraw() {
             <dt>Network gas</dt>
             <dd>
               {relay.noPool
-                ? 'Paid by a relayer once this chain has a MOOR pool'
+                ? 'Paid by a relayer once this chain has a Moor pool'
                 : relay.relay === 'network'
                   ? 'Paid by the relayer'
                   : 'Estimated in the review'}
             </dd>
           </div>
         </dl>
-      )}
-      <p className="rate__note">{feeLine}</p>
-      {value > 0 && fallback && <p className="rate__note">{fallback}</p>}
-      <p className="rate__note">
-        <Shield kind="public" size={12} /> A withdrawal is public: the destination address, the
-        token and the amount are visible onchain.
-      </p>
+      </Reveal>
+      <div className="notes">
+        <p>{feeLine}</p>
+        <Reveal show={value > 0 && !!fallback} gap={6}>
+          <p>{fallback}</p>
+        </Reveal>
+        <p className="notes__public">
+          <Shield kind="public" size={14} tone />
+          <span>
+            A withdrawal is public: the destination address, the token and the amount are visible
+            onchain.
+          </span>
+        </p>
+      </div>
 
       <ActionButton
         label={action.label}

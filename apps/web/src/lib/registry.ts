@@ -2,6 +2,7 @@ import { useEffect, useSyncExternalStore } from 'react';
 import {
   CHAINS,
   setLocalRelayers,
+  type Chain,
   setStakedRelayers,
   type StakedRelayer,
   type Symbol,
@@ -12,11 +13,11 @@ import { trimTrailingSlashes } from './text';
 
 /**
  * Relayers staked in RelayerRegistry (moor-core `packages/contracts/src/RelayerRegistry.sol`), one registry on Robinhood
- * Chain for every chain MOOR serves. The app reads who is active and the URL each one registered, then asks each relayer
+ * Chain for every chain Moor serves. The app reads who is active and the URL each one registered, then asks each relayer
  * for its fees. Nothing here sends the user's address anywhere: the registry calls and the fee requests are the same
  * for every visitor.
  *
- * Fee document, served by each relayer (there is no MOOR fee API):
+ * Fee document, served by each relayer (there is no Moor fee API):
  *
  *   GET {url}/fees  ->  {"version":1,"fees":{"<chainId>":{"<tokenAddressLowercase>":"<fee in base units, decimal string>"}}}
  *
@@ -204,9 +205,12 @@ export async function fetchFees(url: string, allowHttp = false): Promise<FeeDoc 
 }
 
 /** Fees in token units per app chain and symbol, for the chains and tokens the app knows. */
-function feesBySymbol(doc: FeeDoc): StakedRelayer['fees'] {
+export function feesBySymbol(
+  doc: FeeDoc,
+  chains: readonly Chain[] = CHAINS,
+): StakedRelayer['fees'] {
   const out: StakedRelayer['fees'] = {};
-  for (const chain of CHAINS) {
+  for (const chain of chains) {
     const quoted = doc[String(NETWORKS[chain.id].chainId)];
     if (!quoted) continue;
     const bySymbol: Partial<Record<Symbol, number>> = {};

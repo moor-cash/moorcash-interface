@@ -1,6 +1,6 @@
 ---
 title: Supported chains
-description: The six EVM chains MOOR is planned for, the order they come in, and what differs between them.
+description: The six EVM chains Moor is planned for, the order they come in, and what differs between them.
 slug: supported-chains
 group:
 order: 7
@@ -9,7 +9,7 @@ updated: 2026-12-15
 
 # Supported chains
 
-MOOR is planned for six EVM chains. None of them is supported yet: a chain counts as supported only after MOOR's tests pass on it.
+Moor is planned for six EVM chains. None of them is supported yet: a chain counts as supported only after Moor's tests pass on it.
 
 ## Order
 
@@ -33,7 +33,7 @@ You can replace any default RPC with your own `https://` node in Settings.
 
 ## One pool per chain
 
-Each chain has its own pool, its own MOOR addresses and its own keys. Funds do not move between chains inside MOOR. To move value to another chain, withdraw on one chain and deposit on the other. Both steps are public.
+Each chain has its own pool, its own Moor addresses and its own keys. Funds do not move between chains inside Moor. To move value to another chain, withdraw on one chain and deposit on the other. Both steps are public.
 
 Each new pool starts empty, so early users on a chain have less cover. See [How privacy works](/docs/how-privacy-works).
 
@@ -43,4 +43,4 @@ The list of relayers for every chain lives in one registry contract on Robinhood
 
 ## Chain powers
 
-Every chain has operators with powers MOOR cannot override. On Robinhood Chain the operator screens transactions, can block or delay them, and can upgrade the chain without a waiting period. Other chains have their own sequencers, validators and upgrade rules. MOOR is only as available as the chain under it.
+Every chain has operators with powers Moor cannot override. On Robinhood Chain the operator screens transactions, can block or delay them, and can upgrade the chain without a waiting period. Other chains have their own sequencers, validators and upgrade rules. Moor is only as available as the chain under it.

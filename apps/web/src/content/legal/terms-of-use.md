@@ -4,9 +4,9 @@ Last Updated: December 15, 2026
 
 ## Introduction
 
-These Terms of Use (the "Terms") apply when you use the MOOR app (the "Interface"), including the documentation, Privacy Policy and Terms of Use pages inside it (together, the "Services"). "MOOR", "we", "us" and "our" mean the MOOR contributors, the people who write and publish the MOOR software. MOOR is not a company and has no legal entity. "You" means the person using the Services, or the organisation that person acts for.
+These Terms of Use (the "Terms") apply when you use the Moor app (the "Interface"), including the documentation, Privacy Policy and Terms of Use pages inside it (together, the "Services"). "Moor", "we", "us" and "our" mean the Moor contributors, the people who write and publish the Moor software. Moor is not a company and has no legal entity. "You" means the person using the Services, or the organisation that person acts for.
 
-The MOOR smart contracts deployed on public blockchains (the "Protocol") are not part of the Services. Once deployed, nobody runs them, us included. Only a vote of MOOR token holders can upgrade them (see section 3.1). These Terms cover the Interface you use to reach the Protocol, not the Protocol itself.
+The Moor smart contracts deployed on public blockchains (the "Protocol") are not part of the Services. Once deployed, nobody runs them, us included. Only a vote of Moor token holders can upgrade them (see section 3.1). These Terms cover the Interface you use to reach the Protocol, not the Protocol itself.
 
 By using the Services you agree to these Terms and to our [Privacy Policy](/privacy-policy). If you do not agree, do not use the Services.
 
@@ -38,17 +38,17 @@ If we restrict access to the Services from some places, you may not get around t
 
 ## 2.0 Description of Services
 
-### 2.1 The MOOR Protocol
+### 2.1 The Moor Protocol
 
-MOOR is open-source privacy software for EVM blockchains. On each chain, a set of smart contracts keeps a shared pool. Inside it, balances are notes: encrypted records that only their owner can read. To spend a note, your browser builds a zero-knowledge proof that you own it and have not spent it before. The contracts check the proof without learning which note it was.
+Moor is open-source privacy software for EVM blockchains. On each chain, a set of smart contracts keeps a shared pool. Inside it, balances are notes: encrypted records that only their owner can read. To spend a note, your browser builds a zero-knowledge proof that you own it and have not spent it before. The contracts check the proof without learning which note it was.
 
 ### 2.2 What the Interface Lets You Do
 
 Through the Interface you can:
 
 - **Deposit** tokens from your own wallet into your private balance.
-- **Receive** to a fresh MOOR address whenever you ask for one.
-- **Private Send** to another MOOR address, with the recipient and amount hidden. The sender is hidden too when a relayer sends it; sent from your own wallet, that wallet is public.
+- **Receive** to a fresh Moor address whenever you ask for one.
+- **Private Send** to another Moor address, with the recipient and amount hidden. The sender is hidden too when a relayer sends it; sent from your own wallet, that wallet is public.
 - **Private Swap** one token for another inside your private balance, through a Uniswap router fixed for that chain.
 - **Withdraw** to any wallet, your own included.
 
@@ -56,62 +56,62 @@ The Interface offers private features only. Private Swap comes after Deposit, Pr
 
 ### 2.3 Non-Custodial Nature
 
-We never hold your funds or your keys. Your funds sit in contracts that have no owner and no admin. Nobody, MOOR included, can move, freeze or recover them through the contracts as deployed. A vote of MOOR token holders can replace the contracts' code after a 14-day wait (see section 3.1). Some token issuers can freeze addresses, including a MOOR vault, and chain operators can delay or block transactions (see section 3.1).
+We never hold your funds or your keys. Your funds sit in contracts that have no owner and no admin. Nobody, Moor included, can move, freeze or recover them through the contracts as deployed. A vote of Moor token holders can replace the contracts' code after a 14-day wait (see section 3.1). Some token issuers can freeze addresses, including a Moor vault, and chain operators can delay or block transactions (see section 3.1).
 
 We are not a bank, exchange, broker or money transmitter. We do not take deposits, match orders, set prices or move money for anyone.
 
 ### 2.4 No Accounts and No Identity Checks
 
-There are no MOOR accounts and no identity checks. Your access comes from your normal wallet. When you unlock, your wallet signs a message called "MOOR account key" (in the wallet it reads "MOOR account key v1") for the chain you are on, and the Interface derives your keys for that chain from that signature.
+There are no Moor accounts and no identity checks. Your access comes from your normal wallet. When you unlock, your wallet signs a message called "Moor account key" (in the wallet it reads "Moor account key v1") for the chain you are on, and the Interface derives your keys for that chain from that signature.
 
-Nobody from MOOR will ever ask for your recovery phrase, your private keys or your "MOOR account key" signature. Anyone who asks is trying to steal from you.
+Nobody from Moor will ever ask for your recovery phrase, your private keys or your "Moor account key" signature. Anyone who asks is trying to steal from you.
 
 ### 2.5 Development Status
 
-MOOR is not live. No MOOR contract is deployed on a main network. The first deployment is planned on Robinhood Chain, then Base, Ethereum, Arbitrum, Optimism and BNB Chain. No chain counts as supported until its tests pass. MOOR opens on Robinhood Chain after the trusted setup ceremony and before any independent cryptographic review, with no limit on deposit size; you use it at your own risk. Do not send real funds to anything that claims to be MOOR before an announcement at https://github.com/moorcash.
+Moor is not live. No Moor contract is deployed on a main network. The first deployment is planned on Robinhood Chain, then Base, Ethereum, Arbitrum, Optimism and BNB Chain. No chain counts as supported until its tests pass. Moor opens on Robinhood Chain after the trusted setup ceremony and before any independent cryptographic review, with no limit on deposit size; you use it at your own risk. Do not send real funds to anything that claims to be Moor before an announcement at https://github.com/moorcash.
 
 ### 2.6 Fees
 
-| Action | MOOR fee |
+| Action | Moor fee |
 |---|---|
 | Deposit | None |
 | Receive | None |
-| Private Send to a MOOR address | None |
+| Private Send to a Moor address | None |
 | Withdraw to any wallet, your own included | 0.10% of the amount entered |
 | Private Swap | 0.20% of the amount entered |
 
-The MOOR fee is written into the contracts. Changing it takes a contract upgrade approved by a vote of MOOR token holders, which then waits 14 days before it applies. Fees collect in each token's vault, apart from user funds, and anyone can send them on to one fixed fee address. Nobody can redirect them.
+The Moor fee is written into the contracts. Changing it takes a contract upgrade approved by a vote of Moor token holders, which then waits 14 days before it applies. Fees collect in each token's vault, apart from user funds, and anyone can send them on to one fixed fee address. Nobody can redirect them.
 
-If a relayer sends your transaction, you also pay that relayer's own fee. The relayer sets it, and it is paid in the chain's native coin from your private balance. MOOR takes no share of it. If you send a transaction from your own wallet, you pay network gas. The Interface shows every fee before you confirm. The [Fees](/docs/fees) page has the details.
+If a relayer sends your transaction, you also pay that relayer's own fee. The relayer sets it, and it is paid in the chain's native coin from your private balance. Moor takes no share of it. If you send a transaction from your own wallet, you pay network gas. The Interface shows every fee before you confirm. The [Fees](/docs/fees) page has the details.
 
 ## 3.0 Assumption of Risk
 
 ### 3.1 Acknowledgment of Risks
 
-Using MOOR carries real risk. By using the Services you accept these risks:
+Using Moor carries real risk. By using the Services you accept these risks:
 
-- **Experimental software.** MOOR is new. The circuit, contracts and Interface may contain bugs that lose funds. The trusted setup ceremony and the independent cryptographic review have not happened yet.
-- **Circuit and proof risk.** MOOR relies on one zero-knowledge circuit and its proofs (Groth16 on BLS12-381). A bug in the circuit, or a flaw in the setup ceremony, could let someone make false proofs and take funds. A bug in the shared circuit or pool could be used against every token on every chain where MOOR is deployed.
+- **Experimental software.** Moor is new. The circuit, contracts and Interface may contain bugs that lose funds. The trusted setup ceremony and the independent cryptographic review have not happened yet.
+- **Circuit and proof risk.** Moor relies on one zero-knowledge circuit and its proofs (Groth16 on BLS12-381). A bug in the circuit, or a flaw in the setup ceremony, could let someone make false proofs and take funds. A bug in the shared circuit or pool could be used against every token on every chain where Moor is deployed.
 - **Contract risk.** The contracts have no admin and no pause. If someone exploits a bug, nobody can stop it in time. A fix needs an upgrade through a token-holder vote and its 14-day wait. Each token's losses are limited to what that token's vault holds.
-- **Governance risk.** The Pool, the Vaults, the relayer registry and the relay router can be upgraded through the MOOR governance contract, after MOOR token holders vote for it (1% of the supply locked to propose, a 7-day vote, at least 10% of the supply voting, more votes for than against) and a 14-day wait. An upgrade replaces the code that holds your funds. If one holder or a group controls enough tokens to pass a proposal, they could replace that code with code that takes funds once the wait ends. Before the MOOR token exists and is set in the governance contract, nobody can upgrade anything. Watch for proposals and withdraw during the wait if you don't accept one.
-- **Cryptographic risk.** MOOR relies on Groth16, the Poseidon2 hash and standard encryption. A break in any of them, including one by a future quantum computer, could expose or endanger funds and history. The note encryption is not quantum-safe.
-- **Chain risk.** Each blockchain has operators with their own powers. On Robinhood Chain, the first chain, the operator screens transactions, can block or delay them, and can upgrade the chain itself. The same kind of risk applies to every later chain. MOOR works only as well as the chain under it.
-- **Token risk.** Some token issuers can freeze addresses. If an issuer freezes the MOOR vault for its token, that token is stuck there. Other tokens are not affected. Tokens bridged by a custodian, such as Binance-Peg tokens on BNB Chain, also depend on that custodian.
+- **Governance risk.** The Pool, the Vaults, the relayer registry and the relay router can be upgraded through the Moor governance contract, after Moor token holders vote for it (1% of the supply locked to propose, a 7-day vote, at least 10% of the supply voting, more votes for than against) and a 14-day wait. An upgrade replaces the code that holds your funds. If one holder or a group controls enough tokens to pass a proposal, they could replace that code with code that takes funds once the wait ends. Before the Moor token exists and is set in the governance contract, nobody can upgrade anything. Watch for proposals and withdraw during the wait if you don't accept one.
+- **Cryptographic risk.** Moor relies on Groth16, the Poseidon2 hash and standard encryption. A break in any of them, including one by a future quantum computer, could expose or endanger funds and history. The note encryption is not quantum-safe.
+- **Chain risk.** Each blockchain has operators with their own powers. On Robinhood Chain, the first chain, the operator screens transactions, can block or delay them, and can upgrade the chain itself. The same kind of risk applies to every later chain. Moor works only as well as the chain under it.
+- **Token risk.** Some token issuers can freeze addresses. If an issuer freezes the Moor vault for its token, that token is stuck there. Other tokens are not affected. Tokens bridged by a custodian, such as Binance-Peg tokens on BNB Chain, also depend on that custodian.
 - **Relayer risk.** Relayers are independent. They can be offline, refuse your transaction, log your IP address or charge more than you expect. If no relayer takes fees on a chain, or your private balance has too little native coin for the fee, the Interface sends from your own wallet instead and says so before you confirm. Your wallet is then the public sender.
 - **Key risk.** Your keys come from your wallet's signature. If you lose that wallet, you lose your private balance. If someone gets the signature, they can see and spend your private balance on that chain.
 - **Privacy risk.** Privacy depends on how many people use the pool and how you use it. Each chain has its own pool, and a new pool starts empty. A small pool hides little. Withdrawing soon after depositing, using unusual amounts or reusing addresses can link your activity.
 - **Irreversibility.** Blockchain transactions cannot be undone. Funds sent to a wrong address are gone.
 - **Third parties.** RPC nodes, the price feed, your wallet software and Uniswap are run by others. They can fail, go offline or censor you.
-- **Regulatory risk.** Laws on privacy tools differ by place and can change in ways that affect whether you can use MOOR.
+- **Regulatory risk.** Laws on privacy tools differ by place and can change in ways that affect whether you can use Moor.
 - **Tax risk.** You are responsible for your own tax reporting.
 
 ### 3.2 No Guarantees
 
-We do not promise that the Services or the Protocol will work, stay online, be free of bugs or keep your activity private. MOOR hides some information and not other information. No tool can promise anonymity, and MOOR does not.
+We do not promise that the Services or the Protocol will work, stay online, be free of bugs or keep your activity private. Moor hides some information and not other information. No tool can promise anonymity, and Moor does not.
 
 ### 3.3 Assumption of Full Responsibility
 
-You decide whether and how to use MOOR, and you carry the results of that decision. You are responsible for checking that you understand how the Protocol works before you put anything into it.
+You decide whether and how to use Moor, and you carry the results of that decision. You are responsible for checking that you understand how the Protocol works before you put anything into it.
 
 ## 4.0 User Responsibilities and Conduct
 
@@ -133,8 +133,8 @@ You must not use the Services to:
 - break any law that applies to you;
 - attack, overload or exploit the Interface, the Protocol, relayers or anyone else's funds;
 - interfere with other people's use of the Services;
-- pretend to be MOOR or suggest that we endorse you;
-- trick anyone into signing the "MOOR account key" message outside the MOOR Interface.
+- pretend to be Moor or suggest that we endorse you;
+- trick anyone into signing the "Moor account key" message outside the Moor Interface.
 
 ### 4.3 Transaction Responsibility
 
@@ -142,8 +142,8 @@ Every transaction you confirm is final. We cannot reverse, cancel or refund it, 
 
 ### 4.4 Wallet and Key Security
 
-- If you lose access to the wallet you unlock with, you lose access to your private balance. There is no separate recovery phrase for MOOR and nobody who can reset it.
-- Only sign the "MOOR account key" message in the MOOR Interface. Never sign it on another site.
+- If you lose access to the wallet you unlock with, you lose access to your private balance. There is no separate recovery phrase for Moor and nobody who can reset it.
+- Only sign the "Moor account key" message in the Moor Interface. Never sign it on another site.
 - Your keys live in your browser's memory while the Interface is unlocked. Lock it or close the tab on a shared computer.
 - You are responsible for your device, your browser, your wallet software and anything installed alongside them.
 
@@ -151,11 +151,11 @@ Every transaction you confirm is final. We cannot reverse, cancel or refund it, 
 
 ### 5.1 Code License
 
-The MOOR software is published under the GNU General Public License, version 3 only. That license, not these Terms, governs copying, changing and sharing the code. You may run your own copy of the Interface.
+The Moor software is published under the GNU General Public License, version 3 only. That license, not these Terms, governs copying, changing and sharing the code. You may run your own copy of the Interface.
 
 ### 5.2 Branding
 
-The license covers the code only. It gives no rights to the MOOR name or logo. If you publish a fork or copy, give it your own name and branding, and do not suggest that it is MOOR or that we approve of it.
+The license covers the code only. It gives no rights to the Moor name or logo. If you publish a fork or copy, give it your own name and branding, and do not suggest that it is Moor or that we approve of it.
 
 ### 5.3 Liability for Forks
 
@@ -163,7 +163,7 @@ These Terms do not cover copies of the Interface served by anyone else. If you u
 
 ### 5.4 Name and Interface Content
 
-The text, design and graphics of the Interface belong to the MOOR contributors unless stated otherwise. You may quote and link to them. Do not use them in a way that could confuse people about who runs a service.
+The text, design and graphics of the Interface belong to the Moor contributors unless stated otherwise. You may quote and link to them. Do not use them in a way that could confuse people about who runs a service.
 
 ## 6.0 Privacy
 
@@ -173,7 +173,7 @@ Our [Privacy Policy](/privacy-policy) explains what happens to information about
 
 ### 6.2 Blockchain Transparency
 
-Blockchains are public and permanent. Deposits, withdrawals, swap amounts and the fact that a transaction used the MOOR pool are visible to anyone. The [How privacy works](/docs/how-privacy-works) page lists what is public and what is hidden.
+Blockchains are public and permanent. Deposits, withdrawals, swap amounts and the fact that a transaction used the Moor pool are visible to anyone. The [How privacy works](/docs/how-privacy-works) page lists what is public and what is hidden.
 
 ## 7.0 Third-Party Services and Links
 
@@ -209,13 +209,13 @@ We try to keep the Interface and its documentation accurate, but they can be inc
 
 ### 8.6 No Control Over the Protocol
 
-We do not control a MOOR deployment, and neither does a relayer. The only way to change one is an upgrade approved by a vote of MOOR token holders, which applies 14 days after the vote at the earliest; we hold no vote except through any tokens we own, like any holder. We cannot reverse a transaction, freeze or seize funds, recover a lost balance, block an address or return funds sent by mistake. We cannot do those things on anyone's request either, because the contracts offer no way to do them.
+We do not control a Moor deployment, and neither does a relayer. The only way to change one is an upgrade approved by a vote of Moor token holders, which applies 14 days after the vote at the earliest; we hold no vote except through any tokens we own, like any holder. We cannot reverse a transaction, freeze or seize funds, recover a lost balance, block an address or return funds sent by mistake. We cannot do those things on anyone's request either, because the contracts offer no way to do them.
 
 ## 9.0 Limitation of Liability
 
 ### 9.1 Exclusion of Damages
 
-TO THE FULLEST EXTENT THE LAW ALLOWS, THE MOOR CONTRIBUTORS ARE NOT LIABLE FOR ANY INDIRECT, INCIDENTAL, SPECIAL, CONSEQUENTIAL, EXEMPLARY OR PUNITIVE DAMAGES, OR FOR ANY LOSS OF FUNDS, TOKENS, PROFITS, DATA OR GOODWILL, ARISING FROM YOUR USE OF OR INABILITY TO USE THE SERVICES OR THE PROTOCOL. THIS APPLIES TO LOSSES CAUSED BY BUGS, EXPLOITS, LOST OR LEAKED KEYS, THE ACTIONS OF THIRD PARTIES OR CHAIN OPERATORS, AND CHANGES IN LAW, EVEN IF WE WERE TOLD SUCH LOSSES WERE POSSIBLE.
+TO THE FULLEST EXTENT THE LAW ALLOWS, THE Moor CONTRIBUTORS ARE NOT LIABLE FOR ANY INDIRECT, INCIDENTAL, SPECIAL, CONSEQUENTIAL, EXEMPLARY OR PUNITIVE DAMAGES, OR FOR ANY LOSS OF FUNDS, TOKENS, PROFITS, DATA OR GOODWILL, ARISING FROM YOUR USE OF OR INABILITY TO USE THE SERVICES OR THE PROTOCOL. THIS APPLIES TO LOSSES CAUSED BY BUGS, EXPLOITS, LOST OR LEAKED KEYS, THE ACTIONS OF THIRD PARTIES OR CHAIN OPERATORS, AND CHANGES IN LAW, EVEN IF WE WERE TOLD SUCH LOSSES WERE POSSIBLE.
 
 ### 9.2 Cap on Liability
 
@@ -233,7 +233,7 @@ Some places do not allow certain warranties to be excluded or certain damages to
 
 ### 10.1 Your Indemnification Obligations
 
-To the extent the law allows, you agree to cover the MOOR contributors for any claims, losses and costs, including reasonable legal fees, that come from your breach of these Terms, your breach of any law or the rights of others, or your use of the Services.
+To the extent the law allows, you agree to cover the Moor contributors for any claims, losses and costs, including reasonable legal fees, that come from your breach of these Terms, your breach of any law or the rights of others, or your use of the Services.
 
 ### 10.2 Defense and Settlement
 
@@ -305,7 +305,7 @@ If any part of these Terms is found unenforceable, the rest still applies, and t
 
 ### 14.4 Assignment
 
-You may not transfer your rights or duties under these Terms. We may transfer ours, for example to an organisation formed to maintain MOOR.
+You may not transfer your rights or duties under these Terms. We may transfer ours, for example to an organisation formed to maintain Moor.
 
 ### 14.5 No Third-Party Beneficiaries
 
@@ -329,11 +329,11 @@ These Terms are written in English. If a translation differs from the English ve
 
 ### 14.10 Electronic Communications
 
-You agree that notices about these Terms can be given by posting them in the MOOR app or at https://github.com/moorcash.
+You agree that notices about these Terms can be given by posting them in the Moor app or at https://github.com/moorcash.
 
 ## 15.0 Support
 
-The MOOR contributors help where they can through public issues at https://github.com/moorcash. Help is best effort, with no promised response time. We cannot recover lost funds, reverse transactions or restore access to a private balance, and nobody else can either. Report security problems privately through the repository's Security tab, not in a public issue.
+The Moor contributors help where they can through public issues at https://github.com/moorcash. Help is best effort, with no promised response time. We cannot recover lost funds, reverse transactions or restore access to a private balance, and nobody else can either. Report security problems privately through the repository's Security tab, not in a public issue.
 
 ## 16.0 Relayers
 
@@ -343,7 +343,7 @@ Relayers send private transactions to the chain for you, so your own wallet does
 
 ### 16.2 Relayer Fees
 
-Each relayer sets its own fee and publishes it. The fee is paid in the chain's native coin from your private balance and goes to the relayer in full. MOOR takes no share of it.
+Each relayer sets its own fee and publishes it. The fee is paid in the chain's native coin from your private balance and goes to the relayer in full. Moor takes no share of it.
 
 ### 16.3 The Relayer Registry
 
@@ -351,7 +351,7 @@ The Interface finds relayers in a registry contract on Robinhood Chain, where re
 
 ### 16.4 Relayer Operators' Obligations
 
-If you run a relayer, you are responsible for following the law that applies to you, for the transactions you send and for any data you log. You may not suggest that you are run by or endorsed by MOOR.
+If you run a relayer, you are responsible for following the law that applies to you, for the transactions you send and for any data you log. You may not suggest that you are run by or endorsed by Moor.
 
 ### 16.5 Sending Without a Relayer
 
@@ -362,9 +362,9 @@ You can always send private transactions from your own wallet instead. You then 
 BY USING THE SERVICES, YOU CONFIRM THAT YOU HAVE READ, UNDERSTOOD AND AGREE TO THESE TERMS. YOU ALSO CONFIRM THAT:
 
 - you meet the eligibility requirements in section 1;
-- you understand that MOOR is not live yet and is experimental software;
+- you understand that Moor is not live yet and is experimental software;
 - you understand the risks in section 3 and accept them;
 - you alone are responsible for your wallet, your keys and your transactions;
-- you understand that nobody, MOOR included, can reverse a transaction or recover lost funds.
+- you understand that nobody, Moor included, can reverse a transaction or recover lost funds.
 
 Questions about these Terms go to https://github.com/moorcash.

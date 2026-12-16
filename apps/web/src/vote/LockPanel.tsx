@@ -1,0 +1,229 @@
+import { useState } from 'react';
+import { CaretDown } from '@phosphor-icons/react';
+import { AutoHeight } from '../components/AutoHeight';
+import { Reveal, Swap } from '../components/Presence';
+import {
+  amountText,
+  dateText,
+  dateTimeText,
+  type AccountGov,
+  type LiveGov,
+} from '../lib/governance';
+import { usePhone } from '../lib/motion';
+import { LockHost, type LockAsk, type LockRequest } from './LockDialog';
+import type { GovActions } from './useGovernance';
+import { useNow } from '../components/chain/useNow';
+import { NotYetNote } from './parts';
+import { useNotYet } from './useNotYet';
+
+/**
+ * Your voting power: what is locked, what the wallet holds, and what open votes are holding. `live` is null before
+ * voting opens: nothing can be locked then, so the panel says so instead of asking for a wallet.
+ */
+export function LockPanel({
+  live,
+  account,
+  connected,
+  actions,
+  onConnect,
+}: {
+  live: LiveGov | null;
+  account: AccountGov | null;
+  connected: boolean;
+  actions: GovActions | null;
+  onConnect: () => void;
+}) {
+  const now = useNow();
+  const phone = usePhone();
+  const [open, setOpen] = useState(false);
+  const [request, setRequest] = useState<LockRequest | null>(null);
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const notYet = useNotYet();
+  const token = live?.token;
+  const held = account ? account.unlockAt > now : false;
+  const show = (ask: LockAsk) => {
+    setRequest({ ...ask, n: (request?.n ?? 0) + 1 });
+    setDialogOpen(true);
+  };
+  const amount = (v: bigint) =>
+    token ? `${amountText(v, token.decimals)} ${token.symbol}` : amountText(v, 18);
+  const summary = !live
+    ? 'Nothing locked'
+    : account
+      ? amount(account.locked)
+      : connected
+        ? 'Reading…'
+        : 'Not connected';
+
+  const body = !live ? (
+    <>
+      <dl className="vlock__rows">
+        <div>
+          <dt>Locked</dt>
+          <dd>Nothing yet</dd>
+        </div>
+        <div>
+          <dt>Held by open votes</dt>
+          <dd>None</dd>
+        </div>
+      </dl>
+      <div className="vlock__acts">
+        <button type="button" className="act act--sm act--accent vbtn is-notyet" {...notYet.button}>
+          Lock
+        </button>
+        <button type="button" className="act act--sm act--quiet vbtn is-notyet" {...notYet.button}>
+          Unlock
+        </button>
+      </div>
+      <NotYetNote notYet={notYet}>
+        Locking opens once the Moor token is set in Governance. Until then there is nothing to lock.
+      </NotYetNote>
+    </>
+  ) : !connected || !token ? (
+    <div className="vlock__guest">
+      <p>Connect a wallet to lock Moor and vote.</p>
+      <button type="button" className="act act--sm act--accent vbtn" onClick={onConnect}>
+        Connect
+      </button>
+    </div>
+  ) : !account ? (
+    <div className="vlock__rows" aria-busy="true">
+      <span className="skel" />
+      <span className="skel" />
+      <span className="skel" />
+    </div>
+  ) : (
+    <>
+      <dl className="vlock__rows">
+        <div>
+          <dt>Locked</dt>
+          <dd>
+            <Swap k={account.locked.toString()}>{amount(account.locked)}</Swap>
+          </dd>
+        </div>
+        <div>
+          <dt>In your wallet</dt>
+          <dd>
+            <Swap k={account.wallet.toString()}>{amount(account.wallet)}</Swap>
+          </dd>
+        </div>
+        <div>
+          <dt>Can unlock</dt>
+          <dd>
+            <Swap k={held ? account.unlockAt : 'none'}>
+              {held ? `After ${dateText(account.unlockAt)}` : 'Any time'}
+            </Swap>
+          </dd>
+        </div>
+      </dl>
+      <div className="vlock__acts">
+        <button
+          type="button"
+          className="act act--sm act--accent vbtn"
+          disabled={!actions || account.wallet === 0n}
+          onClick={() => show({ mode: 'lock' })}
+        >
+          Lock
+        </button>
+        <button
+          type="button"
+          className="act act--sm act--quiet vbtn"
+          disabled={!actions || held || account.locked === 0n}
+          aria-describedby={held ? 'vlock-held' : undefined}
+          onClick={() =>
+            show({
+              mode: 'unlock',
+              token: token.address,
+              symbol: token.symbol,
+              decimals: token.decimals,
+              max: account.locked,
+            })
+          }
+        >
+          Unlock
+        </button>
+      </div>
+      <Reveal show={held}>
+        <p className="vlock__caption" id="vlock-held">
+          Unlocks after {dateTimeText(account.unlockAt)}. Votes and proposals keep tokens locked
+          until their vote ends.
+        </p>
+      </Reveal>
+      {account.earlier.map((e) => (
+        <div className="vlock__old" key={e.token}>
+          <span>
+            Locked under an earlier token: {amountText(e.locked, e.decimals)} {e.symbol}
+          </span>
+          <button
+            type="button"
+            className="vlinkbtn"
+            disabled={!actions || held}
+            onClick={() =>
+              show({
+                mode: 'unlock',
+                token: e.token,
+                symbol: e.symbol,
+                decimals: e.decimals,
+                max: e.locked,
+              })
+            }
+          >
+            Unlock
+          </button>
+        </div>
+      ))}
+    </>
+  );
+
+  return (
+    <section className="vcard vlock" aria-labelledby="vlock-title">
+      {phone ? (
+        <button
+          type="button"
+          className="vlock__toggle"
+          aria-expanded={open}
+          aria-controls="vlock-body"
+          onClick={() => setOpen(!open)}
+        >
+          <span id="vlock-title" className="vcard__title">
+            Your voting power
+          </span>
+          <span className="vlock__sum">
+            <Swap k={summary}>{summary}</Swap>
+            <CaretDown
+              size={16}
+              weight="bold"
+              className="vlock__caret"
+              data-open={open || undefined}
+              aria-hidden="true"
+            />
+          </span>
+        </button>
+      ) : (
+        <h2 id="vlock-title" className="vcard__title">
+          Your voting power
+        </h2>
+      )}
+      <AutoHeight>
+        {(!phone || open) && (
+          <div id="vlock-body" className="vlock__body">
+            {body}
+            <p className="vlock__foot">
+              Votes are public and tied to this wallet address, not to your private balance.
+            </p>
+          </div>
+        )}
+      </AutoHeight>
+      {token && (
+        <LockHost
+          request={request}
+          open={dialogOpen}
+          onClose={() => setDialogOpen(false)}
+          token={token}
+          account={account}
+          actions={actions}
+        />
+      )}
+    </section>
+  );
+}

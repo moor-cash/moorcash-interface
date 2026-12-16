@@ -2,10 +2,22 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import '@fontsource-variable/albert-sans';
 import './index.css';
+import './chrome.css';
 import App from './App';
 import { followSystemTheme } from './theme';
 
 followSystemTheme();
+
+// The page paints at once. Only while Albert Sans is still downloading does it stay hidden, and never for more than
+// 300 ms, so a slow font costs a brief swap rather than a blank screen.
+const root = document.documentElement;
+root.classList.add('fonts-pending');
+void Promise.race([
+  document.fonts.load('450 16px "Albert Sans Variable"'),
+  new Promise((resolve) => window.setTimeout(resolve, 300)),
+])
+  .catch(() => undefined)
+  .finally(() => root.classList.remove('fonts-pending'));
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

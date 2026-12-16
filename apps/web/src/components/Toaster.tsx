@@ -1,47 +1,62 @@
-import { useSession } from '../lib/session';
+import { AnimatePresence, m } from 'motion/react';
+import { CheckCircle, WarningCircle, X } from '@phosphor-icons/react';
 
-/** Short notices for things that finish or fail while the user is looking elsewhere. */
+import { chainOf } from '../lib/market';
+import { DURATION, EASE_OUT, SPRING } from '../lib/motion';
+import { useSession } from '../lib/session';
+import { Swap } from './Presence';
+
+const enter = { opacity: 0, y: 12, scale: 0.98 };
+const shown = { opacity: 1, y: 0, scale: 1 };
+const leave = { opacity: 0, scale: 0.98, transition: { duration: DURATION.fast, ease: EASE_OUT } };
+
+/**
+ * Short notices at the bottom of the screen for things that finish or fail while the user is looking elsewhere, and
+ * the quiet "Switching to …" status while a network loads.
+ */
 export function Toaster() {
-  const { toasts, dismissToast } = useSession();
+  const { toasts, dismissToast, switchingTo } = useSession();
   return (
     <div className="toasts" role="status" aria-live="polite">
-      {toasts.map((t) => (
-        <div key={t.id} className={`toast toast--${t.tone}`}>
-          {t.tone === 'ok' ? (
-            <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-              <path
-                d="m3.5 8.5 3 3 6-7"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-          ) : (
-            <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-              <path
-                d="M8 4.5v4.2M8 11.3v.1"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-              />
-              <circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" strokeWidth="1.4" />
-            </svg>
-          )}
-          <span>{t.text}</span>
-          <button type="button" aria-label="Dismiss" onClick={() => dismissToast(t.id)}>
-            <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
-              <path
-                d="M4 4l8 8M12 4l-8 8"
-                stroke="currentColor"
-                strokeWidth="1.6"
-                strokeLinecap="round"
-              />
-            </svg>
-          </button>
-        </div>
-      ))}
+      <AnimatePresence initial={false}>
+        {switchingTo && (
+          <m.div
+            key="switching"
+            layout
+            className="toast toast--status"
+            initial={enter}
+            animate={shown}
+            exit={leave}
+            transition={SPRING.snappy}
+          >
+            <span className="toast__spin" aria-hidden="true" />
+            <Swap k={switchingTo} y={0} enter={0.12} exit={0.1}>
+              Switching to {chainOf(switchingTo).name}
+            </Swap>
+          </m.div>
+        )}
+        {toasts.map((t) => (
+          <m.div
+            key={t.id}
+            layout
+            className={`toast toast--${t.tone}`}
+            initial={enter}
+            animate={shown}
+            exit={leave}
+            transition={SPRING.snappy}
+          >
+            {t.tone === 'ok' ? (
+              <CheckCircle className="toast__icon" size={20} weight="fill" aria-hidden="true" />
+            ) : (
+              <WarningCircle className="toast__icon" size={20} weight="fill" aria-hidden="true" />
+            )}
+            <span>{t.text}</span>
+            <button type="button" aria-label="Dismiss" onClick={() => dismissToast(t.id)}>
+              <X size={14} weight="bold" aria-hidden="true" />
+            </button>
+          </m.div>
+        ))}
+      </AnimatePresence>
     </div>
   );
 }

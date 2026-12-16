@@ -1,18 +1,22 @@
 import { useEffect, useRef, useState, type ComponentType } from 'react';
-import { createPortal } from 'react-dom';
+import { AnimatePresence, m } from 'motion/react';
+import { ArrowLeft, ArrowUpRight, CaretRight, X } from '@phosphor-icons/react';
+import { Link } from './Link';
 import WalletCoinbase from '@web3icons/react/icons/wallets/WalletCoinbase';
 import WalletMetamask from '@web3icons/react/icons/wallets/WalletMetamask';
 import WalletOkx from '@web3icons/react/icons/wallets/WalletOkx';
 import WalletPhantom from '@web3icons/react/icons/wallets/WalletPhantom';
 import WalletRabby from '@web3icons/react/icons/wallets/WalletRabby';
 import WalletTrust from '@web3icons/react/icons/wallets/WalletTrust';
-import { useDialogFocus, useExit } from '../lib/hooks';
+import TokenBNB from '@web3icons/react/icons/tokens/TokenBNB';
+import { DURATION, EASE_OUT } from '../lib/motion';
+import { AutoHeight } from './AutoHeight';
+import { Reveal, Swap } from './Presence';
+import { Overlay } from './Overlay';
 import { LOCAL_CHAIN } from '../lib/localChain';
-import { CHAINS } from '../lib/market';
 import type { Eip1193 } from '../lib/onchain';
 import { useSession } from '../lib/session';
 import { useAnnouncedWallets, walletRows, type WalletId, type WalletRow } from '../lib/wallets';
-import { ChainMark } from './Logos';
 
 type IconProps = {
   size?: number;
@@ -29,6 +33,8 @@ const MARKS: Partial<Record<WalletId, ComponentType<IconProps>>> = {
   phantom: WalletPhantom,
   okx: WalletOkx,
   trust: WalletTrust,
+  // Binance Wallet's mark is the Binance logo.
+  binance: TokenBNB,
 };
 
 const STATUS_TEXT = { connected: 'Connected', ready: 'Detected', install: 'Install' } as const;
@@ -59,39 +65,49 @@ function WalletIcon({ row }: { row: Pick<WalletRow, 'id' | 'name' | 'icon'> }) {
 }
 
 /**
- * The Connect Wallet dialog: wallets found in this browser on the left, the network to use on the right.
- * Mount it only while open; it closes itself once the picked wallet connects.
+ * The Connect Wallet dialog: a panel under the header on larger screens, a bottom sheet on phones. Wallets found in
+ * this browser come first; it closes itself once the picked wallet connects.
  */
-export function ConnectWallet({ onClose }: { onClose: () => void }) {
-  const {
-    connect,
-    connected,
-    connecting,
-    connectError,
-    walletProvider,
-    chain,
-    setChain,
-    switchingTo,
-  } = useSession();
-  const panel = useRef<HTMLDivElement>(null);
-  useDialogFocus(panel);
-  const [leaving, leave] = useExit(onClose);
+export function ConnectWallet({ open, onClose }: { open: boolean; onClose: () => void }) {
+  return (
+    <Overlay open={open} onClose={onClose} label="Connect a wallet" desktop="panel" className="cw">
+      <ConnectBody onClose={onClose} />
+    </Overlay>
+  );
+}
+
+// The two lists slide sideways: Other wallets comes in from the right, Back returns from the left.
+const viewMotion = {
+  initial: (dir: number) => ({ opacity: 0, x: 16 * dir }),
+  animate: { opacity: 1, x: 0, transition: { duration: DURATION.med, ease: EASE_OUT } },
+  exit: (dir: number) => ({
+    opacity: 0,
+    x: -16 * dir,
+    transition: { duration: 0.12, ease: EASE_OUT },
+  }),
+};
+
+function ConnectBody({ onClose }: { onClose: () => void }) {
+  const { connect, connected, connecting, connectError, walletProvider } = useSession();
   const closeRef = useRef(onClose);
   useEffect(() => {
     closeRef.current = onClose;
   });
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') closeRef.current();
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, []);
-
   const announced = useAnnouncedWallets();
   const legacy = (window as unknown as { ethereum?: Eip1193 }).ethereum;
   const rows = walletRows(announced, legacy, connected ? walletProvider : null);
+  const found = rows.filter((row) => !!row.provider);
+  const others = rows.filter((row) => !row.provider && !!(row.id && MARKS[row.id]) && row.site);
+  const testWallet = import.meta.env.DEV && !!LOCAL_CHAIN;
+  // With nothing found in this browser the install list is all there is, so it opens straight on it.
+  const hasFound = found.length > 0 || testWallet;
+  const [view, setView] = useState<'main' | 'other'>(hasFound ? 'main' : 'other');
+  const dir = view === 'other' ? 1 : -1;
+  const back = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (view === 'other' && hasFound) back.current?.focus();
+  }, [view, hasFound]);
 
   // The last wallet picked here. While its request is open the rows wait; once it connects the dialog closes.
   const [picked, setPicked] = useState<{ key: string; provider: Eip1193 } | null>(null);
@@ -126,50 +142,53 @@ export function ConnectWallet({ onClose }: { onClose: () => void }) {
   };
 
   const testConnected = import.meta.env.DEV && connected && !!walletProvider?.isMoorTestWallet;
+  const title = view === 'other' && hasFound ? 'Other wallets' : 'Connect a wallet';
 
-  return createPortal(
-    <div
-      className="sheet"
-      role="presentation"
-      data-leaving={leaving || undefined}
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) leave();
-      }}
-    >
-      <div
-        className="sheet__panel cw"
-        ref={panel}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="cw-title"
-      >
-        <header className="sheet__head">
-          <h2 id="cw-title">Connect Wallet</h2>
-          <button
-            type="button"
-            className="drawer__close"
-            aria-label="Close"
-            onClick={leave}
-            autoFocus
-          >
-            <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-              <path
-                d="M4 4l8 8M12 4l-8 8"
-                stroke="currentColor"
-                strokeWidth="1.6"
-                strokeLinecap="round"
-              />
-            </svg>
-          </button>
-        </header>
+  return (
+    <>
+      <header className="cw__head">
+        <AnimatePresence initial={false}>
+          {view === 'other' && hasFound && (
+            <m.button
+              type="button"
+              ref={back}
+              className="cw__icon cw__back"
+              aria-label="Back"
+              onClick={() => setView('main')}
+              initial={{ opacity: 0, x: -8 }}
+              animate={{
+                opacity: 1,
+                x: 0,
+                transition: { duration: DURATION.fast, ease: EASE_OUT },
+              }}
+              exit={{ opacity: 0, x: -8, transition: { duration: 0.1, ease: EASE_OUT } }}
+            >
+              <ArrowLeft size={20} aria-hidden="true" />
+            </m.button>
+          )}
+        </AnimatePresence>
+        <Swap k={title} as="div" className="cw__title" x={8 * dir} y={0}>
+          <h2 id="cw-title">{title}</h2>
+        </Swap>
+        <button type="button" className="cw__icon cw__close" aria-label="Close" onClick={onClose}>
+          <X size={20} aria-hidden="true" />
+        </button>
+      </header>
 
-        <div className="cw__cols">
-          <section className="cw__col" aria-labelledby="cw-browser">
-            <h3 className="cw__label" id="cw-browser">
-              Browser
-            </h3>
-            <ul className="cw__wallets">
-              {import.meta.env.DEV && LOCAL_CHAIN && (
+      <AutoHeight className="cw__frame" spring>
+        <AnimatePresence mode="popLayout" initial={false} custom={dir}>
+          {view === 'main' ? (
+            <m.ul
+              key="main"
+              className="cw__wallets"
+              aria-label="Wallets in this browser"
+              custom={dir}
+              variants={viewMotion}
+              initial="initial"
+              animate="animate"
+              exit="exit"
+            >
+              {testWallet && (
                 <li>
                   <button
                     type="button"
@@ -194,87 +213,109 @@ export function ConnectWallet({ onClose }: { onClose: () => void }) {
                   </button>
                 </li>
               )}
-              {rows.map((row) => (
+              {found.map((row) => (
                 <li key={row.key}>
-                  {row.provider ? (
-                    <button
-                      type="button"
+                  <button
+                    type="button"
+                    className="cw__wallet"
+                    aria-current={row.status === 'connected' || undefined}
+                    disabled={busy}
+                    onClick={() => {
+                      if (row.status === 'connected') onClose();
+                      else if (row.provider) pick(row.key, row.provider, row.name);
+                    }}
+                  >
+                    <WalletIcon row={row} />
+                    <span className="cw__name">{row.name}</span>
+                    <span className="cw__status" data-status={row.status}>
+                      {waiting(row.key) ? 'Check your wallet' : STATUS_TEXT[row.status]}
+                    </span>
+                  </button>
+                </li>
+              ))}
+              {others.length > 0 && (
+                <li>
+                  <button
+                    type="button"
+                    className="cw__wallet cw__more"
+                    onClick={() => setView('other')}
+                  >
+                    <span className="cw__tile" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" width="22" height="22">
+                        <rect
+                          x="3"
+                          y="6"
+                          width="18"
+                          height="13"
+                          rx="3"
+                          fill="currentColor"
+                          opacity="0.25"
+                        />
+                        <rect x="3" y="9" width="18" height="3" fill="currentColor" />
+                      </svg>
+                    </span>
+                    <span className="cw__name">Other wallets</span>
+                    <CaretRight className="cw__chev" size={18} weight="bold" aria-hidden="true" />
+                  </button>
+                </li>
+              )}
+            </m.ul>
+          ) : (
+            <m.div
+              key="other"
+              custom={dir}
+              variants={viewMotion}
+              initial="initial"
+              animate="animate"
+              exit="exit"
+            >
+              {!hasFound && (
+                <p className="cw__lead">
+                  No wallet found in this browser. Install one to continue.
+                </p>
+              )}
+              {/* An install suggestion needs the wallet's real logo; without one it is left out rather than drawn. */}
+              <ul className="cw__wallets" aria-label="Wallets to install">
+                {others.map((row) => (
+                  <li key={row.key}>
+                    <a
                       className="cw__wallet"
-                      aria-current={row.status === 'connected' || undefined}
-                      disabled={busy}
-                      onClick={() => {
-                        if (row.status === 'connected') leave();
-                        else if (row.provider) pick(row.key, row.provider, row.name);
-                      }}
+                      href={row.site!}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label={`Install ${row.name} (opens in a new tab)`}
                     >
                       <WalletIcon row={row} />
                       <span className="cw__name">{row.name}</span>
-                      <span className="cw__status" data-status={row.status}>
-                        {waiting(row.key) ? 'Check your wallet' : STATUS_TEXT[row.status]}
+                      <span className="cw__status" data-status="install">
+                        Install
+                        <ArrowUpRight size={12} weight="bold" aria-hidden="true" />
                       </span>
-                    </button>
-                  ) : (
-                    row.site && (
-                      <a
-                        className="cw__wallet"
-                        href={row.site}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        aria-label={`Install ${row.name} (opens in a new tab)`}
-                      >
-                        <WalletIcon row={row} />
-                        <span className="cw__name">{row.name}</span>
-                        <span className="cw__status" data-status="install">
-                          Install
-                          <svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true">
-                            <path
-                              d="M4 2.5h5.5V8M9.5 2.5 3 9"
-                              fill="none"
-                              stroke="currentColor"
-                              strokeWidth="1.4"
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                            />
-                          </svg>
-                        </span>
-                      </a>
-                    )
-                  )}
-                </li>
-              ))}
-            </ul>
-          </section>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </m.div>
+          )}
+        </AnimatePresence>
+      </AutoHeight>
 
-          <section className="cw__col" aria-labelledby="cw-chains">
-            <h3 className="cw__label" id="cw-chains">
-              Chains
-            </h3>
-            <div className="cw__chains">
-              {CHAINS.map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  className="cw__chain"
-                  aria-pressed={c.id === chain}
-                  aria-busy={switchingTo === c.id || undefined}
-                  disabled={!!switchingTo && switchingTo !== c.id}
-                  onClick={() => void setChain(c.id)}
-                >
-                  <ChainMark id={c.id} size={32} />
-                  <span>{switchingTo === c.id ? 'Loading…' : c.name}</span>
-                </button>
-              ))}
-            </div>
-          </section>
-        </div>
-
-        {(connectError || testError) && (
-          <p className="sheet__err" role="alert">
-            {connectError || testError}
-          </p>
-        )}
-      </div>
-    </div>,
-    document.body,
+      <Reveal show={!!(connectError || testError)}>
+        <p className="cw__err" role="alert">
+          {connectError || testError}
+        </p>
+      </Reveal>
+      <p className="cw__terms">
+        By connecting a wallet, you agree to Moor’s{' '}
+        <Link href="/terms-of-use" onClick={onClose}>
+          Terms of Use
+        </Link>{' '}
+        and{' '}
+        <Link href="/privacy-policy" onClick={onClose}>
+          Privacy Policy
+        </Link>
+        .
+      </p>
+    </>
   );
 }

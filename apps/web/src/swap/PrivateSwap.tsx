@@ -11,12 +11,14 @@ import {
 } from '../lib/market';
 import { usePoolLive } from '../lib/pool';
 import { useSession } from '../lib/session';
+import { useChainReset } from '../lib/useChainReset';
 import { fromUnits, toUnits } from '../lib/units';
 import { localToken, moorAddressCheck, moorPrefix, useLocalAction } from '../lib/localAction';
 import { Well } from '../components/Well';
 import { Review } from '../components/Review';
 import { Unavailable } from '../components/Unavailable';
 import { QuoteRing } from '../components/QuoteRing';
+import { Pop, Reveal } from '../components/Presence';
 import { FeeIncrease } from '../components/FeeIncrease';
 import { ActionButton, FlipButton, RateLine } from './parts';
 import { minOutFor, splitProblem, swapRelayFees } from '../lib/split';
@@ -48,13 +50,14 @@ const short = (a: string) => `${a.trim().slice(0, 9)}…${a.trim().slice(-4)}`;
 /** The router's price for what is typed, read again when the pair or amount changes or the ring runs out. */
 function useLocalQuote(from: Symbol, to: Symbol, amount: string) {
   const { pool } = useLocalAction();
+  const { chain } = useSession();
   const [tick, setTick] = useState(0);
   const [result, setResult] = useState<{
     key: string;
     quote: LocalQuote | null;
     failed: boolean;
   } | null>(null);
-  const key = `${from}>${to}:${amount}:${tick}`;
+  const key = `${chain}:${from}>${to}:${amount}:${tick}`;
   const value = parseFloat(amount) || 0;
   useEffect(() => {
     if (!pool || !value) return;
@@ -123,6 +126,14 @@ function PrivateSwapForm() {
   const [sendOn, setSendOn] = useState(false);
   const [recipients, setRecipients] = useState<Recipient[]>([{ address: '', amount: '' }]);
   const [frozen, setFrozen] = useState<Frozen | null>(null);
+  useChainReset((c) => {
+    setFrom(stableFor(c));
+    setTo(chainOf(c).native);
+    setAmount('');
+    setSendOn(false);
+    setRecipients([{ address: '', amount: '' }]);
+    setFrozen(null);
+  });
   const liveRelay = useRelay();
   const { quote, failed, loading, refresh } = useLocalQuote(from, to, amount);
 
@@ -180,7 +191,7 @@ function PrivateSwapForm() {
     try {
       plan = local.pool.planSwap(params, relayFee);
     } catch (e) {
-      planError = e instanceof Error ? e.message : 'MOOR could not plan this swap.';
+      planError = e instanceof Error ? e.message : 'Moor could not plan this swap.';
     }
   }
   // Every transaction pays its relayer: merges first, the swap, then one follow-up send per three extra addresses.
@@ -194,8 +205,8 @@ function PrivateSwapForm() {
   else if (loading) label = 'Getting a quote…';
   else if (failed) label = "Couldn't reach the test router";
   else if (!quote) label = 'The fee is more than the amount';
-  else if (problem === 'no-address') label = 'Add a MOOR address';
-  else if (problem === 'bad-address') label = 'Check the MOOR addresses';
+  else if (problem === 'no-address') label = 'Add a Moor address';
+  else if (problem === 'bad-address') label = 'Check the Moor addresses';
   else if (problem === 'no-amount') label = 'Enter an amount for each address';
   else if (problem === 'over-minimum')
     label = `More than the swap's minimum of ${fmt(floor, decimalsOf(to))} ${to}`;
@@ -248,7 +259,12 @@ function PrivateSwapForm() {
         amount={quote ? fmt(quote.out, decimalsOf(to)) : ''}
         usdValue={usdOf(quote?.out ?? 0, to)}
         loading={loading}
-        aside={quote && <QuoteRing active={!frozen} onRefresh={refresh} />}
+        roll={-6}
+        aside={
+          <Pop show={!!quote} className="well__aside">
+            <QuoteRing active={!frozen} onRefresh={refresh} />
+          </Pop>
+        }
       />
 
       <Fanout
@@ -304,14 +320,20 @@ function PrivateSwapForm() {
         primary={!action.disabled}
         onClick={open}
       />
-      {!live && value > 0 && <p className="rate__note">{feeLine}</p>}
-      {quote && (
-        <>
-          <RateLine from={from} to={to} amountIn={value} amountOut={quote.out} eta="runs now" />
-          <p className="rate__note">{feeLine}</p>
-          {fallback && <p className="rate__note">{fallback}</p>}
-        </>
-      )}
+      <Reveal show={!live && value > 0} gap={6}>
+        <p className="rate__note">{feeLine}</p>
+      </Reveal>
+      <Reveal show={!!quote} gap={6}>
+        {quote && (
+          <>
+            <RateLine from={from} to={to} amountIn={value} amountOut={quote.out} eta="runs now" />
+            <p className="rate__note">{feeLine}</p>
+            <Reveal show={!!fallback}>
+              <p className="rate__note">{fallback}</p>
+            </Reveal>
+          </>
+        )}
+      </Reveal>
 
       {frozen && (
         <LocalSwapReview
@@ -388,7 +410,7 @@ function LocalSwapReview({
       setUnpaid(left.unpaid);
       void syncLocal();
       const next = left.pending
-        ? 'Try again in a minute: MOOR checks the chain first and pays only who is still unpaid.'
+        ? 'Try again in a minute: Moor checks the chain first and pays only who is still unpaid.'
         : `Try again to pay ${left.unpaid > 1 ? 'them' : 'it'}; the swap will not run twice, and nobody already paid is paid again.`;
       throw new Error(`${left.message} ${next}`, { cause: e });
     }
@@ -401,7 +423,7 @@ function LocalSwapReview({
   const doneText =
     (latest
       ? fanout
-        ? `Swapped ${fmt(latest.entered, decimalsOf(from))} ${from}, paid ${recipients.length} MOOR address${recipients.length > 1 ? 'es' : ''} and kept ${fmt(kept, dTo)} ${to}.`
+        ? `Swapped ${fmt(latest.entered, decimalsOf(from))} ${from}, paid ${recipients.length} Moor address${recipients.length > 1 ? 'es' : ''} and kept ${fmt(kept, dTo)} ${to}.`
         : `Swapped ${fmt(latest.entered, decimalsOf(from))} ${from} for ${fmt(kept, dTo)} ${to} in your private balance.`
       : 'Swap done.') + local.proofNote;
 
@@ -525,6 +547,7 @@ function SwapSteps({ names, at }: { names: string[]; at: number }) {
               {state === 'done' && (
                 <svg viewBox="0 0 12 12" width="10" height="10">
                   <path
+                    className="steps__check"
                     d="m2.5 6.2 2.3 2.3 4.7-5"
                     fill="none"
                     stroke="currentColor"

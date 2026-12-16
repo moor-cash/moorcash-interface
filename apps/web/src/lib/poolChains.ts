@@ -3,7 +3,7 @@ import { LOCAL_CHAIN, type LocalChain } from './localChain';
 import { NETWORKS } from './onchain';
 
 /**
- * Everything the private engine needs about one deployed MOOR pool. A chain is live (its Deposit, Send, Withdraw and
+ * Everything the private engine needs about one deployed Moor pool. A chain is live (its Deposit, Send, Withdraw and
  * Swap buttons work) exactly when it has one of these: the dev-only local chain from `pnpm dev:chain`, and Robinhood
  * Chain once its pool address, deployment block and the ceremony's proving files are set at build time (ADR-0042).
  */

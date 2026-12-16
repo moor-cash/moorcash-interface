@@ -59,7 +59,7 @@ import { markBypassing, wentThroughRouter } from '../lib/bypass';
 import { fromUnits, toUnits } from '../lib/units';
 
 /**
- * The MOOR engine for one deployed pool (poolChains.ts): keys from a wallet signature, a scanner over the pool's
+ * The Moor engine for one deployed pool (poolChains.ts): keys from a wallet signature, a scanner over the pool's
  * events, and deposits, private sends, withdrawals and Private Swaps proved in a worker with the chain's proving key
  * (the ceremony's on Robinhood Chain, the UNSAFE test key on the local chain). Sends, withdrawals and swaps go through
  * a relayer when one is picked, otherwise from the connected wallet. Swaps trade through Uniswap v3 on Robinhood Chain
@@ -80,7 +80,7 @@ export type Done = { proofSeconds: number; txHash: Hex; relayer: Address | null;
  * deposit in a published set (ADR-0034).
  */
 export type LocalPlan = { notes: number; merges: number; mixesLabels: boolean };
-/** A payment to someone else's MOOR address, recovered from the chain with the outgoing viewing key. */
+/** A payment to someone else's Moor address, recovered from the chain with the outgoing viewing key. */
 export type LocalSent = {
   id: string;
   to: string;
@@ -139,7 +139,7 @@ export class FollowUpsUnpaidError extends Error {
   ) {
     super(
       pending
-        ? `The swap went through, but ${unpaid} recipient${unpaid > 1 ? 's are' : ' is'} not confirmed paid. A private send went out and may still land, so MOOR waits for it before paying anyone again.`
+        ? `The swap went through, but ${unpaid} recipient${unpaid > 1 ? 's are' : ' is'} not confirmed paid. A private send went out and may still land, so Moor waits for it before paying anyone again.`
         : `The swap went through, but ${unpaid} recipient${unpaid > 1 ? 's were' : ' was'} not paid yet.`,
       options,
     );
@@ -156,7 +156,7 @@ export class FollowUpsUnpaidError extends Error {
 export class UnconfirmedError extends Error {
   constructor(cause: unknown) {
     super(
-      "Sent from your wallet, but MOOR couldn't confirm it. It may still go through: sync your balance in a minute before you try again.",
+      "Sent from your wallet, but Moor couldn't confirm it. It may still go through: sync your balance in a minute before you try again.",
       { cause },
     );
   }
@@ -375,10 +375,10 @@ export async function openLocalPool(
     if (e instanceof InsufficientFundsError)
       return new Error('Not enough in your private balance for that.', { cause: e });
     if (e instanceof InvalidAddressError)
-      return new Error("That MOOR address isn't valid on this network.", { cause: e });
+      return new Error("That Moor address isn't valid on this network.", { cause: e });
     if (e instanceof RelayError) return new Error(relayMessage(e), { cause: e });
     if (e instanceof RangeError)
-      return new Error(`MOOR can't build that: ${e.message}.`, { cause: e });
+      return new Error(`Moor can't build that: ${e.message}.`, { cause: e });
     return new Error(
       `The proof failed: ${e instanceof Error ? e.message : String(e)}. Nothing was sent.`,
       { cause: e },
@@ -727,7 +727,7 @@ export async function openLocalPool(
       ),
     /** Number of new notes found for this account. */
     sync: async () => (await scanner.sync()).found.length,
-    /** Payments sent to other MOOR addresses, newest first. */
+    /** Payments sent to other Moor addresses, newest first. */
     sent: (): LocalSent[] =>
       scanner
         .sent()
@@ -939,7 +939,7 @@ export async function openLocalPool(
         relay,
       );
     },
-    /** `amount` is the amount entered; the 0.10% MOOR fee comes out of it and the recipient gets the rest. */
+    /** `amount` is the amount entered; the 0.10% Moor fee comes out of it and the recipient gets the rest. */
     withdraw: (
       recipient: string,
       token: LocalToken,

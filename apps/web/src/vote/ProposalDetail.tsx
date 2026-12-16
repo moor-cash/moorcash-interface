@@ -1,0 +1,339 @@
+import { useState } from 'react';
+import { ArrowLeft, CheckCircle, Circle, Info } from '@phosphor-icons/react';
+
+import { Link } from '../components/Link';
+import { AutoWidth, Reveal, Swap } from '../components/Presence';
+import { VOTE_PATH } from '../content/pages';
+import {
+  amountText,
+  dateText,
+  decodeCall,
+  pctText,
+  stateAt,
+  type AccountGov,
+  type LiveGov,
+  type ProposalData,
+} from '../lib/governance';
+import { usePhone } from '../lib/motion';
+import { CallCard } from './CallCard';
+import { LockHost, type LockRequest } from './LockDialog';
+import { RiskNote } from './parts';
+import { useTx } from './useTx';
+import { ProposalText } from './ProposalText';
+import { ProposalTitle } from './ProposalList';
+import { QuorumMeter } from './QuorumMeter';
+import { StageTimeline } from './StageTimeline';
+import { StatusChip } from './StatusChip';
+import { VoteBar } from './VoteBar';
+import { VoteDialog } from './VoteDialog';
+import { Voters } from './Voters';
+import type { GovActions } from './useGovernance';
+import { ErrorLine, NoteChip, TxButton } from '../components/chain/parts';
+import { ShortWho } from './names';
+import { useNow } from '../components/chain/useNow';
+
+function Results({ live, p }: { live: LiveGov; p: ProposalData }) {
+  const { decimals, symbol } = live.token;
+  const cast = p.forVotes + p.againstVotes;
+  const quorumMet = cast >= p.quorum;
+  const majority = p.forVotes > p.againstVotes;
+  const amount = (v: bigint) => `${amountText(v, decimals)} ${symbol}`;
+  const check = (ok: boolean) =>
+    ok ? (
+      <CheckCircle size={18} weight="fill" className="vcheck vcheck--ok" aria-hidden="true" />
+    ) : (
+      <Circle size={18} className="vcheck" aria-hidden="true" />
+    );
+  return (
+    <section className="vcard vresults" aria-labelledby="vresults-title">
+      <h2 id="vresults-title" className="vcard__title">
+        Results
+      </h2>
+      <ul className="vresults__checks">
+        <li>
+          <Swap k={String(quorumMet)} y={0} scale={0.7}>
+            {check(quorumMet)}
+          </Swap>
+          <span>Quorum</span>
+          <span className="vresults__val">
+            <Swap k={`${cast}/${p.quorum}`}>
+              {amountText(cast, decimals)} of {amountText(p.quorum, decimals)}
+            </Swap>
+          </span>
+        </li>
+        <li>
+          <Swap k={String(majority)} y={0} scale={0.7}>
+            {check(majority)}
+          </Swap>
+          <span>More for than against</span>
+          <span className="vresults__val">
+            <Swap k={String(majority)}>{majority ? 'Yes' : 'No'}</Swap>
+          </span>
+        </li>
+      </ul>
+      <VoteBar forVotes={p.forVotes} againstVotes={p.againstVotes} />
+      <QuorumMeter cast={cast} quorum={p.quorum} />
+      <dl className="vresults__rows">
+        <div>
+          <dt>
+            <span className="vkey vkey--for" aria-hidden="true" />
+            For
+          </dt>
+          <dd>
+            <Swap k={p.forVotes.toString()}>
+              {amount(p.forVotes)}{' '}
+              <span className="vresults__pct">{pctText(p.forVotes, cast)}%</span>
+            </Swap>
+          </dd>
+        </div>
+        <div>
+          <dt>
+            <span className="vkey vkey--against" aria-hidden="true" />
+            Against
+          </dt>
+          <dd>
+            <Swap k={p.againstVotes.toString()}>
+              {amount(p.againstVotes)}{' '}
+              <span className="vresults__pct">{pctText(p.againstVotes, cast)}%</span>
+            </Swap>
+          </dd>
+        </div>
+      </dl>
+    </section>
+  );
+}
+
+/** One proposal: what it changes, how the vote stands, where it is in its stages, and the one action it allows now. */
+export function ProposalDetail({
+  live,
+  proposal: p,
+  account,
+  connected,
+  actions,
+  onConnect,
+  example = false,
+}: {
+  live: LiveGov;
+  proposal: ProposalData;
+  account: AccountGov | null;
+  connected: boolean;
+  actions: GovActions | null;
+  onConnect: () => void;
+  /** The illustrative proposal at /vote/example: labelled on screen, and its vote walks through without sending. */
+  example?: boolean;
+}) {
+  const now = useNow(15_000);
+  const phone = usePhone();
+  const state = stateAt(p, now, live.executionWindow);
+  const receipt = account?.receipts.get(p.id.toString()) ?? null;
+  const calls = p.targets.map((t, i) =>
+    decodeCall(t, p.calldatas[i] ?? '0x', { governance: live.config.address, known: live.targets }),
+  );
+  const hasUpgrade = calls.some((c) => c.kind === 'upgrade');
+  const { decimals, symbol } = live.token;
+  const amount = (v: bigint) => `${amountText(v, decimals)} ${symbol}`;
+
+  const [voteOpen, setVoteOpen] = useState(false);
+  const [voteKey, setVoteKey] = useState(0);
+  const [lockReq, setLockReq] = useState<LockRequest | null>(null);
+  const [lockOpen, setLockOpen] = useState(false);
+  const exec = useTx();
+
+  const openVote = () => {
+    setVoteKey((k) => k + 1);
+    setVoteOpen(true);
+  };
+  const openLock = () => {
+    setLockReq({ mode: 'lock', n: (lockReq?.n ?? 0) + 1 });
+    setLockOpen(true);
+  };
+
+  let action: { label: string; run?: () => void; caption?: string } | null = null;
+  if (state === 'active' && example) {
+    action = {
+      label: 'Try voting',
+      run: openVote,
+      caption: 'Walks through a vote step by step. Nothing is sent.',
+    };
+  } else if (state === 'active') {
+    if (!connected) action = { label: 'Connect wallet', run: onConnect };
+    else if (account && account.locked === 0n && !receipt)
+      action = { label: 'Lock Moor to vote', run: openLock };
+    else
+      action = {
+        label: receipt ? 'Change vote' : 'Vote',
+        ...(account && actions ? { run: openVote } : {}),
+      };
+  } else if (state === 'timelocked') {
+    action = {
+      label: `Runs from ${dateText(p.executableAt)}`,
+      caption: 'This passed. Until then, read what it changes and withdraw first if you disagree.',
+    };
+  } else if (state === 'executable') {
+    action = connected
+      ? {
+          label: 'Execute',
+          caption: 'Anyone can run a passed proposal once its wait is over. You pay the gas.',
+          ...(actions ? { run: () => void exec.run((s) => actions.execute(p, s)) } : {}),
+        }
+      : {
+          label: 'Connect wallet',
+          run: onConnect,
+          caption: 'Anyone can run a passed proposal once its wait is over. You pay the gas.',
+        };
+  }
+
+  const actionBlock = action && (
+    <div className="vaction">
+      {action.label === 'Execute' ? (
+        <TxButton
+          wide
+          phase={exec.phase}
+          idle="Execute"
+          sending="Executing…"
+          done="Executed"
+          disabled={!action.run}
+          onClick={() => action?.run?.()}
+        />
+      ) : (
+        <button
+          type="button"
+          className={`act act--sm ${action.run ? 'act--accent' : 'act--quiet'} vbtn vbtn--wide`}
+          disabled={!action.run}
+          onClick={action.run}
+        >
+          <AutoWidth className="vbtn__label">
+            <Swap k={action.label} y={3} enter={0.14} exit={0.1}>
+              {action.label}
+            </Swap>
+          </AutoWidth>
+        </button>
+      )}
+      <ErrorLine text={exec.error} />
+      <Reveal show={!!action.caption}>
+        <p className="vaction__caption">{action.caption}</p>
+      </Reveal>
+    </div>
+  );
+
+  return (
+    <article className="vdetail" data-bar={phone && action ? '' : undefined}>
+      <Link className="vback" href={VOTE_PATH}>
+        <ArrowLeft size={16} aria-hidden="true" />
+        All proposals
+      </Link>
+      {example && (
+        <p className="vexbanner" role="note">
+          <Info size={18} weight="bold" aria-hidden="true" />
+          This is an example, not a real proposal. Nothing here is onchain.
+        </p>
+      )}
+      <header className="vdetail__head">
+        <span className="vdetail__chips">
+          <StatusChip state={state} />
+          {example && <NoteChip>Example</NoteChip>}
+        </span>
+        <h1 className="vdetail__title">
+          <ProposalTitle p={p} />
+        </h1>
+        <p className="vdetail__meta">
+          {example ? 'Example proposal' : `Proposal ${p.id.toString()}`} · by{' '}
+          <ShortWho address={p.proposer} />
+          {p.createdAt !== null && ` · proposed ${dateText(p.createdAt)}`}
+        </p>
+      </header>
+
+      <div className="vdetail__grid">
+        <aside className="vdetail__aside">
+          <Results live={live} p={p} />
+          {!phone && actionBlock}
+          <section className="vcard" aria-labelledby="vstages-title">
+            <h2 id="vstages-title" className="vcard__title">
+              Time and stages
+            </h2>
+            <StageTimeline live={live} proposal={p} state={state} now={now} />
+          </section>
+          {connected && account && (
+            <section className="vcard vyours" aria-labelledby="vyours-title">
+              <h2 id="vyours-title" className="vcard__title">
+                Your vote
+              </h2>
+              <Swap k={receipt ? `${receipt.support}:${receipt.votes}` : 'none'} as="div">
+                {receipt ? (
+                  <p>
+                    You voted <strong>{receipt.support ? 'For' : 'Against'}</strong> with{' '}
+                    {amount(receipt.votes)}.
+                    {state === 'active' && actions && (
+                      <>
+                        {' '}
+                        <button type="button" className="vlinkbtn" onClick={openVote}>
+                          Change vote
+                        </button>
+                      </>
+                    )}
+                  </p>
+                ) : (
+                  <p>
+                    You haven&apos;t voted. Your voting power:{' '}
+                    <strong>{amount(account.locked)}</strong>
+                  </p>
+                )}
+              </Swap>
+            </section>
+          )}
+        </aside>
+
+        <div className="vdetail__main">
+          <section aria-labelledby="vdesc-title">
+            <h2 id="vdesc-title" className="vsection__title">
+              Description
+            </h2>
+            <ProposalText text={p.body} />
+          </section>
+          <section aria-labelledby="vcalls-title">
+            <h2 id="vcalls-title" className="vsection__title">
+              What this changes
+            </h2>
+            {calls.length === 0 ? (
+              <p className="vdesc__empty">
+                The calls of this proposal could not be read from its event.
+              </p>
+            ) : (
+              <div className="vcalls">
+                {calls.map((c, i) => (
+                  <CallCard key={i} call={c} index={i} total={calls.length} live={live} />
+                ))}
+              </div>
+            )}
+            {hasUpgrade && <RiskNote timelock={live.parameters.timelockDelay} />}
+          </section>
+          <Voters voters={p.voters} token={live.token} />
+        </div>
+      </div>
+
+      {phone && action && <div className="vbar-sticky">{actionBlock}</div>}
+
+      {actions && account && (
+        <VoteDialog
+          key={voteKey}
+          open={voteOpen}
+          onClose={() => setVoteOpen(false)}
+          proposal={p}
+          token={live.token}
+          locked={account.locked}
+          earlier={receipt}
+          actions={actions}
+          demo={example}
+        />
+      )}
+      <LockHost
+        request={lockReq}
+        open={lockOpen}
+        onClose={() => setLockOpen(false)}
+        token={live.token}
+        account={account}
+        actions={actions}
+      />
+    </article>
+  );
+}

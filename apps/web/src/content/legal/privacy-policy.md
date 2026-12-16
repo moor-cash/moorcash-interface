@@ -4,18 +4,18 @@ Last Updated: December 15, 2026
 
 ## Introduction
 
-This Privacy Policy explains what happens to information about you when you use the MOOR app (the "Interface"), including the documentation, Privacy Policy and Terms of Use pages inside it (together, the "Services"). "MOOR", "we", "us" and "our" mean the MOOR contributors, the people who write and publish the MOOR software. MOOR is not a company and has no legal entity.
+This Privacy Policy explains what happens to information about you when you use the Moor app (the "Interface"), including the documentation, Privacy Policy and Terms of Use pages inside it (together, the "Services"). "Moor", "we", "us" and "our" mean the Moor contributors, the people who write and publish the Moor software. Moor is not a company and has no legal entity.
 
-The MOOR smart contracts that run on public blockchains (the "Protocol") are not part of the Services. Once deployed, nobody runs them, us included, so this policy does not cover them. It does explain what the Protocol makes public, because that matters to your privacy.
+The Moor smart contracts that run on public blockchains (the "Protocol") are not part of the Services. Once deployed, nobody runs them, us included, so this policy does not cover them. It does explain what the Protocol makes public, because that matters to your privacy.
 
-MOOR is not live yet. No MOOR contract is deployed on a main network. This policy describes the Interface as it is built today, and we will update it before anything changes.
+Moor is not live yet. No Moor contract is deployed on a main network. This policy describes the Interface as it is built today, and we will update it before anything changes.
 
 ## Summary
 
 - We run no server that receives your data. The Interface runs in your browser and keeps what it needs on your device.
 - We have no accounts, no sign-up, no email list, no analytics, no advertising and no cookies.
 - Your browser talks directly to services we do not run: blockchain nodes, a price feed, independent relayers and the web host that serves the files. Each of them can see your IP address.
-- Anything you do on a blockchain is public and permanent. MOOR hides some links between transactions, not all of them.
+- Anything you do on a blockchain is public and permanent. Moor hides some links between transactions, not all of them.
 - Because we hold no personal data, there is nothing for us to sell, share, hand over or delete.
 
 ## 1.0 What Information We Collect
@@ -26,7 +26,7 @@ The Services have no forms, no sign-up and no contact address that sends informa
 
 ### 1.2 Information Collected Automatically
 
-We collect nothing automatically. The Interface does not send your wallet address, balances, keys or transaction history to any server run by MOOR, because no such server exists.
+We collect nothing automatically. The Interface does not send your wallet address, balances, keys or transaction history to any server run by Moor, because no such server exists.
 
 The Interface does keep some information in your own browser so it works after a reload. It stays on your device and never reaches us:
 
@@ -42,7 +42,7 @@ The web host that serves the Interface can see your IP address and which files y
 
 ### 1.3 Information Seen by Third-Party Services
 
-The Interface contacts other parties to do its job. None of them is run by MOOR, and each follows its own privacy practices. The Interface sends no cookies with these requests and tells your browser not to pass on the page address.
+The Interface contacts other parties to do its job. None of them is run by Moor, and each follows its own privacy practices. The Interface sends no cookies with these requests and tells your browser not to pass on the page address.
 
 - **Blockchain nodes (RPC providers).** To show balances, read the private pool and get swap quotes, the Interface calls a public node for the chain you picked. You can replace the default node with any `https://` node in Settings. The node sees your IP address and every request. When the Interface reads your public wallet balance, the request contains your wallet address. When you send a private transaction, the Interface checks it with the node first and then asks whether it landed, so the node can link your IP address to that transaction even when a relayer sends it.
 - **Your wallet.** Your browser wallet (MetaMask, Rabby, Coinbase Wallet or another extension) is separate software with its own policy. When you deposit, or send a private transaction yourself, your wallet sends it through whatever node it is set up to use.
@@ -54,12 +54,12 @@ We use no analytics service, no advertising pixel, no session recording and no c
 
 ### 1.4 Blockchain Data
 
-Blockchains are public records that anyone can read, forever. Neither MOOR nor anyone else can change or delete them. When you use the Protocol, everyone can see:
+Blockchains are public records that anyone can read, forever. Neither Moor nor anyone else can change or delete them. When you use the Protocol, everyone can see:
 
 - **Deposits:** your wallet address, the token and the amount.
-- **Withdrawals:** the receiving address, the token, the amount and the MOOR fee.
+- **Withdrawals:** the receiving address, the token, the amount and the Moor fee.
 - **Private Swaps:** the token pair and the amounts in and out.
-- **Every pool transaction:** that it used the MOOR pool, when it happened, and the relayer's address and fee.
+- **Every pool transaction:** that it used the Moor pool, when it happened, and the relayer's address and fee.
 - **Self-sent transactions:** if you send a private transaction from your own wallet instead of through a relayer, your wallet address as the sender.
 
 These stay hidden inside the pool: who sent to whom, the amount of a Private Send, and which deposit a withdrawal came from. How well they stay hidden depends on how many people use the pool and how you use it. The [How privacy works](/docs/how-privacy-works) page explains this in detail.
@@ -72,7 +72,7 @@ Everything the Interface needs, it handles in your browser: your settings, your 
 
 ### 2.2 Your Keys
 
-When you unlock your private balance, your wallet asks you to sign a message called "MOOR account key" (in the wallet it reads "MOOR account key v1"). It is not a transaction and costs nothing. The Interface turns that signature into the keys that can see and spend your private balance on that chain. Each chain has its own message and its own keys.
+When you unlock your private balance, your wallet asks you to sign a message called "Moor account key" (in the wallet it reads "Moor account key v1"). It is not a transaction and costs nothing. The Interface turns that signature into the keys that can see and spend your private balance on that chain. Each chain has its own message and its own keys.
 
 Those keys exist only in the page's memory. They are never written to storage and never sent anywhere. They are dropped when you lock the Interface, close the tab, or when auto-lock runs, which is after 15 minutes by default.
 
@@ -90,9 +90,9 @@ We do not send emails, newsletters or notifications, and we have no list to send
 
 ### 2.6 Legal Requests
 
-We hold no personal data, so we have none to hand over in response to a legal request. We also cannot freeze, move or reveal funds in the Protocol, because the contracts give nobody that power. Changing the contracts takes a vote of MOOR token holders and a 14-day wait, which a legal request to us cannot shortcut.
+We hold no personal data, so we have none to hand over in response to a legal request. We also cannot freeze, move or reveal funds in the Protocol, because the contracts give nobody that power. Changing the contracts takes a vote of Moor token holders and a 14-day wait, which a legal request to us cannot shortcut.
 
-Nobody from MOOR will ever ask you for your wallet's recovery phrase, your private keys or your "MOOR account key" signature. Anyone who asks is trying to steal from you.
+Nobody from Moor will ever ask you for your wallet's recovery phrase, your private keys or your "Moor account key" signature. Anyone who asks is trying to steal from you.
 
 ### 2.7 Legal Bases for Processing (EEA, UK and Switzerland)
 
@@ -136,7 +136,7 @@ The Interface sets no cookies. The Interface uses `localStorage` and IndexedDB o
 
 ### 4.3 Clearing Browser Storage
 
-You can delete everything the Interface stores by clearing the MOOR app's site data in your browser settings. Your private balance is not lost when you do this. It lives on the blockchain, and the Interface rebuilds the cache the next time you unlock with the same wallet.
+You can delete everything the Interface stores by clearing the Moor app's site data in your browser settings. Your private balance is not lost when you do this. It lives on the blockchain, and the Interface rebuilds the cache the next time you unlock with the same wallet.
 
 ## 5.0 Data Retention
 
@@ -167,17 +167,17 @@ What the Interface does:
 What you need to do:
 
 - Keep your wallet, its recovery phrase and your device secure.
-- Only sign the "MOOR account key" message in the MOOR Interface. Anyone with that signature can see and spend your private balance on that chain.
+- Only sign the "Moor account key" message in the Moor Interface. Anyone with that signature can see and spend your private balance on that chain.
 - Lock the Interface or close the tab when you are done, especially on a shared computer.
 - Use your own RPC node or a VPN if you do not want public nodes to see your IP address.
 
-No software is perfectly secure. The [Security](/docs/security) page explains how MOOR is built and what it depends on.
+No software is perfectly secure. The [Security](/docs/security) page explains how Moor is built and what it depends on.
 
 ## 8.0 Your Privacy Rights
 
 ### 8.1 General Rights
 
-Depending on where you live, you may have the right to access, correct, delete or move personal data held about you. We hold none, so there is nothing for us to give you, correct or delete. The data in your browser is under your control: clear the MOOR app's site data to remove it. For data held by an RPC node, relayer, the price feed, your wallet or the web host, contact that party.
+Depending on where you live, you may have the right to access, correct, delete or move personal data held about you. We hold none, so there is nothing for us to give you, correct or delete. The data in your browser is under your control: clear the Moor app's site data to remove it. For data held by an RPC node, relayer, the price feed, your wallet or the web host, contact that party.
 
 If you think we hold something about you, open an issue at https://github.com/moorcash and we will look into it.
 
@@ -207,7 +207,7 @@ The Services are not meant for anyone under 18. We collect no data, so we hold n
 
 ## 12.0 Changes to This Privacy Policy
 
-If the Interface starts handling data differently, we will update this page and the "Last Updated" date before that version is published. Changes are also visible in the public history of the MOOR repositories.
+If the Interface starts handling data differently, we will update this page and the "Last Updated" date before that version is published. Changes are also visible in the public history of the Moor repositories.
 
 ## 13.0 Do Not Track Signals
 
@@ -215,13 +215,13 @@ The Services do not track you, so a Do Not Track signal changes nothing about ho
 
 ## 14.0 Contact Us
 
-MOOR has no email address and no mailing address. To ask about this policy, open an issue or reach the contributors at https://github.com/moorcash. Report security problems privately through the repository's Security tab, not in a public issue.
+Moor has no email address and no mailing address. To ask about this policy, open an issue or reach the contributors at https://github.com/moorcash. Report security problems privately through the repository's Security tab, not in a public issue.
 
 ## 15.0 Additional Information
 
 ### 15.1 Pseudonymous Addresses
 
-Wallet addresses and MOOR addresses do not carry your name, but they are not anonymous. Anyone who links an address to you, for example through an exchange account, can follow its public activity on the chain. The Interface makes a fresh MOOR address whenever you ask, so you can give a different one to each person who pays you.
+Wallet addresses and Moor addresses do not carry your name, but they are not anonymous. Anyone who links an address to you, for example through an exchange account, can follow its public activity on the chain. The Interface makes a fresh Moor address whenever you ask, so you can give a different one to each person who pays you.
 
 ### 15.2 Automated Decision-Making
 

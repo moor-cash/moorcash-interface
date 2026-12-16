@@ -40,7 +40,7 @@ export type Relay = Pick<Settings, 'relay' | 'relayerId'> & {
    * sending from the wallet as a separate choice (walletChoice), never as a silent switch.
    */
   fallback: 'no-relayer' | 'no-native' | null;
-  /** The chain has no MOOR pool yet, so no relayer has quoted a fee and nothing can be sent. */
+  /** The chain has no Moor pool yet, so no relayer has quoted a fee and nothing can be sent. */
   noPool?: true;
 };
 
@@ -162,18 +162,18 @@ export const relayRow = ({ chain, relay, relayerId, native, auto, fallback }: Re
         };
 
 /**
- * One line for the fees: the MOOR fee comes out of the amount, the relayer fee out of the private native balance.
+ * One line for the fees: the Moor fee comes out of the amount, the relayer fee out of the private native balance.
  * They stay separate words because different parties earn them.
  */
 export function feeNote(relay: Relay, { moorRate = 0, pool = false, transactions = 1 } = {}) {
   const taken = [
-    ...(moorRate > 0 ? [`a ${feePct(moorRate)} MOOR fee`] : []),
+    ...(moorRate > 0 ? [`a ${feePct(moorRate)} Moor fee`] : []),
     ...(pool ? ['the pool fee'] : []),
   ];
   const moor = taken.length ? `Includes ${taken.join(' and ')}.` : '';
   if (relay.relay === 'self') return moor || 'No fees.';
   if (relay.noPool)
-    return `${moor ? `${moor} ` : ''}Relayer fee: quoted once this chain has a MOOR pool.`;
+    return `${moor ? `${moor} ` : ''}Relayer fee: quoted once this chain has a Moor pool.`;
   const each = relay.fee / transactions;
   // An automatic pick not yet drawn can land anywhere in the price band.
   const undrawn = relay.auto && !relay.order && relay.feeFrom < each;
@@ -192,8 +192,8 @@ export function feeNote(relay: Relay, { moorRate = 0, pool = false, transactions
   return `${moor ? `${moor} ` : ''}Relayer fee: ${amount} from your private ${relay.native}.${exact}`;
 }
 
-/** A withdrawal's fee line: the MOOR fee comes out of the amount entered, the relayer fee as everywhere else. */
+/** A withdrawal's fee line: the Moor fee comes out of the amount entered, the relayer fee as everywhere else. */
 export function withdrawFeeNote(relay: Relay, rate: number) {
-  const moor = `MOOR fee: ${feePct(rate)} of the amount entered.`;
+  const moor = `Moor fee: ${feePct(rate)} of the amount entered.`;
   return relay.relay === 'self' ? moor : `${moor} ${feeNote(relay)}`;
 }

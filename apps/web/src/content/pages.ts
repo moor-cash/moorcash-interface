@@ -1,3 +1,5 @@
+import { getAddress, type Address } from 'viem';
+
 import { parseMarkdown, type Block } from './parse';
 import privacySource from './legal/privacy-policy.md?raw';
 import termsSource from './legal/terms-of-use.md?raw';
@@ -76,17 +78,72 @@ export const DOC_GROUPS = DOC_PAGES.reduce<{ label: string; pages: DocPage[] }[]
   [],
 );
 
+/** The app (Swap, Portfolio, wallet); the root path is the home page. */
+export const APP_PATH = '/swap';
+/** Portfolio is its own path, so it can be linked, reloaded and reached with Back. */
+export const PORTFOLIO_PATH = '/portfolio';
+/** Governance: the proposal list and lock panel; `/vote/{id}` is a proposal, `/vote/new` the propose flow. */
+export const VOTE_PATH = '/vote';
+
+export type VoteView =
+  | { view: 'list' }
+  | { view: 'proposal'; id: bigint }
+  | { view: 'new' }
+  /** The illustrative proposal that shows how a vote works; nothing in it is onchain. */
+  | { view: 'example' }
+  /** Any other path under /vote: a not-found message inside the vote layout. */
+  | { view: 'missing' };
+
+/** Relayer registry: the list, one relayer at /relayers/{address}, and /relayers/join to register. */
+export const RELAYERS_PATH = '/relayers';
+
+export type RelayersView =
+  | { view: 'list' }
+  /** Checksummed. */
+  | { view: 'relayer'; address: Address }
+  | { view: 'join' }
+  /** An illustrative relayer page, clearly labelled, with no chain behind it. */
+  | { view: 'example' }
+  /** Any other path under /relayers, a malformed address included. */
+  | { view: 'missing' };
+
 export type Route =
-  | { kind: 'app' }
+  | { kind: 'home' }
+  | { kind: 'app'; page: 'swap' | 'portfolio' }
   | { kind: 'legal'; page: LegalPage }
   | { kind: 'doc'; page: DocPage }
   | { kind: 'ceremony' }
+  | ({ kind: 'vote' } & VoteView)
+  | ({ kind: 'relayers' } & RelayersView)
   | { kind: 'notFound' };
+
+/** Proposal ids count from 1; ten digits is far past any id the chain will reach. */
+const PROPOSAL_PATH = /^\/vote\/([1-9]\d{0,9})$/;
+const RELAYER_PATH = /^\/relayers\/(0x[0-9a-fA-F]{40})$/;
+
+function relayersRoute(path: string): RelayersView | null {
+  if (path === RELAYERS_PATH) return { view: 'list' };
+  if (path === `${RELAYERS_PATH}/join`) return { view: 'join' };
+  if (path === `${RELAYERS_PATH}/example`) return { view: 'example' };
+  const relayer = RELAYER_PATH.exec(path);
+  if (relayer?.[1]) return { view: 'relayer', address: getAddress(relayer[1].toLowerCase()) };
+  return path.startsWith(`${RELAYERS_PATH}/`) ? { view: 'missing' } : null;
+}
 
 /** Maps a normalized path to the page it shows. `/docs` opens the first doc. */
 export function resolveRoute(path: string): Route {
-  if (path === '/') return { kind: 'app' };
+  if (path === '/') return { kind: 'home' };
+  if (path === APP_PATH) return { kind: 'app', page: 'swap' };
+  if (path === PORTFOLIO_PATH) return { kind: 'app', page: 'portfolio' };
   if (path === '/ceremony') return { kind: 'ceremony' };
+  if (path === VOTE_PATH) return { kind: 'vote', view: 'list' };
+  if (path === `${VOTE_PATH}/new`) return { kind: 'vote', view: 'new' };
+  if (path === `${VOTE_PATH}/example`) return { kind: 'vote', view: 'example' };
+  const proposal = PROPOSAL_PATH.exec(path);
+  if (proposal?.[1]) return { kind: 'vote', view: 'proposal', id: BigInt(proposal[1]) };
+  if (path.startsWith(`${VOTE_PATH}/`)) return { kind: 'vote', view: 'missing' };
+  const relayers = relayersRoute(path);
+  if (relayers) return { kind: 'relayers', ...relayers };
   const legal = LEGAL_PAGES.find((p) => p.path === path);
   if (legal) return { kind: 'legal', page: legal };
   const doc = path === '/docs' ? DOC_PAGES[0] : DOC_PAGES.find((p) => p.path === path);

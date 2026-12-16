@@ -1,0 +1,330 @@
+import { describe, expect, it } from 'vitest';
+import { encodeFunctionData, getAddress, type Address } from 'viem';
+
+import governanceSource from '../../../packages/contracts/src/governance/Governance.sol?raw';
+import { resolveRoute } from '../src/content/pages';
+import {
+  amountText,
+  bpsText,
+  decodeCall,
+  durationText,
+  encodeRules,
+  encodeUpgrade,
+  governanceAbi,
+  governedAbi,
+  joinDescription,
+  latestVotes,
+  parseRule,
+  passed,
+  pctText,
+  sameRules,
+  share,
+  splitDescription,
+  stateAt,
+  STATES,
+  timeLeft,
+  type KnownTarget,
+  type Tally,
+} from '../src/lib/governance';
+import { revertText } from '../src/lib/governanceTx';
+
+// Fixture addresses and numbers are made up for these tests; none of them exist onchain.
+const GOV = getAddress('0x1000000000000000000000000000000000000001');
+const POOL = getAddress('0x2000000000000000000000000000000000000002');
+const BEACON = getAddress('0x3000000000000000000000000000000000000003');
+const IMPL = getAddress('0x4000000000000000000000000000000000000004');
+const STRANGER = getAddress('0x5000000000000000000000000000000000000005');
+const KNOWN: KnownTarget[] = [
+  { kind: 'pool', address: POOL, label: 'Pool', beacon: false },
+  { kind: 'vaults', address: BEACON, label: 'Vaults (all of them)', beacon: true },
+];
+const DAY = 86_400;
+const WINDOW = 14 * DAY;
+
+const tally = (over: Partial<Tally> = {}): Tally => ({
+  voteEnd: 1_000,
+  executableAt: 1_000 + 14 * DAY,
+  executed: false,
+  quorum: 100n,
+  forVotes: 0n,
+  againstVotes: 0n,
+  ...over,
+});
+
+describe('the ABI stays in sync with Governance.sol', () => {
+  const declared = (kind: 'function' | 'event' | 'error') =>
+    new Set(
+      [...governanceSource.matchAll(new RegExp(`\\b${kind}\\s+(\\w+)\\s*\\(`, 'g'))].map(
+        (m) => m[1],
+      ),
+    );
+  const constants = new Set(
+    [...governanceSource.matchAll(/\bpublic\s+(?:constant\s+|immutable\s+)?(\w+)\s*(?:=|;)/g)].map(
+      (m) => m[1],
+    ),
+  );
+
+  it('names every function, event and error the contract declares, and nothing else', () => {
+    const inAbi = (type: string) =>
+      new Set(governanceAbi.filter((e) => e.type === type).map((e) => ('name' in e ? e.name : '')));
+    const functions = inAbi('function');
+    for (const name of declared('function')) {
+      // Private helpers (_share, _passed…) are not in the ABI.
+      if (!name?.startsWith('_')) expect(functions, name).toContain(name);
+    }
+    for (const name of functions)
+      expect(declared('function').has(name) || constants.has(name), name).toBe(true);
+    expect(inAbi('event')).toEqual(declared('event'));
+    for (const name of declared('error')) expect(inAbi('error'), name).toContain(name);
+  });
+
+  it('lists the proposal states in the order the enum declares them', () => {
+    const body = /enum ProposalState\s*\{([^}]*)\}/.exec(governanceSource)?.[1] ?? '';
+    const names = body.split(',').map((s) => s.trim().toLowerCase());
+    expect(names).toEqual([...STATES]);
+  });
+});
+
+describe('thresholds round up from the supply, like _share', () => {
+  it('rounds any remainder up', () => {
+    expect(share(1_000_000n, 100)).toBe(10_000n);
+    expect(share(1_000_001n, 100)).toBe(10_001n);
+    expect(share(1n, 1_000)).toBe(1n);
+    expect(share(0n, 1_000)).toBe(0n);
+    expect(share(99_999n, 1)).toBe(10n);
+  });
+});
+
+describe('proposal state', () => {
+  it('is active through the last second of the vote', () => {
+    expect(stateAt(tally(), 1_000, WINDOW)).toBe('active');
+    expect(stateAt(tally(), 999, WINDOW)).toBe('active');
+  });
+
+  it('is defeated without quorum, or without more for than against', () => {
+    expect(stateAt(tally({ forVotes: 99n }), 1_001, WINDOW)).toBe('defeated');
+    expect(stateAt(tally({ forVotes: 60n, againstVotes: 60n }), 1_001, WINDOW)).toBe('defeated');
+    expect(passed(tally({ forVotes: 51n, againstVotes: 49n }))).toBe(true);
+    // Quorum counts both sides together.
+    expect(passed(tally({ forVotes: 70n, againstVotes: 30n }))).toBe(true);
+  });
+
+  it('waits out the timelock, opens the execute window, then expires', () => {
+    const t = tally({ forVotes: 100n });
+    expect(stateAt(t, 1_001, WINDOW)).toBe('timelocked');
+    expect(stateAt(t, t.executableAt - 1, WINDOW)).toBe('timelocked');
+    expect(stateAt(t, t.executableAt, WINDOW)).toBe('executable');
+    expect(stateAt(t, t.executableAt + WINDOW - 1, WINDOW)).toBe('executable');
+    expect(stateAt(t, t.executableAt + WINDOW, WINDOW)).toBe('expired');
+  });
+
+  it('stays executed once run, and none for an unknown id', () => {
+    expect(stateAt(tally({ executed: true }), 10 ** 9, WINDOW)).toBe('executed');
+    expect(stateAt(tally({ voteEnd: 0 }), 0, WINDOW)).toBe('none');
+  });
+});
+
+describe('a later vote replaces the earlier one', () => {
+  const A = getAddress('0xa000000000000000000000000000000000000001');
+  const B = getAddress('0xb000000000000000000000000000000000000002');
+
+  it("keeps each voter's last VoteCast by block, then log index", () => {
+    const voters = latestVotes([
+      { voter: A, support: true, votes: 10n, blockNumber: 5n, logIndex: 0 },
+      { voter: B, support: false, votes: 30n, blockNumber: 6n, logIndex: 1 },
+      { voter: A, support: false, votes: 25n, blockNumber: 7n, logIndex: 0 },
+      { voter: B, support: true, votes: 40n, blockNumber: 6n, logIndex: 2 },
+    ]);
+    expect(voters).toEqual([
+      { voter: B, support: true, votes: 40n },
+      { voter: A, support: false, votes: 25n },
+    ]);
+  });
+
+  it('treats the same address in any case as one voter', () => {
+    const voters = latestVotes([
+      { voter: A, support: true, votes: 1n, blockNumber: 1n, logIndex: 0 },
+      {
+        voter: A.toLowerCase() as Address,
+        support: false,
+        votes: 2n,
+        blockNumber: 2n,
+        logIndex: 0,
+      },
+    ]);
+    expect(voters).toHaveLength(1);
+    expect(voters[0]?.support).toBe(false);
+  });
+});
+
+describe('time left', () => {
+  it('reads days and hours, then minutes, then seconds in the last hour', () => {
+    expect(timeLeft(3 * DAY + 4 * 3600 + 59)).toBe('3 days 4 hours');
+    expect(timeLeft(DAY)).toBe('1 day');
+    expect(timeLeft(2 * 3600 + 60)).toBe('2 hours 1 minute');
+    expect(timeLeft(12 * 60 + 5)).toBe('12 minutes 5 seconds');
+    expect(timeLeft(1)).toBe('1 second');
+    expect(timeLeft(-30)).toBe('0 seconds');
+  });
+
+  it('has a short form for list rows', () => {
+    expect(timeLeft(3 * DAY + 4 * 3600, 'short')).toBe('3d 4h');
+    expect(timeLeft(5 * 3600, 'short')).toBe('5h');
+    expect(timeLeft(90, 'short')).toBe('1m');
+    expect(timeLeft(0, 'short')).toBe('0s');
+  });
+
+  it('names whole-day durations in days', () => {
+    expect(durationText(7 * DAY)).toBe('7 days');
+    expect(durationText(DAY)).toBe('1 day');
+    expect(durationText(36 * 3600)).toBe('36 hours');
+  });
+});
+
+describe('numbers', () => {
+  it('shows basis points and shares without trailing zeros', () => {
+    expect(bpsText(100)).toBe('1');
+    expect(bpsText(1_000)).toBe('10');
+    expect(bpsText(1_050)).toBe('10.5');
+    expect(bpsText(1)).toBe('0.01');
+    expect(pctText(1n, 3n)).toBe('33.33');
+    expect(pctText(5n, 0n)).toBe('0');
+  });
+
+  it('groups token amounts without going through floats', () => {
+    expect(amountText(1_234_567_890_000_000_000_000_000n, 18)).toBe('1,234,567.89');
+    expect(amountText(5n * 10n ** 17n, 18)).toBe('0.5');
+    expect(amountText(1n, 18)).toBe('<0.01');
+    expect(amountText(0n, 18)).toBe('0');
+  });
+});
+
+describe('descriptions', () => {
+  it('takes the first line, without "# ", as the title', () => {
+    expect(splitDescription('# Raise the quorum\n\nWhy it matters.\nMore.')).toEqual({
+      title: 'Raise the quorum',
+      body: 'Why it matters.\nMore.',
+    });
+    expect(splitDescription('Just a title')).toEqual({ title: 'Just a title', body: '' });
+    expect(splitDescription(joinDescription(' A ', ' B '))).toEqual({ title: 'A', body: 'B' });
+  });
+});
+
+describe('calls', () => {
+  const ctx = { governance: GOV, known: KNOWN };
+
+  it('reads a proxy upgrade with and without a setup call', () => {
+    const data = encodeUpgrade(KNOWN[0]!, IMPL, null);
+    expect(decodeCall(POOL, data, ctx)).toMatchObject({
+      kind: 'upgrade',
+      implementation: IMPL,
+      setup: null,
+    });
+    const withSetup = encodeUpgrade(KNOWN[0]!, IMPL, '0xabcdef');
+    const call = decodeCall(POOL, withSetup, ctx);
+    expect(call).toMatchObject({ kind: 'upgrade', setup: '0xabcdef' });
+    expect(call.kind === 'upgrade' && call.contract?.kind).toBe('pool');
+  });
+
+  it('upgrades a beacon with upgradeTo', () => {
+    const data = encodeUpgrade(KNOWN[1]!, IMPL, null);
+    expect(data.slice(0, 10)).toBe(
+      encodeFunctionData({ abi: governedAbi, functionName: 'upgradeTo', args: [IMPL] }).slice(
+        0,
+        10,
+      ),
+    );
+    expect(decodeCall(BEACON, data, ctx)).toMatchObject({ kind: 'upgrade', implementation: IMPL });
+  });
+
+  it('reads rule and token changes only when Governance is the target', () => {
+    const rules = {
+      proposalThresholdBps: 200,
+      quorumBps: 1_500,
+      votingPeriod: 5 * DAY,
+      timelockDelay: 20 * DAY,
+    };
+    expect(decodeCall(GOV, encodeRules(rules), ctx)).toEqual({ kind: 'rules', parameters: rules });
+    const setToken = encodeFunctionData({
+      abi: governanceAbi,
+      functionName: 'setToken',
+      args: [IMPL],
+    });
+    expect(decodeCall(GOV, setToken, ctx)).toEqual({ kind: 'token', token: IMPL });
+    expect(decodeCall(STRANGER, setToken, ctx).kind).toBe('unknown');
+  });
+
+  it('marks anything else unknown, with its selector', () => {
+    expect(decodeCall(STRANGER, '0xdeadbeef00', ctx)).toMatchObject({
+      kind: 'unknown',
+      selector: '0xdeadbeef',
+    });
+    expect(decodeCall(GOV, '0x12', ctx).kind).toBe('unknown');
+  });
+
+  it('flags an upgrade of a contract the app does not know', () => {
+    const call = decodeCall(STRANGER, encodeUpgrade(KNOWN[0]!, IMPL, null), ctx);
+    expect(call.kind === 'upgrade' && call.contract).toBeNull();
+  });
+});
+
+describe('rules form', () => {
+  it('keeps values within the contract bounds', () => {
+    expect(parseRule('quorumBps', '10')).toEqual({ value: 1_000, problem: null });
+    expect(parseRule('proposalThresholdBps', '0.01')).toEqual({ value: 1, problem: null });
+    expect(parseRule('quorumBps', '0')).toEqual({
+      value: null,
+      problem: 'Must be between 0.01 and 100',
+    });
+    expect(parseRule('votingPeriod', '31').problem).toBe('Must be between 1 and 30');
+    expect(parseRule('timelockDelay', '1').problem).toBe('Must be between 2 and 90');
+    expect(parseRule('timelockDelay', '14')).toEqual({ value: 14 * DAY, problem: null });
+    expect(parseRule('votingPeriod', 'abc').problem).toBe('Must be between 1 and 30');
+  });
+
+  it('knows when nothing changes', () => {
+    const p = {
+      proposalThresholdBps: 100,
+      quorumBps: 1_000,
+      votingPeriod: 7 * DAY,
+      timelockDelay: 14 * DAY,
+    };
+    expect(sameRules(p, { ...p })).toBe(true);
+    expect(sameRules(p, { ...p, quorumBps: 1_001 })).toBe(false);
+  });
+});
+
+describe('revert copy', () => {
+  const token = { address: GOV, symbol: 'TEST', decimals: 18, totalSupply: 0n };
+
+  it('turns each revert into words', () => {
+    expect(revertText('NoToken', [], { token })).toBe("Voting isn't open yet: no token is set.");
+    expect(revertText('BelowProposalThreshold', [0n, 5n * 10n ** 18n], { token })).toBe(
+      'You need 5 TEST locked to propose.',
+    );
+    expect(revertText('NoVotes', [], { token })).toBe(
+      'Lock Moor first; your vote counts what you have locked.',
+    );
+    expect(revertText('VotingClosed', [1n], { token })).toBe('Voting on this proposal has ended.');
+    expect(revertText('NotExecutable', [1n, 2], { token })).toBe(
+      "This proposal can't run right now.",
+    );
+    expect(revertText('ActionFailed', [0n], { token })).toBe(
+      "The proposal's change failed onchain, so nothing ran.",
+    );
+    expect(revertText('StillLocked', [86_400n], { token })).toMatch(
+      /^Your tokens are held by a vote until /,
+    );
+  });
+});
+
+describe('vote routes', () => {
+  it('maps the list, a proposal, the propose flow and anything else under /vote', () => {
+    expect(resolveRoute('/vote')).toEqual({ kind: 'vote', view: 'list' });
+    expect(resolveRoute('/vote/new')).toEqual({ kind: 'vote', view: 'new' });
+    expect(resolveRoute('/vote/12')).toEqual({ kind: 'vote', view: 'proposal', id: 12n });
+    expect(resolveRoute('/vote/0')).toEqual({ kind: 'vote', view: 'missing' });
+    expect(resolveRoute('/vote/abc')).toEqual({ kind: 'vote', view: 'missing' });
+    expect(resolveRoute('/vote/12345678901')).toEqual({ kind: 'vote', view: 'missing' });
+  });
+});

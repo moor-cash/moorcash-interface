@@ -9,10 +9,10 @@ updated: 2026-12-15
 
 # Setup ceremony
 
-MOOR's proofs need a one-time setup for its circuit. Whoever makes that setup handles a secret that could forge
+Moor's proofs need a one-time setup for its circuit. Whoever makes that setup handles a secret that could forge
 proofs, so it is split across many people: each one adds their own randomness and throws it away. The setup has two
 phases, and the keys are safe as long as each phase had at least one person who was honest and destroyed what they
-added. Both phases include contributors from outside MOOR.
+added. Both phases include contributors from outside Moor.
 
 The circuit is final, and the ceremony is public. Anyone can join, under a name or anonymously.
 

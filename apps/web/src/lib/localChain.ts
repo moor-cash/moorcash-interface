@@ -1,5 +1,5 @@
 /**
- * Dev only: a local Anvil chain running a real MOOR pool on UNSAFE test keys, set up by `pnpm dev:chain`, which
+ * Dev only: a local Anvil chain running a real Moor pool on UNSAFE test keys, set up by `pnpm dev:chain`, which
  * writes these values to .env.development.local. Always null in a production build, so that network never shows.
  */
 export type LocalChain = {
@@ -16,6 +16,8 @@ export type LocalChain = {
    * neither: without them the local chain has no Private Swap.
    */
   swap: { router: `0x${string}`; weth: `0x${string}` } | null;
+  /** Governance (ADR-0046), once `pnpm dev:chain` deploys it; null keeps the vote pages in their pre-launch state. */
+  governance: `0x${string}` | null;
 };
 
 const env = import.meta.env;
@@ -39,6 +41,7 @@ function read(): LocalChain | null {
     registry: address(env.VITE_MOOR_REGISTRY_LOCAL),
     dai: address(env.VITE_MOOR_DAI_LOCAL),
     swap: swapVenue(address(env.VITE_MOOR_SWAP_ROUTER_LOCAL), address(env.VITE_MOOR_WETH_LOCAL)),
+    governance: address(env.VITE_MOOR_GOVERNANCE_LOCAL),
   };
 }
 

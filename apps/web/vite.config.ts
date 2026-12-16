@@ -40,8 +40,41 @@ function provingFiles(env: Record<string, string>): Plugin {
   };
 }
 
+/**
+ * Build only: preloads the Latin cut of Albert Sans. Without it the browser finds the font only after it has parsed the
+ * stylesheet, one round trip later, and the text waits on it (main.tsx holds paint up to 300 ms for the font).
+ */
+function preloadFont(): Plugin {
+  return {
+    name: 'moor-preload-font',
+    apply: 'build',
+    transformIndexHtml: {
+      order: 'post',
+      handler(_html, ctx) {
+        const font = Object.keys(ctx.bundle ?? {}).find((f) =>
+          /albert-sans-latin-wght-normal-[\w-]+\.woff2$/.test(f),
+        );
+        if (!font) return [];
+        return [
+          {
+            tag: 'link',
+            attrs: {
+              rel: 'preload',
+              href: `/${font}`,
+              as: 'font',
+              type: 'font/woff2',
+              crossorigin: '',
+            },
+            injectTo: 'head-prepend',
+          },
+        ];
+      },
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => ({
-  plugins: [react(), provingFiles(loadEnv(mode, process.cwd(), 'MOOR_'))],
+  plugins: [react(), preloadFont(), provingFiles(loadEnv(mode, process.cwd(), 'MOOR_'))],
   // The app and @moor/shielded must share one viem, so a client made here is the one the engine reads with.
   resolve: { dedupe: ['viem'] },
   server: { port: 5173, strictPort: true },
