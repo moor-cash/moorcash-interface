@@ -77,8 +77,8 @@
 /* Centred on the label's line, so a (?) hanging below it does not pull the glyph down. */
 .rl-tile dt .ic-glyph {
   flex: none;
-  margin-top: calc((1lh - 16px) / 2);
-  margin-top: round(nearest, (1lh - 16px) / 2, 1px);
+  margin-top: calc((1lh - 20px) / 2);
+  margin-top: round(nearest, (1lh - 20px) / 2, 1px);
 }
 .rl-tile dd {
   display: grid;

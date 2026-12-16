@@ -5686,3 +5686,20 @@ body:not(:has(.home))
     background: #17191a;
   }
 }
+
+/*
+ * Solar's line icons ask for a 1.5 stroke on a 24 grid, which is a single pixel or less at 16-20px and smears grey on
+ * a 1x screen. Small line icons get a 2.5 stroke (1.7-2px drawn), the weight of the text beside them; 24px and larger
+ * ones keep 2 so they do not turn heavy.
+ */
+:root {
+  --solar-stroke-width: 2.5;
+}
+svg.solar:is(
+    [style*='width: 24px'],
+    [style*='width: 32px'],
+    [style*='width: 48px'],
+    [style*='width: 72px']
+  ) {
+  --solar-stroke-width: 2;
+}

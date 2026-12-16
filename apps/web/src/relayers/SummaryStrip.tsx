@@ -1,9 +1,9 @@
 import {
-  CoinsBold,
   FireBold,
-  HandMoneyBold,
   HourglassBold,
   LayersMinimalisticBold,
+  CoinsBold,
+  CoinsDuotone,
   type Icon,
 } from '../components/icons';
 
@@ -18,8 +18,9 @@ type Label =
 /** Each figure keeps the hue of what it measures: relay blue, stake green, rules violet, waiting amber, burn orange. */
 const TILE: Record<Label, { icon: Icon; hue: Hue }> = {
   'Active relayers': { icon: LayersMinimalisticBold, hue: 'blue' },
+  // The total stake is a stack of coins; the minimum is the single coin a new relayer has to put down.
   'Active stake': { icon: CoinsBold, hue: 'green' },
-  'Minimum stake': { icon: HandMoneyBold, hue: 'violet' },
+  'Minimum stake': { icon: CoinsDuotone, hue: 'violet' },
   'Unstake wait': { icon: HourglassBold, hue: 'amber' },
   'Burn per relay': { icon: FireBold, hue: 'orange' },
 };
@@ -40,7 +41,7 @@ function Tile({
   return (
     <div className={`rl-tile tint${className ? ` ${className}` : ''}`}>
       <dt>
-        <Glyph className={`ic-glyph ic--${hue}`} size={16} aria-hidden="true" />
+        <Glyph className={`ic-glyph ic--${hue}`} size={20} aria-hidden="true" />
         {label}
       </dt>
       <dd>

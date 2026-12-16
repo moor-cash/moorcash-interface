@@ -42,6 +42,7 @@ export { ClockCircleIcon as ClockCircleBold } from '@solar-icons/react/bold/cloc
 export { CloseCircleIcon as CloseCircleBold } from '@solar-icons/react/bold/close-circle';
 export { CodeIcon as CodeBold } from '@solar-icons/react/bold/code';
 export { CoinsIcon as CoinsBold } from '@solar-icons/react/bold/coins';
+export { CoinsIcon as CoinsDuotone } from '@solar-icons/react/bold-duotone/coins';
 export { ContrastIcon as ContrastBold } from '@solar-icons/react/bold/contrast';
 export { DangerCircleIcon as DangerCircleBold } from '@solar-icons/react/bold/danger-circle';
 export { DocumentTextIcon as DocumentTextBold } from '@solar-icons/react/bold/document-text';
