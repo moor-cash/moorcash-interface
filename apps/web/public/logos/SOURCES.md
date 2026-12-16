@@ -51,3 +51,7 @@ The PNGs listed above are the kept originals. The app serves `<name>.webp` next 
 192 px (enough for the largest coin, about 96 px, on a 2x screen) and re-encoded as WebP, about 5 KB each instead of
 8-70 KB. The ghost in `/brand` follows the same rule: `moor-ghost.webp` (256 px) and `moor-ghost-96.webp` are built
 from the PNGs beside them. To regenerate, resize the original with Lanczos and save WebP at quality 86.
+
+## Background cleanup (2026-12-17)
+- crv, usdt, wbtc: the white square around the mark was made transparent (flood fill from the edges, soft edge), so they sit cleanly on the dark theme.
+- bal, pepe: cropped to a circle; bal keeps its white disc because the mark itself is black.

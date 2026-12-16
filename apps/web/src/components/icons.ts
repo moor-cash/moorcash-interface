@@ -48,7 +48,6 @@ export { DocumentTextIcon as DocumentTextBold } from '@solar-icons/react/bold/do
 export { DownloadMinimalisticIcon as DownloadMinimalisticBold } from '@solar-icons/react/bold/download-minimalistic';
 export { FireIcon as FireBold } from '@solar-icons/react/bold/fire';
 export { GasStationIcon as GasStationBold } from '@solar-icons/react/bold/gas-station';
-export { GlobalIcon as GlobalBold } from '@solar-icons/react/bold/global';
 export { GraphDownIcon as GraphDownBold } from '@solar-icons/react/bold/graph-down';
 export { GraphUpIcon as GraphUpBold } from '@solar-icons/react/bold/graph-up';
 export { HandMoneyIcon as HandMoneyBold } from '@solar-icons/react/bold/hand-money';
@@ -56,7 +55,6 @@ export { HistoryIcon as HistoryBold } from '@solar-icons/react/bold/history';
 export { HourglassIcon as HourglassBold } from '@solar-icons/react/bold/hourglass';
 export { InfoCircleIcon as InfoCircleBold } from '@solar-icons/react/bold/info-circle';
 export { LayersMinimalisticIcon as LayersMinimalisticBold } from '@solar-icons/react/bold/layers-minimalistic';
-export { LockKeyholeMinimalisticIcon as LockKeyholeMinimalisticBold } from '@solar-icons/react/bold/lock-keyhole-minimalistic';
 export { MenuDotsIcon as MenuDotsBold } from '@solar-icons/react/bold/menu-dots';
 export { MoonIcon as MoonBold } from '@solar-icons/react/bold/moon';
 export { PieChart2Icon as PieChart2Bold } from '@solar-icons/react/bold/pie-chart-2';

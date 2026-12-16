@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { AnimatePresence, m } from 'motion/react';
 import { DURATION, EASE_OUT } from '../lib/motion';
 import { IconChip } from './IconChip';
-import { GlobalBold, LockKeyholeMinimalisticBold } from './icons';
+import { ShieldWarningBold, ShieldCheckBold } from './icons';
 
 const KEY = 'moor.intro.seen';
 
@@ -34,14 +34,14 @@ export function Intro() {
           transition={{ duration: DURATION.med, ease: EASE_OUT }}
         >
           <div className="intro__row">
-            <IconChip icon={LockKeyholeMinimalisticBold} hue="green" size={24} />
+            <IconChip icon={ShieldCheckBold} hue="green" size={24} />
             <p>
               <b>Hidden.</b> Who sent a private payment, who got it and how much. With a relayer,
               also which wallet paid and which wallet swapped.
             </p>
           </div>
           <div className="intro__row">
-            <IconChip icon={GlobalBold} hue="blue" size={24} />
+            <IconChip icon={ShieldWarningBold} hue="amber" size={24} />
             <p>
               <b>Public.</b> Deposits and withdrawals, with the wallet and amount, and each
               swap&apos;s pair and size. A private transaction sent from your own wallet shows you

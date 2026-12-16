@@ -127,74 +127,84 @@
   --band: #f6f8f2;
   color-scheme: light;
 }
+/* Dark is a near-black page with cards one step up, separated by a crisp white hairline and a faint lit top edge,
+   the way Linear and Uniswap's dark mode do it. Colour never washes a whole surface here: on near-black a hue mixed
+   into a fill turns muddy (orange and amber go brown), so hues live in icons, a thin top line and a corner glow. */
 [data-theme='dark'] {
-  --n-box: #151716;
-  --n-soft: #191b1a;
-  --n-well: #1d201e;
-  --n-hover: #242725;
-  --n-ink-2: #a3a8a4;
-  --n-ink-3: #8d928e;
-  --bg: #0a0b0b;
+  --n-box: #17191a;
+  --n-soft: #1b1d1e;
+  --n-well: #1f2223;
+  --n-hover: #26292a;
+  /* About 70% and 50% of the primary ink; ink-3 still clears 4.5:1 on --n-hover. */
+  --n-ink-2: #b6bab8;
+  --n-ink-3: #939896;
+  --bg: #0f1010;
   --box: var(--n-box);
   --surface-soft: var(--n-soft);
   --well: var(--n-well);
   --surface-hover: var(--n-hover);
-  --act: #222523;
-  --pill: #262928;
-  --chip: #262928;
-  --ink: #eef0ec;
+  --act: #2a2d2e;
+  --pill: #222526;
+  --chip: #222526;
+  --ink: #f5f6f5;
   --ink-2: var(--n-ink-2);
   --ink-3: var(--n-ink-3);
-  --act-ink: #8a8f8b;
-  /* Dark surfaces sit close in value, so the hairlines carry the separation between a card and the page. */
-  --hairline-faint: rgb(255 255 255 / 0.05);
-  --hairline: rgb(255 255 255 / 0.1);
-  --hairline-strong: rgb(255 255 255 / 0.16);
-  --line: rgb(255 255 255 / 0.12);
+  --act-ink: #9a9f9d;
+  --hairline-faint: rgb(255 255 255 / 0.045);
+  --hairline: rgb(255 255 255 / 0.075);
+  --hairline-strong: rgb(255 255 255 / 0.13);
+  --line: rgb(255 255 255 / 0.08);
   --primary: #ccff00;
   --primary-ink: #0b0c0c;
   --accent: #ccff00;
   --accent-ink: #0b0c0c;
   --accent-deep: #a8d400;
   --accent-edge: 0 0 0 0 transparent;
+  /* Hues are lifted for dark: each clears 3:1 as an icon on every surface from --bg to --n-hover. */
   --hue-lime: #ccff00;
-  --hue-lime-bg: #303a10;
-  --hue-green: #6fd68f;
-  --hue-green-bg: #213327;
-  --hue-teal: #5ccfb4;
-  --hue-teal-bg: #1e322d;
-  --hue-sky: #7cc0ee;
-  --hue-sky-bg: #233036;
-  --hue-blue: #8fb4f7;
-  --hue-blue-bg: #262e37;
-  --hue-indigo: #9aa3f5;
-  --hue-indigo-bg: #282b37;
-  --hue-violet: #ab97f4;
-  --hue-violet-bg: #2a2937;
-  --hue-pink: #ee86c9;
-  --hue-pink-bg: #352630;
-  --hue-red: #f08b80;
-  --hue-red-bg: #362724;
-  --hue-orange: #f59a68;
-  --hue-orange-bg: #362921;
-  --hue-amber: #f0b45c;
-  --hue-amber-bg: #362e1f;
-  --hue-brand: #0b0c0c;
+  --hue-lime-bg: rgb(204 255 0 / 0.12);
+  --hue-green: #6fdc93;
+  --hue-green-bg: rgb(111 220 147 / 0.13);
+  --hue-teal: #5fd6bb;
+  --hue-teal-bg: rgb(95 214 187 / 0.13);
+  --hue-sky: #7fc6f2;
+  --hue-sky-bg: rgb(127 198 242 / 0.13);
+  --hue-blue: #93b8fa;
+  --hue-blue-bg: rgb(147 184 250 / 0.13);
+  --hue-indigo: #a2abf8;
+  --hue-indigo-bg: rgb(162 171 248 / 0.13);
+  --hue-violet: #b4a2f7;
+  --hue-violet-bg: rgb(180 162 247 / 0.13);
+  --hue-pink: #f190d0;
+  --hue-pink-bg: rgb(241 144 208 / 0.13);
+  --hue-red: #f6948a;
+  --hue-red-bg: rgb(246 148 138 / 0.13);
+  --hue-orange: #ffa774;
+  --hue-orange-bg: rgb(255 167 116 / 0.13);
+  --hue-amber: #f2c14e;
+  --hue-amber-bg: rgb(242 193 78 / 0.13);
+  /* A bare brand glyph is the lime itself; only on a lime tile does it go back to ink (see .ic--brand below). */
+  --hue-brand: var(--accent);
   --hue-brand-bg: #ccff00;
-  --danger-bg: rgb(240 139 128 / 0.12);
+  --danger-bg: rgb(246 148 138 / 0.12);
   /* Dark-theme tones are light, so the glyph inside them goes near-black. */
   --icon-on: #0c0d0c;
   --icon-neutral-bg: rgb(255 255 255 / 0.06);
   --icon-brand-bg: rgb(204 255 0 / 0.12);
-  --logo-ring: rgb(255 255 255 / 0.2);
-  --scrim: rgb(0 0 0 / 0.5);
-  /* On dark, a lit top edge does the work a drop shadow does on white. */
-  --elev-1: inset 0 1px 0 rgb(255 255 255 / 0.03);
-  --elev-2: inset 0 1px 0 rgb(255 255 255 / 0.04), 0 20px 40px -24px rgb(0 0 0 / 0.7);
-  --elev-3: inset 0 1px 0 rgb(255 255 255 / 0.05), 0 24px 56px -20px rgb(0 0 0 / 0.75);
-  --orn-ink: rgb(255 255 255 / 0.085);
+  /* Dark token and chain logos would sink into the page; a faint light ring keeps their edge. */
+  --logo-ring: rgb(255 255 255 / 0.18);
+  --scrim: rgb(0 0 0 / 0.6);
+  /* On dark, a lit top edge does the work a drop shadow does on white; the shadows only add depth below. */
+  --elev-1: inset 0 1px 0 rgb(255 255 255 / 0.04);
+  --elev-2:
+    inset 0 1px 0 rgb(255 255 255 / 0.05), 0 1px 2px rgb(0 0 0 / 0.4),
+    0 20px 40px -24px rgb(0 0 0 / 0.8);
+  --elev-3:
+    inset 0 1px 0 rgb(255 255 255 / 0.06), 0 2px 6px rgb(0 0 0 / 0.4),
+    0 24px 56px -20px rgb(0 0 0 / 0.85);
+  --orn-ink: rgb(255 255 255 / 0.06);
   --orn-line: rgb(255 255 255 / 0.05);
-  --orn-glow: rgb(204 255 0 / 0.08);
+  --orn-glow: rgb(204 255 0 / 0.07);
   --tone-card: 8%;
   --tone-soft: 10%;
   --tone-well: 12%;
@@ -203,14 +213,15 @@
   --tone-bottom: 6%;
   --tone-line: 28%;
   --tone-light: rgb(255 255 255 / 0.05);
-  --pair-shell: #101211;
-  --pair-well: #222523;
-  --pair-hover: #2a2d2b;
-  --pair-panel: #1a1c1b;
+  /* The swap card: a shell one step up from the page, its panels one step up again. */
+  --pair-shell: #141617;
+  --pair-well: #222526;
+  --pair-hover: #2a2d2e;
+  --pair-panel: #1c1e1f;
   --pair-panel-line: rgb(255 255 255 / 0.06);
-  --pair-panel-line-hover: rgb(255 255 255 / 0.11);
-  --pair-edge: rgb(255 255 255 / 0.045);
-  --band: #0f110f;
+  --pair-panel-line-hover: rgb(255 255 255 / 0.12);
+  --pair-edge: rgb(255 255 255 / 0.075);
+  --band: #121314;
   color-scheme: dark;
 }
 
@@ -414,6 +425,10 @@ dd {
 :focus:not(:focus-visible) {
   outline: none;
 }
+/* Full white is stark against the soft dark surfaces; a softened ring still clears 3:1 on every dark surface. */
+:where([data-theme='dark']) :focus-visible {
+  outline-color: rgb(245 246 245 / 0.6);
+}
 /* Browser chrome inside fields is redrawn by the app: no number spinners, no clear buttons, no yellow autofill. */
 input[type='number'] {
   -moz-appearance: textfield;
@@ -547,6 +562,10 @@ p {
   --ic-fg: var(--hue-brand);
   --ic-bg: var(--hue-brand-bg);
 }
+/* On a lime tile the brand glyph stays ink in both themes. */
+[data-theme='dark'] :is(.cw__tile--more, .pf__act-icon).ic--brand {
+  --ic-fg: var(--accent-ink);
+}
 .ic--lime {
   --ic-fg: var(--hue-lime);
   --ic-bg: var(--hue-lime-bg);
@@ -672,11 +691,12 @@ p {
   height: 72px;
   padding: 0 var(--gutter-bar);
   background: transparent;
-  border-bottom: 1px solid transparent;
 }
+/* The rule is an inset shadow, not a border: a border would take a pixel from the bar and leave its contents
+   centred on a half pixel. */
 .top[data-scrolled] {
   background: var(--bg);
-  border-bottom-color: var(--line);
+  box-shadow: inset 0 -1px 0 var(--line);
 }
 .brand {
   display: inline-flex;
@@ -1509,6 +1529,12 @@ p {
   /* minmax(0, …) so a wide child (the stage's pattern) can't push the column past a classic scrollbar's viewport. */
   grid-template-columns: minmax(0, 1fr);
   min-width: 0;
+}
+/* A classic scrollbar leaves an odd page width, which centres every column on a half pixel and blurs its icons.
+   Giving up that one pixel on the right keeps the centring whole. */
+.route > .stage,
+.route > .page {
+  margin-right: calc(100% - round(down, 100%, 2px));
 }
 /* While the next network loads, the figures that belong to the old one dim; they crossfade once it lands. */
 .box .well__usd,
@@ -3124,6 +3150,19 @@ p {
   border-radius: inherit;
   background: var(--ink);
 }
+/* A solid white pill is the brightest patch on a dark page; there the pick is a lit chip with ink text. */
+[data-theme='dark'] .chip[aria-pressed='true'] {
+  background: rgb(255 255 255 / 0.14);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--hairline-strong);
+}
+[data-theme='dark'] .pp__chips .chip[aria-pressed='true'] {
+  background: transparent;
+}
+[data-theme='dark'] .pp__thumb {
+  background: rgb(255 255 255 / 0.14);
+  box-shadow: inset 0 0 0 1px var(--hairline-strong);
+}
 /* Phones: the panel spans the card's width under the tab row instead of hanging off the button. */
 @media (max-width: 520px) {
   .modes-bar {
@@ -4446,6 +4485,12 @@ p {
   box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--hue-amber) 28%, transparent);
   color: var(--ink);
 }
+/* An amber fill over near-black reads as brown; on dark the hue moves to the text and the hairline. */
+[data-theme='dark'] .ceremony__phases li[data-state='idle'] .ceremony__state {
+  background: color-mix(in oklab, var(--hue-amber) 8%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--hue-amber) 24%, transparent);
+  color: var(--hue-amber);
+}
 .ceremony__phases li[data-state='open'] .ceremony__state {
   background: var(--accent);
   box-shadow: var(--accent-edge);
@@ -5019,18 +5064,21 @@ p {
     inset 0 0 0 1px color-mix(in oklab, var(--hue-amber) var(--tone-line), transparent),
     inset 0 1px 0 var(--tone-light);
 }
+[data-theme='dark'] {
+  --caution-surface:
+    radial-gradient(
+      90% 70% at 0% 0%,
+      color-mix(in oklab, var(--hue-amber) 7%, transparent),
+      transparent 72%
+    ),
+    var(--n-box);
+  --caution-ring:
+    inset 0 0 0 1px color-mix(in oklab, var(--hue-amber) 26%, transparent),
+    inset 0 1px 0 rgb(255 255 255 / 0.04);
+}
 .tint--lime {
   --tone: var(--hue-lime);
   --tone-wash: var(--accent);
-}
-/* On dark the lime hue is the bright accent itself, so its scope runs quieter or a lime card reads as selected. */
-[data-theme='dark'] .tint--lime {
-  --tone-card: 5%;
-  --tone-soft: 7%;
-  --tone-well: 8%;
-  --tone-top: 9%;
-  --tone-bottom: 3.5%;
-  --tone-line: 16%;
 }
 .tint--green {
   --tone: var(--hue-green);
@@ -5117,6 +5165,48 @@ p {
 .tint {
   background: var(--tone-surface);
   box-shadow: var(--tone-ring);
+}
+/* On dark a scope keeps the neutral surfaces and hairlines and shows its hue only as a thin lit top line and a soft
+   glow from the top-left corner. A hue mixed into a near-black fill reads as mud (orange and amber turn brown). */
+[data-theme='dark']
+  :is(
+    .tint--lime,
+    .tint--green,
+    .tint--teal,
+    .tint--sky,
+    .tint--blue,
+    .tint--indigo,
+    .tint--violet,
+    .tint--pink,
+    .tint--orange,
+    .tint--amber,
+    .tint--red
+  ) {
+  --box: var(--n-box);
+  --surface-soft: var(--n-soft);
+  --well: var(--n-well);
+  --surface-hover: var(--n-hover);
+  --tone-edge: rgb(255 255 255 / 0.075);
+  --hairline: rgb(255 255 255 / 0.075);
+  --hairline-strong: rgb(255 255 255 / 0.13);
+  --well-line: rgb(255 255 255 / 0.045);
+  --ink-2: var(--n-ink-2);
+  --ink-3: var(--n-ink-3);
+  --tone-surface:
+    radial-gradient(
+      90% 70% at 0% 0%,
+      color-mix(in oklab, var(--tone-wash) 5.5%, transparent),
+      transparent 72%
+    ),
+    var(--n-box);
+  --tone-ring:
+    inset 0 0 0 1px var(--tone-edge),
+    inset 0 1px 0 color-mix(in oklab, var(--tone) var(--tone-crest, 42%), transparent);
+}
+/* Every hue glows at the same low strength so no card looks flatter than its neighbour; warm hues and lime still get
+   a firmer top line, where they read as themselves rather than brown or olive. */
+[data-theme='dark'] :is(.tint--orange, .tint--amber, .tint--red, .tint--pink, .tint--lime) {
+  --tone-crest: 78%;
 }
 
 /* Design rule: swap panels stay white and the card's outer edge stays very faint; do not darken either. */
@@ -5229,11 +5319,20 @@ body:not(:has(.home)) {
     inset 0 1px 0 var(--tone-light);
 }
 [data-theme='dark'] body:not(:has(.home)) {
-  --caution-surface: linear-gradient(
-    180deg,
-    color-mix(in oklab, var(--logo-lime) 12%, var(--n-box)),
-    color-mix(in oklab, var(--logo-lime) 5%, var(--n-box))
-  );
+  /* A lime wash over the whole box turns olive on near-black, so the lime shows as a corner glow, a hairline and a
+     lit top edge on a neutral surface, the same treatment as the home cards. */
+  --lime-box-dark:
+    radial-gradient(
+      90% 80% at 0% 0%,
+      color-mix(in oklab, var(--logo-lime) 6%, transparent),
+      transparent 70%
+    ),
+    var(--n-box);
+  --lime-ring-dark:
+    inset 0 0 0 1px color-mix(in oklab, var(--logo-lime) 18%, transparent),
+    inset 0 1px 0 color-mix(in oklab, var(--logo-lime) 30%, transparent);
+  --caution-surface: var(--lime-box-dark);
+  --caution-ring: var(--lime-ring-dark);
 }
 
 /*
@@ -5252,12 +5351,20 @@ body:not(:has(.home)) :is(.rl-tile, .notes__public) {
     inset 0 0 0 1px color-mix(in oklab, var(--logo-lime) 48%, transparent),
     inset 0 1px 0 var(--tone-light);
 }
+/* On dark a lime box is a restrained tint with a lime hairline; a stronger wash turns olive. */
 [data-theme='dark'] body:not(:has(.home)) :is(.rl-tile, .notes__public) {
-  background: linear-gradient(
-    180deg,
-    color-mix(in oklab, var(--logo-lime) 12%, var(--n-box)),
-    color-mix(in oklab, var(--logo-lime) 5%, var(--n-box))
-  );
+  background: var(--lime-box-dark);
+  box-shadow: var(--lime-ring-dark);
+  --ink-2: var(--n-ink-2);
+  --ink-3: var(--n-ink-3);
+}
+/* A faint lime hairline reads khaki on near-black, and any lime in the fill turns it olive; the stat tiles carry a
+   firmer hairline over a plain neutral fill. */
+[data-theme='dark'] body:not(:has(.home)) .rl-tile {
+  background: var(--n-box);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in oklab, var(--logo-lime) 30%, transparent),
+    inset 0 1px 0 color-mix(in oklab, var(--logo-lime) 45%, transparent);
 }
 
 /*
@@ -5311,6 +5418,13 @@ body .act--primary:disabled {
   color: color-mix(in oklab, var(--primary-ink) 55%, var(--primary));
   filter: none;
 }
+/* A full lime slab glares on near-black when it cannot be pressed, so on dark a waiting button steps down to a
+   neutral surface and only lights up once it can be used. */
+[data-theme='dark'] body :is(.act--accent, .act--primary):disabled {
+  background: var(--n-well);
+  color: var(--ink-3);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+}
 
 /* Short lines of body copy should never end on a single word. */
 p,
@@ -5322,6 +5436,24 @@ li {
 body * {
   scrollbar-width: thin;
   scrollbar-color: var(--hairline-strong) transparent;
+}
+/* Chromium on Windows draws a standard thin scrollbar with arrow buttons, which looks dated in the dark dialogs. The
+   standard properties switch off the ::-webkit-scrollbar thumb, so on dark they step aside and the slim rounded
+   thumb above takes over. Firefox has no such thumb and keeps the thin bar. */
+@supports selector(::-webkit-scrollbar) {
+  [data-theme='dark'] body * {
+    scrollbar-width: auto;
+    scrollbar-color: auto;
+  }
+  [data-theme='dark'] body .toc {
+    scrollbar-width: none;
+  }
+  [data-theme='dark'] ::-webkit-scrollbar-thumb {
+    background: rgb(255 255 255 / 0.16) padding-box;
+  }
+  [data-theme='dark'] ::-webkit-scrollbar-thumb:hover {
+    background: rgb(255 255 255 / 0.3) padding-box;
+  }
 }
 
 /* Lime is far lighter than the other hues, so at their mix a lime card on the home page reads as white beside its
@@ -5446,7 +5578,7 @@ body:not(:has(.home))
 }
 [data-theme='dark'] {
   --hue-amber: #f2c14e;
-  --hue-amber-bg: #3a3218;
+  --hue-amber-bg: rgb(242 193 78 / 0.13);
 }
 .mark--warn {
   --mark-tone: var(--ink-2);
@@ -5483,13 +5615,15 @@ body:not(:has(.home))
   background: rgb(11 13 12 / 0.4);
   color: #ffffff;
 }
+/* On dark the disc is a light grey with a near-black glyph; at this weight both clear 3:1 on any dark surface. */
 [data-theme='dark'] .itip.itip {
-  background: rgb(255 255 255 / 0.32);
-  color: #0c0d0c;
+  background: rgb(255 255 255 / 0.22);
+  color: #f5f6f5;
 }
 [data-theme='dark'] .itip.itip:hover,
 [data-theme='dark'] .itip.itip[data-open] {
-  background: rgb(255 255 255 / 0.55);
+  background: rgb(255 255 255 / 0.34);
+  color: #f5f6f5;
 }
 .itip__glyph {
   font-size: 9px;
@@ -5498,4 +5632,57 @@ body:not(:has(.home))
   font-variant-numeric: normal;
   pointer-events: none;
   user-select: none;
+}
+
+/*
+ * The swap card reads lighter: a slightly see-through frosted frame and very faint edges, so it floats over the page
+ * (and over the coin field on the home page) instead of sitting on it like a solid block.
+ */
+:root:not([data-theme='dark']) .box {
+  --pair-edge: rgb(11 13 12 / 0.02);
+  --pair-panel-line: rgb(11 13 12 / 0.035);
+  background: rgb(250 250 248 / 0.72);
+  -webkit-backdrop-filter: blur(16px) saturate(1.2);
+  backdrop-filter: blur(16px) saturate(1.2);
+}
+:root:not([data-theme='dark']) .box .well {
+  background: rgb(255 255 255 / 0.86);
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root:not([data-theme='dark']) .box {
+    background: #fafaf8;
+  }
+}
+
+/* The same frosted, faint-edged swap card in the dark theme: almost no frame, panels a whisper lighter than the page. */
+[data-theme='dark'] .box {
+  --pair-edge: rgb(255 255 255 / 0.012);
+  --pair-panel-line: rgb(255 255 255 / 0.025);
+  --pair-panel-line-hover: rgb(255 255 255 / 0.06);
+  --tone-light: transparent;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--pair-edge);
+  -webkit-backdrop-filter: blur(16px) saturate(1.2);
+  backdrop-filter: blur(16px) saturate(1.2);
+}
+/* Without any edge the panels melt into the dotted page texture, so each keeps a barely-there hairline. */
+[data-theme='dark'] .box .well {
+  background: rgb(255 255 255 / 0.016);
+  box-shadow: inset 0 0 0 1px var(--pair-panel-line);
+}
+[data-theme='dark'] .box .well:hover {
+  box-shadow: inset 0 0 0 1px var(--pair-panel-line-hover);
+}
+[data-theme='dark'] .box .well:has(.well__input:focus-visible) {
+  box-shadow: inset 0 0 0 1.5px var(--ink);
+}
+/* The flip button's cut-out ring takes the page colour, so it reads as a gap in the see-through card. */
+[data-theme='dark'] .box .flip__btn {
+  background: rgb(255 255 255 / 0.045);
+  box-shadow: 0 0 0 4px var(--bg);
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  [data-theme='dark'] .box {
+    background: #17191a;
+  }
 }

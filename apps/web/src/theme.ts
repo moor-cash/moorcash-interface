@@ -21,7 +21,7 @@ function apply(pref: ThemePref) {
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
   document
     .querySelector('meta[name="theme-color"]')
-    ?.setAttribute('content', dark ? '#0a0b0b' : '#ffffff');
+    ?.setAttribute('content', dark ? '#0f1010' : '#ffffff');
 }
 
 /** Keeps "Match system" in step when the OS switches between light and dark while the app is open. */

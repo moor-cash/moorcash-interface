@@ -24,7 +24,9 @@
 }
 .home .home-wrap {
   width: var(--wrap);
-  margin-inline: auto;
+  /* Centred by hand and rounded down, so an odd page width (a classic scrollbar) can't put the column on a half pixel. */
+  margin-left: round(down, (100% - var(--wrap)) / 2, 1px);
+  margin-right: auto;
 }
 /* Hero */
 .home-hero {
@@ -564,26 +566,12 @@
       animation-timeline: view();
       animation-range: entry 0% entry 30%;
     }
-    .lcard__art,
-    .lcard .mcard__art {
-      animation: art-drift linear both;
-      animation-timeline: view();
-      animation-range: cover 0% cover 100%;
-    }
   }
 }
 @keyframes card-in {
   from {
     opacity: 0;
     transform: translateY(32px);
-  }
-}
-@keyframes art-drift {
-  from {
-    transform: translateY(16px);
-  }
-  to {
-    transform: translateY(-16px);
   }
 }
 
@@ -914,6 +902,23 @@
   font-weight: var(--fw-ui);
   color: var(--ink);
 }
+/* On dark a pink mix over near-black turns the bezel and app tiles maroon; keep them graphite and let the Moor
+   tile carry the colour. */
+[data-theme='dark'] .mc-phone {
+  box-shadow:
+    0 0 0 7px color-mix(in oklab, var(--ink) 9%, var(--n-box)),
+    0 0 0 8px color-mix(in oklab, var(--ink) 14%, transparent),
+    0 40px 60px -30px rgb(0 0 0 / 0.7);
+}
+[data-theme='dark'] .mc-phone__app:not(.mc-phone__app--moor) i {
+  background: #2c2f31;
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.1),
+    inset 0 1px 0 rgb(255 255 255 / 0.08);
+}
+[data-theme='dark'] .mc-phone__app b {
+  background: #2c2f31;
+}
 
 /* 2. Limit orders and DCA: three chips over a price line that dips through a limit. */
 .mc-chart {
@@ -975,6 +980,19 @@
 .mc-sheet__row span b + b {
   width: 38%;
   background: color-mix(in oklab, var(--ink) 8%, transparent);
+}
+/* Dark on dark, the blurred rows vanish; lifting the bars and the coins keeps the statement legible as a picture. */
+[data-theme='dark'] .mc-sheet__row {
+  opacity: 1;
+}
+[data-theme='dark'] .mc-sheet__row b {
+  background: rgb(255 255 255 / 0.28);
+}
+[data-theme='dark'] .mc-sheet__row span b + b {
+  background: rgb(255 255 255 / 0.18);
+}
+[data-theme='dark'] :is(.mc-sheet, .mc-shared) {
+  background: #1d1f20;
 }
 .mc-sheet__gap {
   height: 52px;
@@ -1126,6 +1144,13 @@
   box-shadow:
     0 0 0 1px color-mix(in oklab, var(--hue) 10%, transparent),
     0 30px 60px -36px color-mix(in oklab, var(--hue) 50%, transparent);
+}
+/* A teal shadow leaks out beside the card on near-black; on dark it is a hairline with a lit top edge instead. */
+[data-theme='dark'] .tm {
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.08),
+    inset 0 1px 0 rgb(255 255 255 / 0.06),
+    0 30px 60px -36px rgb(0 0 0 / 0.7);
 }
 .tm__tabs {
   position: relative;
@@ -1439,6 +1464,18 @@
   border-radius: var(--r-xs);
   background: color-mix(in oklab, var(--hue) 16%, var(--box));
 }
+/* On dark a hue faded into the screen turns olive, so the hidden figures are plain light bars and the action
+   discs are graphite with the hue kept on the glyph. */
+[data-theme='dark'] .pw__list span {
+  background: rgb(255 255 255 / 0.1);
+}
+[data-theme='dark'] .pw__list li {
+  background: rgb(255 255 255 / 0.03);
+}
+[data-theme='dark'] .pw__actions i {
+  background: #232526;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.07);
+}
 .pw__hint {
   top: 104px;
   right: 40px;
@@ -1525,6 +1562,23 @@
 .ry__list li[data-picked='true'] em {
   opacity: 1;
   scale: 1;
+}
+/* Orange mixed into near-black reads brown, so on dark the pump and the idle relayers sit on graphite with an orange
+   hairline; only the picked relayer and the bolt stay solid orange. */
+[data-theme='dark'] :is(.ry__pump, .ry__list li:not([data-picked='true'])) {
+  background: #232526;
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.08),
+    inset 0 1px 0 rgb(255 255 255 / 0.07),
+    0 24px 40px -24px rgb(0 0 0 / 0.8);
+}
+/* The stage scales down, so the pill's 13px label lands near 10px; on dark it gets a size and weight step. */
+[data-theme='dark'] .ry__list em {
+  font-size: 14px;
+  font-weight: 700;
+}
+[data-theme='dark'] .ry__bolt {
+  box-shadow: 0 0 0 6px var(--n-box);
 }
 
 /* Governance: an upgrade proposal, its vote and its path to live. Each path segment runs from one dot's centre to
@@ -1673,6 +1727,25 @@
     inset 0 1px 0 rgb(255 255 255 / 0.14),
     inset 0 0 0 1px rgb(255 255 255 / 0.06),
     0 44px 70px -30px rgb(12 13 12 / 0.55);
+}
+/* A black icon on a near-black card needs a lit edge to separate; the tile behind it goes graphite, not grey-violet. */
+[data-theme='dark'] .mc-icon {
+  background: linear-gradient(160deg, #2a2d2e, #151617 60%, #0c0d0d);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.18),
+    inset 0 0 0 1px rgb(255 255 255 / 0.08),
+    0 44px 70px -30px rgb(0 0 0 / 0.8);
+}
+[data-theme='dark'] .mc-ghost {
+  background: #26292b;
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.14),
+    inset 0 1.5px 0 rgb(255 255 255 / 0.2);
+}
+[data-theme='dark'] .mc-grid {
+  background-image:
+    linear-gradient(rgb(255 255 255 / 0.07) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(255 255 255 / 0.07) 1px, transparent 1px);
 }
 
 /* Narrower screens */

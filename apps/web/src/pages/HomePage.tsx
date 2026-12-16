@@ -25,16 +25,15 @@ import {
   CoinsBold,
   DocumentTextBold,
   GasStationBold,
-  GlobalBold,
+  ShieldWarningBold,
   GraphDownBold,
   GraphUpBold,
   HandMoneyBold,
   LayersMinimalisticBold,
-  LockKeyholeMinimalisticBold,
+  ShieldCheckBold,
   RepeatBold,
   RoutingBold,
   ShareBold,
-  ShieldCheckBold,
   SmartphoneBold,
   DownloadMinimalisticBold,
   UploadMinimalisticBold,
@@ -438,7 +437,7 @@ function WalletPhone() {
         <span className="pw__island" />
         <p className="pw__head">
           Private balance
-          <LockKeyholeMinimalisticBold {...art(20, 'hue--green')} />
+          <ShieldCheckBold {...art(20, 'hue--green')} />
         </p>
         <p className="pw__dots">
           {Array.from({ length: 6 }, (_, i) => (
@@ -473,7 +472,7 @@ function WalletPhone() {
         </ul>
       </div>
       <span className="mc-pill pw__hint hue--green mc__l mc-bob" style={layer(2.2, {})}>
-        <LockKeyholeMinimalisticBold {...art(20)} />
+        <ShieldCheckBold {...art(20)} />
         Only you can read it
       </span>
     </>
@@ -1080,7 +1079,7 @@ function Privacy() {
             <ul>
               {HIDDEN.map((line) => (
                 <li key={line}>
-                  <IconChip icon={LockKeyholeMinimalisticBold} hue="green" />
+                  <IconChip icon={ShieldCheckBold} hue="green" />
                   {line}
                 </li>
               ))}
@@ -1091,7 +1090,7 @@ function Privacy() {
             <ul>
               {PUBLIC.map((line) => (
                 <li key={line}>
-                  <IconChip icon={GlobalBold} hue="blue" />
+                  <IconChip icon={ShieldWarningBold} hue="amber" />
                   {line}
                 </li>
               ))}

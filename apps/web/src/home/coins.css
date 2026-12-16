@@ -2,7 +2,9 @@
    and settle in once after the content, sharpen on hover, and never sit behind the content. */
 .fc-field {
   position: absolute;
-  inset: -72px 0 0;
+  /* Exactly one screen tall, so a tall hero (zoomed in, short window) never pushes the coins below the fold. */
+  inset: -72px 0 auto;
+  height: 100svh;
   z-index: 0;
   pointer-events: none;
   will-change: transform, opacity;
@@ -49,6 +51,10 @@
   height: 100%;
   object-fit: contain;
   user-select: none;
+}
+/* Apple's mark is solid black and vanishes on the dark page; Apple shows it white on dark backgrounds too. */
+[data-theme='dark'] .fc__coin > img[src$='/aapl.webp'] {
+  filter: invert(1);
 }
 .fc__label {
   position: absolute;

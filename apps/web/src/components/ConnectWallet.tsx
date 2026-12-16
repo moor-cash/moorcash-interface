@@ -51,7 +51,8 @@ function WalletIcon({ row }: { row: Pick<WalletRow, 'id' | 'name' | 'icon'> }) {
   // A CSP that blocks data: images fails the announced icon; the letter takes its place.
   const [broken, setBroken] = useState(false);
   const Mark = row.id ? MARKS[row.id] : undefined;
-  if (Mark) return <Mark size={32} variant="branded" className="logo" aria-hidden />;
+  if (Mark)
+    return <Mark size={32} variant="branded" className={`logo logo--${row.id}`} aria-hidden />;
   if (row.icon && !broken)
     return (
       <img

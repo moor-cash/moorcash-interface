@@ -368,6 +368,9 @@
   color: var(--ink);
   background: var(--surface-hover);
 }
+[data-theme='dark'] .vaddr__btn:not(:hover) {
+  color: var(--ink-2);
+}
 @media (pointer: coarse) {
   .vaddr__btn {
     width: 40px;
@@ -682,6 +685,14 @@
   inset: 0 auto 0 0;
   border-radius: inherit;
   background: var(--ink-3);
+}
+/* Full ink Against reads as a light-theme grey leaking in beside the lime; on dark it is a mid grey. */
+[data-theme='dark'] :is(.vbar__against, .vkey--against) {
+  background: rgb(255 255 255 / 0.4);
+  opacity: 1;
+}
+[data-theme='dark'] .vquorum__fill {
+  background: var(--ink-2);
 }
 .vquorum__fill[data-reached] {
   background: var(--ok);
@@ -1396,6 +1407,12 @@ fieldset.vfield > legend {
 .vtime__body p {
   margin: 0;
 }
+/* Solid white stages overpower the card on dark; done stages and the line run at half strength, the lime stage
+   still leads. */
+[data-theme='dark'] .vtime__fill,
+[data-theme='dark'] .vtime__step[data-state='done'] .vtime__mark {
+  background: rgb(245 246 245 / 0.5);
+}
 .vtime__title {
   font-size: var(--fs-ui);
   font-weight: var(--fw-head);
@@ -1918,6 +1935,20 @@ fieldset.vfield > legend {
 /* A lime action that can't run yet quiets its label, like a disabled one, so it never reads as ready to send. */
 .vbtn.is-notyet.act--accent {
   color: color-mix(in oklab, var(--accent-ink) 48%, var(--accent));
+}
+/* On dark a waiting lime slab glares, so it steps down to a neutral surface like a disabled button does there. */
+[data-theme='dark'] .vbtn.is-notyet.act--accent {
+  background: var(--n-well);
+  color: var(--ink-3);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+}
+/* A filled well sits almost on the card colour, so the waiting lime action reads as a dashed outline instead: clearly
+   not the solid-edged Unlock beside it, and clearly not ready. */
+[data-theme='dark'] .vbtn.act--accent:is(:disabled, .is-notyet) {
+  background: transparent;
+  box-shadow: none;
+  outline: 1px dashed rgb(255 255 255 / 0.22);
+  outline-offset: -1px;
 }
 /*
  * Unlock, Unstake and the other secondary actions (Change URL, Cancel unstake, Add another change) are white with a

@@ -1,8 +1,8 @@
 import { useEffect } from 'react';
 import {
   ArrowRightUpBold,
-  GlobalBold,
-  LockKeyholeMinimalisticBold,
+  ShieldWarningBold,
+  ShieldCheckBold,
   DownloadMinimalisticBold,
   UploadMinimalisticBold,
   TransferHorizontalBold,
@@ -71,14 +71,14 @@ export function Portfolio({
         <div className="pf__ghost">
           <div className="pf__ghost-tile tint">
             <span className="pf__ghost-head">
-              <IconChip icon={GlobalBold} hue="blue" size={24} />
+              <IconChip icon={ShieldWarningBold} hue="amber" size={24} />
               Public wallet
             </span>
             <small>What the wallet holds outside Moor. Anyone can look it up onchain.</small>
           </div>
           <div className="pf__ghost-tile tint">
             <span className="pf__ghost-head">
-              <IconChip icon={LockKeyholeMinimalisticBold} hue="green" size={24} />
+              <IconChip icon={ShieldCheckBold} hue="green" size={24} />
               Private balance
             </span>
             <small>What you hold in the Moor pool. Your own key reads it from the chain.</small>
@@ -154,7 +154,7 @@ export function Portfolio({
       <div className="pf__split">
         <div className="pf__card tint">
           <h2>
-            <IconChip icon={GlobalBold} hue="blue" size={24} />
+            <IconChip icon={ShieldWarningBold} hue="amber" size={24} />
             Public wallet
           </h2>
           <p className="pf__num">{mask(usdText(pubTotal))}</p>
@@ -164,7 +164,7 @@ export function Portfolio({
         </div>
         <div className="pf__card tint">
           <h2>
-            <IconChip icon={LockKeyholeMinimalisticBold} hue="green" size={24} />
+            <IconChip icon={ShieldCheckBold} hue="green" size={24} />
             Private balance
           </h2>
           {!anyPrivate ? (

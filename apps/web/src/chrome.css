@@ -993,6 +993,14 @@
 .cw__img {
   object-fit: cover;
 }
+/* OKX's mark is plain black and disappears on the dark panel; OKX itself shows it white on dark. */
+[data-theme='dark'] .cw__wallet > .logo--okx {
+  filter: invert(1);
+}
+/* Trust's deep blue shield sits near 2:1 on the dark sheet; a thin light edge keeps its shape without recolouring it. */
+[data-theme='dark'] .cw__wallet > .logo--trust {
+  filter: drop-shadow(0 0 0.75px rgb(255 255 255 / 0.85));
+}
 .cw__letter,
 .cw__tile {
   display: grid;

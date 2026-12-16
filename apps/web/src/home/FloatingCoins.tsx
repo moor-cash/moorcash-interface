@@ -77,28 +77,35 @@ function layout(w: number, h: number, rects: Rect[]): Item[] {
   const fh = h - HEADER;
   const n = LOGOS.length;
   let best: { x: number; y: number; size: number }[] = [];
-  for (let extra = 0; extra < 6 && best.length < n; extra++) {
-    const cols = Math.max(3, Math.round(Math.sqrt((n * w) / fh)) + extra);
-    const rows = Math.max(2, Math.ceil(n / cols) + extra);
-    const cw = w / cols;
-    const ch = fh / rows;
-    const clear: { x: number; y: number; size: number }[] = [];
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < cols; c++) {
-        const size = Math.round(phone ? between(36, 60) : between(48, 88));
-        const shift = r % 2 && c < cols - 1 ? 0.5 : 0;
-        const cx = cw * (c + 0.5 + shift);
-        const cy = HEADER + ch * (r + 0.5);
-        const edge = phone ? 20 : 48;
-        const x = Math.min(w - edge, Math.max(edge, cx + between(-0.3, 0.3) * cw));
-        const y = Math.min(h - 48, Math.max(HEADER + 32, cy + between(-0.3, 0.3) * ch));
-        const gap = phone ? 12 : 32;
-        const roomy = clear.every((o) => Math.hypot(o.x - x, o.y - y) > (o.size + size) / 2 + gap);
-        if (roomy && !hits(x, y, size, rects)) clear.push({ x, y, size });
+  // A roomy pass first; if a short or zoomed-in screen can't fit every coin, tighter gaps and edges get more in.
+  for (const [gapWide, edgeWide] of [
+    [32, 48],
+    [16, 24],
+  ] as const)
+    for (let extra = 0; extra < 8 && best.length < n; extra++) {
+      const cols = Math.max(3, Math.round(Math.sqrt((n * w) / fh)) + extra);
+      const rows = Math.max(2, Math.ceil(n / cols) + extra);
+      const cw = w / cols;
+      const ch = fh / rows;
+      const clear: { x: number; y: number; size: number }[] = [];
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const size = Math.round(phone ? between(36, 60) : between(48, 88));
+          const shift = r % 2 && c < cols - 1 ? 0.5 : 0;
+          const cx = cw * (c + 0.5 + shift);
+          const cy = HEADER + ch * (r + 0.5);
+          const edge = phone ? 20 : edgeWide;
+          const x = Math.min(w - edge, Math.max(edge, cx + between(-0.3, 0.3) * cw));
+          const y = Math.min(h - 48, Math.max(HEADER + 32, cy + between(-0.3, 0.3) * ch));
+          const gap = phone ? 12 : gapWide;
+          const roomy = clear.every(
+            (o) => Math.hypot(o.x - x, o.y - y) > (o.size + size) / 2 + gap,
+          );
+          if (roomy && !hits(x, y, size, rects)) clear.push({ x, y, size });
+        }
       }
+      if (clear.length > best.length) best = clear;
     }
-    if (clear.length > best.length) best = clear;
-  }
   // Coins nearest the card come first, so ETH and the stables sit closest to the swap they belong to.
   const centre = { x: w / 2, y: h / 2 };
   const ordered = [...best]
@@ -134,6 +141,12 @@ function measure(el: HTMLElement, content: HTMLElement | null): Rect[] {
     bottom: r.bottom - origin.top,
   });
   const rects = content ? [...content.children].map((b) => rel(b.getBoundingClientRect())) : [];
+  // The "See what it does" scroll hint at the bottom of the hero, with a little room around it.
+  const hint = el.closest('section')?.querySelector('.home-scroll');
+  if (hint) {
+    const r = rel(hint.getBoundingClientRect());
+    rects.push({ left: r.left - 24, top: r.top - 24, right: r.right + 24, bottom: r.bottom + 24 });
+  }
   // The header's right cluster (preferences, Connect) plus a margin under it.
   rects.push({ left: origin.width - 320, top: 0, right: origin.width, bottom: HEADER + 96 });
   return rects;
@@ -154,12 +167,16 @@ export function FloatingCoins({ content }: { content: RefObject<HTMLElement | nu
     const el = ref.current;
     if (!el) return;
     let built: Item[] | null = null;
+    let laidOut = { w: 0, h: 0 };
     const update = () => {
       const { clientWidth: w, clientHeight: h } = el;
       if (!w || !h) return;
       const rects = measure(el, content.current);
-      if (!built) {
+      // The field is laid out again for every new size (zoom, window resize), so the coins always fill the room
+      // that is left beside the content instead of being scaled down or hidden. The seeded layout keeps it stable.
+      if (!built || w !== laidOut.w || h !== laidOut.h) {
         built = layout(w, h, rects);
+        laidOut = { w, h };
         setItems(built);
       }
       setSize((s) => (s.w === w && s.h === h ? s : { w, h }));
