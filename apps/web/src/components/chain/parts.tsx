@@ -19,7 +19,7 @@ export function Addr({ address, chain }: { address: string; chain: ChainId }) {
       <button
         type="button"
         className="vaddr__btn"
-        aria-label={copied ? 'Copied' : `CopyLinear ${address}`}
+        aria-label={copied ? 'Copied' : `Copy ${address}`}
         onClick={() => {
           void navigator.clipboard?.writeText(address);
           flash('yes', 1400);

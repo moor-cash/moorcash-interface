@@ -53,6 +53,9 @@ importers:
       '@fontsource-variable/albert-sans':
         specifier: ^5.3.1
         version: 5.3.1
+      '@heroicons/react':
+        specifier: 2.2.0
+        version: 2.2.0(react@19.3.1)
       '@moor/circuits':
         specifier: workspace:*
         version: link:../../packages/circuits
@@ -529,6 +532,11 @@ packages:
 
   '@fontsource-variable/albert-sans@5.3.1':
     resolution: {integrity: sha512-2uNQ86CXh13+dDtSZZKYHGSFhzU1LUXJ2NEHS3kvHB3+HTh2LtvK/cnF7wJuSFHqFrKN92kIb7t+hzlpIeTwPQ==}
+
+  '@heroicons/react@2.2.0':
+    resolution: {integrity: sha512-LMcepvRaS9LYHJGsF0zzmgKCUim/X3N/DQKc4jepAXJ7l8QxJ1PmxJzqplF2Z3FE4PqBAIGyJAQ/w4B5dsqbtQ==}
+    peerDependencies:
+      react: '>= 16 || ^19.0.0-rc'
 
   '@humanfs/core@0.19.2':
     resolution: {integrity: sha512-UhXNm+CFMWcbChXywFwkmhqjs3PRCmcSa/hfBgLIb7oQ5HNb1wS0icWsGtSAUNgefHeI+eBrA8I1fxmbHsGdvA==}
@@ -2361,6 +2369,10 @@ snapshots:
       '@noble/hashes': 1.8.0
 
   '@fontsource-variable/albert-sans@5.3.1': {}
+
+  '@heroicons/react@2.2.0(react@19.3.1)':
+    dependencies:
+      react: 19.3.1
 
   '@humanfs/core@0.19.2':
     dependencies:

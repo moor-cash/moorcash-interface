@@ -8,9 +8,18 @@ The Moor web app includes the third-party assets below. Code dependencies keep t
 - Source: [Solar Icons Set on Figma](https://www.figma.com/community/file/1166831539721848736), shipped through the
   [`@solar-icons/react`](https://github.com/saoudi-h/solar-icons) package
 - License: [Creative Commons Attribution 4.0 International (CC BY 4.0)](https://creativecommons.org/licenses/by/4.0/)
-- Changes: none to the drawings. The app picks the Linear and Bold styles, renders them at 16, 20, 24, 32, 48 or
-  72 px, and colours them with CSS. The success check fills the ring of the Linear check-circle and animates its
-  stroke.
+- Changes: none to the drawings. The app picks the Linear and Bold styles, renders them at 24, 32, 48 or 72 px
+  (smaller icons come from Heroicons, below), and colours them with CSS. The success check fills the ring of the
+  Linear check-circle and animates its stroke.
+
+## Heroicons
+
+- Author: Tailwind Labs
+- Source: [Heroicons](https://heroicons.com/), shipped through the
+  [`@heroicons/react`](https://github.com/tailwindlabs/heroicons) package
+- License: [MIT](https://github.com/tailwindlabs/heroicons/blob/master/LICENSE)
+- Changes: none to the drawings. The app uses the 20px solid (mini) set for 20 px icons and the 16px solid (micro)
+  set for 16 px icons, and colours them with CSS.
 
 ## Simple Icons
 

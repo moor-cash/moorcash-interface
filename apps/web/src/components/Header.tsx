@@ -136,7 +136,7 @@ export function Header({
                 className="bmenu__product ic-row"
                 onClick={p.run}
               >
-                <IconChip {...NAV_GLYPHS[p.glyph]} />
+                <IconChip {...NAV_GLYPHS[p.glyph]} size={32} />
                 <span>
                   <strong>{p.title}</strong>
                   <small>{p.body}</small>

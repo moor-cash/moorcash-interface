@@ -1,9 +1,12 @@
+import { CurrencyDollarIcon as DollarMicro } from '@heroicons/react/16/solid';
+import { CurrencyDollarIcon as DollarMini } from '@heroicons/react/20/solid';
+import { DollarIcon as SolarDollar } from '@solar-icons/react/bold/dollar';
+import { sized } from '../components/sizedIcon';
 import {
   FireBold,
   HourglassBold,
   LayersMinimalisticBold,
   CoinsBold,
-  CoinsDuotone,
   type Icon,
 } from '../components/icons';
 
@@ -11,6 +14,9 @@ import type { Hue } from '../components/IconChip';
 import { Swap } from '../components/Presence';
 import { amountText, bpsText, durationText } from '../lib/format';
 import type { LiveRegistry } from '../lib/relayers';
+
+/** A coin with $ on its face: the smallest stake a relayer must put down. */
+const DollarCoin = sized(SolarDollar, DollarMini, DollarMicro);
 
 type Label =
   'Active relayers' | 'Active stake' | 'Minimum stake' | 'Unstake wait' | 'Burn per relay';
@@ -20,7 +26,7 @@ const TILE: Record<Label, { icon: Icon; hue: Hue }> = {
   'Active relayers': { icon: LayersMinimalisticBold, hue: 'blue' },
   // The total stake is a stack of coins; the minimum is the single coin a new relayer has to put down.
   'Active stake': { icon: CoinsBold, hue: 'green' },
-  'Minimum stake': { icon: CoinsDuotone, hue: 'violet' },
+  'Minimum stake': { icon: DollarCoin, hue: 'violet' },
   'Unstake wait': { icon: HourglassBold, hue: 'amber' },
   'Burn per relay': { icon: FireBold, hue: 'orange' },
 };

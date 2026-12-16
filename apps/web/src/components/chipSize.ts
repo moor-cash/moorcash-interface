@@ -1,6 +1,7 @@
 /**
  * Icon slot sizes in px, named after the row they sit in. Icons are drawn bare (no tile), so each slot maps to the
- * glyph actually drawn, always a whole step of Solar's 24px grid so edges stay sharp.
+ * glyph actually drawn: 20px slots draw a Heroicons mini glyph on its 20px grid, 24px and up a Solar glyph on its 24px
+ * grid, so edges stay sharp.
  */
 export type ChipSize = 24 | 28 | 32 | 40 | 48;
 

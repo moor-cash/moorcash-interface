@@ -1,76 +1,338 @@
 /**
- * Every UI glyph in the app comes from Solar by 480 Design (CC BY 4.0, see THIRD_PARTY_NOTICES.md), drawn on a 24px
- * grid. Render them at 16, 20 or 24px (32 or 48 for large art) so their edges land on whole pixels.
+ * UI glyphs, each drawn on the pixel grid of the size it renders at so its edges land on whole pixels:
+ * Heroicons by Tailwind Labs (MIT) at 16px (micro, 16px grid) and 20px (mini, 20px grid), Solar by 480 Design
+ * (CC BY 4.0) at 24px and up. See THIRD_PARTY_NOTICES.md. Small arrows, chevrons, marks and other line glyphs come
+ * from gridGlyphs.tsx instead: Heroicons draws them with 1.5px bars that never fill a whole pixel column. The names
+ * keep Solar's, so a call site reads the same at any size; `size` (or `px` when CSS sets the size) picks the set.
  *
- * Linear is for thin controls (close, chevrons, arrows, search); Bold is for icons that carry meaning, drawn bare in
- * their hue. Each glyph is imported from its own file so the dev server and tests never load the whole set.
+ * Every glyph is imported from its own file so the dev server and tests never load a whole set.
  */
-export type { Icon } from '@solar-icons/react/lib/types';
+import { sized } from './sizedIcon';
+import { AddIcon as SolarAddLinear } from '@solar-icons/react/linear/add';
+import { AltArrowDownIcon as SolarAltArrowDownLinear } from '@solar-icons/react/linear/alt-arrow-down';
+import { AltArrowRightIcon as SolarAltArrowRightLinear } from '@solar-icons/react/linear/alt-arrow-right';
+import { ArrowDownIcon as SolarArrowDownLinear } from '@solar-icons/react/linear/arrow-down';
+import { ArrowLeftIcon as SolarArrowLeftLinear } from '@solar-icons/react/linear/arrow-left';
+import { ArrowRightIcon as SolarArrowRightLinear } from '@solar-icons/react/linear/arrow-right';
+import { ArrowRightUpIcon as SolarArrowRightUpLinear } from '@solar-icons/react/linear/arrow-right-up';
+import { ArrowUpIcon as SolarArrowUpLinear } from '@solar-icons/react/linear/arrow-up';
+import { CheckCircleIcon as SolarCheckCircleLinear } from '@solar-icons/react/linear/check-circle';
+import { CheckIcon as SolarCheckLinear } from '@solar-icons/react/linear/check';
+import { CloseIcon as SolarCloseLinear } from '@solar-icons/react/linear/close';
+import { CopyIcon as SolarCopyLinear } from '@solar-icons/react/linear/copy';
+import { HamburgerMenuIcon as SolarHamburgerMenuLinear } from '@solar-icons/react/linear/hamburger-menu';
+import { HistoryIcon as SolarHistoryLinear } from '@solar-icons/react/linear/history';
+import { LayersMinimalisticIcon as SolarLayersMinimalisticLinear } from '@solar-icons/react/linear/layers-minimalistic';
+import { MagnifierIcon as SolarMagnifierLinear } from '@solar-icons/react/linear/magnifier';
+import { RefreshIcon as SolarRefreshLinear } from '@solar-icons/react/linear/refresh';
+import { SettingsIcon as SolarSettingsLinear } from '@solar-icons/react/linear/settings';
+import { ShuffleIcon as SolarShuffleLinear } from '@solar-icons/react/linear/shuffle';
+import { SquareArrowRightUpIcon as SolarSquareArrowRightUpLinear } from '@solar-icons/react/linear/square-arrow-right-up';
+import { TransferVerticalIcon as SolarTransferVerticalLinear } from '@solar-icons/react/linear/transfer-vertical';
+import { Tuning2Icon as SolarTuning2Linear } from '@solar-icons/react/linear/tuning-2';
+import { AddSquareIcon as SolarAddSquareBold } from '@solar-icons/react/bold/add-square';
+import { ArrowRightUpIcon as SolarArrowRightUpBold } from '@solar-icons/react/bold/arrow-right-up';
+import { BankIcon as SolarBankBold } from '@solar-icons/react/bold/bank';
+import { BillListIcon as SolarBillListBold } from '@solar-icons/react/bold/bill-list';
+import { BoltIcon as SolarBoltBold } from '@solar-icons/react/bold/bolt';
+import { BookIcon as SolarBookBold } from '@solar-icons/react/bold/book';
+import { ChatRoundDotsIcon as SolarChatRoundDotsBold } from '@solar-icons/react/bold/chat-round-dots';
+import { CheckCircleIcon as SolarCheckCircleBold } from '@solar-icons/react/bold/check-circle';
+import { ClockCircleIcon as SolarClockCircleBold } from '@solar-icons/react/bold/clock-circle';
+import { CloseCircleIcon as SolarCloseCircleBold } from '@solar-icons/react/bold/close-circle';
+import { CodeIcon as SolarCodeBold } from '@solar-icons/react/bold/code';
+import { CoinsIcon as SolarCoinsBold } from '@solar-icons/react/bold/coins';
+import { ContrastIcon as SolarContrastBold } from '@solar-icons/react/bold/contrast';
+import { DangerCircleIcon as SolarDangerCircleBold } from '@solar-icons/react/bold/danger-circle';
+import { DocumentTextIcon as SolarDocumentTextBold } from '@solar-icons/react/bold/document-text';
+import { DownloadMinimalisticIcon as SolarDownloadMinimalisticBold } from '@solar-icons/react/bold/download-minimalistic';
+import { FireIcon as SolarFireBold } from '@solar-icons/react/bold/fire';
+import { GasStationIcon as SolarGasStationBold } from '@solar-icons/react/bold/gas-station';
+import { GraphDownIcon as SolarGraphDownBold } from '@solar-icons/react/bold/graph-down';
+import { GraphUpIcon as SolarGraphUpBold } from '@solar-icons/react/bold/graph-up';
+import { HandMoneyIcon as SolarHandMoneyBold } from '@solar-icons/react/bold/hand-money';
+import { HistoryIcon as SolarHistoryBold } from '@solar-icons/react/bold/history';
+import { HourglassIcon as SolarHourglassBold } from '@solar-icons/react/bold/hourglass';
+import { InfoCircleIcon as SolarInfoCircleBold } from '@solar-icons/react/bold/info-circle';
+import { LayersMinimalisticIcon as SolarLayersMinimalisticBold } from '@solar-icons/react/bold/layers-minimalistic';
+import { MenuDotsIcon as SolarMenuDotsBold } from '@solar-icons/react/bold/menu-dots';
+import { MoonIcon as SolarMoonBold } from '@solar-icons/react/bold/moon';
+import { PieChart2Icon as SolarPieChart2Bold } from '@solar-icons/react/bold/pie-chart-2';
+import { RepeatIcon as SolarRepeatBold } from '@solar-icons/react/bold/repeat';
+import { RoutingIcon as SolarRoutingBold } from '@solar-icons/react/bold/routing';
+import { SettingsIcon as SolarSettingsBold } from '@solar-icons/react/bold/settings';
+import { ShareIcon as SolarShareBold } from '@solar-icons/react/bold/share';
+import { ShieldCheckIcon as SolarShieldCheckBold } from '@solar-icons/react/bold/shield-check';
+import { ShieldWarningIcon as SolarShieldWarningBold } from '@solar-icons/react/bold/shield-warning';
+import { SmartphoneIcon as SolarSmartphoneBold } from '@solar-icons/react/bold/smartphone';
+import { SunIcon as SolarSunBold } from '@solar-icons/react/bold/sun';
+import { TargetIcon as SolarTargetBold } from '@solar-icons/react/bold/target';
+import { TransferHorizontalIcon as SolarTransferHorizontalBold } from '@solar-icons/react/bold/transfer-horizontal';
+import { TrashBinMinimalisticIcon as SolarTrashBinMinimalisticBold } from '@solar-icons/react/bold/trash-bin-minimalistic';
+import { UploadMinimalisticIcon as SolarUploadMinimalisticBold } from '@solar-icons/react/bold/upload-minimalistic';
+import { UsersGroupRoundedIcon as SolarUsersGroupRoundedBold } from '@solar-icons/react/bold/users-group-rounded';
+import { WalletIcon as SolarWalletBold } from '@solar-icons/react/bold/wallet';
+import { WalletMoneyIcon as SolarWalletMoneyBold } from '@solar-icons/react/bold/wallet-money';
+import ArrowPathMini from '@heroicons/react/20/solid/ArrowPathIcon';
+import ArrowPathMicro from '@heroicons/react/16/solid/ArrowPathIcon';
+import ArrowPathRoundedSquareMini from '@heroicons/react/20/solid/ArrowPathRoundedSquareIcon';
+import ArrowPathRoundedSquareMicro from '@heroicons/react/16/solid/ArrowPathRoundedSquareIcon';
+import ArrowTopRightOnSquareMini from '@heroicons/react/20/solid/ArrowTopRightOnSquareIcon';
+import ArrowTopRightOnSquareMicro from '@heroicons/react/16/solid/ArrowTopRightOnSquareIcon';
+import ArrowTrendingDownMini from '@heroicons/react/20/solid/ArrowTrendingDownIcon';
+import ArrowTrendingDownMicro from '@heroicons/react/16/solid/ArrowTrendingDownIcon';
+import ArrowTrendingUpMini from '@heroicons/react/20/solid/ArrowTrendingUpIcon';
+import ArrowTrendingUpMicro from '@heroicons/react/16/solid/ArrowTrendingUpIcon';
+import ArrowTurnDownRightMini from '@heroicons/react/20/solid/ArrowTurnDownRightIcon';
+import ArrowTurnDownRightMicro from '@heroicons/react/16/solid/ArrowTurnDownRightIcon';
+import BanknotesMini from '@heroicons/react/20/solid/BanknotesIcon';
+import BanknotesMicro from '@heroicons/react/16/solid/BanknotesIcon';
+import BoltMini from '@heroicons/react/20/solid/BoltIcon';
+import BoltMicro from '@heroicons/react/16/solid/BoltIcon';
+import BookOpenMini from '@heroicons/react/20/solid/BookOpenIcon';
+import BookOpenMicro from '@heroicons/react/16/solid/BookOpenIcon';
+import BuildingLibraryMini from '@heroicons/react/20/solid/BuildingLibraryIcon';
+import BuildingLibraryMicro from '@heroicons/react/16/solid/BuildingLibraryIcon';
+import ChartPieMini from '@heroicons/react/20/solid/ChartPieIcon';
+import ChartPieMicro from '@heroicons/react/16/solid/ChartPieIcon';
+import ChatBubbleOvalLeftEllipsisMini from '@heroicons/react/20/solid/ChatBubbleOvalLeftEllipsisIcon';
+import ChatBubbleOvalLeftEllipsisMicro from '@heroicons/react/16/solid/ChatBubbleOvalLeftEllipsisIcon';
+import CheckCircleMini from '@heroicons/react/20/solid/CheckCircleIcon';
+import CheckCircleMicro from '@heroicons/react/16/solid/CheckCircleIcon';
+import CircleStackMini from '@heroicons/react/20/solid/CircleStackIcon';
+import CircleStackMicro from '@heroicons/react/16/solid/CircleStackIcon';
+import ClockMini from '@heroicons/react/20/solid/ClockIcon';
+import ClockMicro from '@heroicons/react/16/solid/ClockIcon';
+import CodeBracketMini from '@heroicons/react/20/solid/CodeBracketIcon';
+import CodeBracketMicro from '@heroicons/react/16/solid/CodeBracketIcon';
+import Cog6ToothMini from '@heroicons/react/20/solid/Cog6ToothIcon';
+import Cog6ToothMicro from '@heroicons/react/16/solid/Cog6ToothIcon';
+import ComputerDesktopMini from '@heroicons/react/20/solid/ComputerDesktopIcon';
+import ComputerDesktopMicro from '@heroicons/react/16/solid/ComputerDesktopIcon';
+import DevicePhoneMobileMini from '@heroicons/react/20/solid/DevicePhoneMobileIcon';
+import DevicePhoneMobileMicro from '@heroicons/react/16/solid/DevicePhoneMobileIcon';
+import DocumentTextMini from '@heroicons/react/20/solid/DocumentTextIcon';
+import DocumentTextMicro from '@heroicons/react/16/solid/DocumentTextIcon';
+import EllipsisHorizontalMini from '@heroicons/react/20/solid/EllipsisHorizontalIcon';
+import EllipsisHorizontalMicro from '@heroicons/react/16/solid/EllipsisHorizontalIcon';
+import ExclamationCircleMini from '@heroicons/react/20/solid/ExclamationCircleIcon';
+import ExclamationCircleMicro from '@heroicons/react/16/solid/ExclamationCircleIcon';
+import FireMini from '@heroicons/react/20/solid/FireIcon';
+import FireMicro from '@heroicons/react/16/solid/FireIcon';
+import InformationCircleMini from '@heroicons/react/20/solid/InformationCircleIcon';
+import InformationCircleMicro from '@heroicons/react/16/solid/InformationCircleIcon';
+import MoonMini from '@heroicons/react/20/solid/MoonIcon';
+import MoonMicro from '@heroicons/react/16/solid/MoonIcon';
+import ReceiptPercentMini from '@heroicons/react/20/solid/ReceiptPercentIcon';
+import ReceiptPercentMicro from '@heroicons/react/16/solid/ReceiptPercentIcon';
+import ShareMini from '@heroicons/react/20/solid/ShareIcon';
+import ShareMicro from '@heroicons/react/16/solid/ShareIcon';
+import ShieldCheckMini from '@heroicons/react/20/solid/ShieldCheckIcon';
+import ShieldCheckMicro from '@heroicons/react/16/solid/ShieldCheckIcon';
+import ShieldExclamationMini from '@heroicons/react/20/solid/ShieldExclamationIcon';
+import ShieldExclamationMicro from '@heroicons/react/16/solid/ShieldExclamationIcon';
+import Square2StackMini from '@heroicons/react/20/solid/Square2StackIcon';
+import Square2StackMicro from '@heroicons/react/16/solid/Square2StackIcon';
+import Square3Stack3DMini from '@heroicons/react/20/solid/Square3Stack3DIcon';
+import Square3Stack3DMicro from '@heroicons/react/16/solid/Square3Stack3DIcon';
+import SquaresPlusMini from '@heroicons/react/20/solid/SquaresPlusIcon';
+import SquaresPlusMicro from '@heroicons/react/16/solid/SquaresPlusIcon';
+import SunMini from '@heroicons/react/20/solid/SunIcon';
+import SunMicro from '@heroicons/react/16/solid/SunIcon';
+import TrashMini from '@heroicons/react/20/solid/TrashIcon';
+import TrashMicro from '@heroicons/react/16/solid/TrashIcon';
+import UserGroupMini from '@heroicons/react/20/solid/UserGroupIcon';
+import UserGroupMicro from '@heroicons/react/16/solid/UserGroupIcon';
+import WalletMini from '@heroicons/react/20/solid/WalletIcon';
+import WalletMicro from '@heroicons/react/16/solid/WalletIcon';
+import XCircleMini from '@heroicons/react/20/solid/XCircleIcon';
+import XCircleMicro from '@heroicons/react/16/solid/XCircleIcon';
 
-export { AddIcon as AddLinear } from '@solar-icons/react/linear/add';
-export { AltArrowDownIcon as AltArrowDownLinear } from '@solar-icons/react/linear/alt-arrow-down';
-export { AltArrowRightIcon as AltArrowRightLinear } from '@solar-icons/react/linear/alt-arrow-right';
-export { ArrowDownIcon as ArrowDownLinear } from '@solar-icons/react/linear/arrow-down';
-export { ArrowLeftIcon as ArrowLeftLinear } from '@solar-icons/react/linear/arrow-left';
-export { ArrowRightIcon as ArrowRightLinear } from '@solar-icons/react/linear/arrow-right';
-export { ArrowRightUpIcon as ArrowRightUpLinear } from '@solar-icons/react/linear/arrow-right-up';
-export { ArrowUpIcon as ArrowUpLinear } from '@solar-icons/react/linear/arrow-up';
-export { CheckCircleIcon as CheckCircleLinear } from '@solar-icons/react/linear/check-circle';
-export { CheckIcon as CheckLinear } from '@solar-icons/react/linear/check';
-export { CloseIcon as CloseLinear } from '@solar-icons/react/linear/close';
-export { CopyIcon as CopyLinear } from '@solar-icons/react/linear/copy';
-export { HamburgerMenuIcon as HamburgerMenuLinear } from '@solar-icons/react/linear/hamburger-menu';
-export { HistoryIcon as HistoryLinear } from '@solar-icons/react/linear/history';
-export { LayersMinimalisticIcon as LayersMinimalisticLinear } from '@solar-icons/react/linear/layers-minimalistic';
-export { MagnifierIcon as MagnifierLinear } from '@solar-icons/react/linear/magnifier';
-export { RefreshIcon as RefreshLinear } from '@solar-icons/react/linear/refresh';
-export { SettingsIcon as SettingsLinear } from '@solar-icons/react/linear/settings';
-export { ShuffleIcon as ShuffleLinear } from '@solar-icons/react/linear/shuffle';
-export { SquareArrowRightUpIcon as SquareArrowRightUpLinear } from '@solar-icons/react/linear/square-arrow-right-up';
-export { TransferVerticalIcon as TransferVerticalLinear } from '@solar-icons/react/linear/transfer-vertical';
-export { Tuning2Icon as Tuning2Linear } from '@solar-icons/react/linear/tuning-2';
+import {
+  AdjustmentsHorizontalMini,
+  AdjustmentsHorizontalMicro,
+  PlusMini,
+  PlusMicro,
+  Bars3Mini,
+  Bars3Micro,
+  ChevronDownMini,
+  ChevronDownMicro,
+  ChevronRightMini,
+  ChevronRightMicro,
+  ArrowLeftMini,
+  ArrowLeftMicro,
+  ArrowRightMini,
+  ArrowRightMicro,
+  ArrowUpMini,
+  ArrowUpMicro,
+  ArrowDownMini,
+  ArrowDownMicro,
+  ArrowUpRightMini,
+  ArrowUpRightMicro,
+  ArrowsRightLeftMini,
+  ArrowsRightLeftMicro,
+  ArrowDownTrayMini,
+  ArrowDownTrayMicro,
+  ArrowUpTrayMini,
+  ArrowUpTrayMicro,
+  ArrowsUpDownMini,
+  ArrowsUpDownMicro,
+  ShuffleMini,
+  ShuffleMicro,
+  MagnifyingGlassMini,
+  MagnifyingGlassMicro,
+  XMarkMini,
+  XMarkMicro,
+  CheckMini,
+  CheckMicro,
+  CrosshairMini,
+  CrosshairMicro,
+} from './gridGlyphs';
 
-export { AddSquareIcon as AddSquareBold } from '@solar-icons/react/bold/add-square';
-export { ArrowRightUpIcon as ArrowRightUpBold } from '@solar-icons/react/bold/arrow-right-up';
-export { BankIcon as BankBold } from '@solar-icons/react/bold/bank';
-export { BillListIcon as BillListBold } from '@solar-icons/react/bold/bill-list';
-export { BoltIcon as BoltBold } from '@solar-icons/react/bold/bolt';
-export { BookIcon as BookBold } from '@solar-icons/react/bold/book';
-export { ChatRoundDotsIcon as ChatRoundDotsBold } from '@solar-icons/react/bold/chat-round-dots';
-export { CheckCircleIcon as CheckCircleBold } from '@solar-icons/react/bold/check-circle';
-export { ClockCircleIcon as ClockCircleBold } from '@solar-icons/react/bold/clock-circle';
-export { CloseCircleIcon as CloseCircleBold } from '@solar-icons/react/bold/close-circle';
-export { CodeIcon as CodeBold } from '@solar-icons/react/bold/code';
-export { CoinsIcon as CoinsBold } from '@solar-icons/react/bold/coins';
-export { CoinsIcon as CoinsDuotone } from '@solar-icons/react/bold-duotone/coins';
-export { ContrastIcon as ContrastBold } from '@solar-icons/react/bold/contrast';
-export { DangerCircleIcon as DangerCircleBold } from '@solar-icons/react/bold/danger-circle';
-export { DocumentTextIcon as DocumentTextBold } from '@solar-icons/react/bold/document-text';
-export { DownloadMinimalisticIcon as DownloadMinimalisticBold } from '@solar-icons/react/bold/download-minimalistic';
-export { FireIcon as FireBold } from '@solar-icons/react/bold/fire';
-export { GasStationIcon as GasStationBold } from '@solar-icons/react/bold/gas-station';
-export { GraphDownIcon as GraphDownBold } from '@solar-icons/react/bold/graph-down';
-export { GraphUpIcon as GraphUpBold } from '@solar-icons/react/bold/graph-up';
-export { HandMoneyIcon as HandMoneyBold } from '@solar-icons/react/bold/hand-money';
-export { HistoryIcon as HistoryBold } from '@solar-icons/react/bold/history';
-export { HourglassIcon as HourglassBold } from '@solar-icons/react/bold/hourglass';
-export { InfoCircleIcon as InfoCircleBold } from '@solar-icons/react/bold/info-circle';
-export { LayersMinimalisticIcon as LayersMinimalisticBold } from '@solar-icons/react/bold/layers-minimalistic';
-export { MenuDotsIcon as MenuDotsBold } from '@solar-icons/react/bold/menu-dots';
-export { MoonIcon as MoonBold } from '@solar-icons/react/bold/moon';
-export { PieChart2Icon as PieChart2Bold } from '@solar-icons/react/bold/pie-chart-2';
-export { RepeatIcon as RepeatBold } from '@solar-icons/react/bold/repeat';
-export { RoutingIcon as RoutingBold } from '@solar-icons/react/bold/routing';
-export { SettingsIcon as SettingsBold } from '@solar-icons/react/bold/settings';
-export { ShareIcon as ShareBold } from '@solar-icons/react/bold/share';
-export { ShieldCheckIcon as ShieldCheckBold } from '@solar-icons/react/bold/shield-check';
-export { ShieldWarningIcon as ShieldWarningBold } from '@solar-icons/react/bold/shield-warning';
-export { SmartphoneIcon as SmartphoneBold } from '@solar-icons/react/bold/smartphone';
-export { SunIcon as SunBold } from '@solar-icons/react/bold/sun';
-export { TargetIcon as TargetBold } from '@solar-icons/react/bold/target';
-export { TransferHorizontalIcon as TransferHorizontalBold } from '@solar-icons/react/bold/transfer-horizontal';
-export { TrashBinMinimalisticIcon as TrashBinMinimalisticBold } from '@solar-icons/react/bold/trash-bin-minimalistic';
-export { UploadMinimalisticIcon as UploadMinimalisticBold } from '@solar-icons/react/bold/upload-minimalistic';
-export { UsersGroupRoundedIcon as UsersGroupRoundedBold } from '@solar-icons/react/bold/users-group-rounded';
-export { WalletIcon as WalletBold } from '@solar-icons/react/bold/wallet';
-export { WalletMoneyIcon as WalletMoneyBold } from '@solar-icons/react/bold/wallet-money';
+export type { Icon, IconProps } from './sizedIcon';
+
+export const AddLinear = sized(SolarAddLinear, PlusMini, PlusMicro);
+export const AltArrowDownLinear = sized(SolarAltArrowDownLinear, ChevronDownMini, ChevronDownMicro);
+export const AltArrowRightLinear = sized(
+  SolarAltArrowRightLinear,
+  ChevronRightMini,
+  ChevronRightMicro,
+);
+export const ArrowDownLinear = sized(SolarArrowDownLinear, ArrowDownMini, ArrowDownMicro);
+export const ArrowLeftLinear = sized(SolarArrowLeftLinear, ArrowLeftMini, ArrowLeftMicro);
+export const ArrowRightLinear = sized(SolarArrowRightLinear, ArrowRightMini, ArrowRightMicro);
+export const ArrowRightUpLinear = sized(
+  SolarArrowRightUpLinear,
+  ArrowUpRightMini,
+  ArrowUpRightMicro,
+);
+export const ArrowUpLinear = sized(SolarArrowUpLinear, ArrowUpMini, ArrowUpMicro);
+export const CheckCircleLinear = sized(SolarCheckCircleLinear, CheckCircleMini, CheckCircleMicro);
+export const CheckLinear = sized(SolarCheckLinear, CheckMini, CheckMicro);
+export const CloseLinear = sized(SolarCloseLinear, XMarkMini, XMarkMicro);
+export const CopyLinear = sized(SolarCopyLinear, Square2StackMini, Square2StackMicro);
+export const HamburgerMenuLinear = sized(SolarHamburgerMenuLinear, Bars3Mini, Bars3Micro);
+export const HistoryLinear = sized(SolarHistoryLinear, ClockMini, ClockMicro);
+export const LayersMinimalisticLinear = sized(
+  SolarLayersMinimalisticLinear,
+  Square3Stack3DMini,
+  Square3Stack3DMicro,
+);
+export const MagnifierLinear = sized(
+  SolarMagnifierLinear,
+  MagnifyingGlassMini,
+  MagnifyingGlassMicro,
+);
+export const RefreshLinear = sized(SolarRefreshLinear, ArrowPathMini, ArrowPathMicro);
+export const SettingsLinear = sized(SolarSettingsLinear, Cog6ToothMini, Cog6ToothMicro);
+export const ShuffleLinear = sized(SolarShuffleLinear, ShuffleMini, ShuffleMicro);
+export const SquareArrowRightUpLinear = sized(
+  SolarSquareArrowRightUpLinear,
+  ArrowTopRightOnSquareMini,
+  ArrowTopRightOnSquareMicro,
+);
+export const TransferVerticalLinear = sized(
+  SolarTransferVerticalLinear,
+  ArrowsUpDownMini,
+  ArrowsUpDownMicro,
+);
+export const Tuning2Linear = sized(
+  SolarTuning2Linear,
+  AdjustmentsHorizontalMini,
+  AdjustmentsHorizontalMicro,
+);
+export const AddSquareBold = sized(SolarAddSquareBold, SquaresPlusMini, SquaresPlusMicro);
+export const ArrowRightUpBold = sized(SolarArrowRightUpBold, ArrowUpRightMini, ArrowUpRightMicro);
+export const BankBold = sized(SolarBankBold, BuildingLibraryMini, BuildingLibraryMicro);
+export const BillListBold = sized(SolarBillListBold, ReceiptPercentMini, ReceiptPercentMicro);
+export const BoltBold = sized(SolarBoltBold, BoltMini, BoltMicro);
+export const BookBold = sized(SolarBookBold, BookOpenMini, BookOpenMicro);
+export const ChatRoundDotsBold = sized(
+  SolarChatRoundDotsBold,
+  ChatBubbleOvalLeftEllipsisMini,
+  ChatBubbleOvalLeftEllipsisMicro,
+);
+export const CheckCircleBold = sized(SolarCheckCircleBold, CheckCircleMini, CheckCircleMicro);
+export const ClockCircleBold = sized(SolarClockCircleBold, ClockMini, ClockMicro);
+export const CloseCircleBold = sized(SolarCloseCircleBold, XCircleMini, XCircleMicro);
+export const CodeBold = sized(SolarCodeBold, CodeBracketMini, CodeBracketMicro);
+export const CoinsBold = sized(SolarCoinsBold, CircleStackMini, CircleStackMicro);
+export const ContrastBold = sized(SolarContrastBold, ComputerDesktopMini, ComputerDesktopMicro);
+export const DangerCircleBold = sized(
+  SolarDangerCircleBold,
+  ExclamationCircleMini,
+  ExclamationCircleMicro,
+);
+export const DocumentTextBold = sized(SolarDocumentTextBold, DocumentTextMini, DocumentTextMicro);
+export const DownloadMinimalisticBold = sized(
+  SolarDownloadMinimalisticBold,
+  ArrowDownTrayMini,
+  ArrowDownTrayMicro,
+);
+export const FireBold = sized(SolarFireBold, FireMini, FireMicro);
+export const GasStationBold = sized(SolarGasStationBold);
+export const GraphDownBold = sized(
+  SolarGraphDownBold,
+  ArrowTrendingDownMini,
+  ArrowTrendingDownMicro,
+);
+export const GraphUpBold = sized(SolarGraphUpBold, ArrowTrendingUpMini, ArrowTrendingUpMicro);
+export const HandMoneyBold = sized(SolarHandMoneyBold, BanknotesMini, BanknotesMicro);
+export const HistoryBold = sized(SolarHistoryBold, ClockMini, ClockMicro);
+export const HourglassBold = sized(SolarHourglassBold, ClockMini, ClockMicro);
+export const InfoCircleBold = sized(
+  SolarInfoCircleBold,
+  InformationCircleMini,
+  InformationCircleMicro,
+);
+export const LayersMinimalisticBold = sized(
+  SolarLayersMinimalisticBold,
+  Square3Stack3DMini,
+  Square3Stack3DMicro,
+);
+export const MenuDotsBold = sized(
+  SolarMenuDotsBold,
+  EllipsisHorizontalMini,
+  EllipsisHorizontalMicro,
+);
+export const MoonBold = sized(SolarMoonBold, MoonMini, MoonMicro);
+export const PieChart2Bold = sized(SolarPieChart2Bold, ChartPieMini, ChartPieMicro);
+export const RepeatBold = sized(
+  SolarRepeatBold,
+  ArrowPathRoundedSquareMini,
+  ArrowPathRoundedSquareMicro,
+);
+export const RoutingBold = sized(SolarRoutingBold, ArrowTurnDownRightMini, ArrowTurnDownRightMicro);
+export const SettingsBold = sized(SolarSettingsBold, Cog6ToothMini, Cog6ToothMicro);
+export const ShareBold = sized(SolarShareBold, ShareMini, ShareMicro);
+export const ShieldCheckBold = sized(SolarShieldCheckBold, ShieldCheckMini, ShieldCheckMicro);
+export const ShieldWarningBold = sized(
+  SolarShieldWarningBold,
+  ShieldExclamationMini,
+  ShieldExclamationMicro,
+);
+export const SmartphoneBold = sized(
+  SolarSmartphoneBold,
+  DevicePhoneMobileMini,
+  DevicePhoneMobileMicro,
+);
+export const SunBold = sized(SolarSunBold, SunMini, SunMicro);
+export const TargetBold = sized(SolarTargetBold, CrosshairMini, CrosshairMicro);
+export const TransferHorizontalBold = sized(
+  SolarTransferHorizontalBold,
+  ArrowsRightLeftMini,
+  ArrowsRightLeftMicro,
+);
+export const TrashBinMinimalisticBold = sized(SolarTrashBinMinimalisticBold, TrashMini, TrashMicro);
+export const UploadMinimalisticBold = sized(
+  SolarUploadMinimalisticBold,
+  ArrowUpTrayMini,
+  ArrowUpTrayMicro,
+);
+export const UsersGroupRoundedBold = sized(
+  SolarUsersGroupRoundedBold,
+  UserGroupMini,
+  UserGroupMicro,
+);
+export const WalletBold = sized(SolarWalletBold, WalletMini, WalletMicro);
+export const WalletMoneyBold = sized(SolarWalletMoneyBold, WalletMini, WalletMicro);

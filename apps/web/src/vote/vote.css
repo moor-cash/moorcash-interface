@@ -364,6 +364,10 @@
   border-radius: var(--r-xs);
   color: var(--ink-3);
 }
+/* Inside the inline-block Swap wrapper an inline svg sits on the text baseline, a few px above centre. */
+.vaddr__btn svg {
+  display: block;
+}
 .vaddr__btn:hover {
   color: var(--ink);
   background: var(--surface-hover);

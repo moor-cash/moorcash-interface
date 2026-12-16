@@ -510,7 +510,7 @@ p {
   opacity: 0;
 }
 
-/* Icons that carry meaning (done, can't, careful, note) render through <Mark>: a Solar circle glyph in the tone, its
+/* Icons that carry meaning (done, can't, careful, note) render through <Mark>: a solid circle glyph in the tone, its
    check, cross, bang or i cut out so the surface shows through. Decorative and navigation icons take no tone and
    inherit the text colour. */
 .mark {
@@ -556,7 +556,7 @@ p {
   --icon-on: var(--accent);
 }
 
-/* Content icons (features, products, steps, rules) are bare Solar glyphs drawn filled in the hue of what they mean,
+/* Content icons (features, products, steps, rules) are bare glyphs drawn filled in the hue of what they mean,
    with no tile behind them; --ic-bg tints the few round action buttons. Controls (close, chevrons, search, back, external links, copy) never get a hue. */
 .ic--brand {
   --ic-fg: var(--hue-brand);
@@ -618,7 +618,7 @@ p {
   height: var(--ic, 20px);
   color: var(--ic-fg);
 }
-/* --ic is the slot and --ic-glyph the glyph; both are the same whole Solar grid step (16, 20, 24 or 32px). */
+/* --ic is the slot and --ic-glyph the glyph; both are a size with its own glyph grid (16, 20, 24 or 32px). */
 .ic-chip > svg {
   display: block;
   width: var(--ic-glyph, 20px);
@@ -5687,19 +5687,8 @@ body:not(:has(.home))
   }
 }
 
-/*
- * Solar's line icons ask for a 1.5 stroke on a 24 grid, which is a single pixel or less at 16-20px and smears grey on
- * a 1x screen. Small line icons get a 2.5 stroke (1.7-2px drawn), the weight of the text beside them; 24px and larger
- * ones keep 2 so they do not turn heavy.
- */
+/* Solar draws only the 24px-and-up glyphs (smaller ones are Heroicons on their own grid). Its line icons ask for a 1.5
+   stroke, which reads thin beside text; 2 matches the weight of the type around them. */
 :root {
-  --solar-stroke-width: 2.5;
-}
-svg.solar:is(
-    [style*='width: 24px'],
-    [style*='width: 32px'],
-    [style*='width: 48px'],
-    [style*='width: 72px']
-  ) {
   --solar-stroke-width: 2;
 }

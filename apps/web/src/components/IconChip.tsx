@@ -35,7 +35,7 @@ type Props = {
   className?: string;
 };
 
-/** A content icon: the bare Solar glyph drawn solid in its hue, with no tile behind it. */
+/** A content icon: the bare glyph drawn solid in its hue, with no tile behind it. */
 export function IconChip({ icon: Glyph, hue, size, className }: Props) {
   const glyph = size ? `${CHIP_GLYPH[size]}px` : undefined;
   const style = glyph ? ({ '--ic': glyph, '--ic-glyph': glyph } as CSSProperties) : undefined;
@@ -45,7 +45,7 @@ export function IconChip({ icon: Glyph, hue, size, className }: Props) {
       style={style}
       aria-hidden="true"
     >
-      <Glyph />
+      <Glyph px={size ? CHIP_GLYPH[size] : undefined} />
     </span>
   );
 }

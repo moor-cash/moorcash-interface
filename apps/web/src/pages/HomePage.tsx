@@ -411,6 +411,7 @@ const layer = (d: number, style: CSSProperties): CSSProperties =>
 
 /** Props for a glyph inside a scaled picture; `.art-glyph` snaps its on-screen size to whole pixels. */
 const art = (px: 16 | 20 | 24 | 32 | 72, className?: string) => ({
+  px,
   className: className ? `art-glyph ${className}` : 'art-glyph',
   style: { '--g': `${px}px` } as CSSProperties,
 });
@@ -1141,7 +1142,9 @@ function Explore() {
           {EXPLORE.map((e) => (
             <li key={e.title}>
               <Link className={`hue--${e.hue}`} href={e.href}>
-                <IconChip icon={e.icon} hue={e.hue} />
+                {/* 24px on wide screens, 20px on phones: each size draws its own glyph set. */}
+                <IconChip className="home-explore__ic" icon={e.icon} hue={e.hue} size={32} />
+                <IconChip className="home-explore__ic--sm" icon={e.icon} hue={e.hue} size={24} />
                 <strong>{e.title}</strong>
                 <span>{e.body}</span>
                 <ArrowRightUpLinear size={24} aria-hidden="true" />
