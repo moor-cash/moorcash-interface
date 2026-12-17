@@ -18,7 +18,6 @@ import {
   hostOf,
   relayerStatus,
   sortRows,
-  unstakeState,
   type LiveRegistry,
   type RelayerAccount,
   type RelayerFilter,
@@ -33,7 +32,8 @@ import { RelayerChip } from './StatusChip';
 import { SortMenu } from './SortMenu';
 import { SummaryGhost, SummaryStrip } from './SummaryStrip';
 import { Countdown } from '../components/chain/Countdown';
-import { nowSeconds, useNow } from '../components/chain/useNow';
+import { nowSeconds } from '../components/chain/useNow';
+import { useUnstakeState } from './hooks';
 
 const SUB = 'Independent operators that send private transactions for you. Moor runs none of them.';
 
@@ -61,9 +61,8 @@ function Head({ mine }: { mine: RelayerAccount | null }) {
 
 /** One line about the connected wallet's own listing, above the list. */
 function MineStrip({ live, mine }: { live: LiveRegistry; mine: RelayerAccount }) {
-  const now = useNow(mine.pending > 0n ? 1000 : 60_000);
   const { symbol, decimals } = live.rules.token;
-  const unstake = unstakeState(mine, now);
+  const unstake = useUnstakeState(mine);
   return (
     <div className="vcard rl-mine-strip">
       <p className="rl-mine-strip__line">

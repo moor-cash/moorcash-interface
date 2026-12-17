@@ -1,6 +1,6 @@
 /**
  * The app's one motion system. CSS uses the matching tokens in index.css (--ease-out, --d-fast, --d-med, --d-slow);
- * JS animations (motion, vaul) use the presets here so both feel the same.
+ * JS animations (motion, the Base UI drawer) use the presets here so both feel the same.
  *
  * Values follow Uniswap's web curve table (packages/tailwind/src/animations/curves.ts in Uniswap/interface @675b2c9,
  * GPL-3.0-or-later): short tweens on transform and opacity, no overshoot. Their springs render as these beziers on web.

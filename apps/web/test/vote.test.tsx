@@ -211,8 +211,9 @@ function fixture() {
     id: 7n,
     proposer: OTHER,
     token: GOV,
-    voteEnd: now + 3 * DAY + 5 * 3600,
-    executableAt: now + 17 * DAY + 5 * 3600,
+    // The extra 30 s keeps "3 days 5 hours" true if the clock crosses a second before render.
+    voteEnd: now + 3 * DAY + 5 * 3600 + 30,
+    executableAt: now + 17 * DAY + 5 * 3600 + 30,
     executed: false,
     quorum: 100n * UNIT,
     forVotes: 40n * UNIT,

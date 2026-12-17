@@ -170,3 +170,14 @@ export function usePopover() {
   }, []);
   return { open, setOpen, root, trigger, pick };
 }
+
+/** The value once it has held still for `ms`, so a warning tied to typing waits for a pause instead of flickering per key. */
+export function useSettled<T>(value: T, ms: number): T {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    if (Object.is(value, settled)) return;
+    const t = setTimeout(() => setSettled(value), ms);
+    return () => clearTimeout(t);
+  }, [value, settled, ms]);
+  return settled;
+}

@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { memo, useId, useState } from 'react';
 import { m } from 'motion/react';
 import { CloseLinear } from '../components/icons';
 
@@ -14,13 +14,13 @@ import {
   type ProposalData,
   type TokenInfo,
 } from '../lib/governance';
-import { SPRING } from '../lib/motion';
+import { SPRING, usePhone } from '../lib/motion';
 import { useTx } from './useTx';
 import type { GovActions } from './useGovernance';
 import { ErrorLine, TxButton } from '../components/chain/parts';
 
 /** For or Against with every token you have locked; a second vote replaces the first. */
-export function VoteDialog({
+export const VoteDialog = memo(function VoteDialog({
   open,
   onClose,
   proposal,
@@ -49,11 +49,13 @@ export function VoteDialog({
   const tooLong = bytes > MAX_COMMENT_BYTES;
   const amount = (v: bigint) => `${amountText(v, token.decimals)} ${token.symbol}`;
   const done = tx.phase === 'done';
+  // A phone sheet already sizes itself to its content; an eased height inside it would only add layout work.
+  const phone = usePhone();
   const heading = demo ? 'Vote on the example' : `Vote on proposal ${proposal.id}`;
 
   return (
     <Overlay open={open} onClose={onClose} label={heading} desktop="modal" className="vdlg">
-      <AutoHeight spring>
+      <AutoHeight spring off={phone}>
         <div className="vdlg__body">
           <header className="vdlg__head">
             <h2>{heading}</h2>
@@ -88,6 +90,19 @@ export function VoteDialog({
             ) : (
               <div className="vdlg__form">
                 <div className="vseg" role="radiogroup" aria-label="Your vote">
+                  {/* One thumb that slides on a transform, so picking a side never measures layout inside the sheet. */}
+                  {choice !== null && (
+                    <span className="vseg__track" aria-hidden="true">
+                      <m.span
+                        className="vseg__slot"
+                        initial={false}
+                        animate={{ x: choice ? '0%' : '100%' }}
+                        transition={SPRING.snappy}
+                      >
+                        <span className="vseg__thumb" />
+                      </m.span>
+                    </span>
+                  )}
                   {([true, false] as const).map((support) => (
                     <button
                       key={String(support)}
@@ -99,14 +114,6 @@ export function VoteDialog({
                       disabled={tx.busy}
                       onClick={() => setChoice(support)}
                     >
-                      {choice === support && (
-                        <m.span
-                          className="vseg__thumb"
-                          layoutId="vote-choice"
-                          transition={SPRING.snappy}
-                          aria-hidden="true"
-                        />
-                      )}
                       <span className="vseg__label">{support ? 'For' : 'Against'}</span>
                     </button>
                   ))}
@@ -180,4 +187,4 @@ export function VoteDialog({
       </AutoHeight>
     </Overlay>
   );
-}
+});

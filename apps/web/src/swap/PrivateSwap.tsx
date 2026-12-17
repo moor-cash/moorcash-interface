@@ -16,6 +16,7 @@ import { useChainReset } from '../lib/useChainReset';
 import { fromUnits, toUnits } from '../lib/units';
 import { localToken, moorAddressCheck, moorPrefix, useLocalAction } from '../lib/localAction';
 import { Well } from '../components/Well';
+import { carriedPick } from '../components/tokenCarry';
 import { Review } from '../components/Review';
 import { Unavailable } from '../components/Unavailable';
 import { QuoteRing } from '../components/QuoteRing';
@@ -128,8 +129,10 @@ function PrivateSwapForm() {
   const [recipients, setRecipients] = useState<Recipient[]>([{ address: '', amount: '' }]);
   const [frozen, setFrozen] = useState<Frozen | null>(null);
   useChainReset((c) => {
-    setFrom(stableFor(c));
-    setTo(chainOf(c).native);
+    const stable = stableFor(c);
+    const picked = carriedPick(c, 'Buy token');
+    setFrom(stable);
+    setTo(picked && picked !== stable ? picked : chainOf(c).native);
     setAmount('');
     setSendOn(false);
     setRecipients([{ address: '', amount: '' }]);

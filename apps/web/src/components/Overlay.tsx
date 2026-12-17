@@ -1,9 +1,19 @@
-import { lazy, Suspense, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, m } from 'motion/react';
 
 import { useDialogFocus } from '../lib/hooks';
 import { DURATION, EASE_FAST, EASE_IN_OUT, usePhone } from '../lib/motion';
+import { useCountOpenOverlay } from '../lib/overlays';
 
 export type OverlayProps = {
   open: boolean;
@@ -27,25 +37,54 @@ export type OverlayProps = {
 
 /**
  * Every Moor overlay goes through here, so all of them open, close and trap focus the same way: a draggable bottom
- * sheet on phones (vaul), and a motion-animated modal or panel on larger screens.
+ * sheet on phones (Base UI Drawer), and a motion-animated modal or panel on larger screens.
  */
 export function Overlay(props: OverlayProps) {
   const phone = usePhone();
-  // A sheet-only overlay on a wide screen (the header menu, hidden there) fetches vaul on first open, not on load.
+  // A desktop corner panel leaves the page in view, so its clocks keep ticking beside it.
+  useCountOpenOverlay(props.open && (phone || !!props.alwaysSheet || props.desktop === 'modal'));
+  // Phones get the drawer's chunk while the page is idle, so the first sheet to open does not wait for it.
+  const [warming, setWarming] = useState(false);
+  useEffect(() => {
+    if (!phone) return;
+    let idle = 0;
+    void loadSheet().then(() => {
+      if (sheetWarmed || !('requestIdleCallback' in window)) return;
+      idle = window.requestIdleCallback(() => {
+        if (sheetWarmed) return;
+        sheetWarmed = true;
+        setWarming(true);
+      });
+    });
+    return () => {
+      if (idle) window.cancelIdleCallback(idle);
+    };
+  }, [phone]);
+  const stopWarming = useCallback(() => setWarming(false), []);
+  const warmup = warming && (
+    <Suspense fallback={null}>
+      <SheetWarmup onDone={stopWarming} />
+    </Suspense>
+  );
+  // A sheet-only overlay on a wide screen (the header menu, hidden there) fetches the drawer on first open, not on load.
   const [opened, setOpened] = useState(props.open);
   if (props.open && !opened) setOpened(true);
   if (!phone && !props.alwaysSheet) return <DesktopLayer {...props} />;
   if (!phone && !opened) return null;
-  // A closed sheet renders nothing, so it can wait for vaul's chunk without a fallback.
+  // A closed sheet renders nothing, so it can wait for the drawer's chunk without a fallback.
   return (
     <Suspense fallback={null}>
       <PhoneSheet {...props} />
+      {warmup}
     </Suspense>
   );
 }
 
-// vaul and its dialog stack only matter on phones, so desktops never download them.
-const PhoneSheet = lazy(() => import('./PhoneSheet'));
+// The drawer and its dialog stack only matter on phones, so desktops never download them.
+const loadSheet = () => import('./PhoneSheet');
+const PhoneSheet = lazy(loadSheet);
+const SheetWarmup = lazy(() => loadSheet().then((m) => ({ default: m.SheetWarmup })));
+let sheetWarmed = false;
 
 function DesktopLayer(props: OverlayProps) {
   return createPortal(

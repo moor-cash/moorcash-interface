@@ -453,6 +453,8 @@ describe('stake dialog, fed a fixture', () => {
     fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: '20' } });
     expect(within(dialog).getByRole('button', { name: 'Allow 20 TEST' })).toBeEnabled();
     fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: '60' } });
-    expect(within(dialog).getByText('That is more than your wallet holds.')).toBeInTheDocument();
+    expect(
+      await within(dialog).findByText('That is more than your wallet holds.'),
+    ).toBeInTheDocument();
   });
 });

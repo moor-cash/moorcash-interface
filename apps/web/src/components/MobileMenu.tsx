@@ -113,14 +113,8 @@ export function MobileMenu({
                     r.run();
                   }}
                 >
-                  {r.current && (
-                    <m.span
-                      className="mmenu__mark"
-                      layoutId="mmenu-current"
-                      transition={SPRING.snappy}
-                      aria-hidden="true"
-                    />
-                  )}
+                  {/* A plain mark: the menu closes on every pick, so a shared-layout slide would only cost a measure. */}
+                  {r.current && <span className="mmenu__mark" aria-hidden="true" />}
                   <IconChip {...NAV_GLYPHS[r.glyph]} size={32} />
                   {r.label}
                 </button>

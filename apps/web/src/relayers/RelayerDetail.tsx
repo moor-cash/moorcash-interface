@@ -16,24 +16,17 @@ import { RELAYERS_PATH } from '../content/pages';
 import { shortHex } from '../lib/address';
 import { amountText, dateText, pctText } from '../lib/format';
 import { useFlash } from '../lib/hooks';
-import {
-  isHttps,
-  unstakeState,
-  type LiveRegistry,
-  type RelayerAccount,
-  type RelayerRow,
-} from '../lib/relayers';
+import { isHttps, type LiveRegistry, type RelayerAccount, type RelayerRow } from '../lib/relayers';
 import { useSession } from '../lib/session';
 import { EXAMPLE_NOTE, exampleProbe } from './example';
 import { FeeList } from './FeeList';
-import { useFeeDoc } from './hooks';
+import { useFeeDoc, useUnstakeState } from './hooks';
 import { ShareBar } from './ShareBar';
 import { ExampleChip, FlagChip, RelayerChip } from './StatusChip';
 import type { FeeProbe, RelayerActions } from './useRelayers';
 import { YourRelayer } from './YourRelayer';
 import { Addr, Card } from '../components/chain/parts';
 import { Countdown } from '../components/chain/Countdown';
-import { useNow } from '../components/chain/useNow';
 
 function Back() {
   return (
@@ -129,12 +122,11 @@ export function RelayerDetail({
   /** The illustrative relayer: a banner with its own controls, made-up fees, and actions that send nothing. */
   example?: { controls: ReactNode };
 }) {
-  const now = useNow(row.pending > 0n ? 1000 : 60_000);
   const fees = useFeeDoc(row.url, example ? exampleProbe : probe);
   const { symbol, decimals } = live.rules.token;
   const mine = account?.registered && account.address === row.address ? account : null;
   const meElsewhere = account?.registered && !mine ? account.address : null;
-  const unstake = unstakeState(row, now);
+  const unstake = useUnstakeState(row);
   const stats = live.relays?.get(row.address.toLowerCase());
 
   return (

@@ -19,15 +19,11 @@ test('a chain without a pool shows every screen, each leading to Connect wallet,
   await expect(page.getByText('Not available on this chain yet')).toHaveCount(0);
   for (const name of ['Swap', 'Send', 'Withdraw']) {
     await page.getByRole('tab', { name }).click();
-    const connect = page.getByRole('tabpanel').getByRole('button', { name: 'Connect wallet' });
-    // The outgoing panel stays in the DOM while it animates out.
-    await expect(connect).toHaveCount(1);
-    await expect(connect).toBeEnabled();
+    await expect(
+      page.getByRole('tabpanel').getByRole('button', { name: 'Connect wallet' }),
+    ).toBeEnabled();
   }
-  const support = page.getByRole('contentinfo').getByRole('link', { name: /Support/ });
-  // A phone keeps nothing below the trade card; the footer links move to the menu sheet there.
-  if ((page.viewportSize()?.width ?? 0) > 520) await expect(support).toBeVisible();
-  else await expect(support).toBeHidden();
+  await expect(page.getByRole('contentinfo').getByRole('link', { name: /Support/ })).toBeVisible();
   await expect(page.getByRole('switch', { name: /mode/i })).toHaveCount(0);
   await expect(page.getByRole('tab', { name: 'Limit' })).toHaveCount(0);
 
@@ -36,10 +32,8 @@ test('a chain without a pool shows every screen, each leading to Connect wallet,
 
 test('the local test chain is not offered in a production build', async ({ page }) => {
   await page.goto('/swap');
-  await page.getByRole('button', { name: /^Sell token:/ }).click();
   await page.getByRole('button', { name: /^Network:/ }).click();
-  const networks = page.getByRole('group', { name: 'Network' });
-  await expect(networks.getByRole('button', { name: 'Ethereum' })).toBeVisible();
-  await expect(networks.getByRole('button', { name: /Avalanche/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Ethereum' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Avalanche/ })).toHaveCount(0);
   await expect(page.getByText('Local test chain')).toHaveCount(0);
 });

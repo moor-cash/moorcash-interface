@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState, type ComponentProps } from 'react';
 import { ArrowLeftLinear, HourglassBold } from '../components/icons';
 
 import { Link } from '../components/Link';
@@ -111,6 +111,46 @@ function Results({ live, p, closed }: { live: LiveGov; p: ProposalData; closed: 
   );
 }
 
+/** Lets the page open the vote dialog without holding its state, so the page does not re-render when it opens. */
+type Opener = { open: () => void; listen: (fn: () => void) => () => void };
+
+function createOpener(): Opener {
+  let listener: (() => void) | null = null;
+  return {
+    open: () => listener?.(),
+    listen: (fn) => {
+      listener = fn;
+      return () => {
+        listener = null;
+      };
+    },
+  };
+}
+
+/**
+ * Holds the vote dialog's open state away from the page, so opening it re-renders only the dialog and not the whole
+ * proposal (its text, calls and voters) in the same tap.
+ */
+function VoteHost({
+  opener,
+  ...dialog
+}: Omit<ComponentProps<typeof VoteDialog>, 'open' | 'onClose'> & { opener: Opener }) {
+  const [open, setOpen] = useState(false);
+  // A fresh key per opening starts each vote from a clean dialog.
+  const [key, setKey] = useState(0);
+  useEffect(
+    () =>
+      opener.listen(() => {
+        setKey((k) => k + 1);
+        setOpen(true);
+      }),
+    [opener],
+  );
+  // Stable, so the memoised VoteDialog skips renders it does not need.
+  const close = useCallback(() => setOpen(false), []);
+  return <VoteDialog key={key} open={open} onClose={close} {...dialog} />;
+}
+
 /** One proposal: what it changes, how the vote stands, where it is in its stages, and the one action it allows now. */
 export function ProposalDetail({
   live,
@@ -141,16 +181,12 @@ export function ProposalDetail({
   const { decimals, symbol } = live.token;
   const amount = (v: bigint) => `${amountText(v, decimals)} ${symbol}`;
 
-  const [voteOpen, setVoteOpen] = useState(false);
-  const [voteKey, setVoteKey] = useState(0);
+  const [voteOpener] = useState(createOpener);
   const [lockReq, setLockReq] = useState<LockRequest | null>(null);
   const [lockOpen, setLockOpen] = useState(false);
   const exec = useTx();
 
-  const openVote = () => {
-    setVoteKey((k) => k + 1);
-    setVoteOpen(true);
-  };
+  const openVote = voteOpener.open;
   const openLock = () => {
     setLockReq({ mode: 'lock', n: (lockReq?.n ?? 0) + 1 });
     setLockOpen(true);
@@ -322,10 +358,8 @@ export function ProposalDetail({
       {phone && action && <div className="vbar-sticky">{actionBlock}</div>}
 
       {actions && account && (
-        <VoteDialog
-          key={voteKey}
-          open={voteOpen}
-          onClose={() => setVoteOpen(false)}
+        <VoteHost
+          opener={voteOpener}
           proposal={p}
           token={live.token}
           locked={account.locked}

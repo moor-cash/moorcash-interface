@@ -71,6 +71,9 @@ type Chip = { key: string; label: string; onClick: () => void } | null;
 
 /** The amount shortcuts under a well (Clear, 50%, Max): each fades in and out, and the others slide to make room. */
 export function Chips({ items }: { items: Chip[] }) {
+  // Only a change in which chips show moves the others. Without a dependency, motion measures the layout on every
+  // render of the well, which is every keystroke.
+  const shown = items.map((c) => c?.key ?? '').join();
   return (
     <div className="well__chips">
       <AnimatePresence initial={false} mode="popLayout">
@@ -80,6 +83,7 @@ export function Chips({ items }: { items: Chip[] }) {
               <m.button
                 key={c.key}
                 layout="position"
+                layoutDependency={shown}
                 type="button"
                 className="chip chip--sm"
                 onClick={c.onClick}

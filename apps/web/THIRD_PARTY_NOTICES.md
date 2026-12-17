@@ -21,6 +21,15 @@ The Moor web app includes the third-party assets below. Code dependencies keep t
 - Changes: none to the drawings. The app uses the 20px solid (mini) set for 20 px icons and the 16px solid (micro)
   set for 16 px icons, and colours them with CSS.
 
+## Base UI
+
+- Author: MUI (the Base UI team)
+- Source: [Base UI](https://base-ui.com/), shipped through the [`@base-ui/react`](https://github.com/mui/base-ui)
+  package, pinned at 1.9.0
+- License: [MIT](https://github.com/mui/base-ui/blob/master/LICENSE)
+- Use: the Drawer component behind every phone bottom sheet (`src/components/PhoneSheet.tsx`). Only the Drawer is
+  imported, and only on phones. No changes to the package; the look comes from `src/chrome.css`.
+
 ## Simple Icons
 
 The X, Discord and GitHub marks in `src/components/Socials.tsx` come from [Simple Icons](https://simpleicons.org/),

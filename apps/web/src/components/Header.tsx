@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { AnimatePresence, m } from 'motion/react';
-import { EASE_OUT, SPRING } from '../lib/motion';
+import { EASE_OUT } from '../lib/motion';
 import { AltArrowDownLinear, HistoryLinear, SettingsLinear } from './icons';
 
 import { Brand } from './Brand';
@@ -39,18 +39,6 @@ const pillMotion = {
   hidden: { opacity: 0, scale: 0.95 },
   shown: { opacity: 1, scale: 1, transition: { duration: 0.18, ease: EASE_OUT } },
 };
-
-/** The current section's marker; it slides between the header's sections instead of jumping. */
-function NavMark() {
-  return (
-    <m.span
-      className="nav__mark"
-      layoutId="nav-current"
-      transition={SPRING.snappy}
-      aria-hidden="true"
-    />
-  );
-}
 
 export function Header({
   connected,
@@ -193,7 +181,6 @@ export function Header({
                   showPage('swap');
                 }}
               >
-                {page === 'swap' && <NavMark />}
                 Trade
               </button>
             )}
@@ -219,7 +206,6 @@ export function Header({
             aria-current={page === 'vote' ? 'page' : undefined}
             onClick={() => showPage('vote')}
           >
-            {page === 'vote' && <NavMark />}
             Vote
           </button>
           <button
@@ -229,7 +215,6 @@ export function Header({
             aria-current={page === 'relayers' ? 'page' : undefined}
             onClick={() => showPage('relayers')}
           >
-            {page === 'relayers' && <NavMark />}
             Relayers
           </button>
           <button
@@ -239,7 +224,6 @@ export function Header({
             aria-current={page === 'portfolio' ? 'page' : undefined}
             onClick={() => showPage('portfolio')}
           >
-            {page === 'portfolio' && <NavMark />}
             Portfolio
           </button>
         </nav>

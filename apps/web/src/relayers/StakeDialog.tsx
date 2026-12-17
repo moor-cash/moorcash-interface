@@ -1,11 +1,13 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { memo, useEffect, useId, useRef, useState } from 'react';
 import { CloseLinear } from '../components/icons';
 
 import { AutoHeight } from '../components/AutoHeight';
 import { Stepper, type StepPhase } from '../components/chain/Stepper';
 import { useTx } from '../components/chain/useTx';
 import { Overlay } from '../components/Overlay';
-import { Reveal } from '../components/Presence';
+import { FadeRow } from '../components/Presence';
+import { useSettled } from '../lib/hooks';
+import { usePhone } from '../lib/motion';
 import { amountText } from '../lib/format';
 import { relayerStatus, type RegistryRules, type RelayerAccount } from '../lib/relayers';
 import { REGISTRY_FAILED } from '../lib/relayersTx';
@@ -19,12 +21,14 @@ import { ErrorLine, TxButton } from '../components/chain/parts';
 import { nowSeconds } from '../components/chain/useNow';
 
 const CLOSE_AFTER_MS = 900;
+// Input-driven warnings wait for a short pause in typing, so each key does not reflow the dialog.
+const SETTLE_MS = 150;
 
 /**
  * Add stake (allow, then stake) or request an unstake. An Overlay: a modal on desktop, a sheet on phones. Closes itself
  * a moment after the last step lands.
  */
-export function StakeDialog({
+export const StakeDialog = memo(function StakeDialog({
   open,
   onClose,
   mode,
@@ -58,6 +62,11 @@ export function StakeDialog({
   const after =
     mode === 'stake' ? account.staked + amount : account.staked - (tooMuch ? 0n : amount);
   const warnings = mode === 'unstake' ? unstakeWarnings(account, rules, amount, now) : null;
+  const showTooMuch = useSettled(tooMuch, SETTLE_MS);
+  const showDrop = useSettled(!!warnings?.drop && amount > 0n && !tooMuch, SETTLE_MS);
+  const showRestart = useSettled(!!warnings?.restart, SETTLE_MS);
+  // A phone sheet already sizes itself to its content; an eased height inside it would only add layout work.
+  const phone = usePhone();
   useDialogKeysWhenFocusLost(body, open, onClose);
 
   useEffect(() => {
@@ -97,7 +106,7 @@ export function StakeDialog({
       className="vdlg"
       initialFocus={field}
     >
-      <AutoHeight spring>
+      <AutoHeight spring off={phone}>
         <div className="vdlg__body" ref={body}>
           <header className="vdlg__head">
             <h2 className="rl-dlg__title">
@@ -135,13 +144,13 @@ export function StakeDialog({
               {mode === 'stake' ? 'In your wallet' : 'Staked'}: {amountText(max, decimals)} {symbol}
             </span>
           </label>
-          <Reveal show={tooMuch}>
+          <FadeRow show={showTooMuch}>
             <p className="verr">
               {mode === 'stake'
                 ? 'That is more than your wallet holds.'
                 : 'That is more than you have staked.'}
             </p>
-          </Reveal>
+          </FadeRow>
           <p className="vdlg__row rl-after">
             Stake after
             <span className="rl-after__val">
@@ -153,12 +162,12 @@ export function StakeDialog({
           </p>
           {warnings && (
             <div className="rl-warns">
-              <Reveal show={!!warnings.drop && amount > 0n && !tooMuch}>
+              <FadeRow show={showDrop}>
                 <p className="rl-warn">{warnings.drop}</p>
-              </Reveal>
-              <Reveal show={!!warnings.restart}>
+              </FadeRow>
+              <FadeRow show={showRestart}>
                 <p className="rl-warn">{warnings.restart}</p>
-              </Reveal>
+              </FadeRow>
               <p className="vdlg__note">{warnings.when}</p>
             </div>
           )}
@@ -191,4 +200,4 @@ export function StakeDialog({
       </AutoHeight>
     </Overlay>
   );
-}
+});

@@ -1,6 +1,6 @@
 /*
  * Header, menus and every overlay (token picker, connect wallet, preferences, phone menu, toasts).
- * Motion comes from motion/react and vaul (src/lib/motion.ts); this file only sets how things look at rest.
+ * Motion comes from motion/react and the Base UI drawer (src/lib/motion.ts); this file only sets how things look at rest.
  */
 
 /* ---- Header ---- */
@@ -62,10 +62,6 @@
 .nav__link {
   position: relative;
   isolation: isolate;
-}
-/* No pill behind header links: the current one is marked by darker, heavier text only. */
-.nav__mark {
-  display: none;
 }
 
 .nav__drop {
@@ -394,11 +390,15 @@
   z-index: 1060;
 }
 /* A light ink scrim with a short blur: the page behind recedes without turning the lime button olive. */
-.ovl__scrim,
-.ovl--sheet {
+.ovl__scrim {
   background: var(--scrim);
   -webkit-backdrop-filter: blur(6px) saturate(0.9);
   backdrop-filter: blur(6px) saturate(0.9);
+}
+/* Phone sheets get a flat scrim, a shade darker in place of the blur, as Uniswap's are: re-blurring the whole page on
+   every frame of the slide and the drag is what phones struggle with. */
+.ovl--sheet {
+  background: color-mix(in srgb, var(--scrim), rgb(0 0 0) 18%);
 }
 .ovl--modal {
   display: flex;
@@ -437,61 +437,84 @@
   transform-origin: top right;
 }
 
-/* Phone bottom sheet (vaul), timed like Uniswap's web sheet: the sheet slides up 200 ms ease-in-out (and snaps
-   back the same way after a drag), while the scrim takes 500 ms on their lazy curve. */
-.msheet {
+/* Phone bottom sheet (Base UI Drawer), timed like Uniswap's web sheet: the sheet slides 200 ms ease-in-out each way
+   (and snaps back the same way after a short drag), while the scrim fades in over 500 ms on their lazy curve. The
+   drag itself only writes --drawer-swipe-movement-y, so it never re-renders React. */
+.msheet-vp {
   position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
+  inset: 0;
   z-index: 1061;
   display: flex;
   flex-direction: column;
-  max-height: 92dvh;
+  justify-content: flex-end;
+  align-items: center;
+  /* The virtual keyboard covers the bottom of the layout viewport; lifting the sheet keeps the focused field above it. */
+  padding-bottom: var(--drawer-keyboard-inset, 0px);
+  pointer-events: none;
+}
+.msheet {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-height: calc(92dvh - var(--drawer-keyboard-inset, 0px));
   padding: 8px 16px max(16px, env(safe-area-inset-bottom));
   border-radius: var(--r-md) var(--r-md) 0 0;
   background: var(--box);
   box-shadow: 0 -1px 0 var(--hairline);
   outline: none;
-}
-.msheet[data-vaul-drawer] {
+  pointer-events: auto;
+  touch-action: none;
+  transform: translateY(calc(var(--drawer-snap-point-offset) + var(--drawer-swipe-movement-y)));
   transition: transform var(--d-sheet) var(--drawer);
-  animation-duration: var(--d-sheet);
-  animation-timing-function: var(--drawer);
+  will-change: transform;
 }
-/* Doubled class so this outranks vaul's own injected overlay rule, which lands later in the cascade. */
-.ovl.ovl--sheet[data-vaul-overlay] {
-  animation-duration: 500ms;
-  animation-timing-function: var(--ease-uni-lazy);
+/* The sheet's first task mounts it empty and its body follows in the next (PhoneSheet), so the bare shell never shows. */
+.msheet[data-pending] {
+  visibility: hidden;
 }
-/* Uniswap's sheet leaves in one frame when dismissed, scrim and all. With no exit animation the sheet unmounts at
-   once; the repeated class outranks vaul's four-attribute slideToBottom rule. */
-.msheet.msheet.msheet[data-vaul-drawer][data-state='closed'],
-.ovl.ovl--sheet[data-vaul-overlay][data-state='closed'] {
-  animation: none;
+.msheet[data-starting-style],
+.msheet[data-ending-style] {
+  transform: translateY(100%);
+}
+.ovl.ovl--sheet {
+  opacity: calc(1 - var(--drawer-swipe-progress, 0));
+  transition: opacity 500ms var(--ease-uni-lazy);
+}
+.ovl.ovl--sheet[data-starting-style],
+.ovl.ovl--sheet[data-ending-style] {
+  opacity: 0;
+}
+.ovl.ovl--sheet[data-ending-style] {
+  transition-duration: var(--d-sheet);
+  transition-timing-function: var(--drawer);
+}
+/* A flick finishes the slide at the finger's speed rather than restarting the full 200 ms. */
+.msheet[data-ending-style][data-swipe-dismiss] {
+  transition-duration: calc(var(--drawer-swipe-strength, 1) * var(--d-sheet));
+}
+.msheet[data-swiping],
+.ovl.ovl--sheet[data-swiping] {
+  transition-duration: 0ms;
 }
 .msheet .msheet__handle {
   flex: none;
   width: 32px;
   height: 4px;
   margin: 0 auto 12px;
-  opacity: 1;
+  border-radius: 1rem;
   background: color-mix(in srgb, var(--ink) 30%, transparent);
 }
 /* The phone menu also serves small tablets; there it stays a comfortable reading width. */
 @media (min-width: 641px) {
   .msheet {
-    right: auto;
-    left: 50%;
     width: 480px;
-    translate: -50% 0;
     border-radius: var(--r-xl) var(--r-xl) 0 0;
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .msheet[data-vaul-drawer],
-  .ovl--sheet[data-vaul-overlay] {
-    animation-duration: 1ms;
+  .msheet,
+  .ovl.ovl--sheet {
+    transition-duration: 1ms;
   }
 }
 

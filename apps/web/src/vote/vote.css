@@ -460,8 +460,28 @@
   margin-top: 20px;
 }
 .vseg {
+  position: relative;
   display: grid;
   width: 100%;
+}
+/* The vote dialog's thumb slides between the two halves on a transform: the slot is half the track plus the gap,
+   so moving it by 100% lands the thumb exactly on the second option. */
+.vseg__track {
+  position: absolute;
+  inset: 3px;
+  pointer-events: none;
+}
+.vseg__slot {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: calc(50% + 1px);
+}
+.vseg__slot > .vseg__thumb {
+  inset: 0 2px 0 0;
+  z-index: auto;
+  border-radius: var(--r-xs);
 }
 .vfilter__opt,
 .vseg__opt {

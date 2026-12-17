@@ -340,6 +340,9 @@ function Shell() {
                                     <m.span
                                       className="modes__pill"
                                       layoutId="modes-pill"
+                                      // Like the header mark: it moves by remounting in another tab, so other app
+                                      // renders (a token pick, a network switch) need not measure the page for it.
+                                      layoutDependency={tab}
                                       transition={SPRING.snappy}
                                       aria-hidden="true"
                                     />

@@ -16,6 +16,7 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
+    "@base-ui/react": "1.9.0",
     "@fontsource-variable/albert-sans": "^5.3.1",
     "@heroicons/react": "2.2.0",
     "@moor/circuits": "workspace:*",
@@ -27,7 +28,6 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "snarkjs": "0.7.6",
-    "vaul": "^1.1.2",
     "viem": "^2.58.10"
   },
   "devDependencies": {

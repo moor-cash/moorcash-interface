@@ -11,11 +11,14 @@ export function AutoHeight({
   children,
   className,
   spring = false,
+  off = false,
 }: {
   children: ReactNode;
   className?: string;
   /** Settle with the snappy spring instead of the ease, for dialogs whose frame already moves that way. */
   spring?: boolean;
+  /** Render the content as it is, for frames that size themselves (a phone sheet). */
+  off?: boolean;
 }) {
   const inner = useRef<HTMLDivElement>(null);
   const [height, setHeight] = useState<number | 'auto'>('auto');
@@ -24,14 +27,15 @@ export function AutoHeight({
 
   useLayoutEffect(() => {
     const el = inner.current;
-    if (!el || typeof ResizeObserver === 'undefined') return;
+    if (off || !el || typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver(([entry]) => {
       if (entry) setHeight(entry.borderBoxSize[0]?.blockSize ?? el.offsetHeight);
     });
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
+  }, [off]);
 
+  if (off) return children;
   return (
     <m.div
       className={className}

@@ -1,5 +1,6 @@
 import {
   createContext,
+  startTransition,
   useCallback,
   useContext,
   useEffect,
@@ -118,8 +119,11 @@ type Session = {
   unlocked: boolean;
   /** Every balance, address and history entry below belongs to this chain's pool. */
   chain: ChainId;
-  /** Loads the new network first and only then switches to it; failures keep the current network. */
-  setChain: (c: ChainId) => Promise<void>;
+  /**
+   * Loads the new network first and only then switches to it; failures keep the current network. Resolves to whether
+   * the switch happened.
+   */
+  setChain: (c: ChainId) => Promise<boolean>;
   /** The network being loaded before the switch, if any. */
   switchingTo: ChainId | null;
   publicBalance: Balances;
@@ -407,7 +411,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       switchingTo,
       // The loading state starts here, in the event, rather than inside the reading effect.
       setChain: (c) => {
-        if (c === chain || switchingTo) return Promise.resolve();
+        if (c === chain || switchingTo) return Promise.resolve(false);
         setSwitchingTo(c);
         const net = chainOf(c);
         // With a wallet the new network's balances are the load; otherwise a gas read confirms its RPC answers.
@@ -418,15 +422,22 @@ export function SessionProvider({ children }: { children: ReactNode }) {
               setBalanceStatus('live');
             })
           : gasPrice(c, settings.rpc || undefined).then(() => undefined);
-        return load
-          .then(() => setChain(c))
-          .catch(() =>
-            notify(
-              `Could not reach ${net.name}. You are still on ${chainOf(chain).name}.`,
-              'error',
-            ),
-          )
-          .finally(() => setSwitchingTo(null));
+        return (
+          load
+            // The switch re-renders the whole app, so it renders as a transition the phone can slice into short tasks.
+            .then(() => {
+              startTransition(() => setChain(c));
+              return true;
+            })
+            .catch(() => {
+              notify(
+                `Could not reach ${net.name}. You are still on ${chainOf(chain).name}.`,
+                'error',
+              );
+              return false;
+            })
+            .finally(() => setSwitchingTo(null))
+        );
       },
       publicBalance: publicByChain[chain] ?? ZERO,
       privateBalance: privateByChain[chain] ?? ZERO,

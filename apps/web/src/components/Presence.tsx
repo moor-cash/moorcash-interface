@@ -156,6 +156,36 @@ export function Reveal({
   );
 }
 
+/**
+ * Shows and hides a row with a short fade and lift, without animating its height. For rows inside sheets and
+ * dialogs: the frame around them already follows its content, and a second height animation inside it makes both
+ * measure layout on every frame.
+ */
+export function FadeRow({
+  show,
+  children,
+  className,
+}: {
+  show: boolean;
+  children: ReactNode;
+  className?: string | undefined;
+}) {
+  return (
+    <AnimatePresence initial={false}>
+      {show && (
+        <m.div
+          className={className}
+          initial={{ opacity: 0, y: -4 }}
+          animate={{ opacity: 1, y: 0, transition: enterT(DURATION.med) }}
+          exit={{ opacity: 0, transition: enterT(0.12) }}
+        >
+          {children}
+        </m.div>
+      )}
+    </AnimatePresence>
+  );
+}
+
 /** Fades and scales a small control (a clear button, a badge, a tool) in and out where it stands. */
 export function Pop({
   show,

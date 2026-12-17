@@ -3,12 +3,7 @@ import { useCallback, useState } from 'react';
 import { useTx } from '../components/chain/useTx';
 import { Pop, Reveal } from '../components/Presence';
 import { amountText } from '../lib/format';
-import {
-  relayerStatus,
-  unstakeState,
-  type LiveRegistry,
-  type RelayerAccount,
-} from '../lib/relayers';
+import { relayerStatus, type LiveRegistry, type RelayerAccount } from '../lib/relayers';
 import { REGISTRY_FAILED } from '../lib/relayersTx';
 import { DemoNote } from './DemoNote';
 import { StakeDialog } from './StakeDialog';
@@ -18,7 +13,7 @@ import { UrlDialog } from './UrlDialog';
 import type { FeeProbe, RelayerActions } from './useRelayers';
 import { ErrorLine, TxButton } from '../components/chain/parts';
 import { Countdown } from '../components/chain/Countdown';
-import { useNow } from '../components/chain/useNow';
+import { useUnstakeState } from './hooks';
 
 type Ask = { kind: 'stake' | 'unstake' | 'url'; n: number };
 
@@ -39,10 +34,9 @@ export function YourRelayer({
   /** The example page: actions walk their steps and send nothing. */
   demo?: boolean;
 }) {
-  const now = useNow(account.pending > 0n ? 1000 : 60_000);
   const { symbol, decimals } = live.rules.token;
   const status = relayerStatus(account, live.rules.minStake);
-  const unstake = unstakeState(account, now);
+  const unstake = useUnstakeState(account);
   const warn = relayerWarnings(account, live, https);
   const withdraw = useTx(REGISTRY_FAILED);
   const cancel = useTx(REGISTRY_FAILED);

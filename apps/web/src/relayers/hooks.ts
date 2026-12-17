@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 
+import { nowSeconds } from '../components/chain/useNow';
 import type { FeeDoc } from '../lib/registry';
+import { unstakeState } from '../lib/relayers';
 import { URL_COPY, hostTaken, probeOk, urlProblem } from '../lib/relayerUrl';
 import type { FeeProbe } from './useRelayers';
 
@@ -106,4 +108,21 @@ export function useDialogKeysWhenFocusLost(
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [body, open, onClose]);
+}
+
+/**
+ * Whether an unstake is waiting or ready. It re-renders once, when the unlock time passes, instead of every second;
+ * the countdown text ticks in its own small component.
+ */
+export function useUnstakeState(r: { pending: bigint; unlockAt: number }) {
+  const [now, setNow] = useState(nowSeconds);
+  const state = unstakeState(r, now);
+  useEffect(() => {
+    if (state !== 'waiting') return;
+    // setTimeout overflows past about 24.8 days, so a longer wait checks again at that cap.
+    const ms = Math.min(Math.max(0, (r.unlockAt - nowSeconds()) * 1000 + 50), 2 ** 31 - 1);
+    const t = setTimeout(() => setNow(nowSeconds()), ms);
+    return () => clearTimeout(t);
+  }, [state, r.unlockAt, now]);
+  return state;
 }
