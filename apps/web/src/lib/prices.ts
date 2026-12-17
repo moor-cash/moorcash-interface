@@ -66,8 +66,8 @@ const subscribe = (l: () => void) => {
   };
 };
 
-/** Polls while the tab is visible and re-renders the caller on every price update; mount once near the root. */
-export function usePriceFeed() {
+/** Polls while the tab is visible; mount once near the root. Re-renders nothing by itself. */
+export function usePricePolling() {
   useEffect(() => {
     let timer: number | undefined;
     // Bumped on every reschedule so a fetch that resolves after a visibility change cannot start a second timer chain.
@@ -95,5 +95,15 @@ export function usePriceFeed() {
       document.removeEventListener('visibilitychange', onVisible);
     };
   }, []);
+}
+
+/** Re-renders the caller on every price update; use it only where dollar figures are drawn. */
+export function usePrices() {
   return useSyncExternalStore(subscribe, () => feed);
+}
+
+/** Polls and subscribes in one, for a component that both owns the feed and shows its figures. */
+export function usePriceFeed() {
+  usePricePolling();
+  return usePrices();
 }

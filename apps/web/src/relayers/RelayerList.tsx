@@ -24,7 +24,6 @@ import {
   type RelayerSort,
 } from '../lib/relayers';
 import { EXAMPLE_REGISTRY, exampleRelayer } from './example';
-import { Ornament } from '../components/Ornament';
 import { Notes } from './parts';
 import { StatusLine } from './PreLaunch';
 import { RelayerRow } from './RelayerRow';
@@ -176,8 +175,7 @@ export function RelayerList({
 
       {empty ? (
         <>
-          <div className="vcard vempty rl-empty orn-host">
-            <Ornament pattern="dots" className="orn--card" />
+          <div className="vcard vempty rl-empty">
             <p className="vempty__title">No relayers registered yet</p>
             <p>The first relayers to stake show up here.</p>
           </div>

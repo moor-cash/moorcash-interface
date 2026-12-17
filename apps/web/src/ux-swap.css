@@ -353,6 +353,8 @@
   --moor-mark: var(--hue-lime);
   --moor-focus: color-mix(in oklab, var(--hue-lime) 58%, transparent);
   --moor-light: rgb(255 255 255 / 0.85);
+  /* The tab track and its marker are solid so the page grain never shows through them. */
+  --moor-track: color-mix(in oklab, var(--ink) 5%, var(--bg));
   --moor-raised: #ffffff;
   --moor-hinge: #ffffff;
 }
@@ -360,7 +362,7 @@
   --moor-mark: var(--accent);
   --moor-focus: color-mix(in oklab, var(--accent) 52%, transparent);
   --moor-light: rgb(255 255 255 / 0.05);
-  --moor-raised: rgb(255 255 255 / 0.09);
+  --moor-raised: color-mix(in srgb, #ffffff 9%, var(--moor-track));
   --moor-hinge: color-mix(in oklab, var(--trade-frame, #161717), #ffffff 10%);
 }
 
@@ -438,43 +440,6 @@
 /* Half a turn per press, landing on the spring curve. */
 .swapcol #panel .flip__btn svg {
   transition: transform var(--d-slow) var(--ease-settle);
-}
-
-/* ---- Tabs: a recessed track with one raised, lime-ticked marker ---- */
-.swapcol .modes {
-  gap: 2px;
-  padding: 3px;
-  border-radius: 14px;
-  background: color-mix(in oklab, var(--ink) 5%, transparent);
-}
-.swapcol .modes__tab {
-  height: 32px;
-  border-radius: 11px;
-}
-.swapcol .modes__tab::after {
-  inset: -3px 0;
-}
-.swapcol .modes__pill {
-  border-radius: 11px;
-  background: var(--moor-raised);
-  box-shadow:
-    0 1px 2px rgb(11 13 12 / 0.08),
-    inset 0 0 0 1px var(--hairline);
-}
-.swapcol .modes__pill::after {
-  content: '';
-  position: absolute;
-  left: 50%;
-  bottom: 3px;
-  width: 12px;
-  height: 2px;
-  margin-left: -6px;
-  border-radius: 1px;
-  background: var(--moor-mark);
-}
-.swapcol .modes__tab:focus-visible {
-  outline: 2px solid var(--moor-focus);
-  outline-offset: 1px;
 }
 
 /* ---- Tab switch: the new panel drifts in from the side it was reached from, on the spring curve ---- */
@@ -620,5 +585,38 @@
   }
   .swapcol #panel .flip__btn svg {
     transition: none;
+  }
+}
+
+/* ---- Tabs: plain words, the chosen one in full ink and the rest muted; no pill, no track ---- */
+.swapcol .modes {
+  gap: 16px;
+  padding: 0;
+  background: none;
+}
+.swapcol .modes__pill {
+  display: none;
+}
+.swapcol .modes__tab {
+  height: 32px;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  font-size: 20px;
+  font-weight: var(--fw-ui);
+  letter-spacing: -0.01em;
+  color: var(--ink-3);
+  transition: color var(--d-fast) var(--ease-out);
+}
+.swapcol .modes__tab[aria-selected='true'] {
+  color: var(--ink);
+}
+@media (hover: hover) and (pointer: fine) {
+  .swapcol .modes__tab:hover {
+    background: none;
+    color: var(--ink-2);
+  }
+  .swapcol .modes__tab[aria-selected='true']:hover {
+    color: var(--ink);
   }
 }

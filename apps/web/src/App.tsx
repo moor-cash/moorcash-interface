@@ -10,8 +10,8 @@ import {
   type TouchEvent,
 } from 'react';
 import { AnimatePresence, LazyMotion, MotionConfig, m } from 'motion/react';
-import { usePoolLive } from './lib/pool';
-import { SessionProvider, useSession } from './lib/session';
+import { poolLive } from './lib/market';
+import { SessionProvider, useSessionStatus } from './lib/session';
 import { PrivateGate, PrivateSend } from './swap/PrivatePanel';
 import { PrivateSwap } from './swap/PrivateSwap';
 import { PrivateWithdraw } from './swap/PrivateWithdraw';
@@ -34,7 +34,7 @@ import { AutoHeight } from './components/AutoHeight';
 import { Pop, PresenceBoundary, Reveal, SlideThumb } from './components/Presence';
 import { OpenConnect, OpenTab } from './swap/connect';
 import { DURATION, EASE_OUT } from './lib/motion';
-import { usePriceFeed } from './lib/prices';
+import { usePricePolling, usePrices } from './lib/prices';
 import { navigate, useNavigationScroll, usePath } from './lib/router';
 import {
   APP_PATH,
@@ -166,6 +166,15 @@ function useTabSwipe(step: (delta: 1 | -1) => void) {
   };
 }
 
+/**
+ * Dollar figures follow each price refresh inside this boundary and nowhere else, so a refresh repaints the card or
+ * panel that shows them, never the header, tabs or route around it.
+ */
+function Priced({ render }: { render: () => ReactNode }) {
+  usePrices();
+  return render();
+}
+
 // The animation engine arrives in its own chunk after first paint; `m` elements render their initial state until then.
 const loadMotionFeatures = () => import('./lib/motionFeatures').then((mod) => mod.default);
 
@@ -183,7 +192,9 @@ export default function App() {
 }
 
 function Shell() {
-  const { connected, unlocked, connectError, privateBalance, settings, switchingTo } = useSession();
+  // Status only: balance reads, history and notices re-render the parts that show them, not this shell.
+  const { connected, unlocked, connectError, privateEmpty, hideBalances, switchingTo, chain } =
+    useSessionStatus();
   const path = usePath();
   const route = resolveRoute(path);
   const [chainTitle, setChainTitle] = useState<{ path: string; title: string } | null>(null);
@@ -236,7 +247,7 @@ function Shell() {
     setPanel('wallet');
   };
   // A chain without a pool keeps every screen; only the primary buttons wait (poolAction).
-  const live = usePoolLive();
+  const live = poolLive(chain);
   const gated = live && !(connected && unlocked);
   const panelKey = `${tab}:${gated ? 'gate' : 'form'}`;
   // The first panel is part of the page's own entrance; every later one fades in as it replaces the last.
@@ -252,14 +263,8 @@ function Shell() {
     if (next) setTab(next.id);
   });
   // Hidden balances stay hidden: the prompt would give away that the balance is zero.
-  const empty =
-    live &&
-    connected &&
-    unlocked &&
-    !settings.hideBalances &&
-    Object.values(privateBalance).every((v) => !(v > 0));
-  // Subscribed for the re-render: dollar values follow each price refresh.
-  usePriceFeed();
+  const empty = live && connected && unlocked && !hideBalances && privateEmpty;
+  usePricePolling();
 
   // Arrow keys move between tabs, as in any tab bar; the panel follows the focused tab.
   const onTabKey = (e: KeyboardEvent) => {
@@ -346,11 +351,15 @@ function Shell() {
                       {page === 'portfolio' ? (
                         <m.div key="portfolio" className="stage__page" {...pageMotion}>
                           <PresenceBoundary>
-                            <Portfolio
-                              onOpenPrivate={() => showPage('swap')}
-                              onConnect={openWallet}
-                              onTab={openTab}
-                              onMoveIn={openMoveIn}
+                            <Priced
+                              render={() => (
+                                <Portfolio
+                                  onOpenPrivate={() => showPage('swap')}
+                                  onConnect={openWallet}
+                                  onTab={openTab}
+                                  onMoveIn={openMoveIn}
+                                />
+                              )}
                             />
                           </PresenceBoundary>
                         </m.div>
@@ -424,17 +433,21 @@ function Shell() {
                                   data-dir={tabMove.dir || undefined}
                                   key={panelKey}
                                 >
-                                  {gated ? (
-                                    <PrivateGate onConnect={openWallet} />
-                                  ) : tab === 'deposit' ? (
-                                    <PrivateDeposit />
-                                  ) : tab === 'send' ? (
-                                    <PrivateSend />
-                                  ) : tab === 'withdraw' ? (
-                                    <PrivateWithdraw />
-                                  ) : (
-                                    <PrivateSwap />
-                                  )}
+                                  <Priced
+                                    render={() =>
+                                      gated ? (
+                                        <PrivateGate onConnect={openWallet} />
+                                      ) : tab === 'deposit' ? (
+                                        <PrivateDeposit />
+                                      ) : tab === 'send' ? (
+                                        <PrivateSend />
+                                      ) : tab === 'withdraw' ? (
+                                        <PrivateWithdraw />
+                                      ) : (
+                                        <PrivateSwap />
+                                      )
+                                    }
+                                  />
                                 </div>
                               </AutoHeight>
                             </section>
@@ -450,9 +463,18 @@ function Shell() {
             </m.div>
           </AnimatePresence>
 
-          {panel === 'history' && <HistoryPanel onClose={() => setPanel(null)} />}
+          {panel === 'history' && (
+            <Priced render={() => <HistoryPanel onClose={() => setPanel(null)} />} />
+          )}
           {panel === 'wallet' && (
-            <WalletPanel onClose={() => setPanel(null)} startWith={moveIn ? 'toPrivate' : null} />
+            <Priced
+              render={() => (
+                <WalletPanel
+                  onClose={() => setPanel(null)}
+                  startWith={moveIn ? 'toPrivate' : null}
+                />
+              )}
+            />
           )}
           {panel === 'settings' && <SettingsPanel onClose={() => setPanel(null)} />}
           <ConnectWallet open={walletOpen} onClose={() => setWalletOpen(false)} />

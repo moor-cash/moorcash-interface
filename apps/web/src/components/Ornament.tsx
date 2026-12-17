@@ -8,8 +8,8 @@ type Props = {
 };
 
 /**
- * Decorative texture behind a hero, a section header, an empty state or a card. The parent needs the `orn-host`
- * class so the ornament sits behind its content. Hidden from assistive tech, and from anyone who asked the system
+ * Decorative texture on the page itself, behind a hero or a page's content, never on a card or other raised
+ * surface. The parent needs the `orn-host` class so the ornament sits behind its content. Hidden from assistive tech, and from anyone who asked the system
  * for less transparency or more contrast.
  */
 export function Ornament({ pattern = 'dots', glow = false, className }: Props) {

@@ -93,7 +93,7 @@ function robinhood(): PoolChain | null {
 function local(chain: LocalChain): PoolChain {
   return {
     id: 'local',
-    name: 'Local test chain',
+    name: 'Localhost',
     chainId: chain.chainId,
     rpc: chain.rpc,
     pool: chain.pool,

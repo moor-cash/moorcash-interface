@@ -224,14 +224,14 @@
 .sheet__hero b {
   font-size: 28px;
   line-height: 34px;
-  font-weight: 500;
+  font-weight: 480;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
 .sheet__rows .is-strong dd,
 .sheet__rows dd {
   font-size: var(--fs-ui);
-  font-weight: 500;
+  font-weight: 480;
   letter-spacing: normal;
 }
 /* What is public: a plain row with its shield and a (?), not a box that looks pressable. */
@@ -413,4 +413,79 @@
     background: var(--accent);
     filter: brightness(1.04);
   }
+}
+
+/* Lime buttons carry no grey ring in the app: the fill alone defines them. */
+body:not(:has(.home)) {
+  --accent-edge: 0 0 0 0 transparent;
+}
+body:not(:has(.home)) .act.act--soft {
+  box-shadow: none;
+}
+
+/* "View all" links in the portfolio: no ring, no pill; plain text with an arrow and a soft fill on hover. */
+.pfd .pfd__more {
+  border-radius: var(--r-sm);
+  background: transparent;
+  box-shadow: none;
+}
+
+/* Portfolio lower row: tokens take the wide left column, recent activity sits on the right. */
+@media (min-width: 1081px) {
+  .pfd .pfd__lower {
+    grid-template-columns: minmax(0, 1fr) 360px;
+  }
+}
+.pfd .pfd__lower > .pfd__tokens {
+  order: 1;
+}
+.pfd .pfd__lower > .pfd__recent {
+  order: 2;
+}
+
+/* Lighter type across the app: labels, buttons and headings one step thinner. The home page keeps its own weights. */
+body:not(:has(.home)) {
+  --fw-body: 400;
+  --fw-ui: 480;
+  --fw-head: 560;
+}
+
+/* Timeline rows carry the token logo next to the dot. */
+.pfd .pfd__tl-item {
+  grid-template-columns: 8px 32px minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 12px;
+}
+.pfd .pfd__tl-icon {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+}
+
+/* Public marks in blue across the app, private stays the green shield. */
+.ic--public,
+.shield--public {
+  --ic-fg: var(--hue-blue);
+  --shield-tone: var(--hue-blue);
+  color: var(--hue-blue);
+}
+.pfd__scope-opt {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+/* With rows centred on the logo, the dot sits on the row's middle and the line runs dot to dot. */
+.pfd .pfd__tl-dot {
+  margin-top: 0;
+  border-radius: 50%;
+}
+.pfd .pfd__tl-item:not(:last-child)::before {
+  top: calc(50% + 6px);
+  bottom: calc(-50% + 6px);
+}
+
+/* The profile row (and its network menu) paints above the tab bar, so an open menu is never cut by the tabs' line. */
+.pfd .pfd__head > .pfd__profile {
+  z-index: 2;
 }

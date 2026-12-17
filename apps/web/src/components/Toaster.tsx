@@ -4,7 +4,7 @@ import { CloseLinear } from './icons';
 
 import { chainOf } from '../lib/market';
 import { exitTween, SPRING, tween } from '../lib/motion';
-import { useSession, type Toast } from '../lib/session';
+import { useSessionStatus, useToasts, type Toast } from '../lib/session';
 import { Mark } from './Mark';
 import { Swap } from './Presence';
 
@@ -116,7 +116,8 @@ function Notice({
  * the quiet "Switching to …" status while a network loads. Pointing at or focusing the stack holds every notice.
  */
 export function Toaster() {
-  const { toasts, dismissToast, switchingTo } = useSession();
+  const { toasts, dismissToast } = useToasts();
+  const { switchingTo } = useSessionStatus();
   const [list, remove] = useNoticeStack(toasts);
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);

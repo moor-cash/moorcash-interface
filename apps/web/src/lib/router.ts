@@ -5,6 +5,7 @@
 
 import { startTransition, useEffect, useLayoutEffect, useState, type MouseEvent } from 'react';
 
+import { settleSmoothScroll } from './smoothScroll';
 import { trimTrailingSlashes } from './text';
 
 const NAVIGATE = 'moor:navigate';
@@ -42,6 +43,7 @@ export function usePath(): string {
 let pendingScroll: string | null = null;
 
 function scrollToHash(hash: string) {
+  settleSmoothScroll();
   const target = hash ? document.getElementById(decodeURIComponent(hash)) : null;
   if (target) target.scrollIntoView();
   else window.scrollTo(0, 0);

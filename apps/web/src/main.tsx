@@ -18,8 +18,10 @@ import './ux-layout.css';
 import './ux-run.css';
 import App from './App';
 import { followSystemTheme } from './theme';
+import { startSmoothScroll } from './lib/smoothScroll';
 
 followSystemTheme();
+startSmoothScroll();
 
 // The page paints at once. Only while Inter is still downloading does it stay hidden, and never for more than
 // 300 ms, so a slow font costs a brief swap rather than a blank screen.

@@ -1,5 +1,6 @@
 import { AltArrowDownLinear, ArrowDownLinear } from '../components/icons';
 import {
+  memo,
   useContext,
   useId,
   useRef,
@@ -9,13 +10,15 @@ import {
   type ReactNode,
 } from 'react';
 import { cssEase, DURATION, prefersReducedMotion } from '../lib/motion';
-import { chainOf, COMING_SOON, decimalsOf, fmt, usd, usdOf, type Symbol } from '../lib/market';
+import { chainOf, COMING_SOON, decimalsOf, fmt, type Symbol } from '../lib/market';
 import { useSession } from '../lib/session';
 import type { InlineRun } from './inlineRun';
 import { OpenConnect } from './connect';
 import { Reveal, Swap } from '../components/Presence';
 import { RunMark } from '../components/RunMark';
 import { StepList } from '../components/StepList';
+import { UsdAmount } from '../components/figures/UsdAmount';
+import { tap } from '../lib/haptics';
 
 /** The flip control's arrow, pointing from Sell to Buy; shared with the home page's picture of the swap box. */
 export function FlipArrows() {
@@ -101,7 +104,7 @@ export function ActionButton({
   const soon = label === COMING_SOON;
   // On a chain with no pool the next step is still the wallet: connect first, and only then explain the wait.
   const connectFirst = soon && !connected && !!openConnect;
-  const where = chain === 'local' ? 'the local test chain' : chainOf(chain).name;
+  const where = chainOf(chain).name;
   const phase = run?.phase ?? 'idle';
 
   const after = run && (
@@ -145,7 +148,21 @@ export function ActionButton({
         aria-describedby={soon && !connectFirst ? noteId : undefined}
         aria-disabled={busy && !connectFirst ? true : undefined}
         data-busy={busy && !connectFirst ? '' : undefined}
-        onClick={connectFirst ? (openConnect ?? undefined) : busy ? undefined : onClick}
+        onClick={
+          connectFirst
+            ? () => {
+                tap();
+                openConnect?.();
+              }
+            : busy
+              ? undefined
+              : primary
+                ? () => {
+                    tap();
+                    onClick();
+                  }
+                : onClick
+        }
       >
         <Swap k={text} y={8} enter={0.24} exit={0.12}>
           {text}
@@ -286,21 +303,32 @@ export function TradeSummary({
   );
 }
 
-/** A fee in its own token with the dollar figure beside it, so the rows add up to the total on the summary line. */
-export function FeeCell({ amount, token, from }: { amount: number; token: Symbol; from?: number }) {
+/**
+ * A fee in its own token with the dollar figure beside it, so the rows add up to the total on the summary line. The
+ * dollar part follows the price feed by itself; the row re-renders only when the fee does.
+ */
+export const FeeCell = memo(function FeeCell({
+  amount,
+  token,
+  from,
+}: {
+  amount: number;
+  token: Symbol;
+  from?: number;
+}) {
   const ranged = from !== undefined && from < amount;
-  const dollars = usdOf(amount, token);
-  const usdPart =
-    dollars === null
-      ? null
-      : `${ranged ? 'up to ' : ''}${dollars < 0.01 ? '<$0.01' : usd(dollars)}`;
   return (
     <>
       {ranged ? `${fmt(from, 6)}–${fmt(amount, 6)}` : fmt(amount, 6)} {token}
-      {usdPart && <span className="sdetails__usd"> · {usdPart}</span>}
+      <UsdAmount
+        amount={amount}
+        token={token}
+        prefix={ranged ? ' · up to ' : ' · '}
+        className="sdetails__usd"
+      />
     </>
   );
-}
+});
 
 export type DetailRow = { key: string; label: ReactNode; value: ReactNode };
 

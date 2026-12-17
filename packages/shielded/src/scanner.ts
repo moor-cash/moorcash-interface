@@ -126,6 +126,11 @@ export class StaleStoreError extends Error {
   override name = 'StaleStoreError';
 }
 
+/** Milliseconds from a monotonic clock where one exists. */
+const now = (): number => (globalThis.performance ? globalThis.performance.now() : Date.now());
+/** Lets the host run other work (paint, input) before the loop continues. */
+const yieldToHost = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
+
 /**
  * Follows one pool: mirrors its note tree, trial-decrypts every output with the account's incoming viewing key
  * (one scalar multiplication each, no view tag), and marks notes spent when their nullifier appears. A wrong or
@@ -154,7 +159,16 @@ export class Scanner {
   static async open(options: ScannerOptions): Promise<Scanner> {
     const state = await options.store.load();
     const scanner = new Scanner(options, state?.nextBlock ?? options.startBlock ?? 0n);
-    for (const leaf of state?.leaves ?? []) scanner.tree.insert(leaf);
+    // Rebuilding the tree hashes every saved leaf; hand the thread back every few milliseconds so an open page keeps
+    // drawing while a large store loads.
+    let slice = now();
+    for (const leaf of state?.leaves ?? []) {
+      scanner.tree.insert(leaf);
+      if (now() - slice > 8) {
+        await yieldToHost();
+        slice = now();
+      }
+    }
     for (const note of state?.notes ?? []) scanner.track({ ...note });
     for (const payment of state?.sent ?? []) scanner.sentPayments.push({ ...payment });
     for (const swap of state?.swaps ?? []) scanner.swapRecords.push({ ...swap });

@@ -34,7 +34,6 @@ import { useListFlip } from '../lib/listFlip';
 import { ownsHotkey, useHotkey } from '../lib/shortcuts';
 import { ChainMark, TokenIcon } from './Logos';
 import { InfoTip } from './InfoTip';
-import { Mark } from './Mark';
 import { Overlay } from './Overlay';
 import { AutoHeight } from './AutoHeight';
 import { AutoWidth, Pop, Reveal, Swap } from './Presence';
@@ -634,7 +633,6 @@ const TokenPickerBody = memo(function TokenPickerBody({
                       >
                         <AllNetworksMark size={22} />
                         <span className="tnets__name">All networks</span>
-                        {all && <Mark tone="ok" size={16} />}
                       </button>
                     </li>
                     <li className="tnets__heading" aria-hidden="true">
@@ -654,7 +652,6 @@ const TokenPickerBody = memo(function TokenPickerBody({
                     >
                       <ChainMark id={c.id} size={22} />
                       <span className="tnets__name">{c.name}</span>
-                      {c.id === net && <Mark tone="ok" size={16} />}
                     </button>
                   </li>
                 ))}

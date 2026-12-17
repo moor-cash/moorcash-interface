@@ -1,7 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AnimatePresence, m } from 'motion/react';
 import { exitTween, SPRING, tween } from '../lib/motion';
-import { useSession } from '../lib/session';
+import { useSessionStatus } from '../lib/session';
 import { AltArrowDownLinear, HistoryLinear, SettingsLinear } from './icons';
 
 import { Brand } from './Brand';
@@ -99,16 +99,19 @@ function avatarStyle(address: string) {
   };
 }
 
-/** The wallet button's face: the address mark and the short address, nothing else. */
-function WalletFace() {
-  const { walletAddress, walletShort } = useSession();
+/**
+ * The wallet button's face: the address mark and the short address, nothing else. Memoised on the session status, so
+ * a scroll of the header or a balance read never repaints it.
+ */
+const WalletFace = memo(function WalletFace() {
+  const { walletAddress, walletShort } = useSessionStatus();
   return (
     <>
       <span className="wface__avatar" style={avatarStyle(walletAddress)} aria-hidden="true" />
       <span className="pill__text wface__addr">{walletShort || 'Wallet'}</span>
     </>
   );
-}
+});
 
 export function Header({
   connected,
@@ -129,7 +132,7 @@ export function Header({
     return () => window.removeEventListener('scroll', on);
   }, []);
   const bar = useMenuBar();
-  const { walletShort } = useSession();
+  const { walletShort } = useSessionStatus();
 
   const products: {
     title: string;

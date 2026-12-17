@@ -22,7 +22,7 @@ export type TestWallet = ReturnType<typeof createTestWallet>;
 export function createTestWallet(chain: LocalChain) {
   const network = defineChain({
     id: chain.chainId,
-    name: 'Local test chain',
+    name: 'Localhost',
     nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
     rpcUrls: { default: { http: [chain.rpc] } },
   });

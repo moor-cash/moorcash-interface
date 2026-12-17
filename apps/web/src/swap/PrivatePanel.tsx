@@ -40,6 +40,7 @@ import { isUserRejection } from '../lib/onchain';
 import { FeeIncrease } from '../components/FeeIncrease';
 import type { LocalPlan } from '../private/localPool';
 import { swapRelayFees } from '../lib/split';
+import { TokenAmount } from '../components/figures/TokenAmount';
 
 /**
  * Shown until the connected wallet has signed the Moor key message: the wallet signs it twice, so the
@@ -79,7 +80,7 @@ export function PrivateGate({ onConnect }: { onConnect: () => void }) {
       <p className="gate__text">
         {connected
           ? 'Your wallet asks you to sign the Moor message twice. The second signature checks that it signs the same way every time, so your keys can always be rebuilt. No gas, nothing moves.'
-          : `Connect your wallet, then sign to open your private balance on ${chain === 'local' ? 'the local test chain' : chainOf(chain).name}.`}
+          : `Connect your wallet, then sign to open your private balance on ${chainOf(chain).name}.`}
       </p>
       {notice && (
         <ul className="gate__facts">
@@ -581,7 +582,7 @@ export function PrivateSend() {
         <TradeSummary
           lead={
             <>
-              They get {fmt(Math.max(received, 0))} {token}
+              They get <TokenAmount amount={Math.max(received, 0)} token={token} />
             </>
           }
           fee={feeSummary(

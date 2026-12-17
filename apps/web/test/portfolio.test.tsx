@@ -66,7 +66,8 @@ describe('portfolio dashboard', () => {
     renderPage();
     const region = screen.getByRole('region', { name: /^Tokens/ });
     expect(region).toHaveTextContent('2 tokens');
-    const rows = within(region).getAllByRole('row').slice(1);
+    const group = within(region).getByRole('rowgroup', { name: 'Public tokens' });
+    const rows = within(group).getAllByRole('row').slice(1);
     expect(rows).toHaveLength(2);
     expect(rows[0]).toHaveTextContent('Ethereum');
     expect(rows[0]).toHaveTextContent('$2,000.00');
@@ -260,12 +261,16 @@ describe('portfolio before a wallet is connected', () => {
     expect(screen.getByText('Demo wallet')).toBeInTheDocument();
     const tokens = screen.getByRole('region', { name: /^Tokens/ });
     expect(tokens).toHaveTextContent('4 tokens');
-    const names = within(tokens)
-      .getAllByRole('row')
-      .slice(1)
-      .map((r) => r.querySelector('b')?.textContent);
-    expect(names).toHaveLength(4);
-    expect(names).toContain('Ethereum');
+    const namesIn = (side: string) =>
+      within(within(tokens).getByRole('rowgroup', { name: `${side} tokens` }))
+        .getAllByRole('row')
+        .slice(1)
+        .map((r) => r.querySelector('b')?.textContent);
+    expect(namesIn('Private')).toHaveLength(3);
+    expect(namesIn('Public')).toHaveLength(4);
+    expect(namesIn('Private')).toContain('Ethereum');
+    const split = screen.getByRole('region', { name: 'Private vs Public' });
+    expect(split).toHaveTextContent(/Private\$[\d,.]+[\d.]+%Public\$[\d,.]+[\d.]+%/);
     const perf = screen.getByRole('region', { name: 'Performance' });
     expect(perf).not.toHaveTextContent('—');
     const recent = screen.getByRole('region', { name: 'Recent activity' });
@@ -273,6 +278,24 @@ describe('portfolio before a wallet is connected', () => {
     expect(screen.getByRole('img', { name: 'All value over the past day' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('radio', { name: '1Y' }));
     expect(screen.getByText('this year')).toBeInTheDocument();
+  });
+
+  it('folds the sample profile row under the header like a real one, and unfolds it', async () => {
+    renderPage();
+    const head = screen.getByText('Demo wallet').closest<HTMLElement>('.pfd__head')!;
+    const sentinel = document.querySelector<HTMLElement>('.pfd__sentinel')!;
+    const scrollTo = async (top: number) => {
+      sentinel.getBoundingClientRect = () => ({ top }) as DOMRect;
+      fireEvent.scroll(window);
+      await new Promise((r) => requestAnimationFrame(r));
+    };
+    expect(head.style.getPropertyValue('--fold-p')).toBe('0');
+    await scrollTo(-28);
+    expect(head.style.getPropertyValue('--fold-p')).toBe('0.5');
+    await scrollTo(-200);
+    expect(head.style.getPropertyValue('--fold-p')).toBe('1');
+    await scrollTo(40);
+    expect(head.style.getPropertyValue('--fold-p')).toBe('0');
   });
 
   it('names the sample plainly and signs its returns', () => {

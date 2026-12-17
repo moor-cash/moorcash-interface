@@ -41,7 +41,7 @@ export const CHAINS: Chain[] = [
 /** Dev only (localChain.ts): a local chain with a real pool. Kept out of CHAINS, so portfolio totals and registries skip it. */
 const LOCAL: Chain = {
   id: 'local',
-  name: 'Local test chain',
+  name: 'Localhost',
   short: 'LOCAL',
   native: 'ETH',
   color: '#7d8580',

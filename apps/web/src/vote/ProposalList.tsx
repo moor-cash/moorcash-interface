@@ -25,7 +25,6 @@ import { Countdown } from '../components/chain/Countdown';
 import { useNow } from '../components/chain/useNow';
 import { NoteChip } from '../components/chain/parts';
 import { EXAMPLE_TITLE } from './example';
-import { Ornament } from '../components/Ornament';
 
 type Filter = 'all' | 'active' | 'closed';
 const FILTERS: { id: Filter; label: string }[] = [
@@ -138,8 +137,7 @@ export function ProposalList({
         ))}
       </div>
       {live === null || proposals.length === 0 ? (
-        <div className="vcard vempty orn-host">
-          <Ornament pattern="dots" className="orn--card" />
+        <div className="vcard vempty">
           <p className="vempty__title">No proposals yet</p>
           <p>
             {live

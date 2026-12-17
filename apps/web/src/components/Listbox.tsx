@@ -3,7 +3,6 @@ import { AnimatePresence, m } from 'motion/react';
 import { AltArrowDownLinear } from './icons';
 import { usePopover } from '../lib/hooks';
 import { exitTween, POPOVER } from '../lib/motion';
-import { Mark } from './Mark';
 
 // Opens like every popover; closes in 120 ms so a pick lands without the menu lingering over the form.
 const MENU = {
@@ -93,7 +92,6 @@ export function Listbox({
                       <span className="lbox__label">{o.label}</span>
                       {o.detail && <span className="lbox__detail">{o.detail}</span>}
                     </span>
-                    {selected && <Mark tone="ok" size={16} />}
                   </button>
                 </li>
               );

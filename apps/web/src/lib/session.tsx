@@ -108,9 +108,7 @@ type Session = {
   /** True when the wallet sits on a different network than the one picked in the app. */
   wrongNetwork: boolean;
   switchNetwork: () => void;
-  toasts: Toast[];
   notify: (text: string, tone?: Toast['tone']) => void;
-  dismissToast: (id: number) => void;
   /** Public balances per chain as last read; a chain not read yet is missing. */
   publicByChain: ByChain;
   /** Private balances per chain, only where a pool is open on this device. */
@@ -170,6 +168,32 @@ type Session = {
 };
 
 const Ctx = createContext<Session | null>(null);
+
+/**
+ * The facts that change only on a deliberate step (connect, unlock, a network switch, a setting), apart from balance
+ * reads and history. The app shell and header read these alone, so a balance refresh or a new block never re-renders
+ * the animated chrome around the figures.
+ */
+export type SessionStatus = Pick<
+  Session,
+  | 'connected'
+  | 'walletAddress'
+  | 'walletShort'
+  | 'unlocked'
+  | 'chain'
+  | 'switchingTo'
+  | 'connectError'
+> & {
+  hideBalances: boolean;
+  /** Nothing held privately on the current chain. */
+  privateEmpty: boolean;
+};
+
+const StatusCtx = createContext<SessionStatus | null>(null);
+
+/** Notices change on every notify and every timeout, so only the toaster subscribes to them. */
+type ToastStack = { toasts: Toast[]; dismissToast: (id: number) => void };
+const ToastCtx = createContext<ToastStack | null>(null);
 
 const ZERO: Balances = ZERO_BALANCES;
 
@@ -427,9 +451,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           .then(() => notify(`Wallet switched to ${chainOf(chain).name}`))
           .catch(() => notify("Your wallet didn't switch networks.", 'error'));
       },
-      toasts,
       notify,
-      dismissToast: (id) => setToasts((list) => list.filter((t) => t.id !== id)),
       publicByChain,
       privateByChain,
       allLoading,
@@ -568,7 +590,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       switchingTo,
       account,
       walletChain,
-      toasts,
       notify,
       allLoading,
       balanceStatus,
@@ -592,13 +613,68 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     ],
   );
 
-  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+  const privateHere = privateByChain[chain];
+  const privateEmpty = !privateHere || Object.values(privateHere).every((v) => !(v > 0));
+  const status = useMemo<SessionStatus>(
+    () => ({
+      connected: value.connected,
+      walletAddress: value.walletAddress,
+      walletShort: value.walletShort,
+      unlocked: value.unlocked,
+      chain: value.chain,
+      switchingTo: value.switchingTo,
+      connectError: value.connectError,
+      hideBalances: value.settings.hideBalances,
+      privateEmpty,
+    }),
+    [
+      value.connected,
+      value.walletAddress,
+      value.walletShort,
+      value.unlocked,
+      value.chain,
+      value.switchingTo,
+      value.connectError,
+      value.settings.hideBalances,
+      privateEmpty,
+    ],
+  );
+
+  const dismissToast = useCallback(
+    (id: number) => setToasts((list) => list.filter((t) => t.id !== id)),
+    [],
+  );
+  const toastStack = useMemo(() => ({ toasts, dismissToast }), [toasts, dismissToast]);
+
+  return (
+    <Ctx.Provider value={value}>
+      <StatusCtx.Provider value={status}>
+        <ToastCtx.Provider value={toastStack}>{children}</ToastCtx.Provider>
+      </StatusCtx.Provider>
+    </Ctx.Provider>
+  );
 }
 
 // eslint-disable-next-line react-refresh/only-export-components -- the hook belongs with its provider
 export function useSession() {
   const s = useContext(Ctx);
   if (!s) throw new Error('useSession must be used inside SessionProvider');
+  return s;
+}
+
+/** The slow-changing session facts only; see SessionStatus. */
+// eslint-disable-next-line react-refresh/only-export-components -- reads the provider above
+export function useSessionStatus() {
+  const s = useContext(StatusCtx);
+  if (!s) throw new Error('useSessionStatus must be used inside SessionProvider');
+  return s;
+}
+
+/** The notice stack, for the toaster alone. */
+// eslint-disable-next-line react-refresh/only-export-components -- reads the provider above
+export function useToasts() {
+  const s = useContext(ToastCtx);
+  if (!s) throw new Error('useToasts must be used inside SessionProvider');
   return s;
 }
 

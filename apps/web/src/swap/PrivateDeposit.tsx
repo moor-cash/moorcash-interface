@@ -29,6 +29,7 @@ import { ActionButton, Details, FeeCell, TradeSummary } from './parts';
 import { resultAmount, useInlineRun } from './inlineRun';
 import { visibleRow, walletGasRow } from './rows';
 import { takeDepositPick } from './connect';
+import { TokenAmount } from '../components/figures/TokenAmount';
 
 /**
  * Moves a token from the connected wallet into the private balance. Public onchain: the wallet, the token and the
@@ -131,7 +132,7 @@ export function PrivateDeposit() {
         <TradeSummary
           lead={
             <>
-              You get {fmt(arrives)} {token} private
+              You get <TokenAmount amount={arrives} token={token} /> private
             </>
           }
           fee={feeSummary([{ amount: moorFee, token }], { label: 'Moor fee' })}

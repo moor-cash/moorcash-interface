@@ -95,6 +95,10 @@
   min-width: 0;
   transform: translate(calc(var(--f) * -24px), calc(var(--f) * 10px));
 }
+/* The sample's name is one line, already centred on the row, so it only moves in beside the smaller picture. */
+.pfd[data-demo] .pfd__who {
+  transform: translateX(calc(var(--f) * -24px));
+}
 .pfd__addr,
 .pfd__full {
   overflow: hidden;
@@ -134,6 +138,8 @@
   height: 40px;
   padding: 0 12px;
   border-radius: var(--r-sm);
+  /* Raised parts are solid, so the page grain stays in the background. */
+  background: var(--bg);
   box-shadow: inset 0 0 0 0.8px var(--hairline);
   color: var(--ink);
   font-size: var(--fs-ui);
@@ -166,7 +172,7 @@
   inset: 0;
   z-index: -1;
   border-radius: var(--r-pill);
-  background: var(--hairline);
+  background: color-mix(in srgb, var(--ink) 8%, var(--bg));
 }
 .pfd__scope-opt {
   position: relative;
@@ -243,62 +249,170 @@
   }
 }
 
-/* ---- Overview grid ---- */
+/* ---- Overview: the value card, one row of actions, the split and the returns side by side, then the activity
+   timeline beside the tokens. Every card is solid, so the page grain stays in the background and never runs under
+   figures or text. ---- */
 .pfd__over {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 360px;
-  grid-template-areas:
-    'figure .'
-    'hero side'
-    'rule rule'
-    'tokens recent';
-  column-gap: 40px;
-  row-gap: 24px;
-  align-items: start;
+  gap: 16px;
 }
-/* The total sits on its own row so the tiles beside the chart start level with its top edge. */
-.pfd__figure {
-  grid-area: figure;
+.pfd__card {
+  /* Inside a card, everything drawn in the page colour (label halos, rings, badges) takes the card's colour. */
+  --bg: var(--box);
+  position: relative;
   min-width: 0;
-  /* The chart keeps its 16px under the change line, as if they shared one column. */
-  margin-bottom: -8px;
+  padding: 20px;
+  border-radius: 22px 22px 22px 8px;
+  background: var(--bg);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+}
+/* A firmer edge fades in under the pointer; only its opacity moves. */
+.pfd__card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--hairline-strong);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--d-fast) var(--ease-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  .pfd__card:hover::after {
+    opacity: 1;
+  }
 }
 .pfd__hero {
-  grid-area: hero;
   display: grid;
+  padding-bottom: 16px;
+}
+/* The total and its change on the left, the balance switch level with the total on the right. */
+.pfd__top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px 24px;
+}
+.pfd__figure {
   min-width: 0;
 }
-.pfd__hero .vchart {
-  margin-top: 0;
-}
-/* The chart's first row of grid dots sits on its top edge, so the tiles start level with the chart itself. */
-.pfd__side {
-  grid-area: side;
+.pfd__pair {
   display: grid;
-  gap: 24px;
-  align-content: start;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
 }
-.pfd__rule {
-  grid-area: rule;
-  width: 100%;
-  height: 0;
-  margin: 16px 0;
-  border: 0;
-  border-top: 0.8px solid var(--hairline);
+.pfd__lower {
+  display: grid;
+  grid-template-columns: 360px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
 }
+.pfd__split,
+.pfd__perf,
+.pfd__recent,
 .pfd__tokens {
-  grid-area: tokens;
   display: grid;
-  gap: 12px;
+  gap: 16px;
+  align-content: start;
   justify-items: start;
-  min-width: 0;
 }
-.pfd__recent {
-  grid-area: recent;
+/* A small lime tag, the title, and a count or note pushed to the far end. */
+.pfd__card-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  column-gap: 8px;
+  row-gap: 4px;
+  width: 100%;
+}
+.pfd__card-head p {
+  margin: 0 0 0 auto;
+  font-size: var(--fs-ui);
+  line-height: 18px;
+  color: var(--ink-3);
+}
+/* The narrow activity card puts its note under the title, in line with the words rather than the tag. */
+.pfd__recent .pfd__card-head p {
+  flex-basis: 100%;
+  margin-left: 18px;
+}
+
+/* ---- Private vs Public: one bar cut at the private share, both totals under it ----
+   Each part is a full-width layer scaled to its share, the private one from the left and the public one from the
+   right, so a change of share only moves transforms. */
+.pfd__split-bar {
+  position: relative;
+  width: 100%;
+  height: 12px;
+  margin-top: 4px;
+  border-radius: var(--r-pill);
+  background: var(--well);
+  overflow: hidden;
+}
+.pfd__split-seg {
+  position: absolute;
+  inset: 0;
+  transform: scaleX(var(--share, 0));
+  transition: transform var(--d-slow) var(--ease-settle);
+  animation: pfd-grow var(--d-slow) var(--ease-settle) backwards;
+  animation-delay: calc(var(--sec, 0) * 2 * var(--d-stagger, 30ms) + 160ms);
+}
+.pfd__split-seg--private {
+  transform-origin: left;
+  background: var(--accent);
+}
+.pfd__split-seg--public {
+  transform-origin: right;
+  background: color-mix(in oklab, var(--ink) 26%, var(--bg));
+}
+.pfd__split-legend {
   display: grid;
+  width: 100%;
+  margin: 0;
+}
+.pfd__split-legend > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 64px;
+  align-items: center;
   gap: 12px;
-  justify-items: start;
-  min-width: 0;
+  min-height: 40px;
+}
+.pfd__split-legend > div + div,
+.pfd__rows > div + div {
+  box-shadow: inset 0 0.8px 0 var(--hairline);
+}
+.pfd__split-legend dt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--fs-ui);
+  line-height: 18px;
+  color: var(--ink-3);
+}
+.pfd__split-legend dd {
+  margin: 0;
+  font-size: var(--fs-ui);
+  line-height: 18px;
+  text-align: right;
+  white-space: nowrap;
+}
+.pfd__split-pct {
+  color: var(--ink-3);
+}
+/* The colour key, the page's tag shape: lime for private, a quiet grey for public. */
+.pfd__key {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px 3px 3px 1px;
+}
+.pfd__key--private {
+  background: var(--accent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--hue-lime) 30%, transparent);
+}
+.pfd__key--public {
+  background: color-mix(in oklab, var(--ink) 26%, var(--bg));
 }
 
 /* ---- Total and change ---- */
@@ -387,6 +501,7 @@
   margin: 12px 0 2px;
   padding: 4px;
   border-radius: 14px 14px 14px 6px;
+  background: var(--bg);
   box-shadow: inset 0 0 0 0.8px var(--hairline);
 }
 .pfd__range {
@@ -412,7 +527,7 @@
   inset: 0;
   z-index: -1;
   border-radius: 10px 10px 10px 4px;
-  background: var(--hairline);
+  background: color-mix(in srgb, var(--ink) 8%, var(--bg));
 }
 .pfd__range:active {
   transform: scale(0.96);
@@ -646,50 +761,68 @@
   color: var(--ink);
 }
 
-/* ---- Action tiles: 2x2 lime tags, the name on top and the glyph tucked into the far corner ----
-   Each tile has one tight corner, the page's tag shape. On hover the glyph leans the way its action moves money. */
+/* ---- Action tiles: one row of four lime-tinted tags, a solid lime disc with the glyph, then the name ----
+   The hover tint is a layer that fades in, and the disc grows a touch while the glyph leans the way its action
+   moves money; only transforms and opacity move. */
 .pfd__actions {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
 }
 .pfd__action {
-  --tile-a: color-mix(in oklab, var(--accent) 20%, transparent);
-  --tile-b: color-mix(in oklab, var(--accent) 9%, transparent);
-  --tile-ring: color-mix(in oklab, var(--hue-lime) 16%, transparent);
+  position: relative;
+  isolation: isolate;
   display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  align-items: flex-start;
-  height: 88px;
-  padding: 14px 14px 14px 16px;
-  border-radius: 18px 18px 18px 6px;
-  background: linear-gradient(145deg, var(--tile-a), var(--tile-b));
-  box-shadow: inset 0 0 0 1px var(--tile-ring);
+  align-items: center;
+  gap: 12px;
+  height: 64px;
+  padding: 0 16px 0 14px;
+  border-radius: 20px 20px 20px 8px;
+  background: color-mix(in oklab, var(--accent) 16%, var(--box));
   color: var(--hue-lime);
   font-size: var(--fs-base);
   line-height: 20px;
   font-weight: var(--fw-ui);
   text-align: left;
   -webkit-tap-highlight-color: transparent;
-  transition:
-    transform var(--press),
-    box-shadow var(--d-fast) var(--ease-out),
-    background-color var(--d-fast) var(--ease-out);
+  transition: transform var(--press);
+}
+.pfd__action::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: color-mix(in oklab, var(--accent) 30%, var(--box));
+  opacity: 0;
+  transition: opacity var(--d-fast) var(--ease-out);
 }
 [data-theme='dark'] .pfd__action {
-  --tile-a: color-mix(in oklab, var(--accent) 13%, transparent);
-  --tile-b: color-mix(in oklab, var(--accent) 5%, transparent);
-  --tile-ring: color-mix(in oklab, var(--hue-lime) 14%, transparent);
+  background: color-mix(in oklab, var(--accent) 8%, var(--box));
+}
+[data-theme='dark'] .pfd__action::before {
+  background: color-mix(in oklab, var(--accent) 15%, var(--box));
+}
+.pfd__action-disc {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-ink);
+  transition: transform var(--d-move) var(--ease-settle);
 }
 .pfd__action-glyph {
-  align-self: flex-end;
   transition: transform var(--d-move) var(--ease-settle);
 }
 @media (hover: hover) and (pointer: fine) {
-  .pfd__action:hover {
-    --tile-ring: color-mix(in oklab, var(--hue-lime) 34%, transparent);
-    background-color: color-mix(in oklab, var(--accent) 8%, transparent);
+  .pfd__action:hover::before {
+    opacity: 1;
+  }
+  .pfd__action:hover .pfd__action-disc {
+    transform: scale(1.06);
   }
   .pfd__action[data-act='deposit']:hover .pfd__action-glyph {
     transform: translateY(2px);
@@ -713,15 +846,6 @@
 }
 
 /* ---- Performance ---- */
-.pfd__perf {
-  display: grid;
-  gap: 12px;
-}
-.pfd__perf-head {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
 .pfd__rows dd {
   transition: color var(--d-base) var(--ease-out);
 }
@@ -733,13 +857,14 @@
 }
 .pfd__rows {
   display: grid;
+  width: 100%;
   margin: 0;
 }
 .pfd__rows > div {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  min-height: 30px;
+  min-height: 40px;
 }
 .pfd__rows dt {
   font-size: var(--fs-ui);
@@ -766,7 +891,7 @@
   color: var(--danger);
 }
 
-/* ---- Section headers: a small lime tag, the title, and the count pushed to the far end ---- */
+/* ---- Section titles: a small lime tag before the words ---- */
 .pfd h2 {
   display: flex;
   align-items: center;
@@ -781,22 +906,6 @@
   box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--hue-lime) 30%, transparent);
 }
 /* Titles sit 8px in, over the first column of the rows below them rather than the rows' rounded edge. */
-.pfd__sec-head {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  column-gap: 16px;
-  row-gap: 4px;
-  width: 100%;
-  padding: 0 8px;
-}
-.pfd__sec-head p {
-  margin: 0 0 0 auto;
-  font-size: var(--fs-ui);
-  line-height: 18px;
-  color: var(--ink-3);
-}
-
 /* ---- Token tables: a rounded grey header row, rows on the page, no outer frame ---- */
 /* Rows stand 12px apart, so each hover wash is its own rounded card. The header sits 12px under the title and the
    first row 8px under the header: the table is pulled up 4px and the header row put back down by the same. */
@@ -848,20 +957,28 @@
 .pfd__table :is(th, td):first-child {
   padding-left: 20px;
 }
-@media (min-width: 861px) {
-  .pfd__table:not(.pfd__table--full, .pfd__table--acts) th:nth-child(1) {
-    width: 196px;
-  }
-  .pfd__table:not(.pfd__table--full, .pfd__table--acts) th:is(:nth-child(2), :nth-child(3)) {
-    width: 121px;
-  }
-  .pfd__table:not(.pfd__table--full, .pfd__table--acts) th:nth-child(4) {
-    width: 120px;
-  }
-  /* The last figure stops short of the edge, where a row menu would sit. */
-  .pfd__table:not(.pfd__table--full, .pfd__table--acts) :is(th, td):last-child {
-    padding-right: 61px;
-  }
+/* The overview's table splits into a private and a public group, each under a plain label row. */
+.pfd__table .pfd__group th {
+  height: 20px;
+  padding: 4px 12px 0 20px;
+  background: none;
+  box-shadow: none;
+  border-radius: 0;
+  text-align: left;
+}
+.pfd__group-in {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--fs-ui);
+  line-height: 18px;
+  font-weight: var(--fw-ui);
+  color: var(--ink);
+}
+.pfd__group-in small {
+  font-size: var(--fs-xs);
+  line-height: 16px;
+  font-weight: var(--fw-body);
 }
 .pfd__table td > small {
   color: inherit;
@@ -944,7 +1061,7 @@
   width: 52px;
   height: 4px;
   border-radius: var(--r-pill);
-  background: var(--hairline);
+  background: color-mix(in srgb, var(--ink) 8%, var(--bg));
   overflow: hidden;
 }
 .pfd__fill {
@@ -964,6 +1081,7 @@
   height: 34px;
   padding: 0 12px;
   border-radius: var(--r-pill);
+  background: var(--bg);
   box-shadow: inset 0 0 0 0.8px var(--hairline);
   font-size: var(--fs-ui);
   line-height: 16px;
@@ -980,43 +1098,71 @@
   }
 }
 
-/* ---- Recent activity ---- */
-.pfd__acts {
+/* ---- Recent activity: a timeline, one small tag-shaped dot per entry joined by a thin line ----
+   Private entries wear a lime dot, public ones a grey ring. */
+.pfd__tl {
   display: grid;
-  gap: 4px;
   width: 100%;
-  margin: 4px 0 0;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
-.pfd__act {
+.pfd__tl-item {
+  position: relative;
   display: grid;
-  grid-template-columns: 32px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 12px;
-  min-height: 48px;
-  padding: 0 8px;
+  grid-template-columns: 8px minmax(0, 1fr) auto;
+  align-items: start;
+  column-gap: 14px;
+  padding: 8px 0;
 }
-.pfd__act-main {
+/* From under this dot to just above the next one. */
+.pfd__tl-item:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  top: 22px;
+  bottom: -10px;
+  left: 3.5px;
+  width: 1px;
+  background: color-mix(in oklab, var(--ink) 20%, var(--bg));
+}
+.pfd__tl-dot {
+  width: 8px;
+  height: 8px;
+  margin-top: 4px;
+  border-radius: 3px 3px 3px 1px;
+  background: var(--bg);
+  box-shadow: inset 0 0 0 1.5px var(--ink-3);
+}
+.pfd__tl-item[data-side='private'] .pfd__tl-dot {
+  background: var(--accent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--hue-lime) 40%, transparent);
+}
+.pfd__tl-main {
   display: grid;
   min-width: 0;
 }
-.pfd__act-main small {
+.pfd__tl-main small,
+.pfd__tl-main b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pfd__tl-main small {
   font-size: var(--fs-xs);
   line-height: 16px;
   color: var(--ink-3);
 }
-.pfd__act-main b {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.pfd__tl-main b {
   font-size: var(--fs-ui);
-  line-height: 18px;
+  line-height: 20px;
   font-weight: var(--fw-body);
 }
-.pfd__act-when {
-  font-size: var(--fs-ui);
-  line-height: 18px;
+.pfd__tl-main b[data-sign='in'] {
+  color: var(--ok);
+}
+.pfd__tl-when {
+  font-size: var(--fs-xs);
+  line-height: 16px;
   color: var(--ink-3);
   white-space: nowrap;
 }
@@ -1076,7 +1222,16 @@
   justify-content: space-between;
   gap: 16px;
   flex-wrap: wrap;
-  margin-bottom: -23px;
+}
+.pfd__thead-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+/* The full lists sit in a card too, with less padding, since their rows carry their own. */
+.pfd__card--table {
+  padding: 4px 12px;
 }
 .pfd__thead .pfd__total {
   margin-top: 9px;
@@ -1399,12 +1554,12 @@
 .pfd__avatar--demo {
   display: grid;
   place-items: center;
-  background: color-mix(in oklab, var(--accent) 14%, transparent);
+  background: color-mix(in oklab, var(--accent) 14%, var(--bg));
   color: var(--hue-lime);
   box-shadow: none;
 }
 [data-theme='dark'] .pfd__avatar--demo {
-  background: color-mix(in oklab, var(--accent) 10%, transparent);
+  background: color-mix(in oklab, var(--accent) 10%, var(--bg));
 }
 /* A wash over the bottom of the window behind the connect bar, so the rows under it step back; it comes and goes
    with the bar. */
@@ -1468,26 +1623,43 @@
 /* ---- Entrances ----
    Sections that start below the window wait (data-pending, set by Portfolio) and rise in as they arrive; their rows
    hold their own entrance until then. Rows of every list and table rise in 30ms apart, top first. */
-.pfd__tokens,
-.pfd__recent {
-  transition:
-    opacity var(--d-slow) var(--ease-out),
-    transform var(--d-slow) var(--ease-settle);
+/* The overview's cards rise in 60ms apart on load. A card below the window holds (data-pending) until it scrolls in,
+   then rises at once (data-late); its rows wait with it. Only the enter frame is held, so nothing keeps a transform
+   once it has landed. */
+.pfd__sec {
+  animation: pfd-sec var(--d-slow) var(--ease-settle) backwards;
+  animation-delay: calc(var(--sec, 0) * 2 * var(--d-stagger, 30ms));
+}
+.pfd__sec[data-late] {
+  animation-delay: 0ms;
 }
 .pfd [data-pending] {
-  opacity: 0;
-  transform: translateY(16px);
+  animation-play-state: paused;
+}
+@keyframes pfd-sec {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
 }
 .pfd__row > td,
 li.pfd__row {
   animation: pfd-rise var(--d-move) var(--ease-settle) both;
+  animation-delay: calc(
+    var(--sec, 0) * 2 * var(--d-stagger, 30ms) + min(var(--i, 0), 10) * var(--d-stagger, 30ms)
+  );
+}
+.pfd [data-late] :is(.pfd__row > td, li.pfd__row) {
   animation-delay: calc(min(var(--i, 0), 10) * var(--d-stagger, 30ms));
+}
+.pfd [data-late] .pfd__split-seg {
+  animation-delay: 160ms;
 }
 .pfd__row .pfd__fill {
   animation: pfd-grow var(--d-slow) var(--ease-settle) both;
   animation-delay: calc(min(var(--i, 0), 10) * var(--d-stagger, 30ms) + 80ms);
 }
-.pfd [data-pending] :is(.pfd__row > td, li.pfd__row, .pfd__fill) {
+.pfd [data-pending] :is(.pfd__row > td, li.pfd__row, .pfd__fill, .pfd__split-seg) {
   animation-play-state: paused;
 }
 @keyframes pfd-rise {
@@ -1510,29 +1682,41 @@ li.pfd__row {
   transition: color var(--d-base) var(--ease-out);
 }
 
-/* ---- Phone: one column; activity comes before the token list ---- */
-@media (max-width: 860px) {
-  .pfd__over {
+/* ---- Narrower: activity above the tokens, then one column for everything ---- */
+@media (max-width: 1080px) {
+  .pfd__lower {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-areas:
-      'figure'
-      'hero'
-      'side'
-      'rule'
-      'recent'
-      'tokens';
   }
-  .pfd__rule {
-    margin: 0;
-  }
-  /* Stacked, the tiles keep 36px clear of the range buttons above them. */
-  .pfd__side {
-    margin-top: 11px;
+}
+@media (max-width: 720px) {
+  .pfd__pair {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 @media (max-width: 600px) {
   .pfd__profile {
     gap: 10px;
+  }
+  .pfd__card {
+    padding: 16px;
+  }
+  .pfd__card--table {
+    padding: 4px 8px;
+  }
+  /* Four tiles stay on one row: the disc on top, the name under it. */
+  .pfd__actions {
+    gap: 8px;
+  }
+  .pfd__action {
+    flex-direction: column;
+    justify-content: center;
+    gap: 8px;
+    height: 84px;
+    padding: 0;
+    border-radius: 18px 18px 18px 6px;
+    font-size: var(--fs-ui);
+    line-height: 18px;
+    text-align: center;
   }
   /* The network control keeps its mark and chevron; the name is in its menu. */
   .pfd__pill-text {
@@ -1588,6 +1772,9 @@ li.pfd__row {
   .pfd__who {
     transform: translate(calc(var(--f) * -16px), calc(var(--f) * 10px));
   }
+  .pfd[data-demo] .pfd__who {
+    transform: translateX(calc(var(--f) * -16px));
+  }
   .pfd__addr {
     font-size: var(--fs-ui);
   }
@@ -1603,9 +1790,6 @@ li.pfd__row {
   }
   .pfd__ranges {
     gap: 2px;
-  }
-  .pfd__actions {
-    gap: 10px;
   }
   /* The overview table keeps token, value and P/L; price and balance live on the Tokens tab. */
   .pfd__table:not(.pfd__table--full, .pfd__table--acts)
@@ -1625,6 +1809,8 @@ li.pfd__row {
   .pfd__row > td,
   li.pfd__row,
   .pfd__row .pfd__fill,
+  .pfd__sec,
+  .pfd__split-seg,
   .pfd__figure :is(.tween-num, .pfd__pnl),
   .vchart__grid,
   .vchart__x,
@@ -1638,9 +1824,9 @@ li.pfd__row {
   .pfd__fill,
   .pfd__hidden svg,
   .pfd__action-glyph,
-  .vchart__y,
-  .pfd__tokens,
-  .pfd__recent {
+  .pfd__action-disc,
+  .pfd__split-seg,
+  .vchart__y {
     transition: none;
   }
   .pfd__dock {

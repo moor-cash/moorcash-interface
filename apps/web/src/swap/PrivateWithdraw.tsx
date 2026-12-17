@@ -36,6 +36,7 @@ import {
   walletChoice,
   withdrawFeeNote,
 } from './privacy';
+import { TokenAmount } from '../components/figures/TokenAmount';
 
 /**
  * Takes a token out of the private balance to any 0x address, the connected wallet included. Public onchain: the
@@ -205,7 +206,7 @@ export function PrivateWithdraw() {
         <TradeSummary
           lead={
             <>
-              Arrives {fmt(Math.max(received, 0))} {token}
+              Arrives <TokenAmount amount={Math.max(received, 0)} token={token} />
             </>
           }
           fee={feeSummary(

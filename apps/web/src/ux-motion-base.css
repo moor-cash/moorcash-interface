@@ -31,6 +31,54 @@
   }
 }
 
+/* ---- Press ---- */
+/* A press goes down on the quick ease-out (index.css sets --press on :active) and comes back up on the spring
+   curve, a touch longer, so a release settles instead of snapping. The home page keeps its own press. */
+@supports (transition-timing-function: linear(0, 1)) {
+  :root {
+    --press: var(--d-move) var(--ease-settle);
+  }
+  .home-main {
+    --press: var(--d-press) var(--ease-out);
+  }
+}
+
+/* ---- Loading placeholders ---- */
+/* One shimmer for every placeholder: a quiet bar tinted from the ink, so it reads on any surface in light and dark,
+   with a sheen that sweeps across on transform alone instead of repainting a gradient every frame. Sizes stay with
+   each placeholder's own rule, matched to the figure it stands in for, so nothing shifts when the data lands.
+   :root lifts this over the older drawer and gradient rules. */
+:root .skel,
+:root .tpick__skel :is(.tpick__skelicon, .tpick__skelbal, .tpick__skeltext > span) {
+  position: relative;
+  overflow: hidden;
+  background: color-mix(in oklab, var(--ink) 7%, transparent);
+  animation: none;
+}
+:root .skel::after,
+:root .tpick__skel :is(.tpick__skelicon, .tpick__skelbal, .tpick__skeltext > span)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in oklab, var(--ink) 7%, transparent),
+    transparent
+  );
+  transform: translateX(-100%);
+  animation: skel-sheen 1.4s var(--ease-in-out) infinite;
+}
+/* The picker's placeholder rows used to breathe as a whole; their bars now share the sheen instead. */
+:root .tpick__skel {
+  animation: none;
+}
+@keyframes skel-sheen {
+  to {
+    transform: translateX(100%);
+  }
+}
+
 /* ---- Rolling figures (components/RollingNumber.tsx) ---- */
 /* Columns roll on the spring, the rightmost first and each one 16 ms after its neighbour, so a change ripples
    across the figure instead of every digit snapping together. */
@@ -137,6 +185,11 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  :root .skel::after,
+  :root .tpick__skel :is(.tpick__skelicon, .tpick__skelbal, .tpick__skeltext > span)::after {
+    animation: none;
+    opacity: 0;
+  }
   .roll__strip {
     transition: none;
   }

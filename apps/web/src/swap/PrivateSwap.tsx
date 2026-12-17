@@ -55,6 +55,7 @@ import type {
   LocalSwapPlan,
   SwapStep,
 } from '../private/localPool';
+import { TokenAmount } from '../components/figures/TokenAmount';
 
 type RetryFrom = (progress: (note: string) => void) => Promise<Done>;
 
@@ -437,12 +438,11 @@ function PrivateSwapForm() {
         sum={
           quote ? (
             <>
-              {fmt(sent, decimalsOf(to))} of at least {fmt(floor, decimalsOf(to))} {to}
+              <TokenAmount amount={sent} token={to} places={decimalsOf(to)} /> of at least{' '}
+              {fmt(floor, decimalsOf(to))} {to}
             </>
           ) : (
-            <>
-              {fmt(sent, decimalsOf(to))} {to}
-            </>
+            <TokenAmount amount={sent} token={to} places={decimalsOf(to)} />
           )
         }
         note={

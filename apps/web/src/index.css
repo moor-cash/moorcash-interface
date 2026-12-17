@@ -5663,23 +5663,6 @@ body :is(.rl-cancan__col, .vcall__diff, .ceremony__note) {
   box-shadow: inset 0 0 0 1px var(--hairline);
 }
 
-/* An empty state's dots keep to the card's right edge, clear of its text; a phone has no room, so drops them. */
-body .orn--card {
-  --orn-inset: 0 0 0 64%;
-  --orn-at: 60% 50%;
-}
-.orn-host:has(> .orn--card) > :not(.orn) {
-  max-width: 60%;
-}
-@media (max-width: 640px) {
-  .orn--card {
-    display: none;
-  }
-  .orn-host:has(> .orn--card) > :not(.orn) {
-    max-width: none;
-  }
-}
-
 /* A button that can't be pressed yet keeps its colour and only quiets its label, so nothing reads as greyed out. */
 body .act--accent:disabled {
   background: var(--accent);
@@ -5887,8 +5870,9 @@ body:not(:has(.home))
   width: var(--itip);
   height: var(--itip);
   border-radius: 50%;
-  /* Filled grey disc with a white glyph, so the hint mark reads as quieter than any real control. */
-  background: rgb(11 13 12 / 0.2);
+  /* Filled grey disc with a white glyph, so the hint mark reads as quieter than any real control. Mixed with the page
+     colour rather than see-through, so the page grain never shows inside it. */
+  background: color-mix(in srgb, #0b0d0c 20%, var(--bg));
   box-shadow: none;
   color: #ffffff;
   /* The drawn glyph has no baseline, so the tip's baseline is its bottom edge, 6px below the centre. Raising it by
@@ -5897,27 +5881,27 @@ body:not(:has(.home))
   transition: box-shadow var(--d-fast) var(--ease-out);
 }
 .itip.itip[data-open] {
-  background: rgb(11 13 12 / 0.4);
+  background: color-mix(in srgb, #0b0d0c 40%, var(--bg));
   color: #ffffff;
 }
 @media (hover: hover) and (pointer: fine) {
   .itip.itip:hover {
-    background: rgb(11 13 12 / 0.4);
+    background: color-mix(in srgb, #0b0d0c 40%, var(--bg));
     color: #ffffff;
   }
 }
 /* On dark the disc is a light grey with a near-black glyph; at this weight both clear 3:1 on any dark surface. */
 [data-theme='dark'] .itip.itip {
-  background: rgb(255 255 255 / 0.22);
+  background: color-mix(in srgb, #ffffff 22%, var(--bg));
   color: #f5f6f5;
 }
 [data-theme='dark'] .itip.itip[data-open] {
-  background: rgb(255 255 255 / 0.34);
+  background: color-mix(in srgb, #ffffff 34%, var(--bg));
   color: #f5f6f5;
 }
 @media (hover: hover) and (pointer: fine) {
   [data-theme='dark'] .itip.itip:hover {
-    background: rgb(255 255 255 / 0.34);
+    background: color-mix(in srgb, #ffffff 34%, var(--bg));
     color: #f5f6f5;
   }
 }

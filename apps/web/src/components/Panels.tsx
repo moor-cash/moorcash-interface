@@ -56,7 +56,6 @@ import { Review } from './Review';
 import { RunMark } from './RunMark';
 import { Term } from './InfoTip';
 import { ChainMark, MetaMaskMark, TokenIcon } from './Logos';
-import { Mark } from './Mark';
 import { TokenSelect } from './TokenSelect';
 import { PublicMark, Shield } from './Shield';
 import { IconChip, type Hue } from './IconChip';
@@ -878,7 +877,6 @@ function NetworkFilter({
                     <span className="tnets__name">
                       {c === 'all' ? 'All networks' : chainOf(c).name}
                     </span>
-                    {c === value && <Mark tone="ok" size={16} />}
                   </button>
                 </li>
               ))}

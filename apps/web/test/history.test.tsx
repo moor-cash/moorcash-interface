@@ -81,7 +81,7 @@ vi.mock('../src/lib/pool', async (importOriginal) => {
 });
 vi.mock('../src/lib/market', async (importOriginal) => {
   const real = await importOriginal<typeof Market>();
-  return { ...real, chainOf: () => ({ name: 'Local test chain' }) };
+  return { ...real, chainOf: () => ({ name: 'Localhost' }) };
 });
 
 const { HistoryPanel } = await import('../src/components/Panels');
@@ -107,7 +107,7 @@ describe('History panel', () => {
   it('shows the network and UTC time on each row, and filters by type', () => {
     renderPanel();
     const row = screen.getByText('Withdraw USDC').closest('button')!;
-    expect(row.querySelector('.hist__meta')).toHaveTextContent('Local test chain · 08:45:12 UTC');
+    expect(row.querySelector('.hist__meta')).toHaveTextContent('Localhost · 08:45:12 UTC');
     expect(within(row).getByText('−5 USDC')).toBeInTheDocument();
     expect(screen.queryByText('Just now')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Deposit' }));
@@ -140,7 +140,7 @@ describe('History panel', () => {
     renderPanel();
     fireEvent.click(screen.getByText('Deposit USDC').closest('button')!);
     const back = await screen.findByRole('button', { name: 'Back to history' });
-    expect(screen.getByText('Network').nextElementSibling).toHaveTextContent('Local test chain');
+    expect(screen.getByText('Network').nextElementSibling).toHaveTextContent('Localhost');
     fireEvent.keyDown(back, { key: 'Escape' });
     await waitFor(() =>
       expect(screen.queryByRole('button', { name: 'Back to history' })).toBeNull(),
