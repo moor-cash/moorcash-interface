@@ -335,7 +335,8 @@ export type DetailRow = { key: string; label: ReactNode; value: ReactNode };
 /** The opened summary: a few label and figure rows; `false` leaves a row out. */
 export function Details({ rows, stale = false }: { rows: (DetailRow | false)[]; stale?: boolean }) {
   // --i staggers the rows as the list opens (ux-swap.css).
-  const shown = rows.filter((r): r is DetailRow => !!r);
+  // Only figures belong here; what is public and where the funds came from stay out of the list (owner's call).
+  const shown = rows.filter((r): r is DetailRow => !!r && r.key !== 'visible' && r.key !== 'mix');
   return (
     <dl className={stale ? 'sdetails is-stale' : 'sdetails'}>
       {shown.map((r, i) => (

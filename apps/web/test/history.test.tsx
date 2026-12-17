@@ -129,7 +129,7 @@ describe('History panel', () => {
     expect(screen.queryByRole('link', { name: 'View on explorer' })).toBeNull();
     expect(screen.getByText('1,234')).toBeInTheDocument();
     expect(screen.getByText('0.00004 ETH')).toBeInTheDocument();
-    expect(screen.getByText('Public')).toBeInTheDocument();
+    expect(screen.queryByText('Visibility')).toBeNull();
     for (const note of ['Paid by the relayer', 'Your wallet', 'Your private balance'])
       expect(screen.queryByText(note)).toBeNull();
     expect(screen.getByText(/^0\.0075 USDC · \$/)).toBeInTheDocument();

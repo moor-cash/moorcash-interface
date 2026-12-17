@@ -1024,24 +1024,6 @@ function typeOf(a: Activity) {
   return KIND_TYPE[a.kind];
 }
 
-/** Whether the amount shows onchain. A swap's pair and amounts always do, as the trade card says too. */
-const shows = (a: Activity) =>
-  a.kind === 'Deposit' ||
-  a.kind === 'Swap' ||
-  (a.kind !== 'Receive' && (a.scope === 'public' || toWallet(a)));
-
-/** What an onlooker can read about the entry, and what stays private; shown in the Visibility tip. */
-function visibility(a: Activity) {
-  if (a.kind === 'Deposit')
-    return 'Your wallet, the token and the amount show onchain. What you do with it next stays private.';
-  if (a.kind === 'Swap')
-    return 'The pair and the amounts show onchain, as for every swap. Who swapped stays private.';
-  if (a.kind === 'Receive') return 'Who sent it and how much stay private.';
-  if (a.scope === 'public' || toWallet(a))
-    return 'The receiving wallet, the token and the amount show onchain. Which private balance paid stays private.';
-  return 'Who got it and how much stay private. Onchain it reads as one more pool transaction.';
-}
-
 /** A fee as "0.003 ETH · $4.38": the dollar value as it was when the action ran, left out if the price was unknown. */
 const paidText = (p: PaidAmount, free = false) =>
   free && p.amount === 0
@@ -1200,12 +1182,6 @@ function HistoryDetail({ a, onBack }: { a: Activity; onBack: () => void }) {
           </Row>
         )}
         {a.block !== undefined && <Row label="Block">{a.block.toLocaleString('en-US')}</Row>}
-        <Row label="Visibility" tip={visibility(a)}>
-          <span className="hist__vis">
-            <Shield kind={shows(a) ? 'public' : 'private'} size={16} />
-            {shows(a) ? 'Public' : 'Private'}
-          </span>
-        </Row>
       </dl>
       {link && !a.hash && (
         <a

@@ -370,3 +370,14 @@ section.box {
     background: none;
   }
 }
+
+/* The opened fee details in the trade card: small print, tight rows. */
+#panel .tsum .sdetails,
+#panel .tsum .sdetails dt,
+#panel .tsum .sdetails dd {
+  font-size: 12px;
+  line-height: 16px;
+}
+#panel .tsum .sdetails {
+  gap: 4px;
+}
