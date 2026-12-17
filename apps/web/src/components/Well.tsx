@@ -165,8 +165,9 @@ export function Well({
               )}
             </output>
           )}
+          {/* Plain text: rolling digit columns read uneven at this small size. */}
           <span className="well__usd">
-            <RollingNumber value={usdText(usdValue)} />
+            {usdText(usdValue)}
             {usdNote}
           </span>
         </div>
@@ -186,7 +187,13 @@ export function Well({
         <div className="well__foot">
           {connected && balance !== undefined && (
             <span className="well__bal" title={mask(`${fmt(balance, 8)} ${token}`)}>
-              <Swap k={loading ? 'loading' : 'value'} className="well__balval" y={0} enter={0.16}>
+              <Swap
+                k={loading ? 'loading' : 'value'}
+                className="well__balval"
+                y={0}
+                enter={0.16}
+                blur={0}
+              >
                 {loading ? (
                   <span className="skel skel--sm" aria-label="Loading" />
                 ) : (

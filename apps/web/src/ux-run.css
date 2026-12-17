@@ -381,3 +381,37 @@ section.box {
 #panel .tsum .sdetails {
   gap: 4px;
 }
+
+/* The frame belongs to the steps card, not to the scrolling list: the card (surface, sides, rounded bottom and inset)
+   stays still while only the rows scroll inside a window of exactly three. */
+.trade-steps .steplist {
+  background: var(--steps-surface);
+  border-bottom-left-radius: 24px;
+  border-bottom-right-radius: 24px;
+  box-shadow:
+    inset 1px 0 0 var(--hairline),
+    inset -1px 0 0 var(--hairline),
+    inset 0 -1px 0 var(--hairline);
+}
+.trade-steps .steplist .steplist__view {
+  max-height: 88px;
+  margin: 6px 24px 18px;
+}
+.trade-steps .steplist .steplist__rows,
+.trade-steps [data-settled='done'] .steplist__rows {
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+/* The small figures under an amount: the dollar value and the balance line, in small print. */
+#panel .well__usd {
+  font-size: 13px;
+  line-height: 18px;
+}
+#panel .well__bal,
+#panel .well__foot {
+  font-size: 12px;
+  line-height: 16px;
+}
