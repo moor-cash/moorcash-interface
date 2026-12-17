@@ -37,7 +37,7 @@ const groupMotion = {
 };
 const pillMotion = {
   hidden: { opacity: 0, scale: 0.95 },
-  shown: { opacity: 1, scale: 1, transition: { duration: 0.18, ease: EASE_OUT } },
+  shown: { opacity: 1, scale: 1, transition: { duration: 0.15, ease: EASE_OUT } },
 };
 
 export function Header({

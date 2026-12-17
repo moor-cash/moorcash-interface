@@ -86,6 +86,9 @@ const PhoneSheet = lazy(loadSheet);
 const SheetWarmup = lazy(() => loadSheet().then((m) => ({ default: m.SheetWarmup })));
 let sheetWarmed = false;
 
+/** Seconds. The panel settles slightly before the 200 ms scrim fade completes. */
+const PANEL_IN = 0.18;
+
 function DesktopLayer(props: OverlayProps) {
   return createPortal(
     <AnimatePresence>{props.open && <DesktopDialog key="dialog" {...props} />}</AnimatePresence>,
@@ -121,9 +124,10 @@ function DesktopDialog({
     };
   }, [initialFocus, modal]);
 
-  // Uniswap's modal timing: the scrim fades in over 300 ms on its own while the panel rises 12px in 100 ms. A modal
-  // closes in one frame, scrim and all, as Uniswap's does. A corner panel hangs from the top, so it moves the other
-  // way and drops 10px in 80 ms on close. No scale either way.
+  // The scrim fades on its own clock while the panel rises 12px a touch faster, so the panel lands before the page
+  // behind finishes dimming. A modal closes in one frame, scrim and all: once someone has decided to leave, an exit
+  // only holds them up. A corner panel hangs from the top, so it moves the other way and lifts 6px on a short exit.
+  // No scale either way, which keeps text crisp through the move.
   const rise = modal ? 1 : -1;
   return (
     <m.div
@@ -151,11 +155,11 @@ function DesktopDialog({
         aria-label={label}
         tabIndex={-1}
         initial={{ opacity: 0, y: 12 * rise }}
-        animate={{ opacity: 1, y: 0, transition: { duration: DURATION.med, ease: EASE_OUT } }}
+        animate={{ opacity: 1, y: 0, transition: { duration: PANEL_IN, ease: EASE_OUT } }}
         exit={
           modal
             ? { opacity: 0, transition: { duration: 0 } }
-            : { opacity: 0, y: -10, transition: { duration: DURATION.exit, ease: EASE_OUT } }
+            : { opacity: 0, y: -6, transition: { duration: DURATION.fast, ease: EASE_OUT } }
         }
         onKeyDown={(e) => {
           if (e.key !== 'Escape') return;

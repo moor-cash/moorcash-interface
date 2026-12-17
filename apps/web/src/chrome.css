@@ -458,8 +458,8 @@
   -webkit-backdrop-filter: blur(6px) saturate(0.9);
   backdrop-filter: blur(6px) saturate(0.9);
 }
-/* Phone sheets get a flat scrim, a shade darker in place of the blur, as Uniswap's are: re-blurring the whole page on
-   every frame of the slide and the drag is what phones struggle with. */
+/* Phone sheets get a flat scrim, a shade darker in place of the blur: re-blurring the whole page on every frame of the
+   slide and the drag is what phones struggle with. */
 .ovl--sheet {
   background: color-mix(in srgb, var(--scrim), rgb(0 0 0) 18%);
 }
@@ -500,9 +500,8 @@
   transform-origin: top right;
 }
 
-/* Phone bottom sheet (Base UI Drawer), timed like Uniswap's web sheet: the sheet slides 200 ms ease-in-out each way
-   (and snaps back the same way after a short drag), while the scrim fades in over 500 ms on their lazy curve. The
-   drag itself only writes --drawer-swipe-movement-y, so it never re-renders React. */
+/* Phone bottom sheet (Base UI Drawer). Timing lives in ux-wallet.css (200 ms in, 150 ms out). The drag itself only
+   writes --drawer-swipe-movement-y, so it never re-renders React. */
 .msheet-vp {
   position: fixed;
   inset: 0;

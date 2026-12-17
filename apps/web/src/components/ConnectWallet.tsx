@@ -52,14 +52,14 @@ function WalletIcon({ row }: { row: Pick<WalletRow, 'id' | 'name' | 'icon'> }) {
   const [broken, setBroken] = useState(false);
   const Mark = row.id ? MARKS[row.id] : undefined;
   if (Mark)
-    return <Mark size={32} variant="branded" className={`logo logo--${row.id}`} aria-hidden />;
+    return <Mark size={40} variant="branded" className={`logo logo--${row.id}`} aria-hidden />;
   if (row.icon && !broken)
     return (
       <img
         className="logo cw__img"
         src={row.icon}
-        width={28}
-        height={28}
+        width={40}
+        height={40}
         alt=""
         onError={() => setBroken(true)}
       />
@@ -248,7 +248,7 @@ function ConnectBody({ onClose }: { onClose: () => void }) {
                     onClick={() => setView('other')}
                   >
                     <span className="cw__tile cw__tile--more ic--brand" aria-hidden="true">
-                      <WalletBold size={20} />
+                      <WalletBold size={24} />
                     </span>
                     <span className="cw__name">Other wallets</span>
                     <AltArrowRightLinear className="cw__chev" size={20} aria-hidden="true" />

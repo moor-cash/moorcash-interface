@@ -1,4 +1,13 @@
-import { CheckCircleLinear, CloseLinear } from './icons';
+import {
+  ArrowRightUpBold,
+  CheckCircleLinear,
+  CloseLinear,
+  DownloadMinimalisticBold,
+  HandMoneyBold,
+  TransferHorizontalBold,
+  UploadMinimalisticBold,
+  type Icon,
+} from './icons';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useDialogFocus, useExit, useFlash } from '../lib/hooks';
 import {
@@ -17,6 +26,7 @@ import {
   tokensFor,
   usdOf,
   usdText,
+  type Activity,
   type Symbol,
 } from '../lib/market';
 import { useMask, useSession } from '../lib/session';
@@ -27,7 +37,7 @@ import { Review } from './Review';
 import { MetaMaskMark, TokenIcon } from './Logos';
 import { TokenSelect } from './TokenSelect';
 import { PublicMark, Shield } from './Shield';
-import { IconChip } from './IconChip';
+import { IconChip, type Hue } from './IconChip';
 import { NAV_GLYPHS } from './navItems';
 import { Reveal } from './Presence';
 import { localToken, useLocalAction } from '../lib/localAction';
@@ -83,7 +93,7 @@ export function Drawer({
             onClick={leave}
             autoFocus
           >
-            <CloseLinear size={16} />
+            <CloseLinear size={20} aria-hidden="true" />
           </button>
         </header>
         <div className="drawer__body">{children}</div>
@@ -132,7 +142,7 @@ function Holdings({
         {tokens.map((t) => (
           <li key={t.symbol}>
             <div className="hold__row">
-              <TokenIcon symbol={t.symbol} size={32} />
+              <TokenIcon symbol={t.symbol} size={40} />
               <span className="hold__name">
                 <b>{t.symbol}</b>
                 <span>{t.name}</span>
@@ -567,6 +577,23 @@ function LocalSync() {
   );
 }
 
+const KIND_ICON: Record<Activity['kind'], [Icon, Hue]> = {
+  Swap: [TransferHorizontalBold, 'sky'],
+  Send: [ArrowRightUpBold, 'blue'],
+  Receive: [HandMoneyBold, 'blue'],
+  Deposit: [DownloadMinimalisticBold, 'sky'],
+  Withdraw: [UploadMinimalisticBold, 'sky'],
+};
+
+function KindIcon({ kind }: { kind: Activity['kind'] }) {
+  const [glyph, hue] = KIND_ICON[kind];
+  return (
+    <span className="hist__icon">
+      <IconChip icon={glyph} hue={hue} size={40} />
+    </span>
+  );
+}
+
 function HistoryEmpty({ children }: { children: ReactNode }) {
   return (
     <div className="hist-empty">
@@ -604,14 +631,19 @@ export function HistoryPanel({ onClose }: { onClose: () => void }) {
                 aria-expanded={open === a.id}
                 onClick={() => setOpen(open === a.id ? null : a.id)}
               >
-                <span className="hist__kind">{a.kind}</span>
+                <KindIcon kind={a.kind} />
                 <span className="hist__main">
-                  <b>{a.title}</b>
-                  <span>{a.when}</span>
+                  <b>{a.kind}</b>
+                  <span>{a.title}</span>
                 </span>
                 <span className="hist__side">
                   <b>{a.amount}</b>
-                  <span className={`status status--${a.status.toLowerCase()}`}>{a.status}</span>
+                  {/* A finished entry shows when it happened; one still open or failed shows that instead. */}
+                  {a.status === 'Completed' ? (
+                    <span>{a.when}</span>
+                  ) : (
+                    <span className={`status status--${a.status.toLowerCase()}`}>{a.status}</span>
+                  )}
                 </span>
               </button>
               <Reveal show={open === a.id}>

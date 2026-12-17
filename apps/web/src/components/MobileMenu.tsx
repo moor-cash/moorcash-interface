@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { AnimatePresence, m } from 'motion/react';
 import { AltArrowDownLinear, HamburgerMenuLinear } from './icons';
 
-import { FADE, SPRING, useReducedMotion } from '../lib/motion';
+import { EASE_OUT, FADE, useReducedMotion } from '../lib/motion';
 import { IconChip } from './IconChip';
 import { LINK_GROUPS, NAV_GLYPHS, TABS, type HeaderPanel, type Page, type Tab } from './navItems';
 import { Link } from './Link';
@@ -15,6 +15,9 @@ type Row = {
   current?: boolean;
   run: () => void;
 };
+
+// A link group opens in one short tween; a spring's tail kept the rows below creeping for a few more frames.
+const GROUP_TWEEN = { duration: 0.18, ease: EASE_OUT };
 
 /**
  * The phone and small-tablet menu: a button beside the logo that opens a bottom sheet with the app screens, the
@@ -147,7 +150,7 @@ export function MobileMenu({
                       animate={{ height: 'auto', opacity: 1 }}
                       exit={{ height: 0, opacity: 0 }}
                       transition={
-                        reduced ? { height: { duration: 0 }, opacity: FADE } : SPRING.snappy
+                        reduced ? { height: { duration: 0 }, opacity: FADE } : GROUP_TWEEN
                       }
                     >
                       {group.links.map((l) => (

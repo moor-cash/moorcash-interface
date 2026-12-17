@@ -10,21 +10,11 @@ export function FlipArrows() {
   return <ArrowDownLinear size={20} />;
 }
 
+/** Swaps the two sides. The panels change at once; the button itself only answers the press, so it never lags. */
 export function FlipButton({ onClick }: { onClick: () => void }) {
-  // Each press turns the arrow one full turn, so it reads as a flip and still points from Sell to Buy when it lands.
-  const [turns, setTurns] = useState(0);
   return (
     <div className="flip">
-      <button
-        type="button"
-        className="flip__btn"
-        aria-label="Switch tokens"
-        style={{ ['--turn' as string]: `${turns * 360}deg` }}
-        onClick={() => {
-          setTurns((t) => t + 1);
-          onClick();
-        }}
-      >
+      <button type="button" className="flip__btn" aria-label="Switch tokens" onClick={onClick}>
         <FlipArrows />
       </button>
     </div>
@@ -36,11 +26,14 @@ export function ActionButton({
   disabled,
   onClick,
   primary,
+  busy = false,
 }: {
   label: string;
   disabled?: boolean;
   onClick: () => void;
   primary?: boolean;
+  /** A fresh quote is on its way: the button keeps its look so it does not flash, but ignores presses until it lands. */
+  busy?: boolean;
 }) {
   const openConnect = useContext(OpenConnect);
   const { connected, chain } = useSession();
@@ -60,7 +53,9 @@ export function ActionButton({
         className={`act ${tone}`}
         disabled={soon ? !connectFirst : disabled}
         aria-describedby={soon && !connectFirst ? noteId : undefined}
-        onClick={connectFirst ? (openConnect ?? undefined) : onClick}
+        aria-disabled={busy && !connectFirst ? true : undefined}
+        data-busy={busy && !connectFirst ? '' : undefined}
+        onClick={connectFirst ? (openConnect ?? undefined) : busy ? undefined : onClick}
       >
         <Swap k={text} y={3} enter={0.14} exit={0.1}>
           {text}
@@ -82,24 +77,35 @@ export function RateLine({
   amountIn,
   amountOut,
   eta,
+  stale = false,
 }: {
   from: Symbol;
   to: Symbol;
   amountIn: number;
   amountOut: number;
   eta?: string;
+  /** The figures belong to the last quote while a new one loads. */
+  stale?: boolean;
 }) {
-  const rate = amountOut / amountIn;
+  // Either way round reads naturally to someone: a click turns the rate over, and it stays turned for this session.
+  const [inverted, setInverted] = useState(false);
+  const [base, quote, rate] =
+    inverted && amountOut > 0 ? [to, from, amountIn / amountOut] : [from, to, amountOut / amountIn];
   // Small rates (1 USDC = 0.000663 ETH) need extra places to keep about five significant figures.
   const places =
     rate > 0 && rate < 1
-      ? Math.max(decimalsOf(to), 4 - Math.floor(Math.log10(rate)))
-      : decimalsOf(to);
+      ? Math.max(decimalsOf(quote), 4 - Math.floor(Math.log10(rate)))
+      : decimalsOf(quote);
   return (
-    <div className="rate">
-      <span>
-        1 {from} = {fmt(rate, places)} {to} after fees
-      </span>
+    <div className={stale ? 'rate is-stale' : 'rate'}>
+      <button
+        type="button"
+        className="rate__flip"
+        title={`Show the price of 1 ${quote}`}
+        onClick={() => setInverted((v) => !v)}
+      >
+        1 {base} = {fmt(rate, places)} {quote} after fees
+      </button>
       {eta && (
         <span className="rate__eta">
           <ClockCircleBold size={16} />

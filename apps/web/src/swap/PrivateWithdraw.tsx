@@ -26,7 +26,7 @@ import { Term } from '../components/InfoTip';
 import { TIPS } from './tips';
 import { swapRelayFees } from '../lib/split';
 import { ActionButton } from './parts';
-import { Hint } from './PrivatePanel';
+import { AddressWell } from './PrivatePanel';
 import { Reveal } from '../components/Presence';
 import { Chips } from '../components/Well';
 import {
@@ -114,6 +114,9 @@ export function PrivateWithdraw() {
 
   const action = poolAction(usePoolLive(), label, disabled);
   const shortTo = destValid ? shortHex(dest) : '';
+  const anyWallet = 'Any 0x wallet. It doesn’t have to be the one you connected.';
+  const ownHint = `Your connected wallet ${walletShort}.`;
+  const notOwn = 'Not your connected wallet.';
   const setPart = (part: number) =>
     setAmount(
       toInput(floorTo(Math.min(balance * part, maxOut), decimalsOf(token)), decimalsOf(token)),
@@ -121,7 +124,7 @@ export function PrivateWithdraw() {
 
   return (
     <>
-      <div className="well">
+      <div className="well xfer">
         <div className="well__top">
           <span className="well__label">Withdraw</span>
         </div>
@@ -167,11 +170,10 @@ export function PrivateWithdraw() {
         </Reveal>
       </div>
 
-      <div className="well well--field">
-        <div className="well__top">
-          <label className="well__label" htmlFor="withdraw-to">
-            To wallet
-          </label>
+      <AddressWell
+        id="withdraw-to"
+        label="To wallet"
+        aside={
           <button
             type="button"
             className="chip chip--xs"
@@ -180,31 +182,25 @@ export function PrivateWithdraw() {
           >
             My wallet
           </button>
-        </div>
-        <input
-          id="withdraw-to"
-          name="withdraw-to"
-          className="field"
-          placeholder="0x…"
-          spellCheck={false}
-          autoComplete="off"
-          value={to}
-          onChange={(e) => setTo(e.target.value)}
-          aria-invalid={!!dest && !destValid}
-          aria-describedby="withdraw-to-hint"
-        />
-        <Hint id="withdraw-to-hint">
-          {!dest
-            ? 'Any 0x wallet. It doesn’t have to be the one you connected.'
+        }
+        placeholder="0x…"
+        value={to}
+        onChange={setTo}
+        invalid={!!dest && !destValid}
+        hint={
+          !dest
+            ? anyWallet
             : destProblem
               ? EVM_ADDRESS_HINT[destProblem]
               : ownWallet
-                ? `Your connected wallet ${walletShort}.`
-                : 'Not your connected wallet.'}
-        </Hint>
-      </div>
+                ? ownHint
+                : notOwn
+        }
+        hints={[anyWallet, ownHint, notOwn, ...Object.values(EVM_ADDRESS_HINT)]}
+        hintTone={destProblem ? 'error' : undefined}
+      />
 
-      <Reveal show={value > 0} gap={6}>
+      <Reveal show={value > 0} gap={6} className="xfer-details">
         <dl className="costs costs--inline">
           <div>
             <dt>Arrives</dt>
@@ -224,7 +220,7 @@ export function PrivateWithdraw() {
           </div>
         </dl>
       </Reveal>
-      <dl className="costs costs--fees">
+      <dl className="costs costs--fees xfer-fees">
         <div>
           <dt>Moor fee</dt>
           <dd>{feePct(FEE.withdraw)} of the amount</dd>
@@ -238,7 +234,7 @@ export function PrivateWithdraw() {
           </div>
         )}
       </dl>
-      <div className="notes">
+      <div className="notes xfer-notes">
         <Reveal show={value > 0 && !!fallback} gap={6}>
           <p>{fallback}</p>
         </Reveal>

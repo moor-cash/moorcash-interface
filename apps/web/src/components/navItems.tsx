@@ -1,6 +1,7 @@
 import {
   ArrowRightUpBold,
   BankBold,
+  DownloadMinimalisticBold,
   HistoryBold,
   LayersMinimalisticBold,
   PieChart2Bold,
@@ -12,12 +13,13 @@ import {
 
 import type { Hue } from './IconChip';
 
-export type Tab = 'swap' | 'send' | 'withdraw';
+export type Tab = 'deposit' | 'swap' | 'send' | 'withdraw';
 export type Page = 'swap' | 'portfolio' | 'vote' | 'relayers';
 export type HeaderPanel = 'history' | 'settings';
 
 /** `label` names the tab on the swap card; `title` names the same screen in the menus, matching the logo menu. */
 export const TABS: { id: Tab; label: string; title: string }[] = [
+  { id: 'deposit', label: 'Deposit', title: 'Deposit' },
   { id: 'swap', label: 'Swap', title: 'Private Swap' },
   { id: 'send', label: 'Send', title: 'Private Send' },
   { id: 'withdraw', label: 'Withdraw', title: 'Withdraw' },
@@ -27,6 +29,7 @@ type Glyph = { icon: Icon; hue: Hue };
 
 /** One glyph and hue per destination, shared by the logo menu, the Trade menu and the phone menu. */
 export const NAV_GLYPHS: Record<Tab | Exclude<Page, 'swap'> | HeaderPanel, Glyph> = {
+  deposit: { icon: DownloadMinimalisticBold, hue: 'lime' },
   swap: { icon: TransferHorizontalBold, hue: 'sky' },
   send: { icon: ArrowRightUpBold, hue: 'blue' },
   withdraw: { icon: UploadMinimalisticBold, hue: 'sky' },

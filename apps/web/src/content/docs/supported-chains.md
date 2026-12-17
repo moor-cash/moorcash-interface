@@ -20,14 +20,14 @@ Robinhood Chain opens once the [trusted setup ceremony](/ceremony) is done, befo
 
 ## The chains
 
-| Chain | Native coin | Default RPC in the app |
-|---|---|---|
-| Robinhood Chain | ETH | `rpc.mainnet.chain.robinhood.com` |
-| Base | ETH | `mainnet.base.org` |
-| Ethereum | ETH | `ethereum-rpc.publicnode.com` |
-| Arbitrum | ETH | `arb1.arbitrum.io` |
-| Optimism | ETH | `mainnet.optimism.io` |
-| BNB Chain | BNB | `bsc-dataseed.bnbchain.org` |
+| Chain           | Native coin | Default RPC in the app            |
+| --------------- | ----------- | --------------------------------- |
+| Robinhood Chain | ETH         | `rpc.mainnet.chain.robinhood.com` |
+| Base            | ETH         | `mainnet.base.org`                |
+| Ethereum        | ETH         | `ethereum-rpc.publicnode.com`     |
+| Arbitrum        | ETH         | `arb1.arbitrum.io`                |
+| Optimism        | ETH         | `mainnet.optimism.io`             |
+| BNB Chain       | BNB         | `bsc-dataseed.bnbchain.org`       |
 
 You can replace any default RPC with your own `https://` node in Settings.
 

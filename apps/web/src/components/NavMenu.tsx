@@ -1,11 +1,12 @@
 import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode, type Ref } from 'react';
 import { AnimatePresence, m } from 'motion/react';
 
-import { MENU_POPOVER } from '../lib/motion';
+import { EASE_OUT } from '../lib/motion';
 import type { MenuBar } from '../lib/menuBar';
 
 const OPEN_DELAY = 50;
-const CLOSE_DELAY = 100;
+// Long enough to forgive a pointer that cuts a corner on its way into the panel.
+const CLOSE_DELAY = 250;
 /** Matches the 860px breakpoint where chrome.css hides the desktop nav. */
 const DESKTOP = '(min-width: 861px)';
 
@@ -15,6 +16,21 @@ export type TriggerProps = {
   'aria-controls': string;
   'aria-haspopup': 'menu';
   onKeyDown: (e: KeyboardEvent<HTMLButtonElement>) => void;
+};
+
+// Drops 8px into place with no scale: a large panel that grows reads as slow. Leaving is a quick fade, so the next
+// menu or click never waits on it.
+const DROP = {
+  initial: { opacity: 0, y: -8 },
+  animate: {
+    opacity: 1,
+    y: 0,
+    transition: {
+      y: { duration: 0.15, ease: EASE_OUT },
+      opacity: { duration: 0.1, ease: EASE_OUT },
+    },
+  },
+  exit: { opacity: 0, transition: { duration: 0.08, ease: EASE_OUT } },
 };
 
 const items = (root: HTMLElement | null) =>
@@ -148,7 +164,7 @@ export function NavMenu({
               // A keyboard pick (detail 0) hands focus back to the trigger; a mouse pick leaves no ring behind.
               if ((e.target as HTMLElement).closest('[role="menuitem"]')) close(e.detail === 0);
             }}
-            {...MENU_POPOVER}
+            {...DROP}
           >
             {children}
           </m.div>

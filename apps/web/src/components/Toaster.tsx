@@ -7,10 +7,11 @@ import { useSession } from '../lib/session';
 import { Mark } from './Mark';
 import { Swap } from './Presence';
 
-// Uniswap's fadeInBelow and fadeOutDown presets: 10px, 200 ms ease-out, no scale.
+// Rise 10px into place, sink 6px on the way out. The exit is shorter than the enter so a dismissed notice is gone
+// before the hand moves on. No scale, so the text stays sharp while it moves.
 const enter = { opacity: 0, y: 10 };
 const shown = { opacity: 1, y: 0, transition: { duration: DURATION.med, ease: EASE_OUT } };
-const leave = { opacity: 0, y: 10, transition: { duration: DURATION.med, ease: EASE_OUT } };
+const leave = { opacity: 0, y: 6, transition: { duration: DURATION.fast, ease: EASE_OUT } };
 
 /**
  * Short notices at the bottom of the screen for things that finish or fail while the user is looking elsewhere, and
@@ -20,7 +21,7 @@ export function Toaster() {
   const { toasts, dismissToast, switchingTo } = useSession();
   return (
     <div className="toasts" role="status" aria-live="polite">
-      <AnimatePresence initial={false}>
+      <AnimatePresence initial={false} mode="popLayout">
         {switchingTo && (
           <m.div
             key="switching"

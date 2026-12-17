@@ -1,0 +1,453 @@
+/* wallet: interaction and layout pass, loaded after the base styles. */
+
+/* ---- Shared feel for the wallet surfaces ----
+   Presses settle in 100 ms on a plain ease-out, with no overshoot, so letting go never wobbles. Hover fills change in
+   the same frame as the pointer: a fading fill reads as lag on rows the user is scanning. */
+.drawer,
+.cw,
+.pf {
+  --press: var(--d-press) var(--ease-out);
+}
+
+/* ---- Side drawer (Wallet, History) ---- */
+.drawer {
+  animation: wallet-fade var(--d-base) var(--ease-out);
+}
+/* A floating panel inset 8px from the edges, separated by a hairline rather than a heavy shadow. */
+.drawer__panel {
+  width: min(400px, calc(100% - 16px));
+  height: calc(100% - 16px);
+  margin: 8px;
+  border-radius: var(--r-lg);
+  box-shadow:
+    0 0 0 1px var(--hairline),
+    0 1px 6px 2px rgb(0 0 0 / 0.03),
+    0 1px 2px rgb(0 0 0 / 0.02);
+  overflow: hidden;
+  animation: wallet-slide-in var(--d-base) var(--ease-out);
+}
+[data-theme='dark'] .drawer__panel {
+  box-shadow: 0 0 0 1px var(--hairline);
+}
+/* Leaving is quicker than arriving: the panel is gone before the unmount timer runs out. */
+.drawer[data-leaving] {
+  animation: fade-away 120ms var(--ease-out) forwards;
+}
+.drawer[data-leaving] .drawer__panel {
+  animation: wallet-slide-out 120ms var(--ease-out) forwards;
+}
+@keyframes wallet-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes wallet-slide-in {
+  from {
+    transform: translateX(calc(100% + 8px));
+  }
+}
+@keyframes wallet-slide-out {
+  to {
+    transform: translateX(calc(100% + 8px));
+  }
+}
+
+.drawer__head {
+  min-height: 64px;
+  padding: 12px 12px 4px 20px;
+}
+.drawer__head h2 {
+  font-size: var(--fs-lg);
+  line-height: 24px;
+  font-weight: var(--fw-ui);
+  letter-spacing: 0;
+}
+.drawer__close {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--r-sm);
+  box-shadow: none;
+  transition: transform var(--press);
+}
+.drawer__close:active {
+  transform: scale(0.96);
+}
+.drawer__body {
+  gap: 20px;
+  padding: 4px 20px 24px;
+  scrollbar-color: var(--hairline) transparent;
+}
+
+/* Phones get the same content as a bottom sheet that rises from the edge the thumb is on. */
+@media (max-width: 640px) {
+  .drawer {
+    align-items: flex-end;
+  }
+  .drawer__panel {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    height: auto;
+    max-height: 92dvh;
+    margin: 0;
+    border-radius: var(--r-lg) var(--r-lg) 0 0;
+    animation-name: wallet-rise;
+  }
+  .drawer[data-leaving] .drawer__panel {
+    animation-name: wallet-drop;
+  }
+  .drawer__head {
+    flex: none;
+    min-height: 56px;
+    padding: 8px 8px 0 16px;
+  }
+  .drawer__body {
+    flex: 1;
+    min-height: 0;
+    padding: 4px 16px max(24px, env(safe-area-inset-bottom));
+  }
+}
+@keyframes wallet-rise {
+  from {
+    transform: translateY(100%);
+  }
+}
+@keyframes wallet-drop {
+  to {
+    transform: translateY(100%);
+  }
+}
+
+/* ---- Wallet card and sections ---- */
+.wcard {
+  gap: 8px;
+  padding: 16px;
+  border-radius: var(--r-lg);
+}
+.wcard__who {
+  line-height: 20px;
+}
+.wcard__who b {
+  font-size: var(--fs-base);
+  line-height: 24px;
+  font-weight: var(--fw-ui);
+}
+.wcard__who span,
+.wcard__state,
+.wcard__val--muted,
+.wsec__sub {
+  font-size: var(--fs-ui);
+  line-height: 20px;
+}
+.wcard__addr {
+  min-height: 56px;
+  border-radius: var(--r-md);
+}
+.wcard__note {
+  line-height: 16px;
+}
+.wsec {
+  gap: 4px;
+}
+.wsec h3 {
+  font-size: var(--fs-base);
+  line-height: 24px;
+  font-weight: var(--fw-ui);
+}
+
+/* Balance rows: a 40px token mark, symbol over name, amount over its dollar value. Rows are spaced, not ruled. */
+.hold__total {
+  margin-top: 4px;
+  font-weight: var(--fw-ui);
+}
+.hold {
+  margin-top: 4px;
+}
+.hold li {
+  padding: 12px 0;
+  border-top: 0;
+}
+.hold__name,
+.hold__amt {
+  line-height: 20px;
+}
+.hold__name b,
+.hold__amt b {
+  font-size: var(--fs-base);
+  line-height: 24px;
+  font-weight: var(--fw-ui);
+}
+.hold__name span,
+.hold__amt span {
+  font-size: var(--fs-ui);
+}
+/* A changed figure flashes the success colour and fades back, without growing into its neighbours. */
+.drawer .tick {
+  animation: wallet-tick 400ms var(--ease-out);
+}
+@keyframes wallet-tick {
+  from {
+    color: var(--ok);
+  }
+}
+
+/* Placeholders breathe in opacity instead of sweeping a gradient, which repaints the bar every frame. */
+:is(.drawer, .pf) .skel {
+  background: var(--act);
+  animation: wallet-pulse 1.2s ease-in-out infinite;
+}
+@keyframes wallet-pulse {
+  50% {
+    opacity: 0.5;
+  }
+}
+
+/* ---- History ---- */
+/* Rows reach 8px past the drawer padding, so the text lines up with the title while the hover tile has room. */
+.hist {
+  gap: 2px;
+  margin: 0 -8px;
+}
+.hist li {
+  border-top: 0;
+}
+.hist__row {
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  min-height: 64px;
+  padding: 12px 8px;
+  border-radius: var(--r-md);
+  transition: transform var(--press);
+}
+.hist__row:active {
+  transform: scale(0.99);
+}
+@media (hover: hover) and (pointer: fine) {
+  .hist__row:hover {
+    background: var(--well);
+  }
+}
+.hist__icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+}
+.hist__main,
+.hist__side {
+  min-width: 0;
+  line-height: 20px;
+}
+.hist__main b,
+.hist__side b {
+  font-size: var(--fs-base);
+  line-height: 24px;
+  font-weight: var(--fw-ui);
+}
+.hist__main b,
+.hist__main span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hist__main span,
+.hist__side span {
+  font-size: var(--fs-ui);
+  color: var(--ink-2);
+}
+.hist__side .status--pending {
+  color: var(--ink);
+}
+.hist__side .status--failed {
+  color: var(--danger);
+}
+.hist__detail {
+  gap: 8px;
+  margin: 4px 8px 12px;
+  padding: 12px 16px;
+  border-radius: var(--r-md);
+  font-size: var(--fs-ui);
+  line-height: 20px;
+}
+
+/* An empty history is one quiet line and what will show up, not a card that looks like content. */
+.hist-empty {
+  justify-items: center;
+  gap: 4px;
+  padding: 40px 16px;
+  background: none;
+  box-shadow: none;
+  text-align: center;
+}
+.hist-empty .empty {
+  font-size: var(--fs-base);
+  line-height: 24px;
+}
+.hist-empty__sub {
+  max-width: 32ch;
+  font-size: var(--fs-ui);
+}
+
+/* ---- Connect a wallet ---- */
+.dpanel.cw {
+  border-radius: var(--r-lg);
+  box-shadow:
+    0 0 0 1px var(--hairline),
+    0 1px 6px 2px rgb(0 0 0 / 0.03),
+    0 1px 2px rgb(0 0 0 / 0.02);
+}
+[data-theme='dark'] .dpanel.cw {
+  box-shadow: 0 0 0 1px var(--hairline);
+}
+.cw__head h2 {
+  font-size: var(--fs-lg);
+  line-height: 24px;
+}
+.cw__icon {
+  transition: scale var(--press);
+}
+.cw__icon:active {
+  scale: 0.96;
+}
+.cw__wallets {
+  gap: 4px;
+}
+.cw__wallet {
+  height: 64px;
+  padding: 0 12px;
+  border-radius: var(--r-md);
+  background: var(--well);
+  transition: transform var(--press);
+}
+.cw__wallet[aria-current='true'] {
+  background: var(--surface-hover);
+}
+@media (hover: hover) and (pointer: fine) {
+  .cw__wallet:hover:not(:disabled) {
+    background: var(--surface-hover);
+  }
+}
+.cw__wallet > .logo,
+.cw__letter,
+.cw__tile {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--r-sm);
+}
+.cw__name {
+  line-height: 24px;
+}
+.cw__name small {
+  font-size: var(--fs-ui);
+  line-height: 20px;
+  font-weight: var(--fw-body);
+  color: var(--ink-2);
+}
+.cw__status {
+  font-size: var(--fs-ui);
+}
+.cw__lead {
+  margin-bottom: 8px;
+}
+.cw__err {
+  border-radius: var(--r-md);
+}
+@media (max-width: 640px) {
+  .cw__wallet {
+    height: 64px;
+  }
+}
+
+/* ---- Phone bottom sheet (every phone dialog) ----
+   In at 200 ms on the ease-out curve and out at 150 ms, with the scrim on the same clock, so a sheet never lingers. */
+.msheet,
+.ovl.ovl--sheet {
+  transition-duration: var(--d-base);
+  transition-timing-function: var(--ease-out);
+}
+.msheet[data-ending-style],
+.ovl.ovl--sheet[data-ending-style] {
+  transition-duration: var(--d-exit);
+  transition-timing-function: var(--ease-out);
+}
+.msheet[data-ending-style][data-swipe-dismiss] {
+  transition-duration: calc(var(--drawer-swipe-strength, 1) * var(--d-exit));
+}
+.msheet[data-swiping],
+.ovl.ovl--sheet[data-swiping] {
+  transition-duration: 0ms;
+}
+.msheet {
+  border-radius: var(--r-lg) var(--r-lg) 0 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .msheet,
+  .ovl.ovl--sheet {
+    transition-duration: 1ms;
+  }
+}
+
+/* ---- Portfolio ---- */
+.pf h1 {
+  font-weight: var(--fw-ui);
+}
+.pf__ghost-head,
+.pf__ghost-tile small {
+  font-size: var(--fs-ui);
+}
+.pf__act {
+  font-size: var(--fs-ui);
+  line-height: 20px;
+}
+.pf__act:active .pf__act-icon {
+  transform: scale(0.96);
+}
+.pf__card {
+  padding: 16px 20px;
+}
+.pf__num {
+  font-weight: var(--fw-ui);
+}
+/* Lists are hairline cards; rows are 64px with 40px marks and no rules between them. */
+.pf__list {
+  box-shadow: inset 0 0 0 1px var(--hairline);
+}
+.pf__list li {
+  min-height: 64px;
+  padding: 12px 0;
+}
+.pf__list li + li {
+  border-top: 0;
+}
+.pf__name {
+  line-height: 24px;
+}
+.pf__name small,
+.pf__amt small {
+  font-size: var(--fs-ui);
+  line-height: 20px;
+}
+.pf__amt b {
+  font-size: var(--fs-base);
+  line-height: 24px;
+  font-weight: var(--fw-ui);
+}
+.pf__cols {
+  font-size: var(--fs-base);
+  line-height: 24px;
+}
+.pf__cols small {
+  line-height: 16px;
+}
+@media (max-width: 520px) {
+  .pf__list {
+    padding: 4px 12px;
+  }
+  .pf__list li {
+    gap: 8px;
+  }
+  .pf__cols {
+    grid-template-columns: 76px 76px;
+    gap: 8px;
+    font-size: var(--fs-ui);
+  }
+}

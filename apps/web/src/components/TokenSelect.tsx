@@ -29,7 +29,7 @@ import {
 import { NETWORKS } from '../lib/onchain';
 import { useSession } from '../lib/session';
 import { isAddress, lookupToken, type FoundToken } from '../lib/tokenLookup';
-import { DURATION, EASE_OUT, POPOVER, usePhone } from '../lib/motion';
+import { EASE_OUT, POPOVER, usePhone } from '../lib/motion';
 import { ChainMark, TokenIcon } from './Logos';
 import { InfoTip } from './InfoTip';
 import { Mark } from './Mark';
@@ -79,12 +79,21 @@ function TokenOnChain({ symbol, size, chain }: { symbol: Symbol; size: number; c
   );
 }
 
-// The token list and the address lookup crossfade as whole blocks when the network or the mode changes.
+// A new list fades in over the old one, which leaves at once: two lists half-visible together read as lag.
 const blockFade = {
   initial: { opacity: 0 },
-  animate: { opacity: 1, transition: { duration: DURATION.med, ease: EASE_OUT } },
-  exit: { opacity: 0, transition: { duration: DURATION.exit, ease: EASE_OUT } },
+  animate: { opacity: 1, transition: { duration: 0.15, ease: EASE_OUT } },
+  exit: { opacity: 0, transition: { duration: 0 } },
 };
+
+// The network menu opens like every popover but closes in 100 ms, so the next tap never waits on its exit.
+const NET_MENU = {
+  ...POPOVER,
+  exit: { opacity: 0, y: -4, scale: 0.98, transition: { duration: 0.1, ease: EASE_OUT } },
+};
+
+/** Quick picks above the list: the current network's first few tokens, one tap each. */
+const QUICK_PICKS = 5;
 
 const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
 
@@ -217,7 +226,7 @@ const TokenSelectView = memo(function TokenSelectView({
             )}
           </Swap>
         </AutoWidth>
-        <AltArrowDownLinear className="tsel__caret" size={16} aria-hidden="true" />
+        <AltArrowDownLinear className="tsel__caret" size={20} aria-hidden="true" />
       </button>
       <Overlay
         open={open}
@@ -231,7 +240,7 @@ const TokenSelectView = memo(function TokenSelectView({
         {/* Only rendered while the picker is up, so typing elsewhere on the page never rebuilds the token list. */}
         <TokenPickerBody
           key={opening}
-          value={value}
+          value={empty ? undefined : value}
           exclude={exclude}
           label={label}
           tokens={tokens}
@@ -247,7 +256,8 @@ const TokenSelectView = memo(function TokenSelectView({
 });
 
 type BodyProps = {
-  value: Symbol;
+  /** Unset while the trigger is still empty, so its placeholder token is never marked as picked. */
+  value: Symbol | undefined;
   exclude: Symbol | undefined;
   label: string;
   tokens: Token[] | undefined;
@@ -407,6 +417,11 @@ const TokenPickerBody = memo(function TokenPickerBody({
     if (!phone) window.setTimeout(() => searchRef.current?.focus(), 0);
   };
 
+  const quick = useMemo(() => {
+    const own = tokens ?? tokensFor(chain);
+    return own.length > 1 ? own.slice(0, QUICK_PICKS) : [];
+  }, [tokens, chain]);
+
   const hidden = settings.hideBalances;
   // Rows only change with the list itself or the selection, not with the search bar or the network menu above them.
   const items = useMemo(() => {
@@ -471,7 +486,7 @@ const TokenPickerBody = memo(function TokenPickerBody({
           aria-label="Close"
           onClick={onClose}
         >
-          <CloseLinear size={20} aria-hidden="true" />
+          <CloseLinear size={24} aria-hidden="true" />
         </button>
       </div>
 
@@ -521,7 +536,7 @@ const TokenPickerBody = memo(function TokenPickerBody({
         </div>
         <AnimatePresence>
           {choosingNet && (
-            <m.div className="tnets" role="group" aria-label="Network" {...POPOVER}>
+            <m.div className="tnets" role="group" aria-label="Network" {...NET_MENU}>
               <label className="tnets__search">
                 <MagnifierLinear size={20} aria-hidden="true" />
                 <input
@@ -619,6 +634,24 @@ const TokenPickerBody = memo(function TokenPickerBody({
           </m.div>
         ) : (
           <m.div key={net} className="tpick__body" {...blockFade}>
+            {all && !q && quick.length > 0 && (
+              <div className="tpick__quick" role="group" aria-label="Quick picks">
+                {quick.map((t) => (
+                  <button
+                    key={t.symbol}
+                    type="button"
+                    className="tpick__chip"
+                    aria-label={`${t.symbol} on ${chainOf(chain).name}`}
+                    aria-current={t.symbol === value || undefined}
+                    disabled={t.symbol === exclude}
+                    onClick={() => onPick(t.symbol, chain)}
+                  >
+                    <TokenIcon symbol={t.symbol} size={24} />
+                    <span>{t.symbol}</span>
+                  </button>
+                ))}
+              </div>
+            )}
             <p className="tpick__heading">
               {all ? 'Tokens on every network' : `Tokens on ${netName}`}{' '}
               <InfoTip label="About this list">
@@ -631,7 +664,7 @@ const TokenPickerBody = memo(function TokenPickerBody({
               <p className="tpick__none">No token matches “{listQuery}”.</p>
             </Reveal>
             <ul className="tpick__list" ref={list} aria-label={label}>
-              {/* Rows appear at once and filter without movement, as Uniswap's token list does. */}
+              {/* Rows appear at once and filter in place: a list that animates under a typing finger feels behind. */}
               {allRows ? items : items.slice(0, FIRST_ROWS)}
             </ul>
           </m.div>

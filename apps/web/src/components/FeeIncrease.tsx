@@ -22,14 +22,15 @@ export function FeeIncrease({ native, previousFee, newFee, relayer, onContinue, 
   const panel = useRef<HTMLDivElement>(null);
   useDialogFocus(panel);
   const [leaving, leave] = useExit(onCancel);
-  const cancelRef = useRef(onCancel);
+  const leaveRef = useRef(leave);
   useEffect(() => {
-    cancelRef.current = onCancel;
+    leaveRef.current = leave;
   });
 
+  // Escape stops here the same way the button does, with the same short exit.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') cancelRef.current();
+      if (e.key === 'Escape') leaveRef.current();
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);

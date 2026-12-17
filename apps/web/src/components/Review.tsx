@@ -122,14 +122,15 @@ export function Review({
     onClose();
   };
   const [leaving, leave] = useExit(close);
-  const closeRef = useRef(close);
+  const leaveRef = useRef(leave);
   useEffect(() => {
-    closeRef.current = close;
+    leaveRef.current = leave;
   });
 
+  // Escape plays the same short exit as the close button, so the sheet never just vanishes.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && step !== 'signing') closeRef.current();
+      if (e.key === 'Escape' && step !== 'signing') leaveRef.current();
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
@@ -177,7 +178,10 @@ export function Review({
       }}
     >
       <div className="sheet__stack">
-        <div
+        {/* When the progress list arrives beside it, the panel glides to its new place instead of jumping. */}
+        <m.div
+          layout="position"
+          transition={{ layout: { duration: DURATION.med, ease: EASE_OUT } }}
           className="sheet__panel"
           ref={panel}
           role="dialog"
@@ -186,120 +190,119 @@ export function Review({
           data-step={step}
         >
           <AutoHeight>
-            <AnimatePresence mode="popLayout" initial={false}>
-              <m.div
-                key="review"
-                className="sheet__body"
-                exit={{ opacity: 0, transition: { duration: 0.12, ease: EASE_OUT } }}
-              >
-                <header className="sheet__head">
-                  <h2>{title}</h2>
-                  <button
-                    type="button"
-                    className="drawer__close"
-                    aria-label="Close"
-                    onClick={leave}
-                    disabled={step === 'signing'}
-                  >
-                    <CloseLinear size={16} />
-                  </button>
-                </header>
-                <dl className="sheet__rows">
-                  {rows.map((r) => (
-                    <div key={r.label} className={r.strong ? 'is-strong' : undefined}>
-                      <dt>
-                        {r.tip ? (
-                          <Term tip={r.tip} tone={r.tone} label={`About ${r.label.toLowerCase()}`}>
-                            {r.label}
-                          </Term>
-                        ) : (
-                          r.label
-                        )}
-                      </dt>
-                      <dd>{r.value}</dd>
-                    </div>
-                  ))}
-                  {relayed ? (
-                    <div>
-                      <dt>Network gas</dt>
-                      <dd>Paid by the relayer</dd>
-                    </div>
-                  ) : (
-                    <div>
-                      <dt>Network gas (est.)</dt>
-                      <dd>{gas ?? <span className="skel skel--sm" aria-label="Estimating" />}</dd>
-                    </div>
-                  )}
-                </dl>
-                {after}
-                {privacy && (
-                  <p className={`expo expo--${privacy.kind}`}>
-                    <Shield kind={privacy.kind} size={20} />
-                    <span>{privacy.text}</span>
-                  </p>
-                )}
-                {blocked && (
-                  <p className="expo expo--link" role="note">
-                    <Shield kind="public" size={20} />
-                    <span>{fromWallet.warning}</span>
-                  </p>
-                )}
-                {/* The result lands on the button itself: green, ticked, and one press closes the sheet. */}
+            <div className="sheet__body">
+              <header className="sheet__head">
+                <h2>{title}</h2>
                 <button
                   type="button"
-                  className={`act${blocked ? '' : ' act--primary'}${step === 'signing' ? ' is-busy' : ''}${step === 'done' ? ' act--done' : ''}`}
-                  onClick={step === 'done' ? leave : sign}
-                  disabled={step === 'signing' || blocked}
-                  autoFocus={!blocked}
-                  aria-live="polite"
+                  className="drawer__close"
+                  aria-label="Close"
+                  onClick={leave}
+                  disabled={step === 'signing'}
                 >
-                  <Swap k={step === 'done' ? 'done' : buttonText} y={3} enter={0.14} exit={0.1}>
-                    {step === 'done' ? (
-                      <span className="act__done">
-                        <CheckCircleLinear size={20} aria-hidden="true" />
-                        <span>{doneText}</span>
-                      </span>
-                    ) : (
-                      buttonText
-                    )}
-                  </Swap>
+                  <CloseLinear size={16} />
                 </button>
-                {blocked && (
-                  <button
-                    type="button"
-                    className="act act--sm act--quiet"
-                    onClick={() => {
-                      setWalletChosen(true);
-                      sign();
-                    }}
-                  >
-                    Send from my wallet
-                  </button>
+              </header>
+              <dl className="sheet__rows">
+                {rows.map((r) => (
+                  <div key={r.label} className={r.strong ? 'is-strong' : undefined}>
+                    <dt>
+                      {r.tip ? (
+                        <Term tip={r.tip} tone={r.tone} label={`About ${r.label.toLowerCase()}`}>
+                          {r.label}
+                        </Term>
+                      ) : (
+                        r.label
+                      )}
+                    </dt>
+                    <dd>{r.value}</dd>
+                  </div>
+                ))}
+                {relayed ? (
+                  <div>
+                    <dt>Network gas</dt>
+                    <dd>Paid by the relayer</dd>
+                  </div>
+                ) : (
+                  <div>
+                    <dt>Network gas (est.)</dt>
+                    <dd>{gas ?? <span className="skel skel--sm" aria-label="Estimating" />}</dd>
+                  </div>
                 )}
-                <Reveal show={step === 'rejected'} gap={16}>
-                  <p className="sheet__err" role="alert">
-                    You rejected the request in your wallet. Nothing was sent.
-                  </p>
-                </Reveal>
-                <Reveal show={step === 'failed'} gap={16}>
-                  <p className="sheet__err" role="alert">
-                    {error}
-                  </p>
-                </Reveal>
-                {footnote && step !== 'done' && <p className="sheet__gas">{footnote}</p>}
-              </m.div>
-            </AnimatePresence>
+              </dl>
+              {after}
+              {privacy && (
+                <p className={`expo expo--${privacy.kind}`}>
+                  <Shield kind={privacy.kind} size={20} />
+                  <span>{privacy.text}</span>
+                </p>
+              )}
+              {blocked && (
+                <p className="expo expo--link" role="note">
+                  <Shield kind="public" size={20} />
+                  <span>{fromWallet.warning}</span>
+                </p>
+              )}
+              {/* The result lands on the button itself: green, ticked, and one press closes the sheet. */}
+              <button
+                type="button"
+                className={`act${blocked ? '' : ' act--primary'}${step === 'signing' ? ' is-busy' : ''}${step === 'done' ? ' act--done' : ''}`}
+                onClick={step === 'done' ? leave : sign}
+                disabled={step === 'signing' || blocked}
+                autoFocus={!blocked}
+                aria-live="polite"
+              >
+                <Swap k={step === 'done' ? 'done' : buttonText} y={3} enter={0.14} exit={0.1}>
+                  {step === 'done' ? (
+                    <span className="act__done">
+                      <CheckCircleLinear size={20} aria-hidden="true" />
+                      <span>{doneText}</span>
+                    </span>
+                  ) : step === 'signing' ? (
+                    <span className="act__busy">
+                      <span className="spin" aria-hidden="true" />
+                      {buttonText}
+                    </span>
+                  ) : (
+                    buttonText
+                  )}
+                </Swap>
+              </button>
+              {blocked && (
+                <button
+                  type="button"
+                  className="act act--sm act--quiet"
+                  onClick={() => {
+                    setWalletChosen(true);
+                    sign();
+                  }}
+                >
+                  Send from my wallet
+                </button>
+              )}
+              <Reveal show={step === 'rejected'} gap={16}>
+                <p className="sheet__err" role="alert">
+                  You rejected the request in your wallet. Nothing was sent.
+                </p>
+              </Reveal>
+              <Reveal show={step === 'failed'} gap={16}>
+                <p className="sheet__err" role="alert">
+                  {error}
+                </p>
+              </Reveal>
+              {footnote && step !== 'done' && <p className="sheet__gas">{footnote}</p>}
+            </div>
           </AutoHeight>
-        </div>
+        </m.div>
         <AnimatePresence>
           {trail.length > 0 && (
             <m.aside
               key="trail"
               className="sheet__trail"
               aria-label="Progress"
-              initial={{ opacity: 0, x: -16 }}
+              initial={{ opacity: 0, x: -8 }}
               animate={{ opacity: 1, x: 0, transition: { duration: DURATION.med, ease: EASE_OUT } }}
-              exit={{ opacity: 0, transition: { duration: 0.12, ease: EASE_OUT } }}
+              exit={{ opacity: 0, transition: { duration: DURATION.fast, ease: EASE_OUT } }}
             >
               <h3>Progress</h3>
               <ol aria-live="polite">

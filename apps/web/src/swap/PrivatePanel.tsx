@@ -1,5 +1,5 @@
-import { CloseLinear } from '../components/icons';
-import { useEffect, useState, type ReactNode } from 'react';
+import { CloseCircleBold, CloseLinear } from '../components/icons';
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import {
   stableFor,
   floorTo,
@@ -24,9 +24,8 @@ import { Review } from '../components/Review';
 import { ActionButton } from './parts';
 import { AnimatePresence, m } from 'motion/react';
 import { DURATION, EASE_OUT } from '../lib/motion';
-import { Pop, Reveal, Swap } from '../components/Presence';
+import { Pop, Reveal } from '../components/Presence';
 import { Chips } from '../components/Well';
-import { AutoHeight } from '../components/AutoHeight';
 import { Shield } from '../components/Shield';
 import {
   drawRelay,
@@ -107,16 +106,135 @@ export function PrivateGate({ onConnect }: { onConnect: () => void }) {
   );
 }
 
-/** A field's hint line: a new hint crossfades over the old one, and the field eases to its height. */
-export function Hint({ id, children }: { id: string; children: string }) {
+/**
+ * A field's hint line. Every message the field can show sits in the same grid cell, invisible except the current
+ * one, so the line is always as tall as its longest message: switching hints while typing never moves the form.
+ * The current message fades in on its own; `tone` marks a problem, coloured only once the field loses focus.
+ */
+export function Hint({
+  id,
+  text,
+  reserve,
+  tone,
+}: {
+  id: string;
+  text: string;
+  reserve: readonly string[];
+  tone?: 'error' | undefined;
+}) {
   return (
-    <AutoHeight>
-      <span className="field__hint" id={id}>
-        <Swap k={children} y={0} enter={0.14} exit={0.1}>
-          {children}
-        </Swap>
+    <span className="field__hint xfer-hint" data-tone={tone}>
+      {reserve
+        .filter((r) => r !== text)
+        .map((r) => (
+          <span key={r} className="xfer-hint__ghost" aria-hidden="true">
+            {r}
+          </span>
+        ))}
+      <span key={text} id={id} className="xfer-hint__text">
+        {text}
       </span>
-    </AutoHeight>
+    </span>
+  );
+}
+
+const canPaste =
+  typeof navigator !== 'undefined' && typeof navigator.clipboard?.readText === 'function';
+
+type AddressWellProps = {
+  id: string;
+  label: string;
+  /** The top row's right side: a status tag or a shortcut chip. */
+  aside?: ReactNode;
+  value: string;
+  onChange: (value: string) => void;
+  placeholder: string;
+  invalid: boolean;
+  /** The other recipient field is in use, so this one is greyed and read-only. */
+  locked?: boolean;
+  hint: string;
+  /** Every hint this field can show, so its line keeps one height. */
+  hints: readonly string[];
+  hintTone?: 'error' | undefined;
+};
+
+/** A recipient panel: label row, the address with paste or clear at its end, and one hint line. */
+export function AddressWell({
+  id,
+  label,
+  aside,
+  value,
+  onChange,
+  placeholder,
+  invalid,
+  locked = false,
+  hint,
+  hints,
+  hintTone,
+}: AddressWellProps) {
+  const input = useRef<HTMLInputElement>(null);
+  // The whole panel is the field's hit area, like the amount panel; controls inside keep their own clicks.
+  const focusField = (e: MouseEvent<HTMLDivElement>) => {
+    if (locked || (e.target as Element).closest('button, a, input, label')) return;
+    input.current?.focus();
+  };
+  const paste = () => {
+    navigator.clipboard
+      .readText()
+      .then((text) => {
+        onChange(text.trim());
+        input.current?.focus();
+      })
+      .catch(() => input.current?.focus());
+  };
+  return (
+    <div className="well well--field xfer" data-locked={locked} onClick={focusField}>
+      <div className="well__top">
+        <label className="well__label" htmlFor={id}>
+          {label}
+        </label>
+        {aside}
+      </div>
+      <div className="xfer-field">
+        <input
+          ref={input}
+          id={id}
+          name={id}
+          className="field xfer-field__input"
+          placeholder={placeholder}
+          spellCheck={false}
+          autoComplete="off"
+          autoCapitalize="off"
+          autoCorrect="off"
+          value={value}
+          disabled={locked}
+          onChange={(e) => onChange(e.target.value)}
+          aria-invalid={invalid}
+          aria-describedby={`${id}-hint`}
+        />
+        {!locked &&
+          (value ? (
+            <button
+              type="button"
+              className="xfer-field__clear"
+              aria-label="Clear address"
+              onClick={() => {
+                onChange('');
+                input.current?.focus();
+              }}
+            >
+              <CloseCircleBold size={20} />
+            </button>
+          ) : (
+            canPaste && (
+              <button type="button" className="chip chip--xs xfer-field__paste" onClick={paste}>
+                Paste
+              </button>
+            )
+          ))}
+      </div>
+      <Hint id={`${id}-hint`} text={hint} reserve={hints} tone={hintTone} />
+    </div>
   );
 }
 
@@ -248,10 +366,22 @@ export function Fanout({
   );
 }
 
+const WALLET_HINTS = {
+  locked: 'Clear the Moor field to send to a wallet instead.',
+  empty: 'Lands in an ordinary wallet. Anyone can see it arrive.',
+  valid: 'Anyone can see this wallet receive the amount.',
+};
+
 export function PrivateSend() {
   const { privateBalance, chain, walletShort, connected } = useSession();
   const local = useLocalAction();
   const prefix = moorPrefix(chain);
+  const moorHints = {
+    locked: 'Clear the wallet field to send to a Moor address instead.',
+    empty: 'Lands in their private balance. Who received it and how much stay hidden.',
+    invalid: `A Moor address starts with ${prefix} and looks complete.`,
+    valid: 'It shows up in their private balance next time they open Moor.',
+  };
   const mask = useMask();
   const [token, setToken] = useState<Symbol>(stableFor(chain));
   const liveRelay = useRelay();
@@ -345,7 +475,7 @@ export function PrivateSend() {
 
   return (
     <>
-      <div className="well">
+      <div className="well xfer">
         <div className="well__top">
           <span className="well__label">Send</span>
         </div>
@@ -403,79 +533,65 @@ export function PrivateSend() {
         </Reveal>
       </div>
 
-      <div className="well well--field" data-locked={kind === 'evm'}>
-        <div className="well__top">
-          <label className="well__label" htmlFor="send-to-moor">
-            To Moor address
-          </label>
+      <AddressWell
+        id="send-to-moor"
+        label="To Moor address"
+        aside={
           <span className="kind-row">
             <span className="kind kind--moor">
               <Shield kind="private" size={16} />
               Stays private
             </span>
           </span>
-        </div>
-        <input
-          id="send-to-moor"
-          name="send-to-moor"
-          className="field"
-          placeholder={`${prefix}…`}
-          spellCheck={false}
-          autoComplete="off"
-          value={toMoor}
-          disabled={kind === 'evm'}
-          onChange={(e) => setToMoor(e.target.value)}
-          aria-invalid={!!moor && !moorValid}
-          aria-describedby="send-to-moor-hint"
-        />
-        <Hint id="send-to-moor-hint">
-          {kind === 'evm'
-            ? 'Clear the wallet field to send to a Moor address instead.'
+        }
+        placeholder={`${prefix}…`}
+        value={toMoor}
+        onChange={setToMoor}
+        locked={kind === 'evm'}
+        invalid={!!moor && !moorValid}
+        hint={
+          kind === 'evm'
+            ? moorHints.locked
             : !moor
-              ? 'Lands in their private balance. Who received it and how much stay hidden.'
+              ? moorHints.empty
               : !moorValid
-                ? `A Moor address starts with ${prefix} and looks complete.`
-                : 'It shows up in their private balance next time they open Moor.'}
-        </Hint>
-      </div>
+                ? moorHints.invalid
+                : moorHints.valid
+        }
+        hints={Object.values(moorHints)}
+        hintTone={kind !== 'evm' && !!moor && !moorValid ? 'error' : undefined}
+      />
 
-      <div className="well well--field" data-locked={kind === 'moor'}>
-        <div className="well__top">
-          <label className="well__label" htmlFor="send-to-wallet">
-            To wallet
-          </label>
+      <AddressWell
+        id="send-to-wallet"
+        label="To wallet"
+        aside={
           <span className="kind-row">
             <span className="kind kind--evm">
               <Shield kind="public" size={16} />
               Arrives publicly
             </span>
           </span>
-        </div>
-        <input
-          id="send-to-wallet"
-          name="send-to-wallet"
-          className="field"
-          placeholder="0x…"
-          spellCheck={false}
-          autoComplete="off"
-          value={toWallet}
-          disabled={kind === 'moor'}
-          onChange={(e) => setToWallet(e.target.value)}
-          aria-invalid={!!wallet && !walletValid}
-          aria-describedby="send-to-wallet-hint"
-        />
-        <Hint id="send-to-wallet-hint">
-          {kind === 'moor'
-            ? 'Clear the Moor field to send to a wallet instead.'
+        }
+        placeholder="0x…"
+        value={toWallet}
+        onChange={setToWallet}
+        locked={kind === 'moor'}
+        invalid={!!wallet && !walletValid}
+        hint={
+          kind === 'moor'
+            ? WALLET_HINTS.locked
             : !wallet
-              ? 'Lands in an ordinary wallet. Anyone can see it arrive.'
+              ? WALLET_HINTS.empty
               : walletProblem
                 ? EVM_ADDRESS_HINT[walletProblem]
-                : 'Anyone can see this wallet receive the amount.'}
-        </Hint>
-      </div>
+                : WALLET_HINTS.valid
+        }
+        hints={[...Object.values(WALLET_HINTS), ...Object.values(EVM_ADDRESS_HINT)]}
+        hintTone={kind !== 'moor' && walletProblem ? 'error' : undefined}
+      />
 
-      <Reveal show={value > 0} gap={6}>
+      <Reveal show={value > 0} gap={6} className="xfer-details">
         <dl className="costs costs--inline">
           <div>
             <dt>Recipient gets</dt>

@@ -13,6 +13,7 @@ import { SessionProvider, useSession } from './lib/session';
 import { PrivateGate, PrivateSend } from './swap/PrivatePanel';
 import { PrivateSwap } from './swap/PrivateSwap';
 import { PrivateWithdraw } from './swap/PrivateWithdraw';
+import { PrivateDeposit } from './swap/PrivateDeposit';
 import { HistoryPanel, WalletPanel } from './components/Panels';
 import { SettingsPanel } from './components/SettingsPanel';
 import { Header } from './components/Header';
@@ -96,8 +97,8 @@ const VotePage = lazy(() => import('./pages/VotePage'));
 const RelayersPage = lazy(() => import('./pages/RelayersPage'));
 
 /**
- * Like Uniswap's app, a new route or tab replaces the old one at once and only fades in (their spore-enter-fade-in,
- * 200 ms ease-out); nothing slides, so navigation never waits on an exit.
+ * A new route or tab replaces the old one at once and only fades in (200 ms ease-out); nothing slides, so navigation
+ * never waits on an exit.
  */
 const swapIn = {
   initial: { opacity: 0 },
@@ -363,6 +364,8 @@ function Shell() {
                               >
                                 {gated ? (
                                   <PrivateGate onConnect={openWallet} />
+                                ) : tab === 'deposit' ? (
+                                  <PrivateDeposit />
                                 ) : tab === 'send' ? (
                                   <PrivateSend />
                                 ) : tab === 'withdraw' ? (

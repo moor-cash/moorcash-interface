@@ -127,8 +127,8 @@
   --band: #f6f8f2;
   color-scheme: light;
 }
-/* Dark is a near-black page with cards one step up, separated by a crisp white hairline and a faint lit top edge,
-   the way Linear and Uniswap's dark mode do it. Colour never washes a whole surface here: on near-black a hue mixed
+/* Dark is a near-black page with cards one step up, separated by a crisp white hairline and a faint lit top edge.
+   Colour never washes a whole surface here: on near-black a hue mixed
    into a fill turns muddy (orange and amber go brown), so hues live in icons, a thin top line and a corner glow. */
 [data-theme='dark'] {
   --n-box: #17191a;
@@ -233,24 +233,18 @@
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
-  /* Press release: a small overshoot past rest so letting go feels sprung rather than tweened. */
-  --ease-release: cubic-bezier(0.34, 1.56, 0.64, 1);
   --d-fast: 120ms;
   --d-base: 200ms;
   --d-slow: 300ms;
   --d-exit: 150ms;
   --d-press: 100ms;
-  --d-release: 200ms;
-  /* Pressables transition transform with var(--press): a springy release by default, and while held (see the
-     :active rule below) a quick ease-out press-down. It is a custom property so it inherits into children that scale
-     on their parent's press. */
-  --press: var(--d-release) var(--ease-release);
+  /* Pressables transition transform with var(--press): a quick ease-out both ways with no overshoot, so a press
+     settles instead of bouncing. It is a custom property so it inherits into children that scale on their parent's
+     press. */
+  --press: var(--d-press) var(--ease-out);
   /* Pointer tooltips wait this long, so moving across a row of controls does not flash every label. */
   --d-tip-delay: 200ms;
   /* Older names, all mapped onto the tokens above so every rule shares the same feel. */
-  --ease-uni-fast: var(--ease-out);
-  --ease-uni-quick: var(--ease-out);
-  --ease-uni-lazy: var(--ease-out);
   --ease-spring: var(--ease-out);
   --d-pop: var(--d-base);
   --d-med: var(--d-base);
@@ -1208,9 +1202,11 @@ p {
   justify-content: center;
   gap: 10px;
 }
-.act.is-busy {
+.act.is-busy,
+:root body .act.is-busy:disabled {
   background: var(--primary);
   color: var(--primary-ink);
+  cursor: progress;
 }
 .act.is-busy::after {
   content: '';
@@ -1674,7 +1670,7 @@ p {
   display: grid;
   gap: 6px;
 }
-/* A tab's panel replacing the last one fades in; the outgoing one is gone at once, as in Uniswap's app. */
+/* A tab's panel replacing the last one fades in; the outgoing one is gone at once, so a tab switch never waits on an exit. */
 .box__panel--in {
   animation: fade var(--d-base) var(--ease-out);
 }
@@ -5511,7 +5507,7 @@ p {
 }
 
 /*
- * Press feedback on the trade panels, as Uniswap's TouchableArea does it: pressing a Sell, Buy or recipient panel
+ * Press feedback on the trade panels: pressing a Sell, Buy or recipient panel
  * sinks it to 0.985 and 0.75 opacity. A press on a control inside the panel (token pill, chips, buttons) gives only
  * that control's own feedback, so the two never fire together. A press in the amount field gives none at all: the
  * user is placing a caret or selecting text, and a panel that shrinks under the cursor fights that.
@@ -5522,7 +5518,7 @@ p {
     transform var(--press),
     opacity var(--d-fast) var(--ease-out);
 }
-.well:active:not(:has(button:active, a:active, input:active, textarea:active)):not(
+.well:active:not(:has(button:active, a:active, input:active, textarea:active, label:active)):not(
     [data-locked='true']
   ) {
   transform: scale(0.985);
@@ -5535,7 +5531,7 @@ p {
   }
 }
 
-/* The token pill presses like Uniswap's "Select token" pill: scale 0.98 and opacity 0.75. */
+/* The token pill presses to scale 0.98 and opacity 0.75, enough to register without the row moving. */
 .tsel__btn {
   transition:
     background-color var(--d-fast) var(--ease-out),
@@ -5884,7 +5880,7 @@ body:not(:has(.home))
   width: var(--itip);
   height: var(--itip);
   border-radius: 50%;
-  /* Filled grey disc with a white glyph, the way Uniswap marks its tooltips. */
+  /* Filled grey disc with a white glyph, so the hint mark reads as quieter than any real control. */
   background: rgb(11 13 12 / 0.2);
   box-shadow: none;
   color: #ffffff;
@@ -6020,8 +6016,8 @@ body:not(:has(.home))
 }
 
 /*
- * Floating menus (header menus, more, sort, network) sit on an almost invisible edge and a wide, soft shadow, the way
- * Uniswap's menus do, instead of a drawn ring under a heavy drop.
+ * Floating menus (header menus, more, sort, network) sit on an almost invisible edge and a wide, soft shadow,
+ * instead of a drawn ring under a heavy drop.
  */
 :root {
   --pop-shadow:

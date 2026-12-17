@@ -10,7 +10,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, m } from 'motion/react';
-import { EASE_OUT, SPRING } from '../lib/motion';
+import { EASE_OUT } from '../lib/motion';
 
 type Tone = 'info' | 'caution';
 
@@ -179,9 +179,9 @@ export function InfoTip({ children, label, tone = 'info', className }: Props) {
               className={`itip-pop itip-pop--${tone}`}
               style={style}
               aria-hidden="true"
-              initial={{ opacity: 0, scale: 0.96, y: pos?.side === 'bottom' ? -4 : 4 }}
-              animate={{ opacity: 1, scale: 1, y: 0, transition: SPRING.snappy }}
-              exit={{ opacity: 0, scale: 0.98, transition: { duration: 0.1, ease: EASE_OUT } }}
+              initial={{ opacity: 0, y: pos?.side === 'bottom' ? -4 : 4 }}
+              animate={{ opacity: 1, y: 0, transition: { duration: 0.12, ease: EASE_OUT } }}
+              exit={{ opacity: 0, transition: { duration: 0.08, ease: EASE_OUT } }}
               onPointerEnter={(e) => e.pointerType === 'mouse' && clearTimer()}
               onPointerLeave={hoverOut}
             >

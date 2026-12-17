@@ -129,7 +129,7 @@ export function useRevealChildren<T extends HTMLElement>() {
   return ref;
 }
 
-/** List rows rise 10px and fade in over 200 ms, staggered 40 ms as in Uniswap's hover reveal. Pass the index as `custom`. */
+/** List rows rise 10px and fade in over 200 ms, staggered 40 ms so a list reads top to bottom. Pass the index as `custom`. */
 export const rowVariants = {
   initial: { opacity: 0, y: 10 },
   animate: (i: number) => ({

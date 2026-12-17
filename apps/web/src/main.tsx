@@ -6,6 +6,12 @@ import './chrome.css';
 import './menus.css';
 import './trade.css';
 import './enter.css';
+import './ux-swap.css';
+import './ux-picker.css';
+import './ux-review.css';
+import './ux-chrome.css';
+import './ux-wallet.css';
+import './ux-forms.css';
 import App from './App';
 import { followSystemTheme } from './theme';
 

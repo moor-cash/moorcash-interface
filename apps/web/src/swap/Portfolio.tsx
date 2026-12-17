@@ -188,7 +188,7 @@ export function Portfolio({
       <ul className="pf__list">
         {pub.map(({ c, v, read }, i) => (
           <li key={c.id}>
-            <ChainMark id={c.id} size={28} />
+            <ChainMark id={c.id} size={40} />
             <span className="pf__name">{c.name}</span>
             <span className="pf__cols">
               <span>
@@ -211,7 +211,7 @@ export function Portfolio({
         <ul className="pf__list">
           {tokens.map(({ t, amt, v }) => (
             <li key={t.symbol}>
-              <TokenIcon symbol={t.symbol} size={28} />
+              <TokenIcon symbol={t.symbol} size={40} />
               <span className="pf__name">
                 {t.symbol}
                 <small>{t.name}</small>

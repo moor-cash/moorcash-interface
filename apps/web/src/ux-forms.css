@@ -1,0 +1,167 @@
+/* forms: interaction and layout pass, loaded after the base styles. */
+
+/*
+ * Send and Withdraw panels. The panel being edited takes the card colour and a hairline; the others sit back as
+ * plain grey wells with no edge. The swap happens on the same frame as the focus, so the eye lands on the active
+ * panel without waiting for a fade. The `:root .box` prefix matches the trade frame's own panel rules.
+ */
+:root .box .well.xfer,
+:root:not([data-theme='dark']) .box .well.xfer,
+[data-theme='dark'] .box .well.xfer {
+  background: var(--trade-out);
+  box-shadow: none;
+  transition:
+    transform 80ms var(--ease-out),
+    opacity 80ms var(--ease-out);
+}
+:root .box .well.xfer:hover {
+  box-shadow: none;
+}
+:root .box .well.xfer:focus-within {
+  background: var(--trade-frame, var(--box));
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+/* A bad address shows on the panel's edge once the user moves on, never while they are still typing it. */
+:root .box .well.xfer:not(:focus-within):has(.field[aria-invalid='true']) {
+  box-shadow: inset 0 0 0 1px var(--danger);
+}
+:root .box .well.xfer[data-locked='true'] {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* The address is the panel's own text, not a box inside the panel. */
+.xfer-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+}
+.well--field .field.xfer-field__input,
+.well--field .field.xfer-field__input:focus,
+.well--field .field.xfer-field__input[aria-invalid='true'] {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  font-size: var(--fs-base);
+  line-height: 24px;
+  transition: none;
+  text-overflow: ellipsis;
+}
+.well--field .field.xfer-field__input:disabled {
+  color: var(--ink-3);
+}
+
+.xfer-field__paste,
+.xfer-field__clear {
+  flex: none;
+  animation: xfer-in 120ms var(--ease-out);
+}
+.xfer-field__clear {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin-right: -6px;
+  border-radius: var(--r-pill);
+  color: var(--ink-3);
+  transition:
+    transform 80ms var(--ease-out),
+    opacity 80ms var(--ease-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  .xfer-field__clear:hover {
+    color: var(--ink-2);
+  }
+}
+.xfer-field__clear:active {
+  transform: scale(0.94);
+  opacity: 0.75;
+}
+.xfer-field__clear:focus-visible {
+  outline: 1px solid var(--ink-3);
+  outline-offset: 1px;
+}
+
+/* Chips inside these panels answer the pointer at once: hover is instant, press is short and never overshoots. */
+.xfer .chip {
+  transition:
+    transform 80ms var(--ease-out),
+    opacity 80ms var(--ease-out);
+}
+.xfer .chip:active:not(:disabled) {
+  transform: scale(0.98);
+  opacity: 0.75;
+}
+
+/* Status tags read as quiet labels; the shield glyph carries the colour. */
+.xfer .kind {
+  height: 24px;
+  padding: 0 8px 0 6px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  color: var(--ink-2);
+}
+
+/* Every message lives in one grid cell, so the line is as tall as its longest message and never jumps. */
+.field__hint.xfer-hint {
+  display: grid;
+  font-size: var(--fs-ui);
+  line-height: 18px;
+  color: var(--ink-2);
+}
+.xfer-hint > span {
+  grid-area: 1 / 1;
+}
+.xfer-hint__ghost {
+  visibility: hidden;
+}
+.xfer-hint__text {
+  animation: xfer-in 140ms var(--ease-out);
+}
+.xfer:not(:focus-within) .xfer-hint[data-tone='error'] {
+  color: var(--danger);
+}
+.xfer[data-locked='true'] .xfer-hint {
+  color: var(--ink);
+}
+
+/* Summary rows under the panels: flat label and figure pairs on the panels' 16px inset, no extra box. */
+.xfer-details .costs--inline {
+  gap: 9px;
+  padding: 10px 16px 2px;
+  border-radius: 0;
+  box-shadow: none;
+  font-size: var(--fs-ui);
+  line-height: 18px;
+}
+.xfer-details .rate__note {
+  padding: 6px 16px 0;
+}
+.costs--fees.xfer-fees {
+  gap: 9px;
+  font-size: var(--fs-ui);
+  line-height: 18px;
+}
+.notes.xfer-notes {
+  font-size: var(--fs-ui);
+  line-height: 20px;
+}
+
+@keyframes xfer-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root .box .well.xfer:active,
+  .xfer .chip:active:not(:disabled),
+  .xfer-field__clear:active {
+    transform: none;
+  }
+}

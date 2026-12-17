@@ -2,8 +2,14 @@ import { useId } from 'react';
 import { AnimatePresence, m } from 'motion/react';
 import { AltArrowDownLinear } from './icons';
 import { usePopover } from '../lib/hooks';
-import { POPOVER } from '../lib/motion';
+import { EASE_OUT, POPOVER } from '../lib/motion';
 import { Mark } from './Mark';
+
+// Opens like every popover; closes in 100 ms so a pick lands without the menu lingering over the form.
+const MENU = {
+  ...POPOVER,
+  exit: { opacity: 0, y: -4, scale: 0.98, transition: { duration: 0.1, ease: EASE_OUT } },
+};
 
 export type ListboxOption = { value: string; label: string; detail?: string };
 
@@ -65,7 +71,7 @@ export function Listbox({
             className="lbox__menu"
             role="listbox"
             aria-labelledby={labelId}
-            {...POPOVER}
+            {...MENU}
           >
             {options.map((o) => {
               const selected = o.value === current?.value;

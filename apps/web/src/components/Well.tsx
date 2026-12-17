@@ -32,13 +32,15 @@ type Props = {
   emptyToken?: boolean;
   /** Tokens offered as one-click picks when the pointer is over the well. */
   quickPicks?: Symbol[];
+  /** The figure shown is the last quote while the next one is on its way: it stays put, faded, until replaced. */
+  pending?: boolean;
 };
 
-// Uniswap's hover-reveal presets: 8px up and 95% scale, 200 ms ease-out both ways; neighbours slide on the fast curve.
+// A chip comes in from 4px above at 97% and leaves faster than it came, so a quick change never waits on an exit.
 const chipMotion = {
-  initial: { opacity: 0, y: -8, scale: 0.95 },
-  animate: { opacity: 1, y: 0, scale: 1, transition: { duration: DURATION.med, ease: EASE_OUT } },
-  exit: { opacity: 0, y: -8, scale: 0.95, transition: { duration: DURATION.med, ease: EASE_OUT } },
+  initial: { opacity: 0, y: -4, scale: 0.97 },
+  animate: { opacity: 1, y: 0, scale: 1, transition: { duration: DURATION.pop, ease: EASE_OUT } },
+  exit: { opacity: 0, y: -4, scale: 0.97, transition: { duration: DURATION.fast, ease: EASE_OUT } },
   transition: SPRING.snappy,
 };
 
@@ -118,6 +120,7 @@ export function Well({
   roll,
   emptyToken = false,
   quickPicks,
+  pending = false,
 }: Props) {
   const editable = !!onAmount;
   const mask = useMask();
@@ -173,7 +176,7 @@ export function Well({
         )}
       </div>
       <div className="well__main">
-        <div className="well__num">
+        <div className="well__num" data-pending={pending && amount ? '' : undefined}>
           {editable ? (
             <input
               className="well__input"
@@ -192,6 +195,7 @@ export function Well({
             <output
               className="well__input well__input--out"
               data-empty={amount ? undefined : ''}
+              aria-busy={pending || undefined}
               aria-label={`${label} amount`}
             >
               {amount ? <Figure value={amount} className="well__val" arrive /> : '0'}

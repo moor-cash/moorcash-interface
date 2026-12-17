@@ -1,0 +1,441 @@
+/* chrome: interaction and layout pass, loaded after the base styles. */
+
+/*
+ * Header, header menus, preferences, phone menu, settings and tips. The rules here make the chrome answer the pointer
+ * at once: hover colour swaps in the same frame, presses dip in 100 ms with no overshoot, and panels separate from
+ * the page with one hairline and an almost invisible shadow instead of a heavy drop.
+ */
+:root,
+[data-theme] {
+  --chrome-muted: color-mix(in srgb, var(--ink) 63%, transparent);
+  --chrome-press: var(--d-press) var(--ease-out);
+  --chrome-well-hover: color-mix(in srgb, var(--well) 95%, var(--ink));
+  --chrome-pop-shadow: 0 1px 6px rgb(11 13 12 / 0.03);
+}
+[data-theme='dark'] {
+  /* A dark panel on a dark page needs a little more depth than the hairline alone to read as floating. */
+  --chrome-pop-shadow: 0 8px 24px -8px rgb(0 0 0 / 0.5);
+}
+
+/* ---- Header links ---- */
+/* One weight for every state, so a link never changes width; only the ink moves, and it moves instantly. */
+.nav__link {
+  font-size: var(--fs-lg);
+  font-weight: 500;
+  letter-spacing: normal;
+  color: var(--chrome-muted);
+  transition: transform var(--chrome-press);
+}
+.nav__link[data-label]::after {
+  font-weight: 500;
+}
+.nav__link[aria-expanded='true'],
+.nav__link[aria-current='page'] {
+  color: var(--ink);
+  font-weight: 500;
+}
+@media (hover: hover) and (pointer: fine) {
+  .nav__link:hover {
+    color: var(--ink);
+    font-weight: 500;
+  }
+}
+.nav__link:active {
+  transform: scale(0.98);
+}
+
+.brand__caret {
+  color: var(--chrome-muted);
+  transition:
+    transform var(--chrome-press),
+    opacity var(--chrome-press);
+}
+.brand__caret svg {
+  transition: transform 150ms var(--ease-out);
+}
+.brand__caret:active {
+  transform: scale(0.98);
+  opacity: 0.75;
+}
+
+/* ---- Icon buttons in the bar: hamburger and "more" ---- */
+.top__menu,
+.prefs__btn {
+  border-radius: var(--r-sm);
+  transition:
+    transform var(--chrome-press),
+    opacity var(--chrome-press);
+}
+.top__menu:active,
+.prefs__btn:active {
+  transform: scale(0.98);
+  opacity: 0.75;
+}
+.prefs__btn {
+  color: var(--chrome-muted);
+}
+
+/* ---- Header pills (Connect, History, Settings, Wallet) ---- */
+/* The pills enter through motion, which owns their transform; the press uses the separate scale property so the two
+   never fight. Hover tints land in the same frame. */
+.top .pill {
+  transition:
+    scale var(--chrome-press),
+    opacity var(--chrome-press);
+}
+.top .pill:active {
+  transform: none;
+  scale: 0.98;
+}
+@media (hover: hover) and (pointer: fine) {
+  .top .pill--strong:hover {
+    filter: brightness(1.04);
+  }
+}
+
+/* ---- Dropdown panels ---- */
+.nav__drop:not(.bmenu) {
+  gap: 4px;
+  min-width: 182px;
+  padding: 4px;
+  border-radius: var(--r-md);
+  background: var(--box);
+  box-shadow:
+    0 0 0 1px var(--hairline),
+    var(--chrome-pop-shadow);
+}
+.nav__drop:not(.bmenu) .nav__item {
+  gap: 10px;
+  height: 48px;
+  padding: 0 12px;
+  border-radius: var(--r-sm);
+  background: var(--well);
+  font-size: var(--fs-base);
+  font-weight: 500;
+  color: var(--chrome-muted);
+  transition: transform var(--chrome-press);
+}
+.nav__drop:not(.bmenu) .nav__item .ic-chip {
+  transition: none;
+}
+.nav__drop:not(.bmenu) .nav__item:hover,
+.nav__drop:not(.bmenu) .nav__item:focus-visible {
+  background: var(--chrome-well-hover);
+  color: var(--ink);
+}
+.nav__drop:not(.bmenu) .nav__item[aria-current='true'] {
+  color: var(--ink);
+}
+.nav__drop:not(.bmenu) .nav__item:active {
+  transform: scale(0.98);
+}
+
+/* Logo menu: a plain card on the page colour; each product is a row that tints under the pointer. */
+.nav__drop.bmenu {
+  width: 420px;
+  padding: 16px;
+  border-radius: var(--r-lg);
+  background: var(--box);
+  box-shadow:
+    0 0 0 1px var(--hairline),
+    var(--chrome-pop-shadow);
+}
+.bmenu .bmenu__title {
+  margin: 0 0 8px;
+  font-size: var(--fs-ui);
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--chrome-muted);
+}
+.bmenu .bmenu__products {
+  gap: 4px;
+  margin: 0 -8px;
+  padding-bottom: 12px;
+}
+.bmenu .bmenu__product {
+  gap: 10px;
+  padding: 8px;
+  border-radius: var(--r-sm);
+  transition: transform var(--chrome-press);
+}
+.bmenu .bmenu__product:hover,
+.bmenu .bmenu__product:focus-visible {
+  background: var(--well);
+}
+.bmenu .bmenu__product:active {
+  transform: scale(0.98);
+}
+.bmenu .bmenu__product .ic-chip {
+  transition: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .bmenu .bmenu__product:hover .ic-chip {
+    transform: none;
+  }
+}
+.bmenu .bmenu__product strong {
+  font-size: var(--fs-ui);
+  line-height: 18px;
+  font-weight: 500;
+}
+.bmenu .bmenu__product small {
+  font-size: var(--fs-xs);
+  line-height: 16px;
+  color: var(--chrome-muted);
+}
+.bmenu .bmenu__cols {
+  border-top-color: var(--hairline);
+}
+.bmenu .bmenu__cols a {
+  font-weight: 450;
+  transition: none;
+}
+.bmenu .bmenu__cols a:hover,
+.bmenu .bmenu__cols a:focus-visible {
+  color: var(--chrome-muted);
+}
+.bmenu .bmenu__legal a {
+  color: var(--chrome-muted);
+}
+@media (hover: hover) and (pointer: fine) {
+  .bmenu .bmenu__legal a:hover {
+    color: var(--ink);
+  }
+}
+
+/* ---- Preferences popover ---- */
+.prefs__panel {
+  width: 320px;
+  padding: 4px 12px 8px;
+  border-radius: 24px;
+  background: var(--box);
+  box-shadow:
+    0 0 0 1px var(--hairline),
+    var(--chrome-pop-shadow);
+}
+.prefs__row {
+  min-height: 52px;
+  padding: 0;
+  font-size: var(--fs-base);
+  font-weight: 500;
+}
+.prefs__seg {
+  padding: 2px;
+  border-radius: var(--r-md);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+}
+.prefs__seg button {
+  height: 30px;
+  border-radius: 14px;
+  font-weight: 500;
+  color: var(--chrome-muted);
+  transition: transform var(--chrome-press);
+}
+.prefs__seg button:active {
+  transform: scale(0.98);
+}
+.prefs__seg button[aria-checked='true'] {
+  color: var(--ink);
+}
+.prefs__thumb {
+  box-shadow: 0 0 0 1px var(--hairline);
+}
+.prefs__note {
+  margin: 4px 0 0;
+  padding-top: 10px;
+  border-top-color: var(--hairline);
+  font-size: var(--fs-xs);
+  line-height: 16px;
+  color: var(--chrome-muted);
+}
+@media (max-width: 640px) {
+  .prefs__panel {
+    top: 72px;
+    right: 16px;
+    left: 16px;
+    width: auto;
+  }
+  .prefs__seg button {
+    height: 36px;
+  }
+}
+
+/* ---- Phone menu sheet ---- */
+/* Arrives in 200 ms on a strong ease-out, so most of the travel is done in the first few frames, and leaves in 120 ms. */
+.msheet.mmenu,
+.ovl.ovl--sheet:has(~ .msheet-vp .mmenu) {
+  transition-duration: var(--d-base);
+  transition-timing-function: var(--ease-out);
+}
+.msheet.mmenu[data-ending-style],
+.ovl.ovl--sheet:has(~ .msheet-vp .mmenu)[data-ending-style] {
+  transition-duration: 120ms;
+}
+.msheet.mmenu[data-ending-style][data-swipe-dismiss] {
+  transition-duration: calc(var(--drawer-swipe-strength, 1) * 120ms);
+}
+.msheet.mmenu[data-swiping],
+.ovl.ovl--sheet:has(~ .msheet-vp .mmenu)[data-swiping] {
+  transition-duration: 0ms;
+}
+.msheet.mmenu .msheet__handle {
+  margin-top: 1px;
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--ink) 35%, transparent);
+}
+.mmenu__label {
+  font-weight: 500;
+  color: var(--chrome-muted);
+}
+.mmenu__row {
+  font-weight: 500;
+  transition: transform var(--chrome-press);
+}
+.mmenu__row:active {
+  transform: scale(0.98);
+  background: var(--well);
+}
+@media (hover: hover) and (pointer: fine) {
+  .mmenu__row:hover {
+    background: var(--well);
+  }
+}
+.mmenu__mark {
+  background: var(--well);
+  box-shadow: none;
+}
+.mmenu__toggle {
+  font-weight: 500;
+}
+.mmenu__toggle svg {
+  color: var(--chrome-muted);
+  transition: transform 150ms var(--ease-out);
+}
+.mmenu__toggle:active {
+  opacity: 0.75;
+}
+.mmenu__legal a {
+  font-size: var(--fs-ui);
+  color: var(--chrome-muted);
+}
+@media (prefers-reduced-motion: reduce) {
+  .msheet.mmenu,
+  .ovl.ovl--sheet:has(~ .msheet-vp .mmenu) {
+    transition-duration: 1ms;
+  }
+}
+
+/* ---- Settings ---- */
+/* Lighter headings and no 13px text, so the panel reads at the same weight as the rest of the app. */
+.set h3 {
+  font-size: var(--fs-base);
+  font-weight: 550;
+}
+.set .set__sub {
+  font-size: var(--fs-ui);
+  line-height: 20px;
+  color: var(--chrome-muted);
+}
+.set .set__err {
+  font-size: var(--fs-ui);
+  line-height: 20px;
+}
+.set .opt {
+  border-radius: var(--r-md);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+  transition: transform var(--chrome-press);
+}
+.set .opt:active {
+  transform: scale(0.99);
+}
+.set .opt:has(input:checked) {
+  background: var(--well);
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+@media (hover: hover) and (pointer: fine) {
+  .set .opt:hover:not(:has(input:checked)) {
+    background: var(--well);
+  }
+}
+.set .opt input,
+.set .opt input::after {
+  transition-duration: var(--d-press);
+}
+.set .opt__body {
+  font-size: var(--fs-ui);
+  line-height: 20px;
+  color: var(--chrome-muted);
+}
+.set .opt__body b {
+  font-size: var(--fs-base);
+  font-weight: 500;
+}
+.set .seg {
+  border-radius: var(--r-md);
+}
+.set .seg__opt {
+  border-radius: var(--r-sm);
+  font-size: var(--fs-ui);
+  font-weight: 500;
+  color: var(--chrome-muted);
+  transition: transform var(--chrome-press);
+}
+.set .seg__opt:has(input:checked) {
+  color: var(--ink);
+}
+@media (hover: hover) and (pointer: fine) {
+  .set .seg__opt:hover {
+    color: var(--ink);
+  }
+}
+.set .chip {
+  transition:
+    transform var(--chrome-press),
+    opacity var(--chrome-press);
+}
+.set .chip:active:not(:disabled) {
+  transform: scale(0.98);
+}
+.set .field {
+  font-size: var(--fs-base);
+}
+
+/* ---- Tips ---- */
+.itip.itip {
+  transition: none;
+}
+.itip-pop {
+  padding: 8px 12px;
+  border-radius: var(--r-sm);
+  box-shadow:
+    0 0 0 1px var(--hairline),
+    var(--chrome-pop-shadow);
+  color: var(--ink-2);
+  font-size: var(--fs-ui);
+  font-weight: 450;
+  line-height: 20px;
+}
+.itip-pop--caution {
+  box-shadow:
+    0 0 0 1px color-mix(in oklab, var(--icon-warn) 35%, transparent),
+    var(--chrome-pop-shadow);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nav__link,
+  .brand__caret,
+  .brand__caret svg,
+  .top__menu,
+  .prefs__btn,
+  .top .pill,
+  .nav__drop:not(.bmenu) .nav__item,
+  .bmenu .bmenu__product,
+  .prefs__seg button,
+  .mmenu__row,
+  .mmenu__toggle svg,
+  .set .opt,
+  .set .seg__opt,
+  .set .chip {
+    transition: none;
+  }
+}

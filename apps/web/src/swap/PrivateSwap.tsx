@@ -1,5 +1,5 @@
-import { CheckLinear } from '../components/icons';
-import { useEffect, useRef, useState } from 'react';
+import { CheckLinear, RefreshLinear } from '../components/icons';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   FEE,
   chainOf,
@@ -57,10 +57,12 @@ function useLocalQuote(from: Symbol, to: Symbol, amount: string) {
   const [tick, setTick] = useState(0);
   const [result, setResult] = useState<{
     key: string;
+    pair: string;
     quote: LocalQuote | null;
     failed: boolean;
   } | null>(null);
-  const key = `${chain}:${from}>${to}:${amount}:${tick}`;
+  const pair = `${chain}:${from}>${to}`;
+  const key = `${pair}:${amount}:${tick}`;
   const value = parseFloat(amount) || 0;
   useEffect(() => {
     if (!pool || !value) return;
@@ -69,24 +71,30 @@ function useLocalQuote(from: Symbol, to: Symbol, amount: string) {
       pool
         .quoteSwap(localToken(from), localToken(to), amount)
         .then((quote) => {
-          if (live) setResult({ key, quote, failed: false });
+          if (live) setResult({ key, pair, quote, failed: false });
         })
         .catch(() => {
-          if (live) setResult({ key, quote: null, failed: true });
+          if (live) setResult({ key, pair, quote: null, failed: true });
         });
     }, 200);
     return () => {
       live = false;
       window.clearTimeout(timer);
     };
-  }, [pool, from, to, amount, value, key]);
+  }, [pool, from, to, amount, value, key, pair]);
   const current = result?.key === key ? result : null;
+  // No pool, no router: nothing is on its way, so the Buy side stays empty instead of spinning.
+  const loading = !!pool && value > 0 && !current;
+  // Stable, so the refresh ring's timer is not restarted by every keystroke's render.
+  const refresh = useCallback(() => setTick((t) => t + 1), []);
   return {
     quote: current?.quote ?? null,
+    // While the next quote loads, the last one for the same pair stays on screen, faded. Blanking it would empty the
+    // Buy side and fold the details away on every keystroke, then open them again a moment later.
+    previous: loading && result?.pair === pair ? result.quote : null,
     failed: !!current?.failed,
-    // No pool, no router: nothing is on its way, so the Buy side stays empty instead of spinning.
-    loading: !!pool && value > 0 && !current,
-    refresh: () => setTick((t) => t + 1),
+    loading,
+    refresh,
   };
 }
 
@@ -146,7 +154,17 @@ function PrivateSwapForm() {
     setFrozen(null);
   });
   const liveRelay = useRelay();
-  const { quote, failed, loading, refresh } = useLocalQuote(from, to, toPicked ? amount : '');
+  const {
+    quote: fresh,
+    previous,
+    failed,
+    loading,
+    refresh,
+  } = useLocalQuote(from, to, toPicked ? amount : '');
+  // What the form prices against: the fresh quote, or the last one while the next is on its way. Only a fresh quote
+  // can be confirmed; `stale` holds the button until it lands.
+  const quote = fresh ?? previous;
+  const stale = !fresh && !!previous;
 
   const value = parseFloat(amount) || 0;
   const balance = privateBalance[from];
@@ -215,7 +233,7 @@ function PrivateSwapForm() {
   if (!toPicked) label = 'Select a token';
   else if (!value) label = 'Enter an amount';
   else if (value > balance) label = 'Insufficient private balance';
-  else if (loading) label = 'Getting a quote…';
+  else if (loading && !quote) label = 'Getting a quote…';
   else if (failed) label = 'Couldn’t reach the test router';
   else if (!quote) label = 'The fee is more than the amount';
   else if (problem === 'no-address') label = 'Add a Moor address';
@@ -249,7 +267,7 @@ function PrivateSwapForm() {
   // wallet, or one that pays Moor addresses, still opens the review, which asks for a clear yes.
   const inline = liveRelay.relay === 'network' && filled.length === 0;
   const open = () => {
-    if (!quote || !plan || running) return;
+    if (!fresh || !quote || !plan || running) return;
     const drawn = drawRelay(liveRelay);
     if (!inline || drawn.relay !== 'network') {
       setFrozen({ quote, minOut, plan, recipients: filled, relay: drawn, params });
@@ -305,11 +323,17 @@ function PrivateSwapForm() {
           .slice(0, 4)}
         amount={quote ? fmt(quote.out, decimalsOf(to)) : ''}
         usdValue={usdOf(quote?.out ?? 0, to)}
-        loading={loading}
+        pending={stale}
         roll={-6}
         aside={
-          <Pop show={!!quote} className="well__aside">
-            <QuoteRing active={!frozen} onRefresh={refresh} />
+          <Pop show={loading || !!quote} className="well__aside">
+            {loading ? (
+              <span className="well__spin" role="img" aria-label="Getting a quote">
+                <RefreshLinear size={16} />
+              </span>
+            ) : (
+              <QuoteRing active={!frozen} onRefresh={refresh} />
+            )}
           </Pop>
         }
       />
@@ -349,6 +373,7 @@ function PrivateSwapForm() {
         label={running || action.label}
         disabled={action.disabled || !!running}
         primary={!action.disabled}
+        busy={stale && !action.disabled}
         onClick={open}
       />
       <Reveal show={!!runError} gap={6}>
@@ -378,8 +403,15 @@ function PrivateSwapForm() {
       <Reveal show={!!quote} gap={6}>
         {quote && (
           <>
-            <RateLine from={from} to={to} amountIn={value} amountOut={quote.out} eta="runs now" />
-            <dl className="sdetails">
+            <RateLine
+              from={from}
+              to={to}
+              amountIn={value}
+              amountOut={quote.out}
+              eta="runs now"
+              stale={stale}
+            />
+            <dl className={stale ? 'sdetails is-stale' : 'sdetails'}>
               <div>
                 <dt>You receive</dt>
                 <dd>

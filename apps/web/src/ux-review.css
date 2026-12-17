@@ -1,0 +1,303 @@
+/* review: interaction and layout pass, loaded after the base styles. */
+
+/*
+ * Review sheet and fee prompt.
+ * Hairline-first panels with a calm shadow, an 18px title, and a quick, flat rise (no scale) so text stays sharp.
+ */
+.sheet {
+  animation: ux-fade var(--d-base) var(--ease-out);
+}
+@media (min-width: 641px) {
+  /* Same scrim treatment as the other modals, so every dialog dims the page the same way. */
+  .sheet {
+    -webkit-backdrop-filter: blur(6px) saturate(0.9);
+    backdrop-filter: blur(6px) saturate(0.9);
+  }
+}
+.sheet__panel {
+  width: min(420px, 100%);
+  border-radius: var(--r-md);
+  box-shadow: var(--pop-shadow);
+  scrollbar-width: thin;
+  scrollbar-color: var(--hairline) transparent;
+  animation: ux-sheet-in 180ms var(--ease-out);
+}
+.sheet__stack > .sheet__panel {
+  flex-basis: 420px;
+}
+.sheet__head {
+  min-height: 36px;
+}
+.sheet__head h2 {
+  font-size: var(--fs-lg);
+  line-height: 24px;
+  font-weight: var(--fw-ui);
+  letter-spacing: normal;
+}
+
+/* Close: a quiet rounded square that lights up the instant the pointer lands on it. */
+.sheet .drawer__close {
+  border-radius: var(--r-sm);
+  box-shadow: none;
+  transition:
+    transform var(--d-press) var(--ease-out),
+    opacity var(--d-press) var(--ease-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  .sheet .drawer__close:hover:not(:disabled) {
+    color: var(--ink);
+    background: var(--surface-hover);
+  }
+}
+.sheet .drawer__close:active:not(:disabled) {
+  transform: scale(0.96);
+  opacity: 0.75;
+}
+.sheet .drawer__close:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+/* Detail rows: a tighter 14px list on the light well, split by the faintest hairline. */
+.sheet__rows {
+  gap: 0;
+  padding: 4px 14px;
+}
+.sheet__rows div {
+  padding: 8px 0;
+  line-height: 20px;
+}
+.sheet__rows div + div {
+  border-top-color: var(--hairline-faint);
+}
+.sheet__rows .is-strong dd {
+  letter-spacing: normal;
+}
+.sheet__gas,
+.sheet__lead {
+  margin-top: -4px;
+}
+.sheet__gas {
+  line-height: 16px;
+}
+.sheet__err {
+  font-size: var(--fs-ui);
+  line-height: 20px;
+}
+
+/* The confirm button answers the finger at once and comes back without overshoot. */
+.sheet .act {
+  transition:
+    transform var(--d-press) var(--ease-out),
+    background-color var(--d-fast) var(--ease-out),
+    color var(--d-fast) var(--ease-out),
+    filter var(--d-press) var(--ease-out),
+    box-shadow var(--d-press) var(--ease-out);
+}
+.sheet .act:active:not(:disabled) {
+  transform: scale(0.98);
+}
+@media (hover: hover) and (pointer: fine) {
+  .sheet .act--primary:hover:not(:disabled) {
+    filter: brightness(1.06);
+  }
+}
+/* While the wallet works the button stays lime with a spinner, instead of greying out under a moving sheen. */
+.sheet .act.act--primary.is-busy:disabled {
+  background: var(--primary);
+  color: var(--primary-ink);
+  cursor: progress;
+}
+.sheet .act.is-busy::after {
+  content: none;
+}
+.act__busy {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.act__busy .spin {
+  animation-duration: 1s;
+}
+/* Same footprint as the confirm button, so turning green never nudges the sheet on a one-line result. */
+.sheet .act.act--done,
+.sheet .act.act--done:hover {
+  min-height: 52px;
+}
+.sheet .act__done {
+  font-size: var(--fs-ui);
+}
+
+/* Progress list beside the review: same shell as the panel, 24px marks, each new step fades in. */
+.sheet__trail {
+  flex-basis: 260px;
+  border-radius: var(--r-md);
+  box-shadow: var(--pop-shadow);
+  scrollbar-width: thin;
+  scrollbar-color: var(--hairline) transparent;
+}
+.sheet__trail h3 {
+  margin: 0 0 12px;
+  font-size: var(--fs-ui);
+  line-height: 20px;
+  letter-spacing: normal;
+  color: var(--ink-2);
+}
+.sheet__trail ol {
+  gap: 10px;
+}
+.sheet__trail li {
+  grid-template-columns: 24px 1fr;
+  font-size: var(--fs-ui);
+  line-height: 24px;
+  animation: ux-fade var(--d-base) var(--ease-out);
+}
+.sheet__trail li[data-state='now'] {
+  font-weight: var(--fw-ui);
+}
+.sheet__mark {
+  width: 24px;
+  height: 24px;
+}
+.sheet__mark .spin {
+  animation-duration: 1s;
+}
+/* A step turning done or failed swaps its glyph with a short fade rather than a hard cut. */
+.sheet__mark > svg {
+  animation: ux-fade var(--d-fast) var(--ease-out);
+}
+.sheet__stage small {
+  margin-top: 2px;
+  line-height: 16px;
+}
+
+@media (max-width: 760px) {
+  .sheet__stack {
+    width: min(420px, 100%);
+  }
+}
+
+/* Phones: the review rises from the bottom edge on the same quick clock as the other sheets. */
+@media (max-width: 520px) {
+  .sheet__panel {
+    width: 100%;
+    border-radius: var(--r-lg) var(--r-lg) 0 0;
+    animation: ux-sheet-up var(--d-base) var(--ease-drawer);
+  }
+  .sheet__stack {
+    width: 100%;
+  }
+}
+
+/* Leaving is quicker than arriving; the 150 ms unmount in useExit leaves room for it to finish. */
+.sheet[data-leaving] {
+  animation: fade-away 120ms var(--ease-out) forwards;
+}
+.sheet[data-leaving] .sheet__panel {
+  animation: ux-sheet-out 120ms var(--ease-out) forwards;
+}
+@media (max-width: 640px) {
+  .sheet[data-leaving] .sheet__panel {
+    animation-name: ux-sheet-down;
+  }
+}
+
+@keyframes ux-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes ux-sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+@keyframes ux-sheet-out {
+  to {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+@keyframes ux-sheet-up {
+  from {
+    opacity: 0;
+    transform: translateY(48px);
+  }
+}
+@keyframes ux-sheet-down {
+  to {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+}
+
+/* Desktop modals (Overlay): 16px corners, matching the review sheet. */
+.dpanel--modal {
+  border-radius: var(--r-md);
+}
+
+/* Toasts: 16px corners and a dismiss button that reacts on press. */
+.toast {
+  border-radius: var(--r-md);
+}
+.toast button {
+  transition:
+    transform var(--d-press) var(--ease-out),
+    opacity var(--d-press) var(--ease-out);
+}
+.toast button:active {
+  transform: scale(0.94);
+  opacity: 0.75;
+}
+.toast__spin {
+  animation-duration: 1s;
+}
+
+/*
+ * Price protection popover: instant hover on the trigger, a flat press, a 24px popover on a hairline, and chips
+ * that answer on press.
+ */
+.pp__btn {
+  transition:
+    transform var(--d-press) var(--ease-out),
+    opacity var(--d-press) var(--ease-out);
+}
+.pp__btn:active {
+  transform: scale(0.98);
+  opacity: 0.75;
+}
+.pp__panel {
+  gap: 12px;
+  border-radius: 24px;
+  box-shadow: var(--pop-shadow);
+}
+.pp__head h3 {
+  font-weight: var(--fw-ui);
+  line-height: 24px;
+}
+.pp__head b {
+  font-weight: var(--fw-ui);
+}
+.pp__panel p {
+  font-size: var(--fs-ui);
+  line-height: 20px;
+}
+.pp__range::-webkit-slider-thumb {
+  transition: transform var(--d-press) var(--ease-out);
+}
+.pp__chips .chip {
+  transition:
+    transform var(--d-press) var(--ease-out),
+    color var(--d-press) var(--ease-out);
+}
+.pp__chips .chip:active {
+  transform: scale(0.97);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sheet__trail li,
+  .sheet__mark > svg {
+    animation: none;
+  }
+}
