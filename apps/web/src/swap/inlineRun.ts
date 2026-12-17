@@ -10,6 +10,8 @@ import { useSteps, type Step, type StepsState } from '../components/steps';
 const DONE_MS = 3000;
 /** The least time each step shows with its spinner before the next appears, so fast steps can still be read. */
 const STEP_MS = 650;
+/** Progress notes left out of the list. */
+const QUIET_STEPS = /^(waiting for the network|syncing your balance)/i;
 /** The button's turn into its spinner (ActionButton's `enter`); the task's first heavy step waits it out. */
 const MORPH_MS = 240;
 
@@ -98,6 +100,8 @@ export function useInlineRun(): InlineRun {
   }, [addNote]);
   const note = useCallback(
     (text: string) => {
+      // Waiting on the chain and re-reading the balance happen in every action; the list skips them and ends on Done.
+      if (QUIET_STEPS.test(text)) return;
       queue.current.push(text);
       if (pump.current === undefined) {
         const wait = Math.max(0, lastShown.current + STEP_MS - Date.now());
@@ -160,6 +164,7 @@ export function useInlineRun(): InlineRun {
       afterMorph()
         .then(() => task(note))
         .then(async (text) => {
+          note('Done');
           await drain();
           finishedAt.current = Date.now();
           setResult(text);
