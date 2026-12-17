@@ -3,7 +3,7 @@ import { DollarIcon as SolarDollar } from '@solar-icons/react/bold/dollar';
 import { DollarCoinMini } from '../components/boldGlyphs';
 import { sized } from '../components/sizedIcon';
 import {
-  CoinsBold,
+  BankBold,
   FireBold,
   HourglassBold,
   LayersMinimalisticBold,
@@ -25,7 +25,7 @@ type Label =
 const TILE: Record<Label, { icon: Icon; hue: Hue }> = {
   'Active relayers': { icon: LayersMinimalisticBold, hue: 'blue' },
   // The total stake is a stack of coins; the minimum is the single coin a new relayer has to put down.
-  'Active stake': { icon: CoinsBold, hue: 'green' },
+  'Active stake': { icon: BankBold, hue: 'green' },
   'Minimum stake': { icon: DollarCoin, hue: 'violet' },
   'Unstake wait': { icon: HourglassBold, hue: 'amber' },
   'Burn per relay': { icon: FireBold, hue: 'orange' },
