@@ -441,3 +441,12 @@ section.box {
 .swapcol #panel .well.xfer:focus-within {
   box-shadow: inset 0 1px 0 var(--moor-light);
 }
+
+/* Dollar value and balance share one line under the amount. */
+#panel .well__foot {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 2px;
+}

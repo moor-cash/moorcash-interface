@@ -13,7 +13,7 @@ import {
 import { TokenSelect } from './TokenSelect';
 import { TokenIcon } from './Logos';
 import { useMask, useSession } from '../lib/session';
-import { Reveal, Swap } from './Presence';
+import { Swap } from './Presence';
 import { RollingNumber } from './RollingNumber';
 
 type Props = {
@@ -165,11 +165,6 @@ export function Well({
               )}
             </output>
           )}
-          {/* Plain text: rolling digit columns read uneven at this small size. */}
-          <span className="well__usd">
-            {usdText(usdValue)}
-            {usdNote}
-          </span>
         </div>
         <TokenSelect
           value={token}
@@ -182,28 +177,30 @@ export function Well({
           {...(roll === undefined ? {} : { roll })}
         />
       </div>
-      {/* The balance line belongs to a connected wallet. */}
-      <Reveal show={editable && connected && balance !== undefined} gap={8}>
-        <div className="well__foot">
-          {connected && balance !== undefined && (
-            <span className="well__bal" title={mask(`${fmt(balance, 8)} ${token}`)}>
-              <Swap
-                k={loading ? 'loading' : 'value'}
-                className="well__balval"
-                y={0}
-                enter={0.16}
-                blur={0}
-              >
-                {loading ? (
-                  <span className="skel skel--sm" aria-label="Loading" />
-                ) : (
-                  mask(`${shortAmount(balance)} ${token}`)
-                )}
-              </Swap>
-            </span>
-          )}
-        </div>
-      </Reveal>
+      {/* One line under the amount: its dollar value on the left, the wallet's balance on the right. */}
+      <div className="well__foot">
+        <span className="well__usd">
+          {usdText(usdValue)}
+          {usdNote}
+        </span>
+        {editable && connected && balance !== undefined && (
+          <span className="well__bal" title={mask(`${fmt(balance, 8)} ${token}`)}>
+            <Swap
+              k={loading ? 'loading' : 'value'}
+              className="well__balval"
+              y={0}
+              enter={0.16}
+              blur={0}
+            >
+              {loading ? (
+                <span className="skel skel--sm" aria-label="Loading" />
+              ) : (
+                mask(`${shortAmount(balance)} ${token}`)
+              )}
+            </Swap>
+          </span>
+        )}
+      </div>
     </div>
   );
 }
