@@ -199,8 +199,7 @@ export function Well({
                 ) : (
                   mask(`${shortAmount(balance)} ${token}`)
                 )}
-              </Swap>{' '}
-              available
+              </Swap>
             </span>
           )}
         </div>

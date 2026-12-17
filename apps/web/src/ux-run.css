@@ -415,3 +415,9 @@ section.box {
   font-size: 12px;
   line-height: 16px;
 }
+
+/* The balance sits on the right, under the token it belongs to. */
+#panel .well__foot {
+  display: flex;
+  justify-content: flex-end;
+}
