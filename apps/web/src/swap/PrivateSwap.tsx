@@ -4,9 +4,11 @@ import {
   FEE,
   chainOf,
   decimalsOf,
+  floorTo,
   fmt,
   poolAction,
   stableFor,
+  toInput,
   tokensFor,
   usdOf,
   type Symbol,
@@ -126,16 +128,24 @@ export function PrivateSwap() {
   return <PrivateSwapForm />;
 }
 
+/** The pair and amount on screen, kept while another tab is open so coming back finds the swap as it was left. */
+let kept: { chain: string; from: Symbol; to: Symbol; toPicked: boolean; amount: string } | null =
+  null;
+
 function PrivateSwapForm() {
   const { chain, privateBalance, settings, notify } = useSession();
   const local = useLocalAction();
   const live = usePoolLive();
   const native = chainOf(chain).native;
-  const [from, setFrom] = useState<Symbol>(stableFor(chain));
-  const [to, setTo] = useState<Symbol>(native);
-  // The Buy side starts empty, the way most swap screens do; `to` only holds a placeholder until the first pick.
-  const [toPicked, setToPicked] = useState(false);
-  const [amount, setAmount] = useState('');
+  const resume = kept?.chain === chain ? kept : null;
+  const [from, setFrom] = useState<Symbol>(resume?.from ?? stableFor(chain));
+  const [to, setTo] = useState<Symbol>(resume?.to ?? native);
+  // The Buy side starts empty; `to` only holds a placeholder until the first pick.
+  const [toPicked, setToPicked] = useState(resume?.toPicked ?? false);
+  const [amount, setAmount] = useState(resume?.amount ?? '');
+  useEffect(() => {
+    kept = { chain, from, to, toPicked, amount };
+  }, [chain, from, to, toPicked, amount]);
   const [sendOn, setSendOn] = useState(false);
   const [recipients, setRecipients] = useState<Recipient[]>([{ address: '', amount: '' }]);
   const [frozen, setFrozen] = useState<Frozen | null>(null);
@@ -309,7 +319,10 @@ function PrivateSwapForm() {
           setFrom(toPicked ? to : from === native ? stableFor(chain) : native);
           setTo(from);
           setToPicked(true);
-          setAmount('');
+          // What Buy showed becomes the new Sell amount, so flipping keeps the trade's size.
+          setAmount(
+            toPicked && quote ? toInput(floorTo(quote.out, decimalsOf(to)), decimalsOf(to)) : '',
+          );
           clearAmounts();
         }}
       />
@@ -320,6 +333,7 @@ function PrivateSwapForm() {
         emptyToken={!toPicked}
         quickPicks={tokensFor(chain)
           .map((t) => t.symbol)
+          .filter((sym) => sym !== from)
           .slice(0, 4)}
         amount={quote ? fmt(quote.out, decimalsOf(to)) : ''}
         usdValue={usdOf(quote?.out ?? 0, to)}
