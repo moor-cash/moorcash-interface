@@ -74,7 +74,7 @@ describe('portfolio dashboard', () => {
     expect(tabs[0]).toHaveAttribute('aria-selected', 'true');
   });
 
-  it('lists held tokens by value, with an em dash for unknown profit', () => {
+  it('lists held tokens by value, with the networks each sits on', () => {
     session.publicByChain = { base: { ...ZERO_BALANCES, ETH: 1, USDC: 500 } };
     renderPage();
     const region = screen.getByRole('region', { name: /^Tokens/ });
@@ -84,7 +84,7 @@ describe('portfolio dashboard', () => {
     expect(rows).toHaveLength(2);
     expect(rows[0]).toHaveTextContent('Ethereum');
     expect(rows[0]).toHaveTextContent('$2,000.00');
-    expect(rows[0]).toHaveTextContent('—');
+    expect(rows[0]!.querySelector('.pfd__chainsq')).not.toBeNull();
     expect(rows[1]).toHaveTextContent('USD Coin');
   });
 
