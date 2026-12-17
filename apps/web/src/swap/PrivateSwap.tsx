@@ -119,7 +119,7 @@ export function PrivateSwap() {
 }
 
 function PrivateSwapForm() {
-  const { chain, privateBalance, settings } = useSession();
+  const { chain, privateBalance, settings, notify } = useSession();
   const local = useLocalAction();
   const live = usePoolLive();
   const native = chainOf(chain).native;
@@ -131,6 +131,9 @@ function PrivateSwapForm() {
   const [sendOn, setSendOn] = useState(false);
   const [recipients, setRecipients] = useState<Recipient[]>([{ address: '', amount: '' }]);
   const [frozen, setFrozen] = useState<Frozen | null>(null);
+  // A relayed swap runs right here: its progress shows on the button and its result in a toast.
+  const [running, setRunning] = useState('');
+  const [runError, setRunError] = useState('');
   useChainReset((c) => {
     const stable = stableFor(c);
     const picked = carriedPick(c, 'Buy token');
@@ -207,7 +210,7 @@ function PrivateSwapForm() {
   const transactions = plan ? plan.merges + 1 + plan.followUpSends : 1;
   const relayFees = swapRelayFees(relayFee, transactions);
 
-  let label = 'Review private swap';
+  let label = liveRelay.relay === 'network' && !sendOn ? 'Swap privately' : 'Review private swap';
   let disabled = true;
   if (!toPicked) label = 'Select a token';
   else if (!value) label = 'Enter an amount';
@@ -242,10 +245,32 @@ function PrivateSwapForm() {
   const fallback = fallbackNote(liveRelay);
   const extraSends = plan?.followUpSends ?? 0;
 
+  // Inline only for a plain relayed swap: its details are already on screen under the button. A swap sent from the
+  // wallet, or one that pays Moor addresses, still opens the review, which asks for a clear yes.
+  const inline = liveRelay.relay === 'network' && filled.length === 0;
   const open = () => {
-    if (!quote || !plan) return;
+    if (!quote || !plan || running) return;
     const drawn = drawRelay(liveRelay);
-    setFrozen({ quote, minOut, plan, recipients: filled, relay: drawn, params });
+    if (!inline || drawn.relay !== 'network') {
+      setFrozen({ quote, minOut, plan, recipients: filled, relay: drawn, params });
+      return;
+    }
+    setRunError('');
+    setRunning('Proving…');
+    const entered = value;
+    local
+      .run((pool) => pool.swap(params, setRunning, local.relayFor(drawn)), null)
+      .then(() => {
+        const latest = local.pool?.swaps()[0];
+        notify(
+          `Swapped ${fmt(entered, decimalsOf(from))} ${from} for ${fmt(latest?.amountOut ?? quote.out, decimalsOf(to))} ${to} privately.`,
+        );
+        setAmount('');
+      })
+      .catch((e: unknown) =>
+        setRunError(e instanceof Error && e.message ? e.message : 'The swap did not go through.'),
+      )
+      .finally(() => setRunning(''));
   };
 
   return (
@@ -319,29 +344,28 @@ function PrivateSwapForm() {
         }
       />
 
-      {live && (
-        <div className="note">
-          <p>
-            Runs now
-            {extraSends > 0
-              ? `, then ${extraSends === 1 ? 'one private send' : `${extraSends} private sends`}`
-              : ', in one transaction'}
-            . The pair, the amount in, the router’s output, the minimum and the route are public
-            {liveRelay.relay === 'self' && !liveRelay.fallback
-              ? '. Your wallet sends it, so it shows as the sender.'
-              : '; who swapped stays private.'}
-          </p>
-          <p>
-            Prices here come from the local chain’s test router, at a fixed rate. It is not Uniswap.
-          </p>
-        </div>
-      )}
+      {/* What is public and how it runs is spelled out in the review, so the form goes straight to its button. */}
       <ActionButton
-        label={action.label}
-        disabled={action.disabled}
+        label={running || action.label}
+        disabled={action.disabled || !!running}
         primary={!action.disabled}
         onClick={open}
       />
+      <Reveal show={!!runError} gap={6}>
+        <p className="rate__note rate__note--warn" role="alert">
+          {runError}
+        </p>
+      </Reveal>
+      {local.feeAsk && (
+        <FeeIncrease
+          native={chainOf(chain).native}
+          previousFee={local.feeAsk.previousFee}
+          newFee={local.feeAsk.newFee}
+          relayer={local.feeAsk.relayer}
+          onContinue={() => local.feeAsk?.answer(true)}
+          onCancel={() => local.feeAsk?.answer(false)}
+        />
+      )}
       <Reveal show={!!planError && label !== planError} gap={6}>
         <p className="rate__note rate__note--warn" role="status">
           {planError}
@@ -350,11 +374,53 @@ function PrivateSwapForm() {
       <Reveal show={!live && value > 0} gap={6}>
         <p className="rate__note">{feeLine}</p>
       </Reveal>
+      {/* The review, shown as soon as there is a quote: the button only confirms what is already on screen. */}
       <Reveal show={!!quote} gap={6}>
         {quote && (
           <>
             <RateLine from={from} to={to} amountIn={value} amountOut={quote.out} eta="runs now" />
-            <p className="rate__note">{feeLine}</p>
+            <dl className="sdetails">
+              <div>
+                <dt>You receive</dt>
+                <dd>
+                  {fmt(quote.out, decimalsOf(to))} {to}
+                </dd>
+              </div>
+              <div>
+                <dt>Minimum, or nothing swaps</dt>
+                <dd>
+                  {fmt(floor, decimalsOf(to))} {to}
+                </dd>
+              </div>
+              <div>
+                <dt>Moor fee ({(FEE.privateSwap * 100).toFixed(2)}%)</dt>
+                <dd>
+                  {fmt(value * FEE.privateSwap, decimalsOf(from))} {from}
+                </dd>
+              </div>
+              <div>
+                <dt>Relayer fee</dt>
+                <dd>
+                  {liveRelay.relay === 'network'
+                    ? `${fmt(relayFees, 6)} ${native} from your private ${native}`
+                    : 'None, your wallet sends it'}
+                </dd>
+              </div>
+              <div>
+                <dt>Network gas</dt>
+                <dd>
+                  {liveRelay.relay === 'network' ? 'Paid by the relayer' : 'Paid by your wallet'}
+                </dd>
+              </div>
+              <div>
+                <dt>Public</dt>
+                <dd>
+                  {liveRelay.relay === 'network'
+                    ? 'Pair, amounts and route; who swapped stays private'
+                    : 'Pair, amounts, route and your wallet as sender'}
+                </dd>
+              </div>
+            </dl>
             <Reveal show={!!fallback}>
               <p className="rate__note">{fallback}</p>
             </Reveal>
