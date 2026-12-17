@@ -228,16 +228,23 @@
 :root {
   --font: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
   /* The app's one motion system; src/lib/motion.ts mirrors it for JS animations. Only transform and opacity move on
-     interaction paths. Three durations: fast for hover and colour, base for small enters, exits and popovers, slow
-     for sheets and large panels. Exits are shorter than entrances so leaving never holds the user up. */
+     interaction paths. Durations: fast for hover and colour, base for small enters and popovers, move for things
+     that travel (pills, thumbs, heights), slow for sheets and large panels. Exits are shorter than entrances so
+     leaving never holds the user up. */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
-  --d-fast: 120ms;
-  --d-base: 200ms;
-  --d-slow: 300ms;
-  --d-exit: 150ms;
-  --d-press: 100ms;
+  --ease-exit: cubic-bezier(0.4, 0, 0.2, 1);
+  /* A critically damped spring as a linear() curve (ux-motion-base.css switches it on where supported). For moves
+     and height changes: it settles with no overshoot and reads softer than any cubic. */
+  --ease-settle: var(--ease-out);
+  --d-fast: 140ms;
+  --d-base: 220ms;
+  --d-move: 280ms;
+  --d-slow: 320ms;
+  --d-exit: 160ms;
+  --d-press: 120ms;
+  --d-stagger: 30ms;
   /* Pressables transition transform with var(--press): a quick ease-out both ways with no overshoot, so a press
      settles instead of bouncing. It is a custom property so it inherits into children that scale on their parent's
      press. */

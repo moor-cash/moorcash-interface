@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AnimatePresence, m } from 'motion/react';
-import { EASE_OUT } from '../lib/motion';
+import { exitTween, SPRING, tween } from '../lib/motion';
 import { useSession } from '../lib/session';
 import { AltArrowDownLinear, HistoryLinear, SettingsLinear } from './icons';
 
@@ -29,17 +29,60 @@ type Props = {
 // Pages the Products grid already links; the columns below skip them so nothing is listed twice.
 const PRODUCT_HREFS = new Set(['/vote']);
 
-// Connecting swaps the guest controls for the account ones: the new pills arrive one after another.
+// Connecting swaps the guest controls for the account ones: the new pills resolve one after another out of a soft
+// blur, and the old group fades out of the way first.
 const groupMotion = {
   initial: 'hidden',
   animate: 'shown',
-  exit: { opacity: 0, transition: { duration: 0.1, ease: EASE_OUT } },
-  variants: { hidden: {}, shown: { transition: { staggerChildren: 0.03 } } },
+  exit: { opacity: 0, scale: 0.98, transition: exitTween(0.12) },
+  variants: { hidden: {}, shown: { transition: { staggerChildren: 0.04 } } },
 };
 const pillMotion = {
-  hidden: { opacity: 0, scale: 0.95 },
-  shown: { opacity: 1, scale: 1, transition: { duration: 0.15, ease: EASE_OUT } },
+  hidden: { opacity: 0, scale: 0.94, filter: 'blur(4px)' },
+  shown: {
+    opacity: 1,
+    scale: 1,
+    filter: 'blur(0px)',
+    transitionEnd: { filter: 'none' },
+    transition: { default: SPRING.snappy, opacity: tween(0.18), filter: tween(0.2) },
+  },
 };
+
+/**
+ * A short lime tick under the current page's link. It glides between links on the spring curve (ux-chrome.css), and on
+ * a page the bar does not list it fades out where it stands. Placed from layout, never per frame.
+ */
+function NavTick({ page }: { page: Page | null }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const tick = ref.current;
+    const nav = tick?.parentElement;
+    if (!tick || !nav) return;
+    const place = () => {
+      const link = nav.querySelector<HTMLElement>('.nav__link[aria-current="page"]');
+      if (!link) {
+        delete tick.dataset.on;
+        return;
+      }
+      // The centre, which a link's press scale leaves where it is.
+      const box = nav.getBoundingClientRect();
+      const at = link.getBoundingClientRect();
+      tick.style.setProperty('--x', `${Math.round(at.left - box.left + at.width / 2)}px`);
+      tick.dataset.on = '';
+    };
+    place();
+    // The first placement lands; only later moves glide.
+    const frame = requestAnimationFrame(() => (tick.dataset.ready = ''));
+    // Web fonts arriving change the links' widths.
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(place);
+    ro?.observe(nav);
+    return () => {
+      cancelAnimationFrame(frame);
+      ro?.disconnect();
+    };
+  }, [page]);
+  return <span ref={ref} className="nav__tick" aria-hidden="true" />;
+}
 
 /**
  * A small mark that is always the same for one address and almost always different between two: two hues and an
@@ -254,6 +297,7 @@ export function Header({
           >
             Portfolio
           </button>
+          <NavTick page={page} />
         </nav>
       </div>
       <div className="top__end">

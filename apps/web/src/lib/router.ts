@@ -3,7 +3,7 @@
  * its own: the current path is read from `location`, so back, forward and reload all agree with what is shown.
  */
 
-import { useLayoutEffect, useSyncExternalStore, type MouseEvent } from 'react';
+import { startTransition, useEffect, useLayoutEffect, useState, type MouseEvent } from 'react';
 
 import { trimTrailingSlashes } from './text';
 
@@ -14,20 +14,28 @@ export function normalizePath(pathname: string): string {
   return trimTrailingSlashes(pathname) || '/';
 }
 
-function subscribe(onChange: () => void) {
-  window.addEventListener('popstate', onChange);
-  window.addEventListener(NAVIGATE, onChange);
-  return () => {
-    window.removeEventListener('popstate', onChange);
-    window.removeEventListener(NAVIGATE, onChange);
-  };
-}
-
 const currentPath = () => normalizePath(window.location.pathname);
 
-/** The current path, normalized; re-renders on every navigation, back and forward included. */
+/**
+ * The current path, normalized; re-renders on every navigation, back and forward included. An in-app navigation
+ * renders the new page as a transition, so a heavy page is built in slices and the old one keeps animating instead
+ * of freezing on the click. Back and forward render at once, so the browser restores scroll onto the right page.
+ */
 export function usePath(): string {
-  return useSyncExternalStore(subscribe, currentPath, () => '/');
+  const [path, setPath] = useState(currentPath);
+  useEffect(() => {
+    const now = () => setPath(currentPath());
+    const later = () => startTransition(now);
+    window.addEventListener('popstate', now);
+    window.addEventListener(NAVIGATE, later);
+    // A navigation between the first render and this effect would otherwise be missed.
+    now();
+    return () => {
+      window.removeEventListener('popstate', now);
+      window.removeEventListener(NAVIGATE, later);
+    };
+  }, []);
+  return path;
 }
 
 /** Where the next rendered page should scroll to: its top, a heading id, or nowhere (back and forward). */

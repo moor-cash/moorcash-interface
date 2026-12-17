@@ -1,0 +1,153 @@
+/* motion base: the spring curve and the shared presence and figure motion, loaded after ux-motion.css. Durations
+   and curves come from the tokens in index.css; Presence.tsx times its unmounts to the same tokens. */
+
+/* A critically damped spring sampled as linear(): it settles with no overshoot and keeps moving softly to the end,
+   where a cubic stops abruptly. Browsers without linear() keep --ease-out. Same curve as EASE_SETTLE_CSS. */
+@supports (transition-timing-function: linear(0, 1)) {
+  :root {
+    --ease-settle: linear(
+      0,
+      0.014 2%,
+      0.051 4%,
+      0.103 6%,
+      0.163 8%,
+      0.228 10%,
+      0.294 12%,
+      0.391 15%,
+      0.482 18%,
+      0.563 21%,
+      0.657 25%,
+      0.735 29%,
+      0.796 33%,
+      0.855 38%,
+      0.905 44%,
+      0.939 50%,
+      0.964 57%,
+      0.98 65%,
+      0.991 75%,
+      0.996 87%,
+      1
+    );
+  }
+}
+
+/* ---- Rolling figures (components/RollingNumber.tsx) ---- */
+/* Columns roll on the spring, the rightmost first and each one 16 ms after its neighbour, so a change ripples
+   across the figure instead of every digit snapping together. */
+.roll__strip {
+  inset: 0.1em 0 auto;
+  transition: transform var(--d-move) var(--ease-settle);
+  transition-delay: calc(var(--i, 0) * 16ms);
+}
+/* The clip reaches a hair past the line and fades there, so a digit rolling out softens away instead of being
+   cut by a hard edge. The fade sits outside the glyphs, so a digit at rest is never dimmed. */
+.roll__clip {
+  inset: -0.1em 0;
+  mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    #000 0.1em,
+    #000 calc(100% - 0.1em),
+    transparent
+  );
+}
+.roll [data-enter] {
+  animation: roll-rise var(--d-base) var(--ease-settle) both;
+  animation-delay: calc(var(--i, 0) * 16ms);
+}
+@keyframes roll-rise {
+  from {
+    opacity: 0;
+    transform: translateY(0.4em);
+  }
+}
+
+/* ---- Counting figures (TweenNumber) ---- */
+.tween-num {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* ---- Presence helpers (components/Presence.tsx) ---- */
+/* Reveal: the height opens on the spring while the content drifts down 6px into place; closing is shorter and
+   eases out of the way. */
+.reveal {
+  transition:
+    grid-template-rows var(--d-move) var(--ease-settle),
+    margin-top var(--d-move) var(--ease-settle),
+    opacity var(--d-base) var(--ease-out);
+}
+.reveal__in {
+  transition: translate var(--d-move) var(--ease-settle);
+}
+.reveal[data-phase='leave'] {
+  transition-duration: var(--d-base), var(--d-base), var(--d-fast);
+  transition-timing-function: var(--ease-exit), var(--ease-exit), var(--ease-out);
+}
+.reveal[data-phase='leave'] > .reveal__in {
+  translate: 0 -4px;
+  transition-duration: var(--d-base);
+  transition-timing-function: var(--ease-exit);
+}
+@starting-style {
+  .reveal[data-phase='enter'] > .reveal__in {
+    translate: 0 -6px;
+  }
+}
+
+/* FadeRow: lifts in from 6px above, leaves with a 2px lift and a quicker fade. */
+.fade-row {
+  transition:
+    opacity var(--d-base) var(--ease-out),
+    translate var(--d-base) var(--ease-settle);
+}
+.fade-row[data-phase='leave'] {
+  opacity: 0;
+  translate: 0 -2px;
+  transition-duration: var(--d-exit);
+  transition-timing-function: var(--ease-exit);
+}
+@starting-style {
+  .fade-row[data-phase='enter'] {
+    opacity: 0;
+    translate: 0 -6px;
+  }
+}
+
+/* Pop: grows from 85% while a 2px blur clears, so a small control resolves into place rather than flicking on. */
+.pop {
+  transition:
+    opacity var(--d-fast) var(--ease-out),
+    scale var(--d-base) var(--ease-settle),
+    filter var(--d-fast) var(--ease-out);
+}
+.pop[data-phase='leave'] {
+  opacity: 0;
+  scale: 0.85;
+  filter: blur(2px);
+  transition-duration: var(--d-fast);
+  transition-timing-function: var(--ease-exit);
+}
+@starting-style {
+  .pop[data-phase='enter'] {
+    opacity: 0;
+    scale: 0.85;
+    filter: blur(2px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .roll__strip {
+    transition: none;
+  }
+  .roll [data-enter] {
+    animation: none;
+  }
+  .reveal[data-phase] > .reveal__in,
+  .fade-row[data-phase],
+  .pop[data-phase] {
+    translate: none;
+    scale: none;
+    filter: none;
+  }
+}

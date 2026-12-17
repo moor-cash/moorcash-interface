@@ -1,14 +1,16 @@
 /* chrome: interaction and layout pass, loaded after the base styles. */
 
 /*
- * Header, header menus, preferences, phone menu, settings and tips. The rules here make the chrome answer the pointer
- * at once: hover colour swaps in the same frame, presses dip in 100 ms with no overshoot, and panels separate from
- * the page with one hairline and an almost invisible shadow instead of a heavy drop.
+ * Header, header menus, preferences, phone menu, settings and tips. Hover fills ease in over 140 ms so the pointer
+ * slides across rows instead of flickering them, presses dip in 120 ms with no overshoot, things that travel (the
+ * page tick, carets, panels) move on the spring curve, and panels separate from the page with one hairline and an
+ * almost invisible shadow instead of a heavy drop.
  */
 :root,
 [data-theme] {
   --chrome-muted: color-mix(in srgb, var(--ink) 63%, transparent);
   --chrome-press: var(--d-press) var(--ease-out);
+  --chrome-tint: var(--d-fast) var(--ease-out);
   --chrome-well-hover: color-mix(in srgb, var(--well) 95%, var(--ink));
   --chrome-pop-shadow: 0 1px 6px rgb(11 13 12 / 0.03);
 }
@@ -26,7 +28,9 @@
   font-weight: var(--fw-body);
   letter-spacing: normal;
   color: var(--chrome-muted);
-  transition: transform var(--chrome-press);
+  transition:
+    transform var(--chrome-press),
+    color var(--chrome-tint);
 }
 .nav__link[data-label]::after {
   font-weight: var(--fw-body);
@@ -46,6 +50,33 @@
   transform: scale(0.98);
 }
 
+/* The current page's tick: a short lime bar under its link that glides from one page to the next (Header.tsx sets
+   --x from layout once per change, never per frame). On a page the bar does not list, it fades where it stands. */
+.nav {
+  position: relative;
+}
+.nav__tick {
+  position: absolute;
+  bottom: 0;
+  left: -8px;
+  width: 16px;
+  height: 3px;
+  border-radius: var(--r-pill);
+  background: var(--accent);
+  box-shadow: var(--accent-edge);
+  opacity: 0;
+  transform: translateX(var(--x, 0px));
+  pointer-events: none;
+}
+.nav__tick[data-ready] {
+  transition:
+    transform var(--d-move) var(--ease-settle),
+    opacity var(--d-base) var(--ease-out);
+}
+.nav__tick[data-on] {
+  opacity: 1;
+}
+
 .brand__caret {
   color: var(--chrome-muted);
   transition:
@@ -53,7 +84,7 @@
     opacity var(--chrome-press);
 }
 .brand__caret svg {
-  transition: transform 150ms var(--ease-out);
+  transition: transform var(--d-move) var(--ease-settle);
 }
 .brand__caret:active {
   transform: scale(0.98);
@@ -83,7 +114,10 @@
 .top .pill {
   transition:
     scale var(--chrome-press),
-    opacity var(--chrome-press);
+    opacity var(--chrome-press),
+    background-color var(--chrome-tint),
+    box-shadow var(--chrome-tint),
+    filter var(--chrome-tint);
 }
 .top .pill:active {
   transform: none;
@@ -96,7 +130,9 @@
 }
 
 /* ---- Dropdown panels ---- */
+/* Each panel grows out of the middle of its trigger: the Trade link, or the caret beside the logo. */
 .nav__drop:not(.bmenu) {
+  transform-origin: 36px 0;
   gap: 4px;
   min-width: 182px;
   padding: 4px;
@@ -115,7 +151,10 @@
   font-size: var(--fs-base);
   font-weight: 500;
   color: var(--chrome-muted);
-  transition: transform var(--chrome-press);
+  transition:
+    transform var(--chrome-press),
+    background-color var(--chrome-tint),
+    color var(--chrome-tint);
 }
 .nav__drop:not(.bmenu) .nav__item .ic-chip {
   transition: none;
@@ -134,6 +173,7 @@
 
 /* Logo menu: a plain card on the page colour; each product is a row that tints under the pointer. */
 .nav__drop.bmenu {
+  transform-origin: 112px 0;
   width: 420px;
   padding: 16px;
   border-radius: var(--r-lg);
@@ -158,7 +198,9 @@
   gap: 10px;
   padding: 8px;
   border-radius: var(--r-sm);
-  transition: transform var(--chrome-press);
+  transition:
+    transform var(--chrome-press),
+    background-color var(--chrome-tint);
 }
 .bmenu .bmenu__product:hover,
 .bmenu .bmenu__product:focus-visible {
@@ -198,6 +240,36 @@
 }
 .bmenu .bmenu__legal a {
   color: var(--chrome-muted);
+  transition: color var(--chrome-tint);
+}
+
+/* The rows follow their panel in, 20 ms apart from the top, rising 4px: the menu reads as unfolding from its trigger
+   rather than appearing as one slab. Only on open; the panel's own exit carries them out. */
+.nav__drop > *,
+.bmenu__products > * {
+  animation: chrome-row-in var(--d-base) var(--ease-settle) backwards;
+}
+.nav__drop > :nth-child(2),
+.bmenu__products > :nth-child(2) {
+  animation-delay: 20ms;
+}
+.nav__drop > :nth-child(3),
+.bmenu__products > :nth-child(3) {
+  animation-delay: 40ms;
+}
+.nav__drop > :nth-child(4),
+.bmenu__products > :nth-child(4) {
+  animation-delay: 60ms;
+}
+.nav__drop > :nth-child(n + 5),
+.bmenu__products > :nth-child(n + 5) {
+  animation-delay: 80ms;
+}
+@keyframes chrome-row-in {
+  from {
+    opacity: 0;
+    translate: 0 -4px;
+  }
 }
 @media (hover: hover) and (pointer: fine) {
   .bmenu .bmenu__legal a:hover {
@@ -231,7 +303,9 @@
   border-radius: 14px;
   font-weight: 500;
   color: var(--chrome-muted);
-  transition: transform var(--chrome-press);
+  transition:
+    transform var(--chrome-press),
+    color var(--chrome-tint);
 }
 .prefs__seg button:active {
   transform: scale(0.98);
@@ -263,18 +337,19 @@
 }
 
 /* ---- Phone menu sheet ---- */
-/* Arrives in 200 ms on a strong ease-out, so most of the travel is done in the first few frames, and leaves in 120 ms. */
+/* Rises on the shared sheet clock (ux-wallet.css): the spring curve in, a quicker ease out. */
 .msheet.mmenu,
 .ovl.ovl--sheet:has(~ .msheet-vp .mmenu) {
-  transition-duration: var(--d-base);
-  transition-timing-function: var(--ease-out);
+  transition-duration: var(--d-move);
+  transition-timing-function: var(--ease-settle);
 }
 .msheet.mmenu[data-ending-style],
 .ovl.ovl--sheet:has(~ .msheet-vp .mmenu)[data-ending-style] {
-  transition-duration: 120ms;
+  transition-duration: var(--d-base);
+  transition-timing-function: var(--ease-exit);
 }
 .msheet.mmenu[data-ending-style][data-swipe-dismiss] {
-  transition-duration: calc(var(--drawer-swipe-strength, 1) * 120ms);
+  transition-duration: calc(var(--drawer-swipe-strength, 1) * var(--d-base));
 }
 .msheet.mmenu[data-swiping],
 .ovl.ovl--sheet:has(~ .msheet-vp .mmenu)[data-swiping] {
@@ -291,7 +366,28 @@
 }
 .mmenu__row {
   font-weight: 500;
-  transition: transform var(--chrome-press);
+  transition:
+    transform var(--chrome-press),
+    background-color var(--chrome-tint);
+}
+/* The rows rise in under the sliding sheet, 20 ms apart, so the menu settles from the top down. */
+.mmenu__rows > li {
+  animation: chrome-row-in var(--d-base) var(--ease-settle) backwards;
+}
+.mmenu__rows > li:nth-child(2) {
+  animation-delay: 30ms;
+}
+.mmenu__rows > li:nth-child(3) {
+  animation-delay: 50ms;
+}
+.mmenu__rows > li:nth-child(4) {
+  animation-delay: 70ms;
+}
+.mmenu__rows > li:nth-child(5) {
+  animation-delay: 90ms;
+}
+.mmenu__rows > li:nth-child(n + 6) {
+  animation-delay: 110ms;
 }
 .mmenu__row:active {
   transform: scale(0.98);
@@ -306,12 +402,24 @@
   background: var(--well);
   box-shadow: none;
 }
+/* The current screen carries the same lime tick as the header, standing on the row's leading edge. */
+.mmenu__mark::before {
+  content: '';
+  position: absolute;
+  top: 14px;
+  bottom: 14px;
+  left: 0;
+  width: 3px;
+  border-radius: 0 var(--r-pill) var(--r-pill) 0;
+  background: var(--accent);
+  box-shadow: var(--accent-edge);
+}
 .mmenu__toggle {
   font-weight: 500;
 }
 .mmenu__toggle svg {
   color: var(--chrome-muted);
-  transition: transform 150ms var(--ease-out);
+  transition: transform var(--d-move) var(--ease-settle);
 }
 .mmenu__toggle:active {
   opacity: 0.75;
@@ -345,7 +453,10 @@
 .set .opt {
   border-radius: var(--r-md);
   box-shadow: inset 0 0 0 1px var(--hairline);
-  transition: transform var(--chrome-press);
+  transition:
+    transform var(--chrome-press),
+    background-color var(--chrome-tint),
+    box-shadow var(--chrome-tint);
 }
 .set .opt:active {
   transform: scale(0.99);
@@ -380,7 +491,9 @@
   font-size: var(--fs-ui);
   font-weight: 500;
   color: var(--chrome-muted);
-  transition: transform var(--chrome-press);
+  transition:
+    transform var(--chrome-press),
+    color var(--chrome-tint);
 }
 .set .seg__opt:has(input:checked) {
   color: var(--ink);
@@ -449,7 +562,7 @@
   box-shadow: inset 0 -1px 0 var(--hairline);
   opacity: 0;
   pointer-events: none;
-  transition: opacity 200ms var(--ease-out);
+  transition: opacity var(--d-move) var(--ease-settle);
 }
 .top[data-scrolled]::before {
   opacity: 1;
@@ -500,7 +613,8 @@
 }
 
 /* ---- Toasts ---- */
-/* One hairline instead of a drop shadow, and a thin bar along the bottom that drains over the notice's life. */
+/* One hairline instead of a drop shadow, a short tone rail on the leading edge, and a thin ring around the dismiss
+   cross that drains over the notice's life. */
 .toast {
   position: relative;
   overflow: hidden;
@@ -508,31 +622,51 @@
     0 0 0 1px var(--hairline),
     var(--chrome-pop-shadow);
 }
+.toast:not(.toast--status)::before {
+  content: '';
+  position: absolute;
+  top: 14px;
+  bottom: 14px;
+  left: 0;
+  width: 3px;
+  border-radius: 0 var(--r-pill) var(--r-pill) 0;
+  background: var(--accent);
+  box-shadow: var(--accent-edge);
+}
+.toast--error::before {
+  background: var(--icon-no);
+  box-shadow: none;
+}
 .toast__life {
   position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  height: 2px;
-  transform-origin: left center;
-  background: color-mix(in srgb, var(--icon-ok) 55%, transparent);
-  animation-name: toast-life;
-  animation-timing-function: linear;
-  animation-fill-mode: forwards;
+  inset: 2px;
+  width: calc(100% - 4px);
+  height: calc(100% - 4px);
+  rotate: -90deg;
   pointer-events: none;
 }
-.toast--error .toast__life {
-  background: color-mix(in srgb, var(--icon-no) 55%, transparent);
+.toast__life circle {
+  fill: none;
+  stroke: color-mix(in srgb, var(--ink) 22%, transparent);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-dasharray: 100;
+  stroke-dashoffset: 0;
+  animation-name: toast-ring;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
 }
-.toasts[data-paused] .toast__life {
+.toasts[data-paused] .toast__life circle {
   animation-play-state: paused;
 }
-@keyframes toast-life {
-  from {
-    transform: scaleX(1);
-  }
+/* A held stack shows its clocks have stopped: the rings brighten instead of draining. */
+.toasts[data-paused] .toast__life circle {
+  stroke: color-mix(in srgb, var(--ink) 40%, transparent);
+  transition: stroke var(--chrome-tint);
+}
+@keyframes toast-ring {
   to {
-    transform: scaleX(0);
+    stroke-dashoffset: 100;
   }
 }
 
@@ -545,6 +679,14 @@
   }
   .toast__life {
     display: none;
+  }
+  .nav__tick[data-ready] {
+    transition: opacity var(--d-base) var(--ease-out);
+  }
+  .nav__drop > *,
+  .bmenu__products > *,
+  .mmenu__rows > li {
+    animation: none;
   }
 }
 

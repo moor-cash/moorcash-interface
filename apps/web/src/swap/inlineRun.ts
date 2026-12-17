@@ -3,10 +3,13 @@ import { fmt } from '../lib/market';
 import { useSession } from '../lib/session';
 import { isUserRejection } from '../lib/onchain';
 import { haptic } from '../lib/haptics';
+import { prefersReducedMotion } from '../lib/motion';
 import { useSteps, type Step, type StepsState } from '../components/steps';
 
 /** How long the green check stays on the button before it turns back into the form's action. */
 const DONE_MS = 3000;
+/** The button's turn into its spinner (ActionButton's `enter`); the task's first heavy step waits it out. */
+const MORPH_MS = 240;
 
 export type RunPhase = 'idle' | 'running' | 'done';
 /** Does the work, reporting each step through `progress`; resolves with the one-line result for the toast. */
@@ -34,6 +37,21 @@ export type InlineRun = {
   /** Turns a done button back into the form's action at once and clears the list; call it when the form changes. */
   reset: () => void;
 };
+
+/**
+ * Resolves once the busy button has painted and finished turning into its spinner, so the work that follows cannot
+ * stall that motion halfway; at once where there is no frame to wait for.
+ */
+function afterMorph() {
+  return new Promise<void>((resolve) => {
+    if (typeof requestAnimationFrame !== 'function' || document.hidden) {
+      resolve();
+      return;
+    }
+    const hold = prefersReducedMotion() ? 0 : MORPH_MS;
+    requestAnimationFrame(() => window.setTimeout(resolve, hold));
+  });
+}
 
 /** An amount for a result line: two places from 1 up, four significant figures below it. */
 export function resultAmount(n: number) {
@@ -83,7 +101,10 @@ export function useInlineRun(): InlineRun {
       if (fromWallet) note('Confirm in your wallet');
       setOutcome('running');
       setPhase('running');
-      task(note)
+      // The task builds the transaction before its first await, which holds the main thread for about 50 ms.
+      // Starting it once the button has become a spinner keeps that turn smooth instead of freezing on the press.
+      afterMorph()
+        .then(() => task(note))
         .then((text) => {
           setResult(text);
           setOutcome('done');

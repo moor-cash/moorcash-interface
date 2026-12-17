@@ -1,10 +1,10 @@
 import { useRef, type ReactNode } from 'react';
-import { useSizeFollow } from '../lib/hooks';
+import { useFollowSize } from '../lib/motion';
 
 /**
- * Follows its content's height with a short ease instead of jumping, so switching tabs or opening an option grows
- * the card smoothly. Content is clipped only while the height is moving, so focus rings and the flip button's
- * ring are never cut off at rest.
+ * Follows its content's height on a spring instead of jumping, so switching tabs or opening an option grows the
+ * card smoothly. A change that arrives mid-move bends the motion toward the new height without a restart. Content
+ * is clipped only while the height is moving, so focus rings and the flip button's ring are never cut off at rest.
  */
 export function AutoHeight({
   children,
@@ -18,7 +18,7 @@ export function AutoHeight({
 }) {
   const outer = useRef<HTMLDivElement>(null);
   const inner = useRef<HTMLDivElement>(null);
-  useSizeFollow(outer, inner, 'height', off);
+  useFollowSize(outer, inner, 'height', off);
 
   if (off) return children;
   return (

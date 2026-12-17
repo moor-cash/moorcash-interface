@@ -9,10 +9,10 @@ import {
   type RefObject,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { AnimatePresence, m } from 'motion/react';
+import { AnimatePresence, m, useIsPresent } from 'motion/react';
 
 import { useDialogFocus } from '../lib/hooks';
-import { DURATION, EASE_OUT, usePhone } from '../lib/motion';
+import { DURATION, exitTween, SPRING, tween, usePhone } from '../lib/motion';
 import { useCountOpenOverlay } from '../lib/overlays';
 
 export type OverlayProps = {
@@ -86,8 +86,36 @@ const PhoneSheet = lazy(loadSheet);
 const SheetWarmup = lazy(() => loadSheet().then((m) => ({ default: m.SheetWarmup })));
 let sheetWarmed = false;
 
-/** Seconds. The panel settles slightly before the 200 ms scrim fade completes. */
-const PANEL_IN = 0.18;
+/**
+ * A modal rises 10px from 97% while the scrim dims on its own slightly longer clock, so the panel lands before the
+ * page behind finishes dimming. A corner panel hangs from the header, so it grows down out of its corner instead.
+ * Both leave faster than they came, and the scrim fades with them rather than vanishing in one frame.
+ */
+const MODAL = {
+  initial: { opacity: 0, y: 10, scale: 0.97 },
+  animate: {
+    opacity: 1,
+    y: 0,
+    scale: 1,
+    transition: { default: SPRING.gentle, opacity: tween(0.2) },
+  },
+  exit: { opacity: 0, y: 4, scale: 0.985, transition: exitTween(0.14) },
+};
+const CORNER = {
+  initial: { opacity: 0, y: -6, scale: 0.96 },
+  animate: {
+    opacity: 1,
+    y: 0,
+    scale: 1,
+    transition: { default: SPRING.soft, opacity: tween(0.18) },
+  },
+  exit: { opacity: 0, y: -4, scale: 0.98, transition: exitTween(0.14) },
+};
+const SCRIM = {
+  initial: { opacity: 0 },
+  animate: { opacity: 1, transition: tween(DURATION.move) },
+  exit: { opacity: 0, transition: exitTween(DURATION.exit) },
+};
 
 function DesktopLayer(props: OverlayProps) {
   return createPortal(
@@ -124,29 +152,18 @@ function DesktopDialog({
     };
   }, [initialFocus, modal]);
 
-  // The scrim fades on its own clock while the panel rises 12px a touch faster, so the panel lands before the page
-  // behind finishes dimming. A modal closes in one frame, scrim and all: once someone has decided to leave, an exit
-  // only holds them up. A corner panel hangs from the top, so it moves the other way and lifts 6px on a short exit.
-  // No scale either way, which keeps text crisp through the move.
-  const rise = modal ? 1 : -1;
+  // A closing layer stays on screen for its exit; it must not catch the clicks meant for the page under it.
+  const present = useIsPresent();
   return (
     <m.div
       className={`ovl ${modal ? 'ovl--modal' : 'ovl--clear'}`}
       data-overlay=""
+      style={{ pointerEvents: present ? 'auto' : 'none' }}
       onPointerDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      {modal && (
-        <m.div
-          className="ovl__scrim"
-          onPointerDown={onClose}
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0, transition: { duration: 0 } }}
-          transition={{ duration: DURATION.overlay, ease: EASE_OUT }}
-        />
-      )}
+      {modal && <m.div className="ovl__scrim" onPointerDown={onClose} {...SCRIM} />}
       <m.div
         ref={panel}
         className={`dpanel ${modal ? 'dpanel--modal' : 'dpanel--corner'} ${className ?? ''}`}
@@ -154,13 +171,7 @@ function DesktopDialog({
         aria-modal="true"
         aria-label={label}
         tabIndex={-1}
-        initial={{ opacity: 0, y: 12 * rise }}
-        animate={{ opacity: 1, y: 0, transition: { duration: PANEL_IN, ease: EASE_OUT } }}
-        exit={
-          modal
-            ? { opacity: 0, transition: { duration: 0 } }
-            : { opacity: 0, y: -6, transition: { duration: DURATION.fast, ease: EASE_OUT } }
-        }
+        {...(modal ? MODAL : CORNER)}
         onKeyDown={(e) => {
           if (e.key !== 'Escape') return;
           e.stopPropagation();

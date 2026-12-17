@@ -23,8 +23,8 @@
 .runmark__arc {
   stroke-dasharray: 28 100;
   transition:
-    stroke-dasharray 300ms var(--ease-out),
-    opacity 200ms var(--ease-out);
+    stroke-dasharray var(--d-slow) var(--ease-settle),
+    opacity var(--d-base) var(--ease-out);
 }
 .runmark:is([data-state='done'], [data-state='failed']) .runmark__arc {
   stroke-dasharray: 100 0;
@@ -39,8 +39,8 @@
   stroke-dashoffset: 1;
   opacity: 0;
   transition:
-    stroke-dashoffset 220ms var(--ease-out) 130ms,
-    opacity 80ms linear 130ms;
+    stroke-dashoffset var(--d-move) var(--ease-settle) 120ms,
+    opacity var(--d-fast) var(--ease-out) 120ms;
 }
 .runmark[data-state='done'] .runmark__check,
 .runmark[data-state='failed'] .runmark__cross {
@@ -68,7 +68,7 @@
   padding-block: 0;
   background: #1b8a4b;
   color: #fff;
-  transition: background-color 250ms var(--ease-out);
+  transition: background-color var(--d-move) var(--ease-out);
 }
 .swapcol .box .act.act--run.act--done {
   height: 54px;
@@ -94,10 +94,10 @@
   padding: 10px 2px 0;
   list-style: none;
 }
+/* A new step fades and settles into place; the card's own height spring makes room, so nothing here animates size. */
 .steplist__row {
   display: grid;
-  grid-template-rows: 1fr;
-  animation: steplist-row 220ms var(--ease-out);
+  animation: steplist-row var(--d-move) var(--ease-settle) backwards;
 }
 .steplist__in {
   display: flex;
@@ -111,6 +111,7 @@
   /* Centred on the first 20px line of text. */
   margin-top: 2px;
   color: var(--ink-3);
+  transition: color var(--d-base) var(--ease-out);
 }
 .steplist__row[data-state='done'] .runmark {
   color: color-mix(in oklab, var(--ok) 75%, transparent);
@@ -126,6 +127,7 @@
   color: var(--ink-2);
   overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
+  transition: color var(--d-base) var(--ease-out);
 }
 .steplist__row[data-state='running'] .steplist__text {
   color: var(--ink);
@@ -137,8 +139,8 @@
 }
 @keyframes steplist-row {
   from {
-    grid-template-rows: 0fr;
     opacity: 0;
+    translate: 0 6px;
   }
 }
 

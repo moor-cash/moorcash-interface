@@ -1,12 +1,11 @@
 import { useState } from 'react';
-import { AnimatePresence, m } from 'motion/react';
 import { AltArrowDownLinear, HamburgerMenuLinear } from './icons';
 
-import { EASE_OUT, FADE, useReducedMotion } from '../lib/motion';
 import { IconChip } from './IconChip';
 import { LINK_GROUPS, NAV_GLYPHS, TABS, type HeaderPanel, type Page, type Tab } from './navItems';
 import { Link } from './Link';
 import { Overlay } from './Overlay';
+import { Reveal } from './Presence';
 import { Socials } from './Socials';
 
 type Row = {
@@ -15,9 +14,6 @@ type Row = {
   current?: boolean;
   run: () => void;
 };
-
-// A link group opens in one short tween; a spring's tail kept the rows below creeping for a few more frames.
-const GROUP_TWEEN = { duration: 0.18, ease: EASE_OUT };
 
 /**
  * The phone and small-tablet menu: a button beside the logo that opens a bottom sheet with the app screens, the
@@ -40,8 +36,6 @@ export function MobileMenu({
 }) {
   const [open, setOpen] = useState(false);
   const [expanded, setExpanded] = useState<string | null>(null);
-  // MotionConfig only strips transforms under reduced motion, so the height tween has to be switched off here.
-  const reduced = useReducedMotion();
   const rows: Row[] = [
     ...TABS.map((t) => ({
       label: t.title,
@@ -141,28 +135,18 @@ export function MobileMenu({
                   {group.title}
                   <AltArrowDownLinear size={16} aria-hidden="true" />
                 </button>
-                <AnimatePresence initial={false}>
-                  {isOpen && (
-                    <m.ul
-                      id={id}
-                      className="mmenu__links"
-                      initial={{ height: 0, opacity: 0 }}
-                      animate={{ height: 'auto', opacity: 1 }}
-                      exit={{ height: 0, opacity: 0 }}
-                      transition={
-                        reduced ? { height: { duration: 0 }, opacity: FADE } : GROUP_TWEEN
-                      }
-                    >
-                      {group.links.map((l) => (
-                        <li key={l.href}>
-                          <Link href={l.href} onClick={close}>
-                            {l.label}
-                          </Link>
-                        </li>
-                      ))}
-                    </m.ul>
-                  )}
-                </AnimatePresence>
+                {/* Opens on the shared height spring, so the groups below slide down rather than jump. */}
+                <Reveal show={isOpen}>
+                  <ul id={id} className="mmenu__links">
+                    {group.links.map((l) => (
+                      <li key={l.href}>
+                        <Link href={l.href} onClick={close}>
+                          {l.label}
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </Reveal>
               </section>
             );
           })}

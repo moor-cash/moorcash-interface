@@ -23,7 +23,7 @@ import { resultAmount, useInlineRun } from './inlineRun';
 import { relayerRow, useDepositFirst, visibleRow } from './rows';
 import { TIPS } from './tips';
 import { AnimatePresence, m } from 'motion/react';
-import { DURATION, EASE_OUT } from '../lib/motion';
+import { DURATION, EASE_EXIT, SPRING, exitTween, tween } from '../lib/motion';
 import { Pop, Reveal } from '../components/Presence';
 import { Well } from '../components/Well';
 import { Shield } from '../components/Shield';
@@ -233,14 +233,15 @@ export type Recipient = { address: string; amount: string; id?: number };
 let nextRow = 1;
 
 const rowMotion = {
-  initial: { opacity: 0, y: -4 },
-  animate: { opacity: 1, y: 0, transition: { duration: DURATION.pop, ease: EASE_OUT } },
+  initial: { opacity: 0, y: -6 },
+  animate: { opacity: 1, y: 0, transition: { default: SPRING.snappy, opacity: tween() } },
+  // The one height animation here: a removed row folds shut so the rows under it close the gap with it.
   exit: {
     opacity: 0,
     height: 0,
     marginTop: -8,
     overflow: 'hidden',
-    transition: { duration: DURATION.exit, ease: EASE_OUT },
+    transition: { default: { duration: DURATION.move, ease: EASE_EXIT }, opacity: exitTween() },
   },
 };
 

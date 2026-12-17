@@ -13,6 +13,7 @@ import './ux-chrome.css';
 import './ux-wallet.css';
 import './ux-forms.css';
 import './ux-motion.css';
+import './ux-motion-base.css';
 import './ux-layout.css';
 import './ux-run.css';
 import App from './App';

@@ -1,7 +1,6 @@
 /*
- * Trade screen measured from the reference app: a 480px box set high on the page inside a solid 8px frame; the Sell
- * panel white (dark: the card colour) with a 1px 10% outline and radius 20; the Buy panel #f9f9f9 with no outline;
- * the flip button 48px, #f9f9f9 with a 4px ring in the card colour and radius 16. No dot pattern behind it.
+ * Trade screen base: a 480px box set high on the page inside a solid 8px frame, with the panels' own colours and
+ * outlines. The card's signature shape (seamed pair, round hinge, lime focus) is layered on in ux-swap.css.
  */
 .swapcol {
   width: min(480px, 100%);
@@ -23,8 +22,8 @@
   --trade-in-line: rgb(255 255 255 / 0.1);
   --trade-in-line-hover: rgb(255 255 255 / 0.14);
 }
-/* The frame around the whole trade box, as on the reference home page: a solid card 8px out from the panels with
-   radius 24, no border and no shadow. It shows because the grained page around it is a touch darker. */
+/* The frame around the whole trade box: a solid card 8px out from the panels. It shows because the grained page
+   around it is a touch darker. */
 :root:not([data-theme='dark']) .box,
 [data-theme='dark'] .box {
   gap: 4px;

@@ -390,11 +390,7 @@ function Shell() {
                                     onClick={() => setTab(t.id)}
                                   >
                                     {tab === t.id && (
-                                      <SlideThumb
-                                        className="modes__pill"
-                                        group="modes-pill"
-                                        duration={DURATION.tab}
-                                      />
+                                      <SlideThumb className="modes__pill" group="modes-pill" />
                                     )}
                                     <span className="modes__label">{t.label}</span>
                                   </button>
@@ -417,8 +413,9 @@ function Shell() {
                               data-switching={switchingTo ? '' : undefined}
                             >
                               <AutoHeight>
-                                {/* A new tab replaces the old one at once and only fades in. Keyed, not wrapped in
-                                  AnimatePresence: with no exit to wait for there is nothing to keep mounted, and
+                                {/* A new tab replaces the old one at once and drifts in from the side it was reached
+                                  from (ux-swap.css) while AutoHeight springs the card to its height. Keyed, not wrapped
+                                  in AnimatePresence: with no exit to wait for there is nothing to keep mounted, and
                                   popLayout measured the outgoing panel in the very frame of the tap. */}
                                 <div
                                   className={

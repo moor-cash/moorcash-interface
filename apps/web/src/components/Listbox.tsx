@@ -2,13 +2,13 @@ import { useId } from 'react';
 import { AnimatePresence, m } from 'motion/react';
 import { AltArrowDownLinear } from './icons';
 import { usePopover } from '../lib/hooks';
-import { EASE_OUT, POPOVER } from '../lib/motion';
+import { exitTween, POPOVER } from '../lib/motion';
 import { Mark } from './Mark';
 
-// Opens like every popover; closes in 100 ms so a pick lands without the menu lingering over the form.
+// Opens like every popover; closes in 120 ms so a pick lands without the menu lingering over the form.
 const MENU = {
   ...POPOVER,
-  exit: { opacity: 0, y: -4, scale: 0.98, transition: { duration: 0.1, ease: EASE_OUT } },
+  exit: { ...POPOVER.exit, transition: exitTween(0.12) },
 };
 
 export type ListboxOption = { value: string; label: string; detail?: string };

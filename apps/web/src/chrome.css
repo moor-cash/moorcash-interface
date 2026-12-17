@@ -500,7 +500,7 @@
   transform-origin: top right;
 }
 
-/* Phone bottom sheet (Base UI Drawer). Timing lives in ux-wallet.css (200 ms in, 150 ms out). The drag itself only
+/* Phone bottom sheet (Base UI Drawer). Timing lives in ux-wallet.css (280 ms in on the spring curve, 220 ms out). The drag itself only
    writes --drawer-swipe-movement-y, so it never re-renders React. */
 .msheet-vp {
   position: fixed;

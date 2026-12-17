@@ -1,5 +1,14 @@
 import { AltArrowDownLinear, ArrowDownLinear } from '../components/icons';
-import { useContext, useId, useState, type MouseEvent, type ReactNode } from 'react';
+import {
+  useContext,
+  useId,
+  useRef,
+  useState,
+  type CSSProperties,
+  type MouseEvent,
+  type ReactNode,
+} from 'react';
+import { cssEase, DURATION, prefersReducedMotion } from '../lib/motion';
 import { chainOf, COMING_SOON, decimalsOf, fmt, usd, usdOf, type Symbol } from '../lib/market';
 import { useSession } from '../lib/session';
 import type { InlineRun } from './inlineRun';
@@ -13,11 +22,53 @@ export function FlipArrows() {
   return <ArrowDownLinear size={20} />;
 }
 
-/** Swaps the two sides. The panels change at once; the button itself only answers the press, so it never lags. */
+/**
+ * The two panels' contents pass each other: Sell's new figure rises from where Buy sat and Buy's drops from above, so
+ * the eye reads one trade turned over rather than two panels repainting. Transform and opacity only, restarted on
+ * every press so quick double flips never queue.
+ */
+function crossPanels(hinge: HTMLElement | null) {
+  if (!hinge || prefersReducedMotion()) return;
+  const pairs: [Element | null, number][] = [
+    [hinge.previousElementSibling, 1],
+    [hinge.nextElementSibling, -1],
+  ];
+  for (const [well, dir] of pairs) {
+    const main = well?.querySelector<HTMLElement>('.well__main');
+    if (!main || typeof main.animate !== 'function') continue;
+    for (const a of main.getAnimations()) a.cancel();
+    main.animate(
+      [
+        { transform: `translateY(${dir * 14}px)`, opacity: 0.2 },
+        { transform: 'none', opacity: 1 },
+      ],
+      { duration: DURATION.move * 1000, easing: cssEase('settle') },
+    );
+  }
+}
+
+/**
+ * Swaps the two sides. The arrow makes a half turn per press and the panels' contents trade places; the swap itself
+ * lands on the same frame as the press, so nothing waits on the motion.
+ */
 export function FlipButton({ onClick }: { onClick: () => void }) {
+  const hinge = useRef<HTMLDivElement>(null);
+  const [turns, setTurns] = useState(0);
   return (
-    <div className="flip">
-      <button type="button" className="flip__btn" aria-label="Switch tokens" onClick={onClick}>
+    <div className="flip" ref={hinge}>
+      <button
+        type="button"
+        className="flip__btn"
+        aria-label="Switch tokens"
+        style={turns ? ({ '--turn': `${turns * 180}deg` } as CSSProperties) : undefined}
+        onClick={() => {
+          onClick();
+          // Only the live trade card turns; the home page's picture of it keeps its own behaviour.
+          if (!hinge.current?.closest('#panel')) return;
+          setTurns((t) => t + 1);
+          crossPanels(hinge.current);
+        }}
+      >
         <FlipArrows />
       </button>
     </div>
@@ -72,7 +123,7 @@ export function ActionButton({
           aria-label={done ? run.result : 'Working'}
           onClick={done ? run.reset : undefined}
         >
-          <Swap k="run" y={4} enter={0.16} exit={0.1}>
+          <Swap k="run" y={0} scale={0.6} enter={0.24} exit={0.12}>
             <RunMark state={phase} size={24} />
           </Swap>
         </button>
@@ -96,7 +147,7 @@ export function ActionButton({
         data-busy={busy && !connectFirst ? '' : undefined}
         onClick={connectFirst ? (openConnect ?? undefined) : busy ? undefined : onClick}
       >
-        <Swap k={text} y={6} enter={0.18} exit={0.12}>
+        <Swap k={text} y={8} enter={0.24} exit={0.12}>
           {text}
         </Swap>
       </button>
@@ -255,17 +306,16 @@ export type DetailRow = { key: string; label: ReactNode; value: ReactNode };
 
 /** The opened summary: a few label and figure rows; `false` leaves a row out. */
 export function Details({ rows, stale = false }: { rows: (DetailRow | false)[]; stale?: boolean }) {
+  // --i staggers the rows as the list opens (ux-swap.css).
+  const shown = rows.filter((r): r is DetailRow => !!r);
   return (
     <dl className={stale ? 'sdetails is-stale' : 'sdetails'}>
-      {rows.map(
-        (r) =>
-          r && (
-            <div key={r.key}>
-              <dt>{r.label}</dt>
-              <dd>{r.value}</dd>
-            </div>
-          ),
-      )}
+      {shown.map((r, i) => (
+        <div key={r.key} style={{ '--i': i } as CSSProperties}>
+          <dt>{r.label}</dt>
+          <dd>{r.value}</dd>
+        </div>
+      ))}
     </dl>
   );
 }

@@ -1,14 +1,16 @@
 /* picker: interaction and layout pass, loaded after the base styles. */
 
 /*
- * Hover colour changes here have no transition, so the pointer feels attached to what it touches. Presses settle in
- * 80-100 ms on an ease-out with no overshoot, so a tap never feels like it is still finishing.
+ * Hover fills ease in over 140 ms, so scanning down the list slides the highlight along instead of flickering it.
+ * Presses settle in 80-100 ms on an ease-out with no overshoot, so a tap never feels like it is still finishing.
+ * Carets turn on the spring curve.
  */
 .tsel,
 .tpick,
 .tnets,
 .lbox {
   --pk-press: 80ms cubic-bezier(0.17, 0.67, 0.45, 1);
+  --pk-tint: var(--d-fast) var(--ease-out);
   --pk-hairline: var(--hairline);
   --pk-menu-shadow:
     0 0 0 1px var(--hairline), 0 1px 6px rgb(0 0 0 / 0.03), 0 8px 24px rgb(0 0 0 / 0.04);
@@ -73,6 +75,7 @@
   align-items: flex-start;
 }
 .dpanel.tpick {
+  transform-origin: 50% 0;
   width: min(420px, 100%);
   max-height: min(700px, calc(100dvh - 104px));
   margin-top: 56px;
@@ -103,8 +106,8 @@
   padding-top: 9px;
   border-radius: var(--r-md) var(--r-md) 0 0;
   box-shadow: 0 -1px 0 var(--pk-hairline);
-  /* Most of the travel lands in the first 80 ms, with no long settling tail. */
-  transition: transform 200ms var(--ease-out);
+  /* The shared sheet clock: in on the spring curve, out on the shorter exit (ux-wallet.css). */
+  transition: transform var(--d-move) var(--ease-settle);
 }
 .msheet.tpick .msheet__handle {
   margin-bottom: 11px;
@@ -112,23 +115,24 @@
   background: color-mix(in srgb, var(--ink) 35%, transparent);
 }
 .msheet.tpick[data-ending-style] {
-  transition-duration: 120ms;
+  transition-duration: var(--d-base);
+  transition-timing-function: var(--ease-exit);
 }
 .msheet.tpick[data-ending-style][data-swipe-dismiss] {
-  transition-duration: calc(var(--drawer-swipe-strength, 1) * 120ms);
+  transition-duration: calc(var(--drawer-swipe-strength, 1) * var(--d-base));
 }
 .msheet.tpick[data-swiping] {
   transition-duration: 0ms;
 }
 .ovl.ovl--sheet:has(+ .msheet-vp .msheet.tpick) {
   background: rgb(0 0 0 / 0.3);
-  transition: opacity 200ms var(--ease-out);
+  transition: opacity var(--d-move) var(--ease-out);
 }
 [data-theme='dark'] .ovl.ovl--sheet:has(+ .msheet-vp .msheet.tpick) {
   background: rgb(0 0 0 / 0.55);
 }
 .ovl.ovl--sheet:has(+ .msheet-vp .msheet.tpick)[data-ending-style] {
-  transition-duration: 120ms;
+  transition-duration: var(--d-base);
 }
 .ovl.ovl--sheet:has(+ .msheet-vp .msheet.tpick)[data-swiping] {
   transition-duration: 0ms;
@@ -250,7 +254,7 @@
   rotate: 180deg;
 }
 .tpick .tpick__net > svg:last-child {
-  transition: rotate var(--pk-press);
+  transition: rotate var(--d-move) var(--ease-settle);
 }
 /* The tooltip sits centred over the marks: 6px padding plus half of the 22px marks. */
 .tpick .tpick__net::after {
@@ -276,7 +280,31 @@
   color: var(--ink-2);
 }
 .tnets .tnets__row {
-  transition: transform var(--pk-press);
+  transition:
+    transform var(--pk-press),
+    background-color var(--pk-tint);
+}
+/* The rows follow the menu in, 20 ms apart. */
+.tnets__list > li {
+  animation: pick-row-in var(--d-base) var(--ease-settle) backwards;
+}
+.tnets__list > li:nth-child(2) {
+  animation-delay: 20ms;
+}
+.tnets__list > li:nth-child(3) {
+  animation-delay: 40ms;
+}
+.tnets__list > li:nth-child(4) {
+  animation-delay: 60ms;
+}
+.tnets__list > li:nth-child(n + 5) {
+  animation-delay: 80ms;
+}
+@keyframes pick-row-in {
+  from {
+    opacity: 0;
+    translate: 0 -4px;
+  }
 }
 .tnets .tnets__row:active {
   transform: scale(0.98);
@@ -312,7 +340,9 @@
   color: var(--ink);
   transition:
     transform var(--pk-press),
-    opacity var(--pk-press);
+    opacity var(--pk-press),
+    background-color var(--pk-tint),
+    box-shadow var(--pk-tint);
 }
 .tpick__chip span {
   max-width: 100%;
@@ -329,8 +359,9 @@
   transform: scale(0.96);
   opacity: 0.75;
 }
+/* The token already in the form wears a thin lime ring, the picker's echo of the header's lime tick. */
 .tpick__chip[aria-current='true'] {
-  box-shadow: inset 0 0 0 1px var(--hairline-strong);
+  box-shadow: inset 0 0 0 1.5px var(--accent-deep);
 }
 .tpick__chip:disabled {
   opacity: 0.4;
@@ -360,7 +391,9 @@
   font-size: var(--fs-ui);
   color: var(--ink-2);
 }
+/* Positioned, so every row measures from the list itself when a search glides them (lib/listFlip.ts). */
 .tpick .tpick__list {
+  position: relative;
   scrollbar-color: var(--hairline) transparent;
 }
 .tpick .tpick__group {
@@ -386,7 +419,9 @@
   padding: 8px;
   gap: 12px;
   border-radius: var(--r-md);
-  transition: transform var(--pk-press);
+  transition:
+    transform var(--pk-press),
+    background-color var(--pk-tint);
 }
 @media (hover: hover) and (pointer: fine) {
   .tpick .tpick__row:hover:not(:disabled) {
@@ -400,6 +435,21 @@
 .tpick .tpick__row:focus-visible,
 .tpick .tpick__row[aria-current='true'] {
   background: var(--well);
+}
+/* The selected token carries the lime tick on its leading edge. */
+.tpick .tpick__row {
+  position: relative;
+}
+.tpick .tpick__row[aria-current='true']::before {
+  content: '';
+  position: absolute;
+  top: 18px;
+  bottom: 18px;
+  left: 0;
+  width: 3px;
+  border-radius: 0 var(--r-pill) var(--r-pill) 0;
+  background: var(--accent);
+  box-shadow: var(--accent-edge);
 }
 .tpick .tpick__sym {
   font-size: var(--fs-lg);
@@ -500,14 +550,16 @@
   box-shadow: inset 0 0 0 1px var(--ink-3);
 }
 .lbox .lbox__caret {
-  transition: transform 150ms var(--ease-out);
+  transition: transform var(--d-move) var(--ease-settle);
 }
 .lbox .lbox__menu {
   border-radius: var(--r-md);
   box-shadow: var(--pk-menu-shadow);
 }
 .lbox .lbox__row {
-  transition: transform var(--pk-press);
+  transition:
+    transform var(--pk-press),
+    background-color var(--pk-tint);
 }
 .lbox .lbox__row:active {
   transform: scale(0.98);
@@ -544,7 +596,8 @@
   .lbox .lbox__row:active {
     transform: none;
   }
-  .tpick__skel {
+  .tpick__skel,
+  .tnets__list > li {
     animation: none;
   }
   .msheet.tpick,

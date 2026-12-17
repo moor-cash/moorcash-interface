@@ -175,8 +175,17 @@
   background: var(--accent);
   box-shadow: var(--accent-edge);
 }
+/* The scrolled bar's lower edge: the hairline, with a faint lime glow at its middle that fades out to both ends. */
 .top::before {
-  background: color-mix(in srgb, var(--bg) 94%, transparent);
+  background:
+    linear-gradient(
+        90deg,
+        transparent,
+        color-mix(in srgb, var(--accent) 55%, transparent) 50%,
+        transparent
+      )
+      bottom / 100% 1px no-repeat,
+    color-mix(in srgb, var(--bg) 94%, transparent);
 }
 .itip.testchain {
   width: auto;
@@ -390,5 +399,18 @@
   .top__end .pill.pill--wallet:hover {
     background: var(--surface-hover);
     box-shadow: none;
+  }
+}
+
+/* The portfolio banner's Connect: a fuller lime than the soft trade-card button, so it reads as the one action. */
+.pfd .act.act--accent.act--soft.pfd__sign {
+  background: var(--accent);
+  color: var(--accent-ink);
+  box-shadow: var(--accent-edge);
+}
+@media (hover: hover) and (pointer: fine) {
+  .pfd .act.act--accent.act--soft.pfd__sign:hover {
+    background: var(--accent);
+    filter: brightness(1.04);
   }
 }

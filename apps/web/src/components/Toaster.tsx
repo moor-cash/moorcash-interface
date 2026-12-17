@@ -3,7 +3,7 @@ import { AnimatePresence, m } from 'motion/react';
 import { CloseLinear } from './icons';
 
 import { chainOf } from '../lib/market';
-import { DURATION, EASE_OUT, SPRING } from '../lib/motion';
+import { exitTween, SPRING, tween } from '../lib/motion';
 import { useSession, type Toast } from '../lib/session';
 import { Mark } from './Mark';
 import { Swap } from './Presence';
@@ -13,11 +13,18 @@ const LIFE_MS = 5000;
 /** Never more than this many notices at once; a new one pushes the oldest out. */
 const MAX_SHOWN = 3;
 
-// Rise 12px into place, fade and settle 4px down on the way out. The exit is shorter than the enter so a dismissed
-// notice is gone before the hand moves on. No scale, so the text stays sharp while it moves.
-const enter = { opacity: 0, y: 12 };
-const shown = { opacity: 1, y: 0, transition: { duration: DURATION.med, ease: EASE_OUT } };
-const leave = { opacity: 0, y: 4, transition: { duration: DURATION.exit, ease: EASE_OUT } };
+// A notice rises 16px from 97% on a spring; the others glide to their new places on the shared layout spring rather
+// than jumping. Leaving is shorter than arriving: the notice shrinks a little as it fades, so it recedes instead of
+// blinking out.
+const enter = { opacity: 0, y: 16, scale: 0.97 };
+const shown = {
+  opacity: 1,
+  y: 0,
+  scale: 1,
+  transition: { default: SPRING.gentle, opacity: tween(0.2) },
+};
+const leave = { opacity: 0, y: 6, scale: 0.96, transition: exitTween() };
+const reflow = { layout: SPRING.layout };
 
 /**
  * Keeps its own copy of the session's notices so one can stay on screen while the pointer rests on the stack. The
@@ -78,7 +85,7 @@ function Notice({
       initial={enter}
       animate={shown}
       exit={leave}
-      transition={SPRING.snappy}
+      transition={reflow}
     >
       {/* A bang rather than a cross, so the mark can't be mistaken for the dismiss button beside it. */}
       {toast.tone === 'ok' ? (
@@ -88,14 +95,18 @@ function Notice({
       )}
       <span className="toast__text">{toast.text}</span>
       <button type="button" aria-label="Dismiss" onClick={close}>
+        {/* The ring around the cross drains over the notice's life and stops with it while the stack is held. */}
+        <svg className="toast__life" viewBox="0 0 32 32" aria-hidden="true">
+          <circle
+            cx={16}
+            cy={16}
+            r={14}
+            pathLength={100}
+            style={{ animationDuration: `${LIFE_MS}ms` }}
+          />
+        </svg>
         <CloseLinear size={16} aria-hidden="true" />
       </button>
-      {/* Drains over the notice's life and stops with it while the stack is held. */}
-      <span
-        className="toast__life"
-        style={{ animationDuration: `${LIFE_MS}ms` }}
-        aria-hidden="true"
-      />
     </m.div>
   );
 }
@@ -147,7 +158,7 @@ export function Toaster() {
             initial={enter}
             animate={shown}
             exit={leave}
-            transition={SPRING.snappy}
+            transition={reflow}
           >
             <span className="toast__spin" aria-hidden="true" />
             <Swap k={switchingTo} y={0} enter={0.12} exit={0.1}>

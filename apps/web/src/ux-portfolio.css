@@ -5,6 +5,13 @@
 .stage__page:has(> .pfd) {
   width: min(1152px, 100%);
 }
+/* Centred on the whole window, not on the strip beside a classic scrollbar, so the columns land where they do with an
+   overlay scrollbar. 100vw - 100% is the scrollbar's width here. */
+.stage:has(> .stage__page > .pfd) {
+  overflow-x: clip;
+  padding-left: calc(var(--s-4) + (100vw - 100%) / 2);
+  padding-right: calc(var(--s-4) - (100vw - 100%) / 2);
+}
 .pf.pfd {
   position: relative;
   width: 100%;
@@ -22,7 +29,10 @@
 /* ---- Profile row and tabs: one bar that sticks under the site header ----
    The bar keeps its full height in the page at all times, so folding it never moves the content below. Folded, the
    row shrinks in place under a 16px band, the tabs move up under it, and the backdrop scales to the new height; the
-   strip it frees is see-through and lets clicks pass to the page. */
+   strip it frees is see-through and lets clicks pass to the page.
+   Portfolio.tsx writes two numbers from the scroll position: --stuck (0 to 1 over the first 12px under the header)
+   fades the backdrop in, and --fold-p (0 to 1 over the next 56px, real wallets only) folds the row. Everything here
+   is a transform or an opacity of those, so the fold tracks the page exactly and costs no layout. */
 /* Marks where the bar starts; once it passes under the site header the bar folds. */
 .pfd__sentinel {
   position: absolute;
@@ -31,7 +41,7 @@
   pointer-events: none;
 }
 .pfd__head {
-  --fold: 220ms;
+  --f: var(--fold-p, 0);
   position: sticky;
   top: 72px;
   z-index: 20;
@@ -45,14 +55,14 @@
 .pfd__head::before {
   content: '';
   position: absolute;
-  inset: 0;
-  background: var(--bg);
-  /* Edge to edge like the site header, so no seam shows on the page backdrop; a shadow adds no scroll width. */
-  box-shadow: 0 0 0 100vmax var(--bg);
-  clip-path: inset(0 -100vmax);
-  opacity: 0;
+  /* Edge to edge like the site header, in the page's own grain, so no seam shows; the stage clips the part under
+     the scrollbar. */
+  inset: 0 calc(50% - 50vw);
+  background: var(--bg) var(--grain, none);
+  background-size: 180px 180px;
+  opacity: var(--stuck, 0);
   transform-origin: top;
-  transition: transform var(--fold) var(--ease-out);
+  transform: scaleY(calc(1 - var(--f) * 44 / 141));
 }
 .pfd__head > * {
   position: relative;
@@ -61,9 +71,9 @@
 .pfd__profile {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 12px;
   height: 48px;
-  transition: transform var(--fold) var(--ease-out);
+  transform: translateY(calc(var(--f) * -8px));
 }
 .pfd__avatar {
   flex: none;
@@ -72,14 +82,18 @@
   border-radius: 50%;
   box-shadow: inset 0 0 0 1px var(--hairline);
   transform-origin: left center;
-  transition: transform var(--fold) var(--ease-out);
+  transform: scale(calc(1 - var(--f) * 0.5));
+}
+/* A wallet's picture sits 4px in from each side of a 56px slot. */
+.pfd__avatar:not(.pfd__avatar--demo) {
+  margin: 0 4px;
 }
 .pfd__who {
   display: grid;
-  gap: 2px;
+  gap: 0;
   margin-right: auto;
   min-width: 0;
-  transition: transform var(--fold) var(--ease-out);
+  transform: translate(calc(var(--f) * -24px), calc(var(--f) * 10px));
 }
 .pfd__addr,
 .pfd__full {
@@ -88,15 +102,15 @@
   white-space: nowrap;
 }
 .pfd__addr {
-  font-size: var(--fs-base);
-  line-height: 22px;
-  font-weight: var(--fw-ui);
+  font-size: var(--fs-lg);
+  line-height: 24px;
+  font-weight: var(--fw-body);
 }
 .pfd__full {
   font-size: var(--fs-ui);
   line-height: 18px;
-  color: var(--ink-3);
-  transition: opacity var(--fold) var(--ease-out);
+  color: color-mix(in oklab, var(--ink) 35%, transparent);
+  opacity: calc(1 - var(--f) * 1.6);
 }
 .pfd__tools {
   display: flex;
@@ -104,34 +118,10 @@
   gap: 8px;
   flex: none;
   transform-origin: right center;
-  transition: transform var(--fold) var(--ease-out);
+  transform: scale(calc(1 - var(--f) * 0.2));
 }
 .pfd__tabs {
-  transition: transform var(--fold) var(--ease-out);
-}
-/* Folded: a 24px mark and the name on one line in a 32px row, the controls at 80%, the tabs 12px under it. */
-/* At rest the bar sits on the page itself; stuck under the header it takes the header's surface. */
-.pfd__head[data-compact]::before {
-  opacity: 1;
-  transform: scaleY(calc(97 / 141));
-}
-.pfd__head[data-compact] .pfd__profile {
-  transform: translateY(-8px);
-}
-.pfd__head[data-compact] .pfd__avatar {
-  transform: scale(0.5);
-}
-.pfd__head[data-compact] .pfd__who {
-  transform: translate(-24px, 10px);
-}
-.pfd__head[data-compact] .pfd__full {
-  opacity: 0;
-}
-.pfd__head[data-compact] .pfd__tools {
-  transform: scale(0.8);
-}
-.pfd__head[data-compact] .pfd__tabs {
-  transform: translateY(-44px);
+  transform: translateY(calc(var(--f) * -44px));
 }
 .pfd__menu {
   position: relative;
@@ -144,7 +134,7 @@
   height: 40px;
   padding: 0 12px;
   border-radius: var(--r-sm);
-  box-shadow: inset 0 0 0 0.8px var(--hairline-strong);
+  box-shadow: inset 0 0 0 0.8px var(--hairline);
   color: var(--ink);
   font-size: var(--fs-ui);
   font-weight: var(--fw-ui);
@@ -170,19 +160,17 @@
   gap: 2px;
   height: 40px;
 }
+/* Mounted inside the chosen word by SlideThumb, which glides it over from the last one. */
 .pfd__scope-pill {
   position: absolute;
-  top: 4px;
-  left: 0;
-  height: 32px;
+  inset: 0;
+  z-index: -1;
   border-radius: var(--r-pill);
   background: var(--hairline);
-  transition:
-    transform 220ms var(--ease-out),
-    width 220ms var(--ease-out);
 }
 .pfd__scope-opt {
   position: relative;
+  isolation: isolate;
   height: 32px;
   padding: 0 12px;
   border-radius: var(--r-pill);
@@ -222,8 +210,11 @@
 .pfd__tabs::-webkit-scrollbar {
   display: none;
 }
+/* The label sits at the top of the tab with the underline 12px below it, not centred in the tab. */
 .pfd__tab {
   position: relative;
+  display: flex;
+  align-items: flex-start;
   flex: none;
   height: 37px;
   padding: 0;
@@ -236,11 +227,14 @@
 .pfd__tab[aria-selected='true'] {
   color: var(--ink);
 }
-.pfd__tab[aria-selected='true']::after {
-  content: '';
+/* The open tab's underline, mounted by SlideThumb so it glides from the tab it leaves. */
+.pfd__tab-mark {
   position: absolute;
-  inset: auto 0 0;
-  height: 1.6px;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
   background: var(--ink);
 }
 @media (hover: hover) and (pointer: fine) {
@@ -254,6 +248,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) 360px;
   grid-template-areas:
+    'figure .'
     'hero side'
     'rule rule'
     'tokens recent';
@@ -261,17 +256,27 @@
   row-gap: 24px;
   align-items: start;
 }
+/* The total sits on its own row so the tiles beside the chart start level with its top edge. */
+.pfd__figure {
+  grid-area: figure;
+  min-width: 0;
+  /* The chart keeps its 16px under the change line, as if they shared one column. */
+  margin-bottom: -8px;
+}
 .pfd__hero {
   grid-area: hero;
   display: grid;
   min-width: 0;
 }
+.pfd__hero .vchart {
+  margin-top: 0;
+}
+/* The chart's first row of grid dots sits on its top edge, so the tiles start level with the chart itself. */
 .pfd__side {
   grid-area: side;
   display: grid;
   gap: 24px;
-  /* The tiles start 16px under the tab hairline, a little above the total. */
-  margin-top: -8px;
+  align-content: start;
 }
 .pfd__rule {
   grid-area: rule;
@@ -284,14 +289,14 @@
 .pfd__tokens {
   grid-area: tokens;
   display: grid;
-  gap: 16px;
+  gap: 12px;
   justify-items: start;
   min-width: 0;
 }
 .pfd__recent {
   grid-area: recent;
   display: grid;
-  gap: 16px;
+  gap: 12px;
   justify-items: start;
   min-width: 0;
 }
@@ -311,6 +316,10 @@
 .pfd__cents {
   color: var(--ink-3);
 }
+/* The overview's headline total reads as one figure; elsewhere the cents step back. */
+.pfd__figure .pfd__total .pfd__cents {
+  color: inherit;
+}
 .pfd__total .skel--lg {
   width: 200px;
   height: 36px;
@@ -324,7 +333,7 @@
 .pfd__sign {
   height: 40px;
   padding: 0 16px;
-  border-radius: var(--r-pill);
+  border-radius: var(--r-sm);
   background: var(--accent);
   color: var(--accent-ink);
   box-shadow: var(--accent-edge);
@@ -369,17 +378,20 @@
   color: var(--ink-3);
 }
 
-/* ---- Range buttons ---- */
+/* ---- Range buttons: a soft pill glides under the chosen range ---- */
 .pfd__ranges {
+  position: relative;
   display: inline-flex;
   justify-self: start;
   gap: 8px;
-  margin-top: 16px;
+  margin: 12px 0 2px;
   padding: 4px;
-  border-radius: 20px;
-  box-shadow: inset 0 0 0 0.8px var(--hairline-strong);
+  border-radius: 14px 14px 14px 6px;
+  box-shadow: inset 0 0 0 0.8px var(--hairline);
 }
 .pfd__range {
+  position: relative;
+  isolation: isolate;
   height: 24px;
   padding: 0 8px;
   border-radius: var(--r-pill);
@@ -387,14 +399,27 @@
   line-height: 14px;
   font-weight: var(--fw-ui);
   color: var(--ink-3);
-  transition: transform var(--press);
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    color var(--d-fast) var(--ease-out),
+    transform var(--press);
 }
 .pfd__range[aria-checked='true'] {
-  background: var(--hairline);
   color: var(--ink);
+}
+.pfd__range-pill {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: 10px 10px 10px 4px;
+  background: var(--hairline);
 }
 .pfd__range:active {
   transform: scale(0.96);
+}
+.pfd__range:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
 }
 @media (hover: hover) and (pointer: fine) {
   .pfd__range:hover {
@@ -402,10 +427,15 @@
   }
 }
 
-/* ---- Value chart ---- */
+/* ---- Value chart ----
+   The plot runs edge to edge across its column. A lime dot grid sits behind it with its first row on the plot's top
+   edge, so the tiles beside it line up with that row. Value labels stand inside the right edge; the latest point
+   wears a small diamond. */
 .vchart {
+  min-width: 0;
   margin: 16px 0 0;
   color: var(--ink-3);
+  transition: color var(--d-base) var(--ease-out);
 }
 .vchart--up {
   color: var(--ok);
@@ -422,23 +452,41 @@
   position: relative;
   outline: none;
   touch-action: pan-y;
+  -webkit-tap-highlight-color: transparent;
 }
 .vchart__plot:focus-visible {
   border-radius: var(--r-sm);
   box-shadow: 0 0 0 2px var(--ink);
 }
-/* Dots every 20px behind the line, fading out at the left edge. */
+/* Lime dots every 20px, the first row on the top edge, thinning out toward the left. */
 .vchart__grid {
   position: absolute;
   inset: 0;
-  background-image: radial-gradient(circle, var(--hairline-strong) 1px, transparent 1px);
+  background-image: radial-gradient(
+    circle,
+    color-mix(in oklab, var(--hue-lime) 34%, transparent) 1px,
+    transparent 1.2px
+  );
   background-size: 20px 20px;
-  -webkit-mask-image: linear-gradient(90deg, transparent, #000 40px);
-  mask-image: linear-gradient(90deg, transparent, #000 40px);
+  background-position: -9px -9px;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 56px);
+  mask-image: linear-gradient(90deg, transparent, #000 56px);
   pointer-events: none;
+  animation: vchart-in var(--d-slow) var(--ease-out) both;
 }
+[data-theme='dark'] .vchart__grid {
+  background-image: radial-gradient(
+    circle,
+    color-mix(in oklab, var(--hue-lime) 22%, transparent) 1px,
+    transparent 1.2px
+  );
+}
+/* Out of the flow, so the drawing never props the plot open: the plot takes its column's width and the chart reads
+   that width back. */
 .vchart__plot svg {
-  position: relative;
+  position: absolute;
+  top: 0;
+  left: 0;
   display: block;
   overflow: visible;
 }
@@ -449,71 +497,135 @@
   stroke-linejoin: round;
   stroke-linecap: round;
 }
-/* Past the picked moment the trace steps back, so the part up to it reads as the answer. */
-.vchart__after {
-  opacity: 0.35;
+/* ---- Crosshair: drawn above the line, moved by transform from ValueChart's frame loop ---- */
+.vchart__hover {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--d-exit) var(--ease-exit);
+}
+.vchart__plot[data-hover] .vchart__hover {
+  opacity: 1;
+  transition: opacity var(--d-fast) var(--ease-out);
+}
+.vchart__hover > *,
+.vchart__veil {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+.vchart__plot[data-hover] :is(.vchart__rule, .vchart__level, .vchart__dot, .vchart__veil) {
+  will-change: transform;
+}
+/* Past the picked moment the chart steps back under a veil of the page colour, soft at its leading edge. */
+.vchart__veil-box {
+  inset: 0;
+  overflow: hidden;
+}
+.vchart__veil {
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(
+    90deg,
+    color-mix(in oklab, var(--bg) 30%, transparent),
+    color-mix(in oklab, var(--bg) 74%, transparent) 28px
+  );
 }
 .vchart__rule {
-  stroke: var(--ink-3);
-  stroke-width: 1;
+  width: 1px;
+  height: 100%;
+  margin-left: -0.5px;
+  background: linear-gradient(var(--ink-3) 60%, transparent 0) 0 0 / 1px 5px;
+  opacity: 0.7;
 }
 .vchart__level {
-  stroke: var(--ink-3);
-  stroke-width: 1;
-  stroke-dasharray: 1 4;
-  stroke-linecap: round;
-  opacity: 0.6;
+  width: 100%;
+  height: 1px;
+  margin-top: -0.5px;
+  background: linear-gradient(90deg, currentColor 40%, transparent 0) 0 0 / 5px 1px;
+  opacity: 0.4;
+}
+/* The picked point: a tone-coloured diamond ringed in the page colour, with a soft square glow. */
+.vchart__dot {
+  width: 0;
+  height: 0;
+}
+.vchart__dot::before,
+.vchart__dot::after,
+.vchart__end-mark,
+.vchart__end-mark::before {
+  content: '';
+  position: absolute;
+  border-radius: 3px;
+  background: currentColor;
+  rotate: 45deg;
+}
+.vchart__dot::before {
+  inset: -12px;
+  border-radius: 6px;
+  opacity: 0.16;
+}
+.vchart__dot::after {
+  inset: -5.5px;
+  box-shadow: 0 0 0 2px var(--bg);
 }
 .vchart__y {
   position: absolute;
-  transform: translateY(-50%);
+  top: 0;
+  right: 14px;
+  transform: translateY(calc(var(--y) - 50%));
   white-space: nowrap;
-  font-size: var(--fs-xs);
-  line-height: 16px;
-  font-weight: var(--fw-ui);
-  color: currentColor;
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--ink-3);
+  /* A halo in the page colour keeps the label legible where the line passes under it. */
+  text-shadow:
+    0 0 3px var(--bg),
+    0 0 3px var(--bg),
+    0 0 6px var(--bg);
   pointer-events: none;
+  transition: transform var(--d-move) var(--ease-settle);
+  animation: vchart-in var(--d-base) var(--ease-out) both;
 }
-.vchart__end,
-.vchart__dot {
+/* The resting end of the line: the same diamond, with a square ripple that breathes outward. */
+.vchart__end {
   position: absolute;
-  width: 10px;
-  height: 10px;
-  margin: -5px 0 0 -5px;
-  border-radius: 50%;
-  background: currentColor;
-  box-shadow: 0 0 0 1.6px var(--bg);
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
   pointer-events: none;
+  transition: opacity var(--d-fast) var(--ease-out);
 }
-.vchart__dot::before {
-  content: '';
-  position: absolute;
-  inset: -7px;
-  border-radius: 50%;
-  background: currentColor;
-  opacity: 0.2;
-}
-.vchart__end::before,
-.vchart__end::after {
-  content: '';
-  position: absolute;
-  inset: -9px;
-  border-radius: 50%;
-  background: currentColor;
+.vchart__plot[data-hover] .vchart__end {
   opacity: 0;
-  animation: vchart-pulse 2s var(--ease-out) infinite;
 }
-.vchart__end::after {
-  animation-delay: 1s;
+.vchart__end-mark {
+  inset: -4.5px;
+  border-radius: 2px;
+  box-shadow: 0 0 0 2px var(--bg);
 }
-@keyframes vchart-pulse {
+.vchart__end-mark::before {
+  inset: -4px;
+  border-radius: 4px;
+  rotate: 0deg;
+  opacity: 0;
+  animation: vchart-ripple 2.4s var(--ease-out) infinite;
+}
+@keyframes vchart-ripple {
   from {
-    opacity: 0.32;
-    transform: scale(0.4);
+    opacity: 0.34;
+    transform: scale(0.6);
   }
   to {
     opacity: 0;
-    transform: scale(1);
+    transform: scale(2.1);
+  }
+}
+@keyframes vchart-in {
+  from {
+    opacity: 0;
   }
 }
 .vchart__axis {
@@ -527,49 +639,73 @@
   line-height: 14px;
   color: var(--ink-3);
   white-space: nowrap;
+  animation: vchart-in var(--d-base) var(--ease-out) both;
 }
 .vchart__x--day {
   font-weight: var(--fw-ui);
   color: var(--ink);
 }
 
-/* ---- Action tiles: 2x2, a soft lime wash with the glyph and label in deep lime ink ---- */
+/* ---- Action tiles: 2x2 lime tags, the name on top and the glyph tucked into the far corner ----
+   Each tile has one tight corner, the page's tag shape. On hover the glyph leans the way its action moves money. */
 .pfd__actions {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
 }
 .pfd__action {
-  --tile: color-mix(in oklab, var(--accent) 14%, transparent);
-  display: grid;
-  align-content: space-between;
-  justify-items: start;
+  --tile-a: color-mix(in oklab, var(--accent) 20%, transparent);
+  --tile-b: color-mix(in oklab, var(--accent) 9%, transparent);
+  --tile-ring: color-mix(in oklab, var(--hue-lime) 16%, transparent);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: flex-start;
   height: 88px;
-  padding: 16px;
-  border-radius: var(--r-md);
-  background: var(--tile);
+  padding: 14px 14px 14px 16px;
+  border-radius: 18px 18px 18px 6px;
+  background: linear-gradient(145deg, var(--tile-a), var(--tile-b));
+  box-shadow: inset 0 0 0 1px var(--tile-ring);
   color: var(--hue-lime);
   font-size: var(--fs-base);
-  line-height: 18px;
+  line-height: 20px;
   font-weight: var(--fw-ui);
+  text-align: left;
   -webkit-tap-highlight-color: transparent;
   transition:
     transform var(--press),
+    box-shadow var(--d-fast) var(--ease-out),
     background-color var(--d-fast) var(--ease-out);
 }
 [data-theme='dark'] .pfd__action {
-  --tile: color-mix(in oklab, var(--accent) 10%, transparent);
+  --tile-a: color-mix(in oklab, var(--accent) 13%, transparent);
+  --tile-b: color-mix(in oklab, var(--accent) 5%, transparent);
+  --tile-ring: color-mix(in oklab, var(--hue-lime) 14%, transparent);
+}
+.pfd__action-glyph {
+  align-self: flex-end;
+  transition: transform var(--d-move) var(--ease-settle);
 }
 @media (hover: hover) and (pointer: fine) {
   .pfd__action:hover {
-    background: color-mix(in oklab, var(--accent) 22%, transparent);
+    --tile-ring: color-mix(in oklab, var(--hue-lime) 34%, transparent);
+    background-color: color-mix(in oklab, var(--accent) 8%, transparent);
   }
-  [data-theme='dark'] .pfd__action:hover {
-    background: color-mix(in oklab, var(--accent) 15%, transparent);
+  .pfd__action[data-act='deposit']:hover .pfd__action-glyph {
+    transform: translateY(2px);
+  }
+  .pfd__action[data-act='withdraw']:hover .pfd__action-glyph {
+    transform: translateY(-2px);
+  }
+  .pfd__action[data-act='swap']:hover .pfd__action-glyph {
+    transform: translateX(2px);
+  }
+  .pfd__action[data-act='send']:hover .pfd__action-glyph {
+    transform: translate(2px, -2px);
   }
 }
 .pfd__action:active {
-  transform: scale(0.98);
+  transform: scale(0.97);
 }
 .pfd__action:focus-visible {
   outline: 2px solid var(--hue-lime);
@@ -585,6 +721,9 @@
   display: flex;
   align-items: center;
   gap: 6px;
+}
+.pfd__rows dd {
+  transition: color var(--d-base) var(--ease-out);
 }
 .pfd__perf-scope {
   margin-left: auto;
@@ -620,26 +759,58 @@
   width: 12px;
   height: 12px;
 }
+.pfd__rows .pfd__perf-val--up {
+  color: var(--ok);
+}
+.pfd__rows .pfd__perf-val--down {
+  color: var(--danger);
+}
 
-/* ---- Section headers ---- */
+/* ---- Section headers: a small lime tag, the title, and the count pushed to the far end ---- */
+.pfd h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.pfd__sec-mark {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 4px 4px 4px 1.5px;
+  background: var(--accent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--hue-lime) 30%, transparent);
+}
+/* Titles sit 8px in, over the first column of the rows below them rather than the rows' rounded edge. */
 .pfd__sec-head {
-  display: grid;
-  gap: 4px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  column-gap: 16px;
+  row-gap: 4px;
+  width: 100%;
+  padding: 0 8px;
 }
 .pfd__sec-head p {
-  margin: 0;
+  margin: 0 0 0 auto;
   font-size: var(--fs-ui);
   line-height: 18px;
   color: var(--ink-3);
 }
 
 /* ---- Token tables: a rounded grey header row, rows on the page, no outer frame ---- */
+/* Rows stand 12px apart, so each hover wash is its own rounded card. The header sits 12px under the title and the
+   first row 8px under the header: the table is pulled up 4px and the header row put back down by the same. */
 .pfd__table {
   width: 100%;
+  margin: -4px 0 -8px;
   border-collapse: separate;
-  border-spacing: 0;
+  border-spacing: 0 12px;
   font-size: var(--fs-ui);
   line-height: 18px;
+}
+.pfd__table thead tr {
+  position: relative;
+  top: 4px;
 }
 .pfd__table th {
   height: 42px;
@@ -649,6 +820,10 @@
   color: var(--ink-3);
   text-align: right;
   white-space: nowrap;
+}
+/* Covers the hairline seam fractional column widths leave between header cells. */
+.pfd__table th:not(:last-child) {
+  box-shadow: 1px 0 0 var(--well);
 }
 .pfd__table th:first-child {
   border-radius: var(--r-sm) 0 0 var(--r-sm);
@@ -670,8 +845,26 @@
 .pfd__table td:last-child {
   border-radius: 0 var(--r-sm) var(--r-sm) 0;
 }
-.pfd__table tbody tr:first-child td {
-  padding-top: 12px;
+.pfd__table :is(th, td):first-child {
+  padding-left: 20px;
+}
+@media (min-width: 861px) {
+  .pfd__table:not(.pfd__table--full, .pfd__table--acts) th:nth-child(1) {
+    width: 196px;
+  }
+  .pfd__table:not(.pfd__table--full, .pfd__table--acts) th:is(:nth-child(2), :nth-child(3)) {
+    width: 121px;
+  }
+  .pfd__table:not(.pfd__table--full, .pfd__table--acts) th:nth-child(4) {
+    width: 120px;
+  }
+  /* The last figure stops short of the edge, where a row menu would sit. */
+  .pfd__table:not(.pfd__table--full, .pfd__table--acts) :is(th, td):last-child {
+    padding-right: 61px;
+  }
+}
+.pfd__table td > small {
+  color: inherit;
 }
 @media (hover: hover) and (pointer: fine) {
   .pfd__table tbody tr:hover td {
@@ -688,7 +881,7 @@
 .pfd__coin {
   display: inline-flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
   min-width: 0;
 }
 .pfd__name {
@@ -758,6 +951,7 @@
   display: block;
   height: 100%;
   border-radius: inherit;
+  background: var(--ink);
   transform-origin: left;
   transition: transform var(--d-fast) var(--ease-out);
 }
@@ -770,7 +964,7 @@
   height: 34px;
   padding: 0 12px;
   border-radius: var(--r-pill);
-  box-shadow: inset 0 0 0 0.8px var(--hairline-strong);
+  box-shadow: inset 0 0 0 0.8px var(--hairline);
   font-size: var(--fs-ui);
   line-height: 16px;
   font-weight: var(--fw-ui);
@@ -791,7 +985,7 @@
   display: grid;
   gap: 4px;
   width: 100%;
-  margin: 0;
+  margin: 4px 0 0;
   padding: 0;
   list-style: none;
 }
@@ -801,6 +995,7 @@
   align-items: center;
   gap: 12px;
   min-height: 48px;
+  padding: 0 8px;
 }
 .pfd__act-main {
   display: grid;
@@ -874,12 +1069,46 @@
   display: grid;
   gap: 24px;
 }
+/* The total, a quieter 14px change line under it and the search box level with the top of the block. */
 .pfd__thead {
   display: flex;
-  align-items: flex-end;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
   flex-wrap: wrap;
+  margin-bottom: -23px;
+}
+.pfd__thead .pfd__total {
+  margin-top: 9px;
+}
+.pfd__thead .pfd__pnl {
+  margin-top: 2px;
+  font-size: var(--fs-ui);
+  line-height: 18px;
+}
+.pfd__thead .pfd__delta {
+  width: 14px;
+  height: 14px;
+}
+@media (min-width: 861px) {
+  .pfd__table--full th:nth-child(1) {
+    width: 197px;
+  }
+  .pfd__table--full th:is(:nth-child(2), :nth-child(5), :nth-child(6)) {
+    width: 124px;
+  }
+  .pfd__table--full th:nth-child(3) {
+    width: 123px;
+  }
+  .pfd__table--full th:nth-child(4) {
+    width: 125px;
+  }
+  .pfd__table--full th:nth-child(7) {
+    width: 148px;
+  }
+  .pfd__table--full :is(th, td):last-child {
+    padding-right: 64px;
+  }
 }
 .pfd__search {
   position: relative;
@@ -911,13 +1140,15 @@
 .pfd__search:focus-within {
   box-shadow: inset 0 0 0 1px var(--ink-3);
 }
+/* The table's pulled-in margins only trim empty row spacing, which must not raise a vertical scrollbar. */
 .pfd__scroll {
   overflow-x: auto;
+  overflow-y: hidden;
 }
 .pfd__sort {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
+  gap: 6px;
   font: inherit;
   color: var(--ink);
 }
@@ -945,202 +1176,338 @@
   }
 }
 
-/* ---- Activity tab: the history drawer's list, as plain rows ---- */
-.pfd__hist {
-  gap: 16px;
-}
-.pfd__hist .hist__list {
-  margin: 0;
-}
-.pfd__hist .hist__row {
+/* ---- Activity tab: two filters and a search over one table of every entry ---- */
+.pfd__aview {
   display: grid;
-  grid-template-columns: 32px minmax(0, 1fr) minmax(0, max-content);
+  gap: 32px;
+}
+.pfd__atools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 11px;
+}
+.pfd__atools .pfd__search {
+  margin-left: auto;
+}
+.pfd__filter {
+  position: relative;
+  display: inline-flex;
   align-items: center;
+  width: 140px;
+  height: 40px;
+  border-radius: var(--r-sm);
+  box-shadow: inset 0 0 0 0.8px var(--hairline);
+  color: var(--ink);
+}
+.pfd__filter select {
+  width: 100%;
+  height: 100%;
+  padding: 0 40px 0 16px;
+  border: 0;
+  border-radius: inherit;
+  background: none;
+  font: inherit;
+  font-size: var(--fs-ui);
+  font-weight: var(--fw-ui);
+  color: inherit;
+  appearance: none;
+  cursor: pointer;
+}
+.pfd__filter select:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
+}
+.pfd__filter svg {
+  position: absolute;
+  right: 12px;
+  color: var(--ink-3);
+  pointer-events: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .pfd__filter:hover {
+    background: var(--well);
+  }
+}
+.pfd__table--acts {
+  border-spacing: 0 8px;
+}
+.pfd__table--acts :is(th, td) {
+  height: 58px;
+  padding: 0 20px;
+  text-align: left;
+}
+.pfd__table--acts th {
+  height: 42px;
+}
+@media (min-width: 861px) {
+  .pfd__table--acts th:nth-child(1) {
+    width: 152px;
+  }
+  .pfd__table--acts th:nth-child(2) {
+    width: 180px;
+  }
+  .pfd__table--acts th:nth-child(3) {
+    width: 453px;
+  }
+}
+.pfd__kind,
+.pfd__amt {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.pfd__kind .status {
+  margin-left: 4px;
+}
+.pfd__amt .hist__amt {
+  justify-items: start;
+  text-align: left;
+}
+.pfd__net {
+  display: grid;
+}
+.pfd__net small {
+  font-size: var(--fs-xs);
+  line-height: 16px;
 }
 
 /* ---- Sample wallet, shown before a wallet is connected ---- */
+/* 40px under the site header's edge, 48px of air before the profile row. */
 .pfd__lead {
   position: relative;
+  margin: 17px 0 40px;
 }
 /* The fold starts where the profile row does, under the banner rather than at the top of the page. */
 .pfd__lead .pfd__sentinel {
-  top: calc(100% + 24px);
+  top: calc(100% + 64px);
 }
+/* A lime tag: soft gradient, faint lime ring, one tight corner. The ask sits on the left; nested tag rings drift
+   on the right, around a solid tag that carries the chart's diamond. */
 .pfd__banner {
-  --grid-line: color-mix(in oklab, var(--hue-lime) 12%, transparent);
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  display: grid;
-  justify-items: center;
-  gap: 16px;
-  padding: 40px 24px;
-  border-radius: var(--r-lg);
-  background-color: color-mix(in oklab, var(--accent) 14%, var(--bg));
-  background-image:
-    linear-gradient(var(--grid-line) 1px, transparent 1px),
-    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
-  background-size: 24px 24px;
-  background-position: center;
-  text-align: center;
+  display: flex;
+  align-items: center;
+  min-height: 216px;
+  padding: 32px 40px;
+  border-radius: 28px 28px 28px 10px;
+  background: linear-gradient(
+    110deg,
+    color-mix(in oklab, var(--accent) 9%, var(--bg)),
+    color-mix(in oklab, var(--accent) 24%, var(--bg))
+  );
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--hue-lime) 16%, transparent);
 }
 [data-theme='dark'] .pfd__banner {
-  --grid-line: color-mix(in oklab, var(--hue-lime) 9%, transparent);
-  background-color: color-mix(in oklab, var(--accent) 8%, var(--bg));
+  background: linear-gradient(
+    110deg,
+    color-mix(in oklab, var(--accent) 4%, var(--bg)),
+    color-mix(in oklab, var(--accent) 12%, var(--bg))
+  );
+}
+.pfd__banner-copy {
+  position: relative;
+  display: grid;
+  justify-items: start;
+  max-width: 400px;
+}
+.pfd__banner-title {
+  margin: 0;
+  font-size: var(--fs-xl);
+  line-height: 30px;
+  letter-spacing: -0.01em;
+}
+.pfd__banner-title b {
+  font-weight: var(--fw-ui);
+  color: var(--ink);
 }
 .pfd__banner-text {
-  position: relative;
-  max-width: 32ch;
-  margin: 0;
-  font-size: var(--fs-lg);
-  line-height: 26px;
+  margin: 6px 0 20px;
+  font-size: var(--fs-base);
+  line-height: 22px;
   color: var(--ink-3);
-  text-wrap: balance;
+  text-wrap: pretty;
 }
-.pfd__banner-text b {
-  color: var(--ink);
-  font-weight: var(--fw-ui);
+/* Solid lime, the page's one loud action. */
+.pfd__banner .pfd__banner-cta {
+  min-width: 148px;
+  height: 46px;
+  padding: 0 20px;
+  font-size: var(--fs-base);
 }
-.pfd__banner .pfd__sign {
-  position: relative;
-}
-.pfd__shape {
+.pfd__art {
   position: absolute;
   z-index: -1;
+  top: 50%;
+  right: 0;
+  width: 420px;
+  height: 280px;
+  transform: translateY(-50%);
   pointer-events: none;
 }
-.pfd__shape--blob-a {
-  top: -48px;
-  left: -40px;
-  width: 128px;
-  height: 128px;
-  fill: var(--accent);
-  opacity: 0.7;
-}
-.pfd__shape--blob-b {
-  right: -56px;
-  bottom: -76px;
-  width: 156px;
-  height: 156px;
-  fill: var(--accent);
-  opacity: 0.45;
-}
-.pfd__shape--coin {
-  top: -24px;
-  right: 9%;
-  width: 72px;
-  height: 72px;
+.pfd__ring {
   fill: none;
   stroke: var(--hue-lime);
-  stroke-width: 2;
-  opacity: 0.45;
+  stroke-width: 1.5;
+  opacity: calc(0.4 - var(--k) * 0.07);
 }
-.pfd__shape--coin circle:last-child {
-  stroke-dasharray: 3 5;
-  stroke-linecap: round;
+/* The rings breathe one after another, outward, so the art feels alive without ever pulling the eye. */
+.pfd__ring {
+  transform-box: view-box;
+  transform-origin: 250px 132px;
+  animation: pfd-breathe 6s var(--ease-in-out) infinite alternate;
+  animation-delay: calc(var(--k) * -0.9s);
 }
-.pfd__shape--sq {
-  width: 12px;
-  height: 12px;
-  border-radius: 3px;
-  background: var(--hue-lime);
+@keyframes pfd-breathe {
+  to {
+    transform: scale(1.035) rotate(1.5deg);
+  }
+}
+.pfd__tag {
+  fill: var(--accent);
+  stroke: color-mix(in oklab, var(--hue-lime) 40%, transparent);
+  stroke-width: 1;
+}
+.pfd__tag-gem {
+  fill: var(--accent-ink);
+  transform-box: fill-box;
+  transform-origin: center;
+  rotate: 45deg;
+}
+.pfd__gem {
+  fill: var(--hue-lime);
   opacity: 0.3;
+  transform-box: fill-box;
+  transform-origin: center;
+  rotate: 45deg;
+  animation: pfd-float 7s var(--ease-in-out) infinite alternate;
 }
-.pfd__shape--sq-a {
-  bottom: 20px;
-  left: 15%;
-  transform: rotate(14deg);
+.pfd__gem--b {
+  animation-delay: -2.4s;
 }
-.pfd__shape--sq-b {
-  top: 58%;
-  left: 5%;
-  width: 8px;
-  height: 8px;
-  transform: rotate(-10deg);
+.pfd__gem--c {
+  opacity: 0.2;
+  animation-delay: -4.8s;
 }
-.pfd__shape--sq-c {
-  right: 21%;
-  bottom: 18px;
-  background: none;
-  box-shadow: inset 0 0 0 1.5px var(--hue-lime);
-  opacity: 0.5;
-  transform: rotate(-18deg);
-}
-.pfd__shape--sq-d {
-  top: 34%;
-  right: 4%;
-  width: 9px;
-  height: 9px;
-  transform: rotate(22deg);
-}
-[data-theme='dark'] :is(.pfd__shape--blob-a, .pfd__shape--blob-b) {
-  opacity: 0.3;
+@keyframes pfd-float {
+  to {
+    translate: 0 -6px;
+  }
 }
 .pfd__avatar--demo {
   display: grid;
   place-items: center;
-  background: var(--accent);
-  color: var(--accent-ink);
-  box-shadow: var(--accent-edge);
+  background: color-mix(in oklab, var(--accent) 14%, transparent);
+  color: var(--hue-lime);
+  box-shadow: none;
 }
-.pfd__demo-name {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
+[data-theme='dark'] .pfd__avatar--demo {
+  background: color-mix(in oklab, var(--accent) 10%, transparent);
 }
-/* On a narrow row the name gives way first; the eye mark always stays in view. */
-.pfd__demo-text {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.pfd__demo-name svg {
-  flex: none;
-  color: var(--ink-3);
-}
-/* The sample's token list trails off, so it reads as a preview rather than a wallet's full holdings. */
-.pfd__tokens[data-fade] .pfd__block {
-  -webkit-mask-image: linear-gradient(#000 45%, transparent 96%);
-  mask-image: linear-gradient(#000 45%, transparent 96%);
+/* A wash over the bottom of the window behind the connect bar, so the rows under it step back; it comes and goes
+   with the bar. */
+.pfd__veil {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 29;
+  height: 200px;
+  background: linear-gradient(
+    to top,
+    color-mix(in srgb, var(--bg) 90%, transparent),
+    color-mix(in srgb, var(--bg) 60%, transparent) 70%,
+    color-mix(in srgb, var(--bg) 45%, transparent) 80%,
+    transparent
+  );
+  opacity: var(--dock-p, 0);
+  pointer-events: none;
 }
 /* Room under the last section, so the floating bar never sits over it at the end of the page. */
 .pfd[data-demo] {
   padding-bottom: 72px;
 }
-/* The sample name is one line with no address under it, so folding moves it sideways only. */
-.pfd[data-demo] .pfd__head[data-compact] .pfd__who {
-  transform: translateX(-24px);
-}
 .pfd__dock {
   position: fixed;
-  bottom: max(24px, calc(env(safe-area-inset-bottom) + 16px));
+  bottom: max(40px, calc(env(safe-area-inset-bottom) + 16px));
   left: 50%;
   z-index: 30;
   display: flex;
   align-items: center;
-  gap: 16px;
-  padding: 6px 6px 6px 20px;
-  border-radius: var(--r-pill);
+  gap: 24px;
+  /* 16px inside the 0.8px edge, which is drawn as an inset shadow. */
+  padding: 12px 12px 12px 20px;
+  border-radius: 20px 20px 20px 8px;
   background: var(--bg);
   box-shadow:
-    inset 0 0 0 0.8px var(--hairline-strong),
+    inset 0 0 0 0.8px var(--hairline),
     var(--pop-shadow);
-  font-size: var(--fs-ui);
-  line-height: 18px;
-  font-weight: var(--fw-ui);
-  color: var(--ink);
+  font-size: var(--fs-base);
+  line-height: 22px;
+  font-weight: var(--fw-body);
+  color: var(--ink-3);
   white-space: nowrap;
-  opacity: 0;
-  transform: translate(-50%, 16px);
+  /* --dock-p runs 0 to 1 with the scroll (already eased in Portfolio), so the bar rises 20px into place as it fades
+     in and goes back the same way. */
+  opacity: var(--dock-p, 0);
+  transform: translate(-50%, calc((1 - var(--dock-p, 0)) * 20px))
+    scale(calc(0.96 + var(--dock-p, 0) * 0.04));
   pointer-events: none;
-  transition:
-    opacity 200ms var(--ease-out),
-    transform 200ms var(--ease-out);
+}
+.pfd__dock-text {
+  color: var(--ink);
+}
+.pfd__dock .pfd__sign {
+  height: 44px;
+  font-size: var(--fs-base);
 }
 .pfd__dock[data-shown] {
-  opacity: 1;
-  transform: translate(-50%, 0);
   pointer-events: auto;
+}
+
+/* ---- Entrances ----
+   Sections that start below the window wait (data-pending, set by Portfolio) and rise in as they arrive; their rows
+   hold their own entrance until then. Rows of every list and table rise in 30ms apart, top first. */
+.pfd__tokens,
+.pfd__recent {
+  transition:
+    opacity var(--d-slow) var(--ease-out),
+    transform var(--d-slow) var(--ease-settle);
+}
+.pfd [data-pending] {
+  opacity: 0;
+  transform: translateY(16px);
+}
+.pfd__row > td,
+li.pfd__row {
+  animation: pfd-rise var(--d-move) var(--ease-settle) both;
+  animation-delay: calc(min(var(--i, 0), 10) * var(--d-stagger, 30ms));
+}
+.pfd__row .pfd__fill {
+  animation: pfd-grow var(--d-slow) var(--ease-settle) both;
+  animation-delay: calc(min(var(--i, 0), 10) * var(--d-stagger, 30ms) + 80ms);
+}
+.pfd [data-pending] :is(.pfd__row > td, li.pfd__row, .pfd__fill) {
+  animation-play-state: paused;
+}
+@keyframes pfd-rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@keyframes pfd-grow {
+  from {
+    transform: scaleX(0);
+  }
+}
+/* The total and its change arrive with a short fade the first time they have figures. */
+.pfd__figure :is(.tween-num, .pfd__pnl) {
+  animation: pfd-rise var(--d-base) var(--ease-out) both;
+}
+.pfd__pnl > span,
+.pfd__delta {
+  transition: color var(--d-base) var(--ease-out);
 }
 
 /* ---- Phone: one column; activity comes before the token list ---- */
@@ -1148,6 +1515,7 @@
   .pfd__over {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas:
+      'figure'
       'hero'
       'side'
       'rule'
@@ -1157,8 +1525,9 @@
   .pfd__rule {
     margin: 0;
   }
+  /* Stacked, the tiles keep 36px clear of the range buttons above them. */
   .pfd__side {
-    margin-top: 0;
+    margin-top: 11px;
   }
 }
 @media (max-width: 600px) {
@@ -1176,13 +1545,34 @@
     padding: 0 8px;
     font-size: var(--fs-xs);
   }
+  /* Stacked: the copy on top, the rings pushed up into the far corner behind it. */
   .pfd__banner {
-    padding: 32px 20px;
+    align-items: flex-end;
+    min-height: 248px;
+    padding: 28px 20px 24px;
+    border-radius: 24px 24px 24px 8px;
   }
-  .pfd__shape--coin {
-    top: -36px;
-    width: 60px;
-    height: 60px;
+  .pfd__art {
+    top: -64px;
+    right: -112px;
+    width: 360px;
+    height: 240px;
+    transform: none;
+    opacity: 0.7;
+  }
+  .pfd__banner-title {
+    font-size: var(--fs-lg);
+    line-height: 26px;
+  }
+  .pfd__banner-text {
+    margin-bottom: 16px;
+  }
+  /* On a phone the banner sits 16px lower, under the taller header gap. */
+  .pfd__lead {
+    margin-top: 33px;
+  }
+  .pfd__dock {
+    gap: 16px;
   }
 }
 /* A 375px phone fits the name, three words and the network mark on one row only with everything a little tighter. */
@@ -1193,15 +1583,10 @@
   .pfd__avatar {
     width: 40px;
     height: 40px;
+    transform: scale(calc(1 - var(--f) * 0.4));
   }
-  .pfd__head[data-compact] .pfd__avatar {
-    transform: scale(0.6);
-  }
-  .pfd__head[data-compact] .pfd__who {
-    transform: translate(-16px, 10px);
-  }
-  .pfd[data-demo] .pfd__head[data-compact] .pfd__who {
-    transform: translateX(-16px);
+  .pfd__who {
+    transform: translate(calc(var(--f) * -16px), calc(var(--f) * 10px));
   }
   .pfd__addr {
     font-size: var(--fs-ui);
@@ -1211,13 +1596,6 @@
   }
   .pfd__scope-opt {
     padding: 0 4px;
-  }
-  .pfd__demo-name {
-    gap: 4px;
-  }
-  .pfd__demo-name svg {
-    width: 14px;
-    height: 14px;
   }
   .pfd__pill {
     gap: 2px;
@@ -1230,29 +1608,42 @@
     gap: 10px;
   }
   /* The overview table keeps token, value and P/L; price and balance live on the Tokens tab. */
-  .pfd__table:not(.pfd__table--full) :is(th, td):is(:nth-child(2), :nth-child(3)) {
+  .pfd__table:not(.pfd__table--full, .pfd__table--acts)
+    :is(th, td):is(:nth-child(2), :nth-child(3)) {
     display: none;
   }
-  .pfd__table:not(.pfd__table--full) td:first-child {
+  .pfd__table:not(.pfd__table--full, .pfd__table--acts) td:first-child {
     white-space: normal;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .pfd__head {
-    --fold: 0ms;
-  }
-  .vchart__end::before,
-  .vchart__end::after {
+  /* A still diamond, still rings and gems, no entrances; everything lands in place. */
+  .vchart__end-mark::before,
+  .pfd__ring,
+  .pfd__gem,
+  .pfd__row > td,
+  li.pfd__row,
+  .pfd__row .pfd__fill,
+  .pfd__figure :is(.tween-num, .pfd__pnl),
+  .vchart__grid,
+  .vchart__x,
+  .vchart__y {
     animation: none;
+  }
+  .pfd [data-pending] {
+    opacity: 1;
+    transform: none;
   }
   .pfd__fill,
   .pfd__hidden svg,
-  .pfd__scope-pill {
+  .pfd__action-glyph,
+  .vchart__y,
+  .pfd__tokens,
+  .pfd__recent {
     transition: none;
   }
-  .pfd__dock,
-  .pfd__dock[data-shown] {
+  .pfd__dock {
     transform: translate(-50%, 0);
   }
 }

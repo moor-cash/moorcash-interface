@@ -1,17 +1,20 @@
 /* wallet: interaction and layout pass, loaded after the base styles. */
 
 /* ---- Shared feel for the wallet surfaces ----
-   Presses settle in 100 ms on a plain ease-out, with no overshoot, so letting go never wobbles. Hover fills change in
-   the same frame as the pointer: a fading fill reads as lag on rows the user is scanning. */
+   Presses settle in 120 ms on a plain ease-out, with no overshoot, so letting go never wobbles. Hover fills ease in
+   over 140 ms, short enough to follow the pointer and long enough that scanning a list never flickers it. */
 .drawer,
 .cw,
 .pf {
   --press: var(--d-press) var(--ease-out);
+  --tint: var(--d-fast) var(--ease-out);
 }
 
-/* ---- Side drawer (Wallet, History) ---- */
+/* ---- Side drawer (Wallet, History) ----
+   The panel travels its full width, so it gets the long drawer curve: most of the way in the first third, then a
+   soft landing. The sections inside follow it in, 30 ms apart. Leaving is the short exit, matched to useExit. */
 .drawer {
-  animation: wallet-fade var(--d-base) var(--ease-out);
+  animation: wallet-fade var(--d-move) var(--ease-out);
 }
 /* A floating panel inset 8px from the edges, separated by a hairline rather than a heavy shadow. */
 .drawer__panel {
@@ -24,17 +27,36 @@
     0 1px 6px 2px rgb(0 0 0 / 0.03),
     0 1px 2px rgb(0 0 0 / 0.02);
   overflow: hidden;
-  animation: wallet-slide-in var(--d-base) var(--ease-out);
+  animation: wallet-slide-in var(--d-slow) var(--ease-drawer);
+}
+.drawer__body > * {
+  animation: wallet-section-in var(--d-move) var(--ease-settle) backwards;
+  animation-delay: 60ms;
+}
+.drawer__body > :nth-child(2) {
+  animation-delay: 90ms;
+}
+.drawer__body > :nth-child(3) {
+  animation-delay: 120ms;
+}
+.drawer__body > :nth-child(n + 4) {
+  animation-delay: 150ms;
+}
+@keyframes wallet-section-in {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+  }
 }
 [data-theme='dark'] .drawer__panel {
   box-shadow: 0 0 0 1px var(--hairline);
 }
 /* Leaving is quicker than arriving: the panel is gone before the unmount timer runs out. */
 .drawer[data-leaving] {
-  animation: fade-away 120ms var(--ease-out) forwards;
+  animation: fade-away var(--d-exit) var(--ease-out) forwards;
 }
 .drawer[data-leaving] .drawer__panel {
-  animation: wallet-slide-out 120ms var(--ease-out) forwards;
+  animation: wallet-slide-out var(--d-exit) var(--ease-exit) forwards;
 }
 @keyframes wallet-fade {
   from {
@@ -67,7 +89,10 @@
   height: 40px;
   border-radius: var(--r-sm);
   box-shadow: none;
-  transition: transform var(--press);
+  transition:
+    transform var(--press),
+    background-color var(--tint),
+    color var(--tint);
 }
 .drawer__close:active {
   transform: scale(0.96);
@@ -227,6 +252,7 @@
   position: relative;
 }
 .hist {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 12px;
@@ -258,10 +284,23 @@
   font-size: var(--fs-ui);
   font-weight: var(--fw-ui);
   color: var(--ink-3);
-  transition: transform var(--press);
+  transition:
+    transform var(--press),
+    color var(--tint);
+}
+.hist__tab {
+  position: relative;
+  isolation: isolate;
 }
 .hist__tab[aria-pressed='true'] {
   color: var(--ink);
+}
+/* The chosen type's fill glides to the next pick (SlideThumb) instead of jumping between tabs. */
+.hist__thumb {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
   background: var(--well);
 }
 .hist__tab:active {
@@ -329,7 +368,9 @@
   min-height: 56px;
   padding: 10px 8px;
   border-radius: var(--r-md);
-  transition: transform var(--press);
+  transition:
+    transform var(--press),
+    background-color var(--tint);
 }
 .hist__row:active {
   transform: scale(0.99);
@@ -647,7 +688,36 @@
   background: var(--well);
   transition:
     transform var(--press),
-    opacity var(--press);
+    opacity var(--press),
+    background-color var(--tint);
+}
+/* Wallet rows rise in 30 ms apart when the dialog opens or a view changes. */
+.cw__wallets > li {
+  animation: wallet-section-in var(--d-base) var(--ease-settle) backwards;
+}
+.cw__wallets > li:nth-child(2) {
+  animation-delay: 30ms;
+}
+.cw__wallets > li:nth-child(3) {
+  animation-delay: 60ms;
+}
+.cw__wallets > li:nth-child(n + 4) {
+  animation-delay: 90ms;
+}
+/* The wallet already connected carries the lime tick on its leading edge. */
+.cw__wallet {
+  position: relative;
+}
+.cw__wallet[aria-current='true']::before {
+  content: '';
+  position: absolute;
+  top: 20px;
+  bottom: 20px;
+  left: 0;
+  width: 3px;
+  border-radius: 0 var(--r-pill) var(--r-pill) 0;
+  background: var(--accent);
+  box-shadow: var(--accent-edge);
 }
 .cw__wallet[aria-current='true'],
 .cw__wallet[data-waiting] {
@@ -672,7 +742,7 @@
   transform: translateX(-4px);
   transition:
     opacity var(--d-fast) var(--ease-out),
-    transform var(--d-fast) var(--ease-out);
+    transform var(--d-base) var(--ease-settle);
 }
 .cw__wallet:focus-visible .cw__go {
   opacity: 1;
@@ -719,19 +789,21 @@
 }
 
 /* ---- Phone bottom sheet (every phone dialog) ----
-   In at 200 ms on the ease-out curve and out at 150 ms, with the scrim on the same clock, so a sheet never lingers. */
+   In over 280 ms on the spring curve, which covers most of the travel early and lands with no overshoot and no
+   abrupt stop; out in 220 ms on the exit curve, with the scrim on the same clock. A flick finishes at the finger's
+   speed. */
 .msheet,
 .ovl.ovl--sheet {
-  transition-duration: var(--d-base);
-  transition-timing-function: var(--ease-out);
+  transition-duration: var(--d-move);
+  transition-timing-function: var(--ease-settle);
 }
 .msheet[data-ending-style],
 .ovl.ovl--sheet[data-ending-style] {
-  transition-duration: var(--d-exit);
-  transition-timing-function: var(--ease-out);
+  transition-duration: var(--d-base);
+  transition-timing-function: var(--ease-exit);
 }
 .msheet[data-ending-style][data-swipe-dismiss] {
-  transition-duration: calc(var(--drawer-swipe-strength, 1) * var(--d-exit));
+  transition-duration: calc(var(--drawer-swipe-strength, 1) * var(--d-base));
 }
 .msheet[data-swiping],
 .ovl.ovl--sheet[data-swiping] {
@@ -744,6 +816,10 @@
   .msheet,
   .ovl.ovl--sheet {
     transition-duration: 1ms;
+  }
+  .drawer__body > *,
+  .cw__wallets > li {
+    animation: none;
   }
 }
 

@@ -7,8 +7,11 @@
  *
  * Every glyph is imported from its own file so the dev server and tests never load a whole set.
  */
+// Every glyph is the solid (bold) Solar drawing: the app uses one soft, filled icon style. The *Linear export names
+// are kept so call sites stay unchanged.
 import { sized } from './sizedIcon';
 import { ShieldCheckFilled, ShieldWarningFilled } from './shieldCheck';
+import { SendPlaneFilled } from './actionGlyphs';
 import {
   CheckCircleMini,
   ClockMini,
@@ -18,31 +21,34 @@ import {
   LayersMini,
   XCircleMini,
 } from './boldGlyphs';
-import { AddIcon as SolarAddLinear } from '@solar-icons/react/linear/add';
-import { AltArrowDownIcon as SolarAltArrowDownLinear } from '@solar-icons/react/linear/alt-arrow-down';
-import { AltArrowRightIcon as SolarAltArrowRightLinear } from '@solar-icons/react/linear/alt-arrow-right';
-import { ArrowDownIcon as SolarArrowDownLinear } from '@solar-icons/react/linear/arrow-down';
-import { ArrowLeftIcon as SolarArrowLeftLinear } from '@solar-icons/react/linear/arrow-left';
-import { ArrowRightIcon as SolarArrowRightLinear } from '@solar-icons/react/linear/arrow-right';
-import { ArrowRightUpIcon as SolarArrowRightUpLinear } from '@solar-icons/react/linear/arrow-right-up';
-import { ArrowUpIcon as SolarArrowUpLinear } from '@solar-icons/react/linear/arrow-up';
-import { CheckCircleIcon as SolarCheckCircleLinear } from '@solar-icons/react/linear/check-circle';
-import { CheckIcon as SolarCheckLinear } from '@solar-icons/react/linear/check';
-import { CloseIcon as SolarCloseLinear } from '@solar-icons/react/linear/close';
-import { CopyIcon as SolarCopyLinear } from '@solar-icons/react/linear/copy';
-import { HamburgerMenuIcon as SolarHamburgerMenuLinear } from '@solar-icons/react/linear/hamburger-menu';
-import { HistoryIcon as SolarHistoryLinear } from '@solar-icons/react/linear/history';
-import { LayersMinimalisticIcon as SolarLayersMinimalisticLinear } from '@solar-icons/react/linear/layers-minimalistic';
-import { MagnifierIcon as SolarMagnifierLinear } from '@solar-icons/react/linear/magnifier';
-import { RefreshIcon as SolarRefreshLinear } from '@solar-icons/react/linear/refresh';
-import { SettingsIcon as SolarSettingsLinear } from '@solar-icons/react/linear/settings';
-import { ShuffleIcon as SolarShuffleLinear } from '@solar-icons/react/linear/shuffle';
-import { SquareArrowRightUpIcon as SolarSquareArrowRightUpLinear } from '@solar-icons/react/linear/square-arrow-right-up';
-import { TransferVerticalIcon as SolarTransferVerticalLinear } from '@solar-icons/react/linear/transfer-vertical';
-import { Tuning2Icon as SolarTuning2Linear } from '@solar-icons/react/linear/tuning-2';
+import { AddIcon as SolarAddLinear } from '@solar-icons/react/bold/add';
+import { AltArrowDownIcon as SolarAltArrowDownLinear } from '@solar-icons/react/bold/alt-arrow-down';
+import { AltArrowRightIcon as SolarAltArrowRightLinear } from '@solar-icons/react/bold/alt-arrow-right';
+import { ArrowDownIcon as SolarArrowDownLinear } from '@solar-icons/react/bold/arrow-down';
+import { ArrowLeftIcon as SolarArrowLeftLinear } from '@solar-icons/react/bold/arrow-left';
+import { ArrowRightIcon as SolarArrowRightLinear } from '@solar-icons/react/bold/arrow-right';
+import { ArrowRightUpIcon as SolarArrowRightUpLinear } from '@solar-icons/react/bold/arrow-right-up';
+import { ArrowUpIcon as SolarArrowUpLinear } from '@solar-icons/react/bold/arrow-up';
+import { CheckCircleIcon as SolarCheckCircleLinear } from '@solar-icons/react/bold/check-circle';
+import { CheckIcon as SolarCheckLinear } from '@solar-icons/react/bold/check';
+import { CloseIcon as SolarCloseLinear } from '@solar-icons/react/bold/close';
+import { CopyIcon as SolarCopyLinear } from '@solar-icons/react/bold/copy';
+import { HamburgerMenuIcon as SolarHamburgerMenuLinear } from '@solar-icons/react/bold/hamburger-menu';
+import { HistoryIcon as SolarHistoryLinear } from '@solar-icons/react/bold/history';
+import { LayersMinimalisticIcon as SolarLayersMinimalisticLinear } from '@solar-icons/react/bold/layers-minimalistic';
+import { MagnifierIcon as SolarMagnifierLinear } from '@solar-icons/react/bold/magnifier';
+import { RefreshIcon as SolarRefreshLinear } from '@solar-icons/react/bold/refresh';
+import { SettingsIcon as SolarSettingsLinear } from '@solar-icons/react/bold/settings';
+import { ShuffleIcon as SolarShuffleLinear } from '@solar-icons/react/bold/shuffle';
+import { SquareArrowRightUpIcon as SolarSquareArrowRightUpLinear } from '@solar-icons/react/bold/square-arrow-right-up';
+import { TransferVerticalIcon as SolarTransferVerticalLinear } from '@solar-icons/react/bold/transfer-vertical';
+import { Tuning2Icon as SolarTuning2Linear } from '@solar-icons/react/bold/tuning-2';
 import { AddSquareIcon as SolarAddSquareBold } from '@solar-icons/react/bold/add-square';
 import { ArrowRightUpIcon as SolarArrowRightUpBold } from '@solar-icons/react/bold/arrow-right-up';
 import { BankIcon as SolarBankBold } from '@solar-icons/react/bold/bank';
+import { RoundArrowDownIcon as SolarRoundArrowDownBold } from '@solar-icons/react/bold/round-arrow-down';
+import { RoundArrowUpIcon as SolarRoundArrowUpBold } from '@solar-icons/react/bold/round-arrow-up';
+import { RoundTransferHorizontalIcon as SolarRoundTransferHorizontalBold } from '@solar-icons/react/bold/round-transfer-horizontal';
 import { BillListIcon as SolarBillListBold } from '@solar-icons/react/bold/bill-list';
 import { BoltIcon as SolarBoltBold } from '@solar-icons/react/bold/bolt';
 import { BookIcon as SolarBookBold } from '@solar-icons/react/bold/book';
@@ -334,3 +340,9 @@ export const UsersGroupRoundedBold = sized(
 );
 export const WalletBold = sized(SolarWalletBold, WalletMini, WalletMicro);
 export const WalletMoneyBold = sized(SolarWalletMoneyBold, WalletMini, WalletMicro);
+
+// Solid action glyphs for the portfolio's Deposit, Swap, Send and Withdraw tiles: one filled weight for all four.
+export const RoundArrowDownBold = sized(SolarRoundArrowDownBold);
+export const RoundArrowUpBold = sized(SolarRoundArrowUpBold);
+export const RoundTransferHorizontalBold = sized(SolarRoundTransferHorizontalBold);
+export const SendPlaneBold = SendPlaneFilled;

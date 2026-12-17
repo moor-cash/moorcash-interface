@@ -15,7 +15,7 @@ import WalletPhantom from '@web3icons/react/icons/wallets/WalletPhantom';
 import WalletRabby from '@web3icons/react/icons/wallets/WalletRabby';
 import WalletTrust from '@web3icons/react/icons/wallets/WalletTrust';
 import TokenBNB from '@web3icons/react/icons/tokens/TokenBNB';
-import { DURATION, EASE_OUT } from '../lib/motion';
+import { exitTween, SPRING, tween } from '../lib/motion';
 import { AutoHeight } from './AutoHeight';
 import { Reveal, Swap } from './Presence';
 import { Overlay } from './Overlay';
@@ -105,14 +105,11 @@ export function ConnectWallet({ open, onClose }: { open: boolean; onClose: () =>
 }
 
 // The two lists slide sideways: Other wallets comes in from the right, Back returns from the left.
+// The two views slide 16px toward the way you are going on a spring; the one left behind moves half as far, faster.
 const viewMotion = {
   initial: (dir: number) => ({ opacity: 0, x: 16 * dir }),
-  animate: { opacity: 1, x: 0, transition: { duration: DURATION.med, ease: EASE_OUT } },
-  exit: (dir: number) => ({
-    opacity: 0,
-    x: -16 * dir,
-    transition: { duration: 0.12, ease: EASE_OUT },
-  }),
+  animate: { opacity: 1, x: 0, transition: { default: SPRING.soft, opacity: tween(0.2) } },
+  exit: (dir: number) => ({ opacity: 0, x: -8 * dir, transition: exitTween(0.12) }),
 };
 
 function ConnectBody({ onClose }: { onClose: () => void }) {
@@ -187,9 +184,9 @@ function ConnectBody({ onClose }: { onClose: () => void }) {
               animate={{
                 opacity: 1,
                 x: 0,
-                transition: { duration: DURATION.fast, ease: EASE_OUT },
+                transition: { default: SPRING.snappy, opacity: tween(0.16) },
               }}
-              exit={{ opacity: 0, x: -8, transition: { duration: 0.1, ease: EASE_OUT } }}
+              exit={{ opacity: 0, x: -6, transition: exitTween(0.1) }}
             >
               <ArrowLeftLinear size={20} aria-hidden="true" />
             </m.button>

@@ -2,10 +2,11 @@
 
 /*
  * Review sheet and fee prompt.
- * Hairline-first panels with a calm shadow, an 18px title, and a quick, flat rise (no scale) so text stays sharp.
+ * Hairline-first panels with a calm shadow and an 18px title. The panel rises 12px from 98% on the spring curve while
+ * the page dims a little longer behind it, and its rows follow it in, 30 ms apart.
  */
 .sheet {
-  animation: ux-fade var(--d-base) var(--ease-out);
+  animation: ux-fade var(--d-move) var(--ease-out);
 }
 @media (min-width: 641px) {
   /* Same scrim treatment as the other modals, so every dialog dims the page the same way. */
@@ -20,7 +21,20 @@
   box-shadow: var(--pop-shadow);
   scrollbar-width: thin;
   scrollbar-color: var(--hairline) transparent;
-  animation: ux-sheet-in 180ms var(--ease-out);
+  animation: ux-sheet-in var(--d-move) var(--ease-settle);
+}
+.sheet__rows > div {
+  animation: ux-row-in var(--d-base) var(--ease-settle) backwards;
+  animation-delay: 60ms;
+}
+.sheet__rows > div:nth-child(2) {
+  animation-delay: 90ms;
+}
+.sheet__rows > div:nth-child(3) {
+  animation-delay: 120ms;
+}
+.sheet__rows > div:nth-child(n + 4) {
+  animation-delay: 150ms;
 }
 .sheet__stack > .sheet__panel {
   flex-basis: 420px;
@@ -143,21 +157,22 @@
   .sheet__panel {
     width: 100%;
     border-radius: var(--r-lg) var(--r-lg) 0 0;
-    animation: ux-sheet-up var(--d-base) var(--ease-drawer);
+    animation: ux-sheet-up var(--d-move) var(--ease-settle);
   }
   .sheet__stack {
     width: 100%;
   }
 }
 
-/* Leaving is quicker than arriving; the 150 ms unmount in useExit leaves room for it to finish. */
+/* Leaving is quicker than arriving and ends with useExit's 160 ms unmount. */
 .sheet[data-leaving] {
-  animation: fade-away 120ms var(--ease-out) forwards;
+  animation: fade-away var(--d-exit) var(--ease-out) forwards;
 }
 .sheet[data-leaving] .sheet__panel {
-  animation: ux-sheet-out 120ms var(--ease-out) forwards;
+  animation: ux-sheet-out var(--d-exit) var(--ease-exit) forwards;
 }
-@media (max-width: 640px) {
+/* The same breakpoint as the rise above, so a sheet leaves the way it came. */
+@media (max-width: 520px) {
   .sheet[data-leaving] .sheet__panel {
     animation-name: ux-sheet-down;
   }
@@ -171,7 +186,13 @@
 @keyframes ux-sheet-in {
   from {
     opacity: 0;
-    transform: translateY(12px);
+    transform: translateY(12px) scale(0.98);
+  }
+}
+@keyframes ux-row-in {
+  from {
+    opacity: 0;
+    translate: 0 6px;
   }
 }
 @keyframes ux-sheet-out {
@@ -182,14 +203,12 @@
 }
 @keyframes ux-sheet-up {
   from {
-    opacity: 0;
-    transform: translateY(48px);
+    transform: translateY(100%);
   }
 }
 @keyframes ux-sheet-down {
   to {
-    opacity: 0;
-    transform: translateY(24px);
+    transform: translateY(100%);
   }
 }
 
@@ -205,7 +224,9 @@
 .toast button {
   transition:
     transform var(--d-press) var(--ease-out),
-    opacity var(--d-press) var(--ease-out);
+    opacity var(--d-press) var(--ease-out),
+    background-color var(--d-fast) var(--ease-out),
+    color var(--d-fast) var(--ease-out);
 }
 .toast button:active {
   transform: scale(0.94);
@@ -258,7 +279,8 @@
 
 @media (prefers-reduced-motion: reduce) {
   .sheet__trail li,
-  .sheet__mark > svg {
+  .sheet__mark > svg,
+  .sheet__rows > div {
     animation: none;
   }
 }

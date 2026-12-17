@@ -173,6 +173,22 @@ const Ctx = createContext<Session | null>(null);
 
 const ZERO: Balances = ZERO_BALANCES;
 
+/**
+ * Puts one network's fresh balances into the map, keeping the old map when nothing changed. Balance reads repeat
+ * often (every network on each picker or portfolio opening), and a new map each time re-rendered every consumer of
+ * the session in the middle of the opening animation.
+ */
+function withBalances(map: ByChain, chain: ChainId, read: Partial<Balances>): ByChain {
+  const next: Balances = { ...ZERO, ...read };
+  const was = map[chain];
+  if (was) {
+    const keys = Object.keys(next) as (keyof Balances)[];
+    if (keys.length === Object.keys(was).length && keys.every((k) => was[k] === next[k]))
+      return map;
+  }
+  return { ...map, [chain]: next };
+}
+
 const NO_WALLET =
   'No browser wallet found. Install one, such as MetaMask or Rabby, then try again.';
 
@@ -235,7 +251,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     readBalances(chain, chainOf(chain).native, account, settings.rpc || undefined)
       .then((b) => {
         if (!live) return;
-        setPublic((m) => ({ ...m, [chain]: { ...ZERO, ...b } }));
+        setPublic((m) => withBalances(m, chain, b));
         setBalanceStatus('live');
       })
       .catch(() => {
@@ -423,7 +439,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         void Promise.allSettled(
           CHAINS.map((c) =>
             readBalances(c.id, c.native, account, settings.rpc || undefined).then((b) =>
-              setPublic((m) => ({ ...m, [c.id]: { ...ZERO, ...b } })),
+              setPublic((m) => withBalances(m, c.id, b)),
             ),
           ),
         ).then((results) => {
@@ -448,7 +464,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         const load = account
           ? readBalances(c, net.native, account, settings.rpc || undefined).then((b) => {
               preloaded.current = `${account}:${c}`;
-              setPublic((m) => ({ ...m, [c]: { ...ZERO, ...b } }));
+              setPublic((m) => withBalances(m, c, b));
               setBalanceStatus('live');
             })
           : gasPrice(c, settings.rpc || undefined).then(() => undefined);

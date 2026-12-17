@@ -1,8 +1,8 @@
 /* swap: interaction and layout pass, loaded after the base styles. */
 
 /*
- * Press timing for the swap card's controls: down and back in 100 ms on one ease-out curve that never passes rest.
- * Hover and colour changes have no transition at all, so the surface under the pointer answers in the same frame.
+ * Press timing for the swap card's controls: down and back in 120 ms on one ease-out curve that never passes rest.
+ * Hover and colour changes ease over 140 ms, quick enough that the surface under the pointer still answers at once.
  */
 .modes__tab,
 .box .well,
@@ -10,7 +10,7 @@
 .box .act,
 .box .well__pick,
 .rate__flip {
-  --press: 100ms cubic-bezier(0.17, 0.67, 0.45, 1);
+  --press: var(--d-press) var(--ease-out);
 }
 
 /* ---- Tabs: Swap, Send, Withdraw ---- */
@@ -22,7 +22,7 @@
   padding: 0 12px;
   font-size: var(--fs-ui);
   font-weight: var(--fw-ui);
-  transition: none;
+  transition: color var(--d-fast) var(--ease-out);
 }
 
 /* ---- Panels ---- */
@@ -32,7 +32,9 @@
 .box .well {
   transition:
     transform var(--press),
-    opacity 80ms var(--ease-out);
+    opacity var(--d-fast) var(--ease-out),
+    background-color var(--d-fast) var(--ease-out),
+    box-shadow var(--d-base) var(--ease-out);
 }
 /* The side being edited firms up its outline; keyboard focus lands here too, since the amount field draws no ring. */
 :root:not([data-theme='dark']) .box .well:not(.well--pick):focus-within,
@@ -51,18 +53,23 @@
   line-height: 18px;
 }
 
-/* A quote on its way: the last figure stays, faded, and snaps back to full ink when the new one lands. */
+/* A quote on its way: the last figure stays, faded, and eases back to full ink as the new one rolls in. */
+.box .well__input--out,
+.box .well__usd {
+  transition: color var(--d-base) var(--ease-out);
+}
 .box .well__num[data-pending] .well__input--out,
 .box .well__num[data-pending] .well__usd {
   color: color-mix(in srgb, var(--ink) 46%, transparent);
 }
 /* The first quote fades in once; later ones replace the figure in place with no motion. */
 .box .well .fig-in {
-  animation: swap-fade-in 200ms var(--ease-out);
+  animation: swap-fade-in var(--d-move) var(--ease-settle);
 }
 @keyframes swap-fade-in {
   from {
     opacity: 0;
+    translate: 0 4px;
   }
 }
 
@@ -94,7 +101,7 @@
   }
 }
 
-/* Amount shortcuts: the micro size, and no fade on hover. */
+/* Amount shortcuts: the micro size. */
 .well__reveal .chip.chip--sm {
   font-size: var(--fs-xs);
 }
@@ -107,7 +114,9 @@
 [data-theme='dark'] .box .flip__btn {
   transition:
     transform var(--press),
-    opacity 80ms var(--ease-out);
+    opacity var(--d-fast) var(--ease-out),
+    background-color var(--d-fast) var(--ease-out),
+    color var(--d-fast) var(--ease-out);
 }
 @media (prefers-reduced-motion: reduce) {
   .box .flip__btn:active {
@@ -206,7 +215,9 @@
   font: inherit;
   color: inherit;
   cursor: pointer;
-  transition: opacity 80ms var(--ease-out);
+  transition:
+    opacity var(--d-fast) var(--ease-out),
+    color var(--d-fast) var(--ease-out);
 }
 .tsum__toggle:active {
   opacity: 0.75;
@@ -224,7 +235,7 @@
 }
 .tsum__chev {
   flex: none;
-  transition: transform 200ms var(--ease-out);
+  transition: transform var(--d-move) var(--ease-settle);
 }
 .tsum[data-open] .tsum__chev {
   transform: rotate(180deg);
@@ -257,7 +268,9 @@
   overflow: hidden;
   text-overflow: ellipsis;
   cursor: pointer;
-  transition: opacity 80ms var(--ease-out);
+  transition:
+    opacity var(--d-fast) var(--ease-out),
+    color var(--d-fast) var(--ease-out);
 }
 .rate__flip:active {
   opacity: 0.75;
@@ -326,5 +339,286 @@
   }
   .pp__btn > svg {
     display: none;
+  }
+}
+
+/*
+ * ==== Trade card signature ====
+ * A 28px frame around a seamed pair: Sell and Buy meet on a tight 8px seam where a round hinge (the flip) sits, while
+ * their outer corners run parallel to the frame (28 less the 8px padding). Surfaces stay neutral; lime marks only
+ * what is chosen or being edited. A hairline of light along each panel's top edge gives the lift, not a heavy shadow.
+ * Scoped to .swapcol #panel so it outranks the earlier #panel passes and leaves the home page's picture alone.
+ */
+.swapcol {
+  --moor-mark: var(--hue-lime);
+  --moor-focus: color-mix(in oklab, var(--hue-lime) 58%, transparent);
+  --moor-light: rgb(255 255 255 / 0.85);
+  --moor-raised: #ffffff;
+  --moor-hinge: #ffffff;
+}
+[data-theme='dark'] .swapcol {
+  --moor-mark: var(--accent);
+  --moor-focus: color-mix(in oklab, var(--accent) 52%, transparent);
+  --moor-light: rgb(255 255 255 / 0.05);
+  --moor-raised: rgb(255 255 255 / 0.09);
+  --moor-hinge: color-mix(in oklab, var(--trade-frame, #161717), #ffffff 10%);
+}
+
+/* A touch more depth than the page's well grey, so the panels read against the white frame. */
+:root:not([data-theme='dark']) .swapcol #panel {
+  --trade-out: #f4f5f3;
+}
+.swapcol #panel {
+  border-radius: 28px;
+  box-shadow:
+    inset 0 0 0 1px var(--hairline),
+    0 1px 2px rgb(11 13 12 / 0.04),
+    0 24px 48px -32px rgb(11 13 12 / 0.22);
+}
+[data-theme='dark'] .swapcol #panel {
+  box-shadow:
+    inset 0 0 0 1px var(--hairline),
+    inset 0 1px 0 rgb(255 255 255 / 0.04),
+    0 24px 48px -28px rgb(0 0 0 / 0.7);
+}
+
+/* ---- Panels ---- */
+.swapcol #panel .well,
+.swapcol #panel .well:hover {
+  border-radius: 20px;
+  box-shadow: inset 0 1px 0 var(--moor-light);
+}
+.swapcol #panel .well:not(.well--pick):focus-within {
+  box-shadow:
+    inset 0 1px 0 var(--moor-light),
+    inset 0 0 0 1.5px var(--moor-focus);
+}
+/* The seam: the two sides of a trade pinch to 8px where they meet, around the round hinge. */
+.swapcol #panel .well:has(+ .flip) {
+  border-bottom-left-radius: 8px;
+  border-bottom-right-radius: 8px;
+}
+.swapcol #panel .flip + .well {
+  border-top-left-radius: 8px;
+  border-top-right-radius: 8px;
+}
+
+/* ---- Hinge (flip) ---- */
+.swapcol #panel .flip__btn,
+.swapcol #panel .flip__btn:hover {
+  top: -22px;
+  width: 44px;
+  height: 44px;
+  border: 4px solid var(--trade-frame);
+  border-radius: 50%;
+  background: var(--moor-hinge);
+  background-clip: padding-box;
+  box-shadow:
+    inset 0 0 0 1px var(--hairline),
+    0 2px 6px -2px rgb(11 13 12 / 0.14);
+  color: var(--ink);
+  transition:
+    transform var(--press),
+    opacity var(--d-fast) var(--ease-out),
+    color var(--d-fast) var(--ease-out),
+    box-shadow var(--d-base) var(--ease-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  .swapcol #panel .flip__btn:hover {
+    color: var(--moor-mark);
+    box-shadow:
+      inset 0 0 0 1px var(--moor-focus),
+      0 2px 6px -2px rgb(11 13 12 / 0.14);
+  }
+}
+.swapcol #panel .flip__btn:focus-visible {
+  outline: 2px solid var(--moor-focus);
+  outline-offset: 0;
+}
+/* Half a turn per press, landing on the spring curve. */
+.swapcol #panel .flip__btn svg {
+  transition: transform var(--d-slow) var(--ease-settle);
+}
+
+/* ---- Tabs: a recessed track with one raised, lime-ticked marker ---- */
+.swapcol .modes {
+  gap: 2px;
+  padding: 3px;
+  border-radius: 14px;
+  background: color-mix(in oklab, var(--ink) 5%, transparent);
+}
+.swapcol .modes__tab {
+  height: 32px;
+  border-radius: 11px;
+}
+.swapcol .modes__tab::after {
+  inset: -3px 0;
+}
+.swapcol .modes__pill {
+  border-radius: 11px;
+  background: var(--moor-raised);
+  box-shadow:
+    0 1px 2px rgb(11 13 12 / 0.08),
+    inset 0 0 0 1px var(--hairline);
+}
+.swapcol .modes__pill::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 3px;
+  width: 12px;
+  height: 2px;
+  margin-left: -6px;
+  border-radius: 1px;
+  background: var(--moor-mark);
+}
+.swapcol .modes__tab:focus-visible {
+  outline: 2px solid var(--moor-focus);
+  outline-offset: 1px;
+}
+
+/* ---- Tab switch: the new panel drifts in from the side it was reached from, on the spring curve ---- */
+#panel .box__panel--in {
+  animation: moor-panel-fade var(--d-base) var(--ease-out);
+}
+#panel .box__panel--in[data-dir='1'] {
+  animation: moor-panel-next var(--d-move) var(--ease-settle);
+}
+#panel .box__panel--in[data-dir='-1'] {
+  animation: moor-panel-prev var(--d-move) var(--ease-settle);
+}
+@keyframes moor-panel-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes moor-panel-next {
+  from {
+    opacity: 0;
+    transform: translateX(20px);
+  }
+}
+@keyframes moor-panel-prev {
+  from {
+    opacity: 0;
+    transform: translateX(-20px);
+  }
+}
+
+/* ---- Shortcut chips: they arrive one after another (25 ms apart) and leave together, faster ---- */
+.swapcol #panel .well__reveal {
+  opacity: 1;
+  transform: none;
+  transition: none;
+}
+.swapcol #panel .well__reveal > * {
+  --stag: 0ms;
+  opacity: 0;
+  translate: 0 -4px;
+  scale: 0.92;
+  transition:
+    opacity var(--d-fast) var(--ease-exit),
+    translate var(--d-fast) var(--ease-exit),
+    scale var(--d-fast) var(--ease-exit),
+    transform var(--press),
+    background-color var(--d-fast) var(--ease-out),
+    color var(--d-fast) var(--ease-out);
+}
+.swapcol #panel .well__reveal > :nth-child(2) {
+  --stag: 25ms;
+}
+.swapcol #panel .well__reveal > :nth-child(3) {
+  --stag: 50ms;
+}
+.swapcol #panel .well__reveal > :nth-child(4) {
+  --stag: 75ms;
+}
+.swapcol #panel .well:focus-within .well__reveal > * {
+  opacity: 1;
+  translate: 0 0;
+  scale: 1;
+  transition:
+    opacity var(--d-base) var(--ease-out) var(--stag),
+    translate var(--d-move) var(--ease-settle) var(--stag),
+    scale var(--d-move) var(--ease-settle) var(--stag),
+    transform var(--press),
+    background-color var(--d-fast) var(--ease-out),
+    color var(--d-fast) var(--ease-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  .swapcol #panel .well:hover .well__reveal > * {
+    opacity: 1;
+    translate: 0 0;
+    scale: 1;
+    transition:
+      opacity var(--d-base) var(--ease-out) var(--stag),
+      translate var(--d-move) var(--ease-settle) var(--stag),
+      scale var(--d-move) var(--ease-settle) var(--stag),
+      transform var(--press),
+      background-color var(--d-fast) var(--ease-out),
+      color var(--d-fast) var(--ease-out);
+  }
+}
+/* No hover to wait for: the chips are always there, and rise in once when they first appear. */
+@media (hover: none), (pointer: coarse) {
+  .swapcol #panel .well__reveal > * {
+    opacity: 1;
+    translate: 0 0;
+    scale: 1;
+    animation: moor-chip-in var(--d-move) var(--ease-settle) var(--stag) backwards;
+  }
+}
+@keyframes moor-chip-in {
+  from {
+    opacity: 0;
+    translate: 0 -4px;
+    scale: 0.92;
+  }
+}
+
+/* ---- Main action: concentric with the frame; every state change (ready, busy, done) melts rather than cuts ---- */
+.swapcol #panel .act:not(.act--done),
+.swapcol #panel .act.act--done {
+  border-radius: 20px;
+  transition:
+    transform var(--press),
+    background-color var(--d-move) var(--ease-out),
+    color var(--d-base) var(--ease-out),
+    box-shadow var(--d-base) var(--ease-out),
+    filter var(--d-fast) var(--ease-out);
+}
+.swapcol #panel .act.act--primary:not(:disabled):not(.is-busy) {
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.16);
+}
+
+/* ---- Summary: stale figures ease back to full ink; opened rows arrive one after another ---- */
+.tsum__lead,
+.tsum__fee,
+.sdetails dd {
+  transition: color var(--d-base) var(--ease-out);
+}
+.tsum .sdetails > div {
+  animation: moor-row-in var(--d-move) var(--ease-settle) calc(var(--i, 0) * var(--d-stagger))
+    backwards;
+}
+@keyframes moor-row-in {
+  from {
+    opacity: 0;
+    translate: 0 -3px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #panel .box__panel--in[data-dir] {
+    animation: moor-panel-fade var(--d-fast) var(--ease-out);
+  }
+  .swapcol #panel .well__reveal > *,
+  .tsum .sdetails > div {
+    translate: none;
+    scale: none;
+    animation: none;
+  }
+  .swapcol #panel .flip__btn svg {
+    transition: none;
   }
 }

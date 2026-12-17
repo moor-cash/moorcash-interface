@@ -4,7 +4,7 @@ import { SlideThumb } from './Presence';
 import { MenuDotsBold } from './icons';
 
 import { focusSoon } from '../lib/hooks';
-import { EASE_OUT } from '../lib/motion';
+import { POPOVER } from '../lib/motion';
 import { useTheme, type ThemePref } from '../theme';
 
 const THEMES: { id: ThemePref; label: string }[] = [
@@ -12,13 +12,6 @@ const THEMES: { id: ThemePref; label: string }[] = [
   { id: 'light', label: 'Light' },
   { id: 'dark', label: 'Dark' },
 ];
-
-// Settles 8px down into place under the button; closing is a short fade so a second click never waits on it.
-const POP = {
-  initial: { opacity: 0, y: -8 },
-  animate: { opacity: 1, y: 0, transition: { duration: 0.16, ease: EASE_OUT } },
-  exit: { opacity: 0, transition: { duration: 0.08, ease: EASE_OUT } },
-};
 
 /** The "more" menu beside Connect. Theme is the only preference; the line under it says what Moor never collects. */
 export function PrefsMenu() {
@@ -77,7 +70,7 @@ export function PrefsMenu() {
             className="prefs__panel"
             role="group"
             aria-label="Preferences"
-            {...POP}
+            {...POPOVER}
           >
             <div className="prefs__row">
               <span id="prefs-theme">Theme</span>

@@ -195,8 +195,10 @@ describe('portfolio dashboard', () => {
     expect(recent).toHaveTextContent('1.5 ETH');
     fireEvent.click(within(recent).getByRole('button', { name: 'View all activity' }));
     expect(screen.getByRole('tab', { name: 'Activity' })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('heading', { name: '12/16/2026' })).toBeInTheDocument();
-    expect(screen.getByText(/08:45:12 UTC/)).toBeInTheDocument();
+    const table = screen.getByRole('table');
+    expect(within(table).getByRole('columnheader', { name: 'Network' })).toBeInTheDocument();
+    expect(within(table).getByText('Deposited')).toBeInTheDocument();
+    expect(within(table).getByTitle(/08:45:12 UTC/)).toBeInTheDocument();
   });
 
   it('runs the quick actions', () => {
@@ -271,6 +273,18 @@ describe('portfolio before a wallet is connected', () => {
     expect(screen.getByRole('img', { name: 'All value over the past day' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('radio', { name: '1Y' }));
     expect(screen.getByText('this year')).toBeInTheDocument();
+  });
+
+  it('names the sample plainly and signs its returns', () => {
+    renderPage();
+    expect(screen.getByText('Demo wallet').querySelector('svg')).toBeNull();
+    const perf = screen.getByRole('region', { name: 'Performance' });
+    const values = perf.querySelectorAll('dd');
+    expect(values).toHaveLength(3);
+    for (const dd of values) {
+      expect(dd.textContent).toMatch(/^[+−]\$/);
+      expect(dd.className).toMatch(dd.textContent.startsWith('+') ? /--up/ : /--down/);
+    }
   });
 
   it('never records the sample', () => {

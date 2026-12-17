@@ -1,7 +1,15 @@
-import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode, type Ref } from 'react';
-import { AnimatePresence, m } from 'motion/react';
+import {
+  useEffect,
+  useId,
+  useRef,
+  type KeyboardEvent,
+  type MouseEvent,
+  type ReactNode,
+  type Ref,
+} from 'react';
+import { AnimatePresence, m, useIsPresent } from 'motion/react';
 
-import { EASE_OUT } from '../lib/motion';
+import { exitTween, SPRING, tween } from '../lib/motion';
 import type { MenuBar } from '../lib/menuBar';
 
 const OPEN_DELAY = 50;
@@ -18,19 +26,17 @@ export type TriggerProps = {
   onKeyDown: (e: KeyboardEvent<HTMLButtonElement>) => void;
 };
 
-// Drops 8px into place with no scale: a large panel that grows reads as slow. Leaving is a quick fade, so the next
-// menu or click never waits on it.
+// Grows out of its trigger (the transform-origin in chrome.css) on a spring with no overshoot, while the rows inside
+// follow a beat behind (ux-chrome.css). Leaving is a short fade, so the next menu or click never waits on it.
 const DROP = {
-  initial: { opacity: 0, y: -8 },
+  initial: { opacity: 0, y: -6, scale: 0.97 },
   animate: {
     opacity: 1,
     y: 0,
-    transition: {
-      y: { duration: 0.15, ease: EASE_OUT },
-      opacity: { duration: 0.1, ease: EASE_OUT },
-    },
+    scale: 1,
+    transition: { default: SPRING.snappy, opacity: tween(0.16) },
   },
-  exit: { opacity: 0, transition: { duration: 0.08, ease: EASE_OUT } },
+  exit: { opacity: 0, y: -2, scale: 0.985, transition: exitTween(0.12) },
 };
 
 const items = (root: HTMLElement | null) =>
@@ -153,23 +159,57 @@ export function NavMenu({
       {trigger(triggerProps, () => setOpen(open ? null : id))}
       <AnimatePresence>
         {open && (
-          <m.div
+          <DropPanel
             ref={panel}
             id={panelId}
             className={`nav__drop ${panelClassName ?? ''}`}
-            role="menu"
-            aria-label={label}
+            label={label}
             onKeyDown={onKeyDown}
-            onClick={(e) => {
+            onPick={(e) => {
               // A keyboard pick (detail 0) hands focus back to the trigger; a mouse pick leaves no ring behind.
               if ((e.target as HTMLElement).closest('[role="menuitem"]')) close(e.detail === 0);
             }}
-            {...DROP}
           >
             {children}
-          </m.div>
+          </DropPanel>
         )}
       </AnimatePresence>
     </div>
+  );
+}
+
+/** The open panel. While it fades out it lets the pointer through, so a click meant for the page is never eaten. */
+function DropPanel({
+  ref,
+  id,
+  className,
+  label,
+  onKeyDown,
+  onPick,
+  children,
+}: {
+  ref: Ref<HTMLDivElement>;
+  id: string;
+  className: string;
+  label: string;
+  onKeyDown: (e: KeyboardEvent<HTMLElement>) => void;
+  onPick: (e: MouseEvent<HTMLDivElement>) => void;
+  children: ReactNode;
+}) {
+  const present = useIsPresent();
+  return (
+    <m.div
+      ref={ref}
+      id={id}
+      className={className}
+      role="menu"
+      aria-label={label}
+      style={{ pointerEvents: present ? 'auto' : 'none' }}
+      onKeyDown={onKeyDown}
+      onClick={onPick}
+      {...DROP}
+    >
+      {children}
+    </m.div>
   );
 }

@@ -5,30 +5,28 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type CSSProperties,
   type KeyboardEvent,
   type ReactNode,
+  type RefObject,
 } from 'react';
 import { AnimatePresence, m } from 'motion/react';
 import {
   AltArrowDownLinear,
   ArrowDownLinear,
   ArrowRightLinear,
-  ArrowRightUpBold,
   ArrowUpLinear,
-  DownloadMinimalisticBold,
   HandMoneyBold,
   InfoCircleBold,
   MagnifierLinear,
   RefreshLinear,
-  TransferHorizontalBold,
-  UploadMinimalisticBold,
+  RoundArrowDownBold,
+  RoundArrowUpBold,
+  RoundTransferHorizontalBold,
+  SendPlaneBold,
   WalletBold,
   type Icon,
 } from '../components/icons';
-import { sized } from '../components/sizedIcon';
-import { EyeIcon as SolarEyeBold } from '@solar-icons/react/bold/eye';
-import EyeMini from '@heroicons/react/20/solid/EyeIcon';
-import EyeMicro from '@heroicons/react/16/solid/EyeIcon';
 import {
   CHAINS,
   chainOf,
@@ -49,12 +47,14 @@ import {
 } from '../lib/market';
 import { useMask, useSession } from '../lib/session';
 import { usePopover } from '../lib/hooks';
-import { POPOVER } from '../lib/motion';
+import { POPOVER, prefersReducedMotion, SPRING, tween } from '../lib/motion';
 import { shortHex } from '../lib/address';
 import { ChainMark, TokenIcon } from '../components/Logos';
 import { IconChip, type Hue } from '../components/IconChip';
 import { InfoTip } from '../components/InfoTip';
 import { Mark } from '../components/Mark';
+import { SlideThumb } from '../components/Presence';
+import { TweenNumber } from '../components/RollingNumber';
 import { NAV_GLYPHS, type Tab } from '../components/navItems';
 import { ValueChart, type Tone } from '../components/ValueChart';
 import {
@@ -74,6 +74,7 @@ import {
   utcTime,
   withLive,
   type Change,
+  type Point,
   type Range,
   type Scope,
   type ScopeValues,
@@ -94,8 +95,6 @@ import {
 import '../ux-portfolio.css';
 
 type PriceOf = (s: Symbol) => number | null;
-
-const EyeBold = sized(SolarEyeBold, EyeMini, EyeMicro);
 
 const demoPrice: PriceOf = (s) => DEMO_PRICES[s] ?? null;
 
@@ -139,17 +138,6 @@ const RANGE_NAME: Record<Range, string> = {
   All: 'all recorded time',
 };
 
-/** Each coin's own colour, taken from its logo, for the allocation bars. */
-const COIN_COLOR: Record<Symbol, string> = {
-  ETH: '#627eea',
-  BNB: '#f0b90b',
-  USDC: '#2775ca',
-  USDT: '#26a17b',
-  DAI: '#f5ac37',
-  WBTC: '#f7931a',
-  USDG: '#a3c94f',
-};
-
 type View = 'overview' | 'tokens' | 'activity';
 const VIEWS: { id: View; label: string }[] = [
   { id: 'overview', label: 'Overview' },
@@ -190,6 +178,79 @@ function percentText(p: number) {
   const text = `${Math.abs(p * 100).toFixed(2)}%`;
   return text === '0.00%' && p !== 0 ? '<0.01%' : text;
 }
+
+/** Pixels of scroll over which the sample's connect bar goes from hidden to fully in. */
+const DOCK_RUN = 200;
+/** Pixels of scroll over which the profile row folds once the bar is stuck under the site header. */
+const FOLD_RUN = 56;
+/** Pixels of scroll over which the stuck bar's backdrop fades in. */
+const STUCK_RUN = 12;
+
+const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
+
+/** One cached formatter: the counting total calls it every frame. */
+const USD = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
+const usdFast = (n: number) => USD.format(n);
+
+/**
+ * The chart point under the pointer. Only the headline subscribes, so moving across the chart re-renders the figure
+ * and nothing else on the page.
+ */
+function createPick() {
+  let value: number | null = null;
+  const subs = new Set<() => void>();
+  return {
+    get: () => value,
+    set: (next: number | null) => {
+      if (next === value) return;
+      value = next;
+      subs.forEach((f) => f());
+    },
+    subscribe: (f: () => void) => {
+      subs.add(f);
+      return () => {
+        subs.delete(f);
+      };
+    },
+  };
+}
+type PickStore = ReturnType<typeof createPick>;
+
+/**
+ * Sections that start below the window rise into place as they scroll in; anything already on screen is left
+ * alone, so nothing above the fold ever flickers. Reduced motion skips it.
+ */
+function useRevealOnEnter(refs: RefObject<HTMLElement | null>[], key: unknown) {
+  useLayoutEffect(() => {
+    if (typeof IntersectionObserver === 'undefined' || prefersReducedMotion()) return;
+    const below = refs
+      .map((r) => r.current)
+      .filter(
+        (el): el is HTMLElement => !!el && el.getBoundingClientRect().top > window.innerHeight,
+      );
+    if (!below.length) return;
+    below.forEach((el) => el.setAttribute('data-pending', ''));
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          entry.target.removeAttribute('data-pending');
+          io.unobserve(entry.target);
+        }
+      },
+      { rootMargin: '0px 0px -6% 0px' },
+    );
+    below.forEach((el) => io.observe(el));
+    return () => {
+      io.disconnect();
+      below.forEach((el) => el.removeAttribute('data-pending'));
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the refs are stable; `key` says when to look again
+  }, [key]);
+}
+
+/** The row's place in a staggered list, for the CSS that times its entrance. */
+const rowIndex = (i: number) => ({ '--i': i }) as CSSProperties;
 
 /** Less than half a cent either way is no change at all. */
 const toneOf = (n: number | null): Tone =>
@@ -259,6 +320,24 @@ const KIND_GLYPH: Record<Activity['kind'], { icon: Icon; hue: Hue }> = {
   Withdraw: NAV_GLYPHS.withdraw,
   Receive: { icon: HandMoneyBold, hue: 'blue' },
 };
+
+type ActKind = 'all' | Activity['kind'];
+const ACT_KINDS: { id: ActKind; label: string }[] = [
+  { id: 'all', label: 'All types' },
+  { id: 'Swap', label: 'Swaps' },
+  { id: 'Send', label: 'Sends' },
+  { id: 'Receive', label: 'Receipts' },
+  { id: 'Deposit', label: 'Deposits' },
+  { id: 'Withdraw', label: 'Withdrawals' },
+];
+
+type ActSpan = 'all' | 'day' | 'week' | 'month';
+const ACT_SPANS: { id: ActSpan; label: string; ms: number }[] = [
+  { id: 'all', label: 'All time', ms: Infinity },
+  { id: 'day', label: '24 hours', ms: 24 * 3_600_000 },
+  { id: 'week', label: '7 days', ms: 7 * 24 * 3_600_000 },
+  { id: 'month', label: '30 days', ms: 30 * 24 * 3_600_000 },
+];
 
 /** "USDC → DAI" for a swap, "Deposit USDC" for the rest. */
 function titleOf(a: Activity) {
@@ -432,27 +511,18 @@ function NetworkFilter({
   );
 }
 
-/** All / Private / Public as three plain words; a soft pill sits under the chosen one and slides between them. */
-function ScopeSwitch({ value, onChange }: { value: Scope; onChange: (s: Scope) => void }) {
-  const root = useRef<HTMLDivElement>(null);
+/** All / Private / Public as three plain words; a soft pill sits under the chosen one and glides between them. */
+function ScopeSwitch({
+  value,
+  onChange,
+  group,
+}: {
+  value: Scope;
+  onChange: (s: Scope) => void;
+  group: string;
+}) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
-  const [pill, setPill] = useState<{ x: number; w: number } | null>(null);
   const index = SCOPES.findIndex((s) => s.value === value);
-
-  // The words differ in width, so the pill takes the chosen button's measured box.
-  useLayoutEffect(() => {
-    const place = () => {
-      const el = refs.current[index];
-      if (el) setPill({ x: el.offsetLeft, w: el.offsetWidth });
-    };
-    place();
-    // Fonts loading late and the phone layout's tighter padding both change the widths.
-    void document.fonts?.ready.then(place);
-    if (!root.current || typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(place);
-    ro.observe(root.current);
-    return () => ro.disconnect();
-  }, [index]);
 
   const move = (e: KeyboardEvent) => {
     const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
@@ -464,20 +534,7 @@ function ScopeSwitch({ value, onChange }: { value: Scope; onChange: (s: Scope) =
   };
 
   return (
-    <div
-      ref={root}
-      className="pfd__scope"
-      role="radiogroup"
-      aria-label="Balance to show"
-      onKeyDown={move}
-    >
-      {pill && (
-        <span
-          className="pfd__scope-pill"
-          style={{ width: pill.w, transform: `translateX(${pill.x}px)` }}
-          aria-hidden="true"
-        />
-      )}
+    <div className="pfd__scope" role="radiogroup" aria-label="Balance to show" onKeyDown={move}>
       {SCOPES.map((s, i) => (
         <button
           key={s.value}
@@ -491,6 +548,7 @@ function ScopeSwitch({ value, onChange }: { value: Scope; onChange: (s: Scope) =
           className="pfd__scope-opt"
           onClick={() => onChange(s.value)}
         >
+          {s.value === value && <SlideThumb group={group} className="pfd__scope-pill" />}
           {s.label}
         </button>
       ))}
@@ -498,7 +556,7 @@ function ScopeSwitch({ value, onChange }: { value: Scope; onChange: (s: Scope) =
   );
 }
 
-/** One Performance row: the triangle, the dollars and the percent, or a dash while the cost is not known. */
+/** One Performance row: signed dollars and percent, green up and red down, or a dash while the cost is not known. */
 function PerfRow({
   name,
   r,
@@ -509,17 +567,17 @@ function PerfRow({
   mask: (s: string) => string;
 }) {
   const tone = toneOf(r?.usd ?? null);
+  const sign = tone === 'up' ? '+' : tone === 'down' ? '−' : '';
   return (
     <div>
       <dt>{name}</dt>
-      <dd>
+      <dd className={`pfd__perf-val pfd__perf-val--${tone}`}>
         {r === null ? (
           <span className="pfd__soft">—</span>
         ) : (
           <>
-            <Delta tone={tone} />
-            {mask(usd(Math.abs(r.usd)))}
-            {r.pct !== null && <span className="pfd__soft"> ({mask(percentText(r.pct))})</span>}
+            {mask(`${sign}${usd(Math.abs(r.usd))}`)}
+            {r.pct !== null && <span> ({mask(`${sign}${percentText(r.pct)}`)})</span>}
           </>
         )}
       </dd>
@@ -527,32 +585,107 @@ function PerfRow({
   );
 }
 
-/** A lime banner over the sample wallet, with a few loose MOOR shapes cut off at its edges. */
+/**
+ * A rounded square with one tight corner, the shape the page's tiles, banner and section marks share. Centred on
+ * (cx, cy), side `size`; the bottom-left corner is the tight one.
+ */
+function tagPath(cx: number, cy: number, size: number) {
+  const h = size / 2;
+  const r = size * 0.24;
+  const t = size * 0.07;
+  const [x0, y0, x1, y1] = [cx - h, cy - h, cx + h, cy + h];
+  return (
+    `M${x0 + r},${y0}H${x1 - r}A${r},${r} 0 0 1 ${x1},${y0 + r}V${y1 - r}` +
+    `A${r},${r} 0 0 1 ${x1 - r},${y1}H${x0 + t}A${t},${t} 0 0 1 ${x0},${y1 - t}V${y0 + r}` +
+    `A${r},${r} 0 0 1 ${x0 + r},${y0}Z`
+  );
+}
+
+const RINGS = [96, 152, 208, 264, 320];
+
+/** The sample wallet's banner: the ask on the left, nested tag rings drifting slowly on the right. */
 function DemoBanner({ onConnect }: { onConnect: () => void }) {
   return (
     <div className="pfd__banner">
-      <svg className="pfd__shape pfd__shape--blob-a" viewBox="0 0 120 120" aria-hidden="true">
-        <path d="M62 6c26 2 48 20 51 45 3 26-14 51-40 60-27 9-58-2-68-27C-5 59 8 30 30 15 40 9 50 5 62 6Z" />
+      <svg className="pfd__art" viewBox="0 0 360 240" aria-hidden="true">
+        <g className="pfd__rings">
+          {RINGS.map((size, i) => (
+            <path
+              key={size}
+              className="pfd__ring"
+              d={tagPath(250, 132, size)}
+              style={{ '--k': i } as CSSProperties}
+            />
+          ))}
+        </g>
+        <path className="pfd__tag" d={tagPath(250, 132, 52)} />
+        <rect className="pfd__tag-gem" x="244" y="126" width="12" height="12" rx="2.5" />
+        <rect className="pfd__gem pfd__gem--a" x="96" y="40" width="10" height="10" rx="2" />
+        <rect className="pfd__gem pfd__gem--b" x="64" y="176" width="7" height="7" rx="1.5" />
+        <rect className="pfd__gem pfd__gem--c" x="150" y="210" width="8" height="8" rx="2" />
       </svg>
-      <svg className="pfd__shape pfd__shape--blob-b" viewBox="0 0 120 120" aria-hidden="true">
-        <path d="M58 4c30-2 58 22 58 52 0 31-25 58-57 60C28 118 4 96 4 66 4 37 27 6 58 4Z" />
-      </svg>
-      <svg className="pfd__shape pfd__shape--coin" viewBox="0 0 80 80" aria-hidden="true">
-        <circle cx="40" cy="40" r="37" />
-        <circle cx="40" cy="40" r="26" />
-      </svg>
-      <span className="pfd__shape pfd__shape--sq pfd__shape--sq-a" aria-hidden="true" />
-      <span className="pfd__shape pfd__shape--sq pfd__shape--sq-b" aria-hidden="true" />
-      <span className="pfd__shape pfd__shape--sq pfd__shape--sq-c" aria-hidden="true" />
-      <span className="pfd__shape pfd__shape--sq pfd__shape--sq-d" aria-hidden="true" />
-      <p className="pfd__banner-text">
-        <b>Connect a wallet</b> to view your portfolio
-      </p>
-      <button type="button" className="pfd__sign" onClick={onConnect}>
-        Connect
-      </button>
+      <div className="pfd__banner-copy">
+        <p className="pfd__banner-title">
+          <b>Connect a wallet</b>
+        </p>
+        <p className="pfd__banner-text">
+          See your private and public balances on every network, and how they moved.
+        </p>
+        <button type="button" className="pfd__sign pfd__banner-cta" onClick={onConnect}>
+          Connect
+        </button>
+      </div>
     </div>
   );
+}
+
+/**
+ * The overview's total and change. While a chart point is picked the total counts to that moment's value and the
+ * change runs up to it; the range words give way to the moment's time.
+ */
+function Figure({
+  pick,
+  series,
+  total,
+  change,
+  inflow,
+  rangeText,
+  hidden,
+  mask,
+}: {
+  pick: PickStore;
+  series: Point[];
+  total: number;
+  change: Change | null;
+  inflow: (from: number, to: number) => number;
+  rangeText: string;
+  hidden: boolean;
+  mask: (s: string) => string;
+}) {
+  const at = useSyncExternalStore(pick.subscribe, pick.get, pick.get);
+  const picked = at === null ? null : (series[at] ?? null);
+  const shown = picked && at !== null ? changeOf(series.slice(0, at + 1), inflow) : change;
+  return (
+    <div className="pfd__figure">
+      <p className="pfd__total">
+        {hidden ? (
+          mask(usd(total))
+        ) : (
+          <TweenNumber value={picked ? picked.v : total} format={usdFast} />
+        )}
+      </p>
+      <p className="pfd__pnl" aria-live={picked ? 'off' : undefined}>
+        <Delta tone={toneOf(shown?.usd ?? null)} />
+        <span>{mask(moveText(shown))}</span>
+        <span>{picked ? utcTime(picked.t) : rangeText}</span>
+      </p>
+    </div>
+  );
+}
+
+/** The small lime tag that leads each section title. */
+function SecMark() {
+  return <span className="pfd__sec-mark" aria-hidden="true" />;
 }
 
 function ViewAll({ children, onClick }: { children: ReactNode; onClick: () => void }) {
@@ -627,23 +760,35 @@ export function Portfolio({
   const liveMask = useMask();
   const mask = demo ? (text: string) => text : liveMask;
   const uid = useId();
-  const [view, setView] = useState<View>('overview');
+  const [view, setViewState] = useState<View>('overview');
+  // The first view arrives with the page; only later switches fade in on their own.
+  const [switched, setSwitched] = useState(false);
+  const setView = (next: View) => {
+    if (next === view) return;
+    setSwitched(true);
+    setViewState(next);
+  };
   const [scope, setScope] = useState<Scope>('all');
   const [range, setRange] = useState<Range>('1D');
   const [net, setNet] = useState<NetFilter>('all');
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<SortDir>('desc');
+  const [actQuery, setActQuery] = useState('');
+  const [actKind, setActKind] = useState<ActKind>('all');
+  const [actSpan, setActSpan] = useState<ActSpan>('all');
   const [showHidden, setShowHidden] = useState(false);
   // The chart point under the pointer, if any; the headline shows that moment while it is set.
-  const [pick, setPick] = useState<number | null>(null);
+  const [pick] = useState(createPick);
   // The window ends now, and moves every minute even while nothing new is recorded.
   const [clock, setClock] = useState(() => Date.now());
-  const [compact, setCompact] = useState(false);
-  // In the sample, whether the page has scrolled down to the token list, where the connect bar floats in.
+  // In the sample, whether the connect bar is far enough in to take clicks.
   const [lower, setLower] = useState(false);
   const sentinel = useRef<HTMLSpanElement>(null);
   const bar = useRef<HTMLDivElement>(null);
   const tokensRef = useRef<HTMLElement>(null);
+  const recentRef = useRef<HTMLElement>(null);
+  const dock = useRef<HTMLDivElement>(null);
+  const veil = useRef<HTMLDivElement>(null);
   // Until the first read starts nothing is known, which is still loading rather than an empty wallet.
   const [readStarted, setReadStarted] = useState(allLoading);
   if (allLoading && !readStarted) setReadStarted(true);
@@ -708,32 +853,75 @@ export function Portfolio({
     return () => clearInterval(timer);
   }, [walletAddress, book]);
 
-  // The profile row folds into a slim bar once the page scrolls under the site header.
+  // Stuck under the site header, the bar takes the header's surface and, for a real wallet, the profile row folds
+  // into a slim line. Both follow the scroll position itself rather than a timer, so the fold moves exactly as far
+  // as the page does and reverses the moment the scroll does. Only CSS variables change, never React state.
   useEffect(() => {
     const el = sentinel.current;
     const host = bar.current;
-    if (!el || !host || typeof IntersectionObserver === 'undefined') return;
+    if (!el || !host) return;
     const top = parseFloat(getComputedStyle(host).top) || 0;
-    const io = new IntersectionObserver(
-      ([entry]) => {
-        if (entry) setCompact(!entry.isIntersecting && entry.boundingClientRect.top < top);
-      },
-      { rootMargin: `${-top}px 0px 0px 0px` },
-    );
-    io.observe(el);
-    return () => io.disconnect();
-  }, [connected]);
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      const past = top - el.getBoundingClientRect().top;
+      host.style.setProperty('--stuck', String(clamp01(past / STUCK_RUN)));
+      const fold = demo ? 0 : clamp01(past / FOLD_RUN);
+      host.style.setProperty('--fold-p', String(prefersReducedMotion() ? Math.round(fold) : fold));
+    };
+    const queue = () => {
+      if (!frame) frame = requestAnimationFrame(update);
+    };
+    update();
+    window.addEventListener('scroll', queue, { passive: true });
+    window.addEventListener('resize', queue);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener('scroll', queue);
+      window.removeEventListener('resize', queue);
+    };
+  }, [demo]);
 
-  // The sample's connect bar floats in once the token list scrolls into view, and stays while anything below it shows.
+  // The sample's connect bar fades and rises in over the first DOCK_RUN px of scroll after the token
+  // list enters the screen, and backs out the same way. Never at the very top, even on a tall screen.
   useEffect(() => {
     const el = tokensRef.current;
-    if (!demo || !el || typeof IntersectionObserver === 'undefined') return;
-    const io = new IntersectionObserver(([entry]) => {
-      if (entry) setLower(entry.isIntersecting || entry.boundingClientRect.top < 0);
-    });
-    io.observe(el);
-    return () => io.disconnect();
+    const host = dock.current;
+    if (!demo || !host) return;
+    if (!el) {
+      host.style.setProperty('--dock-p', '0');
+      veil.current?.style.setProperty('--dock-p', '0');
+      setLower(false);
+      return;
+    }
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      const into = Math.min(window.innerHeight - el.getBoundingClientRect().top, window.scrollY);
+      // A page that scrolls less than DOCK_RUN in all still brings the bar fully in at its end.
+      const room = document.documentElement.scrollHeight - window.innerHeight;
+      const run = Math.min(DOCK_RUN, room);
+      const p = run > 0 ? clamp01(into / run) : 0;
+      // Eased so the bar arrives quickly and settles gently, like the rest of the page's motion.
+      const e = prefersReducedMotion() ? Math.round(p) : 1 - (1 - p) ** 3;
+      host.style.setProperty('--dock-p', String(e));
+      veil.current?.style.setProperty('--dock-p', String(e));
+      setLower(p > 0.5);
+    };
+    const queue = () => {
+      if (!frame) frame = requestAnimationFrame(update);
+    };
+    update();
+    window.addEventListener('scroll', queue, { passive: true });
+    window.addEventListener('resize', queue);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener('scroll', queue);
+      window.removeEventListener('resize', queue);
+    };
   }, [demo, view]);
+
+  useRevealOnEnter([tokensRef, recentRef], view);
 
   // What the page shows: the networks the filter picks.
   const sel = net === 'all' ? perChain : perChain.filter((x) => x.c.id === net);
@@ -814,9 +1002,6 @@ export function Portfolio({
   const change = changeOf(series, inflow);
   const tone = toneOf(change?.usd ?? null);
   const scopeName = SCOPES.find((x) => x.value === scope)!.label;
-  const picked = showFigures && pick !== null ? (series[pick] ?? null) : null;
-  const shownChange = picked ? changeOf(series.slice(0, pick! + 1), inflow) : change;
-  const shownTone = toneOf(shownChange?.usd ?? null);
 
   const returns = !showFigures
     ? null
@@ -846,23 +1031,14 @@ export function Portfolio({
       </button>
     );
   else if (hidden || total === null) headline = mask(totalText);
-  else headline = <Money text={picked ? usd(picked.v) : totalText} />;
-
-  // While a chart point is picked, the change runs up to it and the moment replaces the range words.
-  const pnl = showFigures && (
-    <p className="pfd__pnl" aria-live={picked ? 'off' : undefined}>
-      <Delta tone={shownTone} />
-      <span>{mask(moveText(shownChange))}</span>
-      <span>{picked ? utcTime(picked.t) : RANGE_TEXT[range]}</span>
-    </p>
-  );
+  else headline = <Money text={totalText} />;
 
   // In the sample every action needs a wallet first, so each one opens the connect flow.
   const actions: [string, Icon, () => void][] = [
-    ['Deposit', DownloadMinimalisticBold, demo ? onConnect : onMoveIn],
-    ['Swap', TransferHorizontalBold, demo ? onConnect : () => onTab('swap')],
-    ['Send', ArrowRightUpBold, demo ? onConnect : () => onTab('send')],
-    ['Withdraw', UploadMinimalisticBold, demo ? onConnect : () => onTab('withdraw')],
+    ['Deposit', RoundArrowDownBold, demo ? onConnect : onMoveIn],
+    ['Swap', RoundTransferHorizontalBold, demo ? onConnect : () => onTab('swap')],
+    ['Send', SendPlaneBold, demo ? onConnect : () => onTab('send')],
+    ['Withdraw', RoundArrowUpBold, demo ? onConnect : () => onTab('withdraw')],
   ];
 
   const tokensEmpty = (
@@ -895,8 +1071,8 @@ export function Portfolio({
     ? skeletonRows(5)
     : privateBlocked
       ? []
-      : held.slice(0, 5).map((h) => (
-          <tr key={h.t.symbol}>
+      : held.slice(0, 5).map((h, i) => (
+          <tr key={h.t.symbol} className="pfd__row" style={rowIndex(i)}>
             <td>
               <TokenName t={h.t} chains={h.chains} />
             </td>
@@ -913,9 +1089,23 @@ export function Portfolio({
 
   const overview = (
     <div className="pfd__over">
+      {showFigures && total !== null ? (
+        <Figure
+          pick={pick}
+          series={series}
+          total={total}
+          change={change}
+          inflow={inflow}
+          rangeText={RANGE_TEXT[range]}
+          hidden={hidden}
+          mask={mask}
+        />
+      ) : (
+        <div className="pfd__figure">
+          <p className="pfd__total">{headline}</p>
+        </div>
+      )}
       <div className="pfd__hero">
-        <p className="pfd__total">{headline}</p>
-        {pnl}
         <ValueChart
           className="pfd__chart"
           points={showFigures ? series : []}
@@ -923,7 +1113,8 @@ export function Portfolio({
           label={`${scopeName} value over ${RANGE_NAME[range]}`}
           format={(v) => mask(usd(v))}
           showValues={!hidden}
-          onPick={setPick}
+          valueAxis
+          onPick={pick.set}
         />
         <div className="pfd__ranges" role="radiogroup" aria-label="Time range">
           {RANGES.map((r) => (
@@ -935,6 +1126,7 @@ export function Portfolio({
               className="pfd__range"
               onClick={() => setRange(r)}
             >
+              {r === range && <SlideThumb group={`${uid}-range`} className="pfd__range-pill" />}
               {r}
             </button>
           ))}
@@ -944,16 +1136,25 @@ export function Portfolio({
       <div className="pfd__side">
         <nav className="pfd__actions" aria-label="Actions">
           {actions.map(([name, Glyph, run]) => (
-            <button key={name} type="button" className="pfd__action" onClick={run}>
-              <Glyph size={24} aria-hidden="true" />
-              {name}
+            <button
+              key={name}
+              type="button"
+              className="pfd__action"
+              data-act={name.toLowerCase()}
+              onClick={run}
+            >
+              <span className="pfd__action-name">{name}</span>
+              <Glyph size={24} className="pfd__action-glyph" aria-hidden="true" />
             </button>
           ))}
         </nav>
 
         <section className="pfd__perf" aria-labelledby={`${uid}-perf`}>
           <header className="pfd__perf-head">
-            <h2 id={`${uid}-perf`}>Performance</h2>
+            <h2 id={`${uid}-perf`}>
+              <SecMark />
+              Performance
+            </h2>
             <InfoTip label="How are returns counted?">
               A token costs what it was worth when you deposited, received or swapped into it, at
               the price this browser recorded then. Unrealized is what you hold now over that cost;
@@ -972,21 +1173,19 @@ export function Portfolio({
 
       <hr className="pfd__rule" />
 
-      <section
-        ref={tokensRef}
-        className="pfd__tokens"
-        data-fade={demo || undefined}
-        aria-labelledby={`${uid}-tokens`}
-      >
+      <section ref={tokensRef} className="pfd__tokens" aria-labelledby={`${uid}-tokens`}>
         <header className="pfd__sec-head">
           <h2 id={`${uid}-tokens`}>
-            Tokens
-            {showFigures && !hidden && (
-              <>
-                {' · '}
-                <Money text={usd(listed)} />
-              </>
-            )}
+            <SecMark />
+            <span>
+              Tokens
+              {showFigures && !hidden && (
+                <>
+                  {' · '}
+                  <Money text={usd(listed)} />
+                </>
+              )}
+            </span>
           </h2>
           <p>
             {held.length} {held.length === 1 ? 'token' : 'tokens'}
@@ -1010,9 +1209,12 @@ export function Portfolio({
         <ViewAll onClick={() => setView('tokens')}>View all tokens</ViewAll>
       </section>
 
-      <section className="pfd__recent" aria-labelledby={`${uid}-recent`}>
+      <section ref={recentRef} className="pfd__recent" aria-labelledby={`${uid}-recent`}>
         <header className="pfd__sec-head">
-          <h2 id={`${uid}-recent`}>Recent activity</h2>
+          <h2 id={`${uid}-recent`}>
+            <SecMark />
+            Recent activity
+          </h2>
           {!activityLocked && (
             <p>
               {weekCount} {weekCount === 1 ? 'transaction' : 'transactions'} in the last 7 days
@@ -1043,10 +1245,10 @@ export function Portfolio({
           </div>
         ) : (
           <ul className="pfd__acts">
-            {recent.map((a) => {
+            {recent.map((a, i) => {
               const at = atOf(a);
               return (
-                <li key={a.id} className="pfd__act">
+                <li key={a.id} className="pfd__act pfd__row" style={rowIndex(i)}>
                   <ActFace a={a} />
                   <span className="pfd__act-main">
                     <small>{KIND_DONE[a.kind]}</small>
@@ -1084,7 +1286,7 @@ export function Portfolio({
               <Delta tone={tone} />
               <span>{mask(moveText(change))}</span>
               <span>
-                · {held.length} {held.length === 1 ? 'token' : 'tokens'}
+                • {held.length} {held.length === 1 ? 'token' : 'tokens'}
               </span>
             </p>
           )}
@@ -1115,12 +1317,12 @@ export function Portfolio({
                   className="pfd__sort"
                   onClick={() => setSort((s) => (s === 'desc' ? 'asc' : 'desc'))}
                 >
-                  Value
                   {sort === 'desc' ? (
-                    <ArrowDownLinear size={14} aria-hidden="true" />
+                    <ArrowDownLinear size={16} aria-hidden="true" />
                   ) : (
-                    <ArrowUpLinear size={14} aria-hidden="true" />
+                    <ArrowUpLinear size={16} aria-hidden="true" />
                   )}
+                  Value
                 </button>
               </th>
               <th scope="col">Unrealized P/L</th>
@@ -1131,11 +1333,11 @@ export function Portfolio({
             {loading
               ? skeletonRows(8)
               : !privateBlocked &&
-                found.map((h) => {
+                found.map((h, i) => {
                   const share = listed && h.v !== null ? Math.min(1, h.v / listed) : 0;
                   const dt = dayTone(h.day);
                   return (
-                    <tr key={h.t.symbol}>
+                    <tr key={h.t.symbol} className="pfd__row" style={rowIndex(i)}>
                       <td>
                         <TokenName t={h.t} chains={h.chains} />
                       </td>
@@ -1162,13 +1364,7 @@ export function Portfolio({
                         <span className="pfd__alloc">
                           {Math.round(share * 1000) / 10}%
                           <span className="pfd__bar" aria-hidden="true">
-                            <span
-                              className="pfd__fill"
-                              style={{
-                                transform: `scaleX(${share})`,
-                                background: COIN_COLOR[h.t.symbol],
-                              }}
-                            />
+                            <span className="pfd__fill" style={{ transform: `scaleX(${share})` }} />
                           </span>
                         </span>
                       </td>
@@ -1177,8 +1373,8 @@ export function Portfolio({
                 })}
             {!loading &&
               showHidden &&
-              foundEmpty.map((h) => (
-                <tr key={h.t.symbol} className="pfd__zero">
+              foundEmpty.map((h, i) => (
+                <tr key={h.t.symbol} className="pfd__zero pfd__row" style={rowIndex(i)}>
                   <td>
                     <TokenName t={h.t} chains={[]} />
                   </td>
@@ -1213,57 +1409,109 @@ export function Portfolio({
     </div>
   );
 
-  const groups = new Map<string, Activity[]>();
-  for (const a of flows) {
+  const aq = actQuery.trim().toLowerCase();
+  const spanMs = ACT_SPANS.find((s) => s.id === actSpan)?.ms ?? Infinity;
+  const actRows = flows.filter((a) => {
+    if (actKind !== 'all' && a.kind !== actKind) return false;
     const at = atOf(a);
-    const label = at ? utcDay(at) : 'Earlier';
-    groups.set(label, [...(groups.get(label) ?? []), a]);
-  }
+    if (spanMs !== Infinity && (!at || now - at.getTime() > spanMs)) return false;
+    return !aq || `${titleOf(a)} ${a.amount} ${chainOf(a.chain).name}`.toLowerCase().includes(aq);
+  });
 
   const activityView = (
-    <div className="hist pfd__hist">
+    <div className="pfd__aview">
+      <div className="pfd__atools">
+        <label className="pfd__filter">
+          <span className="sr-only">Type</span>
+          <select value={actKind} onChange={(e) => setActKind(e.target.value as ActKind)}>
+            {ACT_KINDS.map((k) => (
+              <option key={k.id} value={k.id}>
+                {k.label}
+              </option>
+            ))}
+          </select>
+          <AltArrowDownLinear size={20} aria-hidden="true" />
+        </label>
+        <label className="pfd__filter">
+          <span className="sr-only">Time</span>
+          <select value={actSpan} onChange={(e) => setActSpan(e.target.value as ActSpan)}>
+            {ACT_SPANS.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.label}
+              </option>
+            ))}
+          </select>
+          <AltArrowDownLinear size={20} aria-hidden="true" />
+        </label>
+        <label className="pfd__search">
+          <MagnifierLinear size={20} aria-hidden="true" />
+          <input
+            type="search"
+            placeholder="Search activity"
+            aria-label="Search activity"
+            value={actQuery}
+            onChange={(e) => setActQuery(e.target.value)}
+          />
+        </label>
+      </div>
       {activityLocked ? (
         <button type="button" className="pfd__sign" onClick={onOpenPrivate}>
           Sign to read your activity
         </button>
+      ) : actRows.length === 0 ? (
+        <p className="pfd__nodata">
+          {flows.length === 0 ? 'Nothing here yet.' : 'No activity matches these filters.'}
+        </p>
       ) : (
-        flows.length === 0 && <p className="hist__none">Nothing here yet.</p>
-      )}
-      {[...groups].map(([label, rows]) => (
-        <section key={label} className="hist__group" aria-label={label}>
-          <h3 className="hist__day">{label}</h3>
-          <ol className="hist__list">
-            {rows.map((a) => {
-              const at = atOf(a);
-              return (
-                <li key={a.id}>
-                  <div className="hist__row">
-                    <span className="hist__icon">
-                      <EntryIcon a={a} />
-                    </span>
-                    <span className="hist__main">
-                      <b>{titleOf(a)}</b>
-                      <span className="hist__meta">
-                        <span className="hist__net">{chainOf(a.chain).name}</span>
-                        {at && <span>{` · ${utcClock(at)}`}</span>}
+        <div className="pfd__scroll">
+          <table className="pfd__table pfd__table--acts">
+            <thead>
+              <tr>
+                <th scope="col">Time</th>
+                <th scope="col">Type</th>
+                <th scope="col">Amount</th>
+                <th scope="col">Network</th>
+              </tr>
+            </thead>
+            <tbody>
+              {actRows.map((a, i) => {
+                const at = atOf(a);
+                const Glyph = KIND_GLYPH[a.kind].icon;
+                return (
+                  <tr key={a.id} className="pfd__row" style={rowIndex(i)}>
+                    <td className="pfd__soft" title={at ? utcClock(at) : undefined}>
+                      {at ? utcWhen(at, today) : (a.when ?? '')}
+                    </td>
+                    <td>
+                      <span className="pfd__kind">
+                        <Glyph size={16} aria-hidden="true" />
+                        {KIND_DONE[a.kind]}
                         {a.status !== 'Completed' && (
-                          <span>
-                            {' · '}
-                            <span className={`status status--${a.status.toLowerCase()}`}>
-                              {a.status}
-                            </span>
+                          <span className={`status status--${a.status.toLowerCase()}`}>
+                            {a.status}
                           </span>
                         )}
                       </span>
-                    </span>
-                    <Amounts a={a} mask={mask} />
-                  </div>
-                </li>
-              );
-            })}
-          </ol>
-        </section>
-      ))}
+                    </td>
+                    <td>
+                      <span className="pfd__amt">
+                        <EntryIcon a={a} />
+                        <Amounts a={a} mask={mask} />
+                      </span>
+                    </td>
+                    <td>
+                      <span className="pfd__net">
+                        <small>{a.scope === 'private' ? 'Private' : 'Public'}</small>
+                        {chainOf(a.chain).name}
+                      </span>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 
@@ -1280,21 +1528,18 @@ export function Portfolio({
       ) : (
         <span ref={sentinel} className="pfd__sentinel" aria-hidden="true" />
       )}
-      <div ref={bar} className="pfd__head" data-compact={compact || undefined}>
+      <div ref={bar} className="pfd__head">
         <header className="pfd__profile">
           {demo ? (
             <span className="pfd__avatar pfd__avatar--demo" aria-hidden="true">
-              <WalletBold size={24} />
+              <WalletBold size={28} />
             </span>
           ) : (
             <span className="pfd__avatar" style={avatarStyle(walletAddress)} aria-hidden="true" />
           )}
           {demo ? (
             <span className="pfd__who">
-              <span className="pfd__addr pfd__demo-name">
-                <span className="pfd__demo-text">{DEMO_NAME}</span>
-                <EyeBold size={16} aria-hidden="true" />
-              </span>
+              <span className="pfd__addr">{DEMO_NAME}</span>
             </span>
           ) : (
             <span className="pfd__who" title={walletAddress}>
@@ -1303,7 +1548,7 @@ export function Portfolio({
             </span>
           )}
           <div className="pfd__tools">
-            <ScopeSwitch value={scope} onChange={setScope} />
+            <ScopeSwitch value={scope} onChange={setScope} group={`${uid}-scope`} />
             <NetworkFilter value={net} chains={chains.map((c) => c.id)} onChange={setNet} />
           </div>
         </header>
@@ -1321,22 +1566,33 @@ export function Portfolio({
               onClick={() => setView(v.id)}
             >
               {v.label}
+              {view === v.id && <SlideThumb group={`${uid}-tab`} className="pfd__tab-mark" />}
             </button>
           ))}
         </div>
       </div>
 
-      <div role="tabpanel" id={`${uid}-panel`} aria-labelledby={`${uid}-tab-${view}`}>
+      <m.div
+        key={view}
+        role="tabpanel"
+        id={`${uid}-panel`}
+        aria-labelledby={`${uid}-tab-${view}`}
+        initial={switched ? { opacity: 0, y: 8 } : false}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ default: SPRING.gentle, opacity: tween(0.24) }}
+      >
         {view === 'overview' ? overview : view === 'tokens' ? tokensView : activityView}
-      </div>
+      </m.div>
 
+      {demo && <div ref={veil} className="pfd__veil" aria-hidden="true" />}
       {demo && (
         <div
+          ref={dock}
           className="pfd__dock"
           data-shown={(lower && view === 'overview') || undefined}
           inert={!(lower && view === 'overview')}
         >
-          <span>Track your portfolio</span>
+          <span className="pfd__dock-text">Track your portfolio</span>
           <button type="button" className="pfd__sign" onClick={onConnect}>
             Connect wallet
           </button>

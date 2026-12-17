@@ -7,18 +7,22 @@ import {
   type CSSProperties,
   type ReactNode,
 } from 'react';
-import { AnimatePresence, m, PresenceContext, usePresence, type Transition } from 'motion/react';
-import { DURATION, EASE_OUT, prefersReducedMotion } from '../lib/motion';
-import { useSizeFollow } from '../lib/hooks';
+import { AnimatePresence, m, PresenceContext, usePresence } from 'motion/react';
+import {
+  cssEase,
+  DURATION,
+  exitTween,
+  prefersReducedMotion,
+  tween,
+  useFollowSize,
+} from '../lib/motion';
 
 /**
  * Small presence helpers shared by the app, so every swap of content, every row that comes and goes and every
  * label change moves the same way. MotionConfig reducedMotion="user" (App.tsx) already drops the movement and keeps
- * the fades for anyone who asked for less motion. Reveal, FadeRow and Pop run in CSS (index.css, "Presence helpers"),
- * where the global reduced-motion rule covers them; the size followers check for it themselves.
+ * the fades for anyone who asked for less motion. Reveal, FadeRow and Pop run in CSS (ux-motion-base.css), where the
+ * global reduced-motion rule covers them; the size followers check for it themselves.
  */
-
-const enterT = (duration: number): Transition => ({ duration, ease: EASE_OUT });
 
 type SwapProps = {
   /** Changing the key crossfades the old content out and the new content in. */
@@ -31,15 +35,22 @@ type SwapProps = {
   x?: number;
   /** Starting scale of the new content, for logos and badges. */
   scale?: number;
+  /** Seconds the new content takes to settle. */
   enter?: number;
+  /** Seconds the old content takes to leave; keep it shorter than `enter`. */
   exit?: number;
   /** Keep the first paint still; set to true when the content itself is new on screen. */
   initial?: boolean;
+  /** Pixels of blur on the crossfade, which melts one label into the next. Defaults to 2 for text, 0 for blocks. */
+  blur?: number;
 };
 
+type Dir = { x: number; y: number; scale: number; exit: number; blur: number };
+
 /**
- * Crossfades content keyed by `k`. The leaving copy is popped out of the flow at once, so the box takes the new
- * content's size straight away and AutoHeight (or a width transition) eases it there.
+ * Crossfades content keyed by `k`: the new copy settles on a spring, the old one leaves on a shorter tween the
+ * other way. The leaving copy is popped out of the flow at once, so the box takes the new content's size straight
+ * away and AutoHeight (or AutoWidth) eases it there. A key that changes again mid-swap retargets without a jump.
  */
 export function Swap({
   k,
@@ -52,19 +63,26 @@ export function Swap({
   enter = DURATION.med,
   exit = 0.12,
   initial = false,
+  blur,
 }: SwapProps) {
   const M = as === 'div' ? m.div : m.span;
+  const dir: Dir = { x, y, scale, exit, blur: blur ?? (as === 'span' ? 2 : 0) };
+  const settle = Math.max(enter, 0.18);
   return (
-    <AnimatePresence mode="popLayout" initial={initial} custom={{ x, y, scale, exit }}>
+    <AnimatePresence mode="popLayout" initial={initial} custom={dir}>
       <M
         key={k}
         className={className ? `swap ${className}` : 'swap'}
-        custom={{ x, y, scale, exit }}
+        custom={dir}
         variants={swapVariants}
         initial="from"
         animate="shown"
         exit="gone"
-        transition={enterT(enter)}
+        transition={{
+          default: { type: 'spring', visualDuration: settle, bounce: 0 },
+          opacity: tween(enter),
+          filter: tween(enter),
+        }}
       >
         {children}
       </M>
@@ -72,24 +90,34 @@ export function Swap({
   );
 }
 
-type Dir = { x: number; y: number; scale: number; exit: number };
+const blurOf = (px: number) => (px ? { filter: `blur(${px}px)` } : {});
 const swapVariants = {
-  from: ({ x, y, scale }: Dir) => ({ opacity: 0, x, y, scale }),
-  shown: { opacity: 1, x: 0, y: 0, scale: 1 },
-  gone: ({ x, y, scale, exit }: Dir) => ({
+  from: ({ x, y, scale, blur }: Dir) => ({ opacity: 0, x, y, scale, ...blurOf(blur) }),
+  shown: ({ blur }: Dir) => ({
+    opacity: 1,
+    x: 0,
+    y: 0,
+    scale: 1,
+    // A resting filter would make the label a containing block and a layer of its own; drop it once settled.
+    ...(blur ? { filter: 'blur(0px)', transitionEnd: { filter: 'none' } } : {}),
+  }),
+  gone: ({ x, y, scale, exit, blur }: Dir) => ({
     opacity: 0,
     x: -x,
     y: -y,
     scale,
-    transition: enterT(exit),
+    ...blurOf(blur),
+    transition: exitTween(exit),
   }),
 };
+
 type Phase = 'still' | 'enter' | 'shown' | 'leave';
 
 /**
  * The CSS side of a presence: AnimatePresence only keeps the leaving copy mounted (no layout measuring, no per-frame
  * JS), while the stylesheet runs the motion off `data-phase`. Content present on the first paint is marked `still`
- * so it does not animate in, matching AnimatePresence's initial={false}.
+ * so it does not animate in, matching AnimatePresence's initial={false}. CSS transitions reverse from wherever they
+ * are, so a block shown again mid-exit turns around smoothly.
  */
 function usePhase(enterMs: number, exitMs: number): Phase {
   const [present, safeToRemove] = usePresence();
@@ -113,13 +141,20 @@ function usePhase(enterMs: number, exitMs: number): Phase {
   return entered ? 'shown' : 'enter';
 }
 
-const REVEAL_ENTER_MS = 200;
-const REVEAL_EXIT_MS = 200;
+// Each matches the longest transition of its phase in ux-motion-base.css (--d-move, --d-base, --d-exit, --d-fast).
+const ms = (s: number) => Math.round(s * 1000);
+const REVEAL_ENTER_MS = ms(DURATION.move);
+const REVEAL_EXIT_MS = ms(DURATION.med);
+const FADE_ROW_ENTER_MS = ms(DURATION.med);
+const FADE_ROW_EXIT_MS = ms(DURATION.exit);
+const POP_ENTER_MS = ms(DURATION.med);
+const POP_EXIT_MS = ms(DURATION.fast);
 
 /**
- * Shows and hides a block by growing its height from zero, so whatever sits below slides instead of jumping.
- * Overflow is clipped only while it moves, so focus rings are never cut at rest. The height runs as a CSS
- * grid-template-rows transition (0fr to 1fr), so no frame of it costs a React render or a layout read.
+ * Shows and hides a block by growing its height from zero on a spring curve, so whatever sits below slides instead
+ * of jumping, while the content drifts down into place. Overflow is clipped only while it moves, so focus rings are
+ * never cut at rest. The height runs as a CSS grid-template-rows transition (0fr to 1fr), so no frame of it costs a
+ * React render or a layout read.
  */
 export function Reveal({
   show,
@@ -198,7 +233,7 @@ function FadeRowBlock({
   children: ReactNode;
   className: string | undefined;
 }) {
-  const phase = usePhase(200, 120);
+  const phase = usePhase(FADE_ROW_ENTER_MS, FADE_ROW_EXIT_MS);
   return (
     <div className={className ? `fade-row ${className}` : 'fade-row'} data-phase={phase}>
       {children}
@@ -206,7 +241,7 @@ function FadeRowBlock({
   );
 }
 
-/** Fades and scales a small control (a clear button, a badge, a tool) in and out where it stands. */
+/** Fades, scales and unblurs a small control (a clear button, a badge, a tool) in and out where it stands. */
 export function Pop({
   show,
   children,
@@ -238,7 +273,7 @@ function PopBlock({
   className: string | undefined;
   as: 'span' | 'div';
 }) {
-  const phase = usePhase(120, 100);
+  const phase = usePhase(POP_ENTER_MS, POP_EXIT_MS);
   const Tag = as;
   return (
     <Tag className={className ? `pop ${className}` : 'pop'} data-phase={phase}>
@@ -248,14 +283,13 @@ function PopBlock({
 }
 
 /**
- * Follows its content's width with a short ease, for pills whose label changes length. The content is measured at
- * its natural width, so a crossfade inside it never stretches or squeezes the text. The width runs as one Web
- * Animation from the old size to the new, started from the resize observer, so no React render takes part in it.
+ * Follows its content's width on a spring, for pills whose label changes length. The content is measured at its
+ * natural width, so a crossfade inside it never stretches or squeezes the text.
  */
 export function AutoWidth({ children, className }: { children: ReactNode; className?: string }) {
   const outer = useRef<HTMLSpanElement>(null);
   const inner = useRef<HTMLSpanElement>(null);
-  useSizeFollow(outer, inner, 'width');
+  useFollowSize(outer, inner, 'width');
   return (
     <span
       ref={outer}
@@ -279,24 +313,25 @@ export function PresenceBoundary({ children }: { children: ReactNode }) {
   return <PresenceContext.Provider value={null}>{children}</PresenceContext.Provider>;
 }
 
-const thumbs = new Map<string, { root: Element; x: number; y: number; w: number; h: number }>();
+type Rect = { x: number; y: number; w: number; h: number };
+const thumbs = new Map<string, Rect & { root: Element }>();
 
 /**
- * The marker of a segmented control or tab row (the grey tab pill, a theme switch's thumb). It mounts inside the
- * chosen option and slides over from where the group's last thumb stood, as one Web Animation on translate and
- * size. Motion's layoutId did the same by measuring every projected element on each change. Here the reads wait for
- * the resize observer's first call, which comes after the browser has laid the frame out anyway and before it
- * paints, so they never force a layout of their own. The first thumb of a group, a keyboard move and reduced motion
- * land at once.
+ * The marker of a segmented control or tab row (a selection pill, a theme switch's thumb). It mounts inside the
+ * chosen option and glides over from where the group's last thumb stood, as one Web Animation on translate and size
+ * with the spring curve. A second pick mid-glide starts from where the marker is on screen at that moment, worked
+ * out from the running animation's progress, so quick clicks chain without a jump. The reads wait for the resize
+ * observer's first call, which comes after the browser has laid the frame out anyway and before it paints, so they
+ * never force a layout of their own. The first thumb of a group, a keyboard move and reduced motion land at once.
  */
 export function SlideThumb({
   group,
   className,
-  duration = DURATION.med,
+  duration = DURATION.move,
 }: {
   group: string;
   className: string;
-  /** Seconds the slide takes; defaults to the base 200 ms. */
+  /** Seconds the glide takes; defaults to the 280 ms move token. */
   duration?: number;
 }) {
   const ref = useRef<HTMLSpanElement>(null);
@@ -304,10 +339,11 @@ export function SlideThumb({
     const el = ref.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
     let placed = false;
+    let flight: { anim: Animation; from: Rect; to: Rect; root: Element } | null = null;
     const ro = new ResizeObserver(() => {
       const host = el.parentElement;
       const root = host?.offsetParent ?? host?.parentElement;
-      // A later call while the slide runs would record its own frames as the resting place.
+      // A later call while the glide runs would record its own frames as the resting place.
       if (!host || !root || (placed && el.getAnimations?.().length)) return;
       // Offsets ignore transforms, so a tab still easing back from its press scale does not skew the start.
       let x = 0;
@@ -316,16 +352,16 @@ export function SlideThumb({
         x += n.offsetLeft;
         y += n.offsetTop;
       }
-      const now = { root, x, y, w: el.offsetWidth, h: el.offsetHeight };
+      const now = { x, y, w: el.offsetWidth, h: el.offsetHeight };
       const prev = thumbs.get(group);
-      thumbs.set(group, now);
+      thumbs.set(group, { root, ...now });
       if (placed) return;
       placed = true;
       if (!prev || prev.root !== root || prefersReducedMotion() || typeof el.animate !== 'function')
         return;
       if (host.matches(':focus-visible')) return;
       if (prev.x === x && prev.y === y && prev.w === now.w && prev.h === now.h) return;
-      el.animate(
+      const anim = el.animate(
         [
           {
             translate: `${prev.x - x}px ${prev.y - y}px`,
@@ -334,11 +370,27 @@ export function SlideThumb({
           },
           { translate: '0px 0px', width: `${now.w}px`, height: `${now.h}px` },
         ],
-        { duration: duration * 1000, easing: `cubic-bezier(${EASE_OUT.join(', ')})` },
+        { duration: duration * 1000, easing: cssEase('settle') },
       );
+      flight = { anim, from: prev, to: now, root };
     });
     ro.observe(el);
-    return () => ro.disconnect();
+    return () => {
+      ro.disconnect();
+      // Unmounting mid-glide: leave the marker's on-screen place for the next thumb to start from.
+      if (flight?.anim.playState === 'running') {
+        const p = Number(flight.anim.effect?.getComputedTiming().progress ?? 1);
+        const mix = (a: number, b: number) => a + (b - a) * p;
+        const { from, to, root } = flight;
+        thumbs.set(group, {
+          root,
+          x: mix(from.x, to.x),
+          y: mix(from.y, to.y),
+          w: mix(from.w, to.w),
+          h: mix(from.h, to.h),
+        });
+      }
+    };
   }, [group, duration]);
   return <span ref={ref} className={className} aria-hidden="true" />;
 }

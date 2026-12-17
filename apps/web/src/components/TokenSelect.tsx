@@ -29,7 +29,8 @@ import {
 import { NETWORKS } from '../lib/onchain';
 import { useSession } from '../lib/session';
 import { isAddress, lookupToken, type FoundToken } from '../lib/tokenLookup';
-import { EASE_OUT, POPOVER, useFinePointer, usePhone } from '../lib/motion';
+import { exitTween, POPOVER, SPRING, tween, useFinePointer, usePhone } from '../lib/motion';
+import { useListFlip } from '../lib/listFlip';
 import { ownsHotkey, useHotkey } from '../lib/shortcuts';
 import { ChainMark, TokenIcon } from './Logos';
 import { InfoTip } from './InfoTip';
@@ -101,17 +102,18 @@ function TokenOnChain({
   );
 }
 
-// A new list fades in over the old one, which leaves at once: two lists half-visible together read as lag.
+// A new list settles in 4px over the old one, which is nearly gone by then: two lists half-visible together read as
+// lag, a hard cut reads as a flash.
 const blockFade = {
-  initial: { opacity: 0 },
-  animate: { opacity: 1, transition: { duration: 0.15, ease: EASE_OUT } },
-  exit: { opacity: 0, transition: { duration: 0 } },
+  initial: { opacity: 0, y: 4 },
+  animate: { opacity: 1, y: 0, transition: { default: SPRING.soft, opacity: tween(0.18) } },
+  exit: { opacity: 0, transition: exitTween(0.08) },
 };
 
-// The network menu opens like every popover but closes in 100 ms, so the next tap never waits on its exit.
+// The network menu opens like every popover but closes in 120 ms, so the next tap never waits on its exit.
 const NET_MENU = {
   ...POPOVER,
-  exit: { opacity: 0, y: -4, scale: 0.98, transition: { duration: 0.1, ease: EASE_OUT } },
+  exit: { ...POPOVER.exit, transition: exitTween(0.12) },
 };
 
 /** Quick picks above the list: the current network's first few tokens, one tap each. */
@@ -495,18 +497,18 @@ const TokenPickerBody = memo(function TokenPickerBody({
       const prev = rows[i - 1];
       const group =
         all && mine && i === 0 ? (
-          <li key="net:mine" className="tpick__group">
+          <li key="net:mine" className="tpick__group" data-flip="net:mine">
             Your tokens
           </li>
         ) : all && !mine && (prev?.mine || prev?.chain !== on) ? (
-          <li key={`net:${on}`} className="tpick__group">
+          <li key={`net:${on}`} className="tpick__group" data-flip={`net:${on}`}>
             <ChainMark id={on} size={16} />
             {chainOf(on).name}
             {on === chain && <span className="tpick__groupnow">Current network</span>}
           </li>
         ) : null;
       const row = (
-        <li key={`${on}:${t.symbol}`}>
+        <li key={`${on}:${t.symbol}`} data-flip={`${on}:${t.symbol}`}>
           <button
             type="button"
             className="tpick__row"
@@ -535,6 +537,9 @@ const TokenPickerBody = memo(function TokenPickerBody({
       return group ? [group, row] : [row];
     });
   }, [rows, all, chain, value, exclude, hidden, onPick, searchRef]);
+  const shown = useMemo(() => (allRows ? items : items.slice(0, FIRST_ROWS)), [allRows, items]);
+  // A search or a balance arriving moves rows: they glide to their new places and new ones rise in.
+  useListFlip(list, shown);
 
   return (
     <>
@@ -737,8 +742,7 @@ const TokenPickerBody = memo(function TokenPickerBody({
             )}
             <ul className="tpick__list" ref={list} aria-label={label}>
               {readingMine && <SkeletonRows grouped={all} />}
-              {/* Rows appear at once and filter in place: a list that animates under a typing finger feels behind. */}
-              {allRows ? items : items.slice(0, FIRST_ROWS)}
+              {shown}
             </ul>
           </m.div>
         )}

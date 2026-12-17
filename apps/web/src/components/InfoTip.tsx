@@ -11,7 +11,7 @@ import {
 import { createPortal } from 'react-dom';
 import { AnimatePresence, m } from 'motion/react';
 import { termLabel } from './termLabel';
-import { EASE_OUT } from '../lib/motion';
+import { exitTween, SPRING, tween } from '../lib/motion';
 
 type Tone = 'info' | 'caution';
 
@@ -190,9 +190,15 @@ export function InfoTip({ children, label, tone = 'info', className, face }: Pro
               className={`itip-pop itip-pop--${tone}`}
               style={style}
               aria-hidden="true"
-              initial={{ opacity: 0, y: pos?.side === 'bottom' ? -4 : 4 }}
-              animate={{ opacity: 1, y: 0, transition: { duration: 0.12, ease: EASE_OUT } }}
-              exit={{ opacity: 0, transition: { duration: 0.08, ease: EASE_OUT } }}
+              // Grows out of the (?) it points at (the transform-origin above), on a spring with no overshoot.
+              initial={{ opacity: 0, scale: 0.96, y: pos?.side === 'bottom' ? -3 : 3 }}
+              animate={{
+                opacity: 1,
+                scale: 1,
+                y: 0,
+                transition: { default: SPRING.snappy, opacity: tween(0.14) },
+              }}
+              exit={{ opacity: 0, scale: 0.98, transition: exitTween(0.1) }}
               onPointerEnter={(e) => e.pointerType === 'mouse' && clearTimer()}
               onPointerLeave={hoverOut}
             >

@@ -10,9 +10,17 @@ import {
   HandMoneyBold,
   type Icon,
 } from './icons';
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  startTransition,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { AnimatePresence, m } from 'motion/react';
-import { DURATION, EASE_OUT, POPOVER } from '../lib/motion';
+import { exitTween, POPOVER, SPRING, tween } from '../lib/motion';
+import { useListFlip } from '../lib/listFlip';
 import { useDialogFocus, useExit, useFlash, usePopover } from '../lib/hooks';
 import {
   chainOf,
@@ -54,7 +62,7 @@ import { PublicMark, Shield } from './Shield';
 import { IconChip, type Hue } from './IconChip';
 import type { ChipSize } from './chipSize';
 import { NAV_GLYPHS } from './navItems';
-import { Reveal } from './Presence';
+import { Reveal, SlideThumb } from './Presence';
 import { localToken, useLocalAction } from '../lib/localAction';
 import { resultAmount } from '../swap/inlineRun';
 import { TestAccounts } from '../dev/DevWallet';
@@ -882,6 +890,9 @@ function NetworkFilter({
   );
 }
 
+/** About a tall phone screen of history rows. */
+const FIRST_HISTORY_ROWS = 12;
+
 function HistoryList({
   items,
   onOpen,
@@ -908,8 +919,29 @@ function HistoryList({
       ?.focus({ preventScroll: true });
   }, [focusId]);
 
+  // The opening frame builds only a screenful of rows, so the drawer starts sliding at once; the rest follow once it
+  // has painted. Coming back from an entry builds them all, so the row it was opened from is there to take focus.
+  const [allRows, setAllRows] = useState(focusId !== null);
+  useEffect(() => {
+    let timer = 0;
+    const frame = requestAnimationFrame(() => {
+      timer = window.setTimeout(() => startTransition(() => setAllRows(true)));
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+    };
+  }, []);
+
   const chains = NETWORK_CHOICES.map((c) => c.id).filter((id) => items.some((a) => a.chain === id));
-  const shown = items.filter((a) => matchesKind(a, kind) && (net === 'all' || a.chain === net));
+  const matching = items.filter((a) => matchesKind(a, kind) && (net === 'all' || a.chain === net));
+  const shown = allRows ? matching : matching.slice(0, FIRST_HISTORY_ROWS);
+  // A filter change glides the rows that stay to their new places; the drawer body is what scrolls.
+  const scroller = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    scroller.current = list.current?.closest<HTMLElement>('.drawer__body') ?? null;
+  }, []);
+  useListFlip(list, shown.map((a) => a.id).join(), scroller);
 
   return (
     <div className="hist" ref={list}>
@@ -923,19 +955,22 @@ function HistoryList({
               aria-pressed={k === kind}
               onClick={() => onKind(k)}
             >
+              {k === kind && <SlideThumb className="hist__thumb" group="hist-kind" />}
               {k}
             </button>
           ))}
         </div>
         <NetworkFilter value={net} chains={chains} onChange={onNet} />
       </div>
-      {shown.length === 0 && <p className="hist__none">Nothing here yet.</p>}
+      {matching.length === 0 && <p className="hist__none">Nothing here yet.</p>}
       {byDay(shown).map(({ label, rows }) => (
         <section key={label} className="hist__group" aria-label={label}>
-          <h3 className="hist__day">{label}</h3>
+          <h3 className="hist__day" data-flip={`day:${label}`}>
+            {label}
+          </h3>
           <ol className="hist__list">
             {rows.map(({ a, at }) => (
-              <li key={a.id}>
+              <li key={a.id} data-flip={a.id}>
                 <button
                   type="button"
                   className="hist__row"
@@ -1192,14 +1227,11 @@ function HistoryDetail({ a, onBack }: { a: Activity; onBack: () => void }) {
 }
 
 // The list and an entry slide past each other: opening moves left, going back moves right.
+// An entry slides in from the side it was opened toward on a spring; the list it came from eases 12px the other way.
 const historyViews = {
   enter: (dir: number) => ({ opacity: 0, x: 24 * dir }),
-  shown: { opacity: 1, x: 0, transition: { duration: DURATION.med, ease: EASE_OUT } },
-  leave: (dir: number) => ({
-    opacity: 0,
-    x: -24 * dir,
-    transition: { duration: DURATION.fast, ease: EASE_OUT },
-  }),
+  shown: { opacity: 1, x: 0, transition: { default: SPRING.gentle, opacity: tween(0.2) } },
+  leave: (dir: number) => ({ opacity: 0, x: -12 * dir, transition: exitTween(0.14) }),
 };
 
 export function HistoryPanel({ onClose }: { onClose: () => void }) {
