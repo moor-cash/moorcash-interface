@@ -1,6 +1,6 @@
 # Terms of Use
 
-Last Updated: December 15, 2026
+Last Updated: December 17, 2026
 
 ## Introduction
 
@@ -74,10 +74,10 @@ Moor is not live. No Moor contract is deployed on a main network. The first depl
 
 | Action                                    | Moor fee                    |
 | ----------------------------------------- | --------------------------- |
-| Deposit                                   | None                        |
+| Deposit                                   | 0.15% of the amount entered |
 | Receive                                   | None                        |
 | Private Send to a Moor address            | None                        |
-| Withdraw to any wallet, your own included | 0.10% of the amount entered |
+| Withdraw to any wallet, your own included | 0.15% of the amount entered |
 | Private Swap                              | 0.20% of the amount entered |
 
 The Moor fee is written into the contracts. Changing it takes a contract upgrade approved by a vote of Moor token holders, which then waits 7 days before it applies. Fees collect in each token's vault, apart from user funds, and anyone can send them on to one fixed fee address. Nobody can redirect them.

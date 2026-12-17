@@ -80,7 +80,7 @@ export function Header({
       run: () => openTab('send'),
     },
     {
-      title: 'Vote',
+      title: 'Governance',
       body: 'Lock Moor to vote.',
       glyph: 'vote',
       run: () => showPage('vote'),
@@ -202,11 +202,11 @@ export function Header({
           <button
             type="button"
             className="nav__link"
-            data-label="Vote"
+            data-label="Governance"
             aria-current={page === 'vote' ? 'page' : undefined}
             onClick={() => showPage('vote')}
           >
-            Vote
+            Governance
           </button>
           <button
             type="button"

@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { AnimatePresence, m } from 'motion/react';
 
 import { AutoHeight } from '../components/AutoHeight';
-import { Reveal, Swap } from '../components/Presence';
+import { Reveal, SlideThumb, Swap } from '../components/Presence';
 import {
   amountText,
   commentsByVoter,
@@ -11,7 +11,7 @@ import {
   type VoteComment,
   type Voter,
 } from '../lib/governance';
-import { rowVariants, SPRING } from '../lib/motion';
+import { rowVariants } from '../lib/motion';
 import { VoterName } from './names';
 
 const PAGE = 20;
@@ -116,14 +116,7 @@ export function Voters({
           >
             {s === 'for' ? 'For' : 'Against'}
             <span className="vtabs__count">{counts[s]}</span>
-            {side === s && (
-              <m.span
-                className="vtabs__line"
-                layoutId="voters-tab"
-                transition={SPRING.snappy}
-                aria-hidden="true"
-              />
-            )}
+            {side === s && <SlideThumb className="vtabs__line" group="voters-tab" />}
           </button>
         ))}
       </div>

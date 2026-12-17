@@ -1,0 +1,172 @@
+/*
+ * Header menus measured from the reference app. Logo menu: a white card with a hairline edge holding a #f9f9f9 panel
+ * (radius 16 outside, 12 inside, 16px padding, 400px wide, no shadow), 32px tinted icon tiles with radius 8, 14px titles
+ * and 10px captions. Trade menu: a white card with an almost invisible edge (radius 16, 4px padding and gap) holding one
+ * 48px #f9f9f9 tile per action, radius 12, 16px medium grey labels.
+ */
+:root {
+  --menu-card: #ffffff;
+  --menu-panel: #f9f9f9;
+  --menu-edge: rgb(19 19 19 / 0.08);
+  --menu-faint-edge: #f9f9f9;
+  --menu-tile: #f9f9f9;
+  --menu-tile-hover: #f2f2f2;
+  --menu-muted: rgb(19 19 19 / 0.63);
+}
+[data-theme='dark'] {
+  --menu-card: #131313;
+  --menu-panel: #1b1b1b;
+  --menu-edge: rgb(255 255 255 / 0.08);
+  --menu-faint-edge: #1b1b1b;
+  --menu-tile: #1b1b1b;
+  --menu-tile-hover: #232323;
+  --menu-muted: rgb(255 255 255 / 0.65);
+}
+
+/* Logo menu */
+.nav__drop.bmenu {
+  width: 402px;
+  padding: 16px;
+  border-radius: 16px;
+  background: var(--menu-panel);
+  box-shadow:
+    inset 0 0 0 1px var(--menu-card),
+    0 0 0 0.8px var(--menu-edge);
+}
+.bmenu .bmenu__title {
+  margin: 0 0 12px;
+  font-size: var(--fs-ui);
+  line-height: 18px;
+  font-weight: var(--fw-body);
+  color: var(--menu-muted);
+}
+.bmenu .bmenu__products {
+  gap: 16px;
+  margin: 0;
+  padding-bottom: 16px;
+}
+.bmenu .bmenu__product {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  border-radius: 8px;
+}
+.bmenu .bmenu__product:hover,
+.bmenu .bmenu__product:focus-visible {
+  background: none;
+}
+.bmenu .bmenu__product .ic-chip {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: var(--ic-bg);
+  transition: transform var(--d-fast) var(--ease-out);
+}
+.bmenu .bmenu__product .ic-chip svg {
+  width: 18px;
+  height: 18px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .bmenu .bmenu__product:hover .ic-chip {
+    transform: scale(1.04);
+  }
+}
+.bmenu .bmenu__product strong {
+  font-size: var(--fs-ui);
+  line-height: 18px;
+  font-weight: var(--fw-body);
+  color: var(--ink);
+}
+.bmenu .bmenu__product small {
+  font-size: 10px;
+  line-height: 14px;
+  color: var(--menu-muted);
+}
+.bmenu .bmenu__cols {
+  gap: 0 16px;
+  padding: 16px 0 12px;
+  border-top: 1px solid var(--menu-edge);
+}
+.bmenu .bmenu__cols > div {
+  gap: 0;
+}
+.bmenu .bmenu__cols a {
+  margin: 0;
+  padding: 6px 0;
+  border-radius: 0;
+  font-size: var(--fs-base);
+  line-height: 24px;
+  font-weight: var(--fw-body);
+  color: var(--ink);
+  transition: color var(--d-fast) var(--ease-out);
+}
+.bmenu .bmenu__cols a:hover,
+.bmenu .bmenu__cols a:focus-visible {
+  background: none;
+  color: var(--menu-muted);
+}
+.bmenu .bmenu__legal {
+  padding-top: 8px;
+  border-top: none;
+}
+.bmenu .bmenu__legal a {
+  font-size: var(--fs-ui);
+  font-weight: var(--fw-body);
+  color: var(--menu-muted);
+}
+
+/* Trade menu */
+.nav__drop:not(.bmenu) {
+  gap: 4px;
+  min-width: 182px;
+  padding: 4px;
+  border-radius: 16px;
+  background: var(--menu-card);
+  box-shadow: 0 0 0 0.8px var(--menu-faint-edge);
+}
+.nav__drop:not(.bmenu) .nav__item {
+  gap: 8px;
+  height: 48px;
+  padding: 0 12px;
+  border-radius: 12px;
+  background: var(--menu-tile);
+  font-size: var(--fs-base);
+  font-weight: var(--fw-ui);
+  color: var(--menu-muted);
+  transition:
+    background-color var(--d-fast) var(--ease-out),
+    color var(--d-fast) var(--ease-out),
+    transform var(--press);
+}
+.nav__drop:not(.bmenu) .nav__item .ic-chip {
+  color: var(--menu-muted);
+  transition: color var(--d-fast) var(--ease-out);
+}
+.nav__drop:not(.bmenu) .nav__item:hover,
+.nav__drop:not(.bmenu) .nav__item:focus-visible {
+  background: var(--menu-tile-hover);
+  color: var(--ink);
+}
+.nav__drop:not(.bmenu) .nav__item:hover .ic-chip,
+.nav__drop:not(.bmenu) .nav__item:focus-visible .ic-chip {
+  color: var(--ink);
+}
+.nav__drop:not(.bmenu) .nav__item:active {
+  transform: scale(0.98);
+}
+@media (prefers-reduced-motion: reduce) {
+  .bmenu .bmenu__product .ic-chip,
+  .nav__drop:not(.bmenu) .nav__item {
+    transition: none;
+  }
+}
+
+/* While the header sits over the page (not scrolled), its empty band lets the pointer through, so the coins that
+   rise behind it still answer to hover and click. Its own links and buttons keep the pointer. */
+.top:not([data-scrolled]) {
+  pointer-events: none;
+}
+.top:not([data-scrolled]) > * {
+  pointer-events: auto;
+}

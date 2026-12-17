@@ -66,54 +66,66 @@ function hits(x: number, y: number, size: number, rects: Rect[]) {
 }
 
 /**
- * One coin per cell of a staggered grid. Cells that would sit under the headline, card, subtitle or the header's
- * right-hand buttons are dropped, and the grid gets denser until every logo has a clear cell (or we run out of
- * tries and show fewer coins). Nothing is ever drawn behind the content.
+ * Places the coins evenly over the whole field, the header band included: each coin takes, from a batch of candidate
+ * spots, the one farthest from the coins already placed (best-candidate sampling), so gaps come out even without a
+ * visible grid, and the two halves take turns so left and right hold the same number. Sizes run from small to large and are shuffled, so neighbours differ. Spots that would touch the
+ * content, the header's links or its buttons are never used. Seeded, so the scene is the same on every visit.
  */
 function layout(w: number, h: number, rects: Rect[]): Item[] {
   const phone = w <= PHONE;
   const rand = mulberry32(19);
   const between = (a: number, b: number) => a + rand() * (b - a);
-  const fh = h - HEADER;
-  const n = LOGOS.length;
-  let best: { x: number; y: number; size: number }[] = [];
-  // A roomy pass first; if a short or zoomed-in screen can't fit every coin, tighter gaps and edges get more in.
-  for (const [gapWide, edgeWide] of [
-    [32, 48],
-    [16, 24],
-  ] as const)
-    for (let extra = 0; extra < 8 && best.length < n; extra++) {
-      const cols = Math.max(3, Math.round(Math.sqrt((n * w) / fh)) + extra);
-      const rows = Math.max(2, Math.ceil(n / cols) + extra);
-      const cw = w / cols;
-      const ch = fh / rows;
-      const clear: { x: number; y: number; size: number }[] = [];
-      for (let r = 0; r < rows; r++) {
-        for (let c = 0; c < cols; c++) {
-          const size = Math.round(phone ? between(36, 60) : between(48, 88));
-          const shift = r % 2 && c < cols - 1 ? 0.5 : 0;
-          const cx = cw * (c + 0.5 + shift);
-          const cy = HEADER + ch * (r + 0.5);
-          const edge = phone ? 20 : edgeWide;
-          const x = Math.min(w - edge, Math.max(edge, cx + between(-0.3, 0.3) * cw));
-          const y = Math.min(h - 48, Math.max(HEADER + 32, cy + between(-0.3, 0.3) * ch));
-          const gap = phone ? 12 : gapWide;
-          const roomy = clear.every(
-            (o) => Math.hypot(o.x - x, o.y - y) > (o.size + size) / 2 + gap,
-          );
-          if (roomy && !hits(x, y, size, rects)) clear.push({ x, y, size });
-        }
+  // Fewer coins on a narrower window, so a small screen stays calm: all of them from 1600px, down to 8 at 900px.
+  const n = phone
+    ? 10
+    : Math.round(8 + (LOGOS.length - 8) * Math.min(1, Math.max(0, (w - 900) / 700)));
+  const [small, large] = phone ? [32, 64] : [40, 112];
+  const sizes = Array.from({ length: n }, (_, i) =>
+    Math.round(small + ((large - small) * i) / Math.max(1, n - 1)),
+  );
+  for (let i = sizes.length - 1; i > 0; i--) {
+    const k = Math.floor(rand() * (i + 1));
+    [sizes[i], sizes[k]] = [sizes[k]!, sizes[i]!];
+  }
+  const edge = phone ? 16 : 28;
+  const top = 12;
+  const placed: { x: number; y: number; size: number }[] = [];
+  // Big coins go down first and take the open spots; the small ones then fill the gaps between them, which keeps a
+  // tight screen tidy instead of letting a late big coin squeeze in beside the others.
+  for (const want of [...sizes].sort((p, q) => q - p)) {
+    // A coin that finds no room at its own size tries again at the smallest size in the range, so a short screen
+    // still shows every logo.
+    for (const size of want > small ? [want, small] : [want]) {
+      // Coins alternate between the two halves, whichever has fewer so far, so both sides carry the same number.
+      const left = placed.filter((o) => o.x < w / 2).length;
+      const toLeft = left <= placed.length - left;
+      const [lo, hi] = toLeft
+        ? [edge + size / 2, w / 2 - size]
+        : [w / 2 + size, w - edge - size / 2];
+      let pick: { x: number; y: number; score: number } | null = null;
+      for (let tries = 0; tries < 600; tries++) {
+        const x = between(lo, hi);
+        const y = between(top + size / 2, h - 48 - size / 2);
+        if (hits(x, y, size, rects)) continue;
+        // Distance to the nearest coin, edge to edge, so a big coin claims more room than a small one.
+        const score = placed.length
+          ? Math.min(...placed.map((o) => Math.hypot(o.x - x, o.y - y) - (o.size + size) / 2))
+          : Infinity;
+        if (!pick || score > pick.score) pick = { x, y, score };
       }
-      if (clear.length > best.length) best = clear;
+      // The farthest spot is always taken; only a screen with no room left at all gets a coin closer than 6px to another.
+      if (pick && pick.score > 6) {
+        placed.push({ x: pick.x, y: pick.y, size });
+        break;
+      }
     }
+  }
   // Coins nearest the card come first, so ETH and the stables sit closest to the swap they belong to.
   const centre = { x: w / 2, y: h / 2 };
-  const ordered = [...best]
-    .sort(
-      (p, q) =>
-        Math.hypot(p.x - centre.x, p.y - centre.y) - Math.hypot(q.x - centre.x, q.y - centre.y),
-    )
-    .slice(0, n);
+  const ordered = [...placed].sort(
+    (p, q) =>
+      Math.hypot(p.x - centre.x, p.y - centre.y) - Math.hypot(q.x - centre.x, q.y - centre.y),
+  );
   return ordered.map(({ x, y, size }, i) => ({
     logo: LOGOS[i]!,
     fx: x / w,
@@ -147,8 +159,15 @@ function measure(el: HTMLElement, content: HTMLElement | null): Rect[] {
     const r = rel(hint.getBoundingClientRect());
     rects.push({ left: r.left - 24, top: r.top - 24, right: r.right + 24, bottom: r.bottom + 24 });
   }
-  // The header's right cluster (preferences, Connect) plus a margin under it.
-  rects.push({ left: origin.width - 320, top: 0, right: origin.width, bottom: HEADER + 96 });
+  // The header's logo and links on the left and its buttons on the right; the band between them is open to coins.
+  const links = document.querySelector('.nav')?.getBoundingClientRect();
+  rects.push({
+    left: 0,
+    top: 0,
+    right: (links ? links.right - origin.left : 560) + 24,
+    bottom: HEADER + 8,
+  });
+  rects.push({ left: origin.width - 220, top: 0, right: origin.width, bottom: HEADER + 8 });
   return rects;
 }
 

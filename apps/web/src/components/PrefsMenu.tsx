@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, m } from 'motion/react';
+import { SlideThumb } from './Presence';
 import { MenuDotsBold } from './icons';
 
-import { MENU_POPOVER, SPRING } from '../lib/motion';
+import { focusSoon } from '../lib/hooks';
+import { MENU_POPOVER } from '../lib/motion';
 import { useTheme, type ThemePref } from '../theme';
 
 const THEMES: { id: ThemePref; label: string }[] = [
@@ -21,7 +23,9 @@ export function PrefsMenu() {
 
   useEffect(() => {
     if (!open) return;
-    panel.current?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus();
+    const cancelFocus = focusSoon(() =>
+      panel.current?.querySelector<HTMLElement>('[aria-checked="true"]'),
+    );
     const onDown = (e: PointerEvent) => {
       if (!root.current?.contains(e.target as Node)) setOpen(false);
     };
@@ -33,6 +37,7 @@ export function PrefsMenu() {
     document.addEventListener('pointerdown', onDown);
     document.addEventListener('keydown', onKey);
     return () => {
+      cancelFocus();
       document.removeEventListener('pointerdown', onDown);
       document.removeEventListener('keydown', onKey);
     };
@@ -78,14 +83,7 @@ export function PrefsMenu() {
                     aria-checked={theme === t.id}
                     onClick={() => setTheme(t.id)}
                   >
-                    {theme === t.id && (
-                      <m.span
-                        className="prefs__thumb"
-                        layoutId="prefs-theme"
-                        transition={SPRING.snappy}
-                        aria-hidden="true"
-                      />
-                    )}
+                    {theme === t.id && <SlideThumb className="prefs__thumb" group="prefs-theme" />}
                     {t.label}
                   </button>
                 ))}

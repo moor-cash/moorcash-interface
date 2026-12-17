@@ -17,9 +17,7 @@ import { Link } from './Link';
 import { Listbox } from './Listbox';
 import { Drawer } from './Panels';
 import { Shield } from './Shield';
-import { m } from 'motion/react';
-import { SPRING } from '../lib/motion';
-import { Reveal, Swap } from './Presence';
+import { Reveal, SlideThumb, Swap } from './Presence';
 import { useTheme, type ThemePref } from '../theme';
 
 const AUTO_LOCK: { value: Settings['autoLock']; label: string }[] = [
@@ -302,14 +300,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
         <div className="seg" role="radiogroup" aria-labelledby="theme-label">
           {THEMES.map((t) => (
             <label key={t.value} className="seg__opt">
-              {theme === t.value && (
-                <m.span
-                  className="seg__thumb"
-                  layoutId="settings-theme"
-                  transition={SPRING.snappy}
-                  aria-hidden="true"
-                />
-              )}
+              {theme === t.value && <SlideThumb className="seg__thumb" group="settings-theme" />}
               <input
                 type="radio"
                 name="theme"

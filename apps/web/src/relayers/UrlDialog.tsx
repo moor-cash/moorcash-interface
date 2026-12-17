@@ -59,7 +59,7 @@ export function UrlDialog({
       className="vdlg"
       initialFocus={field}
     >
-      <AutoHeight spring>
+      <AutoHeight>
         <div className="vdlg__body" ref={body}>
           <header className="vdlg__head">
             <h2 className="rl-dlg__title">

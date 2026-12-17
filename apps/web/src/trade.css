@@ -1,0 +1,99 @@
+/*
+ * Trade screen measured from the reference app: a 480px box set high on the page inside a solid 8px frame; the Sell
+ * panel white (dark: the card colour) with a 1px 10% outline and radius 20; the Buy panel #f9f9f9 with no outline;
+ * the flip button 48px, #f9f9f9 with a 4px ring in the card colour and radius 16. No dot pattern behind it.
+ */
+.swapcol {
+  width: min(480px, 100%);
+}
+@media (min-width: 640px) {
+  .stage {
+    padding-top: 24px;
+  }
+}
+.stage .orn--dots {
+  display: none;
+}
+.box {
+  --trade-in-line: rgb(19 19 19 / 0.1);
+  --trade-in-line-hover: rgb(19 19 19 / 0.14);
+  --trade-out: #f9f9f9;
+}
+[data-theme='dark'] .box {
+  --trade-in-line: rgb(255 255 255 / 0.1);
+  --trade-in-line-hover: rgb(255 255 255 / 0.14);
+}
+/* The frame around the whole trade box, as on the reference home page: a solid card 8px out from the panels with
+   radius 24, no border and no shadow. It shows because the grained page around it is a touch darker. */
+:root:not([data-theme='dark']) .box,
+[data-theme='dark'] .box {
+  gap: 4px;
+  padding: 8px;
+  border-radius: 24px;
+  background: var(--trade-frame);
+}
+.box {
+  --trade-frame: #ffffff;
+  /* The Sell panel and the flip button's ring take the frame colour, so the frame reads as one surface with them. */
+  --trade-card: var(--trade-frame);
+}
+[data-theme='dark'] .box {
+  --trade-frame: #161717;
+  --trade-card: var(--trade-frame);
+}
+:root:not([data-theme='dark']) .box .well,
+[data-theme='dark'] .box .well {
+  border-radius: 20px;
+  box-shadow: inset 0 0 0 1px var(--trade-in-line);
+}
+:root:not([data-theme='dark']) .box .well:hover,
+[data-theme='dark'] .box .well:hover {
+  box-shadow: inset 0 0 0 1px var(--trade-in-line-hover);
+}
+:root:not([data-theme='dark']) .box .well.well--pick,
+[data-theme='dark'] .box .well.well--pick {
+  box-shadow: none;
+}
+
+/* Home: a quiet "Scroll to learn more" with a chevron that nods down and back. */
+.home-scroll {
+  gap: 2px;
+  color: var(--ink-3);
+  font-size: var(--fs-base);
+  font-weight: var(--fw-ui);
+  /* Keeps home.css's fade-away when the page scrolls, which this shorthand would otherwise drop. */
+  transition:
+    color var(--d-fast) var(--ease-out),
+    opacity var(--d-slow) var(--ease-out);
+}
+.home-scroll__chev {
+  display: grid;
+  place-items: center;
+  color: var(--ink-3);
+}
+/* The words and the chevron nod together, once the cue has risen in (enter.css runs the rise first). */
+.home .home-scroll {
+  animation:
+    rise-soft 700ms cubic-bezier(0.23, 1, 0.32, 1) 420ms both,
+    scroll-nod 2.2s cubic-bezier(0.37, 0, 0.63, 1) 1.2s infinite;
+}
+@keyframes scroll-nod {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(4px);
+  }
+}
+@media (hover: hover) and (pointer: fine) {
+  .home-scroll:hover,
+  .home-scroll:hover .home-scroll__chev {
+    color: var(--ink-2);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .home .home-scroll {
+    animation: none;
+  }
+}

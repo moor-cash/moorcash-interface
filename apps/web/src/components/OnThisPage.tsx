@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react';
-import { m } from 'motion/react';
+import { SlideThumb } from './Presence';
 
 import type { Block } from '../content/parse';
-import { SPRING } from '../lib/motion';
 import { Link } from './Link';
 
 /** Heading text without its Markdown marks: code ticks, bold stars and link targets. */
@@ -55,14 +54,7 @@ export function OnThisPage({ blocks, min = 3 }: { blocks: Block[]; min?: number 
         {items.map((item) => (
           <li key={item.id}>
             <Link href={`#${item.id}`} aria-current={item.id === current ? 'location' : undefined}>
-              {item.id === current && (
-                <m.span
-                  className="toc__mark"
-                  layoutId="toc-current"
-                  transition={SPRING.snappy}
-                  aria-hidden="true"
-                />
-              )}
+              {item.id === current && <SlideThumb className="toc__mark" group="toc-current" />}
               {item.text}
             </Link>
           </li>

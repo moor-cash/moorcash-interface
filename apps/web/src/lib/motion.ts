@@ -1,61 +1,62 @@
 /**
- * The app's one motion system. CSS uses the matching tokens in index.css (--ease-out, --d-fast, --d-med, --d-slow);
- * JS animations (motion, the Base UI drawer) use the presets here so both feel the same.
+ * The app's one motion system. CSS uses the matching tokens in index.css (--ease-out, --ease-in-out, --d-fast,
+ * --d-base, --d-slow, --d-exit); JS animations (motion, the Base UI drawer) use the presets here so both feel the same.
  *
- * Values follow Uniswap's web curve table (packages/tailwind/src/animations/curves.ts in Uniswap/interface @675b2c9,
- * GPL-3.0-or-later): short tweens on transform and opacity, no overshoot. Their springs render as these beziers on web.
+ * Three durations: fast (120 ms) for hover and colour, base (200 ms) for small enters, exits and popovers, slow
+ * (300 ms) for sheets and large panels. Exits run at 150 ms because leaving should never hold the user up.
+ * One ease-out curve for everything that enters or responds to the pointer, one ease-in-out for things that move
+ * across the screen.
  */
 
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import type { Transition } from 'motion/react';
 
-/** Uniswap's "fast" curve: presses, tab pills, dialogs. */
-export const EASE_FAST = [0.17, 0.67, 0.45, 1] as const;
-/** Uniswap's "quick" curve: height changes and larger moves. */
-export const EASE_QUICK = [0.25, 0.46, 0.45, 0.94] as const;
-/** CSS ease-out, which Uniswap uses for popovers and enter/exit presets. */
-export const EASE_OUT = [0, 0, 0.58, 1] as const;
-/** CSS ease-in-out, used for overlays, sheets and presses. */
-export const EASE_IN_OUT = [0.42, 0, 0.58, 1] as const;
+/** Strong ease-out: starts fast so the UI answers at once, then settles. Enters, hovers, presses. */
+export const EASE_OUT = [0.23, 1, 0.32, 1] as const;
+/** Ease-in-out for elements that travel on screen (sliding pills, panels changing place). */
+export const EASE_IN_OUT = [0.77, 0, 0.175, 1] as const;
+/** iOS-style drawer curve for bottom sheets: quick start, long soft landing. */
+export const EASE_DRAWER = [0.32, 0.72, 0, 1] as const;
+/** Older names, kept so callers stay on the one ease-out curve. */
+export const EASE_FAST = EASE_OUT;
+export const EASE_QUICK = EASE_OUT;
 
-/** Seconds, matching the --d-* tokens. */
+/** Seconds, matching the --d-* tokens in index.css. */
 export const DURATION = {
-  press: 0.08,
-  exit: 0.08,
-  fast: 0.1,
-  pop: 0.15,
+  press: 0.1,
+  exit: 0.15,
+  fast: 0.12,
+  pop: 0.2,
   med: 0.2,
-  overlay: 0.3,
+  overlay: 0.2,
   slow: 0.3,
 } as const;
 
 /**
- * Named after Uniswap's spring presets. On web they render as tweens, so these are tweens too; the names stay so
- * every caller keeps working.
+ * Real springs with no bounce: they read like the ease-out tweens at rest, but keep their velocity when a new target
+ * arrives mid-flight (a second tab click, a quote landing during a height change), so nothing jumps or restarts.
  */
 export const SPRING = {
-  /** Tab pills, chips and small moves: Uniswap's "fast", 100 ms. */
-  snappy: { duration: DURATION.fast, ease: EASE_FAST },
-  /** Bars, steppers and larger surfaces: Uniswap's "quick", 200 ms. */
-  soft: { duration: DURATION.med, ease: EASE_QUICK },
-  /** Uniswap's "semiBouncy", the one curve with a small overshoot. */
-  bouncy: { duration: 0.35, ease: [0.25, 1.25, 0.5, 1] },
+  /** Tab pills, chips and small moves. */
+  snappy: { type: 'spring', visualDuration: 0.2, bounce: 0 },
+  /** Bars, steppers and larger surfaces. */
+  soft: { type: 'spring', visualDuration: 0.3, bounce: 0 },
+  /** The one preset with a small overshoot, for playful confirmations. */
+  bouncy: { type: 'spring', visualDuration: 0.35, bounce: 0.2 },
 } as const satisfies Record<string, Transition>;
 
-/** Popovers, menus and listboxes open and close the same way: 150 ms ease-out, 10px, no scale. */
+/**
+ * Popovers, menus, listboxes and the picker's network list: in over 200 ms from 4px above at 98% size, out faster
+ * over 150 ms, so the next action is never waiting on the last one's exit.
+ */
 export const POPOVER = {
-  initial: { opacity: 0, y: -10 },
-  animate: { opacity: 1, y: 0, transition: { duration: DURATION.pop, ease: EASE_OUT } },
-  exit: { opacity: 0, y: -10, transition: { duration: DURATION.pop, ease: EASE_OUT } },
+  initial: { opacity: 0, y: -4, scale: 0.98 },
+  animate: { opacity: 1, y: 0, scale: 1, transition: { duration: DURATION.pop, ease: EASE_OUT } },
+  exit: { opacity: 0, y: -4, scale: 0.98, transition: { duration: DURATION.exit, ease: EASE_OUT } },
 };
 
-/** Uniswap's header dropdowns (company menu, preferences) use Tailwind's ease-out curve instead of the CSS one. */
-const EASE_OUT_MENU = [0, 0, 0.2, 1] as const;
-export const MENU_POPOVER = {
-  initial: POPOVER.initial,
-  animate: { opacity: 1, y: 0, transition: { duration: DURATION.pop, ease: EASE_OUT_MENU } },
-  exit: { opacity: 0, y: -10, transition: { duration: DURATION.pop, ease: EASE_OUT_MENU } },
-};
+/** Header dropdowns share the popover motion; the separate name stays for its callers. */
+export const MENU_POPOVER = POPOVER;
 
 export const FADE: Transition = { duration: DURATION.fast, ease: EASE_OUT };
 
@@ -136,12 +137,12 @@ export const rowVariants = {
     y: 0,
     transition: { duration: DURATION.med, ease: EASE_OUT, delay: Math.min(i, 10) * 0.04 },
   }),
-  exit: { opacity: 0, transition: { duration: DURATION.med, ease: EASE_OUT } },
+  exit: { opacity: 0, transition: { duration: DURATION.exit, ease: EASE_OUT } },
 };
 
 /** Steps of the propose flow slide 10px toward the direction of travel; the old one fades out. */
 export const stepVariants = {
   initial: (dir: number) => ({ opacity: 0, x: dir * 10 }),
   animate: { opacity: 1, x: 0, transition: { duration: DURATION.med, ease: EASE_OUT } },
-  exit: { opacity: 0, transition: { duration: DURATION.med, ease: EASE_OUT } },
+  exit: { opacity: 0, transition: { duration: DURATION.exit, ease: EASE_OUT } },
 };

@@ -23,7 +23,7 @@ import { InfoTip } from '../components/InfoTip';
 import { Review } from '../components/Review';
 import { ActionButton } from './parts';
 import { AnimatePresence, m } from 'motion/react';
-import { EASE_OUT } from '../lib/motion';
+import { DURATION, EASE_OUT } from '../lib/motion';
 import { Pop, Reveal, Swap } from '../components/Presence';
 import { Chips } from '../components/Well';
 import { AutoHeight } from '../components/AutoHeight';
@@ -126,13 +126,13 @@ let nextRow = 1;
 
 const rowMotion = {
   initial: { opacity: 0, y: -4 },
-  animate: { opacity: 1, y: 0, transition: { duration: 0.18, ease: EASE_OUT } },
+  animate: { opacity: 1, y: 0, transition: { duration: DURATION.pop, ease: EASE_OUT } },
   exit: {
     opacity: 0,
     height: 0,
     marginTop: -8,
     overflow: 'hidden',
-    transition: { duration: 0.14, ease: EASE_OUT },
+    transition: { duration: DURATION.exit, ease: EASE_OUT },
   },
 };
 

@@ -1,8 +1,8 @@
 import { Tuning2Linear } from './icons';
 import { AnimatePresence, m } from 'motion/react';
 import { usePopover } from '../lib/hooks';
-import { POPOVER, SPRING } from '../lib/motion';
-import { Reveal } from './Presence';
+import { POPOVER } from '../lib/motion';
+import { Reveal, SlideThumb } from './Presence';
 import { useSession } from '../lib/session';
 import { NO_PROTECTION } from '../lib/market';
 
@@ -75,14 +75,7 @@ export function PriceProtection() {
                   aria-pressed={value === v}
                   onClick={() => setSettings({ slippage: v })}
                 >
-                  {value === v && (
-                    <m.span
-                      className="pp__thumb"
-                      layoutId="pp-pick"
-                      transition={SPRING.snappy}
-                      aria-hidden="true"
-                    />
-                  )}
+                  {value === v && <SlideThumb className="pp__thumb" group="pp-pick" />}
                   {label(v)}
                 </button>
               ))}

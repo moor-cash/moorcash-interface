@@ -8,7 +8,7 @@ import {
 } from '../components/icons';
 
 import { Link } from '../components/Link';
-import { Reveal, Swap } from '../components/Presence';
+import { Reveal, SlideThumb, Swap } from '../components/Presence';
 import { RELAYERS_PATH } from '../content/pages';
 import { amountText } from '../lib/format';
 import { rowVariants, SPRING, useReducedMotion } from '../lib/motion';
@@ -140,14 +140,7 @@ export function RelayerList({
               className="vfilter__opt"
               onClick={() => setFilter(f)}
             >
-              {filter === f && (
-                <m.span
-                  className="vfilter__thumb"
-                  layoutId="relayers-filter"
-                  transition={SPRING.snappy}
-                  aria-hidden="true"
-                />
-              )}
+              {filter === f && <SlideThumb className="vfilter__thumb" group="relayers-filter" />}
               <span className="vfilter__label">
                 {f === 'active' ? 'Active' : 'All'}
                 {live && (

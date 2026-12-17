@@ -1,4 +1,4 @@
-/* The home page lives in the app's world: its tokens (light and dark), Albert Sans and the lime accent. Cards sit on
+/* The home page lives in the app's world: its tokens (light and dark), Inter and the lime accent. Cards sit on
    one neutral tint; colour lives only in the pictures. Motion uses the shared tokens in index.css. */
 .home-main {
   display: block;
@@ -116,7 +116,11 @@
   box-shadow:
     inset 0 0 0 1px var(--hairline-strong),
     var(--elev-1);
-  transition: scale var(--d-fast) var(--ease-out);
+  transition:
+    scale var(--press),
+    background-color var(--d-fast) var(--ease-out),
+    color var(--d-fast) var(--ease-out),
+    box-shadow var(--d-fast) var(--ease-out);
 }
 .home-scroll__dot svg {
   animation: home-bob 1.6s var(--ease-in-out) 1.5s 2;
@@ -132,7 +136,7 @@
   outline: 2px solid var(--ink);
   outline-offset: 2px;
 }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .home-scroll:hover {
     color: var(--ink);
   }
@@ -159,7 +163,7 @@
   text-align: left;
 }
 .hx-card .flip__btn svg {
-  transition: rotate var(--d-med) var(--ease-out);
+  transition: rotate var(--d-slow) var(--ease-out);
 }
 .hx-card[data-flipped] .flip__btn svg {
   rotate: 180deg;
@@ -171,7 +175,7 @@
   width: 100%;
   margin-top: 8px;
   text-decoration: none;
-  transition: scale var(--d-fast) var(--ease-out);
+  transition: scale var(--press);
 }
 .hx-go:active {
   scale: 0.98;
@@ -180,7 +184,7 @@
   outline: 2px solid var(--ink);
   outline-offset: 3px;
 }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .hx-go:hover {
     background: var(--accent-deep);
     filter: none;
@@ -279,7 +283,7 @@
   box-shadow: var(--ring);
   transition: box-shadow var(--d-med) var(--ease-out);
 }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .mcard:hover {
     box-shadow: var(--ring-strong);
   }
@@ -289,7 +293,7 @@
   background: var(--tone-surface);
   box-shadow: var(--tone-ring);
 }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .lcard:hover {
     box-shadow:
       inset 0 0 0 1px var(--hairline-strong),
@@ -355,10 +359,10 @@
   color: var(--ink);
   text-decoration: none;
   white-space: nowrap;
-  transition: scale var(--d-med) var(--ease-spring);
+  transition: scale var(--press);
 }
 .mcard__cta svg {
-  transition: translate var(--d-med) var(--ease-spring);
+  transition: translate var(--d-base) var(--ease-out);
 }
 .mcard__cta:active {
   scale: 0.98;
@@ -367,7 +371,7 @@
   outline: 2px solid var(--ink);
   outline-offset: 3px;
 }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .mcard__cta:hover {
     background: var(--accent);
   }
@@ -683,7 +687,7 @@
   outline: 2px solid var(--ink);
   outline-offset: 2px;
 }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .home-explore a:hover {
     background-color: var(--surface-hover);
   }
@@ -767,7 +771,7 @@
   outline-offset: 2px;
   border-radius: var(--r-xs);
 }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .home-footer nav a:hover {
     color: var(--ink);
   }
@@ -1177,7 +1181,7 @@
     0 0 0 1px color-mix(in oklab, var(--hue) 12%, transparent),
     0 4px 10px -4px rgb(12 13 12 / 0.12);
   translate: calc(var(--at, 0) * 100%) 0;
-  transition: translate var(--d-slow) var(--ease-out);
+  transition: translate var(--d-base) var(--ease-in-out);
 }
 .tm__tabs span {
   position: relative;
@@ -1202,17 +1206,18 @@
   gap: 8px;
   opacity: 0;
   translate: 0 -4px;
-  /* The outgoing panel is gone before the next one starts, so the two never overprint. */
+  /* The outgoing panel drops on the ease-out curve, so it is nearly gone when the next one starts a beat later; the
+     two never overprint and the new content settles within a quarter second. */
   transition:
-    opacity 120ms cubic-bezier(0.4, 0, 1, 1),
-    translate 120ms cubic-bezier(0.4, 0, 1, 1);
+    opacity var(--d-fast) var(--ease-out),
+    translate var(--d-fast) var(--ease-out);
 }
 .tm__panel[data-on='true'] {
   opacity: 1;
   translate: 0 0;
   transition:
-    opacity var(--d-med) var(--ease-out) 120ms,
-    translate var(--d-med) var(--ease-out) 120ms;
+    opacity var(--d-base) var(--ease-out) 60ms,
+    translate var(--d-base) var(--ease-out) 60ms;
 }
 .tm__row {
   display: grid;

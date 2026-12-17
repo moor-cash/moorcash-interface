@@ -1,6 +1,8 @@
+import '@fontsource-variable/bricolage-grotesque';
 import '../home/home.css';
 
 import {
+  Fragment,
   useEffect,
   useRef,
   useState,
@@ -12,7 +14,6 @@ import {
 import {
   AddSquareBold,
   AltArrowDownLinear,
-  ArrowDownLinear,
   ArrowRightLinear,
   ArrowRightUpBold,
   ArrowRightUpLinear,
@@ -53,8 +54,10 @@ import { APP_PATH } from '../content/pages';
 import { FloatingCoins } from '../home/FloatingCoins';
 import { Term } from '../components/InfoTip';
 import { Ornament } from '../components/Ornament';
+import { ScrollWords } from '../components/ScrollWords';
+import { useReveal } from '../lib/reveal';
 import { Well } from '../components/Well';
-import { CHAINS, decimalsOf, fmt, toInput, usdOf, type Symbol } from '../lib/market';
+import { CHAINS, decimalsOf, fmt, toInput, tokensFor, usdOf, type Symbol } from '../lib/market';
 import { prefersReducedMotion } from '../lib/motion';
 import { STARTING_PARAMETERS } from '../lib/governance';
 import { FlipArrows, FlipButton } from '../swap/parts';
@@ -64,16 +67,20 @@ import { FlipArrows, FlipButton } from '../swap/parts';
  * and behave alike. The Buy side quotes from the live price feed; with no price yet it says so rather than guess.
  * It holds no session: the action opens the app.
  */
+const HEADLINE = ['Swap', 'anything,', 'privately.'];
+
 function SwapCard() {
   // Same opening pair as the app on Robinhood Chain: its stable in, its native coin out.
   const [from, setFrom] = useState<Symbol>('USDG');
   const [to, setTo] = useState<Symbol>('ETH');
+  // The Buy side starts empty, as in the app; `to` only holds a placeholder until the first pick.
+  const [toPicked, setToPicked] = useState(false);
   const [amount, setAmount] = useState('');
   const [flipped, setFlipped] = useState(false);
   const value = Number(amount) || 0;
   const paid = usdOf(value, from);
   const unit = usdOf(1, to);
-  const out = value && paid !== null && unit ? paid / unit : 0;
+  const out = toPicked && value && paid !== null && unit ? paid / unit : 0;
   return (
     <div className="hx-card" data-empty={!out || undefined} data-flipped={flipped || undefined}>
       <section className="box" aria-label="Swap">
@@ -83,7 +90,7 @@ function SwapCard() {
               label="Sell"
               token={from}
               onToken={(s) => {
-                if (s === to) setTo(from);
+                if (toPicked && s === to) setTo(from);
                 setFrom(s);
               }}
               amount={amount}
@@ -92,8 +99,9 @@ function SwapCard() {
             />
             <FlipButton
               onClick={() => {
-                setFrom(to);
+                setFrom(toPicked ? to : from === 'ETH' ? 'USDG' : 'ETH');
                 setTo(from);
+                setToPicked(true);
                 if (out) setAmount(toInput(out, decimalsOf(to)));
                 setFlipped((f) => !f);
               }}
@@ -104,11 +112,16 @@ function SwapCard() {
               onToken={(s) => {
                 if (s === from) setFrom(to);
                 setTo(s);
+                setToPicked(true);
               }}
+              emptyToken={!toPicked}
+              quickPicks={tokensFor('robinhood')
+                .map((t) => t.symbol)
+                .slice(0, 4)}
               amount={out ? fmt(out, decimalsOf(to)) : ''}
               usdValue={out ? usdOf(out, to) : value ? null : 0}
             />
-            <Link className="act act--accent hx-go" href={APP_PATH}>
+            <Link className="act act--accent act--soft hx-go" href={APP_PATH}>
               Get started
             </Link>
           </div>
@@ -176,7 +189,20 @@ function Hero() {
         <FloatingCoins content={content} />
       </div>
       <div className="home-hero__inner" ref={content}>
-        <h1>Swap anything, privately.</h1>
+        <h1>
+          {/* Each word rises on its own, a beat after the one before, as the page arrives. */}
+          {HEADLINE.map((word, i) => (
+            <Fragment key={word}>
+              {i > 0 && ' '}
+              <span
+                className={i === HEADLINE.length - 1 ? 'hw hw--accent' : 'hw'}
+                style={{ ['--i' as string]: i }}
+              >
+                {word}
+              </span>
+            </Fragment>
+          ))}
+        </h1>
         <div className="hx-lift">
           <SwapCard />
         </div>
@@ -204,9 +230,9 @@ function Hero() {
           });
         }}
       >
-        <span>See what it does</span>
-        <span className="home-scroll__dot">
-          <ArrowDownLinear size={16} aria-hidden="true" />
+        <span>Scroll to learn more</span>
+        <span className="home-scroll__chev">
+          <AltArrowDownLinear size={20} aria-hidden="true" />
         </span>
       </a>
     </section>
@@ -389,11 +415,11 @@ function TradeMock({ live }: { live: boolean }) {
             </div>
             <div>
               <dt>Fee</dt>
-              <dd>0.10%</dd>
+              <dd>0.15%</dd>
             </div>
             <div>
               <dt>Arrives</dt>
-              <dd>Amount less 0.10%</dd>
+              <dd>Amount less 0.15%</dd>
             </div>
           </dl>
         </div>
@@ -1021,9 +1047,11 @@ function Products() {
     <section className="home-section home-products" id="products" aria-labelledby="products-title">
       <div className="home-wrap">
         <header className="sec-head">
-          <h2 id="products-title">What you can do</h2>
+          <h2 id="products-title">
+            <ScrollWords text="What you can do" />
+          </h2>
           <p className="sec-lede">
-            Trade, hold and get paid from a balance that isn’t tied to your wallet.
+            <ScrollWords text="Trade, hold and get paid from a balance that isn’t tied to your wallet." />
           </p>
         </header>
         <div className="live__grid">
@@ -1041,9 +1069,11 @@ function NextUp() {
     <section className="home-section home-next" aria-labelledby="more-title">
       <div className="home-wrap">
         <header className="sec-head">
-          <h2 id="more-title">Coming next</h2>
+          <h2 id="more-title">
+            <ScrollWords text="Coming next" />
+          </h2>
           <p className="sec-lede more__lede">
-            All of these run on the same pool, so every new user adds to everyone’s privacy.
+            <ScrollWords text="All of these run on the same pool, so every new user adds to everyone’s privacy." />
           </p>
         </header>
         <ul className="more__grid" aria-labelledby="more-title">
@@ -1072,7 +1102,9 @@ function Privacy() {
     <section className="home-section home-privacy" id="privacy" aria-labelledby="privacy-title">
       <div className="home-wrap">
         <header className="sec-head">
-          <h2 id="privacy-title">What stays private, and what doesn’t</h2>
+          <h2 id="privacy-title">
+            <ScrollWords text="What stays private, and what doesn’t" />
+          </h2>
         </header>
         <div className="pv-card">
           <div className="pv pv--hidden tint tint--green">
@@ -1136,7 +1168,9 @@ function Explore() {
     <section className="home-section home-explore" aria-labelledby="explore-title">
       <div className="home-wrap">
         <header className="sec-head">
-          <h2 id="explore-title">Read before you trust it</h2>
+          <h2 id="explore-title">
+            <ScrollWords text="Read before you trust it" />
+          </h2>
         </header>
         <ul>
           {EXPLORE.map((e) => (
@@ -1234,6 +1268,7 @@ function HomeFooter() {
 }
 
 export default function HomePage() {
+  useReveal('home');
   return (
     <div className="home">
       <Hero />

@@ -197,11 +197,15 @@
   white-space: nowrap;
   transition:
     box-shadow var(--t) var(--ease),
-    transform var(--d-press) ease-in-out;
+    transform var(--press);
 }
-.rl-sortmenu__btn:hover,
 .rl-sortmenu__btn[aria-expanded='true'] {
   box-shadow: inset 0 0 0 1px var(--ink-3);
+}
+@media (hover: hover) and (pointer: fine) {
+  .rl-sortmenu__btn:hover {
+    box-shadow: inset 0 0 0 1px var(--ink-3);
+  }
 }
 .rl-sortmenu__btn:active {
   transform: scale(0.98);
@@ -238,12 +242,25 @@
   font-size: var(--fs-ui);
   color: var(--ink-2);
   text-align: left;
+  transition:
+    background-color var(--d-fast) var(--ease-out),
+    color var(--d-fast) var(--ease-out),
+    transform var(--press);
 }
-.rl-sortmenu__opt:hover,
+.rl-sortmenu__opt:active {
+  transform: scale(0.98);
+}
 .rl-sortmenu__opt:focus-visible {
   background: var(--well);
   color: var(--ink);
   outline: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .rl-sortmenu__opt:hover {
+    background: var(--well);
+    color: var(--ink);
+    outline: none;
+  }
 }
 .rl-sortmenu__opt[aria-checked='true'] {
   color: var(--ink);
@@ -287,8 +304,8 @@
   text-decoration: none;
   box-shadow: var(--ring);
   transition:
-    box-shadow 120ms var(--ease),
-    transform var(--d-press) ease-in-out;
+    box-shadow var(--d-fast) var(--ease-out),
+    transform var(--press);
 }
 .rl-row:active {
   transform: scale(0.98);

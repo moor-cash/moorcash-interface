@@ -41,9 +41,9 @@
   opacity: var(--o);
   filter: blur(var(--blur));
   transition:
-    opacity 350ms var(--ease-out),
-    filter 350ms var(--ease-out),
-    scale 350ms var(--ease-out);
+    opacity var(--d-slow) var(--ease-out),
+    filter var(--d-slow) var(--ease-out),
+    scale var(--d-slow) var(--ease-out);
 }
 .fc__coin > img {
   display: block;
@@ -68,8 +68,8 @@
   opacity: 0;
   transform: translateX(-6px);
   transition:
-    opacity 180ms var(--ease-out),
-    transform 180ms var(--ease-out);
+    opacity var(--d-base) var(--ease-out),
+    transform var(--d-base) var(--ease-out);
   pointer-events: none;
 }
 .fc--label-left .fc__label {
@@ -77,12 +77,12 @@
   right: calc(var(--s) * 1.12);
   transform: translateX(6px);
 }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .fc:hover .fc__coin {
     opacity: 1;
     filter: blur(0);
     scale: 1.14;
-    transition-duration: 220ms;
+    transition-duration: var(--d-base);
   }
   .fc:hover .fc__label {
     opacity: 1;

@@ -1,17 +1,17 @@
-import { ClockCircleBold, TransferVerticalLinear } from '../components/icons';
+import { ArrowDownLinear, ClockCircleBold } from '../components/icons';
 import { useContext, useId, useState } from 'react';
 import { chainOf, COMING_SOON, decimalsOf, fmt, type Symbol } from '../lib/market';
 import { useSession } from '../lib/session';
 import { OpenConnect } from './connect';
 import { Reveal, Swap } from '../components/Presence';
 
-/** The up-and-down arrows of the flip control, shared with the home page's picture of the swap box. */
+/** The flip control's arrow, pointing from Sell to Buy; shared with the home page's picture of the swap box. */
 export function FlipArrows() {
-  return <TransferVerticalLinear size={20} />;
+  return <ArrowDownLinear size={20} />;
 }
 
 export function FlipButton({ onClick }: { onClick: () => void }) {
-  // Each press turns the arrows half a turn further, so the motion always reads as one flip.
+  // Each press turns the arrow one full turn, so it reads as a flip and still points from Sell to Buy when it lands.
   const [turns, setTurns] = useState(0);
   return (
     <div className="flip">
@@ -19,7 +19,7 @@ export function FlipButton({ onClick }: { onClick: () => void }) {
         type="button"
         className="flip__btn"
         aria-label="Switch tokens"
-        style={{ ['--turn' as string]: `${turns * 180}deg` }}
+        style={{ ['--turn' as string]: `${turns * 360}deg` }}
         onClick={() => {
           setTurns((t) => t + 1);
           onClick();
@@ -50,8 +50,9 @@ export function ActionButton({
   const connectFirst = soon && !connected && !!openConnect;
   const text = connectFirst ? 'Connect wallet' : label;
   const where = chain === 'local' ? 'the local test chain' : chainOf(chain).name;
-  // Every box falls back to "Connect wallet" before anything else; that one step gets the brand colour.
-  const tone = text === 'Connect wallet' ? 'act--accent' : !soon && primary ? 'act--primary' : '';
+  // Every box falls back to "Connect wallet" before anything else; it gets a faint wash of the brand colour.
+  const tone =
+    text === 'Connect wallet' ? 'act--accent act--soft' : !soon && primary ? 'act--primary' : '';
   return (
     <>
       <button

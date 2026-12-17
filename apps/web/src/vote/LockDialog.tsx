@@ -91,7 +91,7 @@ export function LockDialog({
       desktop="modal"
       className="vdlg"
     >
-      <AutoHeight spring>
+      <AutoHeight>
         <div className="vdlg__body">
           <header className="vdlg__head">
             <h2>{`${verb} ${token.symbol}`}</h2>

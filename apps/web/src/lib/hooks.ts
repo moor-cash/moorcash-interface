@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { DURATION, EASE_OUT, prefersReducedMotion } from './motion';
 
 /** A value that shows for a moment, then clears; restarting cancels the previous timer. */
 export function useFlash<T>(empty: T) {
@@ -26,7 +27,8 @@ export function useLater() {
   }, []);
 }
 
-const EXIT_MS = 160;
+/** Matches the --d-exit keyframe exits in index.css, so the dialog unmounts the moment its exit ends. */
+const EXIT_MS = DURATION.exit * 1000;
 
 /**
  * Plays a short exit before a pointer-driven close. Keyboard closes stay instant, and so does
@@ -104,6 +106,38 @@ export function useDialogFocus(panel: RefObject<HTMLElement | null>) {
   }, [panel, opener]);
 }
 
+let lastPointerDown = -Infinity;
+if (typeof document !== 'undefined')
+  document.addEventListener(
+    'pointerdown',
+    () => {
+      lastPointerDown = performance.now();
+    },
+    { capture: true, passive: true },
+  );
+
+/**
+ * Moves focus into something that just opened. After a key press it moves at once, so arrow keys keep working
+ * without a gap. After a tap it waits until the opening frame has painted: focusing a freshly mounted panel forces
+ * its style and layout inside the tap's task, the single largest cost of opening a popover on a phone. The popover
+ * is drawn at its anchor, so the scroll check is skipped as well.
+ */
+export function focusSoon(target: () => HTMLElement | null | undefined): () => void {
+  const run = () => target()?.focus({ preventScroll: true });
+  if (performance.now() - lastPointerDown > 1000) {
+    run();
+    return () => {};
+  }
+  let timer = 0;
+  const frame = requestAnimationFrame(() => {
+    timer = window.setTimeout(run);
+  });
+  return () => {
+    cancelAnimationFrame(frame);
+    clearTimeout(timer);
+  };
+}
+
 /**
  * A button that opens a list of choices. Opening focuses the current choice, arrow keys move between
  * choices, and Escape or picking one hands focus back to the button.
@@ -124,7 +158,7 @@ export function usePopover() {
         const c = b.getAttribute('aria-current');
         return c !== null && c !== 'false';
       }) ?? items()[0];
-    (search ?? current)?.focus();
+    const cancelFocus = focusSoon(() => search ?? current);
     // A review sheet opened from inside the popover sits on top; clicks and Escape there belong to the sheet.
     const onTop = () => !!document.querySelector('.sheet');
     const onDown = (e: MouseEvent) => {
@@ -159,6 +193,7 @@ export function usePopover() {
     document.addEventListener('mousedown', onDown);
     document.addEventListener('keydown', onKey);
     return () => {
+      cancelFocus();
       document.removeEventListener('mousedown', onDown);
       document.removeEventListener('keydown', onKey);
     };
@@ -180,4 +215,69 @@ export function useSettled<T>(value: T, ms: number): T {
     return () => clearTimeout(t);
   }, [value, settled, ms]);
   return settled;
+}
+/**
+ * Eases `outer` to the size `inner` takes, each time it changes. The move is one Web Animation from the old size to
+ * the new, started from the resize observer: no React state, so nothing re-renders while it runs, and the observer
+ * reads the size it is handed instead of measuring the page.
+ */
+export function useSizeFollow(
+  outer: RefObject<HTMLElement | null>,
+  inner: RefObject<HTMLElement | null>,
+  axis: 'width' | 'height',
+  off = false,
+) {
+  useLayoutEffect(() => {
+    const box = outer.current;
+    const el = inner.current;
+    if (off || !box || !el || typeof ResizeObserver === 'undefined') return;
+    let last = -1;
+    let anim: Animation | null = null;
+    const stop = () => {
+      anim?.cancel();
+      anim = null;
+      // Height clips while it moves so content never spills past the frame; at rest focus rings must not be cut.
+      if (axis === 'height') box.style.overflow = '';
+      delete box.dataset.sizing;
+    };
+    const ro = new ResizeObserver(([entry]) => {
+      const size = entry?.borderBoxSize[0];
+      const next = size
+        ? axis === 'width'
+          ? size.inlineSize
+          : size.blockSize
+        : axis === 'width'
+          ? el.offsetWidth
+          : el.offsetHeight;
+      const prev = last;
+      last = next;
+      if (prev < 0 || prev === next) return;
+      // Mid-move, start from where the box is now, so a second change bends the motion instead of jumping.
+      const from = anim ? parseFloat(getComputedStyle(box)[axis]) || prev : prev;
+      stop();
+      if (prefersReducedMotion() || typeof box.animate !== 'function') return;
+      // A Reveal or a nested follower inside is already easing its own height; following it frame by frame is the
+      // smooth path, and a second animation on top would restart every frame and trail it.
+      if (
+        axis === 'height' &&
+        el.querySelector('.reveal[data-phase="enter"], .reveal[data-phase="leave"], [data-sizing]')
+      )
+        return;
+      if (axis === 'height') box.style.overflow = 'hidden';
+      box.dataset.sizing = '';
+      const running = box.animate(
+        { [axis]: [`${from}px`, `${next}px`] },
+        { duration: DURATION.med * 1000, easing: `cubic-bezier(${EASE_OUT.join(', ')})` },
+      );
+      running.onfinish = () => {
+        if (anim === running) stop();
+      };
+      anim = running;
+    });
+    ro.observe(el);
+    return () => {
+      ro.disconnect();
+      stop();
+    };
+  }, [outer, inner, axis, off]);
 }

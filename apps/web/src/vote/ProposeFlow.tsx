@@ -5,7 +5,7 @@ import { getAddress, type Address, type Hex } from 'viem';
 
 import { AutoHeight } from '../components/AutoHeight';
 import { Link } from '../components/Link';
-import { PresenceBoundary, Reveal, Swap } from '../components/Presence';
+import { PresenceBoundary, Reveal, SlideThumb, Swap } from '../components/Presence';
 import { VOTE_PATH } from '../content/pages';
 import { EVM_ADDRESS_HINT, evmAddressProblem, shortHex } from '../lib/address';
 import {
@@ -165,14 +165,7 @@ function ChangeEditor({
             className="vseg__opt"
             onClick={() => onChange({ kind: k })}
           >
-            {c.kind === k && (
-              <m.span
-                className="vseg__thumb"
-                layoutId={`change-kind-${c.id}`}
-                transition={SPRING.snappy}
-                aria-hidden="true"
-              />
-            )}
+            {c.kind === k && <SlideThumb className="vseg__thumb" group={`change-kind-${c.id}`} />}
             <span className="vseg__label">
               {k === 'upgrade' ? 'Upgrade contract' : 'Voting rules'}
             </span>
@@ -203,12 +196,7 @@ function ChangeEditor({
                           onChange={() => onChange({ target: t.address, implProblem: null })}
                         />
                         {c.target === t.address && (
-                          <m.span
-                            className="vpick__thumb"
-                            layoutId={`change-target-${c.id}`}
-                            transition={SPRING.snappy}
-                            aria-hidden="true"
-                          />
+                          <SlideThumb className="vpick__thumb" group={`change-target-${c.id}`} />
                         )}
                         <span className="vpick__name">{t.label}</span>
                         <span className="vpick__meta">
@@ -446,14 +434,7 @@ export function ProposeFlow({
                         className="vseg__opt"
                         onClick={() => setMode(k)}
                       >
-                        {mode === k && (
-                          <m.span
-                            className="vseg__thumb"
-                            layoutId="propose-mode"
-                            transition={SPRING.snappy}
-                            aria-hidden="true"
-                          />
-                        )}
+                        {mode === k && <SlideThumb className="vseg__thumb" group="propose-mode" />}
                         <span className="vseg__label">{MODE_LABEL[k]}</span>
                       </button>
                     ))}

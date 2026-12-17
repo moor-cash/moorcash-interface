@@ -45,7 +45,9 @@ describe('vote page before Governance exists', () => {
   it('shows the full page, empty, with one line saying why nothing can be sent yet', async () => {
     window.history.replaceState(null, '', '/vote');
     render(<App />);
-    expect(await screen.findByRole('heading', { level: 1, name: 'Vote' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Governance' }),
+    ).toBeInTheDocument();
     expect(screen.queryByText('Not live yet')).toBeNull();
     expect(
       screen.getByText(/Voting opens once Governance is deployed with the Moor token/),
@@ -73,9 +75,9 @@ describe('vote page before Governance exists', () => {
       expect(dt?.nextElementSibling).toHaveTextContent(v);
     }
     expect(screen.getByText(/even with code that takes funds/)).toBeInTheDocument();
-    expect(document.title).toBe('Vote');
+    expect(document.title).toBe('Governance');
     const nav = screen.getByRole('navigation', { name: 'Main' });
-    expect(within(nav).getByRole('button', { name: 'Vote' })).toHaveAttribute(
+    expect(within(nav).getByRole('button', { name: 'Governance' })).toHaveAttribute(
       'aria-current',
       'page',
     );

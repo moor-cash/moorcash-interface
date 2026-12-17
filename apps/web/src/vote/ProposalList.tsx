@@ -3,7 +3,7 @@ import { AnimatePresence, m } from 'motion/react';
 import { AddLinear } from '../components/icons';
 
 import { Link } from '../components/Link';
-import { Reveal } from '../components/Presence';
+import { Reveal, SlideThumb } from '../components/Presence';
 import { shortHex } from '../lib/address';
 import {
   bpsText,
@@ -15,7 +15,7 @@ import {
   type Parameters,
   type ProposalData,
 } from '../lib/governance';
-import { rowVariants, SPRING, useReducedMotion } from '../lib/motion';
+import { rowVariants, useReducedMotion } from '../lib/motion';
 import { navigate } from '../lib/router';
 import { VOTE_PATH } from '../content/pages';
 import { StatusChip } from './StatusChip';
@@ -93,7 +93,7 @@ export function ProposalList({
     <div className="vlist">
       <header className="vhead">
         <div>
-          <h1 className="vhead__title">Vote</h1>
+          <h1 className="vhead__title">Governance</h1>
           <p className="vhead__sub">
             Proposals to upgrade Moor’s contracts or change the voting rules.
           </p>
@@ -132,14 +132,7 @@ export function ProposalList({
             className="vfilter__opt"
             onClick={() => setFilter(f.id)}
           >
-            {filter === f.id && (
-              <m.span
-                className="vfilter__thumb"
-                layoutId="vote-filter"
-                transition={SPRING.snappy}
-                aria-hidden="true"
-              />
-            )}
+            {filter === f.id && <SlideThumb className="vfilter__thumb" group="vote-filter" />}
             <span className="vfilter__label">{f.label}</span>
           </button>
         ))}
@@ -203,7 +196,7 @@ export function ProposalListLoading() {
     <div className="vlist" aria-busy="true" aria-label="Loading proposals">
       <header className="vhead">
         <div>
-          <h1 className="vhead__title">Vote</h1>
+          <h1 className="vhead__title">Governance</h1>
           <p className="vhead__sub">
             Proposals to upgrade Moor’s contracts or change the voting rules.
           </p>

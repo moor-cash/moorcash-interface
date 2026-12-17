@@ -12,7 +12,7 @@ import { createPortal } from 'react-dom';
 import { AnimatePresence, m } from 'motion/react';
 
 import { useDialogFocus } from '../lib/hooks';
-import { DURATION, EASE_FAST, EASE_IN_OUT, usePhone } from '../lib/motion';
+import { DURATION, EASE_OUT, usePhone } from '../lib/motion';
 import { useCountOpenOverlay } from '../lib/overlays';
 
 export type OverlayProps = {
@@ -140,7 +140,7 @@ function DesktopDialog({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0, transition: { duration: 0 } }}
-          transition={{ duration: DURATION.overlay, ease: EASE_IN_OUT }}
+          transition={{ duration: DURATION.overlay, ease: EASE_OUT }}
         />
       )}
       <m.div
@@ -151,11 +151,11 @@ function DesktopDialog({
         aria-label={label}
         tabIndex={-1}
         initial={{ opacity: 0, y: 12 * rise }}
-        animate={{ opacity: 1, y: 0, transition: { duration: DURATION.fast, ease: EASE_FAST } }}
+        animate={{ opacity: 1, y: 0, transition: { duration: DURATION.med, ease: EASE_OUT } }}
         exit={
           modal
             ? { opacity: 0, transition: { duration: 0 } }
-            : { opacity: 0, y: -10, transition: { duration: DURATION.exit, ease: EASE_FAST } }
+            : { opacity: 0, y: -10, transition: { duration: DURATION.exit, ease: EASE_OUT } }
         }
         onKeyDown={(e) => {
           if (e.key !== 'Escape') return;

@@ -37,7 +37,7 @@ describe('app without a deployed pool', () => {
     fireEvent.change(screen.getByRole('textbox', { name: 'Withdraw amount' }), {
       target: { value: '5' },
     });
-    expect(screen.getByText('0.10% of the amount')).toBeInTheDocument();
+    expect(screen.getByText('0.15% of the amount')).toBeInTheDocument();
     expect(screen.getByText('Quoted once this chain has a Moor pool.')).toBeInTheDocument();
   });
 
@@ -160,7 +160,7 @@ describe('pages inside the app', () => {
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Terms of Use' }),
     ).toBeInTheDocument();
-    expect(screen.getByText('Last Updated: December 15, 2026')).toBeInTheDocument();
+    expect(screen.getByText('Last Updated: December 17, 2026')).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /Risk Policy/ })).toBeNull();
     expect(document.title).toBe('Terms of Use');
 

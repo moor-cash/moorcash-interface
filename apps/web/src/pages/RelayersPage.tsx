@@ -4,10 +4,10 @@ import { RefreshLinear } from '../components/icons';
 
 import { Link } from '../components/Link';
 import { Mark } from '../components/Mark';
-import { PresenceBoundary } from '../components/Presence';
+import { PresenceBoundary, SlideThumb } from '../components/Presence';
 import { RELAYERS_PATH, type RelayersView } from '../content/pages';
 import { chainOf } from '../lib/market';
-import { DURATION, EASE_OUT, SPRING } from '../lib/motion';
+import { DURATION, EASE_OUT } from '../lib/motion';
 import {
   fractionOf,
   hostOf,
@@ -95,12 +95,7 @@ function ExampleRelayer() {
           onClick={() => setUnstake(s.id)}
         >
           {unstake === s.id && (
-            <m.span
-              className="vfilter__thumb"
-              layoutId="relayer-example-state"
-              transition={SPRING.snappy}
-              aria-hidden="true"
-            />
+            <SlideThumb className="vfilter__thumb" group="relayer-example-state" />
           )}
           <span className="vfilter__label">{s.label}</span>
         </button>

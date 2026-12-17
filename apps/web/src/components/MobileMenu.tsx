@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { AnimatePresence, m } from 'motion/react';
 import { AltArrowDownLinear, HamburgerMenuLinear } from './icons';
 
-import { SPRING } from '../lib/motion';
+import { FADE, SPRING, useReducedMotion } from '../lib/motion';
 import { IconChip } from './IconChip';
 import { LINK_GROUPS, NAV_GLYPHS, TABS, type HeaderPanel, type Page, type Tab } from './navItems';
 import { Link } from './Link';
@@ -37,6 +37,8 @@ export function MobileMenu({
 }) {
   const [open, setOpen] = useState(false);
   const [expanded, setExpanded] = useState<string | null>(null);
+  // MotionConfig only strips transforms under reduced motion, so the height tween has to be switched off here.
+  const reduced = useReducedMotion();
   const rows: Row[] = [
     ...TABS.map((t) => ({
       label: t.title,
@@ -51,7 +53,7 @@ export function MobileMenu({
       run: () => showPage('portfolio'),
     },
     {
-      label: 'Vote',
+      label: 'Governance',
       glyph: 'vote',
       current: page === 'vote',
       run: () => showPage('vote'),
@@ -144,7 +146,9 @@ export function MobileMenu({
                       initial={{ height: 0, opacity: 0 }}
                       animate={{ height: 'auto', opacity: 1 }}
                       exit={{ height: 0, opacity: 0 }}
-                      transition={SPRING.snappy}
+                      transition={
+                        reduced ? { height: { duration: 0 }, opacity: FADE } : SPRING.snappy
+                      }
                     >
                       {group.links.map((l) => (
                         <li key={l.href}>

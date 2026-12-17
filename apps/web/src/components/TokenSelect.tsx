@@ -2,6 +2,7 @@ import {
   memo,
   startTransition,
   useCallback,
+  useDeferredValue,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -48,6 +49,8 @@ type Props = {
   note?: string | undefined;
   /** Pixels a new token rises from in the pill; the Buy side passes a negative value so a flip reads as a swap. */
   roll?: number;
+  /** No token chosen yet: the pill reads "Select token" in the accent colour. */
+  empty?: boolean;
 };
 
 /** "All networks": four chain marks in a 2x2 grid, the way the network filter shows it. */
@@ -129,6 +132,7 @@ const TokenSelectView = memo(function TokenSelectView({
   tokens,
   note,
   roll = 6,
+  empty = false,
 }: Props) {
   const { chain, setChain } = useSession();
   const [open, setOpen] = useState(false);
@@ -185,19 +189,32 @@ const TokenSelectView = memo(function TokenSelectView({
     <div className="tsel">
       <button
         type="button"
-        className="tsel__btn"
+        className={empty ? 'tsel__btn tsel__btn--empty' : 'tsel__btn'}
         aria-haspopup="dialog"
         aria-expanded={open}
-        aria-label={`${label}: ${value} on ${chainOf(chain).name}`}
+        aria-label={
+          empty ? `${label}: none selected` : `${label}: ${value} on ${chainOf(chain).name}`
+        }
         onClick={show}
       >
         <AutoWidth>
-          <Swap k={`${value}:${chain}`} className="tsel__face" y={roll} scale={0.96}>
-            <TokenOnChain symbol={value} size={28} chain={chain} />
-            <span className="tsel__text">
-              <span className="tsel__sym">{value}</span>
-              <span className="tsel__name">{token.name}</span>
-            </span>
+          <Swap
+            k={empty ? 'empty' : `${value}:${chain}`}
+            className="tsel__face"
+            y={roll}
+            scale={0.96}
+          >
+            {empty ? (
+              <span className="tsel__select">Select token</span>
+            ) : (
+              <>
+                <TokenOnChain symbol={value} size={28} chain={chain} />
+                <span className="tsel__text">
+                  <span className="tsel__sym">{value}</span>
+                  <span className="tsel__name">{token.name}</span>
+                </span>
+              </>
+            )}
           </Swap>
         </AutoWidth>
         <AltArrowDownLinear className="tsel__caret" size={16} aria-hidden="true" />
@@ -314,8 +331,11 @@ const TokenPickerBody = memo(function TokenPickerBody({
 
   const all = net === 'all';
   const here = net === chain;
-  const q = query.trim().toLowerCase();
-  const pasted = isAddress(query) ? query.trim() : null;
+  // The field echoes every keystroke at once; the list filters a beat behind as an interruptible render, so a fast
+  // typist never waits on a list rebuild between letters.
+  const listQuery = useDeferredValue(query);
+  const q = listQuery.trim().toLowerCase();
+  const pasted = isAddress(listQuery) ? listQuery.trim() : null;
 
   const rows = useMemo(() => {
     if (pasted) return [];
@@ -487,17 +507,15 @@ const TokenPickerBody = memo(function TokenPickerBody({
           <button
             type="button"
             className="tpick__net"
+            data-tip={netName}
             aria-label={`Network: ${netName}`}
             aria-haspopup="true"
             aria-expanded={choosingNet}
             onClick={() => (choosingNet ? setChoosingNet(false) : openNets())}
           >
             <Swap k={net} className="tpick__netmark" y={0} scale={0.9} enter={0.16}>
-              {all ? <AllNetworksMark size={20} /> : <ChainMark id={net} size={20} />}
+              {all ? <AllNetworksMark size={22} /> : <ChainMark id={net} size={20} />}
             </Swap>
-            <span className="tpick__netname" aria-hidden="true">
-              {netName}
-            </span>
             <AltArrowDownLinear size={16} aria-hidden="true" />
           </button>
         </div>
@@ -610,7 +628,7 @@ const TokenPickerBody = memo(function TokenPickerBody({
               </InfoTip>
             </p>
             <Reveal show={rows.length === 0}>
-              <p className="tpick__none">No token matches “{query}”.</p>
+              <p className="tpick__none">No token matches “{listQuery}”.</p>
             </Reveal>
             <ul className="tpick__list" ref={list} aria-label={label}>
               {/* Rows appear at once and filter without movement, as Uniswap's token list does. */}

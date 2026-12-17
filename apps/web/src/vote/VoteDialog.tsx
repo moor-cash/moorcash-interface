@@ -55,7 +55,7 @@ export const VoteDialog = memo(function VoteDialog({
 
   return (
     <Overlay open={open} onClose={onClose} label={heading} desktop="modal" className="vdlg">
-      <AutoHeight spring off={phone}>
+      <AutoHeight off={phone}>
         <div className="vdlg__body">
           <header className="vdlg__head">
             <h2>{heading}</h2>

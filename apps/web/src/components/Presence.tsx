@@ -1,12 +1,21 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { AnimatePresence, m, PresenceContext, type Transition } from 'motion/react';
-import { DURATION, EASE_OUT, EASE_QUICK, useReducedMotion } from '../lib/motion';
+import {
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from 'react';
+import { AnimatePresence, m, PresenceContext, usePresence, type Transition } from 'motion/react';
+import { DURATION, EASE_OUT, prefersReducedMotion } from '../lib/motion';
+import { useSizeFollow } from '../lib/hooks';
 
 /**
  * Small presence helpers shared by the app, so every swap of content, every row that comes and goes and every
  * label change moves the same way. MotionConfig reducedMotion="user" (App.tsx) already drops the movement and keeps
- * the fades for anyone who asked for less motion; the height animations below check for it themselves, since height
- * is not a transform.
+ * the fades for anyone who asked for less motion. Reveal, FadeRow and Pop run in CSS (index.css, "Presence helpers"),
+ * where the global reduced-motion rule covers them; the size followers check for it themselves.
  */
 
 const enterT = (duration: number): Transition => ({ duration, ease: EASE_OUT });
@@ -75,10 +84,42 @@ const swapVariants = {
     transition: enterT(exit),
   }),
 };
+type Phase = 'still' | 'enter' | 'shown' | 'leave';
+
+/**
+ * The CSS side of a presence: AnimatePresence only keeps the leaving copy mounted (no layout measuring, no per-frame
+ * JS), while the stylesheet runs the motion off `data-phase`. Content present on the first paint is marked `still`
+ * so it does not animate in, matching AnimatePresence's initial={false}.
+ */
+function usePhase(enterMs: number, exitMs: number): Phase {
+  const [present, safeToRemove] = usePresence();
+  const ctx = useContext(PresenceContext);
+  const [entered, setEntered] = useState(() => ctx?.initial === false);
+  const [first] = useState(entered);
+
+  useEffect(() => {
+    if (!present) {
+      const t = window.setTimeout(() => safeToRemove?.(), exitMs);
+      return () => clearTimeout(t);
+    }
+    if (entered) return;
+    // Only clears the clip once the block has grown; the content itself never re-renders for it.
+    const t = window.setTimeout(() => setEntered(true), enterMs);
+    return () => clearTimeout(t);
+  }, [present, safeToRemove, entered, enterMs, exitMs]);
+
+  if (!present) return 'leave';
+  if (first) return 'still';
+  return entered ? 'shown' : 'enter';
+}
+
+const REVEAL_ENTER_MS = 200;
+const REVEAL_EXIT_MS = 200;
 
 /**
  * Shows and hides a block by growing its height from zero, so whatever sits below slides instead of jumping.
- * Overflow is clipped only while it moves, so focus rings are never cut at rest.
+ * Overflow is clipped only while it moves, so focus rings are never cut at rest. The height runs as a CSS
+ * grid-template-rows transition (0fr to 1fr), so no frame of it costs a React render or a layout read.
  */
 export function Reveal({
   show,
@@ -94,65 +135,38 @@ export function Reveal({
   /** The parent's row gap, pulled back while the block is closed so the gap grows with it instead of jumping. */
   gap?: number;
 }) {
-  const reduced = useReducedMotion();
-  const ref = useRef<HTMLDivElement & HTMLLIElement>(null);
-  const M = as === 'li' ? m.li : m.div;
-  // Height runs on Uniswap's quick curve both ways, as their HeightAnimator does.
-  const height: Transition = reduced
-    ? { duration: 0 }
-    : { duration: DURATION.med, ease: EASE_QUICK };
-  // Under reduced motion the height snaps once the fade is over, rather than while the text is still visible.
-  const closeT: Transition = reduced ? { duration: 0, delay: 0.12 } : height;
   return (
     <AnimatePresence initial={false}>
       {show && (
-        <M
-          className={className}
-          // flow-root keeps the children's margins inside the measured height, so nothing shifts when clipping ends.
-          style={{ display: 'flow-root' }}
-          // clip, not hidden: a hidden box is a scroll container, so focusing an input inside it mid-open scrolls the
-          // content up and leaves it cut off.
-          initial={{ height: 0, marginTop: -gap, opacity: 0, overflow: 'clip' }}
-          // Once open, hand the height back to the content, so a row that appears inside later (a gas nudge, a fee line)
-          // grows the block instead of being clipped by the height measured at open.
-          onAnimationComplete={(def) => {
-            if (
-              typeof def !== 'object' ||
-              Array.isArray(def) ||
-              !('height' in def) ||
-              def.height !== 'auto'
-            )
-              return;
-            const el = ref.current;
-            if (el) {
-              el.style.height = 'auto';
-              el.style.overflow = 'visible';
-            }
-          }}
-          ref={ref}
-          animate={{
-            height: 'auto',
-            marginTop: 0,
-            opacity: 1,
-            transitionEnd: { overflow: 'visible' },
-            transition: { height, marginTop: height, opacity: enterT(DURATION.med) },
-          }}
-          exit={{
-            height: 0,
-            marginTop: -gap,
-            opacity: 0,
-            overflow: 'clip',
-            transition: {
-              height: closeT,
-              marginTop: closeT,
-              opacity: enterT(0.12),
-            },
-          }}
-        >
+        <RevealBlock className={className} as={as} gap={gap}>
           {children}
-        </M>
+        </RevealBlock>
       )}
     </AnimatePresence>
+  );
+}
+
+function RevealBlock({
+  children,
+  className,
+  as,
+  gap,
+}: {
+  children: ReactNode;
+  className: string | undefined;
+  as: 'div' | 'li';
+  gap: number;
+}) {
+  const phase = usePhase(REVEAL_ENTER_MS, REVEAL_EXIT_MS);
+  const Tag = as;
+  return (
+    <Tag
+      className={className ? `reveal ${className}` : 'reveal'}
+      data-phase={phase}
+      style={gap ? ({ '--reveal-gap': `${-gap}px` } as CSSProperties) : undefined}
+    >
+      <div className="reveal__in">{children}</div>
+    </Tag>
   );
 }
 
@@ -172,17 +186,23 @@ export function FadeRow({
 }) {
   return (
     <AnimatePresence initial={false}>
-      {show && (
-        <m.div
-          className={className}
-          initial={{ opacity: 0, y: -4 }}
-          animate={{ opacity: 1, y: 0, transition: enterT(DURATION.med) }}
-          exit={{ opacity: 0, transition: enterT(0.12) }}
-        >
-          {children}
-        </m.div>
-      )}
+      {show && <FadeRowBlock className={className}>{children}</FadeRowBlock>}
     </AnimatePresence>
+  );
+}
+
+function FadeRowBlock({
+  children,
+  className,
+}: {
+  children: ReactNode;
+  className: string | undefined;
+}) {
+  const phase = usePhase(200, 120);
+  return (
+    <div className={className ? `fade-row ${className}` : 'fade-row'} data-phase={phase}>
+      {children}
+    </div>
   );
 }
 
@@ -198,54 +218,54 @@ export function Pop({
   className?: string | undefined;
   as?: 'span' | 'div';
 }) {
-  const M = as === 'div' ? m.div : m.span;
   return (
     <AnimatePresence initial={false}>
       {show && (
-        <M
-          className={className}
-          initial={{ opacity: 0, scale: 0.85 }}
-          animate={{ opacity: 1, scale: 1, transition: enterT(DURATION.fast) }}
-          exit={{ opacity: 0, scale: 0.9, transition: enterT(0.1) }}
-        >
+        <PopBlock className={className} as={as}>
           {children}
-        </M>
+        </PopBlock>
       )}
     </AnimatePresence>
   );
 }
 
+function PopBlock({
+  children,
+  className,
+  as,
+}: {
+  children: ReactNode;
+  className: string | undefined;
+  as: 'span' | 'div';
+}) {
+  const phase = usePhase(120, 100);
+  const Tag = as;
+  return (
+    <Tag className={className ? `pop ${className}` : 'pop'} data-phase={phase}>
+      {children}
+    </Tag>
+  );
+}
+
 /**
  * Follows its content's width with a short ease, for pills whose label changes length. The content is measured at
- * its natural width, so a crossfade inside it never stretches or squeezes the text.
+ * its natural width, so a crossfade inside it never stretches or squeezes the text. The width runs as one Web
+ * Animation from the old size to the new, started from the resize observer, so no React render takes part in it.
  */
 export function AutoWidth({ children, className }: { children: ReactNode; className?: string }) {
+  const outer = useRef<HTMLSpanElement>(null);
   const inner = useRef<HTMLSpanElement>(null);
-  const [width, setWidth] = useState<number | 'auto'>('auto');
-  const reduced = useReducedMotion();
-
-  useLayoutEffect(() => {
-    const el = inner.current;
-    if (!el || typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(([entry]) => {
-      if (entry) setWidth(entry.borderBoxSize[0]?.inlineSize ?? el.offsetWidth);
-    });
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-
+  useSizeFollow(outer, inner, 'width');
   return (
-    <m.span
+    <span
+      ref={outer}
       className={className}
-      initial={false}
-      animate={{ width }}
-      transition={reduced ? { duration: 0 } : { type: 'spring', visualDuration: 0.22, bounce: 0 }}
       style={{ display: 'inline-flex', position: 'relative' }}
     >
       <span ref={inner} className="autow__inner">
         {children}
       </span>
-    </m.span>
+    </span>
   );
 }
 
@@ -257,4 +277,59 @@ export function AutoWidth({ children, className }: { children: ReactNode; classN
  */
 export function PresenceBoundary({ children }: { children: ReactNode }) {
   return <PresenceContext.Provider value={null}>{children}</PresenceContext.Provider>;
+}
+
+const thumbs = new Map<string, { root: Element; x: number; y: number; w: number; h: number }>();
+
+/**
+ * The marker of a segmented control or tab row (the grey tab pill, a theme switch's thumb). It mounts inside the
+ * chosen option and slides over from where the group's last thumb stood, as one Web Animation on translate and
+ * size. Motion's layoutId did the same by measuring every projected element on each change. Here the reads wait for
+ * the resize observer's first call, which comes after the browser has laid the frame out anyway and before it
+ * paints, so they never force a layout of their own. The first thumb of a group, a keyboard move and reduced motion
+ * land at once.
+ */
+export function SlideThumb({ group, className }: { group: string; className: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    let placed = false;
+    const ro = new ResizeObserver(() => {
+      const host = el.parentElement;
+      const root = host?.offsetParent ?? host?.parentElement;
+      // A later call while the slide runs would record its own frames as the resting place.
+      if (!host || !root || (placed && el.getAnimations?.().length)) return;
+      // Offsets ignore transforms, so a tab still easing back from its press scale does not skew the start.
+      let x = 0;
+      let y = 0;
+      for (let n: Element | null = el; n instanceof HTMLElement && n !== root; n = n.offsetParent) {
+        x += n.offsetLeft;
+        y += n.offsetTop;
+      }
+      const now = { root, x, y, w: el.offsetWidth, h: el.offsetHeight };
+      const prev = thumbs.get(group);
+      thumbs.set(group, now);
+      if (placed) return;
+      placed = true;
+      if (!prev || prev.root !== root || prefersReducedMotion() || typeof el.animate !== 'function')
+        return;
+      if (host.matches(':focus-visible')) return;
+      if (prev.x === x && prev.y === y && prev.w === now.w && prev.h === now.h) return;
+      el.animate(
+        [
+          {
+            translate: `${prev.x - x}px ${prev.y - y}px`,
+            width: `${prev.w}px`,
+            height: `${prev.h}px`,
+          },
+          { translate: '0px 0px', width: `${now.w}px`, height: `${now.h}px` },
+        ],
+        { duration: DURATION.med * 1000, easing: `cubic-bezier(${EASE_OUT.join(', ')})` },
+      );
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [group]);
+  return <span ref={ref} className={className} aria-hidden="true" />;
 }

@@ -4,7 +4,7 @@ import { Link } from '../components/Link';
 import { Ornament } from '../components/Ornament';
 
 const ELSEWHERE = [
-  { href: '/vote', label: 'Vote' },
+  { href: '/vote', label: 'Governance' },
   { href: '/relayers', label: 'Relayers' },
   { href: '/portfolio', label: 'Portfolio' },
   { href: '/docs/faq', label: 'FAQ' },

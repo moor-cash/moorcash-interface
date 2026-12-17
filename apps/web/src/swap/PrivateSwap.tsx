@@ -7,6 +7,7 @@ import {
   fmt,
   poolAction,
   stableFor,
+  tokensFor,
   usdOf,
   type Symbol,
 } from '../lib/market';
@@ -124,6 +125,8 @@ function PrivateSwapForm() {
   const native = chainOf(chain).native;
   const [from, setFrom] = useState<Symbol>(stableFor(chain));
   const [to, setTo] = useState<Symbol>(native);
+  // The Buy side starts empty, the way most swap screens do; `to` only holds a placeholder until the first pick.
+  const [toPicked, setToPicked] = useState(false);
   const [amount, setAmount] = useState('');
   const [sendOn, setSendOn] = useState(false);
   const [recipients, setRecipients] = useState<Recipient[]>([{ address: '', amount: '' }]);
@@ -133,20 +136,21 @@ function PrivateSwapForm() {
     const picked = carriedPick(c, 'Buy token');
     setFrom(stable);
     setTo(picked && picked !== stable ? picked : chainOf(c).native);
+    setToPicked(!!picked && picked !== stable);
     setAmount('');
     setSendOn(false);
     setRecipients([{ address: '', amount: '' }]);
     setFrozen(null);
   });
   const liveRelay = useRelay();
-  const { quote, failed, loading, refresh } = useLocalQuote(from, to, amount);
+  const { quote, failed, loading, refresh } = useLocalQuote(from, to, toPicked ? amount : '');
 
   const value = parseFloat(amount) || 0;
   const balance = privateBalance[from];
   const clearAmounts = () => setRecipients((list) => list.map((r) => ({ ...r, amount: '' })));
   const pick = (side: 'from' | 'to') => (s: Symbol) => {
     if (side === 'from') {
-      if (s === to) {
+      if (toPicked && s === to) {
         setTo(from);
         clearAmounts();
       }
@@ -155,6 +159,7 @@ function PrivateSwapForm() {
       if (s === from) setFrom(to);
       if (s !== to) clearAmounts();
       setTo(s);
+      setToPicked(true);
     }
   };
 
@@ -204,7 +209,8 @@ function PrivateSwapForm() {
 
   let label = 'Review private swap';
   let disabled = true;
-  if (!value) label = 'Enter an amount';
+  if (!toPicked) label = 'Select a token';
+  else if (!value) label = 'Enter an amount';
   else if (value > balance) label = 'Insufficient private balance';
   else if (loading) label = 'Getting a quote…';
   else if (failed) label = 'Couldn’t reach the test router';
@@ -250,8 +256,10 @@ function PrivateSwapForm() {
       />
       <FlipButton
         onClick={() => {
-          setFrom(to);
+          // With nothing on the Buy side yet, the Sell token moves there and Sell takes another one.
+          setFrom(toPicked ? to : from === native ? stableFor(chain) : native);
           setTo(from);
+          setToPicked(true);
           setAmount('');
           clearAmounts();
         }}
@@ -260,6 +268,10 @@ function PrivateSwapForm() {
         label="Buy"
         token={to}
         onToken={pick('to')}
+        emptyToken={!toPicked}
+        quickPicks={tokensFor(chain)
+          .map((t) => t.symbol)
+          .slice(0, 4)}
         amount={quote ? fmt(quote.out, decimalsOf(to)) : ''}
         usdValue={usdOf(quote?.out ?? 0, to)}
         loading={loading}

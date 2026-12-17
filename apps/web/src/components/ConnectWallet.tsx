@@ -182,7 +182,7 @@ function ConnectBody({ onClose }: { onClose: () => void }) {
         </button>
       </header>
 
-      <AutoHeight className="cw__frame" spring>
+      <AutoHeight className="cw__frame">
         <AnimatePresence mode="popLayout" initial={false} custom={dir}>
           {view === 'main' ? (
             <m.ul

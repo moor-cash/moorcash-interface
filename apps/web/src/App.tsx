@@ -28,9 +28,9 @@ import { Portfolio } from './swap/Portfolio';
 import { ConnectWallet } from './components/ConnectWallet';
 import { Footer } from './components/Footer';
 import { AutoHeight } from './components/AutoHeight';
-import { Pop, PresenceBoundary, Reveal } from './components/Presence';
+import { Pop, PresenceBoundary, Reveal, SlideThumb } from './components/Presence';
 import { OpenConnect } from './swap/connect';
-import { DURATION, EASE_OUT, SPRING } from './lib/motion';
+import { DURATION, EASE_OUT } from './lib/motion';
 import { usePriceFeed } from './lib/prices';
 import { navigate, useNavigationScroll, usePath } from './lib/router';
 import {
@@ -72,7 +72,7 @@ function titleOf(route: Route): string {
           ? 'New proposal'
           : route.view === 'example'
             ? 'Example proposal'
-            : 'Vote';
+            : 'Governance';
     case 'relayers':
       // A relayer's host only exists onchain; RelayersPage hands it up once it is read.
       return route.view === 'relayer'
@@ -106,7 +106,6 @@ const swapIn = {
 };
 const routeMotion = swapIn;
 const pageMotion = swapIn;
-const panelMotion = swapIn;
 
 /** Scrolls and moves focus for a navigation once the new page has mounted, after the old one has faded out. */
 function RouteEntered({ path, children }: { path: string; children: ReactNode }) {
@@ -149,14 +148,6 @@ function Shell() {
     document.title = title;
   }, [title]);
   const [tab, setTab] = useState<Tab>('swap');
-  // Which way the panel slides: toward the tab picked, right or left of the one before.
-  const [shownTab, setShownTab] = useState<Tab>(tab);
-  const [tabDir, setTabDir] = useState(0);
-  if (shownTab !== tab) {
-    const ids = TABS.map((t) => t.id);
-    setTabDir(Math.sign(ids.indexOf(tab) - ids.indexOf(shownTab)));
-    setShownTab(tab);
-  }
   useEffect(() => {
     if (route.kind === 'home') return;
     const preload = () => void loadHomePage();
@@ -199,6 +190,11 @@ function Shell() {
   // A chain without a pool keeps every screen; only the primary buttons wait (poolAction).
   const live = usePoolLive();
   const gated = live && !(connected && unlocked);
+  const panelKey = `${tab}:${gated ? 'gate' : 'form'}`;
+  // The first panel is part of the page's own entrance; every later one fades in as it replaces the last.
+  const [firstPanel] = useState(panelKey);
+  const [panelMoved, setPanelMoved] = useState(false);
+  if (!panelMoved && panelKey !== firstPanel) setPanelMoved(true);
   // Hidden balances stay hidden: the prompt would give away that the balance is zero.
   const empty =
     live &&
@@ -337,15 +333,7 @@ function Shell() {
                                   onClick={() => setTab(t.id)}
                                 >
                                   {tab === t.id && (
-                                    <m.span
-                                      className="modes__pill"
-                                      layoutId="modes-pill"
-                                      // Like the header mark: it moves by remounting in another tab, so other app
-                                      // renders (a token pick, a network switch) need not measure the page for it.
-                                      layoutDependency={tab}
-                                      transition={SPRING.snappy}
-                                      aria-hidden="true"
-                                    />
+                                    <SlideThumb className="modes__pill" group="modes-pill" />
                                   )}
                                   <span className="modes__label">{t.label}</span>
                                 </button>
@@ -366,29 +354,23 @@ function Shell() {
                             data-switching={switchingTo ? '' : undefined}
                           >
                             <AutoHeight>
-                              <AnimatePresence mode="popLayout" initial={false} custom={tabDir}>
-                                <m.div
-                                  className="box__panel"
-                                  key={`${tab}:${gated ? 'gate' : 'form'}`}
-                                  custom={tabDir}
-                                  variants={panelMotion}
-                                  initial="initial"
-                                  animate="animate"
-                                  exit="exit"
-                                >
-                                  <PresenceBoundary>
-                                    {gated ? (
-                                      <PrivateGate onConnect={openWallet} />
-                                    ) : tab === 'send' ? (
-                                      <PrivateSend />
-                                    ) : tab === 'withdraw' ? (
-                                      <PrivateWithdraw />
-                                    ) : (
-                                      <PrivateSwap />
-                                    )}
-                                  </PresenceBoundary>
-                                </m.div>
-                              </AnimatePresence>
+                              {/* A new tab replaces the old one at once and only fades in. Keyed, not wrapped in
+                                  AnimatePresence: with no exit to wait for there is nothing to keep mounted, and
+                                  popLayout measured the outgoing panel in the very frame of the tap. */}
+                              <div
+                                className={panelMoved ? 'box__panel box__panel--in' : 'box__panel'}
+                                key={panelKey}
+                              >
+                                {gated ? (
+                                  <PrivateGate onConnect={openWallet} />
+                                ) : tab === 'send' ? (
+                                  <PrivateSend />
+                                ) : tab === 'withdraw' ? (
+                                  <PrivateWithdraw />
+                                ) : (
+                                  <PrivateSwap />
+                                )}
+                              </div>
                             </AutoHeight>
                           </section>
                           <Intro />

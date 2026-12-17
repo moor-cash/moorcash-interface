@@ -4,7 +4,7 @@ description: What Moor hides, what stays public, and the habits that decide how 
 slug: how-privacy-works
 group:
 order: 4
-updated: 2026-12-15
+updated: 2026-12-17
 ---
 
 # How privacy works
@@ -15,8 +15,8 @@ Moor keeps a shared pool of funds on each chain. Inside the pool, balances are n
 
 Anyone reading the chain can see:
 
-- **Deposits:** the wallet that deposited, the token and the amount.
-- **Withdrawals:** the receiving address, the token, the amount and the 0.10% fee.
+- **Deposits:** the wallet that deposited, the token, the amount and the 0.15% fee.
+- **Withdrawals:** the receiving address, the token, the amount and the 0.15% fee.
 - **Private Swaps:** the token pair and the amounts in and out.
 - **Every pool transaction:** that it used the Moor pool, when, and the relayer's address and fee.
 - **Self-sent transactions:** if you send from your own wallet instead of through a relayer, your wallet address.

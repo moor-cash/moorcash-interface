@@ -1,0 +1,165 @@
+/*
+ * Arrival, as on the reference home page: the headline's words rise one after another, then the trade box glides up
+ * from below, then the line under it; the floating coins fade in on their own timing (coins.css). Runs on first load and every time a page is opened, since each page mounts fresh.
+ */
+.home-hero__inner > * {
+  animation: none;
+}
+.home-hero h1 .hw {
+  display: inline-block;
+  animation: rise-word 720ms cubic-bezier(0.23, 1, 0.32, 1) both;
+  animation-delay: calc(var(--i, 0) * 80ms);
+}
+@keyframes rise-word {
+  from {
+    opacity: 0;
+    transform: translateY(0.45em);
+  }
+}
+.home-hero .hx-lift {
+  animation: rise-card 820ms cubic-bezier(0.23, 1, 0.32, 1) 180ms both;
+}
+@keyframes rise-card {
+  from {
+    opacity: 0;
+    transform: translateY(48px);
+  }
+}
+.home-hero__sub,
+.home-scroll {
+  animation: rise-soft 700ms cubic-bezier(0.23, 1, 0.32, 1) 420ms both;
+}
+@keyframes rise-soft {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .home-hero h1 .hw,
+  .home-hero .hx-lift,
+  .home-hero__sub,
+  .home-scroll {
+    animation: none;
+  }
+}
+
+/* The headline in Bricolage Grotesque; "privately." in the same face, heavier and in the logo's lime. In light
+   the lime is a little deeper so the large type stays readable on the pale page. */
+.home .home-hero h1 {
+  font-family: 'Bricolage Grotesque Variable', var(--font);
+  font-size: clamp(36px, 4.6vw, 58px);
+  font-weight: 640;
+  line-height: 1.02;
+  letter-spacing: -0.035em;
+  font-optical-sizing: auto;
+}
+.home .home-hero h1 .hw--accent {
+  --headline-lime: #79b400;
+  padding-right: 0.06em;
+  font-weight: 800;
+  color: var(--headline-lime);
+}
+[data-theme='dark'] .home .home-hero h1 .hw--accent {
+  --headline-lime: var(--logo-lime);
+}
+
+/* Set higher on the page, as on the reference home page: the headline sits just under the header, the box right under it. */
+.home .home-hero {
+  align-items: start;
+}
+.home .home-hero__inner {
+  gap: 20px;
+  padding-top: 40px;
+}
+
+/* The tagline and the line under it stay quiet: small and soft, so the headline and the box carry the page. */
+.home .home-hero__sub {
+  font-size: var(--fs-ui);
+  line-height: 20px;
+  color: var(--ink-3);
+}
+.home .home-hero__sub .home-hero__tag {
+  gap: 6px;
+  margin-bottom: 2px;
+  font-size: var(--fs-ui);
+  font-weight: var(--fw-ui);
+  color: var(--ink-2);
+}
+.home .home-hero__sub > span {
+  font-size: var(--fs-ui);
+  line-height: 20px;
+  color: var(--ink-3);
+}
+
+/*
+ * Below the hero, each block rises in once as it first comes into view, on the same curve as the headline: 28px up
+ * and from clear to solid over about 0.8s. Blocks that arrive together step in 90ms apart (--rd, set by
+ * lib/reveal.ts), and section titles run in word by word. Hidden only while <html> has `reveal-on`, which the script
+ * sets, so the page never sits empty without it.
+ */
+html.reveal-on
+  :is(
+    .home .sec-head,
+    .home .home-section .home-wrap > :not(.sec-head):not(.live__grid):not(.more__grid):not(ul),
+    .home .home-section .live__grid > *,
+    .home .home-section .more__grid > *,
+    .home .home-section .home-explore li,
+    .home .home-footer__brand,
+    .home .home-footer__cols > *,
+    .home .home-footer__bar,
+    .docs__body .prose > *,
+    .docs__body .docs__pager
+  ) {
+  animation: none;
+}
+html.reveal-on
+  :is(
+    .home .home-section .home-wrap > :not(.sec-head):not(.live__grid):not(.more__grid):not(ul),
+    .home .home-section .live__grid > *,
+    .home .home-section .more__grid > *,
+    .home .home-section .home-explore li,
+    .home .home-footer__brand,
+    .home .home-footer__cols > *,
+    .home .home-footer__bar,
+    .docs__body .prose > *,
+    .docs__body .docs__pager
+  ):not([data-in]) {
+  opacity: 0;
+  transform: translateY(28px);
+}
+/* A one-shot animation rather than a transition: a transition here would replace each block's own transition list
+   for good, so card hover rings and pager presses would snap or crawl at the reveal's 0.8s long after arriving.
+   The backwards fill holds the hidden frame through the stagger delay. */
+html.reveal-on
+  :is(
+    .home .home-section .home-wrap > :not(.sec-head):not(.live__grid):not(.more__grid):not(ul),
+    .home .home-section .live__grid > *,
+    .home .home-section .more__grid > *,
+    .home .home-section .home-explore li,
+    .home .home-footer__brand,
+    .home .home-footer__cols > *,
+    .home .home-footer__bar,
+    .docs__body .prose > *,
+    .docs__body .docs__pager
+  )[data-in] {
+  animation: reveal-rise 860ms cubic-bezier(0.23, 1, 0.32, 1) var(--rd, 0ms) backwards;
+}
+@keyframes reveal-rise {
+  from {
+    opacity: 0;
+    transform: translateY(28px);
+  }
+}
+/* A title's words wait, then rise one after another like the headline's. */
+html.reveal-on .home .sec-head .sw {
+  display: inline-block;
+}
+html.reveal-on .home .sec-head:not([data-in]) .sw {
+  opacity: 0;
+  transform: translateY(0.45em);
+}
+html.reveal-on .home .sec-head[data-in] .sw {
+  animation: rise-word 720ms cubic-bezier(0.23, 1, 0.32, 1) both;
+  animation-delay: calc(var(--rd, 0ms) + var(--at) * 6ms);
+}

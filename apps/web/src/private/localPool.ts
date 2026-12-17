@@ -939,7 +939,7 @@ export async function openLocalPool(
         relay,
       );
     },
-    /** `amount` is the amount entered; the 0.10% Moor fee comes out of it and the recipient gets the rest. */
+    /** `amount` is the amount entered; the 0.15% Moor fee comes out of it and the recipient gets the rest. */
     withdraw: (
       recipient: string,
       token: LocalToken,

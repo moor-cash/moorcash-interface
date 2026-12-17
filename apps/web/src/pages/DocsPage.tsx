@@ -6,8 +6,9 @@ import { Markdown } from '../content/Markdown';
 import { DOC_GROUPS, DOC_PAGES, type DocPage } from '../content/pages';
 import { Link } from '../components/Link';
 import { OnThisPage } from '../components/OnThisPage';
-import { PresenceBoundary } from '../components/Presence';
-import { DURATION, EASE_OUT, SPRING } from '../lib/motion';
+import { PresenceBoundary, SlideThumb } from '../components/Presence';
+import { DURATION, EASE_OUT } from '../lib/motion';
+import { RevealWatch } from '../lib/reveal';
 
 // The sidebar stays put; only the article fades out and the next one rises in.
 const articleMotion = {
@@ -52,14 +53,7 @@ export function DocsPage({ page }: { page: DocPage }) {
               {group.pages.map((p) => (
                 <li key={p.slug}>
                   <Link href={p.path} aria-current={p === page ? 'page' : undefined}>
-                    {p === page && (
-                      <m.span
-                        className="docs__mark"
-                        layoutId="docs-current"
-                        transition={SPRING.snappy}
-                        aria-hidden="true"
-                      />
-                    )}
+                    {p === page && <SlideThumb className="docs__mark" group="docs-current" />}
                     {p.title}
                   </Link>
                 </li>
@@ -82,6 +76,7 @@ export function DocsPage({ page }: { page: DocPage }) {
             <div className="toc-rail">
               <OnThisPage blocks={page.blocks} />
             </div>
+            <RevealWatch k={page.slug} />
             <nav className="docs__pager" aria-label="Previous and next">
               {prev && (
                 <Link className="docs__step docs__step--prev tint" href={prev.path}>

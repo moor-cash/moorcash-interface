@@ -1,4 +1,5 @@
 import { createReadStream, statSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 import react from '@vitejs/plugin-react';
 import { loadEnv, type Plugin } from 'vite';
@@ -41,7 +42,7 @@ function provingFiles(env: Record<string, string>): Plugin {
 }
 
 /**
- * Build only: preloads the Latin cut of Albert Sans. Without it the browser finds the font only after it has parsed the
+ * Build only: preloads the Latin cut of Inter. Without it the browser finds the font only after it has parsed the
  * stylesheet, one round trip later, and the text waits on it (main.tsx holds paint up to 300 ms for the font).
  */
 function preloadFont(): Plugin {
@@ -52,7 +53,7 @@ function preloadFont(): Plugin {
       order: 'post',
       handler(_html, ctx) {
         const font = Object.keys(ctx.bundle ?? {}).find((f) =>
-          /albert-sans-latin-wght-normal-[\w-]+\.woff2$/.test(f),
+          /inter-latin-wght-normal-[\w-]+\.woff2$/.test(f),
         );
         if (!font) return [];
         return [
@@ -74,7 +75,12 @@ function preloadFont(): Plugin {
 }
 
 export default defineConfig(({ mode }) => ({
-  plugins: [react(), preloadFont(), provingFiles(loadEnv(mode, process.cwd(), 'MOOR_'))],
+  // The env files sit next to this config; reading them from here works whichever folder the server is started in.
+  plugins: [
+    react(),
+    preloadFont(),
+    provingFiles(loadEnv(mode, fileURLToPath(new URL('.', import.meta.url)), 'MOOR_')),
+  ],
   // The app and @moor/shielded must share one viem, so a client made here is the one the engine reads with.
   resolve: { dedupe: ['viem'] },
   server: { port: 5173, strictPort: true },

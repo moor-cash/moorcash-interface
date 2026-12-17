@@ -226,30 +226,41 @@
 }
 
 :root {
-  --font: 'Albert Sans Variable', ui-sans-serif, system-ui, sans-serif;
-  /* Motion follows Uniswap's web curves (packages/tailwind/src/animations/curves.ts in Uniswap/interface): short,
-     transform and opacity only, no overshoot. Colours switch instantly so a theme toggle never flashes. src/lib/motion.ts
-     mirrors these for JS animations. */
-  --ease-uni-fast: cubic-bezier(0.17, 0.67, 0.45, 1);
-  --ease-uni-quick: cubic-bezier(0.25, 0.46, 0.45, 0.94);
-  --ease-uni-lazy: cubic-bezier(0.25, 0.1, 0.25, 1);
-  --ease-out: var(--ease-uni-fast);
-  --ease-in-out: ease-in-out;
-  /* Kept for older rules; Uniswap's web has no overshoot, so this is the quick curve now. */
-  --ease-spring: var(--ease-uni-quick);
-  --d-press: 80ms;
-  --d-exit: 80ms;
-  --d-fast: 100ms;
-  --d-pop: 150ms;
-  --d-med: 200ms;
-  --d-presence: 200ms;
-  --d-sheet: 200ms;
-  --d-overlay: 300ms;
+  --font: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+  /* The app's one motion system; src/lib/motion.ts mirrors it for JS animations. Only transform and opacity move on
+     interaction paths. Three durations: fast for hover and colour, base for small enters, exits and popovers, slow
+     for sheets and large panels. Exits are shorter than entrances so leaving never holds the user up. */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  /* Press release: a small overshoot past rest so letting go feels sprung rather than tweened. */
+  --ease-release: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --d-fast: 120ms;
+  --d-base: 200ms;
   --d-slow: 300ms;
+  --d-exit: 150ms;
+  --d-press: 100ms;
+  --d-release: 200ms;
+  /* Pressables transition transform with var(--press): a springy release by default, and while held (see the
+     :active rule below) a quick ease-out press-down. It is a custom property so it inherits into children that scale
+     on their parent's press. */
+  --press: var(--d-release) var(--ease-release);
+  /* Pointer tooltips wait this long, so moving across a row of controls does not flash every label. */
+  --d-tip-delay: 200ms;
+  /* Older names, all mapped onto the tokens above so every rule shares the same feel. */
+  --ease-uni-fast: var(--ease-out);
+  --ease-uni-quick: var(--ease-out);
+  --ease-uni-lazy: var(--ease-out);
+  --ease-spring: var(--ease-out);
+  --d-pop: var(--d-base);
+  --d-med: var(--d-base);
+  --d-presence: var(--d-base);
+  --d-sheet: var(--d-slow);
+  --d-overlay: var(--d-slow);
   --ease: var(--ease-out);
   --out: var(--ease-out);
-  --spring: var(--ease-spring);
-  --drawer: ease-in-out;
+  --spring: var(--ease-out);
+  --drawer: var(--ease-drawer);
   --t: var(--d-fast);
 
   /* Type scale: nine steps, whole pixels only. Neighbouring steps differ by at least 2px below 16 and by a ratio of
@@ -267,7 +278,7 @@
   --fs-amount: 36px;
   /* Three weights. Body reads at 450; labels, buttons and values at 550; headings at 650. */
   --fw-body: 450;
-  --fw-ui: 550;
+  --fw-ui: 535;
   --fw-head: 650;
   /* Line heights. Headings use 1em + 8px, which lands on whole pixels for every step of the scale. */
   --lh-tight: 1.1;
@@ -378,6 +389,17 @@ body {
   background: var(--bg);
   color: var(--ink);
 }
+/* A fine grain over the page colour, like dust on matte paper: dark specks in light, light specks in dark. */
+:root {
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.03 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
+}
+[data-theme='dark'] {
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.035 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
+}
+body {
+  background-image: var(--grain);
+  background-size: 180px 180px;
+}
 /* A theme change cross-fades the whole page at once (src/theme.ts), so no surface lags behind another. */
 ::view-transition-old(root),
 ::view-transition-new(root) {
@@ -484,6 +506,12 @@ h3 {
 p {
   text-wrap: pretty;
 }
+/* Only pressables switch the curve. A bare :active also matches every ancestor up to <html>, and changing an inherited
+   property there restyles the whole document on each press and release. */
+:where(button, a, summary, label, [role='button'], [role='tab'], .well):active {
+  --press: var(--d-press) var(--ease-out);
+}
+
 /* Reduced motion: nothing moves, but opacity still fades briefly so state changes stay readable, and
    spinners keep turning so a busy state still reads as busy. */
 @media (prefers-reduced-motion: reduce) {
@@ -739,23 +767,30 @@ p {
   font-weight: var(--fw-ui);
   box-shadow: inset 0 0 0 1px var(--line);
   transition:
-    box-shadow var(--t) var(--ease),
-    transform var(--d-press) ease-in-out;
+    box-shadow var(--d-fast) var(--ease-out),
+    background-color var(--d-fast) var(--ease-out),
+    color var(--d-fast) var(--ease-out),
+    filter var(--d-fast) var(--ease-out),
+    transform var(--press);
 }
 .pill:active {
   transform: scale(0.98);
 }
-.pill:hover {
-  box-shadow: inset 0 0 0 1px var(--ink-3);
+@media (hover: hover) and (pointer: fine) {
+  .pill:hover {
+    box-shadow: inset 0 0 0 1px var(--ink-3);
+  }
 }
 .pill--strong {
   background: var(--accent);
   color: var(--accent-ink);
   box-shadow: var(--accent-edge);
 }
-.pill--strong:hover {
-  box-shadow: var(--accent-edge);
-  filter: brightness(1.08);
+@media (hover: hover) and (pointer: fine) {
+  .pill--strong:hover {
+    box-shadow: var(--accent-edge);
+    filter: brightness(1.08);
+  }
 }
 .pill__dot {
   width: 8px;
@@ -789,7 +824,7 @@ p {
   display: flex;
   justify-content: flex-end;
   background: var(--scrim);
-  animation: fade 0.2s var(--out);
+  animation: fade var(--d-base) var(--ease-out);
 }
 .drawer__panel {
   font-variant-numeric: tabular-nums;
@@ -801,7 +836,7 @@ p {
   box-shadow:
     -1px 0 0 var(--line),
     -24px 0 48px -24px rgb(0 0 0 / 0.35);
-  animation: slide 0.3s var(--drawer);
+  animation: slide var(--d-slow) var(--ease-drawer);
 }
 .drawer__head {
   display: flex;
@@ -822,11 +857,16 @@ p {
   border-radius: 50%;
   color: var(--ink-2);
   box-shadow: inset 0 0 0 1px var(--line);
-  transition: transform var(--d-press) ease-in-out;
+  transition:
+    transform var(--press),
+    background-color var(--d-fast) var(--ease-out),
+    color var(--d-fast) var(--ease-out);
 }
-.drawer__close:hover {
-  color: var(--ink);
-  background: var(--well);
+@media (hover: hover) and (pointer: fine) {
+  .drawer__close:hover {
+    color: var(--ink);
+    background: var(--well);
+  }
 }
 .drawer__close:active {
   transform: scale(0.98);
@@ -854,13 +894,13 @@ p {
 .drawer[data-leaving],
 .sheet[data-leaving] {
   pointer-events: none;
-  animation: fade-away 0.16s var(--out) forwards;
+  animation: fade-away var(--d-exit) var(--ease-out) forwards;
 }
 .drawer[data-leaving] .drawer__panel {
-  animation: slide-away 0.16s var(--out) forwards;
+  animation: slide-away var(--d-exit) var(--ease-out) forwards;
 }
 .sheet[data-leaving] .sheet__panel {
-  animation: sheet-away 0.16s var(--out) forwards;
+  animation: sheet-away var(--d-exit) var(--ease-out) forwards;
 }
 @keyframes fade-away {
   to {
@@ -1027,15 +1067,15 @@ p {
   background: var(--accent);
   color: var(--accent-ink);
   transition:
-    filter var(--d-med) var(--out),
-    transform var(--d-press) ease-in-out;
+    filter var(--d-fast) var(--ease-out),
+    transform var(--press);
 }
 .split__btn:active:not(:disabled) {
   transform: scale(0.98);
 }
 /* The shield hops a little on hover; the private one also tilts, as if closing. */
 .split__btn .shield {
-  transition: transform var(--d-slow) var(--spring);
+  transition: transform var(--d-base) var(--ease-out);
 }
 @media (hover: hover) and (pointer: fine) {
   .split__btn:hover:not(:disabled) .shield {
@@ -1057,8 +1097,10 @@ p {
   clip-path: polygon(18px 0, 100% 0, 100% 100%, 0 100%);
 }
 /* Both halves are lime; the open one goes a shade deeper so the chosen direction still reads. */
-.split__btn:hover:not(:disabled) {
-  filter: brightness(1.06);
+@media (hover: hover) and (pointer: fine) {
+  .split__btn:hover:not(:disabled) {
+    filter: brightness(1.06);
+  }
 }
 .split__btn[aria-pressed='true'] {
   background: var(--accent-deep);
@@ -1254,7 +1296,7 @@ p {
 }
 .tick {
   display: inline-block;
-  animation: tick 0.6s var(--spring);
+  animation: tick 0.6s var(--ease-out);
 }
 @keyframes tick {
   0% {
@@ -1359,7 +1401,7 @@ p {
   box-shadow:
     0 0 0 0.5px rgb(11 13 12 / 0.12),
     0 1px 2px rgb(11 13 12 / 0.2);
-  transition: transform var(--d-slow) var(--spring);
+  transition: transform var(--d-base) var(--ease-out);
 }
 .toggle input:checked + .toggle__track {
   background: var(--accent);
@@ -1412,10 +1454,21 @@ p {
   padding: 12px 10px;
   border-radius: var(--r-sm);
   text-align: left;
+  transition:
+    background-color var(--d-fast) var(--ease-out),
+    color var(--d-fast) var(--ease-out),
+    transform var(--press);
 }
-.hist__row:hover,
+.hist__row:active {
+  transform: scale(0.98);
+}
 .hist li[data-open='true'] .hist__row {
   background: var(--well);
+}
+@media (hover: hover) and (pointer: fine) {
+  .hist__row:hover {
+    background: var(--well);
+  }
 }
 .hist__detail {
   display: grid;
@@ -1543,12 +1596,13 @@ p {
   transition-duration: var(--d-fast);
   transition-timing-function: var(--ease-out);
 }
-/* The pill keeps its 80 ms press timing here too; the network-switch dim rides on the same opacity transition. */
+/* The pill keeps its press timing here too; the network-switch dim rides on the same opacity transition. */
 .box .tsel__btn {
   transition:
+    background-color var(--d-fast) var(--ease-out),
     box-shadow var(--d-fast) var(--ease-out),
-    transform var(--d-press) ease-in-out,
-    opacity var(--d-press) ease-in-out;
+    transform var(--press),
+    opacity var(--d-fast) var(--ease-out);
 }
 .box[data-switching] .tsel__btn,
 .box[data-switching] .well__usd,
@@ -1572,6 +1626,7 @@ p {
   font-weight: var(--fw-ui);
   color: var(--ink-2);
   -webkit-tap-highlight-color: transparent;
+  transition: color var(--d-fast) var(--ease-out);
 }
 .modes__tab::after {
   content: '';
@@ -1584,8 +1639,14 @@ p {
   border-radius: inherit;
   background: var(--surface-hover);
 }
+/* The press scales the label, not the tab, so the shared pill's layout measurement never sees a scaled parent. */
 .modes__label {
   position: relative;
+  display: inline-block;
+  transition: transform var(--press);
+}
+.modes__tab:active .modes__label {
+  transform: scale(0.97);
 }
 .modes__tab[aria-selected='true'] {
   color: var(--ink);
@@ -1606,13 +1667,16 @@ p {
   box-shadow:
     inset 0 0 0 1px var(--line),
     var(--shadow);
-  transition: box-shadow var(--d-slow) var(--ease);
 }
 
 /* Wells */
 .box__panel {
   display: grid;
   gap: 6px;
+}
+/* A tab's panel replacing the last one fades in; the outgoing one is gone at once, as in Uniswap's app. */
+.box__panel--in {
+  animation: fade var(--d-base) var(--ease-out);
 }
 .well {
   display: grid;
@@ -1721,13 +1785,15 @@ p {
   box-shadow: inset 0 0 0 1px var(--line);
   transition:
     box-shadow var(--t) var(--ease),
-    transform var(--d-press) ease-in-out;
+    transform var(--press);
 }
 .chip:active:not(:disabled) {
   transform: scale(0.98);
 }
-.chip:hover:not(:disabled) {
-  box-shadow: inset 0 0 0 1px var(--ink-3);
+@media (hover: hover) and (pointer: fine) {
+  .chip:hover:not(:disabled) {
+    box-shadow: inset 0 0 0 1px var(--ink-3);
+  }
 }
 .chip:disabled {
   color: var(--ink-3);
@@ -1754,14 +1820,17 @@ p {
   background: var(--pill);
   box-shadow: inset 0 0 0 1px var(--line);
   transition:
-    box-shadow var(--t) var(--ease),
-    transform var(--d-press) ease-in-out;
+    background-color var(--d-fast) var(--ease-out),
+    box-shadow var(--d-fast) var(--ease-out),
+    transform var(--press);
 }
 .tsel__btn:active {
   transform: scale(0.98);
 }
-.tsel__btn:hover {
-  box-shadow: inset 0 0 0 1px var(--ink-3);
+@media (hover: hover) and (pointer: fine) {
+  .tsel__btn:hover {
+    box-shadow: inset 0 0 0 1px var(--ink-3);
+  }
 }
 /* Logo and label crossfade as one face when the token or network changes; the pill eases to the new width. */
 /* Crossfaded content (components/Presence.tsx) needs a box of its own for its small slide. */
@@ -1782,6 +1851,87 @@ p {
 .autow__inner {
   display: inline-flex;
   flex: none;
+}
+
+/*
+ * Presence helpers (components/Presence.tsx). The component only sets data-phase; the motion runs here, so showing
+ * or hiding a block costs no JS per frame. `still` is content present on the first paint, which never animates in.
+ */
+.reveal {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition:
+    grid-template-rows var(--d-base) var(--ease-out),
+    margin-top var(--d-base) var(--ease-out),
+    opacity var(--d-base) var(--ease-out);
+}
+/* flow-root keeps the children's margins inside the row, so nothing shifts when the clip is lifted. */
+.reveal__in {
+  display: flow-root;
+  min-height: 0;
+}
+/* clip, not hidden: a hidden box is a scroll container, and focusing an input inside it mid-open would scroll it. */
+.reveal[data-phase='enter'] > .reveal__in,
+.reveal[data-phase='leave'] > .reveal__in {
+  overflow: clip;
+}
+.reveal[data-phase='leave'] {
+  grid-template-rows: 0fr;
+  margin-top: var(--reveal-gap, 0px);
+  opacity: 0;
+  transition-duration: var(--d-base), var(--d-base), var(--d-fast);
+}
+@starting-style {
+  .reveal[data-phase='enter'] {
+    grid-template-rows: 0fr;
+    margin-top: var(--reveal-gap, 0px);
+    opacity: 0;
+  }
+}
+
+.fade-row {
+  transition:
+    opacity var(--d-base) var(--ease-out),
+    translate var(--d-base) var(--ease-out);
+}
+.fade-row[data-phase='leave'] {
+  opacity: 0;
+  transition-duration: var(--d-fast);
+}
+@starting-style {
+  .fade-row[data-phase='enter'] {
+    opacity: 0;
+    translate: 0 -4px;
+  }
+}
+
+/* `scale`, not `transform`, so a class that already transforms the control keeps doing so. */
+.pop {
+  transition:
+    opacity var(--d-fast) var(--ease-out),
+    scale var(--d-fast) var(--ease-out);
+}
+.pop[data-phase='leave'] {
+  opacity: 0;
+  scale: 0.9;
+  transition-duration: 100ms;
+}
+@starting-style {
+  .pop[data-phase='enter'] {
+    opacity: 0;
+    scale: 0.9;
+  }
+}
+
+/* A filled-in figure (a quote) rises in once when it arrives; later changes stay still, like typed digits. */
+.fig-in {
+  animation: fig-in 180ms var(--ease-out);
+}
+@keyframes fig-in {
+  from {
+    opacity: 0;
+    translate: 0 4px;
+  }
 }
 .tsel__text {
   display: grid;
@@ -1820,12 +1970,15 @@ p {
   color: var(--ink-2);
   box-shadow: 0 0 0 4px var(--box);
   transform: translateX(-50%);
-  transition: transform var(--d-press) ease-in-out;
+  transition:
+    transform var(--press),
+    background-color var(--d-fast) var(--ease-out),
+    color var(--d-fast) var(--ease-out);
 }
-/* Each press turns the arrows half a turn (--turn, set in FlipButton), with a small settle at the end. */
+/* Each press turns the arrow a full turn (--turn, set in FlipButton): fast off the mark, soft landing. */
 .flip__btn svg {
   transform: rotate(var(--turn, 0deg));
-  transition: transform var(--d-slow) var(--ease-spring);
+  transition: transform var(--d-slow) var(--ease-out);
 }
 .flip__btn:active {
   transform: translateX(-50%) scale(0.98);
@@ -1867,8 +2020,10 @@ p {
   font-weight: var(--fw-ui);
   font-variant-numeric: tabular-nums;
 }
-.qring:hover {
-  color: var(--ink);
+@media (hover: hover) and (pointer: fine) {
+  .qring:hover {
+    color: var(--ink);
+  }
 }
 
 /* Main action. 52px and 16px text: clearly the card's one action, without the lime block outweighing the amounts. */
@@ -1879,7 +2034,12 @@ p {
   color: var(--act-ink);
   font-size: var(--fs-base);
   font-weight: var(--fw-ui);
-  transition: transform var(--d-press) ease-in-out;
+  /* Hover brightens with a filter; brightness (unlike blur) is composited, so fading it costs no repaint. */
+  transition:
+    transform var(--press),
+    background-color var(--d-fast) var(--ease-out),
+    filter var(--d-fast) var(--ease-out),
+    box-shadow var(--d-fast) var(--ease-out);
 }
 .act:active:not(:disabled) {
   transform: scale(0.98);
@@ -1894,8 +2054,10 @@ p {
   color: var(--accent-ink);
   box-shadow: var(--accent-edge);
 }
-.act--accent:hover:not(:disabled) {
-  filter: brightness(1.05);
+@media (hover: hover) and (pointer: fine) {
+  .act--accent:hover:not(:disabled) {
+    filter: brightness(1.05);
+  }
 }
 .act--accent:disabled,
 .act--primary:disabled {
@@ -1909,14 +2071,18 @@ p {
   color: var(--ink);
   box-shadow: inset 0 0 0 1px var(--line);
 }
-.act--quiet:hover:not(:disabled) {
-  box-shadow: inset 0 0 0 1px var(--ink-3);
+@media (hover: hover) and (pointer: fine) {
+  .act--quiet:hover:not(:disabled) {
+    box-shadow: inset 0 0 0 1px var(--ink-3);
+  }
 }
 .act--quiet:disabled {
   color: var(--ink-3);
 }
-.act--primary:hover:not(:disabled) {
-  filter: brightness(1.1);
+@media (hover: hover) and (pointer: fine) {
+  .act--primary:hover:not(:disabled) {
+    filter: brightness(1.1);
+  }
 }
 .act--sm {
   height: 48px;
@@ -2248,7 +2414,7 @@ p {
   place-items: center;
   padding: 16px;
   background: var(--scrim);
-  animation: fade 0.2s var(--out);
+  animation: fade var(--d-base) var(--ease-out);
 }
 .sheet__panel {
   display: grid;
@@ -2264,7 +2430,7 @@ p {
   box-shadow:
     inset 0 0 0 1px var(--line),
     0 30px 60px -30px rgb(0 0 0 / 0.5);
-  animation: sheet-in 0.24s var(--out);
+  animation: sheet-in var(--d-base) var(--ease-out);
 }
 /* The review's content: its own grid, so the panel can ease its height as the review turns into the done step. */
 .sheet__body {
@@ -2440,11 +2606,14 @@ p {
   user-select: none;
   white-space: nowrap;
   transition:
-    box-shadow var(--t) var(--ease),
-    transform var(--d-press) ease-in-out;
+    box-shadow var(--d-fast) var(--ease-out),
+    color var(--d-fast) var(--ease-out),
+    transform var(--press);
 }
-.seg__opt:hover {
-  color: var(--ink);
+@media (hover: hover) and (pointer: fine) {
+  .seg__opt:hover {
+    color: var(--ink);
+  }
 }
 .seg__opt:active {
   transform: scale(0.98);
@@ -2529,7 +2698,13 @@ p {
   border-radius: var(--r-md);
   box-shadow: inset 0 0 0 1px var(--line);
   cursor: pointer;
-  transition: box-shadow var(--t) var(--ease);
+  transition:
+    box-shadow var(--d-fast) var(--ease-out),
+    background-color var(--d-fast) var(--ease-out),
+    transform var(--press);
+}
+.opt:active {
+  transform: scale(0.98);
 }
 .opt + .opt {
   margin-top: 8px;
@@ -2561,8 +2736,10 @@ p {
   transform: scale(0);
   transition: transform var(--d-fast) var(--ease-out);
 }
-.opt:hover input:not(:checked) {
-  box-shadow: inset 0 0 0 1.5px var(--ink-3);
+@media (hover: hover) and (pointer: fine) {
+  .opt:hover input:not(:checked) {
+    box-shadow: inset 0 0 0 1.5px var(--ink-3);
+  }
 }
 .opt input:checked {
   background: var(--accent);
@@ -2620,14 +2797,18 @@ p {
   text-decoration-color: var(--hairline-strong);
   text-underline-offset: 3px;
 }
-.set__link:hover {
-  text-decoration-color: currentColor;
+@media (hover: hover) and (pointer: fine) {
+  .set__link:hover {
+    text-decoration-color: currentColor;
+  }
 }
 .set__link svg {
   transition: transform var(--d-fast) var(--ease-out);
 }
-.set__link:hover svg {
-  transform: translateX(2px);
+@media (hover: hover) and (pointer: fine) {
+  .set__link:hover svg {
+    transform: translateX(2px);
+  }
 }
 .lbox {
   position: relative;
@@ -2645,10 +2826,17 @@ p {
   background: var(--box);
   box-shadow: inset 0 0 0 1px var(--line);
   text-align: left;
-  transition: box-shadow var(--d-fast) var(--ease-out);
+  transition:
+    box-shadow var(--d-fast) var(--ease-out),
+    transform var(--press);
 }
-.lbox__btn:hover {
-  box-shadow: inset 0 0 0 1px var(--hairline-strong);
+.lbox__btn:active {
+  transform: scale(0.98);
+}
+@media (hover: hover) and (pointer: fine) {
+  .lbox__btn:hover {
+    box-shadow: inset 0 0 0 1px var(--hairline-strong);
+  }
 }
 .lbox__btn[aria-expanded='true'] {
   box-shadow: inset 0 0 0 1.5px var(--ink);
@@ -2656,7 +2844,7 @@ p {
 .lbox__caret {
   flex: none;
   color: var(--ink-2);
-  transition: transform var(--d-fast) var(--ease-out);
+  transition: transform var(--d-base) var(--ease-out);
 }
 .lbox__btn[aria-expanded='true'] .lbox__caret {
   transform: rotate(180deg);
@@ -2692,6 +2880,7 @@ p {
   max-height: 248px;
   margin: 0;
   padding: 6px;
+  transform-origin: top center;
   overflow-y: auto;
   overscroll-behavior: contain;
   list-style: none;
@@ -2711,11 +2900,23 @@ p {
   padding: 6px 10px;
   border-radius: var(--r-sm);
   text-align: left;
+  transition:
+    background-color var(--d-fast) var(--ease-out),
+    color var(--d-fast) var(--ease-out),
+    transform var(--press);
 }
-.lbox__row:hover,
+.lbox__row:active {
+  transform: scale(0.98);
+}
 .lbox__row:focus-visible {
   background: var(--surface-hover);
   outline: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .lbox__row:hover {
+    background: var(--surface-hover);
+    outline: none;
+  }
 }
 .lbox__row[aria-selected='true'] .lbox__label {
   font-weight: var(--fw-head);
@@ -2927,7 +3128,7 @@ p {
     max-height: 92dvh;
     border-radius: var(--r-xl) var(--r-xl) 0 0;
     padding-bottom: max(20px, env(safe-area-inset-bottom));
-    animation: sheet-up 0.3s var(--drawer);
+    animation: sheet-up var(--d-slow) var(--ease-drawer);
   }
 }
 @keyframes sheet-up {
@@ -3016,7 +3217,10 @@ p {
   color: var(--ink-2);
   font-variant-numeric: tabular-nums;
   -webkit-tap-highlight-color: transparent;
-  transition: transform var(--d-press) ease-in-out;
+  transition:
+    background-color var(--d-fast) var(--ease-out),
+    color var(--d-fast) var(--ease-out),
+    transform var(--press);
 }
 .pp__btn[data-custom] {
   color: var(--ink);
@@ -3233,7 +3437,10 @@ p {
   color: var(--ink);
   background: var(--box);
   box-shadow: var(--ring-strong);
-  transition: transform var(--d-press) ease-in-out;
+  transition:
+    background-color var(--d-fast) var(--ease-out),
+    color var(--d-fast) var(--ease-out),
+    transform var(--press);
 }
 .intro__ok:active {
   transform: scale(0.98);
@@ -3451,7 +3658,7 @@ p {
   border-radius: 50%;
   background: var(--ic-bg);
   color: var(--ic-fg);
-  transition: transform var(--d-press) ease-in-out;
+  transition: transform var(--press);
 }
 .pf__act:active .pf__act-icon {
   transform: scale(0.98);
@@ -4344,8 +4551,8 @@ p {
   color: var(--accent-ink);
   box-shadow: var(--accent-edge);
   transition:
-    filter var(--t) var(--ease),
-    transform var(--d-press) ease-in-out;
+    filter var(--d-fast) var(--ease-out),
+    transform var(--press);
 }
 .notfound__primary:active {
   transform: scale(0.98);
@@ -4397,7 +4604,7 @@ p {
   color: var(--ink);
   transition:
     box-shadow var(--t) var(--ease),
-    transform var(--d-press) ease-in-out;
+    transform var(--press);
 }
 .notfound__more a:active {
   transform: scale(0.98);
@@ -4651,20 +4858,27 @@ p {
   padding: 0 14px;
   font-size: var(--fs-ui);
   font-weight: var(--fw-ui);
-  transition: transform var(--d-press) ease-in-out;
+  transition:
+    transform var(--press),
+    background-color var(--d-fast) var(--ease-out),
+    filter var(--d-fast) var(--ease-out);
 }
-.pill--strong:hover {
-  filter: none;
-  background: color-mix(in srgb, var(--accent) 88%, #000);
+@media (hover: hover) and (pointer: fine) {
+  .pill--strong:hover {
+    filter: none;
+    background: color-mix(in srgb, var(--accent) 88%, #000);
+  }
 }
 .top__end .pill--icon {
   background: transparent;
   box-shadow: none;
   color: var(--ink-2);
 }
-.top__end .pill--icon:hover {
-  color: var(--ink);
-  box-shadow: none;
+@media (hover: hover) and (pointer: fine) {
+  .top__end .pill--icon:hover {
+    color: var(--ink);
+    box-shadow: none;
+  }
 }
 .top__end .pill--icon svg {
   width: 20px;
@@ -4711,11 +4925,16 @@ p {
   padding: 0 10px 0 4px;
   gap: 6px;
   box-shadow: var(--ring);
-  transition: transform var(--d-press) ease-in-out;
+  transition:
+    transform var(--press),
+    background-color var(--d-fast) var(--ease-out),
+    box-shadow var(--d-fast) var(--ease-out);
 }
-.tsel__btn:hover {
-  background: var(--surface-hover);
-  box-shadow: var(--ring-strong);
+@media (hover: hover) and (pointer: fine) {
+  .tsel__btn:hover {
+    background: var(--surface-hover);
+    box-shadow: var(--ring-strong);
+  }
 }
 .tsel__btn .tsel__name {
   display: none;
@@ -4731,8 +4950,7 @@ p {
 }
 
 /* Switch: a 48px rounded square whose white border cuts into both panels. */
-.flip__btn,
-.flip__btn:hover {
+.flip__btn {
   top: -24px;
   width: 48px;
   height: 48px;
@@ -4743,16 +4961,41 @@ p {
   color: var(--ink);
   transform: translateX(-50%);
   transition:
-    transform var(--d-press) ease-in-out,
-    opacity var(--d-press) ease-in-out;
+    transform var(--press),
+    opacity var(--d-fast) var(--ease-out),
+    background-color var(--d-fast) var(--ease-out),
+    color var(--d-fast) var(--ease-out);
 }
-.flip__btn:hover {
-  background: var(--surface-hover);
+@media (hover: hover) and (pointer: fine) {
+  .flip__btn:hover {
+    top: -24px;
+    width: 48px;
+    height: 48px;
+    border-radius: var(--r-md);
+    border: 4px solid var(--box);
+    box-shadow: none;
+    background: var(--surface-soft);
+    color: var(--ink);
+    transform: translateX(-50%);
+    transition:
+      transform var(--press),
+      opacity var(--d-fast) var(--ease-out),
+      background-color var(--d-fast) var(--ease-out),
+      color var(--d-fast) var(--ease-out);
+  }
+  .flip__btn:hover {
+    background: var(--surface-hover);
+  }
 }
-.flip__btn:active,
-.flip__btn:hover:active {
+.flip__btn:active {
   transform: translateX(-50%) scale(0.98);
   opacity: 0.75;
+}
+@media (hover: hover) and (pointer: fine) {
+  .flip__btn:hover:active {
+    transform: translateX(-50%) scale(0.98);
+    opacity: 0.75;
+  }
 }
 .box {
   gap: 4px;
@@ -4788,8 +5031,10 @@ p {
   color: var(--ink-2);
   transition: opacity var(--d-fast) var(--ease-out);
 }
-.socials a:hover {
-  color: var(--ink);
+@media (hover: hover) and (pointer: fine) {
+  .socials a:hover {
+    color: var(--ink);
+  }
 }
 .socials a:active {
   opacity: 0.6;
@@ -4996,14 +5241,22 @@ p {
     inset: -10px;
   }
 }
-.itip[data-open],
-.itip:hover {
+.itip[data-open] {
   color: var(--ink);
 }
+@media (hover: hover) and (pointer: fine) {
+  .itip:hover {
+    color: var(--ink);
+  }
+}
 .itip--caution,
-.itip--caution[data-open],
-.itip--caution:hover {
+.itip--caution[data-open] {
   color: var(--icon-warn);
+}
+@media (hover: hover) and (pointer: fine) {
+  .itip--caution:hover {
+    color: var(--icon-warn);
+  }
 }
 .itip:focus-visible {
   outline-offset: 2px;
@@ -5228,8 +5481,10 @@ p {
   background: var(--pair-panel);
   box-shadow: inset 0 0 0 1px var(--pair-panel-line);
 }
-.box .well:hover {
-  box-shadow: inset 0 0 0 1px var(--pair-panel-line-hover);
+@media (hover: hover) and (pointer: fine) {
+  .box .well:hover {
+    box-shadow: inset 0 0 0 1px var(--pair-panel-line-hover);
+  }
 }
 .box .well:focus-within {
   box-shadow: inset 0 0 0 1px var(--hairline-strong);
@@ -5240,28 +5495,36 @@ p {
 .box .field {
   background: var(--pair-panel);
 }
-.box .flip__btn,
-.box .flip__btn:hover {
+.box .flip__btn {
   background: var(--pair-panel);
   box-shadow: inset 0 0 0 1px var(--pair-panel-line);
 }
-.box .flip__btn:hover {
-  box-shadow: inset 0 0 0 1px var(--pair-panel-line-hover);
+@media (hover: hover) and (pointer: fine) {
+  .box .flip__btn:hover {
+    background: var(--pair-panel);
+    box-shadow: inset 0 0 0 1px var(--pair-panel-line);
+  }
+  .box .flip__btn:hover {
+    box-shadow: inset 0 0 0 1px var(--pair-panel-line-hover);
+  }
 }
 
 /*
  * Press feedback on the trade panels, as Uniswap's TouchableArea does it: pressing a Sell, Buy or recipient panel
- * sinks it to 0.98 and 0.75 opacity over 80 ms. A press on a control inside the panel (token pill, chips, buttons) gives only that
- * control's own feedback, so the two never fire together.
+ * sinks it to 0.985 and 0.75 opacity. A press on a control inside the panel (token pill, chips, buttons) gives only
+ * that control's own feedback, so the two never fire together. A press in the amount field gives none at all: the
+ * user is placing a caret or selecting text, and a panel that shrinks under the cursor fights that.
  */
 .well {
   transition:
     box-shadow var(--d-fast) var(--ease-out),
-    transform var(--d-press) ease-in-out,
-    opacity var(--d-press) ease-in-out;
+    transform var(--press),
+    opacity var(--d-fast) var(--ease-out);
 }
-.well:active:not(:has(button:active, a:active)):not([data-locked='true']) {
-  transform: scale(0.98);
+.well:active:not(:has(button:active, a:active, input:active, textarea:active)):not(
+    [data-locked='true']
+  ) {
+  transform: scale(0.985);
   opacity: 0.75;
 }
 @media (prefers-reduced-motion: reduce) {
@@ -5271,12 +5534,13 @@ p {
   }
 }
 
-/* The token pill presses like Uniswap's "Select token" pill: scale 0.98 and opacity 0.75 over 80 ms. */
+/* The token pill presses like Uniswap's "Select token" pill: scale 0.98 and opacity 0.75. */
 .tsel__btn {
   transition:
+    background-color var(--d-fast) var(--ease-out),
     box-shadow var(--d-fast) var(--ease-out),
-    transform var(--d-press) ease-in-out,
-    opacity var(--d-press) ease-in-out;
+    transform var(--press),
+    opacity var(--d-fast) var(--ease-out);
 }
 .tsel__btn:active {
   transform: scale(0.98);
@@ -5542,13 +5806,21 @@ body:not(:has(.home))
 
 /* A (!) outside a coloured box is neutral like a (?): no amber dot on plain white surfaces. */
 .itip--caution,
-.itip--caution[data-open],
-.itip--caution:hover {
+.itip--caution[data-open] {
   color: var(--ink-3);
 }
-.itip--caution:hover,
+@media (hover: hover) and (pointer: fine) {
+  .itip--caution:hover {
+    color: var(--ink-3);
+  }
+}
 .itip--caution[data-open] {
   color: var(--ink);
+}
+@media (hover: hover) and (pointer: fine) {
+  .itip--caution:hover {
+    color: var(--ink);
+  }
 }
 
 /* In the app a (!) mark on a plain surface is neutral ink, not amber; inside a lime box it takes the lime. */
@@ -5585,9 +5857,13 @@ body:not(:has(.home))
   --mark-tone: var(--ink-2);
 }
 .itip--caution,
-.itip--caution:hover,
 .itip--caution[data-open] {
   color: var(--ink-3);
+}
+@media (hover: hover) and (pointer: fine) {
+  .itip--caution:hover {
+    color: var(--ink-3);
+  }
 }
 
 /*
@@ -5611,20 +5887,30 @@ body:not(:has(.home))
   vertical-align: calc(0.5cap - 6px);
   transition: box-shadow var(--d-fast) var(--ease-out);
 }
-.itip.itip:hover,
 .itip.itip[data-open] {
   background: rgb(11 13 12 / 0.4);
   color: #ffffff;
+}
+@media (hover: hover) and (pointer: fine) {
+  .itip.itip:hover {
+    background: rgb(11 13 12 / 0.4);
+    color: #ffffff;
+  }
 }
 /* On dark the disc is a light grey with a near-black glyph; at this weight both clear 3:1 on any dark surface. */
 [data-theme='dark'] .itip.itip {
   background: rgb(255 255 255 / 0.22);
   color: #f5f6f5;
 }
-[data-theme='dark'] .itip.itip:hover,
 [data-theme='dark'] .itip.itip[data-open] {
   background: rgb(255 255 255 / 0.34);
   color: #f5f6f5;
+}
+@media (hover: hover) and (pointer: fine) {
+  [data-theme='dark'] .itip.itip:hover {
+    background: rgb(255 255 255 / 0.34);
+    color: #f5f6f5;
+  }
 }
 .itip__glyph {
   display: block;
@@ -5678,16 +5964,13 @@ body:not(:has(.home))
   background: rgb(255 255 255 / 0.016);
   box-shadow: inset 0 0 0 1px var(--pair-panel-line);
 }
-[data-theme='dark'] .box .well:hover {
-  box-shadow: inset 0 0 0 1px var(--pair-panel-line-hover);
+@media (hover: hover) and (pointer: fine) {
+  [data-theme='dark'] .box .well:hover {
+    box-shadow: inset 0 0 0 1px var(--pair-panel-line-hover);
+  }
 }
 [data-theme='dark'] .box .well:has(.well__input:focus-visible) {
   box-shadow: inset 0 0 0 1.5px var(--ink);
-}
-/* The flip button's cut-out ring takes the page colour, so it reads as a gap in the see-through card. */
-[data-theme='dark'] .box .flip__btn {
-  background: rgb(255 255 255 / 0.045);
-  box-shadow: 0 0 0 4px var(--bg);
 }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   [data-theme='dark'] .box {
@@ -5743,4 +6026,186 @@ body:not(:has(.home))
   --pop-shadow:
     0 0 0 1px rgb(255 255 255 / 0.05), 0 2px 6px -2px rgb(0 0 0 / 0.3),
     0 20px 44px -12px rgb(0 0 0 / 0.6);
+}
+.well--pick {
+  cursor: pointer;
+}
+/* Hover reveals on a well: amount shortcuts on Sell, one-click tokens on Buy. Always shown where there is no hover. */
+.well__top {
+  gap: 8px;
+}
+.well__reveal {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  opacity: 0;
+  transform: translateY(-4px);
+  pointer-events: none;
+  transition:
+    opacity var(--d-fast) var(--ease-out),
+    transform var(--d-fast) var(--ease-out);
+}
+.well:focus-within .well__reveal {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+@media (hover: hover) and (pointer: fine) {
+  .well:hover .well__reveal {
+    opacity: 1;
+    transform: none;
+    pointer-events: auto;
+  }
+}
+@media (hover: none), (pointer: coarse) {
+  .well__reveal {
+    opacity: 1;
+    transform: none;
+    pointer-events: auto;
+  }
+}
+.well__pick {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--r-pill);
+  box-shadow: inset 0 0 0 1px var(--line);
+  transition:
+    transform var(--press),
+    box-shadow var(--d-fast) var(--ease-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  .well__pick:hover {
+    box-shadow: inset 0 0 0 1px var(--ink-3);
+  }
+}
+.well__pick:active {
+  transform: scale(0.94);
+}
+.tsel__btn.tsel__btn--empty {
+  height: 44px;
+  gap: 6px;
+  padding: 0 14px 0 16px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  box-shadow: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .tsel__btn.tsel__btn--empty:hover {
+    height: 44px;
+    gap: 6px;
+    padding: 0 14px 0 16px;
+    background: var(--accent);
+    color: var(--accent-ink);
+    box-shadow: none;
+  }
+}
+.tsel__btn--empty .tsel__caret {
+  color: var(--accent-ink);
+}
+.tsel__select {
+  font-size: var(--fs-base);
+  font-weight: var(--fw-head);
+  white-space: nowrap;
+}
+/* An empty Buy side has no value to price yet, so its dollar line stays out of the way. */
+.well--pick:has(.tsel__btn--empty) .well__usd {
+  visibility: hidden;
+}
+/* "Connect wallet" in a trade box: a faint wash of the brand colour instead of the full fill. */
+.act.act--soft {
+  background: color-mix(in oklab, var(--accent) 26%, var(--box));
+  color: var(--ink);
+  box-shadow: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .act.act--soft:hover:not(:disabled) {
+    background: color-mix(in oklab, var(--accent) 38%, var(--box));
+    filter: none;
+  }
+}
+[data-theme='dark'] .act.act--soft {
+  background: color-mix(in oklab, var(--accent) 14%, var(--box));
+  color: var(--accent);
+}
+@media (hover: hover) and (pointer: fine) {
+  [data-theme='dark'] .act.act--soft:hover:not(:disabled) {
+    background: color-mix(in oklab, var(--accent) 22%, var(--box));
+  }
+}
+
+/*
+ * The swap card, laid out like the reference trade box: a solid card in the page colour (so the page grain stops at its
+ * edge), the side you type in outlined, the side you receive filled a shade lighter, and the flip button a soft square
+ * whose ring is the card colour, so it looks cut out of both panels.
+ */
+.box {
+  --trade-card: var(--bg);
+  --trade-in-line: rgb(11 13 12 / 0.08);
+  --trade-in-line-hover: rgb(11 13 12 / 0.14);
+  --trade-out: #f7f7f6;
+}
+[data-theme='dark'] .box {
+  --trade-in-line: rgb(255 255 255 / 0.08);
+  --trade-in-line-hover: rgb(255 255 255 / 0.14);
+  --trade-out: #1b1c1c;
+}
+:root:not([data-theme='dark']) .box,
+[data-theme='dark'] .box {
+  background: var(--trade-card);
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+:root:not([data-theme='dark']) .box .well,
+[data-theme='dark'] .box .well {
+  background: var(--trade-card);
+  box-shadow: inset 0 0 0 1px var(--trade-in-line);
+}
+@media (hover: hover) and (pointer: fine) {
+  :root:not([data-theme='dark']) .box .well:hover,
+  [data-theme='dark'] .box .well:hover {
+    box-shadow: inset 0 0 0 1px var(--trade-in-line-hover);
+  }
+}
+:root:not([data-theme='dark']) .box .well.well--pick,
+[data-theme='dark'] .box .well.well--pick {
+  background: var(--trade-out);
+  box-shadow: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  :root:not([data-theme='dark']) .box .well.well--pick:hover,
+  [data-theme='dark'] .box .well.well--pick:hover {
+    background: var(--trade-out);
+    box-shadow: none;
+  }
+}
+:root:not([data-theme='dark']) .box .flip__btn,
+[data-theme='dark'] .box .flip__btn {
+  width: 48px;
+  height: 48px;
+  top: -24px;
+  border: 4px solid var(--trade-card);
+  border-radius: 16px;
+  background: var(--trade-out);
+  box-shadow: none;
+  color: var(--ink);
+}
+@media (hover: hover) and (pointer: fine) {
+  :root:not([data-theme='dark']) .box .flip__btn:hover,
+  [data-theme='dark'] .box .flip__btn:hover {
+    background: color-mix(in oklab, var(--trade-out), var(--ink) 6%);
+    box-shadow: none;
+  }
+}
+/* Type sizes of the reference trade screen: 18px actions, token names and nav, 16px labels, 14px dollar values. */
+.box .act,
+.box .tsel__sym,
+.tsel__select {
+  font-size: var(--fs-lg);
+}
+.box .well__usd {
+  font-size: var(--fs-ui);
 }

@@ -99,7 +99,7 @@
   text-decoration: none;
   transition:
     box-shadow var(--t) var(--ease),
-    transform var(--d-press) ease-in-out;
+    transform var(--press);
 }
 .vbtn:active:not(:disabled) {
   transform: scale(0.98);
@@ -135,14 +135,18 @@
   text-decoration-color: var(--hairline-strong);
   text-underline-offset: 3px;
 }
-.vlink:hover {
-  text-decoration-color: currentColor;
+@media (hover: hover) and (pointer: fine) {
+  .vlink:hover {
+    text-decoration-color: currentColor;
+  }
 }
 .vlink svg {
   transition: transform var(--d-fast) var(--ease-out);
 }
-.vlink:hover svg {
-  transform: translateX(2px);
+@media (hover: hover) and (pointer: fine) {
+  .vlink:hover svg {
+    transform: translateX(2px);
+  }
 }
 .vlink--sm {
   font-size: var(--fs-sm);
@@ -168,8 +172,10 @@
   position: absolute;
   inset: -10px -6px;
 }
-.vlinkbtn:hover:not(:disabled) {
-  text-decoration-color: currentColor;
+@media (hover: hover) and (pointer: fine) {
+  .vlinkbtn:hover:not(:disabled) {
+    text-decoration-color: currentColor;
+  }
 }
 .vlinkbtn:disabled {
   color: var(--ink-3);
@@ -363,14 +369,23 @@
   height: 28px;
   border-radius: var(--r-xs);
   color: var(--ink-3);
+  transition:
+    background-color var(--d-fast) var(--ease-out),
+    color var(--d-fast) var(--ease-out),
+    transform var(--press);
+}
+.vaddr__btn:active {
+  transform: scale(0.97);
 }
 /* Inside the inline-block Swap wrapper an inline svg sits on the text baseline, a few px above centre. */
 .vaddr__btn svg {
   display: block;
 }
-.vaddr__btn:hover {
-  color: var(--ink);
-  background: var(--surface-hover);
+@media (hover: hover) and (pointer: fine) {
+  .vaddr__btn:hover {
+    color: var(--ink);
+    background: var(--surface-hover);
+  }
 }
 [data-theme='dark'] .vaddr__btn:not(:hover) {
   color: var(--ink-2);
@@ -433,12 +448,15 @@
   opacity: 0;
   transform: translateY(2px);
   transition:
-    opacity var(--d-fast) var(--ease),
-    transform var(--d-fast) var(--ease);
+    opacity var(--d-fast) var(--ease-out),
+    transform var(--d-fast) var(--ease-out);
 }
-.vtip[data-tip]:hover::after {
-  opacity: 1;
-  transform: none;
+@media (hover: hover) and (pointer: fine) {
+  .vtip[data-tip]:hover::after {
+    opacity: 1;
+    transform: none;
+    transition-delay: var(--d-tip-delay);
+  }
 }
 
 /* Filter: one thumb slides between options (layoutId vote-filter). */
@@ -493,7 +511,10 @@
   font-size: var(--fs-ui);
   font-weight: var(--fw-ui);
   color: var(--ink-2);
-  transition: transform var(--d-press) ease-in-out;
+  transition:
+    background-color var(--d-fast) var(--ease-out),
+    color var(--d-fast) var(--ease-out),
+    transform var(--press);
 }
 .vseg__opt {
   min-height: 42px;
@@ -505,10 +526,10 @@
   .vseg__opt {
     font-size: var(--fs-ui);
   }
-}
-.vfilter__opt:hover,
-.vseg__opt:hover:not(:disabled) {
-  color: var(--ink);
+  .vfilter__opt:hover,
+  .vseg__opt:hover:not(:disabled) {
+    color: var(--ink);
+  }
 }
 .vfilter__opt:active,
 .vseg__opt:active:not(:disabled) {
@@ -579,11 +600,13 @@
   box-shadow: var(--ring);
   transition:
     box-shadow var(--d-fast) var(--ease),
-    transform var(--d-press) ease-in-out;
+    transform var(--press);
 }
-.vrow:hover {
-  background: var(--surface-hover);
-  box-shadow: var(--ring-strong);
+@media (hover: hover) and (pointer: fine) {
+  .vrow:hover {
+    background: var(--surface-hover);
+    box-shadow: var(--ring-strong);
+  }
 }
 .vrow:active {
   transform: scale(0.98);
@@ -877,10 +900,19 @@
   margin: -8px -8px -8px 0;
   border-radius: var(--r-sm);
   color: var(--ink-2);
+  transition:
+    background-color var(--d-fast) var(--ease-out),
+    color var(--d-fast) var(--ease-out),
+    transform var(--press);
 }
-.vdlg__close:hover {
-  color: var(--ink);
-  background: var(--surface-hover);
+.vdlg__close:active {
+  transform: scale(0.97);
+}
+@media (hover: hover) and (pointer: fine) {
+  .vdlg__close:hover {
+    color: var(--ink);
+    background: var(--surface-hover);
+  }
 }
 .vdlg__row {
   display: flex;
@@ -1008,10 +1040,12 @@
   box-shadow: inset 0 0 0 1px var(--line);
   transition:
     box-shadow var(--t) var(--ease),
-    transform var(--d-press) ease-in-out;
+    transform var(--press);
 }
-.vfield__max:hover:not(:disabled) {
-  box-shadow: inset 0 0 0 1px var(--ink-3);
+@media (hover: hover) and (pointer: fine) {
+  .vfield__max:hover:not(:disabled) {
+    box-shadow: inset 0 0 0 1px var(--ink-3);
+  }
 }
 .vfield__max:active:not(:disabled) {
   transform: scale(0.98);
@@ -1065,7 +1099,10 @@ fieldset.vfield > legend {
   padding: 8px 12px;
   border-radius: var(--r-xs);
   cursor: pointer;
-  transition: transform var(--d-press) ease-in-out;
+  transition:
+    background-color var(--d-fast) var(--ease-out),
+    color var(--d-fast) var(--ease-out),
+    transform var(--press);
 }
 .vpick__opt:active {
   transform: scale(0.98);
@@ -1088,9 +1125,13 @@ fieldset.vfield > legend {
   font-weight: var(--fw-ui);
   color: var(--ink-2);
 }
-.vpick__opt:hover .vpick__name,
 .vpick__opt:has(input:checked) .vpick__name {
   color: var(--ink);
+}
+@media (hover: hover) and (pointer: fine) {
+  .vpick__opt:hover .vpick__name {
+    color: var(--ink);
+  }
 }
 .vpick__meta {
   overflow-wrap: anywhere;
@@ -1192,15 +1233,26 @@ fieldset.vfield > legend {
   font-weight: var(--fw-ui);
   color: var(--ink-2);
   text-decoration: none;
+  transition:
+    background-color var(--d-fast) var(--ease-out),
+    color var(--d-fast) var(--ease-out),
+    transform var(--press);
 }
-.vback:hover {
-  color: var(--ink);
+.vback:active {
+  transform: scale(0.98);
+}
+@media (hover: hover) and (pointer: fine) {
+  .vback:hover {
+    color: var(--ink);
+  }
 }
 .vback svg {
   transition: transform var(--d-fast) var(--ease-out);
 }
-.vback:hover svg {
-  transform: translateX(-2px);
+@media (hover: hover) and (pointer: fine) {
+  .vback:hover svg {
+    transform: translateX(-2px);
+  }
 }
 .vexbanner {
   display: flex;
@@ -1639,10 +1691,21 @@ fieldset.vfield > legend {
   font-size: var(--fs-ui);
   font-weight: var(--fw-ui);
   color: var(--ink-2);
+  transition:
+    color var(--d-fast) var(--ease-out),
+    opacity var(--d-fast) var(--ease-out);
 }
-.vtabs__tab[aria-selected='true'],
-.vtabs__tab:hover {
+/* The press dims rather than scales: the underline under the chosen tab is measured from these tabs. */
+.vtabs__tab:active {
+  opacity: 0.7;
+}
+.vtabs__tab[aria-selected='true'] {
   color: var(--ink);
+}
+@media (hover: hover) and (pointer: fine) {
+  .vtabs__tab:hover {
+    color: var(--ink);
+  }
 }
 .vtabs__count {
   font-size: var(--fs-sm);
@@ -1990,9 +2053,11 @@ fieldset.vfield > legend {
   color: var(--ink);
   box-shadow: inset 0 0 0 1px var(--hairline-strong);
 }
-.vbtn--unlock.act:hover:not(:disabled),
-.vbtn.act--quiet:hover:not(:disabled) {
-  background: var(--surface-hover);
+@media (hover: hover) and (pointer: fine) {
+  .vbtn--unlock.act:hover:not(:disabled),
+  .vbtn.act--quiet:hover:not(:disabled) {
+    background: var(--surface-hover);
+  }
 }
 .vbtn--unlock.act:disabled:not(.is-notyet),
 .vbtn.act--quiet:disabled {

@@ -4,7 +4,7 @@ description: A private balance next to your normal wallet, run by contracts nobo
 slug: what-is-moor
 group:
 order: 2
-updated: 2026-12-15
+updated: 2026-12-17
 ---
 
 # What is Moor
@@ -20,11 +20,11 @@ On a public blockchain, everyone can see what your wallet holds and everyone you
 
 ## What you can do
 
-- **Deposit** tokens from your wallet into your private balance. No Moor fee.
+- **Deposit** tokens from your wallet into your private balance. 0.15% Moor fee.
 - **Receive** to a fresh Moor address whenever you ask for one.
-- **Private Send** to another Moor address. No Moor fee. Recipient and amount stay hidden; so does the sender when a relayer sends it.
+- **Private Send** to another Moor address. Free. Recipient and amount stay hidden; so does the sender when a relayer sends it.
 - **Private Swap** one token for another inside your private balance, through Uniswap. 0.20% Moor fee.
-- **Withdraw** to any wallet, your own included. 0.10% Moor fee.
+- **Withdraw** to any wallet, your own included. 0.15% Moor fee.
 
 The app offers private features only. There is no public trading mode.
 

@@ -1,7 +1,8 @@
-import { useState, type ReactNode } from 'react';
+import { type MouseEvent, type ReactNode } from 'react';
 import { AnimatePresence, m } from 'motion/react';
 import { decimalsOf, floorTo, fmt, toInput, usdText, type Symbol, type Token } from '../lib/market';
 import { TokenSelect } from './TokenSelect';
+import { TokenIcon } from './Logos';
 import { useMask, useSession } from '../lib/session';
 import { DURATION, EASE_OUT, SPRING } from '../lib/motion';
 import { Reveal, Swap } from './Presence';
@@ -27,6 +28,10 @@ type Props = {
   tokenNote?: string | undefined;
   /** Passed to the token pill: which way a new token rolls in. */
   roll?: number;
+  /** No token chosen yet (the Buy side before a pick). */
+  emptyToken?: boolean;
+  /** Tokens offered as one-click picks when the pointer is over the well. */
+  quickPicks?: Symbol[];
 };
 
 // Uniswap's hover-reveal presets: 8px up and 95% scale, 200 ms ease-out both ways; neighbours slide on the fast curve.
@@ -38,8 +43,9 @@ const chipMotion = {
 };
 
 /**
- * A figure the app fills in (a quote, its dollar value): it rises in when it first arrives and dips briefly on each
- * later change, so a refreshed quote reads as new. Typed figures never come through here, so typing stays still.
+ * A figure the app fills in (a quote, its dollar value). With `arrive` it rises in once when it first shows up; later
+ * changes swap in place, so a quote that follows each keystroke never flickers. A plain span with a CSS keyframe:
+ * nothing here re-mounts or runs JS when the value changes.
  */
 function Figure({
   value,
@@ -51,21 +57,16 @@ function Figure({
   /** Rise in on mount: the figure is new on screen, not part of the first paint. */
   arrive?: boolean;
 }) {
-  const [first] = useState(value);
-  const [changed, setChanged] = useState(false);
-  if (!changed && value !== first) setChanged(true);
-  return (
-    <m.span
-      key={value}
-      className={className}
-      initial={changed ? { opacity: 0.6 } : arrive ? { opacity: 0, y: 4 } : false}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: changed ? 0.12 : 0.18, ease: EASE_OUT }}
-    >
-      {value}
-    </m.span>
-  );
+  const cls = [className, arrive && 'fig-in'].filter(Boolean).join(' ');
+  return <span className={cls || undefined}>{value}</span>;
 }
+
+const PRESETS: [string, string, number][] = [
+  ['25', '25%', 0.25],
+  ['50', '50%', 0.5],
+  ['75', '75%', 0.75],
+  ['max', 'Max', 1],
+];
 
 type Chip = { key: string; label: string; onClick: () => void } | null;
 
@@ -115,18 +116,61 @@ export function Well({
   tokens,
   tokenNote,
   roll,
+  emptyToken = false,
+  quickPicks,
 }: Props) {
   const editable = !!onAmount;
   const mask = useMask();
   const { connected } = useSession();
   const set = (v: string) => onAmount?.(v);
   const usable = Math.min(spendable ?? balance ?? 0, balance ?? 0);
+  // A share of what may be spent: Max takes all of it, the others round down so the amount never exceeds it.
+  const shareOf = (share: number) =>
+    share === 1 && usable >= (balance ?? 0)
+      ? toInput(balance ?? 0, 8)
+      : toInput(floorTo(usable * share, decimalsOf(token)), decimalsOf(token));
+
+  // The Buy side has no field to type in, so a click anywhere on it opens the token picker, as its token button does.
+  const openPicker = (e: MouseEvent<HTMLDivElement>) => {
+    if (editable || (e.target as HTMLElement).closest('button, a, input, [role="dialog"]')) return;
+    e.currentTarget.querySelector<HTMLButtonElement>('.tsel__btn')?.click();
+  };
 
   return (
-    <div className="well">
+    <div className={editable ? 'well' : 'well well--pick'} onClick={openPicker}>
       <div className="well__top">
         <span className="well__label">{label}</span>
         {aside}
+        {editable && connected && usable > 0 && balance !== undefined && (
+          <div className="well__reveal" role="group" aria-label="Amount shortcuts">
+            {PRESETS.map(([key, text, share]) => (
+              <button
+                key={key}
+                type="button"
+                className="chip chip--sm"
+                onClick={() => set(shareOf(share))}
+              >
+                {text}
+              </button>
+            ))}
+          </div>
+        )}
+        {!editable && quickPicks && quickPicks.length > 0 && (
+          <div className="well__reveal" role="group" aria-label="Popular tokens">
+            {quickPicks.map((s) => (
+              <button
+                key={s}
+                type="button"
+                className="well__pick"
+                aria-label={`Buy ${s}`}
+                title={s}
+                onClick={() => onToken(s)}
+              >
+                <TokenIcon symbol={s} size={28} />
+              </button>
+            ))}
+          </div>
+        )}
       </div>
       <div className="well__main">
         <div className="well__num">
@@ -165,41 +209,13 @@ export function Well({
           label={`${label} token`}
           tokens={tokens}
           note={tokenNote}
+          empty={emptyToken}
           {...(roll === undefined ? {} : { roll })}
         />
       </div>
-      {/* Shortcuts appear only when they can do something: Clear once there is an amount, 50% and Max once there is
-          a balance to spend. The balance line belongs to a connected wallet. */}
-      <Reveal show={editable && balance !== undefined && (connected || !!amount)} gap={8}>
+      {/* The balance line belongs to a connected wallet. */}
+      <Reveal show={editable && connected && balance !== undefined} gap={8}>
         <div className="well__foot">
-          <Chips
-            items={[
-              amount ? { key: 'clear', label: 'Clear', onClick: () => set('') } : null,
-              usable > 0 && balance !== undefined
-                ? {
-                    key: 'half',
-                    label: '50%',
-                    onClick: () =>
-                      set(
-                        toInput(
-                          floorTo(Math.min(balance / 2, usable), decimalsOf(token)),
-                          decimalsOf(token),
-                        ),
-                      ),
-                  }
-                : null,
-              usable > 0 && balance !== undefined
-                ? {
-                    key: 'max',
-                    label: 'Max',
-                    onClick: () =>
-                      set(
-                        toInput(usable < balance ? floorTo(usable, decimalsOf(token)) : balance, 8),
-                      ),
-                  }
-                : null,
-            ]}
-          />
           {connected && balance !== undefined && (
             <span className="well__bal">
               Balance:{' '}

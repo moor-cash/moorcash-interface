@@ -72,7 +72,7 @@ export const poolAction = (live: boolean, label: string, disabled = false) =>
 export const startChain = (local = LOCAL_CHAIN): ChainId => (local ? 'local' : CHAINS[0]!.id);
 
 /**
- * Pool assets per chain: native USDC only (no USDC.e), no cDAI (2026-12-09: new cDAI is paused). Robinhood Chain: ETH and Paxos USDG, the only
+ * Pool assets per chain: native USDC only (no USDC.e), no cDAI (new cDAI is paused, 2026-12-09). Robinhood Chain: ETH and Paxos USDG, the only
  * stablecoin Robinhood's docs list (2026-12-09).
  */
 const POOL_ASSETS: Record<ChainId, Symbol[]> = {
@@ -119,10 +119,11 @@ export const ZERO_BALANCES: Balances = {
 };
 
 /**
- * Moor fees, set on 2026-12-09: swap 0.20%; leaving private for any 0x wallet, the user's own included,
- * 0.10%; moving in and sending to a Moor address are free.
+ * Moor fees, each taken on the amount entered: moving in 0.15%, leaving private for any 0x wallet (the user's own
+ * included) 0.15%, swap 0.20%. Sending to a Moor address is free. The pool rounds each fee to the nearest base unit,
+ * so these rates are for display; the builder computes the exact fee.
  */
-export const FEE = { privateSwap: 0.002, withdraw: 0.001 };
+export const FEE = { deposit: 0.0015, privateSwap: 0.002, withdraw: 0.0015 };
 
 /** Price protection of 1 (100%) means no protection: the swap fills at any price. */
 export const NO_PROTECTION = 1;
@@ -156,7 +157,7 @@ export function nativeNudge({
   return Math.min(NATIVE_NUDGE_USD / price, walletNative);
 }
 
-/** A fee rate as shown everywhere in the app, e.g. 0.001 as "0.10%". */
+/** A fee rate as shown everywhere in the app, e.g. 0.0015 as "0.15%". */
 export const feePct = (rate: number) => `${(rate * 100).toFixed(2)}%`;
 
 /** settings.relayerId for the stake-weighted random pick within the price band (ADR-0029). */

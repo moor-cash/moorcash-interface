@@ -60,7 +60,7 @@ Nothing about deposits changes. The storage layout is the same, so every balance
 # How to check it
 
 - Compare the new code with the current code on the explorer.
-- Read the security review of the change.
+- Read the independent review of the change.
 - A real proposal links both here. This example has nothing to link to.`;
 
 /** Example comments, written for this page only. ana.example changed their mind once, so one comment is older. */
@@ -69,7 +69,7 @@ function exampleComments(createdAt: number): VoteComment[] {
   return [
     {
       voter: by('ana.example'),
-      text: 'Waiting for the security review before I decide.',
+      text: 'Waiting for the independent review before I decide.',
       support: false,
       blockNumber: 1n,
       logIndex: 0,
@@ -77,7 +77,7 @@ function exampleComments(createdAt: number): VoteComment[] {
     },
     {
       voter: by('ana.example'),
-      text: 'Read the security review and the diff. The storage layout matches, so switching to For.',
+      text: 'Read the review and the diff. The storage layout matches, so switching to For.',
       support: true,
       blockNumber: 2n,
       logIndex: 0,

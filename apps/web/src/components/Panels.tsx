@@ -5,6 +5,8 @@ import {
   chainOf,
   COMING_SOON,
   decimalsOf,
+  FEE,
+  feePct,
   floorTo,
   nativeNudge,
   poolAction,
@@ -182,7 +184,7 @@ function MoveInButton({
   );
 }
 
-/** Moves a token from the connected wallet into the private balance. Public onchain, and free. */
+/** Moves a token from the connected wallet into the private balance. Public onchain; the fee comes out of the amount. */
 function MoveInForm({ onDone }: { onDone: (message: string) => void }) {
   const { publicBalance, privateBalance, walletShort, walletAddress, chain, settings } =
     useSession();
@@ -196,6 +198,8 @@ function MoveInForm({ onDone }: { onDone: (message: string) => void }) {
   const [reviewing, setReviewing] = useState(false);
   const local = useLocalAction();
   const value = parseFloat(amount) || 0;
+  const moorFee = value * FEE.deposit;
+  const arrives = value - moorFee;
   const native = chainOf(chain).native;
   const nudge = nativeNudge({
     depositing: symbol,
@@ -225,7 +229,7 @@ function MoveInForm({ onDone }: { onDone: (message: string) => void }) {
       scope: 'public',
       kind: 'Deposit',
       title: 'Into private balance',
-      amount: `+${fmt(value)} ${symbol}`,
+      amount: `+${fmt(arrives)} ${symbol}`,
       status: 'Completed',
     });
   const doneText = `Moved ${fmt(value)} ${symbol} to private`;
@@ -282,8 +286,16 @@ function MoveInForm({ onDone }: { onDone: (message: string) => void }) {
       <dl className="costs">
         <div>
           <dt>Moor fee</dt>
-          <dd>Free</dd>
+          <dd>{feePct(FEE.deposit)} of the amount</dd>
         </div>
+        {value > 0 && (
+          <div>
+            <dt>Arrives</dt>
+            <dd>
+              {fmt(arrives)} {symbol}
+            </dd>
+          </div>
+        )}
         <div>
           <dt>Network gas</dt>
           <dd>Estimated in the review</dd>
@@ -321,8 +333,12 @@ function MoveInForm({ onDone }: { onDone: (message: string) => void }) {
           title="Review move to private"
           rows={[
             { label: 'From your wallet', value: `${fmt(value)} ${symbol}`, strong: true },
+            {
+              label: 'Moor fee',
+              value: `${fmt(moorFee, decimalsOf(symbol))} ${symbol} (${feePct(FEE.deposit)})`,
+            },
+            { label: 'Arrives', value: `${fmt(arrives)} ${symbol}`, strong: true },
             { label: 'To', value: 'Your private balance' },
-            { label: 'Moor fee', value: 'Free' },
           ]}
           privacy={{
             kind: 'public',

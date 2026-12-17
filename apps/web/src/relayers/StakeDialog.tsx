@@ -106,7 +106,7 @@ export const StakeDialog = memo(function StakeDialog({
       className="vdlg"
       initialFocus={field}
     >
-      <AutoHeight spring off={phone}>
+      <AutoHeight off={phone}>
         <div className="vdlg__body" ref={body}>
           <header className="vdlg__head">
             <h2 className="rl-dlg__title">
