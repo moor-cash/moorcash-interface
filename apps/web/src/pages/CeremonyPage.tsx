@@ -197,8 +197,8 @@ export function CeremonyPage() {
           </li>
           <li>It mixes in randomness that never leaves this page.</li>
           <li>
-            It sends the new file back to be checked. That takes a few minutes on a computer, and a
-            phone may struggle.
+            It sends the new file back to be checked. Use a computer if you can; a phone may
+            struggle.
           </li>
         </ol>
         <p>
@@ -248,7 +248,7 @@ export function CeremonyPage() {
             {step.kind === 'downloading' &&
               `Downloading the latest file${step.share ? ` (${Math.round(step.share * 100)}%)` : ''}…`}
             {step.kind === 'contributing' &&
-              'Adding your randomness. This can take a few minutes, so keep this page open.'}
+              'Adding your randomness. Keep this page open until it finishes.'}
             {step.kind === 'uploading' && 'Sending the new file to be checked…'}
             {step.kind === 'failed' && step.message}
           </p>

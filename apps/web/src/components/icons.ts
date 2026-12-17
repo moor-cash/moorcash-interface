@@ -57,6 +57,7 @@ import { DocumentTextIcon as SolarDocumentTextBold } from '@solar-icons/react/bo
 import { DownloadMinimalisticIcon as SolarDownloadMinimalisticBold } from '@solar-icons/react/bold/download-minimalistic';
 import { FireIcon as SolarFireBold } from '@solar-icons/react/bold/fire';
 import { GasStationIcon as SolarGasStationBold } from '@solar-icons/react/bold/gas-station';
+import { GlobalIcon as SolarGlobalBold } from '@solar-icons/react/bold/global';
 import { GraphDownIcon as SolarGraphDownBold } from '@solar-icons/react/bold/graph-down';
 import { GraphUpIcon as SolarGraphUpBold } from '@solar-icons/react/bold/graph-up';
 import { HandMoneyIcon as SolarHandMoneyBold } from '@solar-icons/react/bold/hand-money';
@@ -124,6 +125,8 @@ import EllipsisHorizontalMicro from '@heroicons/react/16/solid/EllipsisHorizonta
 import ExclamationCircleMicro from '@heroicons/react/16/solid/ExclamationCircleIcon';
 import FireMini from '@heroicons/react/20/solid/FireIcon';
 import FireMicro from '@heroicons/react/16/solid/FireIcon';
+import GlobeAltMini from '@heroicons/react/20/solid/GlobeAltIcon';
+import GlobeAltMicro from '@heroicons/react/16/solid/GlobeAltIcon';
 import InformationCircleMicro from '@heroicons/react/16/solid/InformationCircleIcon';
 import MoonMini from '@heroicons/react/20/solid/MoonIcon';
 import MoonMicro from '@heroicons/react/16/solid/MoonIcon';
@@ -273,6 +276,7 @@ export const DownloadMinimalisticBold = sized(
 );
 export const FireBold = sized(SolarFireBold, FireMini, FireMicro);
 export const GasStationBold = sized(SolarGasStationBold);
+export const GlobalBold = sized(SolarGlobalBold, GlobeAltMini, GlobeAltMicro);
 export const GraphDownBold = sized(
   SolarGraphDownBold,
   ArrowTrendingDownMini,

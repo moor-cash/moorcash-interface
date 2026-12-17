@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 
-import { useTx } from '../components/chain/useTx';
+import { DEMO_STAGES, useTx } from '../components/chain/useTx';
 import { Pop, Reveal } from '../components/Presence';
 import { amountText } from '../lib/format';
 import { relayerStatus, type LiveRegistry, type RelayerAccount } from '../lib/relayers';
@@ -11,7 +11,7 @@ import { relayerWarnings } from './rules';
 import { RelayerChip } from './StatusChip';
 import { UrlDialog } from './UrlDialog';
 import type { FeeProbe, RelayerActions } from './useRelayers';
-import { ErrorLine, TxButton } from '../components/chain/parts';
+import { ErrorLine, TxButton, TxSteps } from '../components/chain/parts';
 import { Countdown } from '../components/chain/Countdown';
 import { useUnstakeState } from './hooks';
 
@@ -40,6 +40,7 @@ export function YourRelayer({
   const warn = relayerWarnings(account, live, https);
   const withdraw = useTx(REGISTRY_FAILED);
   const cancel = useTx(REGISTRY_FAILED);
+  const stages = demo ? DEMO_STAGES : undefined;
   const [ask, setAsk] = useState<Ask | null>(null);
   const [open, setOpen] = useState(false);
   const show = (kind: Ask['kind']) => {
@@ -114,9 +115,8 @@ export function YourRelayer({
             <TxButton
               phase={withdraw.phase}
               idle={`Withdraw ${pending}`}
-              sending="Withdrawing…"
               done={demo ? 'Nothing sent' : 'Withdrawn'}
-              onClick={() => void withdraw.run((s) => actions.withdraw(s))}
+              onClick={() => void withdraw.run((s) => actions.withdraw(s), stages)}
             />
           </Pop>
           <Pop show={(unstake !== 'none' && !withdraw.busy) || cancel.phase === 'done'}>
@@ -124,14 +124,15 @@ export function YourRelayer({
               tone="quiet"
               phase={cancel.phase}
               idle="Cancel unstake"
-              sending="Cancelling…"
               done={demo ? 'Nothing sent' : 'Back in stake'}
-              onClick={() => void cancel.run((s) => actions.cancelUnstake(s))}
+              onClick={() => void cancel.run((s) => actions.cancelUnstake(s), stages)}
             />
           </Pop>
         </div>
       )}
       <ErrorLine text={withdraw.error || cancel.error} />
+      <TxSteps txs={[withdraw]} />
+      <TxSteps txs={[cancel]} />
       {demo && <DemoNote show={withdraw.phase === 'done' || cancel.phase === 'done'} />}
       {ask && actions && ask.kind !== 'url' && (
         <StakeDialog

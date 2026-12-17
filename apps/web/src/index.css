@@ -1029,14 +1029,14 @@ p {
   align-items: center;
 }
 
-/* Privacy mark: a green checked shield for private, a gold warning shield for public. */
+/* Privacy mark: a green checked shield for private, a globe in muted ink for public. */
 .shield {
   flex: none;
   --shield-tone: var(--icon-ok);
   color: var(--shield-tone);
 }
 .shield--public {
-  --shield-tone: var(--hue-amber);
+  --shield-tone: var(--ink-2);
 }
 .act--primary .shield {
   --shield-tone: var(--primary-ink);

@@ -13,8 +13,8 @@ export type FeeAsk = {
 };
 
 /**
- * Runs one real action on the local chain's pool from a review sheet: proves and sends it, shows the synced private
- * and wallet balances, then records it.
+ * Runs one real action on the local chain's pool: proves and sends it, syncs the private and wallet balances, then
+ * records it.
  */
 export function useLocalAction() {
   const { localPool, syncLocal, refreshBalance, record } = useSession();
@@ -56,13 +56,15 @@ export function useLocalAction() {
     run,
     relayFor,
     feeAsk,
-    /** Appended to the done message, so the proving time and the sender are on screen. */
-    proofNote:
-      done === null
-        ? ''
-        : ` ${done.proofs > 1 ? `${done.proofs} proofs took ${done.proofSeconds.toFixed(1)} s in all` : `Proof took ${done.proofSeconds.toFixed(1)} s`}.${done.relayer ? ` Sent by relayer ${done.relayer.slice(0, 6)}…${done.relayer.slice(-4)}.` : ''}`,
+    /** The relayer that sent the last action, as "Sent by relayer 0x9965…a4dc"; empty when the wallet sent it. */
+    sentBy: done?.relayer ? sentByText(done.relayer) : '',
+    /** @deprecated Always empty: result lines no longer carry the proving time. Drop it from callers. */
+    proofNote: '',
   };
 }
+
+export const sentByText = (relayer: string) =>
+  `Sent by relayer ${relayer.slice(0, 6)}…${relayer.slice(-4)}`;
 
 export const localToken = (s: string): LocalToken =>
   s === 'ETH' || s === 'DAI' || s === 'USDG' ? s : 'USDC';

@@ -119,6 +119,29 @@
   gap: 8px;
   white-space: nowrap;
 }
+/* While it runs the label stays in place but hidden under the mark, so the button keeps its width. */
+.vbtn__run {
+  display: inline-grid;
+  place-items: center;
+}
+.vbtn__run > * {
+  grid-area: 1 / 1;
+}
+.vbtn__label.is-hidden {
+  visibility: hidden;
+}
+:root body .vbtn.act--run.act--done,
+:root body .vbtn.act--run.act--done:disabled {
+  height: 44px;
+  padding: 0 18px;
+  background: #1b8a4b;
+  color: #fff;
+  box-shadow: none;
+  cursor: default;
+}
+.vsteps {
+  width: 100%;
+}
 .spin--xs {
   width: 10px;
   height: 10px;

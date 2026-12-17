@@ -1,4 +1,4 @@
-import { CheckLinear, RefreshLinear } from '../components/icons';
+import { RefreshLinear } from '../components/icons';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   FEE,
@@ -21,27 +21,24 @@ import { fromUnits, toUnits } from '../lib/units';
 import { localToken, moorAddressCheck, moorPrefix, useLocalAction } from '../lib/localAction';
 import { Well } from '../components/Well';
 import { carriedPick } from '../components/tokenCarry';
-import { Review } from '../components/Review';
 import { Unavailable } from '../components/Unavailable';
 import { QuoteRing } from '../components/QuoteRing';
 import { Pop, Reveal } from '../components/Presence';
 import { Term } from '../components/InfoTip';
 import { FeeIncrease } from '../components/FeeIncrease';
-import { ActionButton, Details, FeeCell, FlipButton, RateFlip, TradeSummary } from './parts';
+import {
+  ActionButton,
+  Details,
+  FeeCell,
+  FlipButton,
+  RateFlip,
+  TradeSummary,
+  WalletWarning,
+} from './parts';
+import { resultAmount, useInlineRun } from './inlineRun';
 import { relayerRow, useDepositFirst, visibleRow } from './rows';
 import { minOutFor, splitProblem, swapRelayFees } from '../lib/split';
-import {
-  drawRelay,
-  feeSummary,
-  fallbackNote,
-  feeNote,
-  mixedSourcesRow,
-  relayRow,
-  senderNote,
-  type Relay,
-  useRelay,
-  walletChoice,
-} from './privacy';
+import { drawRelay, feeSummary, feeNote, senderNote, useRelay, walletChoice } from './privacy';
 import { Fanout, type Recipient } from './PrivatePanel';
 import type {
   Done,
@@ -51,10 +48,11 @@ import type {
   SwapStep,
 } from '../private/localPool';
 
+type RetryFrom = (progress: (note: string) => void) => Promise<Done>;
+
 /** Base units of the pool tokens; market.ts decimals are display places. */
 const UNITS: Partial<Record<Symbol, number>> = { ETH: 18, USDC: 6, DAI: 18, USDG: 6 };
 const unitsOf = (s: Symbol) => UNITS[s] ?? 18;
-const short = (a: string) => `${a.trim().slice(0, 9)}…${a.trim().slice(-4)}`;
 
 /** The router's price for what is typed, read again when the pair or amount changes or the ring runs out. */
 function useLocalQuote(from: Symbol, to: Symbol, amount: string) {
@@ -104,15 +102,6 @@ function useLocalQuote(from: Symbol, to: Symbol, amount: string) {
   };
 }
 
-type Frozen = {
-  quote: LocalQuote;
-  minOut: bigint;
-  plan: LocalSwapPlan;
-  recipients: Recipient[];
-  relay: Relay;
-  params: LocalSwapParams;
-};
-
 /**
  * Private Swap against the pool: the quote comes from the router the pool swaps through (on the dev-only local chain,
  * its TEST-ONLY fixed-price router), the proof spends this account's notes, and addresses that do not fit in the
@@ -137,7 +126,7 @@ let kept: { chain: string; from: Symbol; to: Symbol; toPicked: boolean; amount: 
   null;
 
 function PrivateSwapForm() {
-  const { chain, privateBalance, settings, notify } = useSession();
+  const { chain, privateBalance, settings, walletShort, syncLocal } = useSession();
   const local = useLocalAction();
   const live = usePoolLive();
   const native = chainOf(chain).native;
@@ -152,10 +141,11 @@ function PrivateSwapForm() {
   }, [chain, from, to, toPicked, amount]);
   const [sendOn, setSendOn] = useState(false);
   const [recipients, setRecipients] = useState<Recipient[]>([{ address: '', amount: '' }]);
-  const [frozen, setFrozen] = useState<Frozen | null>(null);
-  // A relayed swap runs right here: its progress shows on the button and its result in a toast.
-  const [running, setRunning] = useState('');
-  const [runError, setRunError] = useState('');
+  // Every swap runs right here: its progress shows on the button, its result there and in a toast.
+  const run = useInlineRun();
+  // Set once a swap went through but some follow-up sends did not: the button then pays only those.
+  const retry = useRef<RetryFrom | null>(null);
+  const [unpaid, setUnpaid] = useState(0);
   useChainReset((c) => {
     const stable = stableFor(c);
     const picked = carriedPick(c, 'Buy token');
@@ -165,7 +155,8 @@ function PrivateSwapForm() {
     setAmount('');
     setSendOn(false);
     setRecipients([{ address: '', amount: '' }]);
-    setFrozen(null);
+    retry.current = null;
+    setUnpaid(0);
   });
   const liveRelay = useRelay();
   const {
@@ -243,7 +234,8 @@ function PrivateSwapForm() {
   const relayFees = swapRelayFees(relayFee, transactions);
   const depositFirst = useDepositFirst()(from);
 
-  let label = liveRelay.relay === 'network' && !sendOn ? 'Swap privately' : 'Review private swap';
+  // Sent from the wallet, the label says so: pressing it is the consent to the link shown above it.
+  let label = liveRelay.relay === 'network' ? 'Swap privately' : 'Swap from my wallet';
   let disabled = true;
   if (!toPicked) label = 'Select a token';
   else if (!value) label = 'Enter an amount';
@@ -274,39 +266,96 @@ function PrivateSwapForm() {
   else if (relayFees > privateBalance[native] + 1e-12)
     label = `Not enough private ${native} for the relayer fees`;
   else disabled = false;
+  if (unpaid > 0) {
+    label = `Pay the ${unpaid} remaining`;
+    disabled = false;
+  }
 
   const action = poolAction(live, label, disabled);
-  const shortBalance = toPicked && value > balance;
+  const shortBalance = toPicked && value > balance && unpaid === 0;
   const feeLine = feeNote(liveRelay, { moorRate: FEE.privateSwap });
-  const fallback = fallbackNote(liveRelay);
+  const fromWallet = walletChoice(liveRelay, walletShort);
   const extraSends = plan?.followUpSends ?? 0;
+  const transactionsTip = [
+    plan?.merges &&
+      `Your balance is in ${plan.notes} notes, so ${plan.merges === 1 ? 'one transaction combines them' : `${plan.merges} transactions combine them`} first.`,
+    extraSends > 0 &&
+      `${extraSends === 1 ? 'One private send' : `${extraSends} private sends`} after the swap pay the other addresses.`,
+    liveRelay.relay === 'network' && 'Each one pays its own relayer fee.',
+  ]
+    .filter(Boolean)
+    .join(' ');
 
-  // Inline only for a plain relayed swap: its details are already on screen under the button. A swap sent from the
-  // wallet, or one that pays Moor addresses, still opens the review, which asks for a clear yes.
-  const inline = liveRelay.relay === 'network' && filled.length === 0;
-  const open = () => {
-    if (!fresh || !quote || !plan || running) return;
-    const drawn = drawRelay(liveRelay);
-    if (!inline || drawn.relay !== 'network') {
-      setFrozen({ quote, minOut, plan, recipients: filled, relay: drawn, params });
-      return;
+  // The error class lives in the dev-only engine module, so it is recognised by shape rather than imported.
+  const unpaidFollowUps = (e: unknown): never => {
+    const left = e as { retry?: RetryFrom; unpaid?: number; pending?: boolean; message?: string };
+    if (typeof left.retry === 'function' && typeof left.unpaid === 'number') {
+      retry.current = left.retry;
+      setUnpaid(left.unpaid);
+      void syncLocal();
+      const next = left.pending
+        ? 'Try again in a minute: Moor checks the chain first and pays only who is still unpaid.'
+        : 'The swap won’t run twice, and nobody already paid is paid again.';
+      throw new Error(`${left.message} ${next}`, { cause: e });
     }
-    setRunError('');
-    setRunning('Proving…');
-    const entered = value;
-    local
-      .run((pool) => pool.swap(params, setRunning, local.relayFor(drawn)), null)
-      .then(() => {
+    throw e;
+  };
+  const clearForm = () => {
+    setAmount('');
+    setSendOn(false);
+    setRecipients([{ address: '', amount: '' }]);
+  };
+
+  const payRemaining = (again: RetryFrom) => {
+    const count = unpaid;
+    run.start(
+      async (progress) => {
+        await local.run(() => again(progress), null).catch(unpaidFollowUps);
+        retry.current = null;
+        setUnpaid(0);
+        return count === 1 ? 'Paid the last address.' : `Paid the ${count} remaining addresses.`;
+      },
+      { onDone: clearForm },
+    );
+  };
+
+  const open = () => {
+    if (retry.current) return payRemaining(retry.current);
+    if (!fresh || !plan) return;
+    const drawn = drawRelay(liveRelay);
+    const total = transactions;
+    const paid = filled.length;
+    const toOthers = sent;
+    const [sold, bought] = [from, to];
+    run.start(
+      async (progress) => {
+        // With merges or follow-up sends, every note groups under the transaction it belongs to, one row each.
+        let group = '';
+        const onStep = (step: SwapStep) => {
+          group =
+            step.phase === 'merge'
+              ? ''
+              : step.phase === 'swap'
+                ? total > 1
+                  ? 'Swapping'
+                  : ''
+                : `Paying more addresses (${step.index} of ${step.total})`;
+        };
+        const note = (text: string) => progress(group ? `${group}: ${text}` : text);
+        await local
+          .run((pool) => pool.swap(params, note, local.relayFor(drawn), onStep), null)
+          .catch(unpaidFollowUps);
         const latest = local.pool?.swaps()[0];
-        notify(
-          `Swapped ${fmt(entered, decimalsOf(from))} ${from} for ${fmt(latest?.amountOut ?? quote.out, decimalsOf(to))} ${to}`,
-        );
-        setAmount('');
-      })
-      .catch((e: unknown) =>
-        setRunError(e instanceof Error && e.message ? e.message : 'The swap did not go through.'),
-      )
-      .finally(() => setRunning(''));
+        if (!latest) return 'Swap done.';
+        const entered = `${resultAmount(latest.entered)} ${sold}`;
+        if (paid === 0)
+          return `Swapped ${entered} for ${resultAmount(latest.amountOut)} ${bought}.`;
+        // What the router really paid, less every address, follow-ups included.
+        const kept = Math.max(latest.amountOut - toOthers, 0);
+        return `Swapped ${entered}, paid ${paid} Moor address${paid > 1 ? 'es' : ''} and kept ${resultAmount(kept)} ${bought}.`;
+      },
+      { onDone: clearForm },
+    );
   };
 
   return (
@@ -316,7 +365,10 @@ function PrivateSwapForm() {
         token={from}
         onToken={pick('from')}
         amount={amount}
-        onAmount={setAmount}
+        onAmount={(v) => {
+          setAmount(v);
+          run.reset();
+        }}
         usdValue={usdOf(value, from)}
         balance={balance}
         spendable={from === native && relayFee > 0 ? Math.max(balance - relayFee, 0) : balance}
@@ -354,7 +406,7 @@ function PrivateSwapForm() {
                 <RefreshLinear size={16} />
               </span>
             ) : (
-              <QuoteRing active={!frozen} onRefresh={refresh} />
+              <QuoteRing active={run.phase === 'idle'} onRefresh={refresh} />
             )}
           </Pop>
         }
@@ -435,36 +487,49 @@ function PrivateSwapForm() {
                   relayFees,
                   liveRelay.auto && !liveRelay.order ? liveRelay.feeFrom * transactions : undefined,
                 ),
-                visibleRow(
-                  liveRelay.relay === 'network'
-                    ? 'Pair, amounts, route'
-                    : 'Pair, amounts, your wallet',
-                  liveRelay.relay === 'network'
-                    ? 'The pair, the amounts and the route are public. A relayer sends it, so who swapped stays private.'
-                    : 'The pair, the amounts, the route and your wallet as the sender are public.',
-                ),
+                transactions > 1 && {
+                  key: 'txs',
+                  label: <Term tip={transactionsTip}>Transactions</Term>,
+                  value: transactions,
+                },
+                !!plan?.mixesLabels && {
+                  key: 'mix',
+                  label: (
+                    <Term tip="These funds come from more than one deposit. After this, they can no longer be shown to come from a single deposit in a published set.">
+                      Deposit history
+                    </Term>
+                  ),
+                  value: 'More than one deposit',
+                },
+                filled.length > 0
+                  ? visibleRow(
+                      'Pair, amounts, minimum',
+                      `The pair, the amount in, what the router returned and the minimum are public. Which Moor addresses are paid, and each one’s share, stay private.${extraSends > 0 ? ' The private sends after the swap show as transactions, without who they pay or how much.' : ''}${senderNote(liveRelay.relay)}`,
+                    )
+                  : visibleRow(
+                      liveRelay.relay === 'network'
+                        ? 'Pair, amounts, route'
+                        : 'Pair, amounts, your wallet',
+                      liveRelay.relay === 'network'
+                        ? 'The pair, the amounts and the route are public. A relayer sends it, so who swapped stays private.'
+                        : 'The pair, the amounts, the route and your wallet as the sender are public.',
+                    ),
               ]}
             />
           )}
         </TradeSummary>
       </Reveal>
-      {/* No relayer can take it: this changes who shows as the sender, so it stays in view. */}
-      <Reveal show={!!quote && !!fallback} gap={6}>
-        <p className="rate__note">{fallback}</p>
-      </Reveal>
+      {/* No relayer can take it: this changes who shows as the sender, so it stays in view above the button. */}
+      <WalletWarning text={quote && run.phase === 'idle' ? fromWallet?.warning : null} />
 
       <ActionButton
-        label={running || action.label}
-        disabled={action.disabled || !!running}
+        label={action.label}
+        disabled={action.disabled}
         primary={!action.disabled}
-        busy={stale && !action.disabled && !shortBalance}
+        busy={stale && !action.disabled && !shortBalance && unpaid === 0}
+        run={run}
         onClick={shortBalance ? (depositFirst ?? open) : open}
       />
-      <Reveal show={!!runError} gap={6}>
-        <p className="rate__note rate__note--warn" role="alert">
-          {runError}
-        </p>
-      </Reveal>
       {local.feeAsk && (
         <FeeIncrease
           native={chainOf(chain).native}
@@ -483,227 +548,6 @@ function PrivateSwapForm() {
       <Reveal show={!live && value > 0} gap={6}>
         <p className="rate__note">{feeLine}</p>
       </Reveal>
-
-      {frozen && (
-        <LocalSwapReview
-          frozen={frozen}
-          from={from}
-          to={to}
-          value={value}
-          onFinished={() => {
-            setAmount('');
-            setSendOn(false);
-            setRecipients([{ address: '', amount: '' }]);
-          }}
-          onClose={() => setFrozen(null)}
-        />
-      )}
     </>
-  );
-}
-
-type RetryFrom = (progress: (note: string) => void) => Promise<Done>;
-
-function LocalSwapReview({
-  frozen,
-  from,
-  to,
-  value,
-  onFinished,
-  onClose,
-}: {
-  frozen: Frozen;
-  from: Symbol;
-  to: Symbol;
-  value: number;
-  onFinished: () => void;
-  onClose: () => void;
-}) {
-  const { syncLocal, walletShort } = useSession();
-  const local = useLocalAction();
-  const { quote, minOut, plan, recipients, relay, params } = frozen;
-  const [step, setStep] = useState<SwapStep | null>(null);
-  // Set once the swap went through but follow-up sends did not: "Try again" then pays only those.
-  const retry = useRef<RetryFrom | null>(null);
-  const [unpaid, setUnpaid] = useState(0);
-  const dTo = decimalsOf(to);
-  const floor = fromUnits(minOut, unitsOf(to));
-  const sent = recipients.reduce((s, r) => s + (parseFloat(r.amount) || 0), 0);
-  const transactions = plan.merges + 1 + plan.followUpSends;
-  const fanout = recipients.length > 0;
-  const feeLine =
-    feeNote(relay, { moorRate: FEE.privateSwap }) +
-    (relay.relay === 'network' && transactions > 1
-      ? ` ${transactions} transactions, one relayer fee each.`
-      : '');
-
-  const swap = (progress: (note: string) => void) =>
-    local.run((pool) => pool.swap(params, progress, local.relayFor(relay), setStep), null);
-  const confirm = (progress: (note: string) => void) => {
-    const again = retry.current;
-    if (again)
-      return local
-        .run(() => again(progress), null)
-        .then(() => {
-          retry.current = null;
-          setUnpaid(0);
-        })
-        .catch(unpaidFollowUps);
-    return swap(progress).catch(unpaidFollowUps);
-  };
-  // The error class lives in the dev-only engine module, so it is recognised by shape rather than imported.
-  const unpaidFollowUps = (e: unknown): never => {
-    const left = e as { retry?: RetryFrom; unpaid?: number; pending?: boolean; message?: string };
-    if (typeof left.retry === 'function' && typeof left.unpaid === 'number') {
-      retry.current = left.retry;
-      setUnpaid(left.unpaid);
-      void syncLocal();
-      const next = left.pending
-        ? 'Try again in a minute: Moor checks the chain first and pays only who is still unpaid.'
-        : `Try again to pay ${left.unpaid > 1 ? 'them' : 'it'}; the swap will not run twice, and nobody already paid is paid again.`;
-      throw new Error(`${left.message} ${next}`, { cause: e });
-    }
-    throw e;
-  };
-
-  // What the router really paid, less every address, follow-ups included; the record's `kept` counts only the proof.
-  const latest = local.pool?.swaps()[0];
-  const kept = latest ? Math.max(latest.amountOut - sent, 0) : 0;
-  const doneText =
-    (latest
-      ? fanout
-        ? `Swapped ${fmt(latest.entered, decimalsOf(from))} ${from}, paid ${recipients.length} Moor address${recipients.length > 1 ? 'es' : ''} and kept ${fmt(kept, dTo)} ${to}.`
-        : `Swapped ${fmt(latest.entered, decimalsOf(from))} ${from} for ${fmt(kept, dTo)} ${to} in your private balance.`
-      : 'Swap done.') + local.proofNote;
-
-  const stepsTotal = transactions;
-  const at = !step
-    ? 0
-    : step.phase === 'merge'
-      ? step.index
-      : step.phase === 'swap'
-        ? plan.merges + 1
-        : plan.merges + 1 + step.index;
-  const stepNames = [
-    ...Array.from(
-      { length: plan.merges },
-      (_, i) => `Combine notes${plan.merges > 1 ? ` (${i + 1} of ${plan.merges})` : ''}`,
-    ),
-    'Swap',
-    ...Array.from({ length: plan.followUpSends }, (_, i) => {
-      const paid = Math.min(3, plan.followUps - 3 * i);
-      return `Private send to ${paid} more address${paid > 1 ? 'es' : ''}`;
-    }),
-  ];
-
-  return (
-    <>
-      <Review
-        title="Review private swap"
-        rows={[
-          { label: 'You pay', value: `${fmt(value, decimalsOf(from))} ${from}`, strong: true },
-          {
-            label: fanout ? 'Swap returns' : 'You receive',
-            value: `${fmt(quote.out, dTo)} ${to}`,
-            strong: true,
-          },
-          {
-            label: 'Minimum, or nothing swaps',
-            value: `${fmt(floor, dTo)} ${to}`,
-          },
-          ...recipients.map((r, i) => ({
-            label: `Address ${i + 1}`,
-            value: (
-              <>
-                <span className="mono">{short(r.address)}</span> {fmt(parseFloat(r.amount), dTo)}{' '}
-                {to}
-              </>
-            ),
-          })),
-          ...(fanout
-            ? [
-                {
-                  label: 'Stays in your private balance',
-                  value: `${fmt(Math.max(quote.out - sent, 0), dTo)} ${to}`,
-                },
-              ]
-            : []),
-          ...(plan.followUpSends > 0
-            ? [
-                {
-                  label: 'After the swap',
-                  value: `${plan.followUpSends === 1 ? 'One private send pays' : `${plan.followUpSends} private sends pay`} the other ${plan.followUps === 1 ? 'address' : `${plan.followUps} addresses`}`,
-                },
-              ]
-            : []),
-          ...(plan.merges > 0
-            ? [
-                {
-                  label: 'Before the swap',
-                  value: `Combine ${plan.notes} notes: ${plan.merges} extra transaction${plan.merges > 1 ? 's' : ''}`,
-                },
-              ]
-            : []),
-          ...mixedSourcesRow(plan.mixesLabels),
-          relayRow(relay),
-        ]}
-        after={stepsTotal > 1 && <SwapSteps names={stepNames} at={at} />}
-        privacy={{
-          kind: 'private',
-          text:
-            (fanout
-              ? `Public onchain: the pair, the amount in, what the router returned, the minimum and anything above it. The minimum is what the addresses paid inside the swap and you get together. Which addresses are paid, and each one’s share, stay private.${plan.followUpSends > 0 ? ' The private sends after it show as transactions, without who they pay or how much.' : ''}`
-              : 'The pair, the amounts and the route are public.' +
-                (relay.relay === 'self' ? '' : ' Who swapped stays private.')) +
-            senderNote(relay.relay),
-        }}
-        footnote={feeLine}
-        gasUnits={1_100_000 * transactions}
-        relayed={relay.relay === 'network'}
-        fromWallet={walletChoice(relay, walletShort)}
-        confirmLabel={unpaid ? `Pay the ${unpaid} remaining` : 'Confirm private swap'}
-        doneText={doneText}
-        onConfirm={confirm}
-        onFinished={onFinished}
-        onClose={onClose}
-      />
-      {/* A failed relayer hands over to the next; one that charges more asks first. */}
-      {local.feeAsk && (
-        <FeeIncrease
-          native={relay.native}
-          previousFee={local.feeAsk.previousFee}
-          newFee={local.feeAsk.newFee}
-          relayer={local.feeAsk.relayer}
-          onContinue={() => local.feeAsk?.answer(true)}
-          onCancel={() => local.feeAsk?.answer(false)}
-        />
-      )}
-    </>
-  );
-}
-
-/** One line per transaction while it runs, so a swap with follow-up sends shows how far it got. */
-function SwapSteps({ names, at }: { names: string[]; at: number }) {
-  return (
-    <ol className="steps" aria-label="Transactions">
-      {names.map((name, i) => {
-        const state = at === 0 ? 'todo' : i + 1 < at ? 'done' : i + 1 === at ? 'now' : 'todo';
-        return (
-          <li
-            key={i}
-            className="steps__item"
-            data-state={state}
-            aria-current={state === 'now' ? 'step' : undefined}
-          >
-            <span className="steps__mark" aria-hidden="true">
-              {state === 'done' && (
-                <CheckLinear className="steps__check" size={16} strokeWidth={2} />
-              )}
-            </span>
-            <span>{name}</span>
-          </li>
-        );
-      })}
-    </ol>
   );
 }

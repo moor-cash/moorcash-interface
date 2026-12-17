@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { AnimatePresence, m } from 'motion/react';
 import { DURATION, EASE_OUT } from '../lib/motion';
 import { IconChip } from './IconChip';
-import { ShieldWarningBold, ShieldCheckBold } from './icons';
+import { GlobalBold, ShieldCheckBold } from './icons';
 
 const KEY = 'moor.intro.seen';
 
@@ -41,7 +41,7 @@ export function Intro() {
             </p>
           </div>
           <div className="intro__row">
-            <IconChip icon={ShieldWarningBold} hue="amber" size={24} />
+            <IconChip icon={GlobalBold} hue="brand" size={24} className="ic--public" />
             <p>
               <b>Public.</b> Deposits and withdrawals, with the wallet and amount, and each
               swap&apos;s pair and size. A private transaction sent from your own wallet shows you

@@ -242,9 +242,9 @@ class RejectedError extends Error {
 }
 
 const STAGE_NOTES: Record<ProveStage, string> = {
-  loading: 'Loading the proving key…',
-  witness: 'Preparing proof…',
-  proving: 'Proving (about 5 s)…',
+  loading: 'Loading the proving key',
+  witness: 'Preparing proof',
+  proving: 'Proving',
 };
 
 /** The router's own revert string below minOut, which decodeErrorResult cannot name. */
@@ -431,20 +431,20 @@ export async function openLocalPool(
           args: [tx.approval.token],
         });
         const token = tokenOf(tx.approval.token) ?? 'token';
-        progress(`Approve ${token} in your wallet…`);
+        progress(`Approve ${token} in your wallet`);
         const approval = await wallet.writeContract({
           address: tx.approval.token,
           abi: erc20Abi,
           functionName: 'approve',
           args: [vault, tx.approval.amount],
         });
-        progress('Waiting for the approval…');
+        progress('Waiting for the approval');
         await confirm(approval, `The ${token} approval`);
       }
       await client.call({ account, to: tx.to, data: tx.data, value: tx.value });
-      progress('Confirm in your wallet…');
+      progress('Confirm in your wallet');
       const hash = await wallet.sendTransaction({ to: tx.to, data: tx.data, value: tx.value });
-      progress('Waiting for the network…');
+      progress('Waiting for the network');
       let replaced = false;
       let status: 'success' | 'reverted';
       try {
@@ -490,7 +490,7 @@ export async function openLocalPool(
       if (!(e instanceof UnconfirmedError)) builder.release(tx);
       throw e;
     }
-    progress('Syncing your private balance…');
+    progress('Syncing your balance');
     await scanner.sync();
     return { proofSeconds, txHash, relayer: null, proofs: 1 };
   };
@@ -520,10 +520,10 @@ export async function openLocalPool(
     });
     const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
     const onProgress = (e: RelayProgress) => {
-      if (e.type === 'sending') progress(`Handing it to relayer ${short(e.relayer.address)}…`);
-      else if (e.type === 'submitted') progress('The relayer sent it. Waiting for the network…');
+      if (e.type === 'sending') progress(`Sending through relayer ${short(e.relayer.address)}`);
+      else if (e.type === 'submitted') progress('Waiting for the network');
       else if (e.type === 'failover')
-        progress(`Relayer ${short(e.relayer.address)} didn't get it through. Trying the next one…`);
+        progress(`Relayer ${short(e.relayer.address)} missed it, trying the next one`);
     };
     const relayClient = new RelayClient({
       relayers,
@@ -551,7 +551,7 @@ export async function openLocalPool(
         },
         order,
       );
-      progress('Syncing your private balance…');
+      progress('Syncing your balance');
       await scanner.sync();
       void checkRoute(result.txHash, result.relayer.address);
       return { proofSeconds, txHash: result.txHash, relayer: result.relayer.address, proofs: 1 };
@@ -701,7 +701,7 @@ export async function openLocalPool(
     };
 
     const retry = async (progressNow: Progress): Promise<Done> => {
-      progressNow('Checking who is already paid…');
+      progressNow('Checking who is already paid');
       await scanner.sync();
       const pending = notPaidYet();
       if (inFlight && mayStillLand(inFlight))

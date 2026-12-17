@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { CloseLinear } from '../components/icons';
 
 import { AutoHeight } from '../components/AutoHeight';
-import { useTx } from '../components/chain/useTx';
+import { DEMO_STAGES, useTx } from '../components/chain/useTx';
 import { Overlay } from '../components/Overlay';
 import { REGISTRY_FAILED } from '../lib/relayersTx';
 import { useDialogKeysWhenFocusLost, useUrlCheck } from './hooks';
@@ -10,9 +10,10 @@ import { DemoNote } from './DemoNote';
 import { ExampleChip } from './StatusChip';
 import { UrlField } from './UrlField';
 import type { FeeProbe, RelayerActions } from './useRelayers';
-import { ErrorLine, TxButton } from '../components/chain/parts';
+import { ErrorLine, TxButton, TxSteps } from '../components/chain/parts';
 
-const CLOSE_AFTER_MS = 900;
+// Long enough for the button's check to draw in and be seen.
+const CLOSE_AFTER_MS = 1500;
 
 /** Change the URL clients send proofs to; the same checks as registering. */
 export function UrlDialog({
@@ -81,15 +82,17 @@ export function UrlDialog({
             wide
             phase={save.phase}
             idle="Save URL"
-            sending="Saving…"
             done={demo ? 'Nothing sent' : 'Saved'}
             disabled={!check.ready}
-            onClick={() => void save.run((s) => actions.setUrl(url, s))}
+            onClick={() =>
+              void save.run((s) => actions.setUrl(url, s), demo ? DEMO_STAGES : undefined)
+            }
           />
           <ErrorLine text={save.error} />
+          <TxSteps txs={[save]} />
           {demo && <DemoNote show={save.phase === 'done'} />}
           <p className="vdlg__note">
-            Clients pick up the new URL on their next registry read, within about a minute.
+            Clients pick up the new URL the next time they read the registry.
           </p>
         </div>
       </AutoHeight>

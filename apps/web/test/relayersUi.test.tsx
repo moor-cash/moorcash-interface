@@ -149,9 +149,11 @@ describe('the example relayer page', () => {
       expect(within(dialog).getByText('Example')).toBeInTheDocument();
       fireEvent.change(within(dialog).getByPlaceholderText('0'), { target: { value: '10' } });
       fireEvent.click(within(dialog).getByRole('button', { name: /Allow 10 STAKE/ }));
+      // The step, then a moment for the button's check before it turns into the next one.
+      await act(() => vi.advanceTimersByTimeAsync(1000));
       await act(() => vi.advanceTimersByTimeAsync(1000));
       // The label crossfades, so the old one can still be fading out beside the new.
-      fireEvent.click(within(dialog).getByRole('button', { name: /^Add stake/ }));
+      fireEvent.click(await within(dialog).findByRole('button', { name: /^Add stake/ }));
       await act(() => vi.advanceTimersByTimeAsync(1000));
       expect(within(dialog).getByText(/Nothing was sent\./)).toBeInTheDocument();
       expect(screen.getByRole('dialog')).toBeInTheDocument();
@@ -434,7 +436,7 @@ describe('stake dialog, fed a fixture', () => {
       await Promise.resolve();
     });
     expect(requestUnstake).toHaveBeenCalledWith(UNIT, expect.any(Function));
-    expect(await within(dialog).findByText('Requested')).toBeInTheDocument();
+    expect(await within(dialog).findByRole('button', { name: 'Requested' })).toBeDisabled();
   });
 
   it('asks to allow the token before adding stake', async () => {

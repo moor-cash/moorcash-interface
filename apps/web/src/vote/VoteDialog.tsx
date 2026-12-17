@@ -1,4 +1,4 @@
-import { memo, useId, useState } from 'react';
+import { memo, useEffect, useId, useState } from 'react';
 import { m } from 'motion/react';
 import { CloseLinear } from '../components/icons';
 
@@ -16,8 +16,9 @@ import {
 } from '../lib/governance';
 import { SPRING, usePhone } from '../lib/motion';
 import { useTx } from './useTx';
+import { CHECK_HOLD_MS, DEMO_STAGES } from '../components/chain/useTx';
 import type { GovActions } from './useGovernance';
-import { ErrorLine, TxButton } from '../components/chain/parts';
+import { ErrorLine, TxButton, TxSteps } from '../components/chain/parts';
 
 /** For or Against with every token you have locked; a second vote replaces the first. */
 export const VoteDialog = memo(function VoteDialog({
@@ -48,7 +49,13 @@ export const VoteDialog = memo(function VoteDialog({
   const bytes = commentBytes(words);
   const tooLong = bytes > MAX_COMMENT_BYTES;
   const amount = (v: bigint) => `${amountText(v, token.decimals)} ${token.symbol}`;
-  const done = tx.phase === 'done';
+  const [done, setDone] = useState(false);
+  if (done && tx.phase !== 'done') setDone(false);
+  useEffect(() => {
+    if (tx.phase !== 'done') return;
+    const t = window.setTimeout(() => setDone(true), CHECK_HOLD_MS);
+    return () => window.clearTimeout(t);
+  }, [tx.phase]);
   // A phone sheet already sizes itself to its content; an eased height inside it would only add layout work.
   const phone = usePhone();
   const heading = demo ? 'Vote on the example' : `Vote on proposal ${proposal.id}`;
@@ -111,7 +118,7 @@ export const VoteDialog = memo(function VoteDialog({
                       aria-checked={choice === support}
                       className="vseg__opt"
                       data-side={support ? 'for' : 'against'}
-                      disabled={tx.busy}
+                      disabled={tx.busy || tx.phase === 'done'}
                       onClick={() => setChoice(support)}
                     >
                       <span className="vseg__label">{support ? 'For' : 'Against'}</span>
@@ -131,7 +138,7 @@ export const VoteDialog = memo(function VoteDialog({
                     rows={3}
                     placeholder="Why you voted this way. Public and permanent."
                     value={comment}
-                    disabled={tx.busy}
+                    disabled={tx.busy || tx.phase === 'done'}
                     aria-invalid={tooLong || undefined}
                     onChange={(e) => setComment(e.target.value)}
                   />
@@ -170,16 +177,18 @@ export const VoteDialog = memo(function VoteDialog({
                           ? 'Vote for'
                           : 'Vote against'
                   }
-                  confirming={demo ? 'Wallet step, skipped' : undefined}
-                  sending={demo ? 'Send step, nothing sent' : 'Sending vote…'}
                   done={demo ? 'Nothing sent' : 'Vote counted'}
                   disabled={choice === null || tooLong}
                   onClick={() => {
                     if (choice !== null && !tooLong)
-                      void tx.run((s) => actions.vote(proposal.id, choice, words, s));
+                      void tx.run(
+                        (s) => actions.vote(proposal.id, choice, words, s),
+                        demo ? DEMO_STAGES : undefined,
+                      );
                   }}
                 />
                 <ErrorLine text={tx.error} />
+                <TxSteps txs={[tx]} />
               </div>
             )}
           </Swap>

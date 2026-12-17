@@ -529,7 +529,6 @@ const TokenPickerBody = memo(function TokenPickerBody({
                 <span>{masked(usdText(usdOf(balance, t.symbol)))}</span>
               </span>
             )}
-            {selected && <Mark tone="ok" size={20} />}
           </button>
         </li>
       );
@@ -594,8 +593,8 @@ const TokenPickerBody = memo(function TokenPickerBody({
             aria-expanded={choosingNet}
             onClick={() => (choosingNet ? setChoosingNet(false) : openNets())}
           >
-            <Swap k={net} className="tpick__netmark" y={0} enter={0.16}>
-              {netName}
+            <Swap k={net} className="tpick__netmark" y={0} scale={0.9} enter={0.16}>
+              {all ? <AllNetworksMark size={22} /> : <ChainMark id={net} size={20} />}
             </Swap>
             <AltArrowDownLinear size={16} aria-hidden="true" />
           </button>

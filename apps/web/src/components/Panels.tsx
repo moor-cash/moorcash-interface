@@ -36,6 +36,7 @@ import { sanctionsBlock, useSanctions } from '../lib/sanctions';
 import { usePoolLive } from '../lib/pool';
 import { shortMoor } from '../lib/address';
 import { Review } from './Review';
+import { RunMark } from './RunMark';
 import { Term } from './InfoTip';
 import { MetaMaskMark, TokenIcon } from './Logos';
 import { TokenSelect } from './TokenSelect';
@@ -44,6 +45,7 @@ import { IconChip, type Hue } from './IconChip';
 import { NAV_GLYPHS } from './navItems';
 import { Reveal } from './Presence';
 import { localToken, useLocalAction } from '../lib/localAction';
+import { resultAmount } from '../swap/inlineRun';
 import { TestAccounts } from '../dev/DevWallet';
 
 // Focusing an input on open would pop the on-screen keyboard over the drawer on touch devices.
@@ -252,7 +254,7 @@ function MoveInForm({ onDone }: { onDone: (message: string) => void }) {
       amount: `+${fmt(arrives)} ${symbol}`,
       status: 'Completed',
     });
-  const doneText = `Moved ${fmt(value)} ${symbol} to private`;
+  const doneText = `${resultAmount(arrives)} ${symbol} is now in your private balance.`;
   const action = poolAction(usePoolLive(), disabled ? label : 'Review', disabled);
 
   return (
@@ -366,7 +368,7 @@ function MoveInForm({ onDone }: { onDone: (message: string) => void }) {
           }}
           gasUnits={250_000}
           confirmLabel="Move to private"
-          doneText={`${doneText}.${local.proofNote}`}
+          doneText={doneText}
           onConfirm={submit}
           onFinished={() => onDone(doneText)}
           onClose={() => setReviewing(false)}
@@ -573,8 +575,18 @@ function LocalSync() {
       .finally(() => setBusy(false));
   };
   return (
-    <button type="button" className="chip" onClick={sync} disabled={busy}>
-      {busy ? 'Syncing…' : 'Sync'}
+    // The label holds its place under the spinner, so the chip keeps its width while it works.
+    <button
+      type="button"
+      className="chip chip--run"
+      onClick={sync}
+      disabled={busy}
+      aria-busy={busy || undefined}
+    >
+      <span className="chip__label" data-hidden={busy || undefined}>
+        Sync
+      </span>
+      {busy && <RunMark state="running" size={14} />}
     </button>
   );
 }

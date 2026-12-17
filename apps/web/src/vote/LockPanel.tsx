@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Term, termLabel } from '../components/InfoTip';
+import { Term } from '../components/InfoTip';
+import { termLabel } from '../components/termLabel';
 import { TIPS } from './tips';
 import { AltArrowDownLinear } from '../components/icons';
 import { AutoHeight } from '../components/AutoHeight';

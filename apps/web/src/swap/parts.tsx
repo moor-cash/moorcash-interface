@@ -2,8 +2,11 @@ import { AltArrowDownLinear, ArrowDownLinear } from '../components/icons';
 import { useContext, useId, useState, type MouseEvent, type ReactNode } from 'react';
 import { chainOf, COMING_SOON, decimalsOf, fmt, usd, usdOf, type Symbol } from '../lib/market';
 import { useSession } from '../lib/session';
+import type { InlineRun } from './inlineRun';
 import { OpenConnect } from './connect';
 import { Reveal, Swap } from '../components/Presence';
+import { RunMark } from '../components/RunMark';
+import { StepList } from '../components/StepList';
 
 /** The flip control's arrow, pointing from Sell to Buy; shared with the home page's picture of the swap box. */
 export function FlipArrows() {
@@ -27,6 +30,7 @@ export function ActionButton({
   onClick,
   primary,
   busy = false,
+  run,
 }: {
   label: string;
   disabled?: boolean;
@@ -34,6 +38,11 @@ export function ActionButton({
   primary?: boolean;
   /** A fresh quote is on its way: the button keeps its look so it does not flash, but ignores presses until it lands. */
   busy?: boolean;
+  /**
+   * An action running in the card: a spinner on the button while it works, a green check when done, and its steps
+   * and any error listed under the button.
+   */
+  run?: InlineRun;
 }) {
   const openConnect = useContext(OpenConnect);
   const { connected, chain } = useSession();
@@ -41,8 +50,38 @@ export function ActionButton({
   const soon = label === COMING_SOON;
   // On a chain with no pool the next step is still the wallet: connect first, and only then explain the wait.
   const connectFirst = soon && !connected && !!openConnect;
-  const text = connectFirst ? 'Connect wallet' : label;
   const where = chain === 'local' ? 'the local test chain' : chainOf(chain).name;
+  const phase = run?.phase ?? 'idle';
+
+  const after = run && (
+    <>
+      <InlineError text={run.error} />
+      <StepList steps={run.steps} state={phase === 'running' ? 'running' : run.outcome} />
+    </>
+  );
+
+  if (run && phase !== 'idle') {
+    const done = phase === 'done';
+    return (
+      <>
+        {/* Still focusable while it works, so focus is not thrown back to the page; presses wait until it is done. */}
+        <button
+          type="button"
+          className={done ? 'act act--run act--done' : 'act act--run act--primary is-busy'}
+          aria-disabled={done ? undefined : true}
+          aria-label={done ? run.result : 'Working'}
+          onClick={done ? run.reset : undefined}
+        >
+          <Swap k="run" y={4} enter={0.16} exit={0.1}>
+            <RunMark state={phase} size={24} />
+          </Swap>
+        </button>
+        {after}
+      </>
+    );
+  }
+
+  const text = connectFirst ? 'Connect wallet' : label;
   // Every box falls back to "Connect wallet" before anything else; it gets a faint wash of the brand colour.
   const tone =
     text === 'Connect wallet' ? 'act--accent act--soft' : !soon && primary ? 'act--primary' : '';
@@ -61,12 +100,38 @@ export function ActionButton({
           {text}
         </Swap>
       </button>
+      {after}
       <Reveal show={soon && !connectFirst}>
         <p className="act__note" id={noteId}>
           Private trading opens here once the Moor pool on {where} is live.
         </p>
       </Reveal>
     </>
+  );
+}
+
+/** One short line under the main button when the action did not go through. */
+export function InlineError({ text }: { text: string }) {
+  return (
+    <Reveal show={!!text} gap={6}>
+      <p className="rate__note rate__note--warn" role="alert">
+        {text}
+      </p>
+    </Reveal>
+  );
+}
+
+/**
+ * Above the main button when no relayer can send the action: pressing the button, whose label says "from my wallet",
+ * is the consent to the link this line describes.
+ */
+export function WalletWarning({ text }: { text: string | null | undefined }) {
+  return (
+    <Reveal show={!!text} gap={6}>
+      <p className="rate__note rate__note--link" role="note">
+        {text}
+      </p>
+    </Reveal>
   );
 }
 

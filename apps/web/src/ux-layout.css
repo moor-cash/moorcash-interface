@@ -354,3 +354,8 @@
     transition: none;
   }
 }
+
+/* Public is the normal state of a wallet, so its globe takes muted ink, not a warning hue. */
+.ic--public {
+  --ic-fg: var(--ink-2);
+}

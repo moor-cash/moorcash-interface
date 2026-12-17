@@ -215,28 +215,42 @@
 }
 
 /* ---- Network filter button and its menu ---- */
+/* Only the network mark and a chevron: no border, no fill, no box at rest, on hover or while open. */
 .tpick .tpick__net {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
   height: 36px;
-  padding: 0 6px;
+  padding: 0 4px;
+  border: 0;
   border-radius: var(--r-sm);
-  color: var(--ink-2);
+  background: none;
+  box-shadow: none;
+  color: var(--ink-3);
   transition:
     transform var(--pk-press),
-    opacity var(--pk-press);
+    opacity var(--pk-press),
+    color var(--pk-press);
 }
 @media (hover: hover) and (pointer: fine) {
   .tpick .tpick__net:hover {
-    background: var(--surface-hover);
+    background: none;
     color: var(--ink);
   }
 }
 .tpick .tpick__net:active {
-  transform: scale(0.98);
+  transform: scale(0.96);
   opacity: 0.75;
 }
 .tpick .tpick__net[aria-expanded='true'] {
-  background: var(--surface-hover);
+  background: none;
   color: var(--ink);
+}
+.tpick .tpick__net[aria-expanded='true'] > svg:last-child {
+  rotate: 180deg;
+}
+.tpick .tpick__net > svg:last-child {
+  transition: rotate var(--pk-press);
 }
 /* The tooltip sits centred over the marks: 6px padding plus half of the 22px marks. */
 .tpick .tpick__net::after {

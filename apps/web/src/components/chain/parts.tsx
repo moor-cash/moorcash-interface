@@ -1,13 +1,15 @@
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { CopyLinear, SquareArrowRightUpLinear } from '../icons';
 
 import { Mark } from '../Mark';
 import { AutoWidth, Reveal, Swap } from '../Presence';
+import { RunMark } from '../RunMark';
+import { StepList } from '../StepList';
 import { shortHex } from '../../lib/address';
 import { explorerAddress } from '../../lib/governance';
 import { useFlash } from '../../lib/hooks';
 import type { ChainId } from '../../lib/market';
-import type { TxPhase } from './useTx';
+import { txSteps, type Tx, type TxPhase } from './useTx';
 
 /** A short address with copy and, where the chain has one, an explorer link. */
 export function Addr({ address, chain }: { address: string; chain: ChainId }) {
@@ -44,12 +46,17 @@ export function Addr({ address, chain }: { address: string; chain: ChainId }) {
   );
 }
 
-/** The main button of a transaction: its label crossfades through each step and its width follows the label. */
+/** How long the green check stays on the button before it settles on the done label. */
+const DONE_MS = 3000;
+
+/**
+ * The main button of a transaction. While it runs it shows only a spinner over its hidden label, so it keeps its
+ * width; when it lands the spinner closes into a check on green, then settles on the `done` label. The steps go in
+ * a TxSteps list under it.
+ */
 export function TxButton({
   phase,
   idle,
-  confirming = 'Confirm in your wallet',
-  sending,
   done,
   disabled,
   onClick,
@@ -58,9 +65,6 @@ export function TxButton({
 }: {
   phase: TxPhase;
   idle: string;
-  /** The wallet step's label; an example with no wallet names that step differently. */
-  confirming?: string | undefined;
-  sending: string;
   done: string;
   disabled?: boolean;
   onClick: () => void;
@@ -68,33 +72,46 @@ export function TxButton({
   wide?: boolean;
 }) {
   const busy = phase === 'wallet' || phase === 'sending';
-  const label =
-    phase === 'wallet'
-      ? confirming
-      : phase === 'sending'
-        ? sending
-        : phase === 'done'
-          ? done
-          : idle;
+  const [settled, setSettled] = useState(false);
+  const [seen, setSeen] = useState(phase);
+  if (seen !== phase) {
+    setSeen(phase);
+    setSettled(false);
+  }
+  useEffect(() => {
+    if (phase !== 'done') return;
+    const t = window.setTimeout(() => setSettled(true), DONE_MS);
+    return () => window.clearTimeout(t);
+  }, [phase]);
+  const checked = phase === 'done' && !settled;
+  // The label under the check stays the action's, so nothing new flashes in if the form moves on right after.
+  const label = phase === 'done' && settled ? done : idle;
+  const run = busy || checked;
   return (
     <button
       type="button"
-      className={`act act--sm act--${tone} vbtn${wide ? ' vbtn--wide' : ''}${busy ? ' is-busy' : ''}`}
+      className={`act act--sm act--${tone} vbtn${wide ? ' vbtn--wide' : ''}${busy ? ' act--run is-busy' : ''}${checked ? ' act--run act--done' : ''}`}
       disabled={disabled || busy || phase === 'done'}
       aria-busy={busy || undefined}
+      aria-label={busy ? 'Working' : checked ? done : undefined}
       onClick={onClick}
     >
-      <AutoWidth className="vbtn__label">
-        <Swap k={label} y={3} enter={0.14} exit={0.1}>
-          <span className="vbtn__text">
-            {busy && <span className="spin" aria-hidden="true" />}
-            {phase === 'done' && <Mark tone="ok" size={16} />}
-            {label}
-          </span>
-        </Swap>
-      </AutoWidth>
+      <span className="vbtn__run">
+        <AutoWidth className={run ? 'vbtn__label is-hidden' : 'vbtn__label'}>
+          <Swap k={label} y={3} enter={0.14} exit={0.1}>
+            <span className="vbtn__text">{label}</span>
+          </Swap>
+        </AutoWidth>
+        {run && <RunMark state={busy ? 'running' : 'done'} size={20} />}
+      </span>
     </button>
   );
+}
+
+/** The steps of one transaction, or of an allowance and the action after it, listed under their button. */
+export function TxSteps({ txs }: { txs: Tx[] }) {
+  const { steps, state } = txSteps(...txs);
+  return <StepList steps={steps} state={state} className="vsteps" />;
 }
 
 export function ErrorLine({ text }: { text: string }) {

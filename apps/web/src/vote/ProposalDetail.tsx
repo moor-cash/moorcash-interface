@@ -31,7 +31,7 @@ import { VoteBar } from './VoteBar';
 import { VoteDialog } from './VoteDialog';
 import { Voters } from './Voters';
 import type { GovActions } from './useGovernance';
-import { ErrorLine, TxButton } from '../components/chain/parts';
+import { ErrorLine, TxButton, TxSteps } from '../components/chain/parts';
 import { ShortWho } from './names';
 import { useNow } from '../components/chain/useNow';
 
@@ -233,7 +233,6 @@ export function ProposalDetail({
           wide
           phase={exec.phase}
           idle={action.label}
-          sending={p.textOnly ? 'Marking…' : 'Executing…'}
           done="Executed"
           disabled={!action.run}
           onClick={() => action?.run?.()}
@@ -253,6 +252,7 @@ export function ProposalDetail({
         </button>
       )}
       <ErrorLine text={exec.error} />
+      <TxSteps txs={[exec]} />
       <Reveal show={!!action.caption}>
         <p className="vaction__caption">{action.caption}</p>
       </Reveal>

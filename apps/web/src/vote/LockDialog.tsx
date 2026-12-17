@@ -5,16 +5,17 @@ import type { Address } from 'viem';
 import { AutoHeight } from '../components/AutoHeight';
 import { Overlay } from '../components/Overlay';
 import { Reveal } from '../components/Presence';
-import { Stepper } from '../components/chain/Stepper';
 import { amountText } from '../lib/governance';
 import { toUnits } from '../lib/units';
-import { useTx, type TxPhase } from './useTx';
+import { useTx } from './useTx';
+import { approvalStages, CHECK_HOLD_MS } from '../components/chain/useTx';
 import type { GovActions } from './useGovernance';
-import { ErrorLine, TxButton } from '../components/chain/parts';
+import { ErrorLine, TxButton, TxSteps } from '../components/chain/parts';
 
 type Token = { address: Address; symbol: string; decimals: number };
 
-const CLOSE_AFTER_MS = 900;
+// Long enough for the button's check to draw in and be seen.
+const CLOSE_AFTER_MS = 1500;
 
 /** The amount typed, cleaned to digits and one dot, cut to the token's decimals. */
 function cleanAmount(text: string, decimals: number) {
@@ -65,17 +66,15 @@ export function LockDialog({
   const shown = amount > 0n ? amountText(amount, token.decimals, 6) : '';
   const verb = mode === 'lock' ? 'Lock' : 'Unlock';
   const busy = approve.busy || main.busy;
-  const allowPhase: TxPhase | 'pending' =
-    !needsAllow && amount > 0n && mode === 'lock'
-      ? 'done'
-      : approve.phase === 'idle'
-        ? 'pending'
-        : approve.phase;
-  const lockPhase: TxPhase | 'pending' = main.phase === 'idle' ? 'pending' : main.phase;
 
   const submit = () => {
     if (needsAllow) {
-      void approve.run((s) => actions.approve(amount, s)).then(() => setAllowed(amount));
+      void approve
+        .run(async (s) => {
+          await actions.approve(amount, s);
+          return true;
+        }, approvalStages(token.symbol))
+        .then((ok) => ok && window.setTimeout(() => setAllowed(amount), CHECK_HOLD_MS));
       return;
     }
     void main.run((s) =>
@@ -129,30 +128,22 @@ export function LockDialog({
           <Reveal show={tooMuch}>
             <p className="verr">That is more than you have.</p>
           </Reveal>
-          {mode === 'lock' && (
-            <Stepper
-              steps={[
-                { label: `Allow ${token.symbol}`, phase: allowPhase },
-                { label: 'Lock', phase: lockPhase },
-              ]}
-            />
-          )}
           <TxButton
             wide
             phase={needsAllow ? approve.phase : main.phase}
             idle={
               needsAllow
-                ? 'Allow'
+                ? `Allow ${token.symbol}`
                 : shown
                   ? `${verb} ${shown} ${token.symbol}`
                   : `${verb} ${token.symbol}`
             }
-            sending={needsAllow ? 'Allowing…' : mode === 'lock' ? 'Locking…' : 'Unlocking…'}
             done={mode === 'lock' ? 'Locked' : 'Unlocked'}
             disabled={amount === 0n || tooMuch}
             onClick={submit}
           />
           <ErrorLine text={approve.error || main.error} />
+          <TxSteps txs={[approve, main]} />
           {mode === 'lock' && (
             <p className="vdlg__note">
               Locked tokens are your voting power. You can unlock them once no vote or proposal of

@@ -1,9 +1,8 @@
-import { CloseCircleBold, CloseLinear } from '../components/icons';
+import { CloseCircleBold, CloseLinear, WalletBold } from '../components/icons';
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import {
   stableFor,
   fmt,
-  decimalsOf,
   usdOf,
   type Symbol,
   FEE,
@@ -16,27 +15,16 @@ import { useSession } from '../lib/session';
 import { useChainReset } from '../lib/useChainReset';
 import { getAddress } from 'viem';
 import { EVM_ADDRESS_HINT, evmAddressProblem, shortHex } from '../lib/address';
-import { InfoTip } from '../components/InfoTip';
-import { Review } from '../components/Review';
-import { ActionButton, Details, FeeCell, TradeSummary } from './parts';
+import { InfoTip, Term } from '../components/InfoTip';
+import { ActionButton, Details, FeeCell, TradeSummary, WalletWarning } from './parts';
+import { resultAmount, useInlineRun } from './inlineRun';
 import { relayerRow, useDepositFirst, visibleRow } from './rows';
 import { AnimatePresence, m } from 'motion/react';
 import { DURATION, EASE_OUT } from '../lib/motion';
 import { Pop, Reveal } from '../components/Presence';
 import { Well } from '../components/Well';
 import { Shield } from '../components/Shield';
-import {
-  drawRelay,
-  feeSummary,
-  fallbackNote,
-  feeNote,
-  mixedSourcesRow,
-  relayRow,
-  senderNote,
-  type Relay,
-  useRelay,
-  walletChoice,
-} from './privacy';
+import { drawRelay, feeSummary, senderNote, useRelay, walletChoice } from './privacy';
 import { localToken, moorAddressCheck, moorPrefix, useLocalAction } from '../lib/localAction';
 import { isUserRejection } from '../lib/onchain';
 import { FeeIncrease } from '../components/FeeIncrease';
@@ -49,27 +37,28 @@ import { swapRelayFees } from '../lib/split';
  */
 export function PrivateGate({ onConnect }: { onConnect: () => void }) {
   const { connected, openLocal, chain } = useSession();
-  const [signing, setSigning] = useState(false);
-  const [error, setError] = useState('');
+  const run = useInlineRun();
   const [notice, setNotice] = useState('');
   useEffect(() => {
     if (openLocal) void import('../private/localPool').then((m) => setNotice(m.KEY_ROOT_NOTICE));
   }, [openLocal]);
   const sign = () => {
     if (!openLocal) return;
-    setSigning(true);
-    setError('');
-    openLocal()
-      .catch((e: unknown) =>
-        setError(
+    run.start(
+      async (progress) => {
+        progress('Sign the Moor message twice in your wallet');
+        await openLocal();
+        return 'Your private balance is open.';
+      },
+      {
+        errorText: (e) =>
           isUserRejection(e)
             ? 'You rejected the signature. Nothing was opened.'
             : e instanceof Error
               ? e.message
               : 'Could not open your private balance.',
-        ),
-      )
-      .finally(() => setSigning(false));
+      },
+    );
   };
   return (
     <div className="gate">
@@ -88,16 +77,11 @@ export function PrivateGate({ onConnect }: { onConnect: () => void }) {
         </ul>
       )}
       <ActionButton
-        label={!connected ? 'Connect wallet' : signing ? 'Waiting for signatures…' : 'Sign to open'}
-        disabled={signing}
+        label={connected ? 'Sign to open' : 'Connect wallet'}
         onClick={connected ? sign : onConnect}
         primary
+        run={run}
       />
-      <Reveal show={!!error}>
-        <p className="sheet__err" role="alert">
-          {error}
-        </p>
-      </Reveal>
       {chain === 'local' && (
         <p className="gate__sim">Local test chain on UNSAFE test keys: real proofs, test money.</p>
       )}
@@ -137,12 +121,11 @@ export function Hint({
   );
 }
 
-const canPaste =
-  typeof navigator !== 'undefined' && typeof navigator.clipboard?.readText === 'function';
-
 type AddressWellProps = {
   id: string;
   label: string;
+  /** A (?) next to the label: what this field takes. */
+  tip?: ReactNode;
   /** The top row's right side: a status tag or a shortcut chip. */
   aside?: ReactNode;
   value: string;
@@ -158,10 +141,11 @@ type AddressWellProps = {
   display?: string | undefined;
 };
 
-/** A recipient panel: label row, the address with paste or clear at its end, and a hint once something is typed. */
+/** A recipient panel: label row, the address with a clear button at its end, and a hint once something is typed. */
 export function AddressWell({
   id,
   label,
+  tip,
   aside,
   value,
   onChange,
@@ -180,21 +164,15 @@ export function AddressWell({
     if ((e.target as Element).closest('button, a, input, label')) return;
     input.current?.focus();
   };
-  const paste = () => {
-    navigator.clipboard
-      .readText()
-      .then((text) => {
-        onChange(text.trim());
-        input.current?.focus();
-      })
-      .catch(() => input.current?.focus());
-  };
   return (
     <div className="well well--field xfer" onClick={focusField}>
       <div className="well__top">
-        <label className="well__label" htmlFor={id}>
-          {label}
-        </label>
+        <span className="xfer__label">
+          <label className="well__label" htmlFor={id}>
+            {label}
+          </label>
+          {tip && <InfoTip label="Which addresses work here?">{tip}</InfoTip>}
+        </span>
         {aside}
       </div>
       <div className="xfer-field">
@@ -222,7 +200,7 @@ export function AddressWell({
             </span>
           )}
         </span>
-        {value ? (
+        {value && (
           <button
             type="button"
             className="xfer-field__clear"
@@ -234,12 +212,6 @@ export function AddressWell({
           >
             <CloseCircleBold size={20} />
           </button>
-        ) : (
-          canPaste && (
-            <button type="button" className="chip chip--xs xfer-field__paste" onClick={paste}>
-              Paste
-            </button>
-          )
         )}
       </div>
       <Reveal show={!!hint} gap={4}>
@@ -388,17 +360,14 @@ export function PrivateSend() {
     walletValid: 'Public wallet. Anyone can see it arrive.',
   };
   const [token, setToken] = useState<Symbol>(stableFor(chain));
-  const liveRelay = useRelay();
-  // Drawn when the review opens and kept until it closes, so the fee shown is the fee charged.
-  const [drawn, setDrawn] = useState<Relay | null>(null);
-  const relay = drawn ?? liveRelay;
+  const relay = useRelay();
+  const run = useInlineRun();
   const [amount, setAmount] = useState('');
   const [to, setTo] = useState('');
   useChainReset((c) => {
     setToken(stableFor(c));
     setAmount('');
     setTo('');
-    setDrawn(null);
   });
 
   const value = parseFloat(amount) || 0;
@@ -414,7 +383,7 @@ export function PrivateSend() {
   const typedWallet = kind === 'evm' ? typed : '';
   const walletProblem = typedWallet ? evmAddressProblem(typedWallet) : null;
   const walletValid = !!typedWallet && !walletProblem;
-  // Checksummed, so the review, the toast and the withdrawal all show the address exactly as it is sent.
+  // Checksummed, so the details, the toast and the withdrawal all show the address exactly as it is sent.
   const wallet = walletValid ? getAddress(typedWallet) : typedWallet;
   const moorValid = moorAddressCheck(chain)(moor);
   const validTo = kind === 'moor' ? moorValid : kind === 'evm' ? walletValid : false;
@@ -425,7 +394,7 @@ export function PrivateSend() {
   const native = relay.native;
   const received = value - fee;
   const relayFee = relay.relay === 'network' ? relay.fee : 0;
-  // Planned before the review, with the relay terms: more than two notes means merges first, each with its own
+  // Planned as the form changes, with the relay terms: more than two notes means merges first, each with its own
   // relayer fee, and a relayed payment needs a separate private native note for the fee.
   let merge: LocalPlan | null = null;
   let planError = '';
@@ -445,10 +414,14 @@ export function PrivateSend() {
   // Sending the gas coin itself leaves room for the relayer fee, so Max stays sendable.
   const maxSend =
     token === native && relayFee > 0 ? Math.max(balance - swapRelayFees(relayFee, 1), 0) : balance;
-  const feeLine = feeNote(relay, { moorRate: feeRate });
-  const fallback = fallbackNote(relay);
+  const fromWallet = relay.relay !== 'network';
+  const walletWarning = walletChoice(relay, walletShort)?.warning;
 
-  let label = 'Review send';
+  let label = fromWallet
+    ? 'Send from my wallet'
+    : kind === 'evm'
+      ? 'Send to wallet'
+      : 'Send privately';
   let disabled = false;
   if (!value) {
     label = 'Enter an amount';
@@ -480,6 +453,45 @@ export function PrivateSend() {
   const shortTo = kind === 'moor' ? `${moor.slice(0, 9)}…${moor.slice(-4)}` : shortHex(wallet);
   const extra = merge?.merges ?? 0;
 
+  const send = () => {
+    // Fixed at the press, so the relayer that sends it is the one whose fee the details showed.
+    const drawn = drawRelay(relay);
+    const sentTo = shortTo;
+    const result =
+      kind === 'evm'
+        ? `Sent ${resultAmount(received)} ${token} to ${sentTo}.`
+        : `Sent ${resultAmount(received)} ${token} privately to ${sentTo}.`;
+    // A private send shows in History from the engine's sent history; a payout to a wallet is recorded here.
+    const entry =
+      kind === 'evm'
+        ? {
+            scope: 'private' as const,
+            kind: 'Send' as const,
+            title: `To ${sentTo}`,
+            amount: `−${fmt(value)} ${token}`,
+            status: 'Completed' as const,
+          }
+        : null;
+    run.start(
+      async (progress) => {
+        await local.run(
+          (pool) =>
+            kind === 'evm'
+              ? pool.withdraw(wallet, localToken(token), amount, progress, local.relayFor(drawn))
+              : pool.send(moor, localToken(token), amount, progress, local.relayFor(drawn)),
+          entry,
+        );
+        return result;
+      },
+      {
+        onDone: () => {
+          setAmount('');
+          setTo('');
+        },
+      },
+    );
+  };
+
   return (
     <>
       <Well
@@ -487,7 +499,10 @@ export function PrivateSend() {
         token={token}
         onToken={setToken}
         amount={amount}
-        onAmount={setAmount}
+        onAmount={(v) => {
+          setAmount(v);
+          run.reset();
+        }}
         usdValue={usdOf(value, token)}
         balance={connected ? balance : undefined}
         spendable={maxSend}
@@ -496,11 +511,12 @@ export function PrivateSend() {
       <AddressWell
         id="send-to"
         label="To"
+        tip={`A Moor address (${prefix}…) keeps it private. A 0x wallet receives it in public.`}
         aside={
           <Pop show={kind !== null} className="kind-row">
             {kind === 'evm' ? (
-              <span className="kind kind--evm">
-                <Shield kind="public" size={16} />
+              <span className="kind kind--public">
+                <WalletBold size={16} />
                 Arrives publicly
               </span>
             ) : (
@@ -513,7 +529,10 @@ export function PrivateSend() {
         }
         placeholder={`${prefix}… or 0x…`}
         value={to}
-        onChange={setTo}
+        onChange={(v) => {
+          setTo(v);
+          run.reset();
+        }}
         display={validTo ? shortTo : undefined}
         invalid={!!typed && !validTo}
         hint={
@@ -569,111 +588,53 @@ export function PrivateSend() {
                 value: kind === 'evm' ? <FeeCell amount={fee} token={token} /> : 'None',
               },
               relayerRow(relay, relayFee, relay.auto && !relay.order ? relay.feeFrom : undefined),
+              extra > 0 && {
+                key: 'txs',
+                label: (
+                  <Term
+                    tip={`Your balance is in ${merge?.notes} notes, so ${extra === 1 ? 'one transaction combines them' : `${extra} transactions combine them`} before it sends.${relay.relay === 'network' ? ' Each one pays its own relayer fee.' : ''}`}
+                  >
+                    Transactions
+                  </Term>
+                ),
+                value: extra + 1,
+              },
+              !!merge?.mixesLabels && {
+                key: 'mix',
+                label: (
+                  <Term tip="These funds come from more than one deposit. After this, they can no longer be shown to come from a single deposit in a published set.">
+                    Deposit history
+                  </Term>
+                ),
+                value: 'More than one deposit',
+              },
               visibleRow(
                 kind === 'evm'
                   ? 'Wallet, token, amount'
                   : kind === 'moor'
                     ? 'Only that a transfer happened'
                     : 'Depends on the recipient',
-                kind === 'evm'
+                (kind === 'evm'
                   ? 'The receiving wallet, the token and the amount are public, like any withdrawal from the pool.'
-                  : 'To a Moor address, the amount, token, sender and recipient stay private; onchain, only the transfer itself shows. To a 0x wallet, the wallet, token and amount are public.',
+                  : kind === 'moor'
+                    ? 'The amount, token and recipient stay private. Onchain, only the transfer itself shows.'
+                    : 'To a Moor address, the amount, token and recipient stay private; onchain, only the transfer itself shows. To a 0x wallet, the wallet, token and amount are public.') +
+                  senderNote(relay.relay),
               ),
             ]}
           />
         </TradeSummary>
       </Reveal>
-      <Reveal show={value > 0 && !!fallback} gap={6}>
-        <p className="rate__note">{fallback}</p>
-      </Reveal>
+      {/* No relayer can take it: this changes who shows as the sender, so it stays in view above the button. */}
+      <WalletWarning text={value > 0 && run.phase === 'idle' ? walletWarning : null} />
 
       <ActionButton
         label={action.label}
         disabled={action.disabled}
         primary={!action.disabled}
-        onClick={
-          value > balance && depositFirst ? depositFirst : () => setDrawn(drawRelay(liveRelay))
-        }
+        run={run}
+        onClick={value > balance && depositFirst ? depositFirst : send}
       />
-
-      {drawn && (
-        <Review
-          title={kind === 'evm' ? 'Review send to wallet' : 'Review private send'}
-          rows={[
-            { label: 'You send', value: `${fmt(value, decimalsOf(token))} ${token}`, strong: true },
-            {
-              label: 'They receive',
-              value: `${fmt(received)} ${token}`,
-              strong: true,
-            },
-            { label: 'To', value: <span className="mono">{shortTo}</span> },
-            ...(extra > 0
-              ? [
-                  {
-                    label: 'Before it sends',
-                    value: `Combine ${merge?.notes} notes first: ${extra} extra transaction${extra > 1 ? 's' : ''}${relay.relay === 'network' ? `, ${fmt(relay.fee * extra, 6)} ${native} more in relayer fees` : ''}`,
-                  },
-                ]
-              : []),
-            ...mixedSourcesRow(merge?.mixesLabels),
-            relayRow(relay),
-          ]}
-          privacy={
-            kind === 'evm'
-              ? {
-                  kind: 'public',
-                  text:
-                    'The receiving wallet, the token and the amount are public, like any withdrawal from the pool.' +
-                    senderNote(relay.relay),
-                }
-              : {
-                  kind: 'private',
-                  text:
-                    'Amount, token, sender and recipient stay private. Onchain, only the transfer itself is visible.' +
-                    senderNote(relay.relay),
-                }
-          }
-          footnote={feeLine}
-          gasUnits={450_000}
-          relayed={relay.relay === 'network'}
-          fromWallet={walletChoice(relay, walletShort)}
-          confirmLabel={kind === 'evm' ? 'Send to wallet' : 'Send privately'}
-          doneText={
-            (kind === 'evm'
-              ? `Sent ${fmt(received)} ${token} to ${shortTo}.`
-              : `Sent ${fmt(received)} ${token} privately to ${shortTo}.`) + local.proofNote
-          }
-          onConfirm={(progress) =>
-            local.run(
-              (pool) =>
-                kind === 'evm'
-                  ? pool.withdraw(
-                      wallet,
-                      localToken(token),
-                      amount,
-                      progress,
-                      local.relayFor(relay),
-                    )
-                  : pool.send(moor, localToken(token), amount, progress, local.relayFor(relay)),
-              // A private send shows in History from the engine's sent history; a payout to a wallet is recorded here.
-              kind === 'evm'
-                ? {
-                    scope: 'private',
-                    kind: 'Send',
-                    title: `To ${shortTo}`,
-                    amount: `−${fmt(value)} ${token}`,
-                    status: 'Completed',
-                  }
-                : null,
-            )
-          }
-          onFinished={() => {
-            setAmount('');
-            setTo('');
-          }}
-          onClose={() => setDrawn(null)}
-        />
-      )}
       {local.feeAsk && (
         <FeeIncrease
           native={native}

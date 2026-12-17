@@ -3,9 +3,9 @@ import {
   AltArrowDownLinear,
   ArrowRightUpBold,
   DownloadMinimalisticBold,
+  GlobalBold,
   RefreshLinear,
   ShieldCheckBold,
-  ShieldWarningBold,
   TransferHorizontalBold,
   UploadMinimalisticBold,
   type Icon,
@@ -120,7 +120,7 @@ export function Portfolio({
         <div className="pf__ghost">
           <div className="pf__ghost-tile tint">
             <span className="pf__ghost-head">
-              <IconChip icon={ShieldWarningBold} hue="amber" size={24} />
+              <IconChip icon={GlobalBold} hue="brand" size={24} className="ic--public" />
               Public wallet
             </span>
             <small>What the wallet holds outside Moor. Anyone can look it up onchain.</small>
@@ -244,7 +244,7 @@ export function Portfolio({
                 <b>{!anyPrivate ? COMING_SOON : unlocked ? mask(usdText(privTotal)) : 'Locked'}</b>
               </li>
               <li>
-                <ShieldWarningBold size={16} className="pfd__glyph ic--amber" aria-hidden="true" />
+                <GlobalBold size={16} className="pfd__glyph ic--public" aria-hidden="true" />
                 Public
                 <b>{loading ? '…' : mask(usdText(pubTotal))}</b>
               </li>
@@ -336,15 +336,15 @@ export function Portfolio({
                           <span className="sr-only">, held {where.join(' and ')}</span>
                           {inPrivate && (
                             <ShieldCheckBold
-                              size={12}
+                              size={16}
                               className="pfd__glyph ic--green"
                               aria-hidden="true"
                             />
                           )}
                           {inPublic && (
-                            <ShieldWarningBold
-                              size={12}
-                              className="pfd__glyph ic--amber"
+                            <GlobalBold
+                              size={16}
+                              className="pfd__glyph ic--public"
                               aria-hidden="true"
                             />
                           )}

@@ -18,7 +18,7 @@ The circuit is final, and the ceremony is public. Anyone can join, under a name 
 
 ## Taking part
 
-You need a computer with a current browser and a few hundred MB of free memory. Each phase takes a few minutes.
+You need a computer with a current browser and a few hundred MB of free memory.
 
 1. Open [/ceremony](/ceremony) and join the queue. You can name yourself or stay anonymous.
 2. When your turn comes, the page downloads the latest key, adds randomness generated in your browser, and uploads

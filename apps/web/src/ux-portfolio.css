@@ -160,10 +160,10 @@
   background: var(--hue-green);
   opacity: 1;
 }
-/* In the headline split the rest of the bar is the public wallet, drawn in its own amber. */
+/* In the headline split the rest of the bar is the public wallet, in the same muted ink as its globe. */
 .pfd__split .pfd__fill:not(.pfd__fill--private) {
-  background: var(--hue-amber);
-  opacity: 0.45;
+  background: var(--ink-2);
+  opacity: 0.35;
 }
 
 /* No history is stored yet: an empty frame with a plain note, never an invented line. */

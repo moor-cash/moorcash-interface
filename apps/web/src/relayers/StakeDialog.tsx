@@ -2,8 +2,13 @@ import { memo, useEffect, useId, useRef, useState } from 'react';
 import { CloseLinear } from '../components/icons';
 
 import { AutoHeight } from '../components/AutoHeight';
-import { Stepper, type StepPhase } from '../components/chain/Stepper';
-import { useTx } from '../components/chain/useTx';
+import {
+  approvalStages,
+  CHECK_HOLD_MS,
+  DEMO_APPROVAL_STAGES,
+  DEMO_STAGES,
+  useTx,
+} from '../components/chain/useTx';
 import { Overlay } from '../components/Overlay';
 import { FadeRow } from '../components/Presence';
 import { useSettled } from '../lib/hooks';
@@ -17,10 +22,11 @@ import { DemoNote } from './DemoNote';
 import { useDialogKeysWhenFocusLost } from './hooks';
 import { ExampleChip, RelayerChip } from './StatusChip';
 import type { RelayerActions } from './useRelayers';
-import { ErrorLine, TxButton } from '../components/chain/parts';
+import { ErrorLine, TxButton, TxSteps } from '../components/chain/parts';
 import { nowSeconds } from '../components/chain/useNow';
 
-const CLOSE_AFTER_MS = 900;
+// Long enough for the button's check to draw in and be seen.
+const CLOSE_AFTER_MS = 1500;
 // Input-driven warnings wait for a short pause in typing, so each key does not reflow the dialog.
 const SETTLE_MS = 150;
 
@@ -78,22 +84,23 @@ export const StakeDialog = memo(function StakeDialog({
   const shown = amount > 0n ? amountText(amount, decimals, 6) : '';
   const title = mode === 'stake' ? 'Add stake' : 'Unstake';
   const busy = approve.busy || main.busy;
-  const allowPhase: StepPhase =
-    !needsAllow && amount > 0n ? 'done' : approve.phase === 'idle' ? 'pending' : approve.phase;
-  const mainPhase: StepPhase = main.phase === 'idle' ? 'pending' : main.phase;
 
   const submit = () => {
     if (needsAllow) {
       void approve
-        .run(async (s) => {
-          await actions.approve(amount, s);
-          return true;
-        })
-        .then((ok) => ok && setAllowed(amount));
+        .run(
+          async (s) => {
+            await actions.approve(amount, s);
+            return true;
+          },
+          demo ? DEMO_APPROVAL_STAGES : approvalStages(symbol),
+        )
+        .then((ok) => ok && window.setTimeout(() => setAllowed(amount), CHECK_HOLD_MS));
       return;
     }
-    void main.run((s) =>
-      mode === 'stake' ? actions.stake(amount, s) : actions.requestUnstake(amount, s),
+    void main.run(
+      (s) => (mode === 'stake' ? actions.stake(amount, s) : actions.requestUnstake(amount, s)),
+      demo ? DEMO_STAGES : undefined,
     );
   };
 
@@ -171,14 +178,6 @@ export const StakeDialog = memo(function StakeDialog({
               <p className="vdlg__note">{warnings.when}</p>
             </div>
           )}
-          {mode === 'stake' && (
-            <Stepper
-              steps={[
-                { label: `Allow ${symbol}`, phase: allowPhase },
-                { label: 'Add stake', phase: mainPhase },
-              ]}
-            />
-          )}
           <TxButton
             wide
             phase={needsAllow ? approve.phase : main.phase}
@@ -189,12 +188,12 @@ export const StakeDialog = memo(function StakeDialog({
                   ? 'Add stake'
                   : 'Request unstake'
             }
-            sending={needsAllow ? 'Allowing…' : mode === 'stake' ? 'Adding…' : 'Requesting…'}
             done={demo ? 'Nothing sent' : mode === 'stake' ? 'Stake added' : 'Requested'}
             disabled={amount === 0n || tooMuch}
             onClick={submit}
           />
           <ErrorLine text={approve.error || main.error} />
+          <TxSteps txs={[approve, main]} />
           {demo && <DemoNote show={main.phase === 'done'} />}
         </div>
       </AutoHeight>

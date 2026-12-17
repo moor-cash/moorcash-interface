@@ -3,8 +3,8 @@ import { AnimatePresence, m } from 'motion/react';
 import { ArrowLeftLinear, ArrowRightLinear, CheckLinear } from '../components/icons';
 
 import { AutoHeight } from '../components/AutoHeight';
-import { Stepper, type StepPhase } from '../components/chain/Stepper';
-import { useTx } from '../components/chain/useTx';
+import { Stepper } from '../components/chain/Stepper';
+import { approvalStages, CHECK_HOLD_MS, useTx } from '../components/chain/useTx';
 import { Link } from '../components/Link';
 import { Reveal } from '../components/Presence';
 import { RELAYERS_PATH, VOTE_PATH } from '../content/pages';
@@ -19,8 +19,9 @@ import { useUrlCheck } from './hooks';
 import { StatusLine } from './PreLaunch';
 import { UrlField } from './UrlField';
 import type { FeeProbe, RelayerActions } from './useRelayers';
-import { Card, ErrorLine, TxButton } from '../components/chain/parts';
-import { Term, termLabel } from '../components/InfoTip';
+import { Card, ErrorLine, TxButton, TxSteps } from '../components/chain/parts';
+import { Term } from '../components/InfoTip';
+import { termLabel } from '../components/termLabel';
 import { TIPS } from './tips';
 import { stepVariants } from '../lib/motion';
 
@@ -163,12 +164,6 @@ function Form({
   const hint = stakeHint(amount, rules.minStake, account.wallet, rules.token);
   const needsAllow = amount > 0n && amount > allowed;
   const busy = approve.busy || reg.busy;
-  const allowPhase: StepPhase = !needsAllow
-    ? 'done'
-    : approve.phase === 'idle'
-      ? 'pending'
-      : approve.phase;
-  const regPhase: StepPhase = reg.phase === 'idle' ? 'pending' : reg.phase;
   const shown = amountText(amount, decimals, 6);
 
   const submit = () => {
@@ -178,8 +173,8 @@ function Form({
         .run(async (s) => {
           await actions.approve(amount, s);
           return true;
-        })
-        .then((ok) => ok && setAllowed(amount));
+        }, approvalStages(symbol))
+        .then((ok) => ok && window.setTimeout(() => setAllowed(amount), CHECK_HOLD_MS));
       return;
     }
     void reg
@@ -187,7 +182,7 @@ function Form({
         await actions.register(url, amount, s);
         return true;
       })
-      .then((ok) => ok && onDone(amount));
+      .then((ok) => ok && window.setTimeout(() => onDone(amount), CHECK_HOLD_MS));
   };
 
   return (
@@ -237,14 +232,6 @@ function Form({
       <Reveal show={check.ready && !hint.block}>
         <m.div variants={stepVariants} custom={1} initial="initial" animate="animate">
           <div className="rl-join__register">
-            {amount > 0n && (
-              <Stepper
-                steps={[
-                  { label: `Allow ${symbol}`, phase: allowPhase },
-                  { label: 'Register', phase: regPhase },
-                ]}
-              />
-            )}
             <TxButton
               wide
               phase={needsAllow ? approve.phase : reg.phase}
@@ -255,12 +242,12 @@ function Form({
                     ? 'Register anyway'
                     : 'Register'
               }
-              sending={needsAllow ? 'Allowing…' : 'Registering…'}
               done={needsAllow ? 'Allowed' : 'Registered'}
               disabled={!actions || !check.ready || hint.block}
               onClick={submit}
             />
             <ErrorLine text={approve.error || reg.error} />
+            <TxSteps txs={[approve, reg]} />
           </div>
         </m.div>
       </Reveal>

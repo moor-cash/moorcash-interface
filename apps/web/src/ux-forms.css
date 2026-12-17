@@ -56,7 +56,6 @@
   color: var(--ink-3);
 }
 
-.xfer-field__paste,
 .xfer-field__clear {
   flex: none;
   animation: xfer-in 120ms var(--ease-out);
@@ -105,6 +104,19 @@
   border-radius: 6px;
   background: color-mix(in srgb, var(--ink) 6%, transparent);
   color: var(--ink-2);
+}
+
+/* A public payout is a fact, not a warning: a plain wallet glyph in the tag's own grey. */
+.xfer .kind--public svg {
+  color: var(--ink-3);
+}
+
+/* The label and its (?) sit together on the left; the status tag keeps the right side. */
+.xfer__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
 }
 
 /* Every message lives in one grid cell, so the line is as tall as its longest message and never jumps. */

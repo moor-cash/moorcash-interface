@@ -32,8 +32,9 @@ import { navigate } from '../lib/router';
 import { CallCard } from './CallCard';
 import { LockHost, type LockRequest } from './LockDialog';
 import { useTx } from './useTx';
+import { CHECK_HOLD_MS } from '../components/chain/useTx';
 import { proposalThreshold, type CodeCheck, type GovActions } from './useGovernance';
-import { ErrorLine, TxButton } from '../components/chain/parts';
+import { ErrorLine, TxButton, TxSteps } from '../components/chain/parts';
 import { NotYetNote } from './parts';
 import { ProposalText } from './ProposalText';
 import { useNotYet } from './useNotYet';
@@ -400,7 +401,9 @@ export function ProposeFlow({
         s,
       ),
     );
-    if (newId !== undefined) navigate(`${VOTE_PATH}/${newId}`);
+    if (newId === undefined) return;
+    await new Promise((done) => window.setTimeout(done, CHECK_HOLD_MS));
+    navigate(`${VOTE_PATH}/${newId}`);
   };
 
   return (
@@ -642,7 +645,6 @@ export function ProposeFlow({
                       <TxButton
                         phase={submit.phase}
                         idle="Submit proposal"
-                        sending="Submitting…"
                         done="Submitted"
                         disabled={!met || !actions || !changesReady || !describeReady}
                         onClick={() => void send()}
@@ -658,6 +660,7 @@ export function ProposeFlow({
                     )}
                   </div>
                   <ErrorLine text={submit.error} />
+                  <TxSteps txs={[submit]} />
                   <NotYetNote notYet={notYet}>
                     Nothing was sent. Proposals open once the Moor token is set in Governance.
                   </NotYetNote>

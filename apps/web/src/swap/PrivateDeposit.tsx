@@ -15,16 +15,16 @@ import {
   type Symbol,
 } from '../lib/market';
 import { usePoolLive } from '../lib/pool';
-import { useSession } from '../lib/session';
+import { useSession, type NewActivity } from '../lib/session';
 import { useChainReset } from '../lib/useChainReset';
 import { sanctionsBlock, useSanctions } from '../lib/sanctions';
 import { localToken, useLocalAction } from '../lib/localAction';
 import { Well } from '../components/Well';
-import { Review } from '../components/Review';
 import { Reveal } from '../components/Presence';
 import { Term } from '../components/InfoTip';
 import { feeSummary } from './privacy';
 import { ActionButton, Details, FeeCell, TradeSummary } from './parts';
+import { resultAmount, useInlineRun } from './inlineRun';
 import { visibleRow } from './rows';
 import { takeDepositPick } from './connect';
 
@@ -41,7 +41,6 @@ export function PrivateDeposit() {
     walletAddress,
     chain,
     settings,
-    notify,
   } = useSession();
   const local = useLocalAction();
   // Opened from another tab's "Deposit USDC first": start on the token that ran short.
@@ -49,7 +48,7 @@ export function PrivateDeposit() {
     () => (takeDepositPick() as Symbol | null) ?? stableFor(chain),
   );
   const [amount, setAmount] = useState('');
-  const [reviewing, setReviewing] = useState(false);
+  const run = useInlineRun();
   useChainReset((c) => {
     setToken(stableFor(c));
     setAmount('');
@@ -73,7 +72,7 @@ export function PrivateDeposit() {
     price: priceOf(native),
   });
 
-  let label = 'Review deposit';
+  let label = 'Deposit';
   let disabled = false;
   if (!value) {
     label = 'Enter an amount';
@@ -87,15 +86,23 @@ export function PrivateDeposit() {
   }
   const action = poolAction(usePoolLive(), label, disabled);
 
-  const submit = (progress: (note: string) => void) =>
-    local.run((pool) => pool.deposit(localToken(token), amount, progress), {
+  const deposit = () => {
+    const entry: NewActivity = {
       scope: 'public',
       kind: 'Deposit',
       title: 'Into private balance',
       amount: `+${fmt(arrives)} ${token}`,
       status: 'Completed',
-    });
-  const doneText = `${fmt(arrives)} ${token} is now private`;
+    };
+    const result = `${resultAmount(arrives)} ${token} is now in your private balance.`;
+    run.start(
+      async (progress) => {
+        await local.run((pool) => pool.deposit(localToken(token), amount, progress), entry);
+        return result;
+      },
+      { onDone: () => setAmount('') },
+    );
+  };
 
   return (
     <>
@@ -107,7 +114,10 @@ export function PrivateDeposit() {
           setAmount('');
         }}
         amount={amount}
-        onAmount={setAmount}
+        onAmount={(v) => {
+          setAmount(v);
+          run.reset();
+        }}
         usdValue={usdOf(value, token)}
         balance={available}
         loading={balanceStatus === 'loading'}
@@ -161,34 +171,9 @@ export function PrivateDeposit() {
         label={action.label}
         disabled={action.disabled}
         primary={!action.disabled}
-        onClick={() => setReviewing(true)}
+        run={run}
+        onClick={deposit}
       />
-      {reviewing && (
-        <Review
-          title="Review deposit"
-          rows={[
-            { label: 'From your wallet', value: `${fmt(value)} ${token}`, strong: true },
-            {
-              label: 'Moor fee',
-              value: `${fmt(moorFee)} ${token} (${feePct(FEE.deposit)})`,
-            },
-            { label: 'Arrives private', value: `${fmt(arrives)} ${token}`, strong: true },
-          ]}
-          privacy={{
-            kind: 'public',
-            text: `Depositing is public: your wallet ${walletShort}, ${token} and the amount. What you do after stays private.`,
-          }}
-          gasUnits={250_000}
-          confirmLabel="Deposit"
-          doneText={`${doneText}.${local.proofNote}`}
-          onConfirm={submit}
-          onFinished={() => {
-            setAmount('');
-            notify(doneText);
-          }}
-          onClose={() => setReviewing(false)}
-        />
-      )}
     </>
   );
 }

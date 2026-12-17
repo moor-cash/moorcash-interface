@@ -171,6 +171,10 @@ describe('the example proposal', () => {
       await act(async () => {
         await vi.advanceTimersByTimeAsync(DEMO_STEP_MS * 3);
       });
+      // A moment for the button's check to draw in before the summary.
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1000);
+      });
     } finally {
       vi.useRealTimers();
     }

@@ -127,66 +127,11 @@
 .sheet .act.is-busy::after {
   content: none;
 }
-.act__busy {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-}
-.act__busy .spin {
-  animation-duration: 1s;
-}
 /* Same footprint as the confirm button, so turning green never nudges the sheet on a one-line result. */
 .sheet .act.act--done,
 .sheet .act.act--done:hover {
   min-height: 52px;
 }
-.sheet .act__done {
-  font-size: var(--fs-ui);
-}
-
-/* Progress list beside the review: same shell as the panel, 24px marks, each new step fades in. */
-.sheet__trail {
-  flex-basis: 260px;
-  border-radius: var(--r-md);
-  box-shadow: var(--pop-shadow);
-  scrollbar-width: thin;
-  scrollbar-color: var(--hairline) transparent;
-}
-.sheet__trail h3 {
-  margin: 0 0 12px;
-  font-size: var(--fs-ui);
-  line-height: 20px;
-  letter-spacing: normal;
-  color: var(--ink-2);
-}
-.sheet__trail ol {
-  gap: 10px;
-}
-.sheet__trail li {
-  grid-template-columns: 24px 1fr;
-  font-size: var(--fs-ui);
-  line-height: 24px;
-  animation: ux-fade var(--d-base) var(--ease-out);
-}
-.sheet__trail li[data-state='now'] {
-  font-weight: var(--fw-ui);
-}
-.sheet__mark {
-  width: 24px;
-  height: 24px;
-}
-.sheet__mark .spin {
-  animation-duration: 1s;
-}
-/* A step turning done or failed swaps its glyph with a short fade rather than a hard cut. */
-.sheet__mark > svg {
-  animation: ux-fade var(--d-fast) var(--ease-out);
-}
-.sheet__stage small {
-  margin-top: 2px;
-  line-height: 16px;
-}
-
 @media (max-width: 760px) {
   .sheet__stack {
     width: min(420px, 100%);

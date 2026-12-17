@@ -10,6 +10,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, m } from 'motion/react';
+import { termLabel } from './termLabel';
 import { EASE_OUT } from '../lib/motion';
 
 type Tone = 'info' | 'caution';
@@ -214,15 +215,6 @@ type TermProps = {
   tone?: Tone | undefined;
   className?: string | undefined;
 };
-
-/**
- * Quoting the term keeps the question grammatical for any term: singular or plural, with or without an article, and
- * whatever punctuation closes the sentence it was cut from.
- */
-export function termLabel(term: string): string {
-  const clean = term.trim().replace(/[\s.,;:!?]+$/, '');
-  return `What does “${clean}” mean?`;
-}
 
 /**
  * A label with its (?) attached. The no-break space keeps the icon on the same line as the last word, so it never

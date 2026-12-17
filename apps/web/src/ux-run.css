@@ -1,0 +1,154 @@
+/* ---- RunMark: an arc that turns while an action runs, then closes into a ring as a check draws in ---- */
+.runmark {
+  display: block;
+  flex: none;
+  overflow: visible;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.runmark__spin {
+  transform-box: view-box;
+  transform-origin: 50% 50%;
+  /* The arc starts at twelve o'clock, not at three. */
+  rotate: -90deg;
+  animation: runmark-spin 0.8s linear infinite;
+}
+/* Once it closes into a full ring the turn is invisible, so it stops where it is instead of snapping back. */
+.runmark:is([data-state='done'], [data-state='failed'], [data-state='idle']) .runmark__spin {
+  animation-play-state: paused;
+}
+.runmark__arc {
+  stroke-dasharray: 28 100;
+  transition:
+    stroke-dasharray 300ms var(--ease-out),
+    opacity 200ms var(--ease-out);
+}
+.runmark:is([data-state='done'], [data-state='failed']) .runmark__arc {
+  stroke-dasharray: 100 0;
+}
+.runmark[data-state='idle'] .runmark__arc {
+  stroke-dasharray: 100 0;
+  opacity: 0.3;
+}
+.runmark__check,
+.runmark__cross {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  opacity: 0;
+  transition:
+    stroke-dashoffset 220ms var(--ease-out) 130ms,
+    opacity 80ms linear 130ms;
+}
+.runmark[data-state='done'] .runmark__check,
+.runmark[data-state='failed'] .runmark__cross {
+  stroke-dashoffset: 0;
+  opacity: 1;
+}
+@keyframes runmark-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ---- Action buttons that run: only the mark, centred; no sheen, no text ---- */
+.act.act--run::after {
+  content: none;
+}
+.act.act--run .swap {
+  display: inline-grid;
+  place-items: center;
+}
+.act.act--run.act--done,
+.act.act--run.act--done:hover {
+  height: 52px;
+  min-height: 0;
+  padding-block: 0;
+  background: #1b8a4b;
+  color: #fff;
+  transition: background-color 250ms var(--ease-out);
+}
+.swapcol .box .act.act--run.act--done {
+  height: 54px;
+}
+
+/* A small chip that runs: the spinner sits over its hidden label, so the chip keeps its width. */
+.chip.chip--run {
+  display: inline-grid;
+  place-items: center;
+}
+.chip--run > * {
+  grid-area: 1 / 1;
+}
+.chip--run .chip__label[data-hidden] {
+  visibility: hidden;
+}
+
+/* ---- StepList: the compact list of steps right under the button ---- */
+.steplist__rows {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 10px 2px 0;
+  list-style: none;
+}
+.steplist__row {
+  display: grid;
+  grid-template-rows: 1fr;
+  animation: steplist-row 220ms var(--ease-out);
+}
+.steplist__in {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-height: 0;
+  overflow: hidden;
+  padding: 4px 0;
+}
+.steplist__row .runmark {
+  /* Centred on the first 20px line of text. */
+  margin-top: 2px;
+  color: var(--ink-3);
+}
+.steplist__row[data-state='done'] .runmark {
+  color: color-mix(in oklab, var(--ok) 75%, transparent);
+}
+.steplist__row[data-state='failed'] .runmark {
+  color: var(--danger);
+}
+.steplist__text {
+  display: grid;
+  min-width: 0;
+  font-size: var(--fs-sm);
+  line-height: 20px;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.steplist__row[data-state='running'] .steplist__text {
+  color: var(--ink);
+}
+.steplist__detail {
+  font-size: var(--fs-xs);
+  line-height: 16px;
+  color: var(--ink-3);
+}
+@keyframes steplist-row {
+  from {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+}
+
+/* Reduced motion: the marks swap without drawing, but a running arc keeps turning so busy still reads as busy. */
+@media (prefers-reduced-motion: reduce) {
+  .runmark__spin {
+    animation-duration: 0.8s !important;
+    animation-iteration-count: infinite !important;
+  }
+  .steplist__row {
+    animation: none;
+  }
+}

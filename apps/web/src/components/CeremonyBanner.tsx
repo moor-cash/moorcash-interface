@@ -28,9 +28,7 @@ export function CeremonyBanner() {
   return (
     <Reveal show={!!CEREMONY_URL && !hidden}>
       <div className="netbar netbar--info" role="status">
-        <p>
-          The setup ceremony is open. Add your randomness from this browser; it takes a few minutes.
-        </p>
+        <p>The setup ceremony is open. Add your randomness from this browser.</p>
         <Link className="chip chip--solid" href="/ceremony">
           Take part
         </Link>

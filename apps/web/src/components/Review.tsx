@@ -1,17 +1,18 @@
-import { CheckCircleLinear, CheckLinear, CloseLinear } from './icons';
+import { CloseLinear } from './icons';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useDialogFocus, useExit } from '../lib/hooks';
 import { chainOf, fmt, priceOf, usd } from '../lib/market';
 import { useSession } from '../lib/session';
 import { gasPrice, isUserRejection } from '../lib/onchain';
 import { createPortal } from 'react-dom';
-import { AnimatePresence, m } from 'motion/react';
 import { Shield } from './Shield';
 import { InfoTip, Term } from './InfoTip';
 import { haptic } from '../lib/haptics';
 import { AutoHeight } from './AutoHeight';
 import { Reveal, Swap } from './Presence';
-import { DURATION, EASE_OUT } from '../lib/motion';
+import { RunMark } from './RunMark';
+import { StepList } from './StepList';
+import { useSteps } from './steps';
 
 export type ReviewRow = {
   label: string;
@@ -49,14 +50,8 @@ type Props = {
   onClose: () => void;
 };
 
-/** One line of the progress list; "Combining notes (2 of 8): Proving…" groups under its prefix. */
-type Stage = { name: string; detail: string };
-const stageOf = (note: string): Stage => {
-  const at = note.indexOf(': ');
-  return at > 0 && at < 40
-    ? { name: note.slice(0, at), detail: note.slice(at + 2) }
-    : { name: note, detail: '' };
-};
+/** How long the green check holds before the sheet closes on its own and the toast carries the result. */
+const DONE_MS = 3000;
 
 // The sheet keeps one calm line about privacy; the full account of what is public sits behind its (i).
 const PRIVACY_HEADLINE = {
@@ -90,7 +85,7 @@ export function Review({
   onClose,
 }: Props) {
   const [step, setStep] = useState<'review' | 'signing' | 'rejected' | 'failed' | 'done'>('review');
-  const [trail, setTrail] = useState<Stage[]>([]);
+  const { steps, note, clear } = useSteps();
   const [error, setError] = useState('');
   const [walletChosen, setWalletChosen] = useState(false);
   const blocked = !!fromWallet && !walletChosen;
@@ -143,18 +138,16 @@ export function Review({
     return () => document.removeEventListener('keydown', onKey);
   }, [step]);
 
-  const report = (note: string) => {
-    const next = stageOf(note);
-    setTrail((t) => {
-      const last = t[t.length - 1];
-      return last?.name === next.name ? [...t.slice(0, -1), next] : [...t, next];
-    });
-  };
+  useEffect(() => {
+    if (step !== 'done') return;
+    const timer = window.setTimeout(() => leaveRef.current(), DONE_MS);
+    return () => window.clearTimeout(timer);
+  }, [step]);
+
   const sign = () => {
     setStep('signing');
-    setTrail([]);
-    if (!relayed) report('Confirm in your wallet…');
-    onConfirm(report)
+    clear();
+    onConfirm(note)
       .then(() => {
         setStep('done');
         haptic('success');
@@ -176,14 +169,12 @@ export function Review({
   const hero = first?.strong ? first : null;
   const listed = hero ? others : rows;
 
-  const buttonText =
-    step === 'signing'
-      ? 'Working…'
-      : blocked
-        ? fromWallet.reason
-        : step === 'rejected' || step === 'failed'
-          ? 'Try again'
-          : confirmLabel;
+  const running = step === 'signing' || step === 'done';
+  const buttonText = blocked
+    ? fromWallet.reason
+    : step === 'rejected' || step === 'failed'
+      ? 'Try again'
+      : confirmLabel;
 
   return createPortal(
     <div
@@ -195,10 +186,7 @@ export function Review({
       }}
     >
       <div className="sheet__stack">
-        {/* When the progress list arrives beside it, the panel glides to its new place instead of jumping. */}
-        <m.div
-          layout="position"
-          transition={{ layout: { duration: DURATION.med, ease: EASE_OUT } }}
+        <div
           className="sheet__panel"
           ref={panel}
           role="dialog"
@@ -267,31 +255,30 @@ export function Review({
                   <span>{fromWallet.warning}</span>
                 </p>
               )}
-              {/* The result lands on the button itself: green, ticked, and one press closes the sheet. */}
+              {/* While it works the button holds only a spinner, which closes into a check when it is done. */}
               <button
                 type="button"
-                className={`act${blocked ? '' : ' act--primary'}${step === 'signing' ? ' is-busy' : ''}${step === 'done' ? ' act--done' : ''}`}
+                className={`act${blocked ? '' : ' act--primary'}${running ? ' act--run' : ''}${step === 'signing' ? ' is-busy' : ''}${step === 'done' ? ' act--done' : ''}`}
                 onClick={step === 'done' ? leave : sign}
                 disabled={step === 'signing' || blocked}
                 autoFocus={!blocked}
-                aria-live="polite"
+                aria-label={step === 'signing' ? 'Working' : undefined}
               >
-                <Swap k={step === 'done' ? 'done' : buttonText} y={3} enter={0.14} exit={0.1}>
-                  {step === 'done' ? (
-                    <span className="act__done">
-                      <CheckCircleLinear size={20} aria-hidden="true" />
-                      <span>{doneText}</span>
-                    </span>
-                  ) : step === 'signing' ? (
-                    <span className="act__busy">
-                      <span className="spin" aria-hidden="true" />
-                      {buttonText}
-                    </span>
+                <Swap k={running ? 'run' : buttonText} y={3} enter={0.14} exit={0.1}>
+                  {running ? (
+                    <>
+                      <RunMark state={step === 'done' ? 'done' : 'running'} size={24} />
+                      {step === 'done' && <span className="sr-only">{doneText}</span>}
+                    </>
                   ) : (
                     buttonText
                   )}
                 </Swap>
               </button>
+              <StepList
+                steps={steps}
+                state={step === 'done' ? 'done' : step === 'signing' ? 'running' : 'failed'}
+              />
               {blocked && (
                 <button
                   type="button"
@@ -317,49 +304,7 @@ export function Review({
               {footnote && step !== 'done' && <p className="sheet__gas">{footnote}</p>}
             </div>
           </AutoHeight>
-        </m.div>
-        <AnimatePresence>
-          {trail.length > 0 && (
-            <m.aside
-              key="trail"
-              className="sheet__trail"
-              aria-label="Progress"
-              initial={{ opacity: 0, x: -8 }}
-              animate={{ opacity: 1, x: 0, transition: { duration: DURATION.med, ease: EASE_OUT } }}
-              exit={{ opacity: 0, transition: { duration: DURATION.fast, ease: EASE_OUT } }}
-            >
-              <h3>Progress</h3>
-              <ol aria-live="polite">
-                {trail.map((s, i) => {
-                  const last = i === trail.length - 1;
-                  const state =
-                    !last || step === 'done'
-                      ? 'done'
-                      : step === 'failed' || step === 'rejected'
-                        ? 'failed'
-                        : 'now';
-                  return (
-                    <li key={i} data-state={state}>
-                      <span className="sheet__mark" aria-hidden="true">
-                        {state === 'done' ? (
-                          <CheckLinear size={12} />
-                        ) : state === 'failed' ? (
-                          <CloseLinear size={12} />
-                        ) : (
-                          <span className="spin" />
-                        )}
-                      </span>
-                      <span className="sheet__stage">
-                        {state === 'now' ? s.name : s.name.replace(/…$/, '')}
-                        {state === 'now' && s.detail && <small>{s.detail}</small>}
-                      </span>
-                    </li>
-                  );
-                })}
-              </ol>
-            </m.aside>
-          )}
-        </AnimatePresence>
+        </div>
       </div>
     </div>,
     document.body,

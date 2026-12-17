@@ -144,6 +144,26 @@
   }
 }
 
+/* Working: the lime button holds only a spinner; it stays focusable but ignores presses. */
+.swapcol .box .act.is-busy {
+  cursor: progress;
+}
+/* Done: the button turns green with a check for a few seconds, at the same size and corner as the action. */
+.swapcol .box .act.act--done,
+.swapcol .box .act.act--done:hover {
+  min-height: 54px;
+  border-radius: var(--r-lg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .swapcol .box .act.is-busy::after {
+    content: none;
+  }
+}
+/* No relayer can send it: the line that says what sending from the wallet links, read before the button. */
+.rate__note--link {
+  color: var(--ink);
+}
+
 /* Long labels ("Leave 0.0004 ETH for relayer fees") stay on one line, so the button never grows a second row. */
 .swapcol .box .act .swap {
   max-width: 100%;

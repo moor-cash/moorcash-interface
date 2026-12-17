@@ -42,7 +42,7 @@ Open Receive to get a Moor address. It is long and starts with a short chain pre
 
 ## 4. Private Send
 
-Paste a Moor address and an amount. The app builds a proof in your browser, which takes a few seconds. There is no Moor fee. Who received it and how much stay hidden. Who sent it stays hidden too when a relayer sends it; send from your own wallet and that wallet is public.
+Paste a Moor address and an amount. The app builds a proof in your browser. There is no Moor fee. Who received it and how much stay hidden. Who sent it stays hidden too when a relayer sends it; send from your own wallet and that wallet is public.
 
 ## 5. Private Swap
 

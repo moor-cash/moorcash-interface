@@ -1,14 +1,5 @@
 import { useState } from 'react';
-import {
-  FEE,
-  decimalsOf,
-  feePct,
-  fmt,
-  poolAction,
-  stableFor,
-  usdOf,
-  type Symbol,
-} from '../lib/market';
+import { FEE, feePct, fmt, poolAction, stableFor, usdOf, type Symbol } from '../lib/market';
 import { usePoolLive } from '../lib/pool';
 import { useSession } from '../lib/session';
 import { useChainReset } from '../lib/useChainReset';
@@ -16,11 +7,12 @@ import { sanctionsBlock, useSanctions } from '../lib/sanctions';
 import { getAddress } from 'viem';
 import { EVM_ADDRESS_HINT, evmAddressProblem, shortHex } from '../lib/address';
 import { localToken, useLocalAction } from '../lib/localAction';
-import { Review } from '../components/Review';
 import { FeeIncrease } from '../components/FeeIncrease';
+import { Term } from '../components/InfoTip';
 import { TIPS } from './tips';
 import { swapRelayFees } from '../lib/split';
-import { ActionButton, Details, FeeCell, TradeSummary } from './parts';
+import { ActionButton, Details, FeeCell, TradeSummary, WalletWarning } from './parts';
+import { resultAmount, useInlineRun } from './inlineRun';
 import { relayerRow, useDepositFirst, visibleRow } from './rows';
 import { AddressWell } from './PrivatePanel';
 import { Reveal } from '../components/Presence';
@@ -28,9 +20,6 @@ import { Well } from '../components/Well';
 import {
   drawRelay,
   feeSummary,
-  fallbackNote,
-  mixedSourcesRow,
-  relayRow,
   senderNote,
   type Relay,
   useRelay,
@@ -49,12 +38,14 @@ export function PrivateWithdraw() {
   const [amount, setAmount] = useState('');
   const [to, setTo] = useState('');
   const liveRelay = useRelay();
-  // Drawn when the review opens and kept until it closes, so the fee shown is the fee charged.
+  const run = useInlineRun();
+  // Drawn on the press and kept while it runs, so the fee shown is the fee charged.
   const [drawn, setDrawn] = useState<Relay | null>(null);
   useChainReset((c) => {
     setToken(stableFor(c));
     setAmount('');
     setDrawn(null);
+    run.reset();
   });
   const relay = drawn ?? liveRelay;
 
@@ -63,7 +54,7 @@ export function PrivateWithdraw() {
   const typed = to.trim();
   const destProblem = typed ? evmAddressProblem(typed) : null;
   const destValid = !!typed && !destProblem;
-  // Checksummed, so the review, the toast and the withdrawal all show the address exactly as it is sent.
+  // Checksummed, so the details, the toast and the withdrawal all show the address exactly as it is sent.
   const dest = destValid ? getAddress(typed) : typed;
   const ownWallet = destValid && dest.toLowerCase() === walletAddress.toLowerCase();
   const sanctions = sanctionsBlock(
@@ -90,9 +81,15 @@ export function PrivateWithdraw() {
   const maxOut =
     token === native && relayFee > 0 ? Math.max(balance - swapRelayFees(relayFee, 1), 0) : balance;
   const feeLine = withdrawFeeNote(relay, FEE.withdraw);
-  const fallback = fallbackNote(relay);
+  const wallet = walletChoice(relay, walletShort);
+  const transactionsTip = [
+    `Your balance is in more than one note, so ${merges === 1 ? 'one transaction combines them' : `${merges} transactions combine them`} first.`,
+    relay.relay === 'network' && 'Each one pays its own relayer fee.',
+  ]
+    .filter(Boolean)
+    .join(' ');
 
-  let label = 'Review withdrawal';
+  let label = relay.relay === 'network' ? 'Withdraw privately' : 'Withdraw from my wallet';
   let disabled = true;
   if (!value) label = 'Enter an amount';
   else if (value > balance) {
@@ -109,9 +106,43 @@ export function PrivateWithdraw() {
   else if (received <= 0) label = 'Fees are more than the amount';
   else disabled = false;
 
-  const action = poolAction(usePoolLive(), label, disabled);
+  const live = usePoolLive();
+  const action = poolAction(live, label, disabled);
   const shortTo = destValid ? shortHex(dest) : '';
   const notOwn = 'Not your connected wallet.';
+
+  const withdraw = () => {
+    const terms = drawRelay(liveRelay);
+    const result = `Withdrew ${resultAmount(received)} ${token} to ${ownWallet ? 'your wallet' : shortTo}.`;
+    const entry = {
+      scope: 'public',
+      kind: 'Withdraw',
+      title: `To ${shortTo}`,
+      amount: `−${fmt(value)} ${token}`,
+      status: 'Completed',
+    } as const;
+    setDrawn(terms);
+    run.start(
+      async (progress) => {
+        try {
+          await local.run(
+            (pool) =>
+              pool.withdraw(dest, localToken(token), amount, progress, local.relayFor(terms)),
+            entry,
+          );
+          return result;
+        } finally {
+          setDrawn(null);
+        }
+      },
+      {
+        onDone: () => {
+          setAmount('');
+          setTo('');
+        },
+      },
+    );
+  };
 
   return (
     <>
@@ -123,7 +154,10 @@ export function PrivateWithdraw() {
           setAmount('');
         }}
         amount={amount}
-        onAmount={setAmount}
+        onAmount={(v) => {
+          setAmount(v);
+          run.reset();
+        }}
         usdValue={usdOf(value, token)}
         balance={connected ? balance : undefined}
         spendable={maxOut}
@@ -132,6 +166,7 @@ export function PrivateWithdraw() {
       <AddressWell
         id="withdraw-to"
         label="To wallet"
+        tip="Any 0x wallet. It receives the tokens in public. To keep them private, send to a Moor address instead."
         aside={
           <button
             type="button"
@@ -162,11 +197,11 @@ export function PrivateWithdraw() {
           fee={feeSummary(
             [
               { amount: value * FEE.withdraw, token },
-              { amount: relayFee, token: native },
+              { amount: relayFees, token: native },
             ],
             {
               pending: !!relay.noPool,
-              upTo: relay.auto && !relay.order && relay.feeFrom < relayFee,
+              upTo: relay.auto && !relay.order && relay.feeFrom < relay.fee,
             },
           )}
         >
@@ -177,97 +212,46 @@ export function PrivateWithdraw() {
                 label: `Moor fee (${feePct(FEE.withdraw)})`,
                 value: <FeeCell amount={value * FEE.withdraw} token={token} />,
               },
-              relayerRow(relay, relayFee, relay.auto && !relay.order ? relay.feeFrom : undefined),
+              relayerRow(
+                relay,
+                relayFees,
+                relay.auto && !relay.order ? relay.feeFrom * (merges + 1) : undefined,
+              ),
+              merges > 0 && {
+                key: 'txs',
+                label: <Term tip={transactionsTip}>Transactions</Term>,
+                value: merges + 1,
+              },
+              mixesLabels && {
+                key: 'mix',
+                label: (
+                  <Term tip="These funds come from more than one deposit. After this, they can no longer be shown to come from a single deposit in a published set.">
+                    Deposit history
+                  </Term>
+                ),
+                value: 'More than one deposit',
+              },
               visibleRow(
                 'Destination, token, amount',
                 <>
                   The destination, the token and the amount are public. Which private balance paid
-                  stays private. {TIPS.crowd}
+                  stays private.{senderNote(relay.relay)} {TIPS.crowd}
                 </>,
               ),
             ]}
           />
         </TradeSummary>
       </Reveal>
-      <Reveal show={value > 0 && !!fallback} gap={6}>
-        <p className="rate__note">{fallback}</p>
-      </Reveal>
 
+      {/* No relayer can take it: this changes who shows as the sender, so it stays in view above the button. */}
+      <WalletWarning text={value > 0 && run.phase === 'idle' ? wallet?.warning : null} />
       <ActionButton
         label={action.label}
         disabled={action.disabled}
         primary={!action.disabled}
-        onClick={
-          value > balance && depositFirst ? depositFirst : () => setDrawn(drawRelay(liveRelay))
-        }
+        run={run}
+        onClick={value > balance && depositFirst ? depositFirst : withdraw}
       />
-
-      {drawn && (
-        <Review
-          title="Review withdrawal"
-          rows={[
-            {
-              label: 'From your private balance',
-              value: `${fmt(value, decimalsOf(token))} ${token}`,
-              strong: true,
-            },
-            {
-              label: 'Arrives',
-              value: `${fmt(received)} ${token}`,
-              strong: true,
-            },
-            {
-              label: 'To',
-              value: (
-                <>
-                  <span className="mono">{shortTo}</span>
-                  {ownWallet ? ' (your wallet)' : ''}
-                </>
-              ),
-            },
-            ...(merges > 0
-              ? [
-                  {
-                    label: 'Before it sends',
-                    value: `Combine notes first: ${merges} extra transaction${merges > 1 ? 's' : ''}${relay.relay === 'network' ? `, ${fmt(relay.fee * merges, 6)} ${native} more in relayer fees` : ''}`,
-                  },
-                ]
-              : []),
-            ...mixedSourcesRow(mixesLabels),
-            relayRow(relay),
-          ]}
-          privacy={{
-            kind: 'public',
-            text:
-              `The destination address, ${token} and the amount are public. Which private balance paid stays private.` +
-              senderNote(relay.relay),
-          }}
-          footnote={feeLine}
-          gasUnits={450_000}
-          relayed={relay.relay === 'network'}
-          fromWallet={walletChoice(relay, walletShort)}
-          confirmLabel="Withdraw"
-          doneText={`Withdrew ${fmt(received)} ${token} to ${ownWallet ? 'your wallet' : shortTo}.${local.proofNote}`}
-          onConfirm={(progress) =>
-            local.run(
-              (pool) =>
-                pool.withdraw(dest, localToken(token), amount, progress, local.relayFor(relay)),
-              {
-                scope: 'public',
-                kind: 'Withdraw',
-                title: `To ${shortTo}`,
-                amount: `−${fmt(value)} ${token}`,
-                status: 'Completed',
-              },
-            )
-          }
-          onFinished={() => {
-            setAmount('');
-            setTo('');
-          }}
-          onClose={() => setDrawn(null)}
-        />
-      )}
       {local.feeAsk && (
         <FeeIncrease
           native={native}
@@ -278,6 +262,9 @@ export function PrivateWithdraw() {
           onCancel={() => local.feeAsk?.answer(false)}
         />
       )}
+      <Reveal show={!live && value > 0} gap={6}>
+        <p className="rate__note">{feeLine}</p>
+      </Reveal>
     </>
   );
 }

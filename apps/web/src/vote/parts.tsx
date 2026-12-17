@@ -1,7 +1,8 @@
 import { ArrowRightLinear, ShieldWarningBold } from '../components/icons';
 
 import { Addr } from '../components/chain/parts';
-import { Term, termLabel } from '../components/InfoTip';
+import { Term } from '../components/InfoTip';
+import { termLabel } from '../components/termLabel';
 import { Link } from '../components/Link';
 import { Mark } from '../components/Mark';
 import { Reveal } from '../components/Presence';

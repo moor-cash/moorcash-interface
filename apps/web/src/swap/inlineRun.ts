@@ -1,0 +1,111 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { fmt } from '../lib/market';
+import { useSession } from '../lib/session';
+import { isUserRejection } from '../lib/onchain';
+import { haptic } from '../lib/haptics';
+import { useSteps, type Step, type StepsState } from '../components/steps';
+
+/** How long the green check stays on the button before it turns back into the form's action. */
+const DONE_MS = 3000;
+
+export type RunPhase = 'idle' | 'running' | 'done';
+/** Does the work, reporting each step through `progress`; resolves with the one-line result for the toast. */
+export type RunTask = (progress: (note: string) => void) => Promise<string>;
+export type RunOptions = {
+  /** The wallet is asked to sign before anything else, so the list opens on "Confirm in your wallet". */
+  fromWallet?: boolean;
+  /** Runs once it went through; the place to clear the form. */
+  onDone?: () => void;
+  /** The line under the button when it fails, in place of the general wallet and node wording. */
+  errorText?: (e: unknown) => string;
+};
+export type InlineRun = {
+  phase: RunPhase;
+  /** The rows for the list under the button; they stay after the run ends, until `reset` or the next run. */
+  steps: Step[];
+  /** How the last run ended, for the list's marks: a failed run keeps a cross on the step it stopped at. */
+  outcome: StepsState;
+  /** The result line once done; the toast shows it and the done button carries it as its name. */
+  result: string;
+  /** One short line for under the button; empty when there is nothing wrong. */
+  error: string;
+  start: (task: RunTask, options?: RunOptions) => void;
+  setError: (message: string) => void;
+  /** Turns a done button back into the form's action at once and clears the list; call it when the form changes. */
+  reset: () => void;
+};
+
+/** An amount for a result line: two places from 1 up, four significant figures below it. */
+export function resultAmount(n: number) {
+  return fmt(n, n > 0 && n < 1 ? Math.min(8, 3 - Math.floor(Math.log10(n))) : 2);
+}
+
+/** Wallet and node errors carry raw hex and library versions; the line under the button says only what to do. */
+export function runErrorText(e: unknown) {
+  if (isUserRejection(e)) return 'You said no in your wallet. Nothing was sent.';
+  const err = e as { shortMessage?: string; message?: string } | null;
+  const text = err?.shortMessage || err?.message || '';
+  if (/insufficient funds/i.test(text))
+    return 'Your wallet does not have enough for this plus network gas. Nothing was sent.';
+  return text ? text.split('\n')[0]! : 'Something went wrong. Nothing was sent.';
+}
+
+/**
+ * Runs a trade right in its card: a spinner on the main button and the steps listed under it, a green check there
+ * for a few seconds, the result in a toast, and any failure as one line under the button. Pass it to ActionButton as
+ * `run`; the button draws the list and the error itself.
+ */
+export function useInlineRun(): InlineRun {
+  const { notify } = useSession();
+  const [phase, setPhase] = useState<RunPhase>('idle');
+  const { steps, note, clear } = useSteps();
+  const [outcome, setOutcome] = useState<StepsState>('running');
+  const [result, setResult] = useState('');
+  const [error, setError] = useState('');
+  const running = useRef(false);
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+
+  const reset = useCallback(() => {
+    if (running.current) return;
+    window.clearTimeout(timer.current);
+    setPhase('idle');
+    clear();
+  }, [clear]);
+
+  const start = useCallback(
+    (task: RunTask, { fromWallet = false, onDone, errorText = runErrorText }: RunOptions = {}) => {
+      if (running.current) return;
+      running.current = true;
+      window.clearTimeout(timer.current);
+      setError('');
+      clear();
+      if (fromWallet) note('Confirm in your wallet');
+      setOutcome('running');
+      setPhase('running');
+      task(note)
+        .then((text) => {
+          setResult(text);
+          setOutcome('done');
+          setPhase('done');
+          haptic('success');
+          notify(text);
+          onDone?.();
+          timer.current = window.setTimeout(() => setPhase('idle'), DONE_MS);
+        })
+        .catch((e: unknown) => {
+          setOutcome('failed');
+          setPhase('idle');
+          setError(errorText(e));
+          // Saying no in the wallet is a choice, not a failure, so it gets no buzz.
+          if (!isUserRejection(e)) haptic('error');
+        })
+        .finally(() => {
+          running.current = false;
+        });
+    },
+    [notify, note, clear],
+  );
+
+  return { phase, steps, outcome, result, error, start, setError, reset };
+}
