@@ -193,20 +193,3 @@
 .steplist__row .runmark {
   margin-top: 0;
 }
-
-/* Inside a rounded card the list keeps clear of the bottom corners: the same 16px inset as the panels above it and
-   room below the last row, so no line of text runs into the curve. */
-.box .steplist__rows,
-.sheet__panel .steplist__rows {
-  padding: 10px 16px 12px;
-}
-/* In the trade card the list is its own panel: the same edges and corner radius as the Deposit panel above, in the
-   soft panel fill, so its rounded corners follow the card's corners instead of the text running into them. */
-.box .steplist {
-  margin-top: 4px;
-}
-.box .steplist__rows {
-  padding: 12px 16px;
-  border-radius: 20px;
-  background: var(--trade-out, var(--well));
-}
