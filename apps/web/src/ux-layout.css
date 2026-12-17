@@ -242,13 +242,6 @@
 }
 
 /* ---- Portfolio ---- */
-.pfd .pfd__hero {
-  grid-template-columns: minmax(0, 1fr);
-}
-.pfd__action:not(.pfd__action--main) {
-  background: var(--pill);
-  box-shadow: inset 0 0 0 1px var(--line);
-}
 .pfd__none {
   display: grid;
   justify-items: center;
@@ -358,4 +351,44 @@
 /* Public is the normal state of a wallet, so its globe takes muted ink, not a warning hue. */
 .ic--public {
   --ic-fg: var(--ink-2);
+}
+
+/* Addresses and hashes read in the UI font, same size as the text around them; tabular figures keep them steady.
+   Code in the docs and raw calldata fields keep their monospace. */
+.mono,
+.hist__mono,
+.rl-pre__addr code,
+.rl-row__addr,
+.rl-detail__url code {
+  font-family: inherit;
+  font-size: inherit;
+  letter-spacing: normal;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The privacy shield's own green, the same in both themes; the white check keeps its contrast on it. */
+.shield--private {
+  --shield-tone: #12b366;
+}
+.shieldmark:not(.shield) {
+  color: #12b366;
+}
+
+/* Header buttons and the wallet address share the 14px control size. */
+.top__end .pill {
+  font-size: var(--fs-ui);
+  line-height: 16px;
+}
+/* The wallet is a plain mark and address in the bar: no frame, no fill; a soft fill only on hover. */
+.top__end .pill.pill--wallet {
+  gap: 8px;
+  padding: 0 8px;
+  background: transparent;
+  box-shadow: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .top__end .pill.pill--wallet:hover {
+    background: var(--surface-hover);
+    box-shadow: none;
+  }
 }

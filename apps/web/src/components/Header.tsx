@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react';
 import { AnimatePresence, m } from 'motion/react';
 import { EASE_OUT } from '../lib/motion';
-import { tokensFor, usdOf, usdText } from '../lib/market';
-import { useMask, useSession } from '../lib/session';
+import { useSession } from '../lib/session';
 import { AltArrowDownLinear, HistoryLinear, SettingsLinear } from './icons';
 
 import { Brand } from './Brand';
@@ -12,7 +11,6 @@ import { useMenuBar } from '../lib/menuBar';
 import { NavMenu } from './NavMenu';
 import { LINK_GROUPS, NAV_GLYPHS, TABS, type HeaderPanel, type Page, type Tab } from './navItems';
 import { IconChip } from './IconChip';
-import { InfoTip } from './InfoTip';
 import { PrefsMenu } from './PrefsMenu';
 import { Socials } from './Socials';
 
@@ -58,29 +56,13 @@ function avatarStyle(address: string) {
   };
 }
 
-/** The wallet pill's face: the address mark, the short address and, once the private balance is open, its total. */
+/** The wallet button's face: the address mark and the short address, nothing else. */
 function WalletFace() {
-  const { walletAddress, walletShort, unlocked, privateBalance, chain } = useSession();
-  const mask = useMask();
-  let total: number | null = null;
-  if (unlocked) {
-    const values = tokensFor(chain).map((t) =>
-      privateBalance[t.symbol] > 0 ? usdOf(privateBalance[t.symbol], t.symbol) : 0,
-    );
-    // A token without a live price makes the total unknown; show nothing rather than a figure that leaves it out.
-    total = values.some((v) => v === null)
-      ? null
-      : values.reduce<number>((s, v) => s + (v ?? 0), 0);
-  }
+  const { walletAddress, walletShort } = useSession();
   return (
     <>
       <span className="wface__avatar" style={avatarStyle(walletAddress)} aria-hidden="true" />
       <span className="pill__text wface__addr">{walletShort || 'Wallet'}</span>
-      {total !== null && (
-        <span className="wface__total" key={total.toFixed(2)} title="Private balance">
-          {mask(usdText(total))}
-        </span>
-      )}
     </>
   );
 }
@@ -104,7 +86,7 @@ export function Header({
     return () => window.removeEventListener('scroll', on);
   }, []);
   const bar = useMenuBar();
-  const { walletShort, chain } = useSession();
+  const { walletShort } = useSession();
 
   const products: {
     title: string;
@@ -300,14 +282,6 @@ export function Header({
               >
                 <SettingsLinear size={20} aria-hidden="true" />
               </m.button>
-              {import.meta.env.DEV && chain === 'local' && (
-                <m.span variants={pillMotion} className="top__item">
-                  <InfoTip label="Test chain" className="testchain" face="Test chain">
-                    Local test chain: balances, proofs and transactions are real, on unsafe test
-                    keys and test tokens. Swap prices come from a fixed-price test router.
-                  </InfoTip>
-                </m.span>
-              )}
               <m.button
                 variants={pillMotion}
                 type="button"

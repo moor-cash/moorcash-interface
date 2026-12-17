@@ -71,7 +71,7 @@
   align-items: flex-start;
   gap: var(--s-2);
   min-width: 0;
-  font-size: var(--fs-sm);
+  font-size: var(--fs-ui);
   color: var(--ink-2);
 }
 /* Centred on the label's line, so a (?) hanging below it does not pull the glyph down. */
@@ -91,7 +91,7 @@
   overflow-wrap: anywhere;
 }
 .rl-tile__sub {
-  font-size: var(--fs-sm);
+  font-size: var(--fs-xs);
   font-weight: var(--fw-body);
   letter-spacing: 0;
   color: var(--ink-3);
@@ -284,7 +284,7 @@
 }
 .rl-table__head {
   padding: 0 16px 8px;
-  font-size: var(--fs-sm);
+  font-size: var(--fs-ui);
   font-weight: var(--fw-ui);
   color: var(--ink-3);
 }
@@ -337,7 +337,7 @@
 .rl-row__addr,
 .rl-row__share,
 .rl-row__last {
-  font-size: var(--fs-sm);
+  font-size: var(--fs-ui);
   color: var(--ink-3);
   font-variant-numeric: tabular-nums;
 }
@@ -381,7 +381,7 @@
 
 .rl-foot {
   margin: 0;
-  font-size: var(--fs-sm);
+  font-size: var(--fs-ui);
   line-height: var(--lh-body);
   color: var(--ink-3);
 }
@@ -457,7 +457,7 @@
 }
 .rl-fees__table th {
   padding: 0 0 8px;
-  font-size: var(--fs-sm);
+  font-size: var(--fs-ui);
   font-weight: var(--fw-ui);
   text-align: left;
   color: var(--ink-3);
@@ -472,7 +472,7 @@
 }
 .rl-fees__note {
   margin: 12px 0 0;
-  font-size: var(--fs-sm);
+  font-size: var(--fs-ui);
   line-height: var(--lh-body);
   color: var(--ink-2);
 }
@@ -498,7 +498,7 @@
 }
 .rl-cancan__head {
   margin: 0 0 8px;
-  font-size: var(--fs-sm);
+  font-size: var(--fs-ui);
   font-weight: var(--fw-head);
   color: var(--ink-2);
 }
@@ -608,7 +608,7 @@
   color: var(--ok);
 }
 .rl-causes {
-  font-size: var(--fs-sm);
+  font-size: var(--fs-ui);
   color: var(--ink-2);
 }
 .rl-causes summary {
@@ -847,7 +847,7 @@ dd.rl-rules__unset {
 }
 .rl-example__cap {
   margin: 0;
-  font-size: var(--fs-sm);
+  font-size: var(--fs-xs);
   color: var(--ink-3);
 }
 /* The Example chip says what the row is, so it keeps the real rows' card and full-strength text. */
@@ -887,7 +887,7 @@ dd.rl-rules__unset {
   border-top: 1px solid color-mix(in oklab, var(--hue-amber) 18%, transparent);
 }
 .rl-banner__label {
-  font-size: var(--fs-sm);
+  font-size: var(--fs-xs);
   color: var(--ink-2);
 }
 .rl-banner__toggle {

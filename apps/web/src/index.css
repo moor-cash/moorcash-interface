@@ -3963,7 +3963,7 @@ p {
   min-height: 44px;
   padding: 0 16px; /* the header logo and its buttons sit on the same 16px gutter */
   border-top: 1px solid var(--line);
-  font-size: var(--fs-sm);
+  font-size: var(--fs-xs);
   color: var(--ink-3);
 }
 .sitefoot__legal {
@@ -6202,14 +6202,23 @@ body:not(:has(.home))
     box-shadow: none;
   }
 }
-/* Type sizes of the reference trade screen: 18px actions, token names and nav, 16px labels, 14px dollar values. */
-.box .act,
+/* Trade card type scale: 18px main action, 16px token and panel labels, 14px dollar value and balance. */
+.box .act {
+  font-size: var(--fs-lg);
+  line-height: 21px;
+}
 .box .tsel__sym,
 .tsel__select {
-  font-size: var(--fs-lg);
+  font-size: var(--fs-base);
+  line-height: 18px;
 }
-.box .well__usd {
+.box .well__label {
+  font-weight: var(--fw-body);
+}
+.box .well__usd,
+.box .well__bal {
   font-size: var(--fs-ui);
+  line-height: 18px;
 }
 
 /* The review and, once it runs, its progress list beside it; stacked on narrow screens */

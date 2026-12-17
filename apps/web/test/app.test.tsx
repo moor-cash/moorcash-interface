@@ -22,6 +22,17 @@ afterEach(() => {
 });
 
 /** The fee details sit behind the summary line under the panels; opens them if they are folded. */
+/** The value beside a label in the opened trade details. */
+function detailValue(label: string) {
+  const row = [...document.querySelectorAll('.sdetails > div')].find((r) =>
+    r
+      .querySelector('dt')
+      ?.textContent?.replace(/\u00a0/g, ' ')
+      .startsWith(label),
+  );
+  return row?.querySelector('dd')?.textContent;
+}
+
 function openDetails() {
   const toggle = screen.getByRole('button', { name: /fee/i, expanded: false });
   fireEvent.click(toggle);
@@ -47,7 +58,7 @@ describe('app without a deployed pool', () => {
     expect(screen.queryByText('Moor fee (0.15%)')).toBeNull();
     openDetails();
     expect(screen.getByText('Moor fee (0.15%)')).toBeInTheDocument();
-    expect(screen.getByText('Quoted once this chain has a Moor pool.')).toBeInTheDocument();
+    expect(detailValue('Relayer fee')).toBe('—');
   });
 
   it('never says a relayer pays the gas, or quotes a minimum, on a chain with no pool', async () => {
@@ -59,7 +70,7 @@ describe('app without a deployed pool', () => {
     });
     if (!screen.queryByRole('button', { name: /fee/i, expanded: true })) openDetails();
     expect(screen.queryByText('Paid by the relayer')).toBeNull();
-    expect(screen.getByText('Quoted once this chain has a Moor pool.')).toBeInTheDocument();
+    expect(detailValue('Relayer fee')).toBe('—');
     fireEvent.click(screen.getByRole('tab', { name: 'Withdraw' }));
     fireEvent.change(screen.getByRole('textbox', { name: 'Withdraw amount' }), {
       target: { value: '5' },

@@ -365,8 +365,9 @@
 }
 .tpick .tpick__group {
   height: 28px;
-  font-size: var(--fs-xs);
-  line-height: 16px;
+  font-size: var(--fs-base);
+  line-height: 20px;
+  font-weight: var(--fw-body);
   color: var(--ink-2);
 }
 /* A neutral tag: the list stays calm, so "current" reads from the outline rather than a colour. */
@@ -408,7 +409,7 @@
 .tpick .tpick__sub {
   font-size: var(--fs-ui);
   line-height: 18px;
-  font-weight: var(--fw-ui);
+  font-weight: var(--fw-body);
   color: var(--ink-2);
 }
 .tpick .tpick__addr {

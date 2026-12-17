@@ -21,29 +21,35 @@ export function useDepositFirst() {
       : null;
 }
 
-/** What an onlooker can read, in a few words, with the full account behind the (?). */
-export const visibleRow = (value: ReactNode, tip: ReactNode): DetailRow => ({
+/** Public or Private in one word; what an onlooker can read sits behind the (?). */
+export const visibleRow = (value: 'Public' | 'Private' | 'Mixed', tip: ReactNode): DetailRow => ({
   key: 'visible',
   label: (
     <Term tip={tip} label="What is visible onchain?">
-      Visible onchain
+      Visibility
     </Term>
   ),
   value,
 });
+
+/** The wallet sends it itself, so it pays the gas at send time and no amount is known yet. */
+export const walletGasRow: DetailRow = {
+  key: 'gas',
+  label: <Term tip={TIPS.walletGas}>Network gas</Term>,
+  value: '—',
+};
 
 /**
  * Who pays the network: a relayer, for its fee in the native coin (`from` is the low end while an automatic pick is
  * not drawn yet), or the wallet itself when it sends.
  */
 export function relayerRow(relay: Relay, amount: number, from?: number): DetailRow {
-  if (relay.relay === 'self')
-    return { key: 'gas', label: 'Network gas', value: 'Paid by your wallet' };
+  if (relay.relay === 'self') return walletGasRow;
   return {
     key: 'relayer',
-    label: <Term tip={TIPS.relayer}>Relayer fee</Term>,
+    label: <Term tip={relay.noPool ? TIPS.noPool : TIPS.relayer}>Relayer fee</Term>,
     value: relay.noPool ? (
-      'Quoted once this chain has a Moor pool.'
+      '—'
     ) : (
       <FeeCell amount={amount} token={relay.native} {...(from === undefined ? {} : { from })} />
     ),

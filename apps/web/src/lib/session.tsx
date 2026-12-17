@@ -16,6 +16,7 @@ import {
   chainOf,
   fmt,
   startChain,
+  PRIVATE_BALANCE,
   type Activity,
   type Balances,
   type ChainId,
@@ -38,7 +39,9 @@ import { poolChain } from './poolChains';
 import { localRelayers, readRelayRouter, registryRelayers } from './registry';
 import type { LocalPool } from '../private/localPool';
 
-export type NewActivity = Omit<Activity, 'id' | 'when' | 'chain'>;
+export type NewActivity = Omit<Activity, 'id' | 'when' | 'time' | 'chain'>;
+/** Facts learned about an entry after the action ran: its hash, block, fees and who sent it. */
+export type ActivityFacts = Partial<Omit<Activity, 'id' | 'chain' | 'kind' | 'scope'>>;
 export type Toast = { id: number; text: string; tone: 'ok' | 'error' };
 type ByChain = Partial<Record<ChainId, Balances>>;
 
@@ -130,6 +133,8 @@ type Session = {
   privateBalance: Balances;
   /** History of the current chain only, for this visit plus what the private pool's own history holds. */
   activity: Activity[];
+  /** History of every network, newest first, for views that filter it themselves. */
+  allActivity: Activity[];
   /** The receiving address currently shown; it rotates after each copy, and on request. Empty while locked. */
   moorAddress: string;
   newMoorAddress: () => void;
@@ -144,6 +149,11 @@ type Session = {
   lock: () => void;
   /** Adds a real action to History. */
   record: (entry: NewActivity, id?: string) => void;
+  /**
+   * Adds facts to an entry the engine's history shows (a private send or a swap), now and every time the history is
+   * read again. Memory only, like the rest of the history.
+   */
+  annotate: (chain: ChainId, id: string, facts: ActivityFacts) => void;
   /** Changes a history entry later, e.g. when a real transaction confirms. */
   updateActivity: (
     id: string,
@@ -188,6 +198,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   // Keys and notes of one chain's pool; memory only, dropped on lock, disconnect or an account change.
   const [localPool, setLocalPool] = useState<LocalPool | null>(null);
   const [localAddress, setLocalAddress] = useState('');
+  const facts = useRef(new Map<string, ActivityFacts>());
   const lockNow = useCallback(() => {
     setLocalPool(null);
     setPrivate({});
@@ -293,7 +304,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           ...entry,
           chain,
           id: id ?? `x${Date.now()}-${list.length}`,
-          when: 'Just now',
           time: Date.now() / 1000,
         },
         ...list,
@@ -302,28 +312,29 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [chain],
   );
 
+  const annotate = useCallback<Session['annotate']>((on, id, more) => {
+    const key = `${on}:${id}`;
+    facts.current.set(key, { ...facts.current.get(key), ...more });
+    setActivity((list) => list.map((a) => (a.chain === on && a.id === id ? { ...a, ...more } : a)));
+  }, []);
+
   const showLocal = useCallback((pool: LocalPool) => {
     setPrivate((m) => ({ ...m, [pool.chain]: { ...ZERO, ...pool.balances() } }));
     // Private sends, payments received and swaps come from the engine's history, which survives a reload with the store.
-    const when = (time: number | null) =>
-      time === null
-        ? 'Earlier'
-        : new Date(time * 1000).toLocaleString('en-US', {
-            month: 'short',
-            day: 'numeric',
-            hour: 'numeric',
-            minute: '2-digit',
-          });
     const entry = (
-      e: Pick<Activity, 'id' | 'kind' | 'title' | 'amount' | 'pair' | 'sold'>,
+      e: Pick<Activity, 'id' | 'kind' | 'title' | 'amount' | 'pair' | 'sold' | 'from' | 'to'> &
+        Partial<Pick<Activity, 'moorFee'>>,
       time: number | null,
-    ): Activity & { time: number } => ({
+      block: number,
+    ): Activity => ({
       ...e,
       chain: pool.chain,
       scope: 'private',
-      when: when(time),
       status: 'Completed',
-      time: time ?? 0,
+      // A chain that gives no block time leaves the entry undated, and it shows under Earlier.
+      ...(time === null ? {} : { time }),
+      block,
+      ...facts.current.get(`${pool.chain}:${e.id}`),
     });
     const engine = [
       ...pool.sent().map((p) =>
@@ -333,8 +344,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
             kind: 'Send',
             title: `To ${p.to.slice(0, 9)}…${p.to.slice(-4)}${p.viaSwap ? ' from a swap' : ''}`,
             amount: `−${fmt(p.amount)} ${p.token}`,
+            from: PRIVATE_BALANCE,
+            to: p.to,
           },
           p.time,
+          p.block,
         ),
       ),
       ...pool.received().map((r) =>
@@ -344,8 +358,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
             kind: 'Receive',
             title: 'From a Moor address',
             amount: `+${fmt(r.amount)} ${r.token}`,
+            to: PRIVATE_BALANCE,
           },
           r.time,
+          r.block,
         ),
       ),
       // The whole output, with each address it paid listed as its own send, so the rows add up to the balance.
@@ -358,11 +374,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
             amount: `+${fmt(s.amountOut)} ${s.to}`,
             pair: [s.from, s.to],
             sold: `${fmt(s.entered)} ${s.from}`,
+            from: PRIVATE_BALANCE,
+            to: PRIVATE_BALANCE,
+            // No dollar figure: today's price would misstate what the fee was worth then.
+            moorFee: { amount: s.swapFee, symbol: s.from },
           },
           s.time,
+          s.block,
         ),
       ),
-    ].sort((a, b) => b.time - a.time);
+    ].sort((a, b) => (b.time ?? 0) - (a.time ?? 0));
     // Recorded deposits sit between engine entries in time, so the merged list is ordered again; undated ones sink.
     setActivity((list) =>
       [
@@ -451,6 +472,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       publicBalance: publicByChain[chain] ?? ZERO,
       privateBalance: privateByChain[chain] ?? ZERO,
       activity: allActivity.filter((a) => a.chain === chain),
+      allActivity,
       moorAddress: here ? localAddress : '',
       newMoorAddress: () => {
         if (here) setLocalAddress(localPool.freshAddress());
@@ -493,6 +515,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       },
       lock: lockNow,
       record,
+      annotate,
       updateActivity,
       refreshBalance: () => setBalanceRead((n) => n + 1),
       // Only the chain the pool was opened on; on any other nothing may plan, quote or send through it.
@@ -544,6 +567,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       allActivity,
       settings,
       record,
+      annotate,
       updateActivity,
       lockNow,
       localPool,

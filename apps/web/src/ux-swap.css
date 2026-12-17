@@ -264,15 +264,15 @@
 }
 
 /* The opened list: flat label and figure rows on the panels' 16px inset, no box of its own. */
-/* Small type and tight rows, so opening the fees adds little height to the card. */
+/* Same 14px as the rate line above, on a 26px row pitch. */
 .tsum .sdetails {
-  gap: 4px;
+  gap: 8px;
   margin: 0;
   padding: 6px 16px 2px;
   border-radius: 0;
   box-shadow: none;
-  font-size: 12px;
-  line-height: 16px;
+  font-size: var(--fs-ui);
+  line-height: 18px;
 }
 .sdetails dt {
   color: var(--ink-2);

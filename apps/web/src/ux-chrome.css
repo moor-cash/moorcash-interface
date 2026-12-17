@@ -19,25 +19,27 @@
 
 /* ---- Header links ---- */
 /* One weight for every state, so a link never changes width; only the ink moves, and it moves instantly. */
+/* Inter sets wider than the measured reference grotesk, so 16px here matches the reference's 18px link widths. */
 .nav__link {
-  font-size: var(--fs-lg);
-  font-weight: 500;
+  font-size: var(--fs-base);
+  line-height: 24px;
+  font-weight: var(--fw-body);
   letter-spacing: normal;
   color: var(--chrome-muted);
   transition: transform var(--chrome-press);
 }
 .nav__link[data-label]::after {
-  font-weight: 500;
+  font-weight: var(--fw-body);
 }
 .nav__link[aria-expanded='true'],
 .nav__link[aria-current='page'] {
   color: var(--ink);
-  font-weight: 500;
+  font-weight: var(--fw-body);
 }
 @media (hover: hover) and (pointer: fine) {
   .nav__link:hover {
     color: var(--ink);
-    font-weight: 500;
+    font-weight: var(--fw-body);
   }
 }
 .nav__link:active {
@@ -399,6 +401,13 @@
 .set .field {
   font-size: var(--fs-base);
 }
+.set .chip,
+.set .costs,
+.set .set__link,
+.set .relayers__label,
+.set .act--sm {
+  font-size: var(--fs-ui);
+}
 
 /* ---- Tips ---- */
 .itip.itip {
@@ -556,4 +565,23 @@
   .set .chip {
     transition: none;
   }
+}
+
+/* The wallet sits in the bar as a plain mark and address: no frame, no fill; a soft fill only on hover. */
+.top .pill--wallet {
+  gap: 8px;
+  padding: 0 8px;
+  background: transparent;
+  box-shadow: none;
+  font-size: var(--fs-ui);
+}
+@media (hover: hover) and (pointer: fine) {
+  .top .pill--wallet:hover {
+    background: var(--surface-hover);
+    box-shadow: none;
+  }
+}
+.top .pill--wallet .wface__avatar {
+  width: 22px;
+  height: 22px;
 }

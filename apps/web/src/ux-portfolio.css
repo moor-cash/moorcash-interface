@@ -1,83 +1,319 @@
-/* Portfolio dashboard: one big figure, a scope switch, quick actions and a token table. Loaded by Portfolio.tsx. */
+/* Portfolio: profile row, Overview / Tokens / Activity tabs, the value chart and the token and activity lists.
+   Loaded by Portfolio.tsx. */
 
-.pfd {
-  gap: 20px;
+/* The page runs wider than the trade column: a 752px chart column and a 360px side column with a 40px gutter. */
+.stage__page:has(> .pfd) {
+  width: min(1152px, 100%);
 }
-
-/* ---- Top row: title, scope switch, refresh ---- */
-.pfd__top {
-  display: flex;
-  align-items: center;
-  gap: 12px;
+.pf.pfd {
+  position: relative;
+  width: 100%;
+  gap: 24px;
+  font-variant-numeric: tabular-nums;
 }
-.pfd .pfd__top h1 {
-  margin-right: auto;
+.pfd h2 {
+  margin: 0;
   font-size: var(--fs-lg);
   line-height: 24px;
-  font-weight: var(--fw-ui);
+  font-weight: var(--fw-body);
   letter-spacing: 0;
 }
-.pfd .pfd__scope {
-  grid-template-columns: repeat(3, auto);
-  padding: 2px;
+
+/* ---- Profile row and tabs: one bar that sticks under the site header ----
+   The bar keeps its full height in the page at all times, so folding it never moves the content below. Folded, the
+   row shrinks in place under a 16px band, the tabs move up under it, and the backdrop scales to the new height; the
+   strip it frees is see-through and lets clicks pass to the page. */
+/* Marks where the bar starts; once it passes under the site header the bar folds. */
+.pfd__sentinel {
+  position: absolute;
+  top: 0;
+  height: 1px;
+  pointer-events: none;
 }
-.pfd .pfd__scope .seg__opt {
-  min-height: 32px;
-  padding: 0 14px;
-  font-size: var(--fs-ui);
-}
-.pfd__refresh {
+.pfd__head {
+  --fold: 220ms;
+  position: sticky;
+  top: 72px;
+  z-index: 20;
   display: grid;
-  place-items: center;
+  gap: 40px;
+  /* The band stays above the row when stuck, so the row reads as shrunk rather than pushed under the header. */
+  margin-top: -16px;
+  padding-top: 16px;
+  pointer-events: none;
+}
+.pfd__head::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--bg);
+  /* Edge to edge like the site header, so no seam shows on the page backdrop; a shadow adds no scroll width. */
+  box-shadow: 0 0 0 100vmax var(--bg);
+  clip-path: inset(0 -100vmax);
+  opacity: 0;
+  transform-origin: top;
+  transition: transform var(--fold) var(--ease-out);
+}
+.pfd__head > * {
+  position: relative;
+  pointer-events: auto;
+}
+.pfd__profile {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  height: 48px;
+  transition: transform var(--fold) var(--ease-out);
+}
+.pfd__avatar {
   flex: none;
-  width: 36px;
-  height: 36px;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px var(--hairline);
+  transform-origin: left center;
+  transition: transform var(--fold) var(--ease-out);
+}
+.pfd__who {
+  display: grid;
+  gap: 2px;
+  margin-right: auto;
+  min-width: 0;
+  transition: transform var(--fold) var(--ease-out);
+}
+.pfd__addr,
+.pfd__full {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pfd__addr {
+  font-size: var(--fs-base);
+  line-height: 22px;
+  font-weight: var(--fw-ui);
+}
+.pfd__full {
+  font-size: var(--fs-ui);
+  line-height: 18px;
+  color: var(--ink-3);
+  transition: opacity var(--fold) var(--ease-out);
+}
+.pfd__tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  transform-origin: right center;
+  transition: transform var(--fold) var(--ease-out);
+}
+.pfd__tabs {
+  transition: transform var(--fold) var(--ease-out);
+}
+/* Folded: a 24px mark and the name on one line in a 32px row, the controls at 80%, the tabs 12px under it. */
+/* At rest the bar sits on the page itself; stuck under the header it takes the header's surface. */
+.pfd__head[data-compact]::before {
+  opacity: 1;
+  transform: scaleY(calc(97 / 141));
+}
+.pfd__head[data-compact] .pfd__profile {
+  transform: translateY(-8px);
+}
+.pfd__head[data-compact] .pfd__avatar {
+  transform: scale(0.5);
+}
+.pfd__head[data-compact] .pfd__who {
+  transform: translate(-24px, 10px);
+}
+.pfd__head[data-compact] .pfd__full {
+  opacity: 0;
+}
+.pfd__head[data-compact] .pfd__tools {
+  transform: scale(0.8);
+}
+.pfd__head[data-compact] .pfd__tabs {
+  transform: translateY(-44px);
+}
+.pfd__menu {
+  position: relative;
+  flex: none;
+}
+.pfd__pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 12px;
   border-radius: var(--r-sm);
-  background: var(--well);
-  color: var(--ink-2);
+  box-shadow: inset 0 0 0 0.8px var(--hairline-strong);
+  color: var(--ink);
+  font-size: var(--fs-ui);
+  font-weight: var(--fw-ui);
   transition: transform var(--press);
 }
+.pfd__pill > svg {
+  color: var(--ink-3);
+}
+.pfd__pill:active {
+  transform: scale(0.97);
+}
 @media (hover: hover) and (pointer: fine) {
-  .pfd__refresh:hover:not(:disabled) {
-    background: var(--n-hover);
+  .pfd__pill:hover {
+    background: var(--well);
+  }
+}
+
+/* ---- Balance switch: three plain words, a soft pill under the chosen one that slides between them ---- */
+.pfd__scope {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 40px;
+}
+.pfd__scope-pill {
+  position: absolute;
+  top: 4px;
+  left: 0;
+  height: 32px;
+  border-radius: var(--r-pill);
+  background: var(--hairline);
+  transition:
+    transform 220ms var(--ease-out),
+    width 220ms var(--ease-out);
+}
+.pfd__scope-opt {
+  position: relative;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-ui);
+  line-height: 18px;
+  font-weight: var(--fw-ui);
+  color: var(--ink-3);
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    color var(--d-fast) var(--ease-out),
+    transform var(--press);
+}
+.pfd__scope-opt[aria-checked='true'] {
+  color: var(--ink);
+}
+.pfd__scope-opt:active {
+  transform: scale(0.96);
+}
+.pfd__scope-opt:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .pfd__scope-opt:hover {
     color: var(--ink);
   }
 }
-.pfd__refresh:active:not(:disabled) {
-  transform: scale(0.96);
+
+/* ---- Tabs: plain labels, an underline under the open one, a hairline under the bar ---- */
+.pfd__tabs {
+  display: flex;
+  gap: 24px;
+  box-shadow: inset 0 -0.8px 0 var(--hairline);
+  overflow-x: auto;
+  scrollbar-width: none;
 }
-.pfd__refresh:disabled svg {
-  animation: spin 1s linear infinite;
+.pfd__tabs::-webkit-scrollbar {
+  display: none;
+}
+.pfd__tab {
+  position: relative;
+  flex: none;
+  height: 37px;
+  padding: 0;
+  font-size: var(--fs-base);
+  line-height: 22px;
+  font-weight: 400;
+  color: var(--ink-3);
+  transition: color var(--d-fast) var(--ease-out);
+}
+.pfd__tab[aria-selected='true'] {
+  color: var(--ink);
+}
+.pfd__tab[aria-selected='true']::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 1.6px;
+  background: var(--ink);
+}
+@media (hover: hover) and (pointer: fine) {
+  .pfd__tab:hover {
+    color: var(--ink);
+  }
 }
 
-/* ---- Hero: total on the left, chart frame on the right ---- */
-.pfd__hero {
+/* ---- Overview grid ---- */
+.pfd__over {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 248px;
-  gap: 16px;
-  align-items: stretch;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  grid-template-areas:
+    'hero side'
+    'rule rule'
+    'tokens recent';
+  column-gap: 40px;
+  row-gap: 24px;
+  align-items: start;
 }
-.pfd__balance {
+.pfd__hero {
+  grid-area: hero;
   display: grid;
-  align-content: end;
-  gap: 14px;
   min-width: 0;
 }
+.pfd__side {
+  grid-area: side;
+  display: grid;
+  gap: 24px;
+  /* The tiles start 16px under the tab hairline, a little above the total. */
+  margin-top: -8px;
+}
+.pfd__rule {
+  grid-area: rule;
+  width: 100%;
+  height: 0;
+  margin: 16px 0;
+  border: 0;
+  border-top: 0.8px solid var(--hairline);
+}
+.pfd__tokens {
+  grid-area: tokens;
+  display: grid;
+  gap: 16px;
+  justify-items: start;
+  min-width: 0;
+}
+.pfd__recent {
+  grid-area: recent;
+  display: grid;
+  gap: 16px;
+  justify-items: start;
+  min-width: 0;
+}
+
+/* ---- Total and change ---- */
 .pfd__total {
   display: flex;
   align-items: center;
-  min-height: 56px;
+  min-height: 40px;
   margin: 0;
-  font-size: 48px;
-  line-height: 56px;
-  font-weight: var(--fw-ui);
-  letter-spacing: -0.025em;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+  font-size: var(--fs-amount);
+  line-height: 40px;
+  font-weight: 400;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+.pfd__cents {
+  color: var(--ink-3);
 }
 .pfd__total .skel--lg {
   width: 200px;
-  height: 40px;
+  height: 36px;
   border-radius: var(--r-sm);
 }
 .pfd__muted {
@@ -105,373 +341,918 @@
 .pfd__sign:active {
   transform: scale(0.98);
 }
-
-.pfd__split {
-  display: grid;
-  gap: 10px;
-}
-.pfd__legend {
+.pfd__pnl {
   display: flex;
+  align-items: center;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 16px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  font-size: var(--fs-ui);
-  line-height: 20px;
-  color: var(--ink-2);
+  gap: 4px;
+  min-height: 22px;
+  margin: 8px 0 0;
+  font-size: var(--fs-base);
+  line-height: 22px;
+  font-weight: 400;
+  color: var(--ink-3);
 }
-.pfd__legend li {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.pfd__legend b {
-  font-weight: var(--fw-ui);
-  color: var(--ink);
-  font-variant-numeric: tabular-nums;
-}
-.pfd__glyph {
+.pfd__delta {
   flex: none;
-  color: var(--ic-fg, currentColor);
+  width: 16px;
+  height: 16px;
+  fill: currentColor;
+}
+.pfd__delta--up {
+  color: var(--ok);
+}
+.pfd__delta--down {
+  color: var(--danger);
+}
+.pfd__soft {
+  color: var(--ink-3);
 }
 
-/* Share bars fill by scaling, never by width, so a new figure costs no layout. */
-.pfd__bar {
-  position: relative;
-  display: block;
-  height: 6px;
-  overflow: hidden;
+/* ---- Range buttons ---- */
+.pfd__ranges {
+  display: inline-flex;
+  justify-self: start;
+  gap: 8px;
+  margin-top: 16px;
+  padding: 4px;
+  border-radius: 20px;
+  box-shadow: inset 0 0 0 0.8px var(--hairline-strong);
+}
+.pfd__range {
+  height: 24px;
+  padding: 0 8px;
   border-radius: var(--r-pill);
-  background: var(--well);
-  box-shadow: inset 0 0 0 1px var(--well-line);
+  font-size: var(--fs-xs);
+  line-height: 14px;
+  font-weight: var(--fw-ui);
+  color: var(--ink-3);
+  transition: transform var(--press);
 }
-.pfd__fill {
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: var(--ink-3);
-  opacity: 0.55;
-  transform-origin: left center;
-  transition: transform 240ms var(--ease-out);
+.pfd__range[aria-checked='true'] {
+  background: var(--hairline);
+  color: var(--ink);
 }
-.pfd__fill--private {
-  background: var(--hue-green);
-  opacity: 1;
+.pfd__range:active {
+  transform: scale(0.96);
 }
-/* In the headline split the rest of the bar is the public wallet, in the same muted ink as its globe. */
-.pfd__split .pfd__fill:not(.pfd__fill--private) {
-  background: var(--ink-2);
-  opacity: 0.35;
+@media (hover: hover) and (pointer: fine) {
+  .pfd__range:hover {
+    color: var(--ink);
+  }
 }
 
-/* No history is stored yet: an empty frame with a plain note, never an invented line. */
-.pfd__chart {
-  display: grid;
-  align-content: end;
-  gap: 10px;
-  margin: 0;
-  padding: 16px;
-  border-radius: var(--r-lg);
-  background: var(--well);
+/* ---- Value chart ---- */
+.vchart {
+  margin: 16px 0 0;
+  color: var(--ink-3);
 }
-.pfd__chart svg {
-  display: block;
-  width: 100%;
-  height: 64px;
+.vchart--up {
+  color: var(--ok);
 }
-.pfd__chart line {
+.vchart--down {
+  color: var(--danger);
+}
+/* Nothing to compare yet: one thin grey line across the plot and nothing else. */
+.vchart--none .vchart__line {
   stroke: var(--hairline-strong);
   stroke-width: 1;
-  stroke-dasharray: 2 4;
-  vector-effect: non-scaling-stroke;
 }
-.pfd__chart .pfd__chart-base {
-  stroke: var(--line);
-  stroke-dasharray: none;
+.vchart__plot {
+  position: relative;
+  outline: none;
+  touch-action: pan-y;
 }
-.pfd__chart figcaption {
+.vchart__plot:focus-visible {
+  border-radius: var(--r-sm);
+  box-shadow: 0 0 0 2px var(--ink);
+}
+/* Dots every 20px behind the line, fading out at the left edge. */
+.vchart__grid {
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(circle, var(--hairline-strong) 1px, transparent 1px);
+  background-size: 20px 20px;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 40px);
+  mask-image: linear-gradient(90deg, transparent, #000 40px);
+  pointer-events: none;
+}
+.vchart__plot svg {
+  position: relative;
+  display: block;
+  overflow: visible;
+}
+.vchart__line {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+/* Past the picked moment the trace steps back, so the part up to it reads as the answer. */
+.vchart__after {
+  opacity: 0.35;
+}
+.vchart__rule {
+  stroke: var(--ink-3);
+  stroke-width: 1;
+}
+.vchart__level {
+  stroke: var(--ink-3);
+  stroke-width: 1;
+  stroke-dasharray: 1 4;
+  stroke-linecap: round;
+  opacity: 0.6;
+}
+.vchart__y {
+  position: absolute;
+  transform: translateY(-50%);
+  white-space: nowrap;
   font-size: var(--fs-xs);
   line-height: 16px;
+  font-weight: var(--fw-ui);
+  color: currentColor;
+  pointer-events: none;
+}
+.vchart__end,
+.vchart__dot {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  margin: -5px 0 0 -5px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 0 1.6px var(--bg);
+  pointer-events: none;
+}
+.vchart__dot::before {
+  content: '';
+  position: absolute;
+  inset: -7px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.2;
+}
+.vchart__end::before,
+.vchart__end::after {
+  content: '';
+  position: absolute;
+  inset: -9px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0;
+  animation: vchart-pulse 2s var(--ease-out) infinite;
+}
+.vchart__end::after {
+  animation-delay: 1s;
+}
+@keyframes vchart-pulse {
+  from {
+    opacity: 0.32;
+    transform: scale(0.4);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1);
+  }
+}
+.vchart__axis {
+  position: relative;
+}
+.vchart__x {
+  position: absolute;
+  top: 8px;
+  transform: translateX(-50%);
+  font-size: 11px;
+  line-height: 14px;
   color: var(--ink-3);
-  text-wrap: pretty;
+  white-space: nowrap;
+}
+.vchart__x--day {
+  font-weight: var(--fw-ui);
+  color: var(--ink);
 }
 
-/* ---- Quick actions ---- */
+/* ---- Action tiles: 2x2, a soft lime wash with the glyph and label in deep lime ink ---- */
 .pfd__actions {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 8px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
 }
 .pfd__action {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  height: 48px;
+  --tile: color-mix(in oklab, var(--accent) 14%, transparent);
+  display: grid;
+  align-content: space-between;
+  justify-items: start;
+  height: 88px;
+  padding: 16px;
   border-radius: var(--r-md);
-  background: var(--well);
-  color: var(--ink);
-  font-size: var(--fs-ui);
+  background: var(--tile);
+  color: var(--hue-lime);
+  font-size: var(--fs-base);
+  line-height: 18px;
   font-weight: var(--fw-ui);
   -webkit-tap-highlight-color: transparent;
-  transition: transform var(--press);
+  transition:
+    transform var(--press),
+    background-color var(--d-fast) var(--ease-out);
+}
+[data-theme='dark'] .pfd__action {
+  --tile: color-mix(in oklab, var(--accent) 10%, transparent);
 }
 @media (hover: hover) and (pointer: fine) {
   .pfd__action:hover {
-    background: var(--n-hover);
+    background: color-mix(in oklab, var(--accent) 22%, transparent);
   }
-  .pfd__action--main:hover {
-    background: var(--accent-deep);
+  [data-theme='dark'] .pfd__action:hover {
+    background: color-mix(in oklab, var(--accent) 15%, transparent);
   }
 }
 .pfd__action:active {
   transform: scale(0.98);
 }
-.pfd__action--main {
-  background: var(--accent);
-  color: var(--accent-ink);
-  box-shadow: var(--accent-edge);
+.pfd__action:focus-visible {
+  outline: 2px solid var(--hue-lime);
+  outline-offset: 2px;
 }
 
-/* ---- Token table ---- */
-.pfd__tokens {
-  --cols: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 0.9fr) 132px;
-  padding: 4px;
-  border-radius: var(--r-lg);
-  background: var(--box);
-  box-shadow: inset 0 0 0 1px var(--hairline);
-}
-.pfd__thead,
-.pfd__row {
+/* ---- Performance ---- */
+.pfd__perf {
   display: grid;
-  grid-template-columns: var(--cols);
-  align-items: center;
   gap: 12px;
-  padding: 0 12px;
 }
-.pfd__thead {
-  height: 36px;
+.pfd__perf-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.pfd__perf-scope {
+  margin-left: auto;
   font-size: var(--fs-xs);
   line-height: 16px;
   color: var(--ink-3);
 }
-.pfd__thead span:nth-child(2),
-.pfd__thead span:nth-child(3),
-.pfd__amt,
-.pfd__val {
-  text-align: right;
-}
 .pfd__rows {
   display: grid;
   margin: 0;
-  padding: 0;
-  list-style: none;
 }
-.pfd__row {
-  min-height: 64px;
-  border-radius: var(--r-md);
-  font-variant-numeric: tabular-nums;
+.pfd__rows > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 30px;
+}
+.pfd__rows dt {
+  font-size: var(--fs-ui);
+  line-height: 18px;
+  color: var(--ink-3);
+}
+.pfd__rows dd {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin: 0;
+  font-size: var(--fs-ui);
+  line-height: 18px;
+  color: var(--ink);
+}
+.pfd__rows .pfd__delta {
+  width: 12px;
+  height: 12px;
+}
+
+/* ---- Section headers ---- */
+.pfd__sec-head {
+  display: grid;
+  gap: 4px;
+}
+.pfd__sec-head p {
+  margin: 0;
+  font-size: var(--fs-ui);
+  line-height: 18px;
+  color: var(--ink-3);
+}
+
+/* ---- Token tables: a rounded grey header row, rows on the page, no outer frame ---- */
+.pfd__table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: var(--fs-ui);
+  line-height: 18px;
+}
+.pfd__table th {
+  height: 42px;
+  padding: 0 12px;
+  background: var(--well);
+  font-weight: var(--fw-body);
+  color: var(--ink-3);
+  text-align: right;
+  white-space: nowrap;
+}
+.pfd__table th:first-child {
+  border-radius: var(--r-sm) 0 0 var(--r-sm);
+  text-align: left;
+}
+.pfd__table th:last-child {
+  border-radius: 0 var(--r-sm) var(--r-sm) 0;
+}
+.pfd__table td {
+  height: 64px;
+  padding: 6px 12px;
+  text-align: right;
+  white-space: nowrap;
+}
+.pfd__table td:first-child {
+  text-align: left;
+  border-radius: var(--r-sm) 0 0 var(--r-sm);
+}
+.pfd__table td:last-child {
+  border-radius: 0 var(--r-sm) var(--r-sm) 0;
+}
+.pfd__table tbody tr:first-child td {
+  padding-top: 12px;
 }
 @media (hover: hover) and (pointer: fine) {
-  .pfd__rows:not([aria-busy]) .pfd__row:hover {
+  .pfd__table tbody tr:hover td {
     background: var(--well);
   }
 }
+.pfd__table small {
+  color: var(--ink-3);
+  font-size: var(--fs-ui);
+}
+.pfd__zero td {
+  color: var(--ink-3);
+}
 .pfd__coin {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 12px;
   min-width: 0;
-}
-.pfd__coin > img,
-.pfd__coin > svg {
-  flex: none;
 }
 .pfd__name {
   display: grid;
   min-width: 0;
 }
 .pfd__name b {
+  font-weight: var(--fw-body);
   overflow: hidden;
-  font-size: var(--fs-base);
-  line-height: 24px;
-  font-weight: var(--fw-ui);
   text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .pfd__name small {
+  font-size: var(--fs-xs);
+  line-height: 16px;
+}
+.pfd__face {
+  position: relative;
+  display: grid;
+  flex: none;
+  width: 32px;
+  height: 32px;
+}
+.pfd__badge {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  display: grid;
+  place-items: center;
+  border-radius: 5px;
+  box-shadow: 0 0 0 1.5px var(--bg);
+  background: var(--bg);
+}
+.pfd__badge--count {
+  min-width: 16px;
+  height: 16px;
+  padding: 0 3px;
+  background: var(--well);
+  font-size: 10px;
+  line-height: 16px;
+  font-weight: var(--fw-ui);
+  color: var(--ink-2);
+}
+.pfd__skel-dot {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+}
+.pfd__chg {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  font-size: var(--fs-ui);
-  line-height: 20px;
-  color: var(--ink-3);
-}
-.pfd__where {
-  display: inline-flex;
   gap: 2px;
 }
-.pfd__amt {
-  font-size: var(--fs-ui);
-  color: var(--ink-2);
-  white-space: nowrap;
-}
-.pfd__amt small {
-  color: var(--ink-3);
-}
-.pfd__val {
-  font-size: var(--fs-base);
-  font-weight: var(--fw-ui);
-  white-space: nowrap;
-}
-.pfd__share {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 36px;
+.pfd__alloc {
+  display: inline-flex;
   align-items: center;
   gap: 8px;
 }
-.pfd__share small {
-  font-size: var(--fs-xs);
-  color: var(--ink-3);
-  text-align: right;
-}
-.pfd__skel-dot {
-  flex: none;
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-}
-.pfd .pfd__skel-bar {
-  width: 100%;
-  height: 6px;
+.pfd__bar {
+  display: block;
+  width: 52px;
+  height: 4px;
   border-radius: var(--r-pill);
+  background: var(--hairline);
+  overflow: hidden;
 }
-.pfd__empty {
-  margin: 0;
-  padding: 24px 12px;
-  font-size: var(--fs-ui);
-  color: var(--ink-3);
-  text-align: center;
+.pfd__fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  transform-origin: left;
+  transition: transform var(--d-fast) var(--ease-out);
 }
 
-/* ---- By network, on demand ---- */
-.pfd__networks summary {
+/* "View all" pills */
+.pfd__more {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 36px;
-  padding: 0 4px;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: var(--r-pill);
+  box-shadow: inset 0 0 0 0.8px var(--hairline-strong);
   font-size: var(--fs-ui);
+  line-height: 16px;
   font-weight: var(--fw-ui);
-  color: var(--ink-2);
-  cursor: pointer;
-  list-style: none;
-  user-select: none;
+  color: var(--ink);
+  transition: transform var(--press);
 }
-.pfd__networks summary::-webkit-details-marker {
-  display: none;
+.pfd__more:active {
+  transform: scale(0.97);
 }
 @media (hover: hover) and (pointer: fine) {
-  .pfd__networks summary:hover {
-    color: var(--ink);
-  }
-}
-.pfd__networks summary svg {
-  transition: transform 200ms var(--ease-out);
-}
-.pfd__networks[open] summary svg {
-  transform: rotate(180deg);
-}
-.pfd__networks[open] .pf__list {
-  margin-top: 4px;
-  animation: pfd-in 200ms var(--ease-out);
-}
-@keyframes pfd-in {
-  from {
-    opacity: 0;
-    transform: translateY(-4px);
+  .pfd__more:hover {
+    background: var(--well);
   }
 }
 
-/* ---- Phone: stacked cards ---- */
-@media (max-width: 600px) {
-  .pfd {
-    gap: 16px;
+/* ---- Recent activity ---- */
+.pfd__acts {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pfd__act {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+}
+.pfd__act-main {
+  display: grid;
+  min-width: 0;
+}
+.pfd__act-main small {
+  font-size: var(--fs-xs);
+  line-height: 16px;
+  color: var(--ink-3);
+}
+.pfd__act-main b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-ui);
+  line-height: 18px;
+  font-weight: var(--fw-body);
+}
+.pfd__act-when {
+  font-size: var(--fs-ui);
+  line-height: 18px;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+
+/* ---- Empty and blocked states ---- */
+.pfd__block {
+  display: grid;
+  width: 100%;
+}
+.pfd__nodata {
+  margin: 0;
+  padding: 32px 0 16px;
+  font-size: var(--fs-ui);
+  line-height: 18px;
+  color: var(--ink-3);
+  text-align: center;
+}
+.pfd__noact {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+}
+.pfd__noact p {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: var(--fs-ui);
+  line-height: 18px;
+  color: var(--ink-3);
+}
+.pfd__link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-ui);
+  line-height: 18px;
+  font-weight: var(--fw-ui);
+  color: var(--ink);
+  transition: opacity var(--d-fast) var(--ease-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  .pfd__link:hover {
+    opacity: 0.7;
   }
-  .pfd__top {
-    flex-wrap: wrap;
-  }
-  .pfd .pfd__scope {
-    order: 3;
-    flex-basis: 100%;
-    grid-template-columns: repeat(3, 1fr);
-  }
-  .pfd__hero {
-    grid-template-columns: 1fr;
-  }
-  .pfd__total {
-    min-height: 48px;
-    font-size: 40px;
-    line-height: 48px;
-  }
-  .pfd__chart {
-    padding: 12px 14px;
-  }
-  .pfd__chart svg {
-    height: 40px;
-  }
-  .pfd__action {
-    flex-direction: column;
-    gap: 4px;
-    height: 64px;
-    font-size: var(--fs-xs);
-  }
-  .pfd__tokens {
-    padding: 0;
-    background: none;
-    box-shadow: none;
-  }
-  .pfd__thead {
-    display: none;
-  }
-  .pfd__rows {
-    gap: 8px;
-  }
-  .pfd__row {
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas:
-      'coin val'
-      'share amt';
-    gap: 10px 12px;
-    padding: 14px;
-    border-radius: var(--r-lg);
+}
+
+/* ---- Tokens tab ---- */
+.pfd__tview {
+  display: grid;
+  gap: 24px;
+}
+.pfd__thead {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.pfd__search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: min(280px, 100%);
+  height: 40px;
+  border-radius: var(--r-sm);
+  background: var(--well);
+  box-shadow: inset 0 0 0 0.8px var(--hairline);
+  color: var(--ink-3);
+}
+.pfd__search svg {
+  position: absolute;
+  left: 12px;
+  pointer-events: none;
+}
+.pfd__search input {
+  width: 100%;
+  height: 100%;
+  padding: 0 12px 0 40px;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: var(--fs-base);
+  color: var(--ink);
+  outline: none;
+}
+.pfd__search:focus-within {
+  box-shadow: inset 0 0 0 1px var(--ink-3);
+}
+.pfd__scroll {
+  overflow-x: auto;
+}
+.pfd__sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font: inherit;
+  color: var(--ink);
+}
+.pfd__hidden {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  height: 54px;
+  padding: 0 16px;
+  border-radius: var(--r-sm);
+  font-size: var(--fs-base);
+  line-height: 22px;
+  color: var(--ink-3);
+}
+.pfd__hidden svg {
+  transition: transform var(--d-fast) var(--ease-out);
+}
+.pfd__hidden[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+@media (hover: hover) and (pointer: fine) {
+  .pfd__hidden:hover {
     background: var(--well);
   }
-  .pfd__coin {
-    grid-area: coin;
+}
+
+/* ---- Activity tab: the history drawer's list, as plain rows ---- */
+.pfd__hist {
+  gap: 16px;
+}
+.pfd__hist .hist__list {
+  margin: 0;
+}
+.pfd__hist .hist__row {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) minmax(0, max-content);
+  align-items: center;
+}
+
+/* ---- Sample wallet, shown before a wallet is connected ---- */
+.pfd__lead {
+  position: relative;
+}
+/* The fold starts where the profile row does, under the banner rather than at the top of the page. */
+.pfd__lead .pfd__sentinel {
+  top: calc(100% + 24px);
+}
+.pfd__banner {
+  --grid-line: color-mix(in oklab, var(--hue-lime) 12%, transparent);
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: grid;
+  justify-items: center;
+  gap: 16px;
+  padding: 40px 24px;
+  border-radius: var(--r-lg);
+  background-color: color-mix(in oklab, var(--accent) 14%, var(--bg));
+  background-image:
+    linear-gradient(var(--grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
+  background-size: 24px 24px;
+  background-position: center;
+  text-align: center;
+}
+[data-theme='dark'] .pfd__banner {
+  --grid-line: color-mix(in oklab, var(--hue-lime) 9%, transparent);
+  background-color: color-mix(in oklab, var(--accent) 8%, var(--bg));
+}
+.pfd__banner-text {
+  position: relative;
+  max-width: 32ch;
+  margin: 0;
+  font-size: var(--fs-lg);
+  line-height: 26px;
+  color: var(--ink-3);
+  text-wrap: balance;
+}
+.pfd__banner-text b {
+  color: var(--ink);
+  font-weight: var(--fw-ui);
+}
+.pfd__banner .pfd__sign {
+  position: relative;
+}
+.pfd__shape {
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+}
+.pfd__shape--blob-a {
+  top: -48px;
+  left: -40px;
+  width: 128px;
+  height: 128px;
+  fill: var(--accent);
+  opacity: 0.7;
+}
+.pfd__shape--blob-b {
+  right: -56px;
+  bottom: -76px;
+  width: 156px;
+  height: 156px;
+  fill: var(--accent);
+  opacity: 0.45;
+}
+.pfd__shape--coin {
+  top: -24px;
+  right: 9%;
+  width: 72px;
+  height: 72px;
+  fill: none;
+  stroke: var(--hue-lime);
+  stroke-width: 2;
+  opacity: 0.45;
+}
+.pfd__shape--coin circle:last-child {
+  stroke-dasharray: 3 5;
+  stroke-linecap: round;
+}
+.pfd__shape--sq {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  background: var(--hue-lime);
+  opacity: 0.3;
+}
+.pfd__shape--sq-a {
+  bottom: 20px;
+  left: 15%;
+  transform: rotate(14deg);
+}
+.pfd__shape--sq-b {
+  top: 58%;
+  left: 5%;
+  width: 8px;
+  height: 8px;
+  transform: rotate(-10deg);
+}
+.pfd__shape--sq-c {
+  right: 21%;
+  bottom: 18px;
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--hue-lime);
+  opacity: 0.5;
+  transform: rotate(-18deg);
+}
+.pfd__shape--sq-d {
+  top: 34%;
+  right: 4%;
+  width: 9px;
+  height: 9px;
+  transform: rotate(22deg);
+}
+[data-theme='dark'] :is(.pfd__shape--blob-a, .pfd__shape--blob-b) {
+  opacity: 0.3;
+}
+.pfd__avatar--demo {
+  display: grid;
+  place-items: center;
+  background: var(--accent);
+  color: var(--accent-ink);
+  box-shadow: var(--accent-edge);
+}
+.pfd__demo-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+/* On a narrow row the name gives way first; the eye mark always stays in view. */
+.pfd__demo-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pfd__demo-name svg {
+  flex: none;
+  color: var(--ink-3);
+}
+/* The sample's token list trails off, so it reads as a preview rather than a wallet's full holdings. */
+.pfd__tokens[data-fade] .pfd__block {
+  -webkit-mask-image: linear-gradient(#000 45%, transparent 96%);
+  mask-image: linear-gradient(#000 45%, transparent 96%);
+}
+/* Room under the last section, so the floating bar never sits over it at the end of the page. */
+.pfd[data-demo] {
+  padding-bottom: 72px;
+}
+/* The sample name is one line with no address under it, so folding moves it sideways only. */
+.pfd[data-demo] .pfd__head[data-compact] .pfd__who {
+  transform: translateX(-24px);
+}
+.pfd__dock {
+  position: fixed;
+  bottom: max(24px, calc(env(safe-area-inset-bottom) + 16px));
+  left: 50%;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 6px 6px 6px 20px;
+  border-radius: var(--r-pill);
+  background: var(--bg);
+  box-shadow:
+    inset 0 0 0 0.8px var(--hairline-strong),
+    var(--pop-shadow);
+  font-size: var(--fs-ui);
+  line-height: 18px;
+  font-weight: var(--fw-ui);
+  color: var(--ink);
+  white-space: nowrap;
+  opacity: 0;
+  transform: translate(-50%, 16px);
+  pointer-events: none;
+  transition:
+    opacity 200ms var(--ease-out),
+    transform 200ms var(--ease-out);
+}
+.pfd__dock[data-shown] {
+  opacity: 1;
+  transform: translate(-50%, 0);
+  pointer-events: auto;
+}
+
+/* ---- Phone: one column; activity comes before the token list ---- */
+@media (max-width: 860px) {
+  .pfd__over {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      'hero'
+      'side'
+      'rule'
+      'recent'
+      'tokens';
   }
-  .pfd__val {
-    grid-area: val;
+  .pfd__rule {
+    margin: 0;
   }
-  .pfd__amt {
-    grid-area: amt;
+  .pfd__side {
+    margin-top: 0;
   }
-  .pfd__share {
-    grid-area: share;
+}
+@media (max-width: 600px) {
+  .pfd__profile {
+    gap: 10px;
+  }
+  /* The network control keeps its mark and chevron; the name is in its menu. */
+  .pfd__pill-text {
+    display: none;
+  }
+  .pfd__scope {
+    gap: 0;
+  }
+  .pfd__scope-opt {
+    padding: 0 8px;
+    font-size: var(--fs-xs);
+  }
+  .pfd__banner {
+    padding: 32px 20px;
+  }
+  .pfd__shape--coin {
+    top: -36px;
+    width: 60px;
+    height: 60px;
+  }
+}
+/* A 375px phone fits the name, three words and the network mark on one row only with everything a little tighter. */
+@media (max-width: 420px) {
+  .pfd__profile {
+    gap: 6px;
+  }
+  .pfd__avatar {
+    width: 40px;
+    height: 40px;
+  }
+  .pfd__head[data-compact] .pfd__avatar {
+    transform: scale(0.6);
+  }
+  .pfd__head[data-compact] .pfd__who {
+    transform: translate(-16px, 10px);
+  }
+  .pfd[data-demo] .pfd__head[data-compact] .pfd__who {
+    transform: translateX(-16px);
+  }
+  .pfd__addr {
+    font-size: var(--fs-ui);
+  }
+  .pfd__tools {
+    gap: 4px;
+  }
+  .pfd__scope-opt {
+    padding: 0 4px;
+  }
+  .pfd__demo-name {
+    gap: 4px;
+  }
+  .pfd__demo-name svg {
+    width: 14px;
+    height: 14px;
+  }
+  .pfd__pill {
+    gap: 2px;
+    padding: 0 8px;
+  }
+  .pfd__ranges {
+    gap: 2px;
+  }
+  .pfd__actions {
+    gap: 10px;
+  }
+  /* The overview table keeps token, value and P/L; price and balance live on the Tokens tab. */
+  .pfd__table:not(.pfd__table--full) :is(th, td):is(:nth-child(2), :nth-child(3)) {
+    display: none;
+  }
+  .pfd__table:not(.pfd__table--full) td:first-child {
+    white-space: normal;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .pfd__fill,
-  .pfd__networks summary svg {
-    transition: none;
+  .pfd__head {
+    --fold: 0ms;
   }
-  .pfd__networks[open] .pf__list {
+  .vchart__end::before,
+  .vchart__end::after {
     animation: none;
   }
-  .pfd__refresh:disabled svg {
-    animation-duration: 3s;
+  .pfd__fill,
+  .pfd__hidden svg,
+  .pfd__scope-pill {
+    transition: none;
+  }
+  .pfd__dock,
+  .pfd__dock[data-shown] {
+    transform: translate(-50%, 0);
   }
 }

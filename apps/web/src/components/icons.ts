@@ -8,6 +8,7 @@
  * Every glyph is imported from its own file so the dev server and tests never load a whole set.
  */
 import { sized } from './sizedIcon';
+import { ShieldCheckFilled, ShieldWarningFilled } from './shieldCheck';
 import {
   CheckCircleMini,
   ClockMini,
@@ -72,8 +73,6 @@ import { RepeatIcon as SolarRepeatBold } from '@solar-icons/react/bold/repeat';
 import { RoutingIcon as SolarRoutingBold } from '@solar-icons/react/bold/routing';
 import { SettingsIcon as SolarSettingsBold } from '@solar-icons/react/bold/settings';
 import { ShareIcon as SolarShareBold } from '@solar-icons/react/bold/share';
-import { ShieldCheckIcon as SolarShieldCheckBold } from '@solar-icons/react/bold/shield-check';
-import { ShieldWarningIcon as SolarShieldWarningBold } from '@solar-icons/react/bold/shield-warning';
 import { SmartphoneIcon as SolarSmartphoneBold } from '@solar-icons/react/bold/smartphone';
 import { SunIcon as SolarSunBold } from '@solar-icons/react/bold/sun';
 import { TargetIcon as SolarTargetBold } from '@solar-icons/react/bold/target';
@@ -134,10 +133,6 @@ import ReceiptPercentMini from '@heroicons/react/20/solid/ReceiptPercentIcon';
 import ReceiptPercentMicro from '@heroicons/react/16/solid/ReceiptPercentIcon';
 import ShareMini from '@heroicons/react/20/solid/ShareIcon';
 import ShareMicro from '@heroicons/react/16/solid/ShareIcon';
-import ShieldCheckMini from '@heroicons/react/20/solid/ShieldCheckIcon';
-import ShieldCheckMicro from '@heroicons/react/16/solid/ShieldCheckIcon';
-import ShieldExclamationMini from '@heroicons/react/20/solid/ShieldExclamationIcon';
-import ShieldExclamationMicro from '@heroicons/react/16/solid/ShieldExclamationIcon';
 import Square2StackMini from '@heroicons/react/20/solid/Square2StackIcon';
 import Square2StackMicro from '@heroicons/react/16/solid/Square2StackIcon';
 import Square3Stack3DMicro from '@heroicons/react/16/solid/Square3Stack3DIcon';
@@ -311,12 +306,9 @@ export const RepeatBold = sized(
 export const RoutingBold = sized(SolarRoutingBold, ArrowTurnDownRightMini, ArrowTurnDownRightMicro);
 export const SettingsBold = sized(SolarSettingsBold, Cog6ToothMini, Cog6ToothMicro);
 export const ShareBold = sized(SolarShareBold, ShareMini, ShareMicro);
-export const ShieldCheckBold = sized(SolarShieldCheckBold, ShieldCheckMini, ShieldCheckMicro);
-export const ShieldWarningBold = sized(
-  SolarShieldWarningBold,
-  ShieldExclamationMini,
-  ShieldExclamationMicro,
-);
+// The privacy shield is drawn in-house (solid shield, white check) so it reads the same at every size and tone.
+export const ShieldCheckBold = ShieldCheckFilled;
+export const ShieldWarningBold = ShieldWarningFilled;
 export const SmartphoneBold = sized(
   SolarSmartphoneBold,
   DevicePhoneMobileMini,

@@ -1,4 +1,6 @@
 import {
+  AltArrowDownLinear,
+  AltArrowRightLinear,
   ArrowLeftLinear,
   ArrowRightUpLinear,
   CheckCircleLinear,
@@ -10,14 +12,15 @@ import {
 } from './icons';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { AnimatePresence, m } from 'motion/react';
-import { DURATION, EASE_OUT } from '../lib/motion';
-import { useDialogFocus, useExit, useFlash } from '../lib/hooks';
+import { DURATION, EASE_OUT, POPOVER } from '../lib/motion';
+import { useDialogFocus, useExit, useFlash, usePopover } from '../lib/hooks';
 import {
   chainOf,
   COMING_SOON,
   decimalsOf,
   FEE,
   feePct,
+  NETWORK_CHOICES,
   floorTo,
   nativeNudge,
   poolAction,
@@ -26,11 +29,17 @@ import {
   fmt,
   toInput,
   tokensFor,
+  paid,
+  PRIVATE_BALANCE,
   usdOf,
   usdText,
+  TOKENS,
   type Activity,
+  type ChainId,
+  type PaidAmount,
   type Symbol,
 } from '../lib/market';
+import { NETWORKS } from '../lib/onchain';
 import { useMask, useSession } from '../lib/session';
 import { sanctionsBlock, useSanctions } from '../lib/sanctions';
 import { usePoolLive } from '../lib/pool';
@@ -38,10 +47,12 @@ import { shortMoor } from '../lib/address';
 import { Review } from './Review';
 import { RunMark } from './RunMark';
 import { Term } from './InfoTip';
-import { MetaMaskMark, TokenIcon } from './Logos';
+import { ChainMark, MetaMaskMark, TokenIcon } from './Logos';
+import { Mark } from './Mark';
 import { TokenSelect } from './TokenSelect';
 import { PublicMark, Shield } from './Shield';
 import { IconChip, type Hue } from './IconChip';
+import type { ChipSize } from './chipSize';
 import { NAV_GLYPHS } from './navItems';
 import { Reveal } from './Presence';
 import { localToken, useLocalAction } from '../lib/localAction';
@@ -253,6 +264,9 @@ function MoveInForm({ onDone }: { onDone: (message: string) => void }) {
       title: 'Into private balance',
       amount: `+${fmt(arrives)} ${symbol}`,
       status: 'Completed',
+      from: walletAddress,
+      to: PRIVATE_BALANCE,
+      moorFee: paid(moorFee, symbol),
     });
   const doneText = `${resultAmount(arrives)} ${symbol} is now in your private balance.`;
   const action = poolAction(usePoolLive(), disabled ? label : 'Review', disabled);
@@ -586,19 +600,30 @@ function LocalSync() {
       <span className="chip__label" data-hidden={busy || undefined}>
         Sync
       </span>
-      {busy && <RunMark state="running" size={14} />}
+      {busy && <RunMark state="running" size={16} />}
     </button>
   );
 }
 
 /** A tap-to-copy chip whose label turns to Copied for a moment; both labels share one cell so the width never moves. */
-function CopyChip({ what, text, onCopy }: { what: string; text: string; onCopy?: () => void }) {
+function CopyChip({
+  what,
+  text,
+  onCopy,
+  compact = false,
+}: {
+  what: string;
+  text: string;
+  onCopy?: () => void;
+  /** Icon only, for a row where the value beside it needs the room. */
+  compact?: boolean;
+}) {
   const [copied, flash] = useFlash<boolean>(false);
   return (
     <>
       <button
         type="button"
-        className="chip copy-chip"
+        className={compact ? 'chip copy-chip copy-chip--icon' : 'chip copy-chip'}
         aria-label={`Copy ${what}`}
         data-copied={copied || undefined}
         onClick={() => {
@@ -611,10 +636,12 @@ function CopyChip({ what, text, onCopy }: { what: string; text: string; onCopy?:
           <CopyLinear size={16} />
           <CheckLinear size={16} />
         </span>
-        <span className="copy-chip__text" aria-hidden="true">
-          <span>Copy</span>
-          <span>Copied</span>
-        </span>
+        {!compact && (
+          <span className="copy-chip__text" aria-hidden="true">
+            <span>Copy</span>
+            <span>Copied</span>
+          </span>
+        )}
       </button>
       <span className="sr-only" aria-live="polite">
         {copied ? `${what} copied` : ''}
@@ -623,26 +650,16 @@ function CopyChip({ what, text, onCopy }: { what: string; text: string; onCopy?:
   );
 }
 
-const KIND_GLYPH: Record<Activity['kind'], { icon: Icon; hue: Hue }> = {
-  Deposit: NAV_GLYPHS.deposit,
-  Swap: NAV_GLYPHS.swap,
-  Send: NAV_GLYPHS.send,
-  Withdraw: NAV_GLYPHS.withdraw,
-  Receive: { icon: HandMoneyBold, hue: 'blue' },
-};
-
-/** Fields the session may add to an entry later; read when present so the detail view can offer them. */
-type ActivityExtra = Activity & { time?: number; hash?: string; to?: string };
-
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const DAY_MS = 86_400_000;
 
 /**
- * When an entry happened, or null if it only says "Earlier". Entries carry display text: new ones read "Just now",
- * ones read back from the pool "Dec 17, 3:45 PM" (en-US, no year).
+ * When an entry happened, or null when nothing says. New entries carry a timestamp; older ones kept display text,
+ * "Just now" or "Dec 17, 3:45 PM" (en-US, local time, no year), which is read back as well as it can be.
  */
-function whenDate(a: ActivityExtra, now: Date): Date | null {
+function whenDate(a: Activity, now: Date): Date | null {
   if (typeof a.time === 'number' && a.time > 0) return new Date(a.time * 1000);
+  if (!a.when) return null;
   if (a.when === 'Just now') return now;
   const m = /^([A-Z][a-z]{2}) (\d{1,2}), (\d{1,2}):(\d{2})\s*(AM|PM)$/.exec(a.when);
   const month = m ? MONTHS.indexOf(m[1]!) : -1;
@@ -654,47 +671,84 @@ function whenDate(a: ActivityExtra, now: Date): Date | null {
   return d;
 }
 
-function dayLabel(d: Date | null, now: Date): string {
-  if (!d) return 'Earlier';
-  const start = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
-  const days = Math.round((start(now) - start(d)) / DAY_MS);
-  if (days <= 0) return 'Today';
-  if (days === 1) return 'Yesterday';
-  return d.toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric',
-  });
-}
+const pad = (n: number) => String(n).padStart(2, '0');
+// Older entries kept no seconds, so they show none rather than a made-up :00.
+const hasSeconds = (a: Activity) => typeof a.time === 'number' && a.time > 0;
 
-type Dated = { a: ActivityExtra; at: Date | null };
+/** "12/17/2026": every history time is UTC, so one entry reads the same on every device. */
+const utcDay = (d: Date) =>
+  `${pad(d.getUTCMonth() + 1)}/${pad(d.getUTCDate())}/${d.getUTCFullYear()}`;
+
+/** "08:45:12 UTC". */
+const utcClock = (d: Date, seconds: boolean) =>
+  `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}${seconds ? `:${pad(d.getUTCSeconds())}` : ''} UTC`;
+
+/** "Dec 17, 2026, 08:45:12 UTC". */
+const utcFull = (d: Date, seconds: boolean) =>
+  `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCFullYear()}, ${utcClock(d, seconds)}`;
+
+type Dated = { a: Activity; at: Date | null };
 
 function byDay(items: Activity[]): { label: string; rows: Dated[] }[] {
   const now = new Date();
   const groups = new Map<string, Dated[]>();
   for (const a of items) {
     const at = whenDate(a, now);
-    const label = dayLabel(at, now);
+    const label = at ? utcDay(at) : 'Earlier';
     groups.set(label, [...(groups.get(label) ?? []), { a, at }]);
   }
   return [...groups].map(([label, rows]) => ({ label, rows }));
 }
 
-/** The row's small print: the time of day under a day heading, or the entry's own text when it has no clock time. */
-function timeText({ a, at }: Dated) {
-  // "Just now" is only true for a minute; after that a dated entry shows its clock time like the rest.
-  if (!at || (a.when === 'Just now' && Date.now() - at.getTime() < 60_000)) return a.when;
-  return at.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
-}
-
 const sign = (amount: string) =>
   amount.startsWith('+') ? 'in' : /^[−-]/.test(amount) ? 'out' : undefined;
 
-function Amount({ a, className }: { a: Activity; className: string }) {
+/** The token an amount is in ("+9.9 USDC" is USDC), when it is one the app knows. */
+function symbolOf(amount: string): Symbol | undefined {
+  const tail = /(\S+)\s*$/.exec(amount)?.[1];
+  return TOKENS.find((t) => t.symbol === tail)?.symbol;
+}
+
+/** "USDC → DAI" for a swap, "Deposit USDC" for the rest. */
+function titleOf(a: Activity) {
+  if (a.pair) return `${a.pair[0]} → ${a.pair[1]}`;
+  const symbol = symbolOf(a.amount);
+  return symbol ? `${a.kind} ${symbol}` : a.kind;
+}
+
+/**
+ * "+1,603.99059 USDC" reads as "+1,603.99 USDC" in the list, so the network and time beside it stay whole
+ * on a phone. The detail keeps the exact amount.
+ */
+function shortAmount(amount: string) {
+  const m = /^([+−-]?)([\d,]+(?:\.\d+)?)(\s.*)$/.exec(amount);
+  const [, sign = '', number = '', unit = ''] = m ?? [];
+  const value = Number(number.replace(/,/g, ''));
+  if (!m || !Number.isFinite(value)) return amount;
+  const digits =
+    value >= 100
+      ? { maximumFractionDigits: 2 }
+      : value >= 1
+        ? { maximumFractionDigits: 4 }
+        : { maximumSignificantDigits: 4 };
+  return `${sign}${value.toLocaleString('en-US', digits)}${unit}`;
+}
+
+/** What came in, in green with a plus, over what went out, in grey with a minus; a one-sided entry has one line. */
+function Amounts({ a, className, short }: { a: Activity; className: string; short?: boolean }) {
+  const spent = a.sold ? `−${a.sold.replace(/^[+−-]/, '')}` : null;
+  const show = (amount: string) => (short ? shortAmount(amount) : amount);
   return (
-    <b className={className} data-sign={sign(a.amount)} data-status={a.status.toLowerCase()}>
-      {a.amount}
-    </b>
+    <span className={className} data-status={a.status.toLowerCase()}>
+      <b data-sign={sign(a.amount)} title={short ? a.amount : undefined}>
+        {show(a.amount)}
+      </b>
+      {spent && (
+        <span data-sign="out" title={short ? spent : undefined}>
+          {show(spent)}
+        </span>
+      )}
+    </span>
   );
 }
 
@@ -709,14 +763,121 @@ function PairIcons({ pair, size = 40 }: { pair: [Symbol, Symbol]; size?: number 
   );
 }
 
+const KIND_GLYPH: Record<Activity['kind'], { icon: Icon; hue: Hue }> = {
+  Deposit: NAV_GLYPHS.deposit,
+  Swap: NAV_GLYPHS.swap,
+  Send: NAV_GLYPHS.send,
+  Withdraw: NAV_GLYPHS.withdraw,
+  Receive: { icon: HandMoneyBold, hue: 'blue' },
+};
+
+/** Two tokens for a swap, the token for the rest; an entry in an unknown token keeps its action glyph. */
+function EntryIcon({ a, size }: { a: Activity; size: ChipSize }) {
+  if (a.pair) return <PairIcons pair={a.pair} size={size} />;
+  const symbol = symbolOf(a.amount);
+  if (symbol)
+    return (
+      <span aria-hidden="true">
+        <TokenIcon symbol={symbol} size={size} />
+      </span>
+    );
+  const glyph = KIND_GLYPH[a.kind];
+  return <IconChip icon={glyph.icon} hue={glyph.hue} size={size} />;
+}
+
 function HistoryEmpty({ children }: { children: ReactNode }) {
   return (
     <div className="hist-empty">
       <IconChip {...NAV_GLYPHS.history} size={40} />
       <p className="empty">{children}</p>
-      <p className="hist-empty__sub">
-        Your swaps, sends and withdrawals on this network will be listed here.
-      </p>
+      <p className="hist-empty__sub">Your swaps, sends and withdrawals will be listed here.</p>
+    </div>
+  );
+}
+
+type KindFilter = 'All' | 'Swap' | 'Deposit' | 'Send' | 'Withdraw';
+const KIND_TABS: KindFilter[] = ['All', 'Swap', 'Deposit', 'Send', 'Withdraw'];
+
+// A payment received is the other side of a send, so it lists under Send.
+const matchesKind = (a: Activity, k: KindFilter) =>
+  k === 'All' || a.kind === k || (k === 'Send' && a.kind === 'Receive');
+
+type NetFilter = ChainId | 'all';
+
+/** "All networks": four chain marks in a 2x2 grid, as the token picker's network filter shows it. */
+function AllNetworksMark({ size }: { size: number }) {
+  const cell = Math.round(size * 0.46);
+  return (
+    <span className="tallnets" style={{ width: size, height: size }} aria-hidden="true">
+      {NETWORK_CHOICES.slice(0, 4).map((c) => (
+        <ChainMark key={c.id} id={c.id} size={cell} />
+      ))}
+    </span>
+  );
+}
+
+function NetworkFilter({
+  value,
+  chains,
+  onChange,
+}: {
+  value: NetFilter;
+  chains: ChainId[];
+  onChange: (next: NetFilter) => void;
+}) {
+  const { open, setOpen, root, trigger, pick } = usePopover();
+  const name = value === 'all' ? 'All networks' : chainOf(value).name;
+  const choose = (next: NetFilter) => {
+    onChange(next);
+    pick();
+  };
+  return (
+    <div className="hist-net" ref={root}>
+      <button
+        type="button"
+        className="hist-net__btn"
+        ref={trigger}
+        aria-label={`Network: ${name}`}
+        aria-haspopup="true"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+      >
+        {value === 'all' ? <AllNetworksMark size={20} /> : <ChainMark id={value} size={18} />}
+        <AltArrowDownLinear size={16} aria-hidden="true" />
+      </button>
+      <AnimatePresence>
+        {open && (
+          // data-overlay keeps the drawer open while Escape closes this menu.
+          <m.div
+            className="tnets hist-net__menu"
+            role="group"
+            aria-label="Network"
+            data-overlay
+            {...POPOVER}
+          >
+            <ul className="tnets__list">
+              {(['all', ...chains] as NetFilter[]).map((c) => (
+                <li key={c}>
+                  <button
+                    type="button"
+                    className="tnets__row"
+                    data-choice
+                    aria-current={c === value || undefined}
+                    aria-pressed={c === value}
+                    onClick={() => choose(c)}
+                  >
+                    {c === 'all' ? <AllNetworksMark size={20} /> : <ChainMark id={c} size={20} />}
+                    <span className="tnets__name">
+                      {c === 'all' ? 'All networks' : chainOf(c).name}
+                    </span>
+                    {c === value && <Mark tone="ok" size={16} />}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </m.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
@@ -725,10 +886,18 @@ function HistoryList({
   items,
   onOpen,
   focusId,
+  kind,
+  onKind,
+  net,
+  onNet,
 }: {
   items: Activity[];
   onOpen: (id: string) => void;
   focusId: string | null;
+  kind: KindFilter;
+  onKind: (k: KindFilter) => void;
+  net: NetFilter;
+  onNet: (n: NetFilter) => void;
 }) {
   const list = useRef<HTMLDivElement>(null);
   // Coming back from an entry puts focus on the row it was opened from.
@@ -739,51 +908,63 @@ function HistoryList({
       ?.focus({ preventScroll: true });
   }, [focusId]);
 
+  const chains = NETWORK_CHOICES.map((c) => c.id).filter((id) => items.some((a) => a.chain === id));
+  const shown = items.filter((a) => matchesKind(a, kind) && (net === 'all' || a.chain === net));
+
   return (
     <div className="hist" ref={list}>
-      {byDay(items).map(({ label, rows }) => (
+      <div className="hist__bar">
+        <div className="hist__tabs" role="group" aria-label="Type">
+          {KIND_TABS.map((k) => (
+            <button
+              key={k}
+              type="button"
+              className="hist__tab"
+              aria-pressed={k === kind}
+              onClick={() => onKind(k)}
+            >
+              {k}
+            </button>
+          ))}
+        </div>
+        <NetworkFilter value={net} chains={chains} onChange={onNet} />
+      </div>
+      {shown.length === 0 && <p className="hist__none">Nothing here yet.</p>}
+      {byDay(shown).map(({ label, rows }) => (
         <section key={label} className="hist__group" aria-label={label}>
           <h3 className="hist__day">{label}</h3>
           <ol className="hist__list">
-            {rows.map((row) => {
-              const { a } = row;
-              const glyph = KIND_GLYPH[a.kind];
-              return (
-                <li key={a.id}>
-                  <button
-                    type="button"
-                    className="hist__row"
-                    data-id={a.id}
-                    onClick={() => onOpen(a.id)}
-                  >
-                    <span className="hist__icon">
-                      {a.pair ? (
-                        <PairIcons pair={a.pair} />
-                      ) : (
-                        <IconChip icon={glyph.icon} hue={glyph.hue} size={40} />
-                      )}
-                    </span>
-                    <span className="hist__main">
-                      <b>{a.pair ? `${a.pair[0]} → ${a.pair[1]}` : a.kind}</b>
-                      <span>
-                        {a.pair ? (a.status === 'Completed' ? timeText(row) : a.status) : a.title}
-                      </span>
-                    </span>
-                    <span className="hist__side">
-                      <Amount a={a} className="hist__amt" />
-                      {/* A finished entry shows when it happened; one still open or failed shows that instead. */}
-                      {a.pair ? null : a.status === 'Completed' ? (
-                        <span>{timeText(row)}</span>
-                      ) : (
-                        <span className={`status status--${a.status.toLowerCase()}`}>
-                          {a.status}
+            {rows.map(({ a, at }) => (
+              <li key={a.id}>
+                <button
+                  type="button"
+                  className="hist__row"
+                  data-id={a.id}
+                  onClick={() => onOpen(a.id)}
+                >
+                  <span className="hist__icon">
+                    <EntryIcon a={a} size={32} />
+                  </span>
+                  <span className="hist__main">
+                    <b>{titleOf(a)}</b>
+                    <span className="hist__meta">
+                      <span className="hist__net">{chainOf(a.chain).name}</span>
+                      {at && <span>{` · ${utcClock(at, hasSeconds(a))}`}</span>}
+                      {a.status !== 'Completed' && (
+                        <span>
+                          {' · '}
+                          <span className={`status status--${a.status.toLowerCase()}`}>
+                            {a.status}
+                          </span>
                         </span>
                       )}
                     </span>
-                  </button>
-                </li>
-              );
-            })}
+                  </span>
+                  <Amounts a={a} className="hist__side hist__amt" short />
+                  <AltArrowRightLinear size={16} className="hist__chev" aria-hidden="true" />
+                </button>
+              </li>
+            ))}
           </ol>
         </section>
       ))}
@@ -791,10 +972,113 @@ function HistoryList({
   );
 }
 
-const short = (s: string) => (s.length > 14 ? `${s.slice(0, 8)}…${s.slice(-6)}` : s);
+/** Shortened in the middle, so both ends of an address or hash stay checkable. */
+const short = (s: string) => {
+  const head = s.startsWith('0x') ? 6 : s.indexOf('1') + 5;
+  return s.length > head + 8 ? `${s.slice(0, head)}…${s.slice(-4)}` : s;
+};
 
-function HistoryDetail({ a, onBack }: { a: ActivityExtra; onBack: () => void }) {
-  const glyph = KIND_GLYPH[a.kind];
+const KIND_TYPE: Record<Activity['kind'], string> = {
+  Deposit: 'Deposit',
+  Swap: 'Private swap',
+  Send: 'Private send',
+  Receive: 'Received',
+  Withdraw: 'Withdrawal',
+};
+
+const toWallet = (a: Activity) => !!a.to?.startsWith('0x') || /To 0x/.test(a.title);
+
+function typeOf(a: Activity) {
+  if (a.kind === 'Send' && toWallet(a)) return 'Send to wallet';
+  return KIND_TYPE[a.kind];
+}
+
+/** Whether the amount shows onchain. A swap's pair and amounts always do, as the trade card says too. */
+const shows = (a: Activity) =>
+  a.kind === 'Deposit' ||
+  a.kind === 'Swap' ||
+  (a.kind !== 'Receive' && (a.scope === 'public' || toWallet(a)));
+
+/** What an onlooker can read about the entry, and what stays private; shown in the Visibility tip. */
+function visibility(a: Activity) {
+  if (a.kind === 'Deposit')
+    return 'Your wallet, the token and the amount show onchain. What you do with it next stays private.';
+  if (a.kind === 'Swap')
+    return 'The pair and the amounts show onchain, as for every swap. Who swapped stays private.';
+  if (a.kind === 'Receive') return 'Who sent it and how much stay private.';
+  if (a.scope === 'public' || toWallet(a))
+    return 'The receiving wallet, the token and the amount show onchain. Which private balance paid stays private.';
+  return 'Who got it and how much stay private. Onchain it reads as one more pool transaction.';
+}
+
+/** A fee as "0.003 ETH · $4.38": the dollar value as it was when the action ran, left out if the price was unknown. */
+const paidText = (p: PaidAmount, free = false) =>
+  free && p.amount === 0
+    ? 'Free'
+    : `${fmt(p.amount, 8)} ${p.symbol}${p.usd !== undefined ? ` · ${usdText(p.usd)}` : ''}`;
+
+/**
+ * A full address or hash, shortened in the middle with the whole value on hover. With an explorer for the chain it is a
+ * link to the address or transaction page; without one (the local test chain) it is plain text.
+ */
+function Hex({ value, href }: { value: string; what?: string; href?: string | undefined }) {
+  return href ? (
+    <a className="hist__mono hist__link" href={href} target="_blank" rel="noreferrer" title={value}>
+      {short(value)}
+    </a>
+  ) : (
+    <span className="hist__mono" title={value}>
+      {short(value)}
+    </span>
+  );
+}
+
+function Party({
+  value,
+  explorer,
+}: {
+  value: string;
+  what?: string;
+  explorer?: string | undefined;
+}) {
+  if (value === PRIVATE_BALANCE)
+    return (
+      <span className="hist__vis">
+        <Shield kind="private" size={16} />
+        Private balance
+      </span>
+    );
+  // Moor addresses have no explorer page; 0x addresses do.
+  const href = explorer && value.startsWith('0x') ? `${explorer}/address/${value}` : undefined;
+  return <Hex value={value} href={href} />;
+}
+
+const PRIVATE_TIP = 'Your balance inside the pool. Only you can see it.';
+
+function Row({
+  label,
+  tip,
+  children,
+}: {
+  label: string;
+  tip?: string | undefined;
+  children: ReactNode;
+}) {
+  return (
+    <div>
+      <dt>{tip ? <Term tip={tip}>{label}</Term> : label}</dt>
+      <dd>{children}</dd>
+    </div>
+  );
+}
+
+function HistoryDetail({ a, onBack }: { a: Activity; onBack: () => void }) {
+  const { walletAddress = '' } = useSession();
+  const net = NETWORKS[a.chain];
+  const at = whenDate(a, new Date());
+  const explorer = net?.explorer;
+  const link = a.link ?? (a.hash && explorer ? `${explorer}/tx/${a.hash}` : undefined);
+  const sender = a.sender ?? (a.relayed === false && walletAddress ? walletAddress : undefined);
   return (
     <div
       className="hist-detail"
@@ -813,75 +1097,89 @@ function HistoryDetail({ a, onBack }: { a: ActivityExtra; onBack: () => void }) 
         onClick={onBack}
         autoFocus
       >
-        <ArrowLeftLinear size={20} aria-hidden="true" />
+        <ArrowLeftLinear size={18} aria-hidden="true" />
         All activity
       </button>
       <div className="hist-detail__hero">
-        {a.pair ? (
-          <PairIcons pair={a.pair} size={48} />
-        ) : (
-          <IconChip icon={glyph.icon} hue={glyph.hue} size={48} />
+        <EntryIcon a={a} size={48} />
+        <span className="hist-detail__kind">{titleOf(a)}</span>
+        <Amounts a={a} className="hist-detail__amt" />
+        {a.status !== 'Completed' && (
+          <span className={`status status--${a.status.toLowerCase()}`}>{a.status}</span>
         )}
-        <span className="hist-detail__kind">{a.pair ? `${a.pair[0]} → ${a.pair[1]}` : a.kind}</span>
-        <Amount a={a} className="hist-detail__amt" />
-        <span className={`status status--${a.status.toLowerCase()}`}>{a.status}</span>
       </div>
       <dl className="hist__detail">
+        <Row label="Status">{a.status}</Row>
+        <Row label="Type">{typeOf(a)}</Row>
+        <Row label="Time">{at ? utcFull(at, hasSeconds(a)) : '—'}</Row>
+        <Row label="Network">{chainOf(a.chain).name}</Row>
         {a.sold ? (
           <>
-            <div>
-              <dt>Sold</dt>
-              <dd>{a.sold}</dd>
-            </div>
-            <div>
-              <dt>Received</dt>
-              <dd>{a.amount.replace(/^\+/, '')}</dd>
-            </div>
+            <Row label="Sold">{a.sold.replace(/^[+−-]/, '')}</Row>
+            <Row label="Received">{a.amount.replace(/^[+−-]/, '')}</Row>
           </>
         ) : (
-          <div>
-            <dt>Details</dt>
-            <dd>{a.title}</dd>
-          </div>
+          <Row label="Amount">{a.amount.replace(/^[+−-]/, '')}</Row>
         )}
-        {a.to && (
-          <div>
-            <dt>Recipient</dt>
-            <dd className="hist__copy">
-              <span title={a.to}>{short(a.to)}</span>
-              <CopyChip what="recipient address" text={a.to} />
-            </dd>
-          </div>
+        {a.from && (
+          <Row label="From" tip={a.from === PRIVATE_BALANCE ? PRIVATE_TIP : undefined}>
+            <Party value={a.from} explorer={explorer} />
+          </Row>
         )}
-        <div>
-          <dt>Visibility</dt>
-          <dd className="hist__vis">
-            <Shield kind={a.scope} size={16} />
-            {a.scope === 'private' ? 'Private: not readable onchain' : 'Public onchain'}
-          </dd>
-        </div>
-        <div>
-          <dt>Network</dt>
-          <dd>{chainOf(a.chain).name}</dd>
-        </div>
-        <div>
-          <dt>When</dt>
-          <dd>{a.when}</dd>
-        </div>
+        {a.to ? (
+          <Row label="To" tip={a.to === PRIVATE_BALANCE ? PRIVATE_TIP : undefined}>
+            <Party value={a.to} explorer={explorer} />
+          </Row>
+        ) : (
+          // Older entries kept only their one-line summary.
+          !a.from && <Row label="Details">{a.title}</Row>
+        )}
+        {a.moorFee && <Row label="Moor fee">{paidText(a.moorFee, true)}</Row>}
+        {a.relayerFee && (
+          <Row
+            label="Relayer fee"
+            tip="Paid to the relayer that sent the transaction, so your wallet stays out of it."
+          >
+            {paidText(a.relayerFee)}
+          </Row>
+        )}
+        {(a.gas || a.relayed) && (
+          <Row
+            label="Network gas"
+            tip={a.relayed ? 'The relayer paid the gas. Its fee covers it.' : undefined}
+          >
+            {a.gas ? paidText(a.gas) : '—'}
+          </Row>
+        )}
+        {sender && (
+          <Row
+            label="Sent by"
+            tip={
+              a.relayed
+                ? 'The relayer that sent the transaction. Your wallet does not show onchain.'
+                : 'Your wallet sent the transaction.'
+            }
+          >
+            <Hex value={sender} href={explorer ? `${explorer}/address/${sender}` : undefined} />
+          </Row>
+        )}
         {a.hash && (
-          <div>
-            <dt>Transaction</dt>
-            <dd className="hist__copy">
-              <span title={a.hash}>{short(a.hash)}</span>
-              <CopyChip what="transaction hash" text={a.hash} />
-            </dd>
-          </div>
+          <Row label="Transaction hash">
+            <Hex value={a.hash} href={link} />
+          </Row>
         )}
+        {a.block !== undefined && <Row label="Block">{a.block.toLocaleString('en-US')}</Row>}
+        <Row label="Visibility" tip={visibility(a)}>
+          <span className="hist__vis">
+            <Shield kind={shows(a) ? 'public' : 'private'} size={16} />
+            {shows(a) ? 'Public' : 'Private'}
+          </span>
+        </Row>
       </dl>
-      {a.link && (
+      {link && !a.hash && (
         <a
           className="act act--sm act--quiet hist-detail__link"
-          href={a.link}
+          href={link}
           target="_blank"
           rel="noreferrer"
         >
@@ -905,14 +1203,16 @@ const historyViews = {
 };
 
 export function HistoryPanel({ onClose }: { onClose: () => void }) {
-  const { connected, unlocked, activity, chain } = useSession();
+  const { connected, unlocked, allActivity } = useSession();
   const live = usePoolLive();
   const [openId, setOpenId] = useState<string | null>(null);
   const [returnTo, setReturnTo] = useState<string | null>(null);
+  const [kind, setKind] = useState<KindFilter>('All');
+  const [net, setNet] = useState<NetFilter>('all');
   const views = useRef<HTMLDivElement>(null);
   const listScroll = useRef(0);
   // Deposits and payouts to a wallet are public onchain but belong to the private balance's story, so all show here.
-  const items = activity;
+  const items = allActivity;
   const opened = items.find((a) => a.id === openId) ?? null;
   const dir = opened ? 1 : -1;
 
@@ -938,8 +1238,8 @@ export function HistoryPanel({ onClose }: { onClose: () => void }) {
         <HistoryEmpty>Connect your wallet to see your history.</HistoryEmpty>
       ) : live && !unlocked ? (
         <HistoryEmpty>Sign on the main screen to read your history on this device.</HistoryEmpty>
-      ) : !live || items.length === 0 ? (
-        <HistoryEmpty>No activity on {chainOf(chain).name} yet.</HistoryEmpty>
+      ) : items.length === 0 ? (
+        <HistoryEmpty>No activity yet.</HistoryEmpty>
       ) : (
         <div className="hist-views" ref={views}>
           <AnimatePresence mode="popLayout" initial={false} custom={dir}>
@@ -954,7 +1254,15 @@ export function HistoryPanel({ onClose }: { onClose: () => void }) {
               {opened ? (
                 <HistoryDetail a={opened} onBack={back} />
               ) : (
-                <HistoryList items={items} onOpen={open} focusId={returnTo} />
+                <HistoryList
+                  items={items}
+                  onOpen={open}
+                  focusId={returnTo}
+                  kind={kind}
+                  onKind={setKind}
+                  net={net}
+                  onNet={setNet}
+                />
               )}
             </m.div>
           </AnimatePresence>

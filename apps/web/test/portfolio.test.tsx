@@ -1,7 +1,8 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { setPrices, ZERO_BALANCES } from '../src/lib/market';
+import { CHAINS, setPrices, ZERO_BALANCES, type Activity } from '../src/lib/market';
+import { recordSnapshot } from '../src/lib/portfolioHistory';
 
 const session = {
   connected: true,
@@ -11,6 +12,9 @@ const session = {
   loadAllChains: vi.fn(),
   allLoading: false,
   settings: { hideBalances: false },
+  walletAddress: '0x00000000000000000000000000000000000000a1',
+  walletShort: '0x0000…00a1',
+  allActivity: [] as Activity[],
 };
 
 vi.mock('../src/lib/session', () => ({
@@ -34,38 +38,131 @@ beforeEach(() => {
   session.publicByChain = {};
   session.privateByChain = {};
   session.settings.hideBalances = false;
+  session.allActivity = [];
+  localStorage.clear();
 });
 
 describe('portfolio dashboard', () => {
   it('shows skeleton rows while balances load', () => {
     session.allLoading = true;
     renderPage();
-    const rows = screen.getByRole('list', { name: 'Loading tokens' });
-    expect(within(rows).getAllByRole('listitem')).toHaveLength(3);
-    expect(screen.getByRole('button', { name: 'Reading balances' })).toBeDisabled();
+    const table = screen.getByRole('table');
+    expect(table).toHaveAttribute('aria-busy', 'true');
+    expect(within(table).getAllByRole('row')).toHaveLength(4);
   });
 
-  it('lists held tokens with value and share, largest first', () => {
-    session.publicByChain = { base: { ...ZERO_BALANCES, ETH: 1, USDC: 500 } };
+  it('shows the address, the network filter and the three views', () => {
     renderPage();
     expect(screen.getByRole('heading', { level: 1, name: 'Portfolio' })).toBeInTheDocument();
-    const rows = within(screen.getByRole('region', { name: 'Tokens' })).getAllByRole('listitem');
+    expect(screen.getByText('0x0000…00a1')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Network: All networks' })).toBeInTheDocument();
+    const tabs = screen.getAllByRole('tab');
+    expect(tabs.map((t) => t.textContent)).toEqual(['Overview', 'Tokens', 'Activity']);
+    expect(tabs[0]).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('lists held tokens by value, with an em dash for unknown profit', () => {
+    session.publicByChain = { base: { ...ZERO_BALANCES, ETH: 1, USDC: 500 } };
+    renderPage();
+    const region = screen.getByRole('region', { name: /^Tokens/ });
+    expect(region).toHaveTextContent('2 tokens');
+    const rows = within(region).getAllByRole('row').slice(1);
     expect(rows).toHaveLength(2);
     expect(rows[0]).toHaveTextContent('Ethereum');
     expect(rows[0]).toHaveTextContent('$2,000.00');
-    expect(rows[0]).toHaveTextContent('80%');
-    expect(rows[0]).toHaveTextContent('held in public');
+    expect(rows[0]).toHaveTextContent('—');
     expect(rows[1]).toHaveTextContent('USD Coin');
   });
 
-  it('keeps the private and public facts one tap away', () => {
+  it('shows the full token table with allocation and hidden tokens on the Tokens tab', () => {
+    session.publicByChain = { base: { ...ZERO_BALANCES, ETH: 1, USDC: 500 } };
     renderPage();
-    expect(
-      screen.getByRole('button', { name: 'What is private and what is public?' }),
-    ).toHaveAccessibleDescription(/anyone can look it up onchain/i);
+    fireEvent.click(screen.getByRole('tab', { name: 'Tokens' }));
+    const table = screen.getByRole('table');
+    expect(within(table).getByRole('columnheader', { name: 'Allocation' })).toBeInTheDocument();
+    expect(within(table).getAllByRole('row')[1]).toHaveTextContent('80%');
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search tokens' }), {
+      target: { value: 'usd' },
+    });
+    expect(within(table).getAllByRole('row')).toHaveLength(2);
+    const hidden = screen.getByRole('button', { name: /^Hidden tokens/ });
+    fireEvent.click(hidden);
+    expect(hidden).toHaveAttribute('aria-expanded', 'true');
+    expect(within(table).getByText('Tether USD')).toBeInTheDocument();
   });
 
-  it('switches scope without losing the private balance prompt', () => {
+  it('shows no change until two values are recorded', () => {
+    session.publicByChain = Object.fromEntries(CHAINS.map((c) => [c.id, { ...ZERO_BALANCES }]));
+    session.publicByChain.base = { ...ZERO_BALANCES, ETH: 1 };
+    renderPage();
+    expect(screen.getAllByText('$0.00 (–)').length).toBeGreaterThan(0);
+    expect(screen.getByText('today')).toBeInTheDocument();
+  });
+
+  it('shows an empty token table and no recent activity', () => {
+    session.publicByChain = Object.fromEntries(CHAINS.map((c) => [c.id, { ...ZERO_BALANCES }]));
+    renderPage();
+    const tokens = screen.getByRole('region', { name: /^Tokens/ });
+    expect(within(tokens).getByRole('columnheader', { name: 'Token' })).toBeInTheDocument();
+    expect(tokens).toHaveTextContent('No data found');
+    expect(within(tokens).getByRole('button', { name: 'View all tokens' })).toBeInTheDocument();
+    const recent = screen.getByRole('region', { name: 'Recent activity' });
+    expect(recent).toHaveTextContent('0 transactions in the last 7 days');
+    expect(recent).toHaveTextContent('No recent activity');
+    fireEvent.click(within(recent).getByRole('button', { name: 'See activity on all networks' }));
+    expect(session.loadAllChains).toHaveBeenCalled();
+  });
+
+  it('shows the change from recorded values, without money moved in', () => {
+    const book = CHAINS.map((c) => c.id).join('+');
+    const t = Date.now() - 3_600_000;
+    recordSnapshot(session.walletAddress, book, { t, v: { public: 900 }, p: { ETH: 1800 } });
+    session.allActivity = [
+      {
+        id: 'r1',
+        chain: 'base',
+        scope: 'public',
+        kind: 'Receive',
+        title: '',
+        amount: '+0.5 ETH',
+        status: 'Completed',
+        time: Math.floor((t + 60_000) / 1000),
+        to: '0xfriend',
+      },
+    ];
+    // Every network read, so the public total is known and gets recorded.
+    session.publicByChain = Object.fromEntries(CHAINS.map((c) => [c.id, { ...ZERO_BALANCES }]));
+    session.publicByChain.base = { ...ZERO_BALANCES, ETH: 1 };
+    renderPage();
+    const keys = Object.keys(localStorage);
+    // The page records under the networks it reads; the fixture above must match that key.
+    expect(keys).toHaveLength(1);
+    expect(keys[0]).toContain(book);
+    const scopes = screen.getByRole('radiogroup', { name: 'Balance to show' });
+    expect(within(scopes).getByRole('radio', { name: 'All' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    fireEvent.click(within(scopes).getByRole('radio', { name: 'Public' }));
+    expect(within(scopes).getByRole('radio', { name: 'Public' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    // $900 at the start, 0.5 ETH received (worth $900 at the price then), $2,000 now: $200 gained.
+    expect(screen.getByText('$200.00 (22.22%)')).toBeInTheDocument();
+    expect(screen.getByText('today')).toBeInTheDocument();
+    // 1 ETH held, 0.5 ETH of it received at a recorded $1,800: the other half has no known cost.
+    const perf = screen.getByRole('region', { name: 'Performance' });
+    expect(perf).toHaveTextContent(/^Performance.*Public/);
+    expect(perf).toHaveTextContent('Unrealized return—');
+    expect(perf).toHaveTextContent('Realized return$0.00');
+    expect(perf).toHaveTextContent('Total return—');
+    expect(screen.getByRole('img', { name: 'Public value over the past day' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('radio', { name: '1W' }));
+    expect(screen.getByText('this week')).toBeInTheDocument();
+  });
+
+  it('asks to sign for the private balance', () => {
     session.publicByChain = { base: { ...ZERO_BALANCES, ETH: 1 } };
     const props = renderPage();
     fireEvent.click(screen.getByRole('radio', { name: 'Private' }));
@@ -76,10 +173,30 @@ describe('portfolio dashboard', () => {
     } else {
       expect(screen.getAllByText('Coming soon').length).toBeGreaterThan(0);
     }
-    fireEvent.click(screen.getByRole('radio', { name: 'Public' }));
-    expect(
-      within(screen.getByRole('region', { name: 'Tokens' })).getByText('Ethereum'),
-    ).toBeInTheDocument();
+  });
+
+  it('lists recent activity and the full list on the Activity tab', () => {
+    session.allActivity = [
+      {
+        id: 'd1',
+        chain: 'base',
+        scope: 'public',
+        kind: 'Deposit',
+        title: '',
+        amount: '+1.5 ETH',
+        status: 'Completed',
+        time: Date.UTC(2026, 11, 16, 8, 45, 12) / 1000,
+      },
+    ];
+    renderPage();
+    const recent = screen.getByRole('region', { name: 'Recent activity' });
+    expect(recent).toHaveTextContent(/\d+ transactions? in the last 7 days/);
+    expect(recent).toHaveTextContent('Deposited');
+    expect(recent).toHaveTextContent('1.5 ETH');
+    fireEvent.click(within(recent).getByRole('button', { name: 'View all activity' }));
+    expect(screen.getByRole('tab', { name: 'Activity' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('heading', { name: '12/16/2026' })).toBeInTheDocument();
+    expect(screen.getByText(/08:45:12 UTC/)).toBeInTheDocument();
   });
 
   it('runs the quick actions', () => {
@@ -93,8 +210,73 @@ describe('portfolio dashboard', () => {
 
   it('hides figures when balances are hidden', () => {
     session.settings.hideBalances = true;
-    session.publicByChain = { base: { ...ZERO_BALANCES, ETH: 1 } };
+    session.publicByChain = { base: { ...ZERO_BALANCES, ETH: 0.5 } };
     renderPage();
-    expect(screen.queryByText('$2,000.00')).toBeNull();
+    expect(screen.queryByText(/\$1,000/)).toBeNull();
+    expect(screen.queryByText('0.5')).toBeNull();
+  });
+
+  it('moves between balances with the arrow keys', () => {
+    renderPage();
+    const group = within(screen.getByRole('radiogroup', { name: 'Balance to show' }));
+    const all = group.getByRole('radio', { name: 'All' });
+    expect(all).toHaveAttribute('tabindex', '0');
+    fireEvent.keyDown(all, { key: 'ArrowRight' });
+    expect(group.getByRole('radio', { name: 'Private' })).toHaveAttribute('aria-checked', 'true');
+    fireEvent.keyDown(group.getByRole('radio', { name: 'Private' }), { key: 'ArrowLeft' });
+    fireEvent.keyDown(all, { key: 'ArrowLeft' });
+    expect(group.getByRole('radio', { name: 'Public' })).toHaveAttribute('aria-checked', 'true');
+  });
+});
+
+describe('portfolio before a wallet is connected', () => {
+  beforeEach(() => {
+    session.connected = false;
+    session.walletAddress = '';
+    session.walletShort = '';
+  });
+
+  afterEach(() => {
+    session.walletAddress = '0x00000000000000000000000000000000000000a1';
+    session.walletShort = '0x0000…00a1';
+  });
+
+  it('offers to connect from the banner, the action tiles and the floating bar', () => {
+    const props = renderPage();
+    expect(screen.getByText('Connect a wallet')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
+    const nav = screen.getByRole('navigation', { name: 'Actions' });
+    fireEvent.click(within(nav).getByRole('button', { name: 'Swap' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Connect wallet', hidden: true }));
+    expect(props.onConnect).toHaveBeenCalledTimes(3);
+    expect(props.onTab).not.toHaveBeenCalled();
+    expect(session.loadAllChains).not.toHaveBeenCalled();
+  });
+
+  it('lays out a labelled sample wallet with tokens, returns and activity', () => {
+    renderPage();
+    expect(screen.getByText('Demo wallet')).toBeInTheDocument();
+    const tokens = screen.getByRole('region', { name: /^Tokens/ });
+    expect(tokens).toHaveTextContent('4 tokens');
+    const names = within(tokens)
+      .getAllByRole('row')
+      .slice(1)
+      .map((r) => r.querySelector('b')?.textContent);
+    expect(names).toHaveLength(4);
+    expect(names).toContain('Ethereum');
+    const perf = screen.getByRole('region', { name: 'Performance' });
+    expect(perf).not.toHaveTextContent('—');
+    const recent = screen.getByRole('region', { name: 'Recent activity' });
+    expect(within(recent).getAllByRole('listitem').length).toBeGreaterThan(0);
+    expect(screen.getByRole('img', { name: 'All value over the past day' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('radio', { name: '1Y' }));
+    expect(screen.getByText('this year')).toBeInTheDocument();
+  });
+
+  it('never records the sample', () => {
+    renderPage();
+    fireEvent.click(screen.getByRole('radio', { name: 'Public' }));
+    fireEvent.click(screen.getByRole('radio', { name: '1W' }));
+    expect(localStorage.length).toBe(0);
   });
 });

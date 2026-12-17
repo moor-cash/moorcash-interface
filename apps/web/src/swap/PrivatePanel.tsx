@@ -9,9 +9,11 @@ import {
   feePct,
   poolAction,
   chainOf,
+  paid,
+  PRIVATE_BALANCE,
 } from '../lib/market';
 import { usePoolLive } from '../lib/pool';
-import { useSession } from '../lib/session';
+import { useSession, type NewActivity } from '../lib/session';
 import { useChainReset } from '../lib/useChainReset';
 import { getAddress } from 'viem';
 import { EVM_ADDRESS_HINT, evmAddressProblem, shortHex } from '../lib/address';
@@ -19,13 +21,21 @@ import { InfoTip, Term } from '../components/InfoTip';
 import { ActionButton, Details, FeeCell, TradeSummary, WalletWarning } from './parts';
 import { resultAmount, useInlineRun } from './inlineRun';
 import { relayerRow, useDepositFirst, visibleRow } from './rows';
+import { TIPS } from './tips';
 import { AnimatePresence, m } from 'motion/react';
 import { DURATION, EASE_OUT } from '../lib/motion';
 import { Pop, Reveal } from '../components/Presence';
 import { Well } from '../components/Well';
 import { Shield } from '../components/Shield';
 import { drawRelay, feeSummary, senderNote, useRelay, walletChoice } from './privacy';
-import { localToken, moorAddressCheck, moorPrefix, useLocalAction } from '../lib/localAction';
+import {
+  localToken,
+  moorAddressCheck,
+  moorPrefix,
+  relayerFeeFacts,
+  useLocalAction,
+  type EngineEntry,
+} from '../lib/localAction';
 import { isUserRejection } from '../lib/onchain';
 import { FeeIncrease } from '../components/FeeIncrease';
 import type { LocalPlan } from '../private/localPool';
@@ -82,9 +92,6 @@ export function PrivateGate({ onConnect }: { onConnect: () => void }) {
         primary
         run={run}
       />
-      {chain === 'local' && (
-        <p className="gate__sim">Local test chain on UNSAFE test keys: real proofs, test money.</p>
-      )}
     </div>
   );
 }
@@ -461,17 +468,24 @@ export function PrivateSend() {
       kind === 'evm'
         ? `Sent ${resultAmount(received)} ${token} to ${sentTo}.`
         : `Sent ${resultAmount(received)} ${token} privately to ${sentTo}.`;
-    // A private send shows in History from the engine's sent history; a payout to a wallet is recorded here.
-    const entry =
-      kind === 'evm'
-        ? {
-            scope: 'private' as const,
-            kind: 'Send' as const,
-            title: `To ${sentTo}`,
-            amount: `−${fmt(value)} ${token}`,
-            status: 'Completed' as const,
-          }
-        : null;
+    const fees = {
+      moorFee: paid(fee, token),
+      ...relayerFeeFacts(drawn, transactions),
+    };
+    const row: NewActivity = {
+      scope: 'private',
+      kind: 'Send',
+      title: `To ${sentTo}`,
+      amount: `−${fmt(value)} ${token}`,
+      status: 'Completed',
+      from: PRIVATE_BALANCE,
+      to: kind === 'evm' ? wallet : moor,
+      ...fees,
+    };
+    // A private send shows in History from the engine's sent history, which gets its facts; a payout to a wallet, or
+    // a send the engine counts as change, is recorded here.
+    const entry: NewActivity | EngineEntry =
+      kind === 'evm' ? row : { engine: (pool) => pool.sent()[0]?.id, facts: fees, fallback: row };
     run.start(
       async (progress) => {
         await local.run(
@@ -601,19 +615,11 @@ export function PrivateSend() {
               },
               !!merge?.mixesLabels && {
                 key: 'mix',
-                label: (
-                  <Term tip="These funds come from more than one deposit. After this, they can no longer be shown to come from a single deposit in a published set.">
-                    Deposit history
-                  </Term>
-                ),
+                label: <Term tip={TIPS.mixedDeposits}>Deposit history</Term>,
                 value: 'More than one deposit',
               },
               visibleRow(
-                kind === 'evm'
-                  ? 'Wallet, token, amount'
-                  : kind === 'moor'
-                    ? 'Only that a transfer happened'
-                    : 'Depends on the recipient',
+                kind === 'evm' ? 'Public' : kind === 'moor' ? 'Private' : 'Mixed',
                 (kind === 'evm'
                   ? 'The receiving wallet, the token and the amount are public, like any withdrawal from the pool.'
                   : kind === 'moor'

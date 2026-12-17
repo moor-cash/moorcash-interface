@@ -121,7 +121,7 @@
 .steplist__text {
   display: grid;
   min-width: 0;
-  font-size: var(--fs-sm);
+  font-size: var(--fs-ui);
   line-height: 20px;
   color: var(--ink-2);
   overflow-wrap: anywhere;

@@ -326,13 +326,40 @@ export type Activity = {
   kind: 'Swap' | 'Send' | 'Receive' | 'Deposit' | 'Withdraw';
   title: string;
   amount: string;
-  when: string;
   status: 'Completed' | 'Pending' | 'Failed';
+  /** Unix seconds of the action. Absent only when the chain gave no time for it. */
+  time?: number;
+  /** Display text kept by older entries ("Just now", "Dec 17, 3:45 PM"); read only when `time` is missing. */
+  when?: string;
   /** Explorer page for a real transaction. */
   link?: string;
-  /** Unix seconds, when known; `when` stays the display text. */
-  time?: number;
   /** A swap's two tokens, sold then bought, and what was sold ("4,741.39 USDC"). */
   pair?: [Symbol, Symbol];
   sold?: string;
+  /** Onchain facts recorded when the action happened; any of them can be missing, and older entries have none. */
+  hash?: string;
+  block?: number;
+  /** A 0x wallet, a Moor address, or PRIVATE_BALANCE. */
+  from?: string;
+  to?: string;
+  /** The account that submitted the transaction. */
+  sender?: string;
+  /** True when a relayer submitted it, false when the connected wallet did. */
+  relayed?: boolean;
+  moorFee?: PaidAmount;
+  relayerFee?: PaidAmount;
+  /** Gas the transaction burned, whoever paid it. */
+  gas?: PaidAmount;
 };
+
+/** Stands for the user's own private balance as the source or destination of an entry. */
+export const PRIVATE_BALANCE = 'private';
+
+/** An amount paid, with its dollar value at the time when the price was known. */
+export type PaidAmount = { amount: number; symbol: Symbol; usd?: number };
+
+/** A fee or gas figure ready to store on an entry; the dollar value is left out while the price is unknown. */
+export function paid(amount: number, symbol: Symbol): PaidAmount {
+  const value = usdOf(amount, symbol);
+  return value === null ? { amount, symbol } : { amount, symbol, usd: value };
+}

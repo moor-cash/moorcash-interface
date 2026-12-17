@@ -79,8 +79,8 @@
   color: var(--ink);
 }
 .bmenu .bmenu__product small {
-  font-size: 10px;
-  line-height: 14px;
+  font-size: var(--fs-xs);
+  line-height: 16px;
   color: var(--menu-muted);
 }
 .bmenu .bmenu__cols {

@@ -7,8 +7,10 @@ import {
   floorTo,
   fmt,
   nativeNudge,
+  paid,
   poolAction,
   priceOf,
+  PRIVATE_BALANCE,
   stableFor,
   toInput,
   usdOf,
@@ -25,7 +27,7 @@ import { Term } from '../components/InfoTip';
 import { feeSummary } from './privacy';
 import { ActionButton, Details, FeeCell, TradeSummary } from './parts';
 import { resultAmount, useInlineRun } from './inlineRun';
-import { visibleRow } from './rows';
+import { visibleRow, walletGasRow } from './rows';
 import { takeDepositPick } from './connect';
 
 /**
@@ -93,6 +95,9 @@ export function PrivateDeposit() {
       title: 'Into private balance',
       amount: `+${fmt(arrives)} ${token}`,
       status: 'Completed',
+      from: walletAddress,
+      to: PRIVATE_BALANCE,
+      moorFee: paid(moorFee, token),
     };
     const result = `${resultAmount(arrives)} ${token} is now in your private balance.`;
     run.start(
@@ -138,9 +143,9 @@ export function PrivateDeposit() {
                 label: `Moor fee (${feePct(FEE.deposit)})`,
                 value: <FeeCell amount={moorFee} token={token} />,
               },
-              { key: 'gas', label: 'Network gas', value: 'Paid by your wallet' },
+              walletGasRow,
               visibleRow(
-                'Wallet, token, amount',
+                'Public',
                 `Depositing is public: your wallet ${walletShort}, ${token} and the amount. What you do after stays private.`,
               ),
             ]}

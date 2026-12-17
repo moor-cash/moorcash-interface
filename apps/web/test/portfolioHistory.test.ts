@@ -1,0 +1,226 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+
+import { PRIVATE_BALANCE, type Activity } from '../src/lib/market';
+import {
+  DAY,
+  HOUR,
+  MINUTE,
+  RANGE_STEP,
+  addSnapshot,
+  changeOf,
+  flowSign,
+  loadSnapshots,
+  netInflow,
+  parseAmount,
+  priceChange,
+  recordSnapshot,
+  seriesOf,
+  withLive,
+  priceAt,
+  type Snapshot,
+} from '../src/lib/portfolioHistory';
+
+const WALLET = '0xAbC0000000000000000000000000000000000001';
+const T0 = Date.UTC(2026, 11, 17, 12, 0);
+const snap = (t: number, all: number, eth = 2000): Snapshot => ({
+  t,
+  v: { all, public: all },
+  p: { ETH: eth, USDC: 1 },
+});
+
+const entry = (over: Partial<Activity>): Activity => ({
+  id: 'x',
+  chain: 'local',
+  scope: 'public',
+  kind: 'Deposit',
+  title: '',
+  amount: '+1 ETH',
+  status: 'Completed',
+  time: (T0 + 30_000) / 1000,
+  ...over,
+});
+
+beforeEach(() => localStorage.clear());
+
+describe('snapshot store', () => {
+  it('keeps one point per minute, replacing the earlier one', () => {
+    let list = addSnapshot([], snap(T0, 1));
+    list = addSnapshot(list, snap(T0 + 20_000, 2));
+    expect(list).toHaveLength(1);
+    expect(list[0]!.v.all).toBe(2);
+    list = addSnapshot(list, snap(T0 + 60_000, 3));
+    expect(list).toHaveLength(2);
+  });
+
+  it('thins by age through every tier and keeps the oldest points coarse', () => {
+    // T0 is 12:00 UTC on a day that is a multiple of five days from the epoch, so each pair below shares a bucket.
+    const start = Math.floor(T0 / (5 * DAY)) * 5 * DAY;
+    const list: Snapshot[] = [
+      snap(start - 800 * DAY, 1),
+      snap(start - 800 * DAY + DAY, 2),
+      snap(start - 100 * DAY, 3),
+      snap(start - 100 * DAY + HOUR, 4),
+      snap(start - 30 * DAY, 5),
+      snap(start - 30 * DAY + HOUR, 6),
+      snap(T0 - 10 * DAY, 7),
+      snap(T0 - 10 * DAY + 10 * MINUTE, 8),
+      snap(T0 - DAY, 9),
+      snap(T0 - DAY + 2 * MINUTE, 10),
+      snap(T0 - 2 * HOUR, 11),
+      snap(T0 - 2 * HOUR + MINUTE, 12),
+    ];
+    const next = addSnapshot(list, snap(T0, 13));
+    expect(next.map((s) => s.v.all)).toEqual([2, 4, 6, 8, 10, 11, 12, 13]);
+  });
+
+  it('saves per wallet and set of networks', () => {
+    recordSnapshot(WALLET, 'local', snap(T0, 10));
+    expect(loadSnapshots(WALLET.toLowerCase(), 'local')).toHaveLength(1);
+    expect(loadSnapshots(WALLET, 'base')).toEqual([]);
+    expect(loadSnapshots('', 'local')).toEqual([]);
+  });
+
+  it('reads a scope inside the window only', () => {
+    const list = [
+      snap(T0 - 2 * DAY, 1),
+      snap(T0 - 60_000, 2),
+      { ...snap(T0, 3), v: { public: 3 } },
+    ];
+    expect(seriesOf(list, 'all', T0)).toEqual([{ t: T0 - 60_000, v: 2 }]);
+    expect(seriesOf(list, 'public', T0)).toHaveLength(2);
+    expect(seriesOf(list, 'all', T0, 7 * DAY)).toHaveLength(2);
+    expect(seriesOf(list, 'all', T0, Infinity)).toHaveLength(2);
+  });
+
+  it('reads one network on its own', () => {
+    const list: Snapshot[] = [
+      { ...snap(T0 - HOUR, 10), c: { base: { all: 4 }, ethereum: { all: 6 } } },
+      { ...snap(T0, 12), c: { base: { all: 5 } } },
+    ];
+    expect(seriesOf(list, 'all', T0, DAY, 'base').map((p) => p.v)).toEqual([4, 5]);
+    expect(seriesOf(list, 'all', T0, DAY, 'ethereum').map((p) => p.v)).toEqual([6]);
+  });
+});
+
+describe('chart resolution', () => {
+  it('keeps the last reading of each step for the range', () => {
+    const list = [0, 1, 2, 3, 4, 5, 6].map((i) => snap(T0 + i * MINUTE, i));
+    const points = seriesOf(list, 'all', T0 + 6 * MINUTE, DAY, undefined, RANGE_STEP['1D']);
+    expect(points.map((p) => p.v)).toEqual([4, 6]);
+    expect(seriesOf(list, 'all', T0 + 6 * MINUTE, HOUR, undefined, RANGE_STEP['1H'])).toHaveLength(
+      7,
+    );
+  });
+
+  it('ends on the live value, replacing a reading in the same step', () => {
+    const points = [
+      { t: T0, v: 1 },
+      { t: T0 + MINUTE, v: 2 },
+    ];
+    expect(withLive(points, { t: T0 + MINUTE + 5_000, v: 3 }, MINUTE).map((p) => p.v)).toEqual([
+      1, 3,
+    ]);
+    expect(withLive(points, { t: T0 + 2 * MINUTE, v: 3 }, MINUTE).map((p) => p.v)).toEqual([
+      1, 2, 3,
+    ]);
+    expect(withLive([], { t: T0, v: 3 }, MINUTE)).toEqual([{ t: T0, v: 3 }]);
+    expect(withLive(points, null, MINUTE)).toBe(points);
+  });
+
+  it('reads a recorded price only near the moment asked for', () => {
+    const list = [snap(T0, 1, 2000)];
+    expect(priceAt(list, 'ETH', T0 + HOUR)).toBe(2000);
+    expect(priceAt(list, 'ETH', T0 + 3 * HOUR)).toBeNull();
+  });
+});
+
+describe('token price over a day', () => {
+  it('compares with the price recorded closest to a day ago', () => {
+    const list = [snap(T0 - DAY + 30 * 60_000, 0, 2000)];
+    expect(priceChange(list, 'ETH', T0, 2200)).toBeCloseTo(0.1);
+  });
+
+  it('shows nothing without a recorded price near that moment', () => {
+    expect(priceChange([snap(T0 - 3 * HOUR, 0, 2000)], 'ETH', T0, 2200)).toBeNull();
+    expect(priceChange([], 'ETH', T0, 2200)).toBeNull();
+    expect(priceChange([snap(T0 - DAY, 0, 2000)], 'ETH', T0, null)).toBeNull();
+  });
+});
+
+describe('money moved in or out', () => {
+  it('parses recorded amounts', () => {
+    expect(parseAmount('+1,234.5 USDC')).toEqual({ amount: 1234.5, symbol: 'USDC' });
+    expect(parseAmount('−0.25 ETH')).toEqual({ amount: 0.25, symbol: 'ETH' });
+    expect(parseAmount('soon')).toBeNull();
+  });
+
+  it('treats a deposit as a move between public and private', () => {
+    const d = entry({ kind: 'Deposit', to: PRIVATE_BALANCE });
+    expect([
+      flowSign(d, 'all', WALLET),
+      flowSign(d, 'private', WALLET),
+      flowSign(d, 'public', WALLET),
+    ]).toEqual([0, 1, -1]);
+  });
+
+  it('treats a withdraw to this wallet as the reverse, and to anyone else as money out', () => {
+    const own = entry({ kind: 'Withdraw', from: PRIVATE_BALANCE, to: WALLET.toLowerCase() });
+    expect([
+      flowSign(own, 'all', WALLET),
+      flowSign(own, 'private', WALLET),
+      flowSign(own, 'public', WALLET),
+    ]).toEqual([0, -1, 1]);
+    const out = entry({ kind: 'Withdraw', from: PRIVATE_BALANCE, to: '0x9' });
+    expect([
+      flowSign(out, 'all', WALLET),
+      flowSign(out, 'private', WALLET),
+      flowSign(out, 'public', WALLET),
+    ]).toEqual([-1, -1, 0]);
+  });
+
+  it('counts sends as out and receives as in', () => {
+    const send = entry({ kind: 'Send', from: PRIVATE_BALANCE, to: 'moor1abc' });
+    const receive = entry({ kind: 'Receive', to: PRIVATE_BALANCE });
+    expect(flowSign(send, 'private', WALLET)).toBe(-1);
+    expect(flowSign(send, 'public', WALLET)).toBe(0);
+    expect(flowSign(receive, 'all', WALLET)).toBe(1);
+    expect(flowSign(entry({ kind: 'Swap' }), 'all', WALLET)).toBe(0);
+  });
+
+  it('values flows at the nearest recorded price and skips what falls outside', () => {
+    const list = [snap(T0, 0, 2000), snap(T0 + 3_600_000, 0, 2500)];
+    const untimed = entry({ kind: 'Receive', to: PRIVATE_BALANCE });
+    delete untimed.time;
+    const flows = [
+      entry({ kind: 'Receive', to: PRIVATE_BALANCE }),
+      entry({ kind: 'Receive', to: PRIVATE_BALANCE, status: 'Failed' }),
+      untimed,
+      entry({ kind: 'Receive', to: PRIVATE_BALANCE, time: (T0 - 1000) / 1000 }),
+    ];
+    expect(netInflow(flows, list, 'private', T0, T0 + DAY, WALLET, () => null)).toBe(2000);
+  });
+});
+
+describe('change over the window', () => {
+  const pts = (...v: number[]) => v.map((x, i) => ({ t: T0 + i * 60_000, v: x }));
+
+  it('needs two points', () => {
+    expect(changeOf(pts(100), () => 0)).toBeNull();
+  });
+
+  it('takes money moved in out of the gain', () => {
+    const c = changeOf(pts(1000, 1600), () => 500)!;
+    expect(c.change).toBe(600);
+    expect(c.moved).toBe(500);
+    expect(c.usd).toBe(100);
+    expect(c.pct).toBeCloseTo(0.1);
+  });
+
+  it('measures a loss, and a start from nothing against what came in', () => {
+    expect(changeOf(pts(1000, 900), () => 0)!.usd).toBe(-100);
+    const fresh = changeOf(pts(0, 1050), () => 1000)!;
+    expect(fresh.usd).toBe(50);
+    expect(fresh.pct).toBeCloseTo(0.05);
+    expect(changeOf(pts(0, 0), () => 0)!.pct).toBeNull();
+  });
+});

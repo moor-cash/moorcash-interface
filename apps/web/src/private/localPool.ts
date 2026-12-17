@@ -87,10 +87,19 @@ export type LocalSent = {
   amount: number;
   token: LocalToken;
   time: number | null;
+  block: number;
   viaSwap: boolean;
 };
 /** A payment someone else made to this account. */
-export type LocalReceived = { id: string; amount: number; token: LocalToken; time: number | null };
+export type LocalReceived = {
+  id: string;
+  amount: number;
+  token: LocalToken;
+  time: number | null;
+  block: number;
+};
+/** What a mined transaction cost: its block, and the gas burned in the native coin. */
+export type LocalReceipt = { block: number; gas: number };
 /** One of this account's Private Swaps, from the pool's public SwapExecuted event and its own notes. */
 export type LocalSwap = {
   id: string;
@@ -99,7 +108,10 @@ export type LocalSwap = {
   entered: number;
   amountOut: number;
   kept: number;
+  /** The 0.20% swap fee, in the token sold. */
+  swapFee: number;
   time: number | null;
+  block: number;
 };
 /** The venue's price for the amount entered, after the 0.20% swap fee comes out of it. */
 export type LocalQuote = { amountOut: bigint; out: number; swapFee: number };
@@ -742,6 +754,7 @@ export async function openLocalPool(
               amount: fromUnits(p.value, decimalsOf(token)),
               token,
               time: seconds(p.time),
+              block: Number(p.blockNumber),
               viaSwap: p.swap !== undefined,
             },
           ];
@@ -761,6 +774,7 @@ export async function openLocalPool(
               amount: fromUnits(n.note.value, decimalsOf(token)),
               token,
               time: seconds(n.time),
+              block: Number(n.blockNumber),
             },
           ];
         }),
@@ -781,10 +795,23 @@ export async function openLocalPool(
               entered: fromUnits(s.amountIn + s.swapFee, decimalsOf(from)),
               amountOut: fromUnits(s.amountOut, decimalsOf(to)),
               kept: fromUnits(s.kept, decimalsOf(to)),
+              swapFee: fromUnits(s.swapFee, decimalsOf(from)),
               time: seconds(s.time),
+              block: Number(s.blockNumber),
             },
           ];
         }),
+    /**
+     * The block and gas of a transaction this account just sent or had relayed. Only ever asked for the hash of the
+     * user's own action, which the RPC already saw submitted, so it tells the RPC nothing new.
+     */
+    receipt: async (hash: Hex): Promise<LocalReceipt> => {
+      const r = await client.getTransactionReceipt({ hash });
+      return {
+        block: Number(r.blockNumber),
+        gas: fromUnits(r.gasUsed * r.effectiveGasPrice, 18),
+      };
+    },
     /** Null without a swap venue or for an amount the 0.20% swap fee would eat. */
     quoteSwap: async (
       from: LocalToken,

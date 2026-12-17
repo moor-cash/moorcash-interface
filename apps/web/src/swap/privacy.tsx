@@ -142,23 +142,18 @@ export const senderNote = (relay: Settings['relay']) =>
 /** Shown in a review when the notes it spends come from more than one deposit (ADR-0034 C3). */
 export const mixedSourcesRow = (mixes: boolean | undefined): ReviewRow[] =>
   mixes
-    ? [
-        {
-          label: 'Deposit history',
-          value:
-            'These funds come from more than one deposit. After this, they can no longer be shown to come from a single deposit in a published set.',
-        },
-      ]
+    ? [{ label: 'Deposit history', value: 'More than one deposit', tip: TIPS.mixedDeposits }]
     : [];
 
 export const relayRow = ({ chain, relay, relayerId, native, auto, fallback }: Relay): ReviewRow =>
   relay === 'self'
-    ? {
-        label: 'Sent by',
-        value: fallback ? 'No relayer can send it' : 'Your wallet (self-relay)',
-      }
+    ? { label: 'Sent by', value: fallback ? '—' : 'Wallet', tip: TIPS.walletGas }
     : auto && relayerId === AUTO_RELAYER
-      ? { label: 'Relayer', value: 'Picked per withdrawal, when sent', tip: TIPS.relayer }
+      ? {
+          label: 'Relayer',
+          value: 'Automatic',
+          tip: `${TIPS.relayer} One is picked for each withdrawal when it is sent.`,
+        }
       : {
           label: auto ? 'Relayer (picked for you)' : 'Relayer',
           tip: TIPS.relayer,
@@ -199,7 +194,7 @@ export function feeNote(relay: Relay, { moorRate = 0, pool = false, transactions
 /** The relayer fee alone, for a label and value row; null when the wallet pays its own gas and no relayer is used. */
 export function relayerFeeValue(relay: Relay) {
   if (relay.relay === 'self') return null;
-  if (relay.noPool) return 'Quoted once this chain has a Moor pool.';
+  if (relay.noPool) return '—';
   const undrawn = relay.auto && !relay.order && relay.feeFrom < relay.fee;
   return undrawn
     ? `${fmt(relay.feeFrom, 6)}–${fmt(relay.fee, 6)} ${relay.native}`

@@ -7,6 +7,7 @@ import {
   decimalsOf,
   floorTo,
   fmt,
+  paid as feePaid,
   poolAction,
   stableFor,
   toInput,
@@ -18,7 +19,13 @@ import { usePoolLive } from '../lib/pool';
 import { useSession } from '../lib/session';
 import { useChainReset } from '../lib/useChainReset';
 import { fromUnits, toUnits } from '../lib/units';
-import { localToken, moorAddressCheck, moorPrefix, useLocalAction } from '../lib/localAction';
+import {
+  localToken,
+  moorAddressCheck,
+  moorPrefix,
+  relayerFeeFacts,
+  useLocalAction,
+} from '../lib/localAction';
 import { Well } from '../components/Well';
 import { carriedPick } from '../components/tokenCarry';
 import { Unavailable } from '../components/Unavailable';
@@ -37,6 +44,7 @@ import {
 } from './parts';
 import { resultAmount, useInlineRun } from './inlineRun';
 import { relayerRow, useDepositFirst, visibleRow } from './rows';
+import { TIPS } from './tips';
 import { minOutFor, splitProblem, swapRelayFees } from '../lib/split';
 import { drawRelay, feeSummary, feeNote, senderNote, useRelay, walletChoice } from './privacy';
 import { Fanout, type Recipient } from './PrivatePanel';
@@ -343,7 +351,13 @@ function PrivateSwapForm() {
         };
         const note = (text: string) => progress(group ? `${group}: ${text}` : text);
         await local
-          .run((pool) => pool.swap(params, note, local.relayFor(drawn), onStep), null)
+          .run((pool) => pool.swap(params, note, local.relayFor(drawn), onStep), {
+            engine: (pool) => pool.swaps()[0]?.id,
+            facts: {
+              moorFee: feePaid(value * FEE.privateSwap, sold),
+              ...relayerFeeFacts(drawn, total),
+            },
+          })
           .catch(unpaidFollowUps);
         const latest = local.pool?.swaps()[0];
         if (!latest) return 'Swap done.';
@@ -494,22 +508,16 @@ function PrivateSwapForm() {
                 },
                 !!plan?.mixesLabels && {
                   key: 'mix',
-                  label: (
-                    <Term tip="These funds come from more than one deposit. After this, they can no longer be shown to come from a single deposit in a published set.">
-                      Deposit history
-                    </Term>
-                  ),
+                  label: <Term tip={TIPS.mixedDeposits}>Deposit history</Term>,
                   value: 'More than one deposit',
                 },
                 filled.length > 0
                   ? visibleRow(
-                      'Pair, amounts, minimum',
+                      'Public',
                       `The pair, the amount in, what the router returned and the minimum are public. Which Moor addresses are paid, and each one’s share, stay private.${extraSends > 0 ? ' The private sends after the swap show as transactions, without who they pay or how much.' : ''}${senderNote(liveRelay.relay)}`,
                     )
                   : visibleRow(
-                      liveRelay.relay === 'network'
-                        ? 'Pair, amounts, route'
-                        : 'Pair, amounts, your wallet',
+                      'Public',
                       liveRelay.relay === 'network'
                         ? 'The pair, the amounts and the route are public. A relayer sends it, so who swapped stays private.'
                         : 'The pair, the amounts, the route and your wallet as the sender are public.',

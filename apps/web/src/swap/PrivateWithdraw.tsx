@@ -1,12 +1,22 @@
 import { useState } from 'react';
-import { FEE, feePct, fmt, poolAction, stableFor, usdOf, type Symbol } from '../lib/market';
+import {
+  FEE,
+  feePct,
+  fmt,
+  paid,
+  poolAction,
+  PRIVATE_BALANCE,
+  stableFor,
+  usdOf,
+  type Symbol,
+} from '../lib/market';
 import { usePoolLive } from '../lib/pool';
-import { useSession } from '../lib/session';
+import { useSession, type NewActivity } from '../lib/session';
 import { useChainReset } from '../lib/useChainReset';
 import { sanctionsBlock, useSanctions } from '../lib/sanctions';
 import { getAddress } from 'viem';
 import { EVM_ADDRESS_HINT, evmAddressProblem, shortHex } from '../lib/address';
-import { localToken, useLocalAction } from '../lib/localAction';
+import { localToken, relayerFeeFacts, useLocalAction } from '../lib/localAction';
 import { FeeIncrease } from '../components/FeeIncrease';
 import { Term } from '../components/InfoTip';
 import { TIPS } from './tips';
@@ -114,13 +124,17 @@ export function PrivateWithdraw() {
   const withdraw = () => {
     const terms = drawRelay(liveRelay);
     const result = `Withdrew ${resultAmount(received)} ${token} to ${ownWallet ? 'your wallet' : shortTo}.`;
-    const entry = {
+    const entry: NewActivity = {
       scope: 'public',
       kind: 'Withdraw',
       title: `To ${shortTo}`,
       amount: `−${fmt(value)} ${token}`,
       status: 'Completed',
-    } as const;
+      from: PRIVATE_BALANCE,
+      to: dest,
+      moorFee: paid(value * FEE.withdraw, token),
+      ...relayerFeeFacts(terms, merges + 1),
+    };
     setDrawn(terms);
     run.start(
       async (progress) => {
@@ -224,15 +238,11 @@ export function PrivateWithdraw() {
               },
               mixesLabels && {
                 key: 'mix',
-                label: (
-                  <Term tip="These funds come from more than one deposit. After this, they can no longer be shown to come from a single deposit in a published set.">
-                    Deposit history
-                  </Term>
-                ),
+                label: <Term tip={TIPS.mixedDeposits}>Deposit history</Term>,
                 value: 'More than one deposit',
               },
               visibleRow(
-                'Destination, token, amount',
+                'Public',
                 <>
                   The destination, the token and the amount are public. Which private balance paid
                   stays private.{senderNote(relay.relay)} {TIPS.crowd}
