@@ -436,3 +436,8 @@ section.box {
 #panel .tsum__chev {
   align-self: center;
 }
+
+/* Address panels drop their focus ring too; the caret shows where typing goes. */
+.swapcol #panel .well.xfer:focus-within {
+  box-shadow: inset 0 1px 0 var(--moor-light);
+}

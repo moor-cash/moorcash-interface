@@ -404,10 +404,9 @@
   border-radius: 20px;
   box-shadow: inset 0 1px 0 var(--moor-light);
 }
+/* No ring while typing: the caret already shows where the input is. */
 .swapcol #panel .well:not(.well--pick):focus-within {
-  box-shadow:
-    inset 0 1px 0 var(--moor-light),
-    inset 0 0 0 1.5px var(--moor-focus);
+  box-shadow: inset 0 1px 0 var(--moor-light);
 }
 /* The seam: the two sides of a trade pinch to 8px where they meet, around the round hinge. */
 .swapcol #panel .well:has(+ .flip) {
