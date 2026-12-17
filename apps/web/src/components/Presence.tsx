@@ -289,7 +289,16 @@ const thumbs = new Map<string, { root: Element; x: number; y: number; w: number;
  * paints, so they never force a layout of their own. The first thumb of a group, a keyboard move and reduced motion
  * land at once.
  */
-export function SlideThumb({ group, className }: { group: string; className: string }) {
+export function SlideThumb({
+  group,
+  className,
+  duration = DURATION.med,
+}: {
+  group: string;
+  className: string;
+  /** Seconds the slide takes; defaults to the base 200 ms. */
+  duration?: number;
+}) {
   const ref = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
     const el = ref.current;
@@ -325,11 +334,11 @@ export function SlideThumb({ group, className }: { group: string; className: str
           },
           { translate: '0px 0px', width: `${now.w}px`, height: `${now.h}px` },
         ],
-        { duration: DURATION.med * 1000, easing: `cubic-bezier(${EASE_OUT.join(', ')})` },
+        { duration: duration * 1000, easing: `cubic-bezier(${EASE_OUT.join(', ')})` },
       );
     });
     ro.observe(el);
     return () => ro.disconnect();
-  }, [group]);
+  }, [group, duration]);
   return <span ref={ref} className={className} aria-hidden="true" />;
 }

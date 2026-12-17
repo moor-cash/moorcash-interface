@@ -25,6 +25,8 @@ export const EASE_QUICK = EASE_OUT;
 export const DURATION = {
   press: 0.1,
   exit: 0.15,
+  /** The trade tabs: pill slide and panel switch. */
+  tab: 0.15,
   fast: 0.12,
   pop: 0.2,
   med: 0.2,

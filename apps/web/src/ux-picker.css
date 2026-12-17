@@ -196,6 +196,24 @@
   transform: scale(0.9);
 }
 
+/* The key that opens the picker: a small keycap at the end of the empty field, quiet enough to ignore. */
+.tpick__kbd {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  margin-right: 4px;
+  padding: 0 5px;
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 1px var(--hairline-strong);
+  font: inherit;
+  font-size: var(--fs-xs);
+  line-height: 16px;
+  font-weight: var(--fw-ui);
+  color: var(--ink-3);
+}
+
 /* ---- Network filter button and its menu ---- */
 .tpick .tpick__net {
   height: 36px;
@@ -404,6 +422,50 @@
   box-shadow: inset 0 0 0 1px var(--hairline-strong);
 }
 
+/* Placeholder rows while balances load: the same 58px footprint as a token row, flat well-coloured shapes. */
+.tpick__skel {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 58px;
+  padding: 8px;
+  animation: tpick-breathe 1.2s ease-in-out infinite alternate;
+}
+.tpick__skel span {
+  display: block;
+  border-radius: var(--r-pill);
+  background: var(--well);
+}
+.tpick__skel .tpick__skelicon {
+  flex: none;
+  width: 40px;
+  height: 40px;
+}
+.tpick__skel .tpick__skeltext {
+  display: grid;
+  flex: 1;
+  gap: 8px;
+  background: none;
+}
+.tpick__skeltext span:first-child {
+  width: 46%;
+  height: 14px;
+}
+.tpick__skeltext span:last-child {
+  width: 24%;
+  height: 10px;
+}
+.tpick__skel .tpick__skelbal {
+  flex: none;
+  width: 56px;
+  height: 14px;
+}
+@keyframes tpick-breathe {
+  to {
+    opacity: 0.55;
+  }
+}
+
 /* ---- Listbox (relayer and other designed selects) ---- */
 .lbox .lbox__btn {
   border-radius: var(--r-sm);
@@ -466,6 +528,9 @@
   .lbox .lbox__btn:active,
   .lbox .lbox__row:active {
     transform: none;
+  }
+  .tpick__skel {
+    animation: none;
   }
   .msheet.tpick,
   .ovl.ovl--sheet:has(+ .msheet-vp .msheet.tpick) {

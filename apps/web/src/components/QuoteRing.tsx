@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 
 const PERIOD = 60;
 
-/** Seconds until the quote refreshes, drawn as a draining ring; click to refresh now. */
+/** Time until the quote refreshes, drawn as a draining ring with the seconds in its tooltip; click to refresh now. */
 export function QuoteRing({ onRefresh, active }: { onRefresh: () => void; active: boolean }) {
   const [left, setLeft] = useState(PERIOD);
   const leftRef = useRef(PERIOD);
@@ -28,6 +28,7 @@ export function QuoteRing({ onRefresh, active }: { onRefresh: () => void; active
       type="button"
       className="qring"
       aria-label={`Quote refreshes in ${left} seconds. Refresh now`}
+      title={active ? `Price refreshes in ${left}s` : undefined}
       disabled={!active}
       onClick={() => {
         onRefresh();
@@ -46,7 +47,6 @@ export function QuoteRing({ onRefresh, active }: { onRefresh: () => void; active
           strokeDashoffset={c * (1 - left / PERIOD)}
         />
       </svg>
-      <span>{active ? left : ''}</span>
     </button>
   );
 }

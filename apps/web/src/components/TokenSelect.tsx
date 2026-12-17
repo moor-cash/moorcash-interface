@@ -29,7 +29,8 @@ import {
 import { NETWORKS } from '../lib/onchain';
 import { useSession } from '../lib/session';
 import { isAddress, lookupToken, type FoundToken } from '../lib/tokenLookup';
-import { EASE_OUT, POPOVER, usePhone } from '../lib/motion';
+import { EASE_OUT, POPOVER, useFinePointer, usePhone } from '../lib/motion';
+import { ownsHotkey, useHotkey } from '../lib/shortcuts';
 import { ChainMark, TokenIcon } from './Logos';
 import { InfoTip } from './InfoTip';
 import { Mark } from './Mark';
@@ -51,7 +52,14 @@ type Props = {
   roll?: number;
   /** No token chosen yet: the pill reads "Select token" in the accent colour. */
   empty?: boolean;
+  /**
+   * Lets "/" open this picker from anywhere on the page. Every picker offers it, but only the first one in page order
+   * answers, which on the trade forms is the side being paid with.
+   */
+  hotkey?: boolean;
 };
+
+const HOTKEY = '/';
 
 /** "All networks": four chain marks in a 2x2 grid, the way the network filter shows it. */
 function AllNetworksMark({ size }: { size: number }) {
@@ -67,8 +75,22 @@ function AllNetworksMark({ size }: { size: number }) {
 
 type NetFilter = ChainId | 'all';
 
-/** A token logo with the network it lives on, as a small badge on its corner. */
-function TokenOnChain({ symbol, size, chain }: { symbol: Symbol; size: number; chain: ChainId }) {
+/**
+ * A token logo with the network it lives on as a small badge on its corner. The badge only earns its place where
+ * tokens from several networks sit together; the local test chain never gets one.
+ */
+function TokenOnChain({
+  symbol,
+  size,
+  chain,
+  badge = true,
+}: {
+  symbol: Symbol;
+  size: number;
+  chain: ChainId;
+  badge?: boolean;
+}) {
+  if (!badge || chain === 'local') return <TokenIcon symbol={symbol} size={size} />;
   return (
     <span className="tchain" style={{ width: size, height: size }}>
       <TokenIcon symbol={symbol} size={size} />
@@ -142,11 +164,16 @@ const TokenSelectView = memo(function TokenSelectView({
   note,
   roll = 6,
   empty = false,
+  hotkey = true,
 }: Props) {
   const { chain, setChain } = useSession();
   const [open, setOpen] = useState(false);
   // Each opening mounts a fresh picker body, so its search and network filter start over.
   const [opening, setOpening] = useState(0);
+  // The "/" hint only shows in the picker that key actually opens, and only where there is a keyboard to press it.
+  const [keyHint, setKeyHint] = useState(false);
+  const finePointer = useFinePointer();
+  const trigger = useRef<HTMLButtonElement>(null);
   const search = useRef<HTMLInputElement>(null);
   const escape = useRef<() => boolean>(() => false);
   const token = tokenInfo(value);
@@ -162,9 +189,11 @@ const TokenSelectView = memo(function TokenSelectView({
   }, [chain, label]);
 
   const show = () => {
+    setKeyHint(hotkey && finePointer && ownsHotkey(HOTKEY, trigger.current));
     setOpening((n) => n + 1);
     setOpen(true);
   };
+  useHotkey(HOTKEY, trigger, show, hotkey);
   const close = useCallback(() => setOpen(false), []);
   const pick = useCallback(
     (s: Symbol, on: ChainId) => {
@@ -197,6 +226,7 @@ const TokenSelectView = memo(function TokenSelectView({
   return (
     <div className="tsel">
       <button
+        ref={trigger}
         type="button"
         className={empty ? 'tsel__btn tsel__btn--empty' : 'tsel__btn'}
         aria-haspopup="dialog"
@@ -217,7 +247,7 @@ const TokenSelectView = memo(function TokenSelectView({
               <span className="tsel__select">Select token</span>
             ) : (
               <>
-                <TokenOnChain symbol={value} size={28} chain={chain} />
+                <TokenOnChain symbol={value} size={28} chain={chain} badge={false} />
                 <span className="tsel__text">
                   <span className="tsel__sym">{value}</span>
                   <span className="tsel__name">{token.name}</span>
@@ -249,11 +279,35 @@ const TokenSelectView = memo(function TokenSelectView({
           onClose={close}
           searchRef={search}
           escapeRef={escape}
+          keyHint={keyHint ? HOTKEY : undefined}
         />
       </Overlay>
     </div>
   );
 });
+
+/** Stand-ins for the wallet's own tokens while their balances load: logo, name and balance shapes, no text. */
+function SkeletonRows({ grouped }: { grouped: boolean }) {
+  return (
+    <>
+      {grouped && (
+        <li className="tpick__group" aria-hidden="true">
+          Your tokens
+        </li>
+      )}
+      {[0, 1, 2].map((i) => (
+        <li key={`skel:${i}`} className="tpick__skel" aria-hidden="true">
+          <span className="tpick__skelicon" />
+          <span className="tpick__skeltext">
+            <span />
+            <span />
+          </span>
+          <span className="tpick__skelbal" />
+        </li>
+      ))}
+    </>
+  );
+}
 
 type BodyProps = {
   /** Unset while the trigger is still empty, so its placeholder token is never marked as picked. */
@@ -267,6 +321,8 @@ type BodyProps = {
   searchRef: RefObject<HTMLInputElement | null>;
   /** The picker's own Escape step (closing the network menu), read by the Overlay before it closes. */
   escapeRef: RefObject<() => boolean>;
+  /** The key that opens this picker, shown at the end of an empty search field. */
+  keyHint: string | undefined;
 };
 
 /** About a phone screen of token rows (64px each), with headers counted as rows. */
@@ -282,8 +338,9 @@ const TokenPickerBody = memo(function TokenPickerBody({
   onClose,
   searchRef,
   escapeRef,
+  keyHint,
 }: BodyProps) {
-  const { chain, settings, connected, publicByChain, loadAllChains } = useSession();
+  const { chain, settings, connected, publicByChain, allLoading, loadAllChains } = useSession();
   // On a phone, focusing a field raises the keyboard over the list, so focus only moves there on request.
   const phone = usePhone();
   // The network filter. It only changes what the picker lists; the app switches network when a token is picked.
@@ -422,6 +479,10 @@ const TokenPickerBody = memo(function TokenPickerBody({
     return own.length > 1 ? own.slice(0, QUICK_PICKS) : [];
   }, [tokens, chain]);
 
+  // While the wallet's balances on every network are still being read, placeholder rows hold the place the held
+  // tokens will take, so the list does not jump down under the pointer when they arrive.
+  const readingMine = connected && allLoading && !q && !rows.some((r) => r.mine);
+
   const hidden = settings.hideBalances;
   // Rows only change with the list itself or the selection, not with the search bar or the network menu above them.
   const items = useMemo(() => {
@@ -454,7 +515,7 @@ const TokenPickerBody = memo(function TokenPickerBody({
             onClick={() => onPick(t.symbol, on)}
             onKeyDown={(e) => walkRows(e, list.current, searchRef.current)}
           >
-            <TokenOnChain symbol={t.symbol} size={40} chain={on} />
+            <TokenOnChain symbol={t.symbol} size={40} chain={on} badge={all} />
             <span className="tpick__text">
               <span className="tpick__sym">{t.name}</span>
               <span className="tpick__sub">
@@ -506,6 +567,11 @@ const TokenPickerBody = memo(function TokenPickerBody({
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => walkRows(e, list.current, e.currentTarget)}
           />
+          {keyHint && !query && (
+            <kbd className="tpick__kbd" aria-hidden="true">
+              {keyHint}
+            </kbd>
+          )}
           <Pop show={!!query} className="tpick__pop">
             <button
               type="button"
@@ -528,8 +594,8 @@ const TokenPickerBody = memo(function TokenPickerBody({
             aria-expanded={choosingNet}
             onClick={() => (choosingNet ? setChoosingNet(false) : openNets())}
           >
-            <Swap k={net} className="tpick__netmark" y={0} scale={0.9} enter={0.16}>
-              {all ? <AllNetworksMark size={22} /> : <ChainMark id={net} size={20} />}
+            <Swap k={net} className="tpick__netmark" y={0} enter={0.16}>
+              {netName}
             </Swap>
             <AltArrowDownLinear size={16} aria-hidden="true" />
           </button>
@@ -646,24 +712,32 @@ const TokenPickerBody = memo(function TokenPickerBody({
                     disabled={t.symbol === exclude}
                     onClick={() => onPick(t.symbol, chain)}
                   >
-                    <TokenIcon symbol={t.symbol} size={24} />
+                    <TokenIcon symbol={t.symbol} size={20} />
                     <span>{t.symbol}</span>
                   </button>
                 ))}
               </div>
             )}
-            <p className="tpick__heading">
-              {all ? 'Tokens on every network' : `Tokens on ${netName}`}{' '}
-              <InfoTip label="About this list">
-                Moor lists the tokens it supports on each network. The small mark on a logo is the
-                network that token lives on. To find another token, paste its contract address into
-                the search.
-              </InfoTip>
-            </p>
+            {/* With every network listed, the group names under it already say where each token lives. */}
+            {(!all || !rows.some((r) => r.mine)) && (
+              <p className="tpick__heading">
+                {all ? 'Tokens' : `Tokens on ${netName}`}{' '}
+                <InfoTip label="About this list">
+                  Moor lists the tokens it supports on each network. To find another token, paste
+                  its contract address into the search.
+                </InfoTip>
+              </p>
+            )}
             <Reveal show={rows.length === 0}>
               <p className="tpick__none">No token matches “{listQuery}”.</p>
             </Reveal>
+            {readingMine && (
+              <p className="sr-only" role="status">
+                Reading your balances
+              </p>
+            )}
             <ul className="tpick__list" ref={list} aria-label={label}>
+              {readingMine && <SkeletonRows grouped={all} />}
               {/* Rows appear at once and filter in place: a list that animates under a typing finger feels behind. */}
               {allRows ? items : items.slice(0, FIRST_ROWS)}
             </ul>

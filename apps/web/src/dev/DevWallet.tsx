@@ -18,15 +18,17 @@ export function TestAccounts() {
   if (!wallet?.isMoorTestWallet || !wallet.switchAccount) return null;
   const switchAccount = wallet.switchAccount;
   return (
-    <div className="wcard__addr">
-      <span className="wcard__kind">Test</span>
-      <span className="wcard__val">Account {ACCOUNT_NAMES[wallet.accountIndex ?? 0]}</span>
-      <span className="wcard__acts">
+    <details className="wtest">
+      <summary>
+        Test accounts
+        <span className="wtest__now">Account {ACCOUNT_NAMES[wallet.accountIndex ?? 0]}</span>
+      </summary>
+      <span className="wtest__acts">
         {ACCOUNT_NAMES.map((name, i) => (
           <button
             key={name}
             type="button"
-            className="chip"
+            className="chip chip--xs"
             aria-pressed={wallet.accountIndex === i}
             disabled={wallet.accountIndex === i}
             onClick={() => switchAccount(i)}
@@ -35,6 +37,6 @@ export function TestAccounts() {
           </button>
         ))}
       </span>
-    </div>
+    </details>
   );
 }

@@ -1,14 +1,16 @@
 import {
-  ArrowRightUpBold,
+  ArrowLeftLinear,
+  ArrowRightUpLinear,
   CheckCircleLinear,
+  CheckLinear,
   CloseLinear,
-  DownloadMinimalisticBold,
+  CopyLinear,
   HandMoneyBold,
-  TransferHorizontalBold,
-  UploadMinimalisticBold,
   type Icon,
 } from './icons';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { AnimatePresence, m } from 'motion/react';
+import { DURATION, EASE_OUT } from '../lib/motion';
 import { useDialogFocus, useExit, useFlash } from '../lib/hooks';
 import {
   chainOf,
@@ -34,6 +36,7 @@ import { sanctionsBlock, useSanctions } from '../lib/sanctions';
 import { usePoolLive } from '../lib/pool';
 import { shortMoor } from '../lib/address';
 import { Review } from './Review';
+import { Term } from './InfoTip';
 import { MetaMaskMark, TokenIcon } from './Logos';
 import { TokenSelect } from './TokenSelect';
 import { PublicMark, Shield } from './Shield';
@@ -126,6 +129,13 @@ function Holdings({
   const [first] = useState(balances);
   const moved = (s: Symbol) => balances[s] !== first[s];
   const anyMoved = tokens.some((t) => moved(t.symbol));
+  // Held tokens lead and empty ones sink, in the network's own order, so the list never reshuffles by price.
+  const ordered = loading
+    ? tokens
+    : [
+        ...tokens.filter((t) => balances[t.symbol] > 0),
+        ...tokens.filter((t) => !(balances[t.symbol] > 0)),
+      ];
   return (
     <>
       {/* Keyed on the value, so each new figure remounts and plays its bump once. */}
@@ -138,9 +148,9 @@ function Holdings({
           </span>
         )}
       </p>
-      <ul className="hold">
-        {tokens.map((t) => (
-          <li key={t.symbol}>
+      <ul className="hold" aria-busy={loading || undefined}>
+        {ordered.map((t) => (
+          <li key={t.symbol} data-empty={(!loading && !(balances[t.symbol] > 0)) || undefined}>
             <div className="hold__row">
               <TokenIcon symbol={t.symbol} size={40} />
               <span className="hold__name">
@@ -401,16 +411,11 @@ export function WalletPanel({
     [],
   );
   const live = usePoolLive();
-  const [copied, flashCopied] = useFlash('');
   const [moving, setMoving] = useState<Direction | null>(startWith);
   const [done, flashDone] = useFlash('');
   const finish = (message: string) => {
     setMoving(null);
     flashDone(message, 2600);
-  };
-  const copy = (label: string, text: string) => {
-    void navigator.clipboard?.writeText(text);
-    flashCopied(label);
   };
 
   return (
@@ -433,16 +438,24 @@ export function WalletPanel({
             Connected
           </span>
         </div>
-        {import.meta.env.DEV && <TestAccounts />}
         <div className="wcard__addr">
-          <span className="wcard__kind">Wallet</span>
+          <span className="wcard__kind">Wallet address</span>
           <span className="wcard__val">{walletShort}</span>
-          <button type="button" className="chip" onClick={() => copy('wallet', walletAddress)}>
-            {copied === 'wallet' ? 'Copied' : 'Copy'}
-          </button>
+          <CopyChip what="wallet address" text={walletAddress} />
         </div>
         <div className="wcard__addr">
-          <span className="wcard__kind">Moor</span>
+          <span className="wcard__kind">
+            {unlocked ? (
+              <Term
+                tip={`Your private balance of ${walletShort} on ${chainOf(chain).name}. A new address appears after each copy. They all reach the same balance.`}
+                label="About Moor addresses"
+              >
+                Moor address
+              </Term>
+            ) : (
+              'Moor address'
+            )}
+          </span>
           {unlocked ? (
             <>
               <span className="wcard__val" title={moorAddress}>
@@ -458,16 +471,13 @@ export function WalletPanel({
                 >
                   New
                 </button>
-                <button
-                  type="button"
-                  className="chip"
-                  onClick={() => {
+                <CopyChip
+                  what="Moor address"
+                  text={moorAddress}
+                  onCopy={() => {
                     handedOut.current = true;
-                    copy('moor', moorAddress);
                   }}
-                >
-                  {copied === 'moor' ? 'Copied' : 'Copy'}
-                </button>
+                />
               </span>
             </>
           ) : (
@@ -476,12 +486,7 @@ export function WalletPanel({
             </span>
           )}
         </div>
-        {unlocked && (
-          <p className="wcard__note">
-            Private balance of {walletShort} on {chainOf(chain).name}. A new address appears after
-            each copy. They all reach the same balance.
-          </p>
-        )}
+        {import.meta.env.DEV && <TestAccounts />}
       </section>
 
       <MoveInButton open={moving !== null} onOpen={setMoving} disabled={live && !unlocked} />
@@ -491,9 +496,6 @@ export function WalletPanel({
       {/* Without a pool the form still shows, so the deposit can be filled in; its button reads Coming soon. */}
       <Reveal show={!!moving && (unlocked || !live)} gap={24}>
         <MoveInForm onDone={finish} />
-      </Reveal>
-      <Reveal show={unlocked && live && !moving} gap={24}>
-        <p className="wsec__sub">To take funds out, use Withdraw on the main screen.</p>
       </Reveal>
       <Reveal show={!!done && !moving} gap={24}>
         <p className="moved" role="status">
@@ -507,13 +509,13 @@ export function WalletPanel({
           <PublicMark />
           Public wallet
         </h3>
-        <p className="wsec__sub">
-          {balanceStatus === 'loading'
-            ? `Reading from ${chainOf(chain).name}…`
-            : balanceStatus === 'error'
+        <Reveal show={balanceStatus === 'loading' || balanceStatus === 'error'}>
+          <p className="wsec__sub">
+            {balanceStatus === 'error'
               ? `Couldn’t reach ${chainOf(chain).name}.${publicByChain[chain] ? ' Showing the last figures read.' : ' Try again in a moment.'}`
-              : `Read live from ${chainOf(chain).name}.`}
-        </p>
+              : `Reading from ${chainOf(chain).name}…`}
+          </p>
+        </Reveal>
         {(publicByChain[chain] || balanceStatus === 'loading') && (
           <Holdings balances={publicBalance} loading={balanceStatus === 'loading'} />
         )}
@@ -577,19 +579,120 @@ function LocalSync() {
   );
 }
 
-const KIND_ICON: Record<Activity['kind'], [Icon, Hue]> = {
-  Swap: [TransferHorizontalBold, 'sky'],
-  Send: [ArrowRightUpBold, 'blue'],
-  Receive: [HandMoneyBold, 'blue'],
-  Deposit: [DownloadMinimalisticBold, 'sky'],
-  Withdraw: [UploadMinimalisticBold, 'sky'],
+/** A tap-to-copy chip whose label turns to Copied for a moment; both labels share one cell so the width never moves. */
+function CopyChip({ what, text, onCopy }: { what: string; text: string; onCopy?: () => void }) {
+  const [copied, flash] = useFlash<boolean>(false);
+  return (
+    <>
+      <button
+        type="button"
+        className="chip copy-chip"
+        aria-label={`Copy ${what}`}
+        data-copied={copied || undefined}
+        onClick={() => {
+          void navigator.clipboard?.writeText(text);
+          onCopy?.();
+          flash(true);
+        }}
+      >
+        <span className="copy-chip__icon" aria-hidden="true">
+          <CopyLinear size={16} />
+          <CheckLinear size={16} />
+        </span>
+        <span className="copy-chip__text" aria-hidden="true">
+          <span>Copy</span>
+          <span>Copied</span>
+        </span>
+      </button>
+      <span className="sr-only" aria-live="polite">
+        {copied ? `${what} copied` : ''}
+      </span>
+    </>
+  );
+}
+
+const KIND_GLYPH: Record<Activity['kind'], { icon: Icon; hue: Hue }> = {
+  Deposit: NAV_GLYPHS.deposit,
+  Swap: NAV_GLYPHS.swap,
+  Send: NAV_GLYPHS.send,
+  Withdraw: NAV_GLYPHS.withdraw,
+  Receive: { icon: HandMoneyBold, hue: 'blue' },
 };
 
-function KindIcon({ kind }: { kind: Activity['kind'] }) {
-  const [glyph, hue] = KIND_ICON[kind];
+/** Fields the session may add to an entry later; read when present so the detail view can offer them. */
+type ActivityExtra = Activity & { time?: number; hash?: string; to?: string };
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const DAY_MS = 86_400_000;
+
+/**
+ * When an entry happened, or null if it only says "Earlier". Entries carry display text: new ones read "Just now",
+ * ones read back from the pool "Dec 17, 3:45 PM" (en-US, no year).
+ */
+function whenDate(a: ActivityExtra, now: Date): Date | null {
+  if (typeof a.time === 'number' && a.time > 0) return new Date(a.time * 1000);
+  if (a.when === 'Just now') return now;
+  const m = /^([A-Z][a-z]{2}) (\d{1,2}), (\d{1,2}):(\d{2})\s*(AM|PM)$/.exec(a.when);
+  const month = m ? MONTHS.indexOf(m[1]!) : -1;
+  if (!m || month < 0) return null;
+  const hour = (Number(m[3]) % 12) + (m[5] === 'PM' ? 12 : 0);
+  const d = new Date(now.getFullYear(), month, Number(m[2]), hour, Number(m[4]));
+  // Without a year, a date still ahead of today can only be from last year.
+  if (d.getTime() - now.getTime() > DAY_MS) d.setFullYear(d.getFullYear() - 1);
+  return d;
+}
+
+function dayLabel(d: Date | null, now: Date): string {
+  if (!d) return 'Earlier';
+  const start = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const days = Math.round((start(now) - start(d)) / DAY_MS);
+  if (days <= 0) return 'Today';
+  if (days === 1) return 'Yesterday';
+  return d.toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric',
+  });
+}
+
+type Dated = { a: ActivityExtra; at: Date | null };
+
+function byDay(items: Activity[]): { label: string; rows: Dated[] }[] {
+  const now = new Date();
+  const groups = new Map<string, Dated[]>();
+  for (const a of items) {
+    const at = whenDate(a, now);
+    const label = dayLabel(at, now);
+    groups.set(label, [...(groups.get(label) ?? []), { a, at }]);
+  }
+  return [...groups].map(([label, rows]) => ({ label, rows }));
+}
+
+/** The row's small print: the time of day under a day heading, or the entry's own text when it has no clock time. */
+function timeText({ a, at }: Dated) {
+  // "Just now" is only true for a minute; after that a dated entry shows its clock time like the rest.
+  if (!at || (a.when === 'Just now' && Date.now() - at.getTime() < 60_000)) return a.when;
+  return at.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+}
+
+const sign = (amount: string) =>
+  amount.startsWith('+') ? 'in' : /^[−-]/.test(amount) ? 'out' : undefined;
+
+function Amount({ a, className }: { a: Activity; className: string }) {
   return (
-    <span className="hist__icon">
-      <IconChip icon={glyph} hue={hue} size={40} />
+    <b className={className} data-sign={sign(a.amount)} data-status={a.status.toLowerCase()}>
+      {a.amount}
+    </b>
+  );
+}
+
+/** A swap's two tokens, the one sold behind the one bought. */
+function PairIcons({ pair, size = 40 }: { pair: [Symbol, Symbol]; size?: number }) {
+  const small = Math.round(size * 0.7);
+  return (
+    <span className="pair-icons" style={{ width: size, height: size }} aria-hidden="true">
+      <TokenIcon symbol={pair[0]} size={small} />
+      <TokenIcon symbol={pair[1]} size={small} />
     </span>
   );
 }
@@ -606,12 +709,216 @@ function HistoryEmpty({ children }: { children: ReactNode }) {
   );
 }
 
+function HistoryList({
+  items,
+  onOpen,
+  focusId,
+}: {
+  items: Activity[];
+  onOpen: (id: string) => void;
+  focusId: string | null;
+}) {
+  const list = useRef<HTMLDivElement>(null);
+  // Coming back from an entry puts focus on the row it was opened from.
+  useEffect(() => {
+    if (!focusId) return;
+    list.current
+      ?.querySelector<HTMLElement>(`[data-id="${CSS.escape(focusId)}"]`)
+      ?.focus({ preventScroll: true });
+  }, [focusId]);
+
+  return (
+    <div className="hist" ref={list}>
+      {byDay(items).map(({ label, rows }) => (
+        <section key={label} className="hist__group" aria-label={label}>
+          <h3 className="hist__day">{label}</h3>
+          <ol className="hist__list">
+            {rows.map((row) => {
+              const { a } = row;
+              const glyph = KIND_GLYPH[a.kind];
+              return (
+                <li key={a.id}>
+                  <button
+                    type="button"
+                    className="hist__row"
+                    data-id={a.id}
+                    onClick={() => onOpen(a.id)}
+                  >
+                    <span className="hist__icon">
+                      {a.pair ? (
+                        <PairIcons pair={a.pair} />
+                      ) : (
+                        <IconChip icon={glyph.icon} hue={glyph.hue} size={40} />
+                      )}
+                    </span>
+                    <span className="hist__main">
+                      <b>{a.pair ? `${a.pair[0]} → ${a.pair[1]}` : a.kind}</b>
+                      <span>
+                        {a.pair ? (a.status === 'Completed' ? timeText(row) : a.status) : a.title}
+                      </span>
+                    </span>
+                    <span className="hist__side">
+                      <Amount a={a} className="hist__amt" />
+                      {/* A finished entry shows when it happened; one still open or failed shows that instead. */}
+                      {a.pair ? null : a.status === 'Completed' ? (
+                        <span>{timeText(row)}</span>
+                      ) : (
+                        <span className={`status status--${a.status.toLowerCase()}`}>
+                          {a.status}
+                        </span>
+                      )}
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
+        </section>
+      ))}
+    </div>
+  );
+}
+
+const short = (s: string) => (s.length > 14 ? `${s.slice(0, 8)}…${s.slice(-6)}` : s);
+
+function HistoryDetail({ a, onBack }: { a: ActivityExtra; onBack: () => void }) {
+  const glyph = KIND_GLYPH[a.kind];
+  return (
+    <div
+      className="hist-detail"
+      onKeyDown={(e) => {
+        // Escape steps back to the list first; the drawer's own handler would close everything.
+        if (e.key !== 'Escape') return;
+        e.nativeEvent.stopImmediatePropagation();
+        e.stopPropagation();
+        onBack();
+      }}
+    >
+      <button
+        type="button"
+        className="hist-detail__back"
+        aria-label="Back to history"
+        onClick={onBack}
+        autoFocus
+      >
+        <ArrowLeftLinear size={20} aria-hidden="true" />
+        All activity
+      </button>
+      <div className="hist-detail__hero">
+        {a.pair ? (
+          <PairIcons pair={a.pair} size={48} />
+        ) : (
+          <IconChip icon={glyph.icon} hue={glyph.hue} size={48} />
+        )}
+        <span className="hist-detail__kind">{a.pair ? `${a.pair[0]} → ${a.pair[1]}` : a.kind}</span>
+        <Amount a={a} className="hist-detail__amt" />
+        <span className={`status status--${a.status.toLowerCase()}`}>{a.status}</span>
+      </div>
+      <dl className="hist__detail">
+        {a.sold ? (
+          <>
+            <div>
+              <dt>Sold</dt>
+              <dd>{a.sold}</dd>
+            </div>
+            <div>
+              <dt>Received</dt>
+              <dd>{a.amount.replace(/^\+/, '')}</dd>
+            </div>
+          </>
+        ) : (
+          <div>
+            <dt>Details</dt>
+            <dd>{a.title}</dd>
+          </div>
+        )}
+        {a.to && (
+          <div>
+            <dt>Recipient</dt>
+            <dd className="hist__copy">
+              <span title={a.to}>{short(a.to)}</span>
+              <CopyChip what="recipient address" text={a.to} />
+            </dd>
+          </div>
+        )}
+        <div>
+          <dt>Visibility</dt>
+          <dd className="hist__vis">
+            <Shield kind={a.scope} size={16} />
+            {a.scope === 'private' ? 'Private: not readable onchain' : 'Public onchain'}
+          </dd>
+        </div>
+        <div>
+          <dt>Network</dt>
+          <dd>{chainOf(a.chain).name}</dd>
+        </div>
+        <div>
+          <dt>When</dt>
+          <dd>{a.when}</dd>
+        </div>
+        {a.hash && (
+          <div>
+            <dt>Transaction</dt>
+            <dd className="hist__copy">
+              <span title={a.hash}>{short(a.hash)}</span>
+              <CopyChip what="transaction hash" text={a.hash} />
+            </dd>
+          </div>
+        )}
+      </dl>
+      {a.link && (
+        <a
+          className="act act--sm act--quiet hist-detail__link"
+          href={a.link}
+          target="_blank"
+          rel="noreferrer"
+        >
+          View on explorer
+          <ArrowRightUpLinear size={16} aria-hidden="true" />
+        </a>
+      )}
+    </div>
+  );
+}
+
+// The list and an entry slide past each other: opening moves left, going back moves right.
+const historyViews = {
+  enter: (dir: number) => ({ opacity: 0, x: 24 * dir }),
+  shown: { opacity: 1, x: 0, transition: { duration: DURATION.med, ease: EASE_OUT } },
+  leave: (dir: number) => ({
+    opacity: 0,
+    x: -24 * dir,
+    transition: { duration: DURATION.fast, ease: EASE_OUT },
+  }),
+};
+
 export function HistoryPanel({ onClose }: { onClose: () => void }) {
   const { connected, unlocked, activity, chain } = useSession();
   const live = usePoolLive();
-  const [open, setOpen] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [returnTo, setReturnTo] = useState<string | null>(null);
+  const views = useRef<HTMLDivElement>(null);
+  const listScroll = useRef(0);
   // Deposits and payouts to a wallet are public onchain but belong to the private balance's story, so all show here.
   const items = activity;
+  const opened = items.find((a) => a.id === openId) ?? null;
+  const dir = opened ? 1 : -1;
+
+  const scroller = () => views.current?.closest<HTMLElement>('.drawer__body') ?? null;
+  const open = (id: string) => {
+    const body = scroller();
+    listScroll.current = body?.scrollTop ?? 0;
+    if (body) body.scrollTop = 0;
+    setOpenId(id);
+  };
+  const back = () => {
+    setReturnTo(openId);
+    setOpenId(null);
+  };
+  useLayoutEffect(() => {
+    const body = scroller();
+    if (!opened && body) body.scrollTop = listScroll.current;
+  }, [opened]);
 
   return (
     <Drawer title="History" onClose={onClose}>
@@ -622,77 +929,24 @@ export function HistoryPanel({ onClose }: { onClose: () => void }) {
       ) : !live || items.length === 0 ? (
         <HistoryEmpty>No activity on {chainOf(chain).name} yet.</HistoryEmpty>
       ) : (
-        <ol className="hist">
-          {items.map((a) => (
-            <li key={a.id} data-open={open === a.id}>
-              <button
-                type="button"
-                className="hist__row"
-                aria-expanded={open === a.id}
-                onClick={() => setOpen(open === a.id ? null : a.id)}
-              >
-                <KindIcon kind={a.kind} />
-                <span className="hist__main">
-                  <b>{a.kind}</b>
-                  <span>{a.title}</span>
-                </span>
-                <span className="hist__side">
-                  <b>{a.amount}</b>
-                  {/* A finished entry shows when it happened; one still open or failed shows that instead. */}
-                  {a.status === 'Completed' ? (
-                    <span>{a.when}</span>
-                  ) : (
-                    <span className={`status status--${a.status.toLowerCase()}`}>{a.status}</span>
-                  )}
-                </span>
-              </button>
-              <Reveal show={open === a.id}>
-                <dl className="hist__detail">
-                  <div>
-                    <dt>Type</dt>
-                    <dd>{a.kind}</dd>
-                  </div>
-                  <div>
-                    <dt>Details</dt>
-                    <dd>{a.title}</dd>
-                  </div>
-                  <div>
-                    <dt>Amount</dt>
-                    <dd>{a.amount}</dd>
-                  </div>
-                  <div>
-                    <dt>Network</dt>
-                    <dd>{chainOf(a.chain).name}</dd>
-                  </div>
-                  <div>
-                    <dt>Visibility</dt>
-                    <dd>
-                      {a.scope === 'private' ? 'Private: not readable onchain' : 'Public onchain'}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>Status</dt>
-                    <dd>{a.status}</dd>
-                  </div>
-                  <div>
-                    <dt>When</dt>
-                    <dd>{a.when}</dd>
-                  </div>
-                  {a.link && (
-                    <div>
-                      <dt>Explorer</dt>
-                      <dd>
-                        <a href={a.link} target="_blank" rel="noreferrer">
-                          View
-                        </a>
-                      </dd>
-                    </div>
-                  )}
-                </dl>
-              </Reveal>
-            </li>
-          ))}
-        </ol>
+        <div className="hist-views" ref={views}>
+          <AnimatePresence mode="popLayout" initial={false} custom={dir}>
+            <m.div
+              key={opened ? `entry-${opened.id}` : 'list'}
+              custom={dir}
+              variants={historyViews}
+              initial="enter"
+              animate="shown"
+              exit="leave"
+            >
+              {opened ? (
+                <HistoryDetail a={opened} onBack={back} />
+              ) : (
+                <HistoryList items={items} onOpen={open} focusId={returnTo} />
+              )}
+            </m.div>
+          </AnimatePresence>
+        </div>
       )}
     </Drawer>
   );

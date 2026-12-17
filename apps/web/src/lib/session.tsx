@@ -289,7 +289,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const record = useCallback<Session['record']>(
     (entry, id) => {
       setActivity((list) => [
-        { ...entry, chain, id: id ?? `x${Date.now()}-${list.length}`, when: 'Just now' },
+        {
+          ...entry,
+          chain,
+          id: id ?? `x${Date.now()}-${list.length}`,
+          when: 'Just now',
+          time: Date.now() / 1000,
+        },
         ...list,
       ]);
     },
@@ -309,7 +315,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
             minute: '2-digit',
           });
     const entry = (
-      e: Pick<Activity, 'id' | 'kind' | 'title' | 'amount'>,
+      e: Pick<Activity, 'id' | 'kind' | 'title' | 'amount' | 'pair' | 'sold'>,
       time: number | null,
     ): Activity & { time: number } => ({
       ...e,
@@ -350,17 +356,20 @@ export function SessionProvider({ children }: { children: ReactNode }) {
             kind: 'Swap',
             title: `${fmt(s.entered)} ${s.from} → ${s.to}`,
             amount: `+${fmt(s.amountOut)} ${s.to}`,
+            pair: [s.from, s.to],
+            sold: `${fmt(s.entered)} ${s.from}`,
           },
           s.time,
         ),
       ),
-    ]
-      .sort((a, b) => b.time - a.time)
-      .map(({ time: _time, ...a }) => a);
-    setActivity((list) => [
-      ...engine,
-      ...list.filter((a) => !(a.chain === pool.chain && /^(sent|recv|swap)-/.test(a.id))),
-    ]);
+    ].sort((a, b) => b.time - a.time);
+    // Recorded deposits sit between engine entries in time, so the merged list is ordered again; undated ones sink.
+    setActivity((list) =>
+      [
+        ...engine,
+        ...list.filter((a) => !(a.chain === pool.chain && /^(sent|recv|swap)-/.test(a.id))),
+      ].sort((a, b) => (b.time ?? 0) - (a.time ?? 0)),
+    );
   }, []);
 
   const value = useMemo<Session>(

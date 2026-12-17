@@ -283,6 +283,16 @@ export function fmt(n: number, max = 6) {
   return n.toLocaleString('en-US', { maximumFractionDigits: max });
 }
 
+/**
+ * A balance for the line under the amount: two places from 1 up, four significant figures below it. Rounded down, so
+ * the figure never promises more than is there; Max still takes the exact balance.
+ */
+export function shortAmount(n: number) {
+  if (!(n > 0)) return '0';
+  const places = n >= 1 ? 2 : Math.min(8, 3 - Math.floor(Math.log10(n)));
+  return fmt(floorTo(n, places), places);
+}
+
 /** Number as typed input text: fixed decimals, no exponent form, no trailing zeros. */
 export function toInput(n: number, decimals: number) {
   if (!(n > 0)) return '';
@@ -304,6 +314,10 @@ export const usd = (n: number) => n.toLocaleString('en-US', { style: 'currency',
 /** A dollar figure, or a dash while the price is unknown. */
 export const usdText = (n: number | null) => (n === null ? '$ —' : usd(n));
 
+/** Length band of a typed or quoted amount, so long figures step down a size instead of running under the token button. */
+export const amountLength = (amount: string) =>
+  amount.length > 10 ? 'xl' : amount.length > 7 ? 'l' : undefined;
+
 export type Activity = {
   id: string;
   chain: ChainId;
@@ -316,4 +330,9 @@ export type Activity = {
   status: 'Completed' | 'Pending' | 'Failed';
   /** Explorer page for a real transaction. */
   link?: string;
+  /** Unix seconds, when known; `when` stays the display text. */
+  time?: number;
+  /** A swap's two tokens, sold then bought, and what was sold ("4,741.39 USDC"). */
+  pair?: [Symbol, Symbol];
+  sold?: string;
 };

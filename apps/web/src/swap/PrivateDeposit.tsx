@@ -22,17 +22,32 @@ import { localToken, useLocalAction } from '../lib/localAction';
 import { Well } from '../components/Well';
 import { Review } from '../components/Review';
 import { Reveal } from '../components/Presence';
-import { ActionButton } from './parts';
+import { Term } from '../components/InfoTip';
+import { feeSummary } from './privacy';
+import { ActionButton, Details, FeeCell, TradeSummary } from './parts';
+import { visibleRow } from './rows';
+import { takeDepositPick } from './connect';
 
 /**
  * Moves a token from the connected wallet into the private balance. Public onchain: the wallet, the token and the
  * amount show; the Moor fee comes out of the amount.
  */
 export function PrivateDeposit() {
-  const { publicBalance, privateBalance, walletShort, walletAddress, chain, settings, notify } =
-    useSession();
+  const {
+    publicBalance,
+    privateBalance,
+    balanceStatus,
+    walletShort,
+    walletAddress,
+    chain,
+    settings,
+    notify,
+  } = useSession();
   const local = useLocalAction();
-  const [token, setToken] = useState<Symbol>(stableFor(chain));
+  // Opened from another tab's "Deposit USDC first": start on the token that ran short.
+  const [token, setToken] = useState<Symbol>(
+    () => (takeDepositPick() as Symbol | null) ?? stableFor(chain),
+  );
   const [amount, setAmount] = useState('');
   const [reviewing, setReviewing] = useState(false);
   useChainReset((c) => {
@@ -80,7 +95,7 @@ export function PrivateDeposit() {
       amount: `+${fmt(arrives)} ${token}`,
       status: 'Completed',
     });
-  const doneText = `Deposited ${fmt(value)} ${token}. ${fmt(arrives)} ${token} is now private.`;
+  const doneText = `${fmt(arrives)} ${token} is now private`;
 
   return (
     <>
@@ -95,35 +110,41 @@ export function PrivateDeposit() {
         onAmount={setAmount}
         usdValue={usdOf(value, token)}
         balance={available}
+        loading={balanceStatus === 'loading'}
       />
       <Reveal show={value > 0} gap={8}>
-        <dl className="sdetails">
-          <div>
-            <dt>Arrives private</dt>
-            <dd>
-              {fmt(arrives)} {token}
-            </dd>
-          </div>
-          <div>
-            <dt>Moor fee ({feePct(FEE.deposit)})</dt>
-            <dd>
-              {fmt(moorFee)} {token}
-            </dd>
-          </div>
-          <div>
-            <dt>Network gas</dt>
-            <dd>Paid from your wallet</dd>
-          </div>
-          <div>
-            <dt>Public</dt>
-            <dd>Your wallet {walletShort}, the token and the amount</dd>
-          </div>
-        </dl>
+        <TradeSummary
+          lead={
+            <>
+              You get {fmt(arrives)} {token} private
+            </>
+          }
+          fee={feeSummary([{ amount: moorFee, token }], { label: 'Moor fee' })}
+        >
+          <Details
+            rows={[
+              {
+                key: 'moor',
+                label: `Moor fee (${feePct(FEE.deposit)})`,
+                value: <FeeCell amount={moorFee} token={token} />,
+              },
+              { key: 'gas', label: 'Network gas', value: 'Paid by your wallet' },
+              visibleRow(
+                'Wallet, token, amount',
+                `Depositing is public: your wallet ${walletShort}, ${token} and the amount. What you do after stays private.`,
+              ),
+            ]}
+          />
+        </TradeSummary>
       </Reveal>
       <Reveal show={nudge !== null} gap={8}>
-        <p className="rate__note">
-          Relayer fees are paid in {native} from your private balance. Add a little {native} too, or
-          later private actions will be sent from your wallet.{' '}
+        <p className="rate__note tnote">
+          <Term
+            tip={`Relayer fees are paid in ${native} from your private balance. Without it, later private actions are sent from your wallet, which shows it as the sender.`}
+            label={`Why add ${native}?`}
+          >
+            {`Add a little ${native} for relayer fees.`}
+          </Term>{' '}
           <button
             type="button"
             className="chip"
@@ -159,7 +180,7 @@ export function PrivateDeposit() {
           }}
           gasUnits={250_000}
           confirmLabel="Deposit"
-          doneText={`${doneText}${local.proofNote}`}
+          doneText={`${doneText}.${local.proofNote}`}
           onConfirm={submit}
           onFinished={() => {
             setAmount('');

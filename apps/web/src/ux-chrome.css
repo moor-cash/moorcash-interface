@@ -421,6 +421,124 @@
     var(--chrome-pop-shadow);
 }
 
+/* ---- Header surface ---- */
+/* Clear over the page top. Once the page scrolls under it, a frosted layer with a hairline fades in. The layer is a
+   pseudo-element so only its opacity animates, and so the blur never becomes the containing block for the bar's own
+   fixed-position popovers. */
+.top[data-scrolled] {
+  background: transparent;
+  box-shadow: none;
+}
+.top::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: color-mix(in srgb, var(--bg) 78%, transparent);
+  -webkit-backdrop-filter: blur(16px) saturate(1.4);
+  backdrop-filter: blur(16px) saturate(1.4);
+  box-shadow: inset 0 -1px 0 var(--hairline);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 200ms var(--ease-out);
+}
+.top[data-scrolled]::before {
+  opacity: 1;
+}
+
+/* ---- Wallet pill: address mark, short address, private total ---- */
+.wface__avatar {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px rgb(11 13 12 / 0.08);
+}
+.wface__addr {
+  font-variant-numeric: tabular-nums;
+}
+.wface__total {
+  padding-left: 8px;
+  box-shadow: inset 1px 0 0 var(--hairline);
+  color: var(--chrome-muted);
+  font-variant-numeric: tabular-nums;
+  animation: wface-in 200ms var(--ease-out);
+}
+@keyframes wface-in {
+  from {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+}
+@media (min-width: 521px) {
+  .top .pill--wallet {
+    gap: 8px;
+    padding: 0 12px 0 10px;
+  }
+}
+/* On a phone the pill is a 40px square holding only the mark. */
+@media (max-width: 520px) {
+  .top .pill--wallet {
+    padding: 0;
+    justify-content: center;
+  }
+}
+/* Below this width the nav and the account pills already fill the bar; the total stays one tap away in Wallet. */
+@media (max-width: 1100px) {
+  .wface__total {
+    display: none;
+  }
+}
+
+/* ---- Toasts ---- */
+/* One hairline instead of a drop shadow, and a thin bar along the bottom that drains over the notice's life. */
+.toast {
+  position: relative;
+  overflow: hidden;
+  box-shadow:
+    0 0 0 1px var(--hairline),
+    var(--chrome-pop-shadow);
+}
+.toast__life {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 2px;
+  transform-origin: left center;
+  background: color-mix(in srgb, var(--icon-ok) 55%, transparent);
+  animation-name: toast-life;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+  pointer-events: none;
+}
+.toast--error .toast__life {
+  background: color-mix(in srgb, var(--icon-no) 55%, transparent);
+}
+.toasts[data-paused] .toast__life {
+  animation-play-state: paused;
+}
+@keyframes toast-life {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .top::before {
+    transition: none;
+  }
+  .wface__total {
+    animation: none;
+  }
+  .toast__life {
+    display: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .nav__link,
   .brand__caret,

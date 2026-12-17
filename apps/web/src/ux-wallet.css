@@ -181,6 +181,25 @@
 .hold__amt span {
   font-size: var(--fs-ui);
 }
+/* Tokens with nothing in them stay listed but recede, so the held ones carry the list. */
+.hold li[data-empty] :is(.hold__name b, .hold__amt b) {
+  color: var(--ink-3);
+}
+.hold li[data-empty] > .hold__row > :first-child {
+  opacity: 0.55;
+}
+/* Skeleton bars sit on the same 24/20 lines as the figures they stand in for, so nothing moves when they land. */
+.hold__amt .skel {
+  justify-self: end;
+  width: 64px;
+  height: 16px;
+  margin: 4px 0;
+}
+.hold__amt .skel--sm {
+  width: 44px;
+  height: 12px;
+}
+
 /* A changed figure flashes the success colour and fades back, without growing into its neighbours. */
 .drawer .tick {
   animation: wallet-tick 400ms var(--ease-out);
@@ -203,13 +222,31 @@
 }
 
 /* ---- History ---- */
-/* Rows reach 8px past the drawer padding, so the text lines up with the title while the hover tile has room. */
+/* The list and an entry swap in one cell; the leaving view is popped out absolutely, so this box anchors it. */
+.hist-views {
+  position: relative;
+}
 .hist {
+  display: grid;
+  gap: 16px;
+}
+/* Rows reach 8px past the drawer padding, so the text lines up with the title while the hover tile has room. */
+.hist__list {
+  display: grid;
   gap: 2px;
   margin: 0 -8px;
+  padding: 0;
+  list-style: none;
 }
 .hist li {
   border-top: 0;
+}
+.hist__day {
+  margin: 0 0 4px;
+  font-size: var(--fs-ui);
+  line-height: 20px;
+  font-weight: var(--fw-ui);
+  color: var(--ink-2);
 }
 .hist__row {
   grid-template-columns: 40px minmax(0, 1fr) auto;
@@ -254,19 +291,163 @@
   font-size: var(--fs-ui);
   color: var(--ink-2);
 }
+.hist__side {
+  justify-items: end;
+}
 .hist__side .status--pending {
   color: var(--ink);
 }
 .hist__side .status--failed {
   color: var(--danger);
 }
+/* Money in reads in the success colour; money out stays plain ink, so the list is not a wall of red. */
+:is(.hist__amt, .hist-detail__amt)[data-sign='in'] {
+  color: var(--ok);
+}
+:is(.hist__amt, .hist-detail__amt)[data-status='failed'] {
+  color: var(--ink-3);
+  text-decoration: line-through;
+}
+
+/* One entry, opened in place of the list. */
+.hist-detail {
+  display: grid;
+  gap: 16px;
+}
+.hist-detail__back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  justify-self: start;
+  height: 32px;
+  margin-left: -8px;
+  padding: 0 10px 0 6px;
+  border-radius: var(--r-sm);
+  font-size: var(--fs-ui);
+  font-weight: var(--fw-ui);
+  color: var(--ink-2);
+  transition: transform var(--press);
+}
+@media (hover: hover) and (pointer: fine) {
+  .hist-detail__back:hover {
+    color: var(--ink);
+    background: var(--well);
+  }
+}
+.hist-detail__back:active {
+  transform: scale(0.98);
+}
+.hist-detail__hero {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 8px 0 4px;
+  text-align: center;
+}
+.hist-detail__hero .ic-chip {
+  margin-bottom: 8px;
+}
+.hist-detail__kind {
+  font-size: var(--fs-ui);
+  line-height: 20px;
+  color: var(--ink-2);
+}
+.hist-detail__amt {
+  font-size: var(--fs-2xl);
+  line-height: 1.2;
+  font-weight: var(--fw-ui);
+  letter-spacing: var(--track-display);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.hist-detail__hero .status {
+  justify-self: center;
+  font-size: var(--fs-ui);
+}
 .hist__detail {
-  gap: 8px;
-  margin: 4px 8px 12px;
-  padding: 12px 16px;
+  gap: 12px;
+  margin: 0;
+  padding: 16px;
   border-radius: var(--r-md);
   font-size: var(--fs-ui);
   line-height: 20px;
+}
+.hist__detail div {
+  align-items: center;
+  min-height: 24px;
+}
+.hist__detail dd {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.hist__vis,
+.hist__copy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.hist__vis {
+  gap: 6px;
+}
+.hist-detail__link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  text-decoration: none;
+}
+
+/* Copy chips: the icon and label cross over in place, so the chip keeps its width. */
+.copy-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  font-size: var(--fs-xs);
+  transition: transform var(--press);
+}
+.copy-chip:active {
+  transform: scale(0.96);
+}
+.copy-chip__icon,
+.copy-chip__text {
+  display: grid;
+}
+.copy-chip__icon > *,
+.copy-chip__text > * {
+  grid-area: 1 / 1;
+  transition:
+    opacity var(--d-fast) var(--ease-out),
+    transform var(--d-fast) var(--ease-out);
+}
+.copy-chip__text > :last-child {
+  text-align: left;
+}
+.copy-chip__icon > :last-child,
+.copy-chip__text > :last-child,
+.copy-chip[data-copied] .copy-chip__icon > :first-child,
+.copy-chip[data-copied] .copy-chip__text > :first-child {
+  opacity: 0;
+}
+.copy-chip__icon > :last-child {
+  transform: scale(0.6);
+  color: var(--ok);
+}
+.copy-chip[data-copied] .copy-chip__icon > :last-child,
+.copy-chip[data-copied] .copy-chip__text > :last-child {
+  opacity: 1;
+  transform: none;
+}
+/* In the address rows the chip is a square icon, so the Moor address next to it keeps room to be read. */
+.wcard__addr .copy-chip {
+  width: 28px;
+  padding: 0;
+  justify-content: center;
+}
+.wcard__addr .copy-chip__text {
+  display: none;
 }
 
 /* An empty history is one quiet line and what will show up, not a card that looks like content. */
@@ -316,14 +497,46 @@
   padding: 0 12px;
   border-radius: var(--r-md);
   background: var(--well);
-  transition: transform var(--press);
+  transition:
+    transform var(--press),
+    opacity var(--press);
 }
-.cw__wallet[aria-current='true'] {
+.cw__wallet[aria-current='true'],
+.cw__wallet[data-waiting] {
   background: var(--surface-hover);
+}
+/* The row whose wallet is being asked stays at full strength while the others wait dimmed. */
+.cw__wallet[data-waiting]:disabled {
+  opacity: 1;
+}
+.cw__wallet:active:not(:disabled) {
+  transform: scale(0.98);
+  opacity: 0.85;
+}
+.cw__status[data-status='waiting'] {
+  color: var(--ink);
+}
+.cw__go {
+  flex: none;
+  margin-left: -4px;
+  color: var(--ink-3);
+  opacity: 0;
+  transform: translateX(-4px);
+  transition:
+    opacity var(--d-fast) var(--ease-out),
+    transform var(--d-fast) var(--ease-out);
+}
+.cw__wallet:focus-visible .cw__go {
+  opacity: 1;
+  transform: none;
 }
 @media (hover: hover) and (pointer: fine) {
   .cw__wallet:hover:not(:disabled) {
     background: var(--surface-hover);
+  }
+  .cw__wallet:hover:not(:disabled) .cw__go {
+    opacity: 1;
+    transform: none;
   }
 }
 .cw__wallet > .logo,

@@ -144,18 +144,89 @@
   }
 }
 
-/* ---- Rate and details under the button ---- */
-.box .rate {
+/* Long labels ("Leave 0.0004 ETH for relayer fees") stay on one line, so the button never grows a second row. */
+.swapcol .box .act .swap {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* ---- Summary line under the panels, and the details it opens ---- */
+.tsum__row {
+  display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 12px;
-  padding: 12px 16px 2px;
+  min-height: 34px;
+  padding: 8px 16px 0;
   font-size: var(--fs-ui);
   line-height: 18px;
   font-weight: 485;
+  font-variant-numeric: tabular-nums;
   color: var(--ink-2);
+  cursor: pointer;
 }
+.tsum__lead {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.tsum__toggle {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  margin-right: -2px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  transition: opacity 80ms var(--ease-out);
+}
+.tsum__toggle:active {
+  opacity: 0.75;
+}
+.tsum__toggle:focus-visible,
+.rate__flip:focus-visible {
+  outline: 1px solid var(--ink-3);
+  outline-offset: 2px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .tsum__row:hover .tsum__toggle,
+  .rate__flip:hover {
+    color: var(--ink);
+  }
+}
+.tsum__chev {
+  flex: none;
+  transition: transform 200ms var(--ease-out);
+}
+.tsum[data-open] .tsum__chev {
+  transform: rotate(180deg);
+}
+.tsum__row.is-stale .tsum__lead,
+.tsum__row.is-stale .tsum__fee,
+.sdetails.is-stale dd {
+  color: color-mix(in srgb, var(--ink) 46%, transparent);
+}
+.tsum__skel {
+  display: block;
+  width: 128px;
+  height: 14px;
+  border-radius: 6px;
+}
+.tsum__fee .tsum__skel {
+  width: 64px;
+}
+
 .rate__flip {
   min-width: 0;
+  max-width: 100%;
   padding: 0;
   border: 0;
   border-radius: 6px;
@@ -163,28 +234,75 @@
   font: inherit;
   color: inherit;
   text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
   cursor: pointer;
   transition: opacity 80ms var(--ease-out);
-}
-@media (hover: hover) and (pointer: fine) {
-  .rate__flip:hover {
-    color: var(--ink);
-  }
 }
 .rate__flip:active {
   opacity: 0.75;
 }
-.box .rate.is-stale .rate__flip,
-.sdetails.is-stale dd {
-  color: color-mix(in srgb, var(--ink) 46%, transparent);
-}
-.sdetails {
+
+/* The opened list: flat label and figure rows on the panels' 16px inset, no box of its own. */
+.tsum .sdetails {
   gap: 9px;
+  margin: 0;
+  padding: 10px 16px 4px;
+  border-radius: 0;
+  box-shadow: none;
   line-height: 18px;
 }
 .sdetails dt {
   color: var(--ink-2);
 }
+.sdetails dd {
+  text-wrap: pretty;
+}
 .box .rate__note {
   padding-inline: 16px;
+}
+.box .rate__note.tnote {
+  padding-top: 8px;
+  font-size: var(--fs-ui);
+  line-height: 18px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tsum__chev {
+    transition: none;
+  }
+}
+
+/* Long amounts step down a size before they reach the token button; only crossing a band changes the layout. */
+#panel .well__num[data-len='l'] .well__input {
+  font-size: 28px;
+}
+#panel .well__num[data-len='xl'] .well__input {
+  font-size: 22px;
+}
+@media (min-width: 521px) {
+  #panel .well__num[data-len='l'] .well__input {
+    font-size: var(--fs-amount);
+  }
+  #panel .well__num[data-len='xl'] .well__input {
+    font-size: 30px;
+  }
+}
+
+/* Four tabs and the price protection button share a 375px row: tighter tabs, and the setting shows only its value. */
+@media (max-width: 400px) {
+  .modes {
+    gap: 0;
+  }
+  .modes__tab {
+    padding: 0 9px;
+  }
+  .modes__tools {
+    min-width: 56px;
+  }
+  .pp__btn {
+    padding: 0 10px;
+  }
+  .pp__btn > svg {
+    display: none;
+  }
 }

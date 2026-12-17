@@ -130,28 +130,6 @@
   color: var(--ink);
 }
 
-/* Summary rows under the panels: flat label and figure pairs on the panels' 16px inset, no extra box. */
-.xfer-details .costs--inline {
-  gap: 9px;
-  padding: 10px 16px 2px;
-  border-radius: 0;
-  box-shadow: none;
-  font-size: var(--fs-ui);
-  line-height: 18px;
-}
-.xfer-details .rate__note {
-  padding: 6px 16px 0;
-}
-.costs--fees.xfer-fees {
-  gap: 9px;
-  font-size: var(--fs-ui);
-  line-height: 18px;
-}
-.notes.xfer-notes {
-  font-size: var(--fs-ui);
-  line-height: 20px;
-}
-
 @keyframes xfer-in {
   from {
     opacity: 0;

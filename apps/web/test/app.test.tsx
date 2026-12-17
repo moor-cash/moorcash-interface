@@ -21,6 +21,12 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** The fee details sit behind the summary line under the panels; opens them if they are folded. */
+function openDetails() {
+  const toggle = screen.getByRole('button', { name: /fee/i, expanded: false });
+  fireEvent.click(toggle);
+}
+
 describe('app without a deployed pool', () => {
   it('opens on Base with every private screen, each leading to Connect wallet before anything else', async () => {
     render(<App />);
@@ -37,7 +43,10 @@ describe('app without a deployed pool', () => {
     fireEvent.change(screen.getByRole('textbox', { name: 'Withdraw amount' }), {
       target: { value: '5' },
     });
-    expect(screen.getByText('0.15% of the amount')).toBeInTheDocument();
+    // Folded by default: one summary line, the figures a press away.
+    expect(screen.queryByText('Moor fee (0.15%)')).toBeNull();
+    openDetails();
+    expect(screen.getByText('Moor fee (0.15%)')).toBeInTheDocument();
     expect(screen.getByText('Quoted once this chain has a Moor pool.')).toBeInTheDocument();
   });
 
@@ -48,10 +57,9 @@ describe('app without a deployed pool', () => {
     fireEvent.change(screen.getByRole('textbox', { name: 'Send amount' }), {
       target: { value: '5' },
     });
+    if (!screen.queryByRole('button', { name: /fee/i, expanded: true })) openDetails();
     expect(screen.queryByText('Paid by the relayer')).toBeNull();
-    expect(
-      screen.getByText('Paid by a relayer once this chain has a Moor pool.'),
-    ).toBeInTheDocument();
+    expect(screen.getByText('Quoted once this chain has a Moor pool.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: 'Withdraw' }));
     fireEvent.change(screen.getByRole('textbox', { name: 'Withdraw amount' }), {
       target: { value: '5' },

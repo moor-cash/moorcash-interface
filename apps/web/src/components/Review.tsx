@@ -7,7 +7,8 @@ import { gasPrice, isUserRejection } from '../lib/onchain';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, m } from 'motion/react';
 import { Shield } from './Shield';
-import { Term } from './InfoTip';
+import { InfoTip, Term } from './InfoTip';
+import { haptic } from '../lib/haptics';
 import { AutoHeight } from './AutoHeight';
 import { Reveal, Swap } from './Presence';
 import { DURATION, EASE_OUT } from '../lib/motion';
@@ -56,6 +57,12 @@ const stageOf = (note: string): Stage => {
     ? { name: note.slice(0, at), detail: note.slice(at + 2) }
     : { name: note, detail: '' };
 };
+
+// The sheet keeps one calm line about privacy; the full account of what is public sits behind its (i).
+const PRIVACY_HEADLINE = {
+  public: 'Visible onchain',
+  private: 'Private, with some details onchain',
+} as const;
 
 /** Wallet and node errors carry raw hex and library versions; people need the one line that says what to do. */
 const plainError = (e: unknown): string => {
@@ -148,16 +155,26 @@ export function Review({
     setTrail([]);
     if (!relayed) report('Confirm in your wallet…');
     onConfirm(report)
-      .then(() => setStep('done'))
+      .then(() => {
+        setStep('done');
+        haptic('success');
+      })
       .catch((e: unknown) => {
+        // Saying no in the wallet is a choice, not a failure, so it gets no buzz.
         if (isUserRejection(e)) {
           setStep('rejected');
           return;
         }
         setError(plainError(e));
         setStep('failed');
+        haptic('error');
       });
   };
+
+  // The first figure, when it is a headline one, leads the sheet in large type; the rest read as one even list.
+  const [first, ...others] = rows;
+  const hero = first?.strong ? first : null;
+  const listed = hero ? others : rows;
 
   const buttonText =
     step === 'signing'
@@ -203,8 +220,14 @@ export function Review({
                   <CloseLinear size={16} />
                 </button>
               </header>
+              {hero && (
+                <div className="sheet__hero">
+                  <span>{hero.label}</span>
+                  <b>{hero.value}</b>
+                </div>
+              )}
               <dl className="sheet__rows">
-                {rows.map((r) => (
+                {listed.map((r) => (
                   <div key={r.label} className={r.strong ? 'is-strong' : undefined}>
                     <dt>
                       {r.tip ? (
@@ -232,9 +255,10 @@ export function Review({
               </dl>
               {after}
               {privacy && (
-                <p className={`expo expo--${privacy.kind}`}>
+                <p className={`expo expo--${privacy.kind} expo--line`}>
                   <Shield kind={privacy.kind} size={20} />
-                  <span>{privacy.text}</span>
+                  <span>{PRIVACY_HEADLINE[privacy.kind]}</span>
+                  <InfoTip label="What is public">{privacy.text}</InfoTip>
                 </p>
               )}
               {blocked && (

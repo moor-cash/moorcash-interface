@@ -1,0 +1,477 @@
+/* Portfolio dashboard: one big figure, a scope switch, quick actions and a token table. Loaded by Portfolio.tsx. */
+
+.pfd {
+  gap: 20px;
+}
+
+/* ---- Top row: title, scope switch, refresh ---- */
+.pfd__top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.pfd .pfd__top h1 {
+  margin-right: auto;
+  font-size: var(--fs-lg);
+  line-height: 24px;
+  font-weight: var(--fw-ui);
+  letter-spacing: 0;
+}
+.pfd .pfd__scope {
+  grid-template-columns: repeat(3, auto);
+  padding: 2px;
+}
+.pfd .pfd__scope .seg__opt {
+  min-height: 32px;
+  padding: 0 14px;
+  font-size: var(--fs-ui);
+}
+.pfd__refresh {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--r-sm);
+  background: var(--well);
+  color: var(--ink-2);
+  transition: transform var(--press);
+}
+@media (hover: hover) and (pointer: fine) {
+  .pfd__refresh:hover:not(:disabled) {
+    background: var(--n-hover);
+    color: var(--ink);
+  }
+}
+.pfd__refresh:active:not(:disabled) {
+  transform: scale(0.96);
+}
+.pfd__refresh:disabled svg {
+  animation: spin 1s linear infinite;
+}
+
+/* ---- Hero: total on the left, chart frame on the right ---- */
+.pfd__hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 248px;
+  gap: 16px;
+  align-items: stretch;
+}
+.pfd__balance {
+  display: grid;
+  align-content: end;
+  gap: 14px;
+  min-width: 0;
+}
+.pfd__total {
+  display: flex;
+  align-items: center;
+  min-height: 56px;
+  margin: 0;
+  font-size: 48px;
+  line-height: 56px;
+  font-weight: var(--fw-ui);
+  letter-spacing: -0.025em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.pfd__total .skel--lg {
+  width: 200px;
+  height: 40px;
+  border-radius: var(--r-sm);
+}
+.pfd__muted {
+  font-size: var(--fs-xl);
+  color: var(--ink-3);
+  letter-spacing: 0;
+}
+.pfd__sign {
+  height: 40px;
+  padding: 0 16px;
+  border-radius: var(--r-pill);
+  background: var(--accent);
+  color: var(--accent-ink);
+  box-shadow: var(--accent-edge);
+  font-size: var(--fs-ui);
+  font-weight: var(--fw-ui);
+  letter-spacing: 0;
+  transition: transform var(--press);
+}
+@media (hover: hover) and (pointer: fine) {
+  .pfd__sign:hover {
+    background: var(--accent-deep);
+  }
+}
+.pfd__sign:active {
+  transform: scale(0.98);
+}
+
+.pfd__split {
+  display: grid;
+  gap: 10px;
+}
+.pfd__legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-ui);
+  line-height: 20px;
+  color: var(--ink-2);
+}
+.pfd__legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.pfd__legend b {
+  font-weight: var(--fw-ui);
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.pfd__glyph {
+  flex: none;
+  color: var(--ic-fg, currentColor);
+}
+
+/* Share bars fill by scaling, never by width, so a new figure costs no layout. */
+.pfd__bar {
+  position: relative;
+  display: block;
+  height: 6px;
+  overflow: hidden;
+  border-radius: var(--r-pill);
+  background: var(--well);
+  box-shadow: inset 0 0 0 1px var(--well-line);
+}
+.pfd__fill {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--ink-3);
+  opacity: 0.55;
+  transform-origin: left center;
+  transition: transform 240ms var(--ease-out);
+}
+.pfd__fill--private {
+  background: var(--hue-green);
+  opacity: 1;
+}
+/* In the headline split the rest of the bar is the public wallet, drawn in its own amber. */
+.pfd__split .pfd__fill:not(.pfd__fill--private) {
+  background: var(--hue-amber);
+  opacity: 0.45;
+}
+
+/* No history is stored yet: an empty frame with a plain note, never an invented line. */
+.pfd__chart {
+  display: grid;
+  align-content: end;
+  gap: 10px;
+  margin: 0;
+  padding: 16px;
+  border-radius: var(--r-lg);
+  background: var(--well);
+}
+.pfd__chart svg {
+  display: block;
+  width: 100%;
+  height: 64px;
+}
+.pfd__chart line {
+  stroke: var(--hairline-strong);
+  stroke-width: 1;
+  stroke-dasharray: 2 4;
+  vector-effect: non-scaling-stroke;
+}
+.pfd__chart .pfd__chart-base {
+  stroke: var(--line);
+  stroke-dasharray: none;
+}
+.pfd__chart figcaption {
+  font-size: var(--fs-xs);
+  line-height: 16px;
+  color: var(--ink-3);
+  text-wrap: pretty;
+}
+
+/* ---- Quick actions ---- */
+.pfd__actions {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+.pfd__action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 48px;
+  border-radius: var(--r-md);
+  background: var(--well);
+  color: var(--ink);
+  font-size: var(--fs-ui);
+  font-weight: var(--fw-ui);
+  -webkit-tap-highlight-color: transparent;
+  transition: transform var(--press);
+}
+@media (hover: hover) and (pointer: fine) {
+  .pfd__action:hover {
+    background: var(--n-hover);
+  }
+  .pfd__action--main:hover {
+    background: var(--accent-deep);
+  }
+}
+.pfd__action:active {
+  transform: scale(0.98);
+}
+.pfd__action--main {
+  background: var(--accent);
+  color: var(--accent-ink);
+  box-shadow: var(--accent-edge);
+}
+
+/* ---- Token table ---- */
+.pfd__tokens {
+  --cols: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 0.9fr) 132px;
+  padding: 4px;
+  border-radius: var(--r-lg);
+  background: var(--box);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+}
+.pfd__thead,
+.pfd__row {
+  display: grid;
+  grid-template-columns: var(--cols);
+  align-items: center;
+  gap: 12px;
+  padding: 0 12px;
+}
+.pfd__thead {
+  height: 36px;
+  font-size: var(--fs-xs);
+  line-height: 16px;
+  color: var(--ink-3);
+}
+.pfd__thead span:nth-child(2),
+.pfd__thead span:nth-child(3),
+.pfd__amt,
+.pfd__val {
+  text-align: right;
+}
+.pfd__rows {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pfd__row {
+  min-height: 64px;
+  border-radius: var(--r-md);
+  font-variant-numeric: tabular-nums;
+}
+@media (hover: hover) and (pointer: fine) {
+  .pfd__rows:not([aria-busy]) .pfd__row:hover {
+    background: var(--well);
+  }
+}
+.pfd__coin {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.pfd__coin > img,
+.pfd__coin > svg {
+  flex: none;
+}
+.pfd__name {
+  display: grid;
+  min-width: 0;
+}
+.pfd__name b {
+  overflow: hidden;
+  font-size: var(--fs-base);
+  line-height: 24px;
+  font-weight: var(--fw-ui);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pfd__name small {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-ui);
+  line-height: 20px;
+  color: var(--ink-3);
+}
+.pfd__where {
+  display: inline-flex;
+  gap: 2px;
+}
+.pfd__amt {
+  font-size: var(--fs-ui);
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.pfd__amt small {
+  color: var(--ink-3);
+}
+.pfd__val {
+  font-size: var(--fs-base);
+  font-weight: var(--fw-ui);
+  white-space: nowrap;
+}
+.pfd__share {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 36px;
+  align-items: center;
+  gap: 8px;
+}
+.pfd__share small {
+  font-size: var(--fs-xs);
+  color: var(--ink-3);
+  text-align: right;
+}
+.pfd__skel-dot {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+}
+.pfd .pfd__skel-bar {
+  width: 100%;
+  height: 6px;
+  border-radius: var(--r-pill);
+}
+.pfd__empty {
+  margin: 0;
+  padding: 24px 12px;
+  font-size: var(--fs-ui);
+  color: var(--ink-3);
+  text-align: center;
+}
+
+/* ---- By network, on demand ---- */
+.pfd__networks summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 4px;
+  font-size: var(--fs-ui);
+  font-weight: var(--fw-ui);
+  color: var(--ink-2);
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+.pfd__networks summary::-webkit-details-marker {
+  display: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .pfd__networks summary:hover {
+    color: var(--ink);
+  }
+}
+.pfd__networks summary svg {
+  transition: transform 200ms var(--ease-out);
+}
+.pfd__networks[open] summary svg {
+  transform: rotate(180deg);
+}
+.pfd__networks[open] .pf__list {
+  margin-top: 4px;
+  animation: pfd-in 200ms var(--ease-out);
+}
+@keyframes pfd-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+/* ---- Phone: stacked cards ---- */
+@media (max-width: 600px) {
+  .pfd {
+    gap: 16px;
+  }
+  .pfd__top {
+    flex-wrap: wrap;
+  }
+  .pfd .pfd__scope {
+    order: 3;
+    flex-basis: 100%;
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .pfd__hero {
+    grid-template-columns: 1fr;
+  }
+  .pfd__total {
+    min-height: 48px;
+    font-size: 40px;
+    line-height: 48px;
+  }
+  .pfd__chart {
+    padding: 12px 14px;
+  }
+  .pfd__chart svg {
+    height: 40px;
+  }
+  .pfd__action {
+    flex-direction: column;
+    gap: 4px;
+    height: 64px;
+    font-size: var(--fs-xs);
+  }
+  .pfd__tokens {
+    padding: 0;
+    background: none;
+    box-shadow: none;
+  }
+  .pfd__thead {
+    display: none;
+  }
+  .pfd__rows {
+    gap: 8px;
+  }
+  .pfd__row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'coin val'
+      'share amt';
+    gap: 10px 12px;
+    padding: 14px;
+    border-radius: var(--r-lg);
+    background: var(--well);
+  }
+  .pfd__coin {
+    grid-area: coin;
+  }
+  .pfd__val {
+    grid-area: val;
+  }
+  .pfd__amt {
+    grid-area: amt;
+  }
+  .pfd__share {
+    grid-area: share;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pfd__fill,
+  .pfd__networks summary svg {
+    transition: none;
+  }
+  .pfd__networks[open] .pf__list {
+    animation: none;
+  }
+  .pfd__refresh:disabled svg {
+    animation-duration: 3s;
+  }
+}

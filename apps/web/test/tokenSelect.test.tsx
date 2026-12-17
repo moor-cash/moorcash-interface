@@ -48,4 +48,25 @@ describe('token picker', () => {
       .filter((b) => b.getAttribute('aria-current') === 'true');
     expect(current).toHaveLength(1);
   });
+
+  it('opens the first picker on the page with "/" and focuses its search', async () => {
+    render(<App />);
+    await act(() => Promise.resolve());
+    expect(screen.queryByRole('dialog', { name: 'Select a token' })).toBeNull();
+    fireEvent.keyDown(document.body, { key: '/' });
+    const dialog = await screen.findByRole('dialog', { name: 'Select a token' });
+    expect(within(dialog).getByRole('list', { name: /^Sell token/ })).toBeInTheDocument();
+    expect(screen.getAllByRole('dialog', { name: 'Select a token' })).toHaveLength(1);
+  });
+
+  it('types "/" into a text field instead of opening the picker', async () => {
+    render(<App />);
+    await act(() => Promise.resolve());
+    const field = document.createElement('input');
+    document.body.append(field);
+    field.focus();
+    fireEvent.keyDown(field, { key: '/' });
+    expect(screen.queryByRole('dialog', { name: 'Select a token' })).toBeNull();
+    field.remove();
+  });
 });

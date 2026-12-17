@@ -1,4 +1,19 @@
 import { createContext } from 'react';
+import type { Tab } from '../components/navItems';
 
 /** Opens the connect-wallet sheet; provided by the app shell so any primary button can lead there. */
 export const OpenConnect = createContext<(() => void) | null>(null);
+
+/** Opens a tab of the trade box; lets a form point to the step that unblocks it ("Deposit USDC first"). */
+export const OpenTab = createContext<((tab: Tab) => void) | null>(null);
+
+// The token a form asked Deposit to start on; read once by the Deposit form when it mounts.
+let depositPick: string | null = null;
+export const askDeposit = (symbol: string) => {
+  depositPick = symbol;
+};
+export const takeDepositPick = () => {
+  const pick = depositPick;
+  depositPick = null;
+  return pick;
+};

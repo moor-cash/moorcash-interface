@@ -1,11 +1,20 @@
 import { type MouseEvent, type ReactNode } from 'react';
-import { AnimatePresence, m } from 'motion/react';
-import { decimalsOf, floorTo, fmt, toInput, usdText, type Symbol, type Token } from '../lib/market';
+import {
+  amountLength,
+  decimalsOf,
+  floorTo,
+  fmt,
+  shortAmount,
+  toInput,
+  usdText,
+  type Symbol,
+  type Token,
+} from '../lib/market';
 import { TokenSelect } from './TokenSelect';
 import { TokenIcon } from './Logos';
 import { useMask, useSession } from '../lib/session';
-import { DURATION, EASE_OUT, SPRING } from '../lib/motion';
 import { Reveal, Swap } from './Presence';
+import { RollingNumber } from './RollingNumber';
 
 type Props = {
   label: string;
@@ -36,70 +45,11 @@ type Props = {
   pending?: boolean;
 };
 
-// A chip comes in from 4px above at 97% and leaves faster than it came, so a quick change never waits on an exit.
-const chipMotion = {
-  initial: { opacity: 0, y: -4, scale: 0.97 },
-  animate: { opacity: 1, y: 0, scale: 1, transition: { duration: DURATION.pop, ease: EASE_OUT } },
-  exit: { opacity: 0, y: -4, scale: 0.97, transition: { duration: DURATION.fast, ease: EASE_OUT } },
-  transition: SPRING.snappy,
-};
-
-/**
- * A figure the app fills in (a quote, its dollar value). With `arrive` it rises in once when it first shows up; later
- * changes swap in place, so a quote that follows each keystroke never flickers. A plain span with a CSS keyframe:
- * nothing here re-mounts or runs JS when the value changes.
- */
-function Figure({
-  value,
-  className,
-  arrive = false,
-}: {
-  value: string;
-  className?: string;
-  /** Rise in on mount: the figure is new on screen, not part of the first paint. */
-  arrive?: boolean;
-}) {
-  const cls = [className, arrive && 'fig-in'].filter(Boolean).join(' ');
-  return <span className={cls || undefined}>{value}</span>;
-}
-
 const PRESETS: [string, string, number][] = [
   ['25', '25%', 0.25],
   ['50', '50%', 0.5],
-  ['75', '75%', 0.75],
   ['max', 'Max', 1],
 ];
-
-type Chip = { key: string; label: string; onClick: () => void } | null;
-
-/** The amount shortcuts under a well (Clear, 50%, Max): each fades in and out, and the others slide to make room. */
-export function Chips({ items }: { items: Chip[] }) {
-  // Only a change in which chips show moves the others. Without a dependency, motion measures the layout on every
-  // render of the well, which is every keystroke.
-  const shown = items.map((c) => c?.key ?? '').join();
-  return (
-    <div className="well__chips">
-      <AnimatePresence initial={false} mode="popLayout">
-        {items.map(
-          (c) =>
-            c && (
-              <m.button
-                key={c.key}
-                layout="position"
-                layoutDependency={shown}
-                type="button"
-                className="chip chip--sm"
-                onClick={c.onClick}
-                {...chipMotion}
-              >
-                {c.label}
-              </m.button>
-            ),
-        )}
-      </AnimatePresence>
-    </div>
-  );
-}
 
 /** One side of a trade: label, amount, USD value, token pill, and for the paying side the shortcuts and balance. */
 export function Well({
@@ -176,7 +126,11 @@ export function Well({
         )}
       </div>
       <div className="well__main">
-        <div className="well__num" data-pending={pending && amount ? '' : undefined}>
+        <div
+          className="well__num"
+          data-pending={pending && amount ? '' : undefined}
+          data-len={amountLength(amount)}
+        >
           {editable ? (
             <input
               className="well__input"
@@ -198,11 +152,12 @@ export function Well({
               aria-busy={pending || undefined}
               aria-label={`${label} amount`}
             >
-              {amount ? <Figure value={amount} className="well__val" arrive /> : '0'}
+              {/* The first quote fades in once (fig-in); later ones roll digit by digit. */}
+              {amount ? <RollingNumber value={amount} className="well__val fig-in" /> : '0'}
             </output>
           )}
           <span className="well__usd">
-            {editable ? usdText(usdValue) : <Figure value={usdText(usdValue)} />}
+            <RollingNumber value={usdText(usdValue)} />
             {usdNote}
           </span>
         </div>
@@ -221,15 +176,15 @@ export function Well({
       <Reveal show={editable && connected && balance !== undefined} gap={8}>
         <div className="well__foot">
           {connected && balance !== undefined && (
-            <span className="well__bal">
-              Balance:{' '}
+            <span className="well__bal" title={mask(`${fmt(balance, 8)} ${token}`)}>
               <Swap k={loading ? 'loading' : 'value'} className="well__balval" y={0} enter={0.16}>
                 {loading ? (
                   <span className="skel skel--sm" aria-label="Loading" />
                 ) : (
-                  mask(`${fmt(balance)} ${token}`)
+                  mask(`${shortAmount(balance)} ${token}`)
                 )}
-              </Swap>
+              </Swap>{' '}
+              available
             </span>
           )}
         </div>

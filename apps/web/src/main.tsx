@@ -12,6 +12,8 @@ import './ux-review.css';
 import './ux-chrome.css';
 import './ux-wallet.css';
 import './ux-forms.css';
+import './ux-motion.css';
+import './ux-layout.css';
 import App from './App';
 import { followSystemTheme } from './theme';
 

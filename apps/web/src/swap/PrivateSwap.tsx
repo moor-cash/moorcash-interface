@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   FEE,
   chainOf,
+  feePct,
   decimalsOf,
   floorTo,
   fmt,
@@ -24,11 +25,14 @@ import { Review } from '../components/Review';
 import { Unavailable } from '../components/Unavailable';
 import { QuoteRing } from '../components/QuoteRing';
 import { Pop, Reveal } from '../components/Presence';
+import { Term } from '../components/InfoTip';
 import { FeeIncrease } from '../components/FeeIncrease';
-import { ActionButton, FlipButton, RateLine } from './parts';
+import { ActionButton, Details, FeeCell, FlipButton, RateFlip, TradeSummary } from './parts';
+import { relayerRow, useDepositFirst, visibleRow } from './rows';
 import { minOutFor, splitProblem, swapRelayFees } from '../lib/split';
 import {
   drawRelay,
+  feeSummary,
   fallbackNote,
   feeNote,
   mixedSourcesRow,
@@ -237,13 +241,16 @@ function PrivateSwapForm() {
   // Every transaction pays its relayer: merges first, the swap, then one follow-up send per three extra addresses.
   const transactions = plan ? plan.merges + 1 + plan.followUpSends : 1;
   const relayFees = swapRelayFees(relayFee, transactions);
+  const depositFirst = useDepositFirst()(from);
 
   let label = liveRelay.relay === 'network' && !sendOn ? 'Swap privately' : 'Review private swap';
   let disabled = true;
   if (!toPicked) label = 'Select a token';
   else if (!value) label = 'Enter an amount';
-  else if (value > balance) label = 'Insufficient private balance';
-  else if (loading && !quote) label = 'Getting a quote…';
+  else if (value > balance) {
+    label = `Deposit ${from} first`;
+    disabled = !depositFirst;
+  } else if (loading && !quote) label = 'Getting a quote…';
   else if (failed) label = 'Couldn’t reach the test router';
   else if (!quote) label = 'The fee is more than the amount';
   else if (problem === 'no-address') label = 'Add a Moor address';
@@ -269,6 +276,7 @@ function PrivateSwapForm() {
   else disabled = false;
 
   const action = poolAction(live, label, disabled);
+  const shortBalance = toPicked && value > balance;
   const feeLine = feeNote(liveRelay, { moorRate: FEE.privateSwap });
   const fallback = fallbackNote(liveRelay);
   const extraSends = plan?.followUpSends ?? 0;
@@ -291,7 +299,7 @@ function PrivateSwapForm() {
       .then(() => {
         const latest = local.pool?.swaps()[0];
         notify(
-          `Swapped ${fmt(entered, decimalsOf(from))} ${from} for ${fmt(latest?.amountOut ?? quote.out, decimalsOf(to))} ${to} privately.`,
+          `Swapped ${fmt(entered, decimalsOf(from))} ${from} for ${fmt(latest?.amountOut ?? quote.out, decimalsOf(to))} ${to}`,
         );
         setAmount('');
       })
@@ -382,13 +390,75 @@ function PrivateSwapForm() {
         }
       />
 
-      {/* What is public and how it runs is spelled out in the review, so the form goes straight to its button. */}
+      {/* The review folded into one line: rate and total fee, with every figure and what is public a press away. */}
+      <Reveal show={toPicked && value > 0 && (loading || !!quote)} gap={6}>
+        <TradeSummary
+          loading={!quote}
+          stale={stale}
+          lead={quote && <RateFlip from={from} to={to} amountIn={value} amountOut={quote.out} />}
+          fee={feeSummary(
+            [
+              { amount: value * FEE.privateSwap, token: from },
+              { amount: relayFees, token: native },
+            ],
+            {
+              pending: !!liveRelay.noPool,
+              upTo:
+                liveRelay.auto && !liveRelay.order && liveRelay.feeFrom * transactions < relayFees,
+            },
+          )}
+        >
+          {quote && (
+            <Details
+              stale={stale}
+              rows={[
+                {
+                  key: 'min',
+                  label: (
+                    <Term tip="The least you get. If the price moves past your price protection before the swap runs, nothing swaps and nothing is spent.">
+                      Minimum received
+                    </Term>
+                  ),
+                  value: (
+                    <>
+                      {fmt(floor, decimalsOf(to))} {to}
+                    </>
+                  ),
+                },
+                {
+                  key: 'moor',
+                  label: `Moor fee (${feePct(FEE.privateSwap)})`,
+                  value: <FeeCell amount={value * FEE.privateSwap} token={from} />,
+                },
+                relayerRow(
+                  liveRelay,
+                  relayFees,
+                  liveRelay.auto && !liveRelay.order ? liveRelay.feeFrom * transactions : undefined,
+                ),
+                visibleRow(
+                  liveRelay.relay === 'network'
+                    ? 'Pair, amounts, route'
+                    : 'Pair, amounts, your wallet',
+                  liveRelay.relay === 'network'
+                    ? 'The pair, the amounts and the route are public. A relayer sends it, so who swapped stays private.'
+                    : 'The pair, the amounts, the route and your wallet as the sender are public.',
+                ),
+              ]}
+            />
+          )}
+        </TradeSummary>
+      </Reveal>
+      {/* No relayer can take it: this changes who shows as the sender, so it stays in view. */}
+      <Reveal show={!!quote && !!fallback} gap={6}>
+        <p className="rate__note">{fallback}</p>
+      </Reveal>
+
       <ActionButton
         label={running || action.label}
         disabled={action.disabled || !!running}
         primary={!action.disabled}
-        busy={stale && !action.disabled}
-        onClick={open}
+        busy={stale && !action.disabled && !shortBalance}
+        onClick={shortBalance ? (depositFirst ?? open) : open}
       />
       <Reveal show={!!runError} gap={6}>
         <p className="rate__note rate__note--warn" role="alert">
@@ -412,66 +482,6 @@ function PrivateSwapForm() {
       </Reveal>
       <Reveal show={!live && value > 0} gap={6}>
         <p className="rate__note">{feeLine}</p>
-      </Reveal>
-      {/* The review, shown as soon as there is a quote: the button only confirms what is already on screen. */}
-      <Reveal show={!!quote} gap={6}>
-        {quote && (
-          <>
-            <RateLine
-              from={from}
-              to={to}
-              amountIn={value}
-              amountOut={quote.out}
-              eta="runs now"
-              stale={stale}
-            />
-            <dl className={stale ? 'sdetails is-stale' : 'sdetails'}>
-              <div>
-                <dt>You receive</dt>
-                <dd>
-                  {fmt(quote.out, decimalsOf(to))} {to}
-                </dd>
-              </div>
-              <div>
-                <dt>Minimum, or nothing swaps</dt>
-                <dd>
-                  {fmt(floor, decimalsOf(to))} {to}
-                </dd>
-              </div>
-              <div>
-                <dt>Moor fee ({(FEE.privateSwap * 100).toFixed(2)}%)</dt>
-                <dd>
-                  {fmt(value * FEE.privateSwap, decimalsOf(from))} {from}
-                </dd>
-              </div>
-              <div>
-                <dt>Relayer fee</dt>
-                <dd>
-                  {liveRelay.relay === 'network'
-                    ? `${fmt(relayFees, 6)} ${native} from your private ${native}`
-                    : 'None, your wallet sends it'}
-                </dd>
-              </div>
-              <div>
-                <dt>Network gas</dt>
-                <dd>
-                  {liveRelay.relay === 'network' ? 'Paid by the relayer' : 'Paid by your wallet'}
-                </dd>
-              </div>
-              <div>
-                <dt>Public</dt>
-                <dd>
-                  {liveRelay.relay === 'network'
-                    ? 'Pair, amounts and route; who swapped stays private'
-                    : 'Pair, amounts, route and your wallet as sender'}
-                </dd>
-              </div>
-            </dl>
-            <Reveal show={!!fallback}>
-              <p className="rate__note">{fallback}</p>
-            </Reveal>
-          </>
-        )}
       </Reveal>
 
       {frozen && (

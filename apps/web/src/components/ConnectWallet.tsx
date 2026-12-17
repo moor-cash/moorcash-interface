@@ -71,6 +71,27 @@ function WalletIcon({ row }: { row: Pick<WalletRow, 'id' | 'name' | 'icon'> }) {
   );
 }
 
+/** Where a wallet stands; a row ready to pick also shows a chevron on hover, so the whole row reads as the button. */
+function WalletStatus({
+  status,
+  waiting,
+}: {
+  status: keyof typeof STATUS_TEXT;
+  waiting: string | null;
+}) {
+  return (
+    <>
+      <span className="cw__status" data-status={waiting ? 'waiting' : status}>
+        {waiting && <span className="spin spin--sm" aria-hidden="true" />}
+        {waiting ?? STATUS_TEXT[status]}
+      </span>
+      {status === 'ready' && !waiting && (
+        <AltArrowRightLinear className="cw__go" size={16} aria-hidden="true" />
+      )}
+    </>
+  );
+}
+
 /**
  * The Connect Wallet dialog: a panel under the header on larger screens, a bottom sheet on phones. Wallets found in
  * this browser come first; it closes itself once the picked wallet connects.
@@ -201,6 +222,7 @@ function ConnectBody({ onClose }: { onClose: () => void }) {
                     type="button"
                     className="cw__wallet"
                     aria-current={testConnected || undefined}
+                    data-waiting={waiting(TEST_KEY) || undefined}
                     disabled={busy}
                     onClick={() => void pickTestWallet()}
                   >
@@ -211,12 +233,10 @@ function ConnectBody({ onClose }: { onClose: () => void }) {
                       Local test wallet
                       <small>Dev build, Anvil account A</small>
                     </span>
-                    <span
-                      className="cw__status"
-                      data-status={testConnected ? 'connected' : 'ready'}
-                    >
-                      {waiting(TEST_KEY) ? 'Opening…' : testConnected ? 'Connected' : 'Detected'}
-                    </span>
+                    <WalletStatus
+                      status={testConnected ? 'connected' : 'ready'}
+                      waiting={waiting(TEST_KEY) ? 'Opening…' : null}
+                    />
                   </button>
                 </li>
               )}
@@ -226,6 +246,7 @@ function ConnectBody({ onClose }: { onClose: () => void }) {
                     type="button"
                     className="cw__wallet"
                     aria-current={row.status === 'connected' || undefined}
+                    data-waiting={waiting(row.key) || undefined}
                     disabled={busy}
                     onClick={() => {
                       if (row.status === 'connected') onClose();
@@ -234,9 +255,10 @@ function ConnectBody({ onClose }: { onClose: () => void }) {
                   >
                     <WalletIcon row={row} />
                     <span className="cw__name">{row.name}</span>
-                    <span className="cw__status" data-status={row.status}>
-                      {waiting(row.key) ? 'Check your wallet' : STATUS_TEXT[row.status]}
-                    </span>
+                    <WalletStatus
+                      status={row.status}
+                      waiting={waiting(row.key) ? 'Check your wallet' : null}
+                    />
                   </button>
                 </li>
               ))}

@@ -1,6 +1,6 @@
-import { ArrowDownLinear, ClockCircleBold } from '../components/icons';
-import { useContext, useId, useState } from 'react';
-import { chainOf, COMING_SOON, decimalsOf, fmt, type Symbol } from '../lib/market';
+import { AltArrowDownLinear, ArrowDownLinear } from '../components/icons';
+import { useContext, useId, useState, type MouseEvent, type ReactNode } from 'react';
+import { chainOf, COMING_SOON, decimalsOf, fmt, usd, usdOf, type Symbol } from '../lib/market';
 import { useSession } from '../lib/session';
 import { OpenConnect } from './connect';
 import { Reveal, Swap } from '../components/Presence';
@@ -57,7 +57,7 @@ export function ActionButton({
         data-busy={busy && !connectFirst ? '' : undefined}
         onClick={connectFirst ? (openConnect ?? undefined) : busy ? undefined : onClick}
       >
-        <Swap k={text} y={3} enter={0.14} exit={0.1}>
+        <Swap k={text} y={6} enter={0.18} exit={0.12}>
           {text}
         </Swap>
       </button>
@@ -70,24 +70,19 @@ export function ActionButton({
   );
 }
 
-/** What one unit of the input actually buys: output over input, so every fee on the way is already in it. */
-export function RateLine({
+/** What one unit of the input buys, output over input, so every fee on the way is already in it. A press turns it over. */
+export function RateFlip({
   from,
   to,
   amountIn,
   amountOut,
-  eta,
-  stale = false,
 }: {
   from: Symbol;
   to: Symbol;
   amountIn: number;
   amountOut: number;
-  eta?: string;
-  /** The figures belong to the last quote while a new one loads. */
-  stale?: boolean;
 }) {
-  // Either way round reads naturally to someone: a click turns the rate over, and it stays turned for this session.
+  // Either way round reads naturally to someone, so the choice stays for this visit.
   const [inverted, setInverted] = useState(false);
   const [base, quote, rate] =
     inverted && amountOut > 0 ? [to, from, amountIn / amountOut] : [from, to, amountOut / amountIn];
@@ -97,21 +92,115 @@ export function RateLine({
       ? Math.max(decimalsOf(quote), 4 - Math.floor(Math.log10(rate)))
       : decimalsOf(quote);
   return (
-    <div className={stale ? 'rate is-stale' : 'rate'}>
-      <button
-        type="button"
-        className="rate__flip"
-        title={`Show the price of 1 ${quote}`}
-        onClick={() => setInverted((v) => !v)}
-      >
-        1 {base} = {fmt(rate, places)} {quote} after fees
-      </button>
-      {eta && (
-        <span className="rate__eta">
-          <ClockCircleBold size={16} />
-          {eta}
+    <button
+      type="button"
+      className="rate__flip"
+      title={`Price after fees. Press to show 1 ${quote}.`}
+      onClick={() => setInverted((v) => !v)}
+    >
+      1 {base} = {fmt(rate, places)} {quote}
+    </button>
+  );
+}
+
+/** Open or closed, kept for the visit, so every tab shows its details the way the user last left them. */
+let detailsOpen = false;
+
+/**
+ * The one line under the panels: a short lead (the rate, or what arrives) and the total fee with a chevron. Pressing
+ * it opens the full list of figures and what is public; nothing in that list is ever dropped, only folded away.
+ */
+export function TradeSummary({
+  lead,
+  fee,
+  stale = false,
+  loading = false,
+  children,
+}: {
+  lead: ReactNode;
+  fee: ReactNode;
+  /** The figures belong to the last quote while a new one loads. */
+  stale?: boolean;
+  /** Nothing to show yet: shapes hold the line's place until the first figures land. */
+  loading?: boolean;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(detailsOpen);
+  const bodyId = useId();
+  const toggle = () =>
+    setOpen((v) => {
+      detailsOpen = !v;
+      return !v;
+    });
+  // The whole line is the hit area; a control inside it (the rate) keeps its own press.
+  const onRow = (e: MouseEvent<HTMLDivElement>) => {
+    if ((e.target as Element).closest('button')) return;
+    toggle();
+  };
+  return (
+    <div className="tsum" data-open={open || undefined}>
+      <div className={stale ? 'tsum__row is-stale' : 'tsum__row'} onClick={onRow}>
+        <span className="tsum__lead">
+          {loading ? <span className="skel tsum__skel" aria-hidden="true" /> : lead}
         </span>
-      )}
+        <button
+          type="button"
+          className="tsum__toggle"
+          aria-expanded={open}
+          aria-controls={open ? bodyId : undefined}
+          aria-busy={loading || undefined}
+          onClick={toggle}
+        >
+          <span className="tsum__fee">
+            {loading ? (
+              <span className="skel skel--sm tsum__skel" aria-label="Loading fees" />
+            ) : (
+              fee
+            )}
+          </span>
+          <AltArrowDownLinear className="tsum__chev" size={16} aria-hidden="true" />
+        </button>
+      </div>
+      <Reveal show={open && !loading}>
+        <div id={bodyId} className="tsum__body">
+          {children}
+        </div>
+      </Reveal>
     </div>
+  );
+}
+
+/** A fee in its own token with the dollar figure beside it, so the rows add up to the total on the summary line. */
+export function FeeCell({ amount, token, from }: { amount: number; token: Symbol; from?: number }) {
+  const ranged = from !== undefined && from < amount;
+  const dollars = usdOf(amount, token);
+  const usdPart =
+    dollars === null
+      ? null
+      : `${ranged ? 'up to ' : ''}${dollars < 0.01 ? '<$0.01' : usd(dollars)}`;
+  return (
+    <>
+      {ranged ? `${fmt(from, 6)}–${fmt(amount, 6)}` : fmt(amount, 6)} {token}
+      {usdPart && <span className="sdetails__usd"> · {usdPart}</span>}
+    </>
+  );
+}
+
+export type DetailRow = { key: string; label: ReactNode; value: ReactNode };
+
+/** The opened summary: a few label and figure rows; `false` leaves a row out. */
+export function Details({ rows, stale = false }: { rows: (DetailRow | false)[]; stale?: boolean }) {
+  return (
+    <dl className={stale ? 'sdetails is-stale' : 'sdetails'}>
+      {rows.map(
+        (r) =>
+          r && (
+            <div key={r.key}>
+              <dt>{r.label}</dt>
+              <dd>{r.value}</dd>
+            </div>
+          ),
+      )}
+    </dl>
   );
 }

@@ -13,6 +13,8 @@ import {
   type ChainId,
   type RelayerChoice,
   type Symbol,
+  usd,
+  usdOf,
 } from '../lib/market';
 import { useRegistry } from '../lib/registry';
 import { TIPS } from './tips';
@@ -208,4 +210,25 @@ export function relayerFeeValue(relay: Relay) {
 export function withdrawFeeNote(relay: Relay, rate: number) {
   const moor = `Moor fee: ${feePct(rate)} of the amount entered.`;
   return relay.relay === 'self' ? moor : `${moor} ${feeNote(relay)}`;
+}
+
+type FeePart = { amount: number; token: Symbol };
+
+/**
+ * The summary's fee: every known fee in dollars. `pending` marks a relayer fee not quoted yet, `upTo` one that is the
+ * top of a price band until the relayer is drawn.
+ */
+export function feeSummary(
+  parts: FeePart[],
+  { pending = false, upTo = false, label = 'Fee' } = {},
+) {
+  const priced = parts.filter((p) => p.amount > 0).map((p) => usdOf(p.amount, p.token));
+  if (priced.length === 0) return pending ? 'Relayer fee pending' : 'No fees';
+  if (priced.some((v) => v === null)) {
+    const [first] = parts.filter((p) => p.amount > 0);
+    return first ? `${label} ${fmt(first.amount, 6)} ${first.token}` : 'No fees';
+  }
+  const total = priced.reduce<number>((s, v) => s + (v ?? 0), 0);
+  const text = total < 0.01 ? '<$0.01' : usd(total);
+  return `${label} ${upTo ? 'up to ' : ''}${text}${pending ? ' + relayer' : ''}`;
 }

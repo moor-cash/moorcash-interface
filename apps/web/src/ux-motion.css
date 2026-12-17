@@ -1,0 +1,85 @@
+/* motion: rolling figures and the trade tabs' panel switch, loaded after the other ux layers. */
+
+/* ---- Rolling figures (components/RollingNumber.tsx) ---- */
+.roll {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.roll__col,
+.roll__sym {
+  position: relative;
+  display: inline-block;
+}
+/* Every glyph is drawn from its data attribute; in a digit column it only holds the column's width and baseline. */
+.roll__col::before,
+.roll__sym::before {
+  content: attr(data-c);
+}
+.roll__col::before {
+  visibility: hidden;
+}
+.roll__clip {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+/* Ten stacked lines, 0 to 9; each step of --d moves the strip up one line, which is a tenth of its height. */
+.roll__strip {
+  position: absolute;
+  inset: 0 0 auto;
+  text-align: center;
+  white-space: pre;
+  transform: translateY(calc(var(--d) * -10%));
+  transition: transform 220ms var(--ease-out);
+}
+.roll__strip::before {
+  content: '0\A 1\A 2\A 3\A 4\A 5\A 6\A 7\A 8\A 9';
+}
+.roll [data-enter] {
+  animation: roll-in 220ms var(--ease-out);
+}
+@keyframes roll-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.35em);
+  }
+}
+
+/* ---- Trade tabs ---- */
+/* The next tab's panel slides in 12px from the side it was reached from; the old one is already gone. */
+.box__panel--in[data-dir='1'] {
+  animation: panel-in-next 150ms var(--ease-out);
+}
+.box__panel--in[data-dir='-1'] {
+  animation: panel-in-prev 150ms var(--ease-out);
+}
+@keyframes panel-in-next {
+  from {
+    opacity: 0;
+    transform: translateX(12px);
+  }
+}
+@keyframes panel-in-prev {
+  from {
+    opacity: 0;
+    transform: translateX(-12px);
+  }
+}
+/* Touch screens hand horizontal drags on the card to the swipe between tabs; vertical scrolling stays native. */
+@media (pointer: coarse) {
+  .box[data-swipe] {
+    touch-action: pan-y pinch-zoom;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .roll__strip {
+    transition: none;
+  }
+  .roll [data-enter] {
+    animation: none;
+  }
+  .box__panel--in[data-dir] {
+    animation: fade 150ms var(--ease-out);
+  }
+}

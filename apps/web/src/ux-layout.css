@@ -1,0 +1,356 @@
+/*
+ * layout: one rule for the trade box and the screens around it, loaded last. The trade box is a card with a clear
+ * edge; every panel inside it is the same filled grey with a 16px radius, 4px apart (24px card radius less its 8px
+ * padding, so the corners run parallel). Rules here are scoped to #panel so they win over the earlier passes without
+ * stacking theme selectors, and so the home page's picture of the box is left alone.
+ */
+
+/* ---- Trade card ---- */
+.box {
+  --trade-out: #f3f4f2;
+}
+[data-theme='dark'] .box {
+  --trade-out: #1f2122;
+}
+#panel {
+  gap: 4px;
+  padding: 8px;
+  border-radius: 24px;
+  background: var(--trade-frame);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+}
+
+/* Every panel the same: filled, no outline; the one being edited gets a 1px ring and nothing else. */
+#panel .well,
+#panel .well:hover {
+  border-radius: 16px;
+  background: var(--trade-out);
+  box-shadow: none;
+}
+#panel .well:not(.well--pick):focus-within {
+  background: var(--trade-out);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 22%, transparent);
+}
+@media (hover: hover) and (pointer: fine) {
+  #panel .well--pick:hover {
+    background: color-mix(in oklab, var(--trade-out), var(--ink) 3%);
+  }
+}
+/* A bad address shows on the panel's edge once the user moves on, never while they are still typing it. */
+#panel .well.xfer:not(:focus-within):has(.field[aria-invalid='true']) {
+  box-shadow: inset 0 0 0 1px var(--danger);
+}
+#panel .flip__btn {
+  border-color: var(--trade-frame);
+  background: var(--trade-out);
+}
+
+/* ---- Main button ---- */
+#panel .act:not(.act--done) {
+  border-radius: 16px;
+}
+/* Not pressable yet: a plain grey slab with quiet text, so it can never be read as ready or as a success. */
+#panel .act:disabled:not(.act--done) {
+  background: var(--trade-out);
+  color: color-mix(in srgb, var(--ink) 45%, transparent);
+  box-shadow: none;
+  filter: none;
+  cursor: default;
+}
+
+/* ---- Amount panels: shortcuts top right, balance bottom left ---- */
+#panel .well__reveal .chip.chip--sm {
+  height: 24px;
+  padding: 0 8px;
+  font-size: var(--fs-xs);
+}
+#panel .well__foot {
+  justify-content: flex-start;
+}
+#panel .well__main {
+  min-width: 0;
+}
+#panel .well__num {
+  flex: 1 1 auto;
+}
+/* On a phone a long amount gives the token pill's chevron up before it runs under the pill. */
+@media (max-width: 400px) {
+  #panel .well__main:has(.well__num[data-len]) .tsel__caret {
+    display: none;
+  }
+}
+
+/* ---- Recipient field ---- */
+.xfer-field__box {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+.well--field .field.xfer-field__input.is-short {
+  color: transparent;
+}
+.xfer-field__short {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  font-size: var(--fs-base);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--ink);
+  pointer-events: none;
+}
+#panel .xfer .kind--moor {
+  color: var(--hue-green);
+}
+#panel .xfer .kind--evm {
+  color: var(--hue-amber);
+}
+#panel .xfer .field__hint.xfer-hint {
+  font-size: var(--fs-xs);
+  line-height: 16px;
+}
+
+/* ---- Fee details ---- */
+.sdetails__usd {
+  color: var(--ink-3);
+}
+
+/* ---- Tabs on a phone: four tabs and an icon-only price protection button share 375px ---- */
+@media (max-width: 400px) {
+  .modes-bar {
+    gap: 8px;
+  }
+  .modes {
+    flex: 1 1 auto;
+    min-width: 0;
+    gap: 4px;
+  }
+  .modes__tab {
+    flex: 1 1 auto;
+    justify-content: center;
+    min-width: 0;
+    padding: 0 10px;
+  }
+  .modes__tools {
+    min-width: 32px;
+  }
+  .pp__btn {
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+  }
+  .pp__btn > svg {
+    display: block;
+  }
+  .pp__btn > span {
+    display: none;
+  }
+}
+
+/* ---- Header ---- */
+/* History, Settings, the wallet and the test chain pill: one 40px height and one surface. */
+.top__end .pill,
+.top__end .pill--icon {
+  height: 40px;
+  background: var(--pill);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.top__end .pill--icon {
+  width: 40px;
+  padding: 0;
+  justify-content: center;
+}
+@media (hover: hover) and (pointer: fine) {
+  .top__end .pill:hover,
+  .top__end .pill--icon:hover {
+    box-shadow: inset 0 0 0 1px var(--ink-3);
+  }
+}
+.top__end .pill.pill--strong {
+  height: 36px;
+  background: var(--accent);
+  box-shadow: var(--accent-edge);
+}
+.top::before {
+  background: color-mix(in srgb, var(--bg) 94%, transparent);
+}
+.itip.testchain {
+  width: auto;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--r-pill);
+  background: var(--pill);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--ink-2);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-ui);
+  white-space: nowrap;
+  vertical-align: middle;
+}
+@media (max-width: 520px) {
+  .itip.testchain {
+    padding: 0 8px;
+  }
+}
+
+/* ---- Review sheet ---- */
+.sheet__stack > .sheet__panel,
+.sheet__panel {
+  flex: 0 0 auto;
+  width: min(400px, calc(100vw - 32px));
+  padding: 24px;
+}
+.sheet__hero {
+  display: grid;
+  gap: 2px;
+}
+.sheet__hero span {
+  font-size: var(--fs-ui);
+  color: var(--ink-2);
+}
+.sheet__hero b {
+  font-size: 28px;
+  line-height: 34px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.sheet__rows .is-strong dd,
+.sheet__rows dd {
+  font-size: var(--fs-ui);
+  font-weight: 500;
+  letter-spacing: normal;
+}
+/* What is public: a plain row with its shield and a (?), not a box that looks pressable. */
+.sheet .expo.expo--line {
+  min-height: 0;
+  padding: 0 4px;
+  background: none;
+  box-shadow: none;
+  font-size: var(--fs-ui);
+  color: var(--ink-2);
+}
+@media (max-width: 640px) {
+  .sheet__stack > .sheet__panel,
+  .sheet__panel {
+    width: 100%;
+  }
+}
+
+/* ---- Portfolio ---- */
+.pfd .pfd__hero {
+  grid-template-columns: minmax(0, 1fr);
+}
+.pfd__action:not(.pfd__action--main) {
+  background: var(--pill);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.pfd__none {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 32px 16px;
+  text-align: center;
+}
+.pfd__none b {
+  font-size: var(--fs-base);
+  font-weight: var(--fw-ui);
+}
+.pfd__none p {
+  margin: 0 0 12px;
+  font-size: var(--fs-ui);
+  color: var(--ink-2);
+}
+
+/* ---- Wallet panel ---- */
+.wcard__addr {
+  grid-template-columns: minmax(0, auto) minmax(0, 1fr) auto;
+}
+.wcard__kind {
+  font-size: var(--fs-ui);
+  font-weight: 450;
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.wcard__val {
+  text-align: right;
+}
+.wtest {
+  padding: 0 14px;
+  font-size: var(--fs-ui);
+  color: var(--ink-2);
+}
+.wtest summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 40px;
+  cursor: pointer;
+  list-style: none;
+}
+.wtest summary::-webkit-details-marker {
+  display: none;
+}
+.wtest__now {
+  color: var(--ink-3);
+}
+.wtest__acts {
+  display: flex;
+  gap: 6px;
+  padding-bottom: 10px;
+}
+
+/* ---- History ---- */
+.pair-icons {
+  position: relative;
+  display: block;
+  flex: none;
+}
+.pair-icons > :first-child {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+.pair-icons > :last-child {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--box);
+}
+
+/* ---- Token picker ---- */
+.tpick__quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tpick__chip {
+  flex-direction: row;
+  gap: 6px;
+  min-height: 32px;
+  height: 32px;
+  padding: 0 12px 0 6px;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-ui);
+}
+.tpick .tpick__net {
+  gap: 4px;
+  padding: 0 8px 0 10px;
+  font-size: var(--fs-ui);
+  font-weight: var(--fw-ui);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #panel .well,
+  #panel .act {
+    transition: none;
+  }
+}

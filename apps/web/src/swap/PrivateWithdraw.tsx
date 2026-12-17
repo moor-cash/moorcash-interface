@@ -2,39 +2,35 @@ import { useState } from 'react';
 import {
   FEE,
   decimalsOf,
-  floorTo,
   feePct,
   fmt,
   poolAction,
   stableFor,
-  toInput,
   usdOf,
-  usdText,
   type Symbol,
 } from '../lib/market';
 import { usePoolLive } from '../lib/pool';
-import { useMask, useSession } from '../lib/session';
+import { useSession } from '../lib/session';
 import { useChainReset } from '../lib/useChainReset';
 import { sanctionsBlock, useSanctions } from '../lib/sanctions';
 import { getAddress } from 'viem';
 import { EVM_ADDRESS_HINT, evmAddressProblem, shortHex } from '../lib/address';
 import { localToken, useLocalAction } from '../lib/localAction';
-import { TokenSelect } from '../components/TokenSelect';
 import { Review } from '../components/Review';
 import { FeeIncrease } from '../components/FeeIncrease';
-import { Term } from '../components/InfoTip';
 import { TIPS } from './tips';
 import { swapRelayFees } from '../lib/split';
-import { ActionButton } from './parts';
+import { ActionButton, Details, FeeCell, TradeSummary } from './parts';
+import { relayerRow, useDepositFirst, visibleRow } from './rows';
 import { AddressWell } from './PrivatePanel';
 import { Reveal } from '../components/Presence';
-import { Chips } from '../components/Well';
+import { Well } from '../components/Well';
 import {
   drawRelay,
+  feeSummary,
   fallbackNote,
   mixedSourcesRow,
   relayRow,
-  relayerFeeValue,
   senderNote,
   type Relay,
   useRelay,
@@ -49,7 +45,6 @@ import {
 export function PrivateWithdraw() {
   const { privateBalance, chain, walletAddress, walletShort, settings, connected } = useSession();
   const local = useLocalAction();
-  const mask = useMask();
   const [token, setToken] = useState<Symbol>(stableFor(chain));
   const [amount, setAmount] = useState('');
   const [to, setTo] = useState('');
@@ -90,18 +85,20 @@ export function PrivateWithdraw() {
     }
   }
   const relayFees = swapRelayFees(relayFee, merges + 1);
+  const depositFirst = useDepositFirst()(token);
   // Withdrawing the gas coin itself leaves room for the relayer fee, so Max stays withdrawable.
   const maxOut =
     token === native && relayFee > 0 ? Math.max(balance - swapRelayFees(relayFee, 1), 0) : balance;
   const feeLine = withdrawFeeNote(relay, FEE.withdraw);
-  const relayerFee = relayerFeeValue(relay);
   const fallback = fallbackNote(relay);
 
   let label = 'Review withdrawal';
   let disabled = true;
   if (!value) label = 'Enter an amount';
-  else if (value > balance) label = 'Insufficient private balance';
-  else if (planError) label = planError;
+  else if (value > balance) {
+    label = `Deposit ${token} first`;
+    disabled = !depositFirst;
+  } else if (planError) label = planError;
   else if (token === native && value + relayFees > balance + 1e-12)
     label = `Leave ${fmt(relayFees, 6)} ${native} for relayer fees`;
   else if (relayFees > privateBalance[native] + 1e-12)
@@ -114,61 +111,23 @@ export function PrivateWithdraw() {
 
   const action = poolAction(usePoolLive(), label, disabled);
   const shortTo = destValid ? shortHex(dest) : '';
-  const anyWallet = 'Any 0x wallet. It doesn’t have to be the one you connected.';
-  const ownHint = `Your connected wallet ${walletShort}.`;
   const notOwn = 'Not your connected wallet.';
-  const setPart = (part: number) =>
-    setAmount(
-      toInput(floorTo(Math.min(balance * part, maxOut), decimalsOf(token)), decimalsOf(token)),
-    );
 
   return (
     <>
-      <div className="well xfer">
-        <div className="well__top">
-          <span className="well__label">Withdraw</span>
-        </div>
-        <div className="well__main">
-          <div className="well__num">
-            <input
-              className="well__input"
-              inputMode="decimal"
-              placeholder="0"
-              name="withdraw-amount"
-              autoComplete="off"
-              aria-label="Withdraw amount"
-              value={amount}
-              onChange={(e) => {
-                const v = e.target.value.replace(',', '.');
-                if (/^\d*\.?\d*$/.test(v)) setAmount(v);
-              }}
-            />
-            <span className="well__usd">{usdText(usdOf(value, token))}</span>
-          </div>
-          <TokenSelect
-            value={token}
-            onChange={(s) => {
-              setToken(s);
-              setAmount('');
-            }}
-            label="Withdraw token"
-          />
-        </div>
-        <Reveal show={connected || !!amount || maxOut > 0} gap={8}>
-          <div className="well__foot">
-            <Chips
-              items={[
-                amount ? { key: 'clear', label: 'Clear', onClick: () => setAmount('') } : null,
-                maxOut > 0 ? { key: 'half', label: '50%', onClick: () => setPart(0.5) } : null,
-                maxOut > 0 ? { key: 'max', label: 'Max', onClick: () => setPart(1) } : null,
-              ]}
-            />
-            {connected && (
-              <span className="well__bal">Private balance: {mask(`${fmt(balance)} ${token}`)}</span>
-            )}
-          </div>
-        </Reveal>
-      </div>
+      <Well
+        label="Withdraw"
+        token={token}
+        onToken={(sym) => {
+          setToken(sym);
+          setAmount('');
+        }}
+        amount={amount}
+        onAmount={setAmount}
+        usdValue={usdOf(value, token)}
+        balance={connected ? balance : undefined}
+        spendable={maxOut}
+      />
 
       <AddressWell
         id="withdraw-to"
@@ -183,76 +142,64 @@ export function PrivateWithdraw() {
             My wallet
           </button>
         }
-        placeholder="0x…"
+        placeholder="Any 0x address"
         value={to}
         onChange={setTo}
         invalid={!!dest && !destValid}
-        hint={
-          !dest
-            ? anyWallet
-            : destProblem
-              ? EVM_ADDRESS_HINT[destProblem]
-              : ownWallet
-                ? ownHint
-                : notOwn
-        }
-        hints={[anyWallet, ownHint, notOwn, ...Object.values(EVM_ADDRESS_HINT)]}
+        hint={!dest ? '' : destProblem ? EVM_ADDRESS_HINT[destProblem] : ownWallet ? '' : notOwn}
+        hints={[notOwn, ...Object.values(EVM_ADDRESS_HINT)]}
+        display={destValid ? `${shortTo}${ownWallet ? ' · You' : ''}` : undefined}
         hintTone={destProblem ? 'error' : undefined}
       />
 
-      <Reveal show={value > 0} gap={6} className="xfer-details">
-        <dl className="costs costs--inline">
-          <div>
-            <dt>Arrives</dt>
-            <dd>
-              {fmt(Math.max(received, 0))} {token}
-            </dd>
-          </div>
-          <div>
-            <dt>Network gas</dt>
-            <dd className={relay.noPool ? 'costs__note' : undefined}>
-              {relay.noPool
-                ? 'Paid by a relayer once this chain has a Moor pool.'
-                : relay.relay === 'network'
-                  ? 'Paid by the relayer'
-                  : 'Estimated in the review'}
-            </dd>
-          </div>
-        </dl>
+      <Reveal show={value > 0} gap={6}>
+        <TradeSummary
+          lead={
+            <>
+              Arrives {fmt(Math.max(received, 0))} {token}
+            </>
+          }
+          fee={feeSummary(
+            [
+              { amount: value * FEE.withdraw, token },
+              { amount: relayFee, token: native },
+            ],
+            {
+              pending: !!relay.noPool,
+              upTo: relay.auto && !relay.order && relay.feeFrom < relayFee,
+            },
+          )}
+        >
+          <Details
+            rows={[
+              {
+                key: 'moor',
+                label: `Moor fee (${feePct(FEE.withdraw)})`,
+                value: <FeeCell amount={value * FEE.withdraw} token={token} />,
+              },
+              relayerRow(relay, relayFee, relay.auto && !relay.order ? relay.feeFrom : undefined),
+              visibleRow(
+                'Destination, token, amount',
+                <>
+                  The destination, the token and the amount are public. Which private balance paid
+                  stays private. {TIPS.crowd}
+                </>,
+              ),
+            ]}
+          />
+        </TradeSummary>
       </Reveal>
-      <dl className="costs costs--fees xfer-fees">
-        <div>
-          <dt>Moor fee</dt>
-          <dd>{feePct(FEE.withdraw)} of the amount</dd>
-        </div>
-        {relayerFee && (
-          <div>
-            <dt>
-              <Term tip={TIPS.relayer}>Relayer fee</Term>
-            </dt>
-            <dd className={relay.noPool ? 'costs__note' : undefined}>{relayerFee}</dd>
-          </div>
-        )}
-      </dl>
-      <div className="notes xfer-notes">
-        <Reveal show={value > 0 && !!fallback} gap={6}>
-          <p>{fallback}</p>
-        </Reveal>
-        <p className="notes__public">
-          <span>
-            A withdrawal is public: the destination address, the token and the amount are visible{' '}
-            <Term tip={TIPS.crowd} label="What weakens a withdrawal’s privacy?">
-              onchain.
-            </Term>
-          </span>
-        </p>
-      </div>
+      <Reveal show={value > 0 && !!fallback} gap={6}>
+        <p className="rate__note">{fallback}</p>
+      </Reveal>
 
       <ActionButton
         label={action.label}
         disabled={action.disabled}
         primary={!action.disabled}
-        onClick={() => setDrawn(drawRelay(liveRelay))}
+        onClick={
+          value > balance && depositFirst ? depositFirst : () => setDrawn(drawRelay(liveRelay))
+        }
       />
 
       {drawn && (

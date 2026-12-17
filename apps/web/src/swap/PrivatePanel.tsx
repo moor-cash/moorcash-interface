@@ -2,33 +2,32 @@ import { CloseCircleBold, CloseLinear } from '../components/icons';
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import {
   stableFor,
-  floorTo,
   fmt,
   decimalsOf,
-  toInput,
   usdOf,
-  usdText,
   type Symbol,
   FEE,
+  feePct,
   poolAction,
   chainOf,
 } from '../lib/market';
 import { usePoolLive } from '../lib/pool';
-import { useMask, useSession } from '../lib/session';
+import { useSession } from '../lib/session';
 import { useChainReset } from '../lib/useChainReset';
 import { getAddress } from 'viem';
 import { EVM_ADDRESS_HINT, evmAddressProblem, shortHex } from '../lib/address';
-import { TokenSelect } from '../components/TokenSelect';
 import { InfoTip } from '../components/InfoTip';
 import { Review } from '../components/Review';
-import { ActionButton } from './parts';
+import { ActionButton, Details, FeeCell, TradeSummary } from './parts';
+import { relayerRow, useDepositFirst, visibleRow } from './rows';
 import { AnimatePresence, m } from 'motion/react';
 import { DURATION, EASE_OUT } from '../lib/motion';
 import { Pop, Reveal } from '../components/Presence';
-import { Chips } from '../components/Well';
+import { Well } from '../components/Well';
 import { Shield } from '../components/Shield';
 import {
   drawRelay,
+  feeSummary,
   fallbackNote,
   feeNote,
   mixedSourcesRow,
@@ -150,15 +149,16 @@ type AddressWellProps = {
   onChange: (value: string) => void;
   placeholder: string;
   invalid: boolean;
-  /** The other recipient field is in use, so this one is greyed and read-only. */
-  locked?: boolean;
+  /** Shown only once something is typed; empty for none. */
   hint: string;
   /** Every hint this field can show, so its line keeps one height. */
   hints: readonly string[];
   hintTone?: 'error' | undefined;
+  /** A short form of a complete address ("0xf39F…2266 · You"), shown while the field is not being edited. */
+  display?: string | undefined;
 };
 
-/** A recipient panel: label row, the address with paste or clear at its end, and one hint line. */
+/** A recipient panel: label row, the address with paste or clear at its end, and a hint once something is typed. */
 export function AddressWell({
   id,
   label,
@@ -167,15 +167,17 @@ export function AddressWell({
   onChange,
   placeholder,
   invalid,
-  locked = false,
   hint,
   hints,
   hintTone,
+  display,
 }: AddressWellProps) {
   const input = useRef<HTMLInputElement>(null);
+  const [editing, setEditing] = useState(false);
+  const short = !editing && !!display;
   // The whole panel is the field's hit area, like the amount panel; controls inside keep their own clicks.
   const focusField = (e: MouseEvent<HTMLDivElement>) => {
-    if (locked || (e.target as Element).closest('button, a, input, label')) return;
+    if ((e.target as Element).closest('button, a, input, label')) return;
     input.current?.focus();
   };
   const paste = () => {
@@ -188,7 +190,7 @@ export function AddressWell({
       .catch(() => input.current?.focus());
   };
   return (
-    <div className="well well--field xfer" data-locked={locked} onClick={focusField}>
+    <div className="well well--field xfer" onClick={focusField}>
       <div className="well__top">
         <label className="well__label" htmlFor={id}>
           {label}
@@ -196,44 +198,53 @@ export function AddressWell({
         {aside}
       </div>
       <div className="xfer-field">
-        <input
-          ref={input}
-          id={id}
-          name={id}
-          className="field xfer-field__input"
-          placeholder={placeholder}
-          spellCheck={false}
-          autoComplete="off"
-          autoCapitalize="off"
-          autoCorrect="off"
-          value={value}
-          disabled={locked}
-          onChange={(e) => onChange(e.target.value)}
-          aria-invalid={invalid}
-          aria-describedby={`${id}-hint`}
-        />
-        {!locked &&
-          (value ? (
-            <button
-              type="button"
-              className="xfer-field__clear"
-              aria-label="Clear address"
-              onClick={() => {
-                onChange('');
-                input.current?.focus();
-              }}
-            >
-              <CloseCircleBold size={20} />
+        <span className="xfer-field__box">
+          <input
+            ref={input}
+            id={id}
+            name={id}
+            className={short ? 'field xfer-field__input is-short' : 'field xfer-field__input'}
+            placeholder={placeholder}
+            spellCheck={false}
+            autoComplete="off"
+            autoCapitalize="off"
+            autoCorrect="off"
+            value={value}
+            onChange={(e) => onChange(e.target.value)}
+            onFocus={() => setEditing(true)}
+            onBlur={() => setEditing(false)}
+            aria-invalid={invalid}
+            aria-describedby={hint ? `${id}-hint` : undefined}
+          />
+          {short && (
+            <span className="xfer-field__short" aria-hidden="true">
+              {display}
+            </span>
+          )}
+        </span>
+        {value ? (
+          <button
+            type="button"
+            className="xfer-field__clear"
+            aria-label="Clear address"
+            onClick={() => {
+              onChange('');
+              input.current?.focus();
+            }}
+          >
+            <CloseCircleBold size={20} />
+          </button>
+        ) : (
+          canPaste && (
+            <button type="button" className="chip chip--xs xfer-field__paste" onClick={paste}>
+              Paste
             </button>
-          ) : (
-            canPaste && (
-              <button type="button" className="chip chip--xs xfer-field__paste" onClick={paste}>
-                Paste
-              </button>
-            )
-          ))}
+          )
+        )}
       </div>
-      <Hint id={`${id}-hint`} text={hint} reserve={hints} tone={hintTone} />
+      <Reveal show={!!hint} gap={4}>
+        <Hint id={`${id}-hint`} text={hint} reserve={hints} tone={hintTone} />
+      </Reveal>
     </div>
   );
 }
@@ -366,50 +377,45 @@ export function Fanout({
   );
 }
 
-const WALLET_HINTS = {
-  locked: 'Clear the Moor field to send to a wallet instead.',
-  empty: 'Lands in an ordinary wallet. Anyone can see it arrive.',
-  valid: 'Anyone can see this wallet receive the amount.',
-};
-
 export function PrivateSend() {
   const { privateBalance, chain, walletShort, connected } = useSession();
   const local = useLocalAction();
   const prefix = moorPrefix(chain);
-  const moorHints = {
-    locked: 'Clear the wallet field to send to a Moor address instead.',
-    empty: 'Lands in their private balance. Who received it and how much stay hidden.',
-    invalid: `A Moor address starts with ${prefix} and looks complete.`,
-    valid: 'It shows up in their private balance next time they open Moor.',
+  const hints = {
+    unknown: `A Moor address starts with ${prefix}, a wallet with 0x.`,
+    moorInvalid: `A Moor address starts with ${prefix} and looks complete.`,
+    moorValid: 'Private. Who got it and how much stay hidden.',
+    walletValid: 'Public wallet. Anyone can see it arrive.',
   };
-  const mask = useMask();
   const [token, setToken] = useState<Symbol>(stableFor(chain));
   const liveRelay = useRelay();
   // Drawn when the review opens and kept until it closes, so the fee shown is the fee charged.
   const [drawn, setDrawn] = useState<Relay | null>(null);
   const relay = drawn ?? liveRelay;
   const [amount, setAmount] = useState('');
-  const [toMoor, setToMoor] = useState('');
-  const [toWallet, setToWallet] = useState('');
+  const [to, setTo] = useState('');
   useChainReset((c) => {
     setToken(stableFor(c));
     setAmount('');
-    setToMoor('');
-    setToWallet('');
+    setTo('');
     setDrawn(null);
   });
 
   const value = parseFloat(amount) || 0;
   const balance = privateBalance[token];
-  // Two separate fields: whichever one is filled decides where the money goes; the other is locked meanwhile.
-  const moor = toMoor.trim();
-  const typedWallet = toWallet.trim();
+  // One field: the prefix says where the money goes, a Moor address (private) or a 0x wallet (public).
+  const typed = to.trim();
+  const kind: 'moor' | 'evm' | null = /^0x/i.test(typed)
+    ? 'evm'
+    : typed && (typed.startsWith(prefix) || /^moor/i.test(typed))
+      ? 'moor'
+      : null;
+  const moor = kind === 'moor' ? typed : '';
+  const typedWallet = kind === 'evm' ? typed : '';
   const walletProblem = typedWallet ? evmAddressProblem(typedWallet) : null;
   const walletValid = !!typedWallet && !walletProblem;
   // Checksummed, so the review, the toast and the withdrawal all show the address exactly as it is sent.
   const wallet = walletValid ? getAddress(typedWallet) : typedWallet;
-  const kind: 'moor' | 'evm' | null = moor ? 'moor' : wallet ? 'evm' : null;
-  const target = kind === 'moor' ? moor : wallet;
   const moorValid = moorAddressCheck(chain)(moor);
   const validTo = kind === 'moor' ? moorValid : kind === 'evm' ? walletValid : false;
   // A send that stays inside Moor is free; paying a 0x wallet leaves private and is charged as a withdrawal,
@@ -435,6 +441,7 @@ export function PrivateSend() {
   }
   const transactions = (merge?.merges ?? 0) + 1;
   const relayFees = swapRelayFees(relayFee, transactions);
+  const depositFirst = useDepositFirst()(token);
   // Sending the gas coin itself leaves room for the relayer fee, so Max stays sendable.
   const maxSend =
     token === native && relayFee > 0 ? Math.max(balance - swapRelayFees(relayFee, 1), 0) : balance;
@@ -447,8 +454,8 @@ export function PrivateSend() {
     label = 'Enter an amount';
     disabled = true;
   } else if (value > balance) {
-    label = 'Insufficient private balance';
-    disabled = true;
+    label = `Deposit ${token} first`;
+    disabled = !depositFirst;
   } else if (planError) {
     label = planError;
     disabled = true;
@@ -458,7 +465,7 @@ export function PrivateSend() {
   } else if (relayFees > privateBalance[native] + 1e-12) {
     label = `Not enough private ${native} for the relayer fees`;
     disabled = true;
-  } else if (!target) {
+  } else if (!typed) {
     label = 'Add a recipient';
     disabled = true;
   } else if (!validTo) {
@@ -475,152 +482,118 @@ export function PrivateSend() {
 
   return (
     <>
-      <div className="well xfer">
-        <div className="well__top">
-          <span className="well__label">Send</span>
-        </div>
-        <div className="well__main">
-          <div className="well__num">
-            <input
-              className="well__input"
-              inputMode="decimal"
-              placeholder="0"
-              name="send-amount"
-              autoComplete="off"
-              aria-label="Send amount"
-              value={amount}
-              onChange={(e) => {
-                const v = e.target.value.replace(',', '.');
-                if (/^\d*\.?\d*$/.test(v)) setAmount(v);
-              }}
-            />
-            <span className="well__usd">{usdText(usdOf(value, token))}</span>
-          </div>
-          <TokenSelect value={token} onChange={setToken} label="Send token" />
-        </div>
-        <Reveal show={connected || !!amount || maxSend > 0} gap={8}>
-          <div className="well__foot">
-            <Chips
-              items={[
-                amount ? { key: 'clear', label: 'Clear', onClick: () => setAmount('') } : null,
-                maxSend > 0
-                  ? {
-                      key: 'half',
-                      label: '50%',
-                      onClick: () =>
-                        setAmount(
-                          toInput(
-                            floorTo(Math.min(balance / 2, maxSend), decimalsOf(token)),
-                            decimalsOf(token),
-                          ),
-                        ),
-                    }
-                  : null,
-                maxSend > 0
-                  ? {
-                      key: 'max',
-                      label: 'Max',
-                      onClick: () =>
-                        setAmount(toInput(floorTo(maxSend, decimalsOf(token)), decimalsOf(token))),
-                    }
-                  : null,
-              ]}
-            />
-            {connected && (
-              <span className="well__bal">Private balance: {mask(`${fmt(balance)} ${token}`)}</span>
+      <Well
+        label="Send"
+        token={token}
+        onToken={setToken}
+        amount={amount}
+        onAmount={setAmount}
+        usdValue={usdOf(value, token)}
+        balance={connected ? balance : undefined}
+        spendable={maxSend}
+      />
+
+      <AddressWell
+        id="send-to"
+        label="To"
+        aside={
+          <Pop show={kind !== null} className="kind-row">
+            {kind === 'evm' ? (
+              <span className="kind kind--evm">
+                <Shield kind="public" size={16} />
+                Arrives publicly
+              </span>
+            ) : (
+              <span className="kind kind--moor">
+                <Shield kind="private" size={16} />
+                Stays private
+              </span>
             )}
-          </div>
-        </Reveal>
-      </div>
-
-      <AddressWell
-        id="send-to-moor"
-        label="To Moor address"
-        aside={
-          <span className="kind-row">
-            <span className="kind kind--moor">
-              <Shield kind="private" size={16} />
-              Stays private
-            </span>
-          </span>
+          </Pop>
         }
-        placeholder={`${prefix}…`}
-        value={toMoor}
-        onChange={setToMoor}
-        locked={kind === 'evm'}
-        invalid={!!moor && !moorValid}
+        placeholder={`${prefix}… or 0x…`}
+        value={to}
+        onChange={setTo}
+        display={validTo ? shortTo : undefined}
+        invalid={!!typed && !validTo}
         hint={
-          kind === 'evm'
-            ? moorHints.locked
-            : !moor
-              ? moorHints.empty
-              : !moorValid
-                ? moorHints.invalid
-                : moorHints.valid
-        }
-        hints={Object.values(moorHints)}
-        hintTone={kind !== 'evm' && !!moor && !moorValid ? 'error' : undefined}
-      />
-
-      <AddressWell
-        id="send-to-wallet"
-        label="To wallet"
-        aside={
-          <span className="kind-row">
-            <span className="kind kind--evm">
-              <Shield kind="public" size={16} />
-              Arrives publicly
-            </span>
-          </span>
-        }
-        placeholder="0x…"
-        value={toWallet}
-        onChange={setToWallet}
-        locked={kind === 'moor'}
-        invalid={!!wallet && !walletValid}
-        hint={
-          kind === 'moor'
-            ? WALLET_HINTS.locked
-            : !wallet
-              ? WALLET_HINTS.empty
-              : walletProblem
+          !typed
+            ? ''
+            : kind === 'evm'
+              ? walletProblem
                 ? EVM_ADDRESS_HINT[walletProblem]
-                : WALLET_HINTS.valid
+                : hints.walletValid
+              : kind === 'moor'
+                ? moorValid
+                  ? hints.moorValid
+                  : hints.moorInvalid
+                : hints.unknown
         }
-        hints={[...Object.values(WALLET_HINTS), ...Object.values(EVM_ADDRESS_HINT)]}
-        hintTone={kind !== 'moor' && walletProblem ? 'error' : undefined}
+        hints={[...Object.values(hints), ...Object.values(EVM_ADDRESS_HINT)]}
+        hintTone={
+          !typed
+            ? undefined
+            : kind === 'evm'
+              ? walletProblem
+                ? 'error'
+                : undefined
+              : kind === 'moor' && moorValid
+                ? undefined
+                : 'error'
+        }
       />
 
-      <Reveal show={value > 0} gap={6} className="xfer-details">
-        <dl className="costs costs--inline">
-          <div>
-            <dt>Recipient gets</dt>
-            <dd>
-              {fmt(Math.max(received, 0))} {token}
-            </dd>
-          </div>
-          <div>
-            <dt>Network gas</dt>
-            <dd className={relay.noPool ? 'costs__note' : undefined}>
-              {relay.noPool
-                ? 'Paid by a relayer once this chain has a Moor pool.'
-                : relay.relay === 'network'
-                  ? 'Paid by the relayer'
-                  : 'Estimated in the review'}
-            </dd>
-          </div>
-        </dl>
-        <p className="rate__note">{feeLine}</p>
-        <Reveal show={!!fallback}>
-          <p className="rate__note">{fallback}</p>
-        </Reveal>
+      <Reveal show={value > 0} gap={6}>
+        <TradeSummary
+          lead={
+            <>
+              They get {fmt(Math.max(received, 0))} {token}
+            </>
+          }
+          fee={feeSummary(
+            [
+              { amount: fee, token },
+              { amount: relayFee, token: native },
+            ],
+            {
+              pending: !!relay.noPool,
+              upTo: relay.auto && !relay.order && relay.feeFrom < relayFee,
+            },
+          )}
+        >
+          <Details
+            rows={[
+              {
+                key: 'moor',
+                label: kind === 'evm' ? `Moor fee (${feePct(FEE.withdraw)})` : 'Moor fee',
+                value: kind === 'evm' ? <FeeCell amount={fee} token={token} /> : 'None',
+              },
+              relayerRow(relay, relayFee, relay.auto && !relay.order ? relay.feeFrom : undefined),
+              visibleRow(
+                kind === 'evm'
+                  ? 'Wallet, token, amount'
+                  : kind === 'moor'
+                    ? 'Only that a transfer happened'
+                    : 'Depends on the recipient',
+                kind === 'evm'
+                  ? 'The receiving wallet, the token and the amount are public, like any withdrawal from the pool.'
+                  : 'To a Moor address, the amount, token, sender and recipient stay private; onchain, only the transfer itself shows. To a 0x wallet, the wallet, token and amount are public.',
+              ),
+            ]}
+          />
+        </TradeSummary>
+      </Reveal>
+      <Reveal show={value > 0 && !!fallback} gap={6}>
+        <p className="rate__note">{fallback}</p>
       </Reveal>
 
       <ActionButton
         label={action.label}
         disabled={action.disabled}
         primary={!action.disabled}
-        onClick={() => setDrawn(drawRelay(liveRelay))}
+        onClick={
+          value > balance && depositFirst ? depositFirst : () => setDrawn(drawRelay(liveRelay))
+        }
       />
 
       {drawn && (
@@ -696,8 +669,7 @@ export function PrivateSend() {
           }
           onFinished={() => {
             setAmount('');
-            setToMoor('');
-            setToWallet('');
+            setTo('');
           }}
           onClose={() => setDrawn(null)}
         />

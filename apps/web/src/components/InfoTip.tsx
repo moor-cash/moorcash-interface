@@ -22,6 +22,8 @@ type Props = {
   /** info draws a quiet (?); caution draws an amber (!) for things that can cost money or privacy. */
   tone?: Tone | undefined;
   className?: string | undefined;
+  /** Drawn in place of the (?), for a tip that hangs off a small labelled pill instead of a term. */
+  face?: ReactNode;
 };
 
 type Place = { top: number; left: number; side: 'top' | 'bottom'; originX: number };
@@ -47,7 +49,7 @@ function place(trigger: DOMRect, bubble: { width: number; height: number }): Pla
  * second tap, a tap elsewhere or Escape closes it. A click on desktop pins it open the same way. Screen readers get
  * the text as the button's description, so it is read without opening anything.
  */
-export function InfoTip({ children, label, tone = 'info', className }: Props) {
+export function InfoTip({ children, label, tone = 'info', className, face }: Props) {
   const id = useId();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const bubbleRef = useRef<HTMLDivElement>(null);
@@ -154,19 +156,27 @@ export function InfoTip({ children, label, tone = 'info', className }: Props) {
         }}
       >
         {/* Drawn, not typed: a font's ? sits wherever its metrics put it, off the disc's centre. */}
-        <svg className="itip__glyph" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
-          {tone === 'caution' ? (
-            <>
-              <path d="M6 3.2v3.6" />
-              <circle cx={6} cy={9} r={0.8} />
-            </>
-          ) : (
-            <>
-              <path d="M4.6 4.7a1.5 1.5 0 1 1 2.2 1.3c-.5.3-.8.6-.8 1.1v.2" />
-              <circle cx={6} cy={9.1} r={0.8} />
-            </>
-          )}
-        </svg>
+        {face ?? (
+          <svg
+            className="itip__glyph"
+            viewBox="0 0 12 12"
+            width="12"
+            height="12"
+            aria-hidden="true"
+          >
+            {tone === 'caution' ? (
+              <>
+                <path d="M6 3.2v3.6" />
+                <circle cx={6} cy={9} r={0.8} />
+              </>
+            ) : (
+              <>
+                <path d="M4.6 4.7a1.5 1.5 0 1 1 2.2 1.3c-.5.3-.8.6-.8 1.1v.2" />
+                <circle cx={6} cy={9.1} r={0.8} />
+              </>
+            )}
+          </svg>
+        )}
       </button>
       <span id={id} hidden>
         {children}
