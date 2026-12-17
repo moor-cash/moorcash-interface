@@ -36,6 +36,7 @@ test('a chain without a pool shows every screen, each leading to Connect wallet,
 
 test('the local test chain is not offered in a production build', async ({ page }) => {
   await page.goto('/swap');
+  await page.getByRole('tab', { name: 'Swap' }).click();
   await page.getByRole('button', { name: /^Sell token:/ }).click();
   await page.getByRole('button', { name: /^Network:/ }).click();
   const networks = page.getByRole('group', { name: 'Network' });

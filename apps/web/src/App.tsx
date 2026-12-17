@@ -207,7 +207,7 @@ function Shell() {
   useEffect(() => {
     document.title = title;
   }, [title]);
-  const [tab, setTab] = useState<Tab>('swap');
+  const [tab, setTab] = useState<Tab>('deposit');
   useEffect(() => {
     if (route.kind === 'home') return;
     const preload = () => void loadHomePage();

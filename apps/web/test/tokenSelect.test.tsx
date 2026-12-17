@@ -20,6 +20,7 @@ afterEach(() => {
 
 async function openPicker() {
   render(<App />);
+  fireEvent.click(screen.getByRole('tab', { name: 'Swap' }));
   await act(() => Promise.resolve());
   fireEvent.click(screen.getAllByRole('button', { name: /^Sell token:/ })[0]!);
   return screen.findByRole('dialog', { name: 'Select a token' });
@@ -51,6 +52,7 @@ describe('token picker', () => {
 
   it('opens the first picker on the page with "/" and focuses its search', async () => {
     render(<App />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Swap' }));
     await act(() => Promise.resolve());
     expect(screen.queryByRole('dialog', { name: 'Select a token' })).toBeNull();
     fireEvent.keyDown(document.body, { key: '/' });
@@ -61,6 +63,7 @@ describe('token picker', () => {
 
   it('types "/" into a text field instead of opening the picker', async () => {
     render(<App />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Swap' }));
     await act(() => Promise.resolve());
     const field = document.createElement('input');
     document.body.append(field);

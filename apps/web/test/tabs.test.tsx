@@ -30,16 +30,16 @@ describe('trade tabs', () => {
     render(<App />);
     await act(() => Promise.resolve());
     const card = screen.getByRole('tabpanel');
-    expect(selected()).toBe('Swap');
+    expect(selected()).toBe('Deposit');
 
     swipe(card, -120);
     const next = selected();
-    expect(next).not.toBe('Swap');
+    expect(next).not.toBe('Deposit');
     swipe(card, 120);
-    expect(selected()).toBe('Swap');
+    expect(selected()).toBe('Deposit');
 
     swipe(card, -60, 120);
-    expect(selected()).toBe('Swap');
+    expect(selected()).toBe('Deposit');
   });
 
   it('slide the new panel in from the side the user moved toward', async () => {

@@ -107,6 +107,7 @@ describe('app without a deployed pool', () => {
   it('has no Public mode, mode switch, limit orders or Avalanche', async () => {
     render(<App />);
     await act(() => Promise.resolve());
+    fireEvent.click(screen.getByRole('tab', { name: 'Swap' }));
     expect(screen.queryByRole('switch', { name: /mode/i })).toBeNull();
     expect(screen.queryByRole('tab', { name: 'Limit' })).toBeNull();
     expect(screen.queryByText(/Public swap/i)).toBeNull();
