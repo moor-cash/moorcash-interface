@@ -2,6 +2,7 @@ import { AltArrowDownLinear, ArrowDownLinear } from '../components/icons';
 import {
   memo,
   useContext,
+  useEffect,
   useId,
   useRef,
   useState,
@@ -236,9 +237,6 @@ export function RateFlip({
   );
 }
 
-/** Open or closed, kept for the visit, so every tab shows its details the way the user last left them. */
-let detailsOpen = false;
-
 /**
  * The one line under the panels: a short lead (the rate, or what arrives) and the total fee with a chevron. Pressing
  * it opens the full list of figures and what is public; nothing in that list is ever dropped, only folded away.
@@ -258,20 +256,26 @@ export function TradeSummary({
   loading?: boolean;
   children: ReactNode;
 }) {
-  const [open, setOpen] = useState(detailsOpen);
+  // Opens on demand and closes again as soon as the user presses anywhere outside it; it never stays open across tabs.
+  const [open, setOpen] = useState(false);
   const bodyId = useId();
-  const toggle = () =>
-    setOpen((v) => {
-      detailsOpen = !v;
-      return !v;
-    });
+  const root = useRef<HTMLDivElement>(null);
+  const toggle = () => setOpen((v) => !v);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => {
+      if (!root.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener('pointerdown', away);
+    return () => document.removeEventListener('pointerdown', away);
+  }, [open]);
   // The whole line is the hit area; a control inside it (the rate) keeps its own press.
   const onRow = (e: MouseEvent<HTMLDivElement>) => {
     if ((e.target as Element).closest('button')) return;
     toggle();
   };
   return (
-    <div className="tsum" data-open={open || undefined}>
+    <div className="tsum" data-open={open || undefined} ref={root}>
       <div className={stale ? 'tsum__row is-stale' : 'tsum__row'} onClick={onRow}>
         <span className="tsum__lead">
           {loading ? <span className="skel tsum__skel" aria-hidden="true" /> : lead}

@@ -450,3 +450,16 @@ section.box {
   gap: 12px;
   margin-top: 2px;
 }
+
+/* Amounts in the trade card: one step smaller (32px), with long amounts still stepping down before the token button. */
+#panel {
+  --fs-amount: 32px;
+}
+#panel .well__input {
+  font-size: var(--fs-amount);
+}
+@media (min-width: 521px) {
+  #panel .well__num[data-len='xl'] .well__input {
+    font-size: 26px;
+  }
+}
