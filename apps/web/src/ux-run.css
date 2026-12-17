@@ -1042,3 +1042,21 @@ body .vseg__opt[data-side] .vseg__label::before {
   height: 14px;
   border-radius: 7px 7px 3px 7px;
 }
+/* Vote keys use the portfolio's tag shape: a 10px square, round on three corners, tight at the bottom left. */
+body .vkey,
+body .vseg__opt[data-side] .vseg__label::before {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px 3px 3px 1px;
+  vertical-align: 0;
+}
+body .vseg__opt[data-side='for'] .vseg__label::before,
+body .vkey--for {
+  background: var(--accent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--hue-lime) 30%, transparent);
+}
+body .vseg__opt[data-side='against'] .vseg__label::before,
+body .vkey.vkey--against {
+  background: var(--danger);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--danger) 60%, black 10%);
+}
