@@ -53,7 +53,7 @@ export function StepList({
                 <span className="steplist__in">
                   <RunMark state={rowState} size={16} />
                   <span className="steplist__text">
-                    {s.label}
+                    <span className="steplist__label">{s.label}</span>
                     {rowState === 'running' && s.detail && (
                       <small className="steplist__detail">{s.detail}</small>
                     )}
