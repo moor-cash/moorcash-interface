@@ -1,4 +1,3 @@
-import { RefreshLinear } from '../components/icons';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   FEE,
@@ -29,8 +28,7 @@ import {
 import { Well } from '../components/Well';
 import { carriedPick } from '../components/tokenCarry';
 import { Unavailable } from '../components/Unavailable';
-import { QuoteRing } from '../components/QuoteRing';
-import { Pop, Reveal } from '../components/Presence';
+import { Reveal } from '../components/Presence';
 import { Term } from '../components/InfoTip';
 import { FeeIncrease } from '../components/FeeIncrease';
 import {
@@ -56,6 +54,9 @@ import type {
   SwapStep,
 } from '../private/localPool';
 import { TokenAmount } from '../components/figures/TokenAmount';
+
+/** How often an idle quote refreshes, matching the old countdown's minute. */
+const QUOTE_REFRESH_MS = 60_000;
 
 type RetryFrom = (progress: (note: string) => void) => Promise<Done>;
 
@@ -175,6 +176,13 @@ function PrivateSwapForm() {
     loading,
     refresh,
   } = useLocalQuote(from, to, toPicked ? amount : '');
+  // The quote refreshes quietly on a timer while the form is idle; no countdown is drawn beside the amount.
+  const idle = run.phase === 'idle';
+  useEffect(() => {
+    if (!idle || !toPicked || !(parseFloat(amount) > 0)) return;
+    const id = window.setInterval(refresh, QUOTE_REFRESH_MS);
+    return () => window.clearInterval(id);
+  }, [idle, toPicked, amount, refresh]);
   // What the form prices against: the fresh quote, or the last one while the next is on its way. Only a fresh quote
   // can be confirmed; `stale` holds the button until it lands.
   const quote = fresh ?? previous;
@@ -415,17 +423,6 @@ function PrivateSwapForm() {
         pending={stale}
         quoting={loading && !quote}
         roll={-6}
-        aside={
-          <Pop show={loading || !!quote} className="well__aside">
-            {loading ? (
-              <span className="well__spin" role="img" aria-label="Getting a quote">
-                <RefreshLinear size={16} />
-              </span>
-            ) : (
-              <QuoteRing active={run.phase === 'idle'} onRefresh={refresh} />
-            )}
-          </Pop>
-        }
       />
 
       <Fanout
