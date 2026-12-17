@@ -136,7 +136,7 @@ export default function VotePage({
           </ListHead>
           <div className="vpage">
             <div className="vpage__main">
-              <ProposalList live={null} parameters={pend.parameters} />
+              <ProposalList live={null} />
             </div>
             <div className="vpage__side">
               <LockPanel
@@ -207,7 +207,7 @@ export default function VotePage({
         </ListHead>
         <div className="vpage">
           <div className="vpage__main">
-            <ProposalList live={status} parameters={status.parameters} />
+            <ProposalList live={status} />
           </div>
           <div className="vpage__side">
             <LockPanel

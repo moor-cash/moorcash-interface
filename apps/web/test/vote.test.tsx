@@ -52,7 +52,7 @@ describe('vote page before Governance exists', () => {
     expect(screen.queryByText(/Voting opens once Governance is deployed/)).toBeNull();
     expect(screen.getByRole('button', { name: 'New proposal' })).toBeEnabled();
     expect(screen.getByRole('tablist', { name: 'Filter proposals' })).toBeInTheDocument();
-    expect(screen.getByText('No proposals yet')).toBeInTheDocument();
+    expect(screen.queryByText('No proposals yet')).toBeNull();
     expect(screen.getByRole('heading', { name: /^Your voting power/ })).toBeInTheDocument();
     // The rules are Governance's starting values while there is no contract to read them from.
     const rules = screen.getByRole('region', { name: 'The rules' });
@@ -94,10 +94,8 @@ describe('vote page before Governance exists', () => {
     expect(example).toHaveAttribute('href', '/vote/example');
     expect(within(example).getByText('Example')).toBeInTheDocument();
     expect(within(example).getByText('Not a real proposal')).toBeInTheDocument();
-    // The real list is still empty, and the example stays out of every filter.
-    expect(screen.getByText('No proposals yet')).toBeInTheDocument();
+    // With no real proposals the example stands in for the list under every filter.
     fireEvent.click(screen.getByRole('tab', { name: 'Active' }));
-    expect(screen.getByText('No proposals yet')).toBeInTheDocument();
     expect(screen.getAllByRole('link', { name: /Upgrade the Pool/ })).toHaveLength(1);
   });
 

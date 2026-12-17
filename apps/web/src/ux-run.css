@@ -790,3 +790,119 @@ body .rl-cancan__col {
   border: 0;
   box-shadow: inset 0 0 0 1px var(--soft-line);
 }
+
+/* ---- Trade menu: the compact list of grey rows, one per action. ---- */
+:root {
+  --menu-tile: #f9f9f9;
+  --menu-tile-hover: #f2f2f2;
+}
+:root[data-theme='dark'] {
+  --menu-tile: #1b1b1b;
+  --menu-tile-hover: #232323;
+}
+.nav__drop:not(.bmenu) .nav__item {
+  gap: 8px;
+  height: 48px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--menu-tile);
+  font-size: var(--fs-base);
+  font-weight: var(--fw-ui);
+  color: var(--menu-muted);
+  transition:
+    background-color var(--d-fast) var(--ease-out),
+    color var(--d-fast) var(--ease-out),
+    transform var(--press);
+}
+.nav__drop:not(.bmenu) .nav__item .ic-chip {
+  color: var(--menu-muted);
+  transition: color var(--d-fast) var(--ease-out);
+}
+.nav__drop:not(.bmenu) .nav__item:hover,
+.nav__drop:not(.bmenu) .nav__item:focus-visible {
+  background: var(--menu-tile-hover);
+  color: var(--ink);
+}
+.nav__drop:not(.bmenu) .nav__item:hover .ic-chip,
+.nav__drop:not(.bmenu) .nav__item:focus-visible .ic-chip {
+  color: var(--ink);
+}
+.nav__drop:not(.bmenu) .nav__item:active {
+  transform: scale(0.98);
+}
+@media (prefers-reduced-motion: reduce) {
+  .nav__drop:not(.bmenu) .nav__item {
+    transition: none;
+  }
+}
+/* Menu cards and the tiles inside them carry no outline. */
+body .nav__drop,
+body .bmenu,
+body .bmenu .bmenu__products > * {
+  border: 0;
+  box-shadow: none;
+}
+body .nav__drop {
+  box-shadow: 0 8px 24px color-mix(in oklab, var(--ink) 8%, transparent);
+}
+/* Logo menu: smaller, tidier product tiles. */
+body .bmenu .atile {
+  grid-template-columns: minmax(0, 1fr) 28px;
+  grid-template-rows: minmax(0, 1fr) 28px;
+  min-height: 68px;
+  padding: 10px 10px 10px 12px;
+  border-radius: 12px;
+  box-shadow: none;
+}
+body .bmenu .atile__label {
+  font-size: var(--fs-ui);
+  line-height: 18px;
+}
+body .bmenu .atile__sub {
+  font-size: var(--fs-xs);
+  line-height: 15px;
+}
+body .bmenu .atile__disc {
+  width: 28px;
+  height: 28px;
+}
+body .bmenu .atile__glyph {
+  width: 15px;
+  height: 15px;
+}
+body .bmenu .bmenu__products {
+  gap: 6px;
+}
+body .vlist:not(:has(.vrows)) > .vrow--example {
+  margin-top: 0;
+}
+body .nav__drop.bmenu {
+  width: 368px;
+}
+body .bmenu .bmenu__cols a,
+body .bmenu .bmenu__cols button {
+  padding: 4px 0;
+  font-size: var(--fs-sm);
+  line-height: 16px;
+  min-height: 0;
+  color: var(--ink-2);
+}
+body .bmenu .bmenu__cols a:hover {
+  color: var(--ink);
+}
+body .bmenu .bmenu__cols {
+  padding: 12px 0 8px;
+}
+body .bmenu .bmenu__legal a,
+body .bmenu .bmenu__legal button {
+  font-size: var(--fs-xs);
+}
+body .bmenu .socials--menu svg {
+  width: 16px;
+  height: 16px;
+}
+body .bmenu .bmenu__title,
+body .bmenu .bmenu__legal {
+  font-size: var(--fs-xs);
+}

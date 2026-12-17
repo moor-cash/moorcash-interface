@@ -113,15 +113,9 @@ export function ProposeButton({
 
 /**
  * The All / Active / Closed filter, the proposals newest first, and the example under them. `live` is null before
- * voting opens: the list is empty then, and the rules come from `parameters`.
+ * voting opens: the list is empty then and the example stands in for it.
  */
-export function ProposalList({
-  live,
-  parameters,
-}: {
-  live: LiveGov | null;
-  parameters: Parameters;
-}) {
+export function ProposalList({ live }: { live: LiveGov | null }) {
   const now = useNow();
   const [filter, setFilter] = useState<Filter>('all');
   const reduce = useReducedMotion();
@@ -131,7 +125,6 @@ export function ProposalList({
     const open = isOpen(stateAt(p, now, live.executionWindow));
     return filter === 'active' ? open : !open;
   });
-  const pct = bpsText(parameters.proposalThresholdBps);
 
   return (
     <div className="vlist">
@@ -150,16 +143,7 @@ export function ProposalList({
           </button>
         ))}
       </div>
-      {live === null || proposals.length === 0 ? (
-        <div className="vcard vempty">
-          <p className="vempty__title">No proposals yet</p>
-          <p>
-            {live
-              ? `A proposal appears here the moment someone with ${pct}% of the supply locked makes one.`
-              : 'Proposals show up here once voting opens.'}
-          </p>
-        </div>
-      ) : (
+      {live === null || proposals.length === 0 ? null : (
         <>
           <ul className="vrows">
             <AnimatePresence initial={false} mode="popLayout">

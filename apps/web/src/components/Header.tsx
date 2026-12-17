@@ -11,6 +11,7 @@ import { useMenuBar } from '../lib/menuBar';
 import { NavMenu } from './NavMenu';
 import { LINK_GROUPS, NAV_GLYPHS, TABS, type HeaderPanel, type Page, type Tab } from './navItems';
 import { ActionTile } from './ActionTile';
+import { IconChip } from './IconChip';
 import { PrefsMenu } from './PrefsMenu';
 import { Socials } from './Socials';
 
@@ -238,7 +239,6 @@ export function Header({
             id="trade"
             bar={bar}
             label="Trade"
-            panelClassName="tmenu"
             trigger={(props) => (
               <button
                 type="button"
@@ -256,14 +256,17 @@ export function Header({
             )}
           >
             {TABS.map((t) => (
-              <ActionTile
+              <button
                 key={t.id}
+                type="button"
                 role="menuitem"
-                label={t.label}
-                icon={NAV_GLYPHS[t.id].icon}
+                className="nav__item"
                 aria-current={page === 'swap' && tab === t.id ? 'true' : undefined}
                 onClick={() => openTab(t.id)}
-              />
+              >
+                <IconChip {...NAV_GLYPHS[t.id]} size={28} />
+                {t.label}
+              </button>
             ))}
           </NavMenu>
           <button
