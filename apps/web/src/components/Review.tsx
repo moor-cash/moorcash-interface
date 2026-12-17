@@ -1,4 +1,4 @@
-import { CheckCircleLinear, CloseLinear } from './icons';
+import { CheckCircleLinear, CheckLinear, CloseLinear } from './icons';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useDialogFocus, useExit } from '../lib/hooks';
 import { chainOf, fmt, priceOf, usd } from '../lib/market';
@@ -9,7 +9,7 @@ import { AnimatePresence, m } from 'motion/react';
 import { Shield } from './Shield';
 import { Term } from './InfoTip';
 import { AutoHeight } from './AutoHeight';
-import { Pop, Reveal, Swap } from './Presence';
+import { Reveal, Swap } from './Presence';
 import { DURATION, EASE_OUT } from '../lib/motion';
 
 export type ReviewRow = {
@@ -48,6 +48,24 @@ type Props = {
   onClose: () => void;
 };
 
+/** One line of the progress list; "Combining notes (2 of 8): Proving…" groups under its prefix. */
+type Stage = { name: string; detail: string };
+const stageOf = (note: string): Stage => {
+  const at = note.indexOf(': ');
+  return at > 0 && at < 40
+    ? { name: note.slice(0, at), detail: note.slice(at + 2) }
+    : { name: note, detail: '' };
+};
+
+/** Wallet and node errors carry raw hex and library versions; people need the one line that says what to do. */
+const plainError = (e: unknown): string => {
+  const err = e as { shortMessage?: string; message?: string } | null;
+  const text = err?.shortMessage || err?.message || '';
+  if (/insufficient funds/i.test(text))
+    return 'Your wallet does not have enough for this amount plus network gas. Nothing was sent.';
+  return text ? text.split('\n')[0]! : 'Something went wrong. Nothing was sent.';
+};
+
 /** Last look before the wallet signs: amounts, costs, and exactly what becomes public. */
 export function Review({
   title,
@@ -65,7 +83,7 @@ export function Review({
   onClose,
 }: Props) {
   const [step, setStep] = useState<'review' | 'signing' | 'rejected' | 'failed' | 'done'>('review');
-  const [note, setNote] = useState('');
+  const [trail, setTrail] = useState<Stage[]>([]);
   const [error, setError] = useState('');
   const [walletChosen, setWalletChosen] = useState(false);
   const blocked = !!fromWallet && !walletChosen;
@@ -117,26 +135,32 @@ export function Review({
     return () => document.removeEventListener('keydown', onKey);
   }, [step]);
 
+  const report = (note: string) => {
+    const next = stageOf(note);
+    setTrail((t) => {
+      const last = t[t.length - 1];
+      return last?.name === next.name ? [...t.slice(0, -1), next] : [...t, next];
+    });
+  };
   const sign = () => {
     setStep('signing');
-    setNote('Confirm in your wallet…');
-    onConfirm(setNote)
+    setTrail([]);
+    if (!relayed) report('Confirm in your wallet…');
+    onConfirm(report)
       .then(() => setStep('done'))
       .catch((e: unknown) => {
         if (isUserRejection(e)) {
           setStep('rejected');
           return;
         }
-        setError(
-          e instanceof Error && e.message ? e.message : 'Something went wrong. Nothing was sent.',
-        );
+        setError(plainError(e));
         setStep('failed');
       });
   };
 
   const buttonText =
     step === 'signing'
-      ? note
+      ? 'Working…'
       : blocked
         ? fromWallet.reason
         : step === 'rejected' || step === 'failed'
@@ -152,133 +176,178 @@ export function Review({
         if (e.target === e.currentTarget && step !== 'signing') leave();
       }}
     >
-      <div
-        className="sheet__panel"
-        ref={panel}
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        data-step={step}
-      >
-        <AutoHeight>
-          <AnimatePresence mode="popLayout" initial={false}>
-            {step === 'done' ? (
-              <m.div
-                key="done"
-                className="sheet__body sheet__done"
-                role="status"
-                initial={{ opacity: 0, scale: 0.98 }}
-                animate={{
-                  opacity: 1,
-                  scale: 1,
-                  transition: { duration: DURATION.med, ease: EASE_OUT },
-                }}
-              >
-                <CheckCircleLinear className="moved__icon" size={48} />
-                <p>{doneText}</p>
-                <button type="button" className="act act--primary" onClick={leave} autoFocus>
-                  Done
-                </button>
-              </m.div>
-            ) : (
-              <m.div
-                key="review"
-                className="sheet__body"
-                exit={{ opacity: 0, transition: { duration: 0.12, ease: EASE_OUT } }}
-              >
-                <header className="sheet__head">
-                  <h2>{title}</h2>
-                  <button
-                    type="button"
-                    className="drawer__close"
-                    aria-label="Close"
-                    onClick={leave}
-                    disabled={step === 'signing'}
-                  >
-                    <CloseLinear size={16} />
-                  </button>
-                </header>
-                <dl className="sheet__rows">
-                  {rows.map((r) => (
-                    <div key={r.label} className={r.strong ? 'is-strong' : undefined}>
-                      <dt>
-                        {r.tip ? (
-                          <Term tip={r.tip} tone={r.tone} label={`About ${r.label.toLowerCase()}`}>
-                            {r.label}
-                          </Term>
-                        ) : (
-                          r.label
-                        )}
-                      </dt>
-                      <dd>{r.value}</dd>
-                    </div>
-                  ))}
-                  {relayed ? (
-                    <div>
-                      <dt>Network gas</dt>
-                      <dd>Paid by the relayer</dd>
-                    </div>
-                  ) : (
-                    <div>
-                      <dt>Network gas (est.)</dt>
-                      <dd>{gas ?? <span className="skel skel--sm" aria-label="Estimating" />}</dd>
-                    </div>
-                  )}
-                </dl>
-                {after}
-                {privacy && (
-                  <p className={`expo expo--${privacy.kind}`}>
-                    <Shield kind={privacy.kind} size={20} />
-                    <span>{privacy.text}</span>
-                  </p>
-                )}
-                {blocked && (
-                  <p className="expo expo--link" role="note">
-                    <Shield kind="public" size={20} />
-                    <span>{fromWallet.warning}</span>
-                  </p>
-                )}
-                <button
-                  type="button"
-                  className={`act${blocked ? '' : ' act--primary'}${step === 'signing' ? ' is-busy' : ''}`}
-                  onClick={sign}
-                  disabled={step === 'signing' || blocked}
-                  autoFocus={!blocked}
+      <div className="sheet__stack">
+        <div
+          className="sheet__panel"
+          ref={panel}
+          role="dialog"
+          aria-modal="true"
+          aria-label={title}
+          data-step={step}
+        >
+          <AutoHeight>
+            <AnimatePresence mode="popLayout" initial={false}>
+              {step === 'done' ? (
+                <m.div
+                  key="done"
+                  className="sheet__body sheet__done"
+                  role="status"
+                  initial={{ opacity: 0, scale: 0.98 }}
+                  animate={{
+                    opacity: 1,
+                    scale: 1,
+                    transition: { duration: DURATION.med, ease: EASE_OUT },
+                  }}
                 >
-                  <Pop show={step === 'signing'} className="act__spin">
-                    <span className="spin" aria-hidden="true" />
-                  </Pop>
-                  <Swap k={buttonText} y={3} enter={0.14} exit={0.1}>
-                    {buttonText}
-                  </Swap>
-                </button>
-                {blocked && (
+                  <CheckCircleLinear className="moved__icon" size={48} />
+                  <p>{doneText}</p>
+                  <button type="button" className="act act--primary" onClick={leave} autoFocus>
+                    Done
+                  </button>
+                </m.div>
+              ) : (
+                <m.div
+                  key="review"
+                  className="sheet__body"
+                  exit={{ opacity: 0, transition: { duration: 0.12, ease: EASE_OUT } }}
+                >
+                  <header className="sheet__head">
+                    <h2>{title}</h2>
+                    <button
+                      type="button"
+                      className="drawer__close"
+                      aria-label="Close"
+                      onClick={leave}
+                      disabled={step === 'signing'}
+                    >
+                      <CloseLinear size={16} />
+                    </button>
+                  </header>
+                  <dl className="sheet__rows">
+                    {rows.map((r) => (
+                      <div key={r.label} className={r.strong ? 'is-strong' : undefined}>
+                        <dt>
+                          {r.tip ? (
+                            <Term
+                              tip={r.tip}
+                              tone={r.tone}
+                              label={`About ${r.label.toLowerCase()}`}
+                            >
+                              {r.label}
+                            </Term>
+                          ) : (
+                            r.label
+                          )}
+                        </dt>
+                        <dd>{r.value}</dd>
+                      </div>
+                    ))}
+                    {relayed ? (
+                      <div>
+                        <dt>Network gas</dt>
+                        <dd>Paid by the relayer</dd>
+                      </div>
+                    ) : (
+                      <div>
+                        <dt>Network gas (est.)</dt>
+                        <dd>{gas ?? <span className="skel skel--sm" aria-label="Estimating" />}</dd>
+                      </div>
+                    )}
+                  </dl>
+                  {after}
+                  {privacy && (
+                    <p className={`expo expo--${privacy.kind}`}>
+                      <Shield kind={privacy.kind} size={20} />
+                      <span>{privacy.text}</span>
+                    </p>
+                  )}
+                  {blocked && (
+                    <p className="expo expo--link" role="note">
+                      <Shield kind="public" size={20} />
+                      <span>{fromWallet.warning}</span>
+                    </p>
+                  )}
                   <button
                     type="button"
-                    className="act act--sm act--quiet"
-                    onClick={() => {
-                      setWalletChosen(true);
-                      sign();
-                    }}
+                    className={`act${blocked ? '' : ' act--primary'}${step === 'signing' ? ' is-busy' : ''}`}
+                    onClick={sign}
+                    disabled={step === 'signing' || blocked}
+                    autoFocus={!blocked}
                   >
-                    Send from my wallet
+                    <Swap k={buttonText} y={3} enter={0.14} exit={0.1}>
+                      {buttonText}
+                    </Swap>
                   </button>
-                )}
-                <Reveal show={step === 'rejected'} gap={16}>
-                  <p className="sheet__err" role="alert">
-                    You rejected the request in your wallet. Nothing was sent.
-                  </p>
-                </Reveal>
-                <Reveal show={step === 'failed'} gap={16}>
-                  <p className="sheet__err" role="alert">
-                    {error}
-                  </p>
-                </Reveal>
-                {footnote && <p className="sheet__gas">{footnote}</p>}
-              </m.div>
-            )}
-          </AnimatePresence>
-        </AutoHeight>
+                  {blocked && (
+                    <button
+                      type="button"
+                      className="act act--sm act--quiet"
+                      onClick={() => {
+                        setWalletChosen(true);
+                        sign();
+                      }}
+                    >
+                      Send from my wallet
+                    </button>
+                  )}
+                  <Reveal show={step === 'rejected'} gap={16}>
+                    <p className="sheet__err" role="alert">
+                      You rejected the request in your wallet. Nothing was sent.
+                    </p>
+                  </Reveal>
+                  <Reveal show={step === 'failed'} gap={16}>
+                    <p className="sheet__err" role="alert">
+                      {error}
+                    </p>
+                  </Reveal>
+                  {footnote && <p className="sheet__gas">{footnote}</p>}
+                </m.div>
+              )}
+            </AnimatePresence>
+          </AutoHeight>
+        </div>
+        <AnimatePresence>
+          {trail.length > 0 && (
+            <m.aside
+              key="trail"
+              className="sheet__trail"
+              aria-label="Progress"
+              initial={{ opacity: 0, x: -16 }}
+              animate={{ opacity: 1, x: 0, transition: { duration: DURATION.med, ease: EASE_OUT } }}
+              exit={{ opacity: 0, transition: { duration: 0.12, ease: EASE_OUT } }}
+            >
+              <h3>Progress</h3>
+              <ol aria-live="polite">
+                {trail.map((s, i) => {
+                  const last = i === trail.length - 1;
+                  const state =
+                    !last || step === 'done'
+                      ? 'done'
+                      : step === 'failed' || step === 'rejected'
+                        ? 'failed'
+                        : 'now';
+                  return (
+                    <li key={i} data-state={state}>
+                      <span className="sheet__mark" aria-hidden="true">
+                        {state === 'done' ? (
+                          <CheckLinear size={12} />
+                        ) : state === 'failed' ? (
+                          <CloseLinear size={12} />
+                        ) : (
+                          <span className="spin" />
+                        )}
+                      </span>
+                      <span className="sheet__stage">
+                        {state === 'now' ? s.name : s.name.replace(/…$/, '')}
+                        {state === 'now' && s.detail && <small>{s.detail}</small>}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ol>
+            </m.aside>
+          )}
+        </AnimatePresence>
       </div>
     </div>,
     document.body,
