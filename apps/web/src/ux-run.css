@@ -152,3 +152,17 @@
     animation: none;
   }
 }
+
+/* A fixed window of three rows (28px each plus 2px gaps and the 10px top inset): the card never grows mid-run. */
+.steplist__view {
+  max-height: 98px;
+  overflow-y: auto;
+  scrollbar-width: none;
+  overscroll-behavior: contain;
+}
+.steplist__view::-webkit-scrollbar {
+  display: none;
+}
+.steplist__view[data-more] {
+  mask-image: linear-gradient(to bottom, transparent 0, #000 22px);
+}
