@@ -1,8 +1,17 @@
-import { createContext } from 'react';
+import { createContext, useContext } from 'react';
 import type { Tab } from '../components/navItems';
 
 /** Opens the connect-wallet sheet; provided by the app shell so any primary button can lead there. */
 export const OpenConnect = createContext<(() => void) | null>(null);
+
+/**
+ * Opens the private balance from a dialog over the current page, so signing never takes the user away from where
+ * they pressed it; leads to the connect sheet instead while no wallet is connected.
+ */
+export const OpenSign = createContext<(() => void) | null>(null);
+
+const nothing = () => {};
+export const useOpenSign = () => useContext(OpenSign) ?? nothing;
 
 /** Opens a tab of the trade box; lets a form point to the step that unblocks it ("Deposit USDC first"). */
 export const OpenTab = createContext<((tab: Tab) => void) | null>(null);

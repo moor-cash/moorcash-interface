@@ -1,5 +1,5 @@
 import { CloseCircleBold, CloseLinear, WalletBold } from '../components/icons';
-import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { useContext, useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import {
   stableFor,
   fmt,
@@ -36,7 +36,7 @@ import {
   useLocalAction,
   type EngineEntry,
 } from '../lib/localAction';
-import { isUserRejection } from '../lib/onchain';
+import { OpenSign } from './connect';
 import { FeeIncrease } from '../components/FeeIncrease';
 import type { LocalPlan } from '../private/localPool';
 import { swapRelayFees } from '../lib/split';
@@ -45,32 +45,15 @@ import { TokenAmount } from '../components/figures/TokenAmount';
 /**
  * Shown until the connected wallet has signed the Moor key message: the wallet signs it twice, so the
  * engine can check it signs the same way every time, keys are derived in this page and the pool is scanned.
+ * The signing itself runs in the same dialog every other "sign to open" prompt uses.
  */
 export function PrivateGate({ onConnect }: { onConnect: () => void }) {
   const { connected, openLocal, chain } = useSession();
-  const run = useInlineRun();
+  const openSign = useContext(OpenSign);
   const [notice, setNotice] = useState('');
   useEffect(() => {
     if (openLocal) void import('../private/localPool').then((m) => setNotice(m.KEY_ROOT_NOTICE));
   }, [openLocal]);
-  const sign = () => {
-    if (!openLocal) return;
-    run.start(
-      async (progress) => {
-        progress('Sign the Moor message twice in your wallet');
-        await openLocal();
-        return 'Your private balance is open.';
-      },
-      {
-        errorText: (e) =>
-          isUserRejection(e)
-            ? 'You rejected the signature. Nothing was opened.'
-            : e instanceof Error
-              ? e.message
-              : 'Could not open your private balance.',
-      },
-    );
-  };
   return (
     <div className="gate">
       <h2 className="gate__title">
@@ -89,9 +72,8 @@ export function PrivateGate({ onConnect }: { onConnect: () => void }) {
       )}
       <ActionButton
         label={connected ? 'Sign to open' : 'Connect wallet'}
-        onClick={connected ? sign : onConnect}
+        onClick={connected && openSign ? openSign : onConnect}
         primary
-        run={run}
       />
     </div>
   );

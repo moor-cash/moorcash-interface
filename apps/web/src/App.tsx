@@ -32,7 +32,8 @@ import { ConnectWallet } from './components/ConnectWallet';
 import { Footer } from './components/Footer';
 import { AutoHeight } from './components/AutoHeight';
 import { Pop, PresenceBoundary, Reveal, SlideThumb } from './components/Presence';
-import { OpenConnect, OpenTab } from './swap/connect';
+import { OpenConnect, OpenSign, OpenTab } from './swap/connect';
+import { SignProvider } from './components/SignDialog';
 import { DURATION, EASE_OUT } from './lib/motion';
 import { usePricePolling, usePrices } from './lib/prices';
 import { navigate, useNavigationScroll, usePath } from './lib/router';
@@ -289,199 +290,205 @@ function Shell() {
   return (
     <OpenConnect.Provider value={openWallet}>
       <OpenTab.Provider value={openTab}>
-        <div className={`app${onApp ? ' app--trade' : ''}`}>
-          <a className="skip" href="#main">
-            Skip to content
-          </a>
-          <Header
-            connected={connected}
-            page={navPage}
-            tab={tab}
-            openTab={openTab}
-            showPage={showPage}
-            onPanel={setPanel}
-            onWallet={() => {
-              setMoveIn(false);
-              setPanel('wallet');
-            }}
-            onConnect={openWallet}
-          />
+        <SignProvider onConnect={openWallet}>
+          <div className={`app${onApp ? ' app--trade' : ''}`}>
+            <a className="skip" href="#main">
+              Skip to content
+            </a>
+            <Header
+              connected={connected}
+              page={navPage}
+              tab={tab}
+              openTab={openTab}
+              showPage={showPage}
+              onPanel={setPanel}
+              onWallet={() => {
+                setMoveIn(false);
+                setPanel('wallet');
+              }}
+              onConnect={openWallet}
+            />
 
-          <AnimatePresence mode="wait" initial={false}>
-            <m.div key={routeKey(route)} className="route" {...routeMotion}>
-              <RouteEntered path={path}>
-                <main
-                  className={
-                    onApp
-                      ? 'stage orn-host'
-                      : route.kind === 'home'
-                        ? 'home-main'
-                        : route.kind === 'vote'
-                          ? 'page page--vote'
-                          : route.kind === 'relayers'
-                            ? 'page page--vote page--relayers'
-                            : 'page'
-                  }
-                  id="main"
-                  tabIndex={-1}
-                >
-                  {onApp && <Ornament pattern="dots" glow className="orn--stage" />}
-                  {route.kind === 'home' ? (
-                    <Suspense fallback={null}>
-                      <HomePage />
-                    </Suspense>
-                  ) : route.kind === 'legal' ? (
-                    <LegalPage page={route.page} />
-                  ) : route.kind === 'doc' ? (
-                    <DocsPage page={route.page} />
-                  ) : route.kind === 'ceremony' ? (
-                    <CeremonyPage />
-                  ) : route.kind === 'vote' ? (
-                    <Suspense fallback={null}>
-                      <VotePage view={route} onTitle={onChainTitle} />
-                    </Suspense>
-                  ) : route.kind === 'relayers' ? (
-                    <Suspense fallback={null}>
-                      <RelayersPage view={route} onTitle={onChainTitle} />
-                    </Suspense>
-                  ) : route.kind === 'notFound' ? (
-                    <NotFound />
-                  ) : (
-                    <AnimatePresence mode="wait" initial={false}>
-                      {page === 'portfolio' ? (
-                        <m.div key="portfolio" className="stage__page" {...pageMotion}>
-                          <PresenceBoundary>
-                            <Priced
-                              render={() => (
-                                <Portfolio
-                                  onOpenPrivate={() => showPage('swap')}
-                                  onConnect={openWallet}
-                                  onTab={openTab}
-                                  onMoveIn={openMoveIn}
-                                />
-                              )}
-                            />
-                          </PresenceBoundary>
-                        </m.div>
-                      ) : (
-                        <m.div key="swap" className="swapcol" {...pageMotion}>
-                          <PresenceBoundary>
-                            <h1 className="sr-only">
-                              Private {TABS.find((t) => t.id === tab)?.label ?? 'Swap'}
-                            </h1>
-                            <NetworkBanner />
-                            <CeremonyBanner />
-                            <Reveal show={!!connectError && !walletOpen}>
-                              <p className="connect-err" role="alert">
-                                {connectError}
-                              </p>
-                            </Reveal>
-                            <Reveal show={!!empty}>
-                              <EmptyBalance onMoveIn={openMoveIn} />
-                            </Reveal>
-                            <div className="modes-bar">
-                              <div
-                                className="modes"
-                                role="tablist"
-                                aria-label="Private actions"
-                                onKeyDown={onTabKey}
-                              >
-                                {TABS.map((t) => (
-                                  <button
-                                    key={t.id}
-                                    id={`tab-${t.id}`}
-                                    type="button"
-                                    role="tab"
-                                    aria-selected={tab === t.id}
-                                    aria-controls="panel"
-                                    tabIndex={tab === t.id ? 0 : -1}
-                                    className="modes__tab"
-                                    onClick={() => setTab(t.id)}
-                                  >
-                                    {tab === t.id && (
-                                      <SlideThumb className="modes__pill" group="modes-pill" />
+            <AnimatePresence mode="wait" initial={false}>
+              <m.div key={routeKey(route)} className="route" {...routeMotion}>
+                <RouteEntered path={path}>
+                  <main
+                    className={
+                      onApp
+                        ? 'stage orn-host'
+                        : route.kind === 'home'
+                          ? 'home-main'
+                          : route.kind === 'vote'
+                            ? 'page page--vote'
+                            : route.kind === 'relayers'
+                              ? 'page page--vote page--relayers'
+                              : 'page'
+                    }
+                    id="main"
+                    tabIndex={-1}
+                  >
+                    {onApp && <Ornament pattern="dots" glow className="orn--stage" />}
+                    {route.kind === 'home' ? (
+                      <Suspense fallback={null}>
+                        <HomePage />
+                      </Suspense>
+                    ) : route.kind === 'legal' ? (
+                      <LegalPage page={route.page} />
+                    ) : route.kind === 'doc' ? (
+                      <DocsPage page={route.page} />
+                    ) : route.kind === 'ceremony' ? (
+                      <CeremonyPage />
+                    ) : route.kind === 'vote' ? (
+                      <Suspense fallback={null}>
+                        <VotePage view={route} onTitle={onChainTitle} />
+                      </Suspense>
+                    ) : route.kind === 'relayers' ? (
+                      <Suspense fallback={null}>
+                        <RelayersPage view={route} onTitle={onChainTitle} />
+                      </Suspense>
+                    ) : route.kind === 'notFound' ? (
+                      <NotFound />
+                    ) : (
+                      <AnimatePresence mode="wait" initial={false}>
+                        {page === 'portfolio' ? (
+                          <m.div key="portfolio" className="stage__page" {...pageMotion}>
+                            <PresenceBoundary>
+                              <Priced
+                                render={() => (
+                                  <OpenSign.Consumer>
+                                    {(openSign) => (
+                                      <Portfolio
+                                        onOpenPrivate={openSign ?? openWallet}
+                                        onConnect={openWallet}
+                                        onTab={openTab}
+                                        onMoveIn={openMoveIn}
+                                      />
                                     )}
-                                    <span className="modes__label">{t.label}</span>
-                                  </button>
-                                ))}
+                                  </OpenSign.Consumer>
+                                )}
+                              />
+                            </PresenceBoundary>
+                          </m.div>
+                        ) : (
+                          <m.div key="swap" className="swapcol" {...pageMotion}>
+                            <PresenceBoundary>
+                              <h1 className="sr-only">
+                                Private {TABS.find((t) => t.id === tab)?.label ?? 'Swap'}
+                              </h1>
+                              <NetworkBanner />
+                              <CeremonyBanner />
+                              <Reveal show={!!connectError && !walletOpen}>
+                                <p className="connect-err" role="alert">
+                                  {connectError}
+                                </p>
+                              </Reveal>
+                              <Reveal show={!!empty}>
+                                <EmptyBalance onMoveIn={openMoveIn} />
+                              </Reveal>
+                              <div className="modes-bar">
+                                <div
+                                  className="modes"
+                                  role="tablist"
+                                  aria-label="Private actions"
+                                  onKeyDown={onTabKey}
+                                >
+                                  {TABS.map((t) => (
+                                    <button
+                                      key={t.id}
+                                      id={`tab-${t.id}`}
+                                      type="button"
+                                      role="tab"
+                                      aria-selected={tab === t.id}
+                                      aria-controls="panel"
+                                      tabIndex={tab === t.id ? 0 : -1}
+                                      className="modes__tab"
+                                      onClick={() => setTab(t.id)}
+                                    >
+                                      {tab === t.id && (
+                                        <SlideThumb className="modes__pill" group="modes-pill" />
+                                      )}
+                                      <span className="modes__label">{t.label}</span>
+                                    </button>
+                                  ))}
+                                </div>
+                                <div className="modes__tools">
+                                  <Pop show={tab === 'swap'} className="modes__tool">
+                                    <PriceProtection />
+                                  </Pop>
+                                </div>
                               </div>
-                              <div className="modes__tools">
-                                <Pop show={tab === 'swap'} className="modes__tool">
-                                  <PriceProtection />
-                                </Pop>
-                              </div>
-                            </div>
-                            <section
-                              className="box"
-                              id="panel"
-                              role="tabpanel"
-                              aria-labelledby={`tab-${tab}`}
-                              data-swipe=""
-                              {...swipe}
-                              // Dims the network's figures while the next network loads; the form stays and its values crossfade.
-                              data-switching={switchingTo ? '' : undefined}
-                            >
-                              <AutoHeight>
-                                {/* A new tab replaces the old one at once and drifts in from the side it was reached
+                              <section
+                                className="box"
+                                id="panel"
+                                role="tabpanel"
+                                aria-labelledby={`tab-${tab}`}
+                                data-swipe=""
+                                {...swipe}
+                                // Dims the network's figures while the next network loads; the form stays and its values crossfade.
+                                data-switching={switchingTo ? '' : undefined}
+                              >
+                                <AutoHeight>
+                                  {/* A new tab replaces the old one at once and drifts in from the side it was reached
                                   from (ux-swap.css) while AutoHeight springs the card to its height. Keyed, not wrapped
                                   in AnimatePresence: with no exit to wait for there is nothing to keep mounted, and
                                   popLayout measured the outgoing panel in the very frame of the tap. */}
-                                <div
-                                  className={
-                                    panelMoved ? 'box__panel box__panel--in' : 'box__panel'
-                                  }
-                                  data-dir={tabMove.dir || undefined}
-                                  key={panelKey}
-                                >
-                                  <Priced
-                                    render={() =>
-                                      gated ? (
-                                        <PrivateGate onConnect={openWallet} />
-                                      ) : tab === 'deposit' ? (
-                                        <PrivateDeposit />
-                                      ) : tab === 'send' ? (
-                                        <PrivateSend />
-                                      ) : tab === 'withdraw' ? (
-                                        <PrivateWithdraw />
-                                      ) : (
-                                        <PrivateSwap />
-                                      )
+                                  <div
+                                    className={
+                                      panelMoved ? 'box__panel box__panel--in' : 'box__panel'
                                     }
-                                  />
-                                </div>
-                              </AutoHeight>
-                            </section>
-                            {/* An action's steps show in their own card under the trade card (StepList with outside). */}
-                            <div id="trade-steps" className="trade-steps" />
-                            <Intro />
-                          </PresenceBoundary>
-                        </m.div>
-                      )}
-                    </AnimatePresence>
-                  )}
-                </main>
-                {route.kind !== 'home' && <Footer path={path} />}
-              </RouteEntered>
-            </m.div>
-          </AnimatePresence>
+                                    data-dir={tabMove.dir || undefined}
+                                    key={panelKey}
+                                  >
+                                    <Priced
+                                      render={() =>
+                                        gated ? (
+                                          <PrivateGate onConnect={openWallet} />
+                                        ) : tab === 'deposit' ? (
+                                          <PrivateDeposit />
+                                        ) : tab === 'send' ? (
+                                          <PrivateSend />
+                                        ) : tab === 'withdraw' ? (
+                                          <PrivateWithdraw />
+                                        ) : (
+                                          <PrivateSwap />
+                                        )
+                                      }
+                                    />
+                                  </div>
+                                </AutoHeight>
+                              </section>
+                              {/* An action's steps show in their own card under the trade card (StepList with outside). */}
+                              <div id="trade-steps" className="trade-steps" />
+                              <Intro />
+                            </PresenceBoundary>
+                          </m.div>
+                        )}
+                      </AnimatePresence>
+                    )}
+                  </main>
+                  {route.kind !== 'home' && <Footer path={path} />}
+                </RouteEntered>
+              </m.div>
+            </AnimatePresence>
 
-          {panel === 'history' && (
-            <Priced render={() => <HistoryPanel onClose={() => setPanel(null)} />} />
-          )}
-          {panel === 'wallet' && (
-            <Priced
-              render={() => (
-                <WalletPanel
-                  onClose={() => setPanel(null)}
-                  startWith={moveIn ? 'toPrivate' : null}
-                />
-              )}
-            />
-          )}
-          {panel === 'settings' && <SettingsPanel onClose={() => setPanel(null)} />}
-          <ConnectWallet open={walletOpen} onClose={() => setWalletOpen(false)} />
-          <Toaster />
-        </div>
+            {panel === 'history' && (
+              <Priced render={() => <HistoryPanel onClose={() => setPanel(null)} />} />
+            )}
+            {panel === 'wallet' && (
+              <Priced
+                render={() => (
+                  <WalletPanel
+                    onClose={() => setPanel(null)}
+                    startWith={moveIn ? 'toPrivate' : null}
+                  />
+                )}
+              />
+            )}
+            {panel === 'settings' && <SettingsPanel onClose={() => setPanel(null)} />}
+            <ConnectWallet open={walletOpen} onClose={() => setWalletOpen(false)} />
+            <Toaster />
+          </div>
+        </SignProvider>
       </OpenTab.Provider>
     </OpenConnect.Provider>
   );

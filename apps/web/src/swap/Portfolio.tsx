@@ -78,7 +78,10 @@ import {
   type Scope,
   type ScopeValues,
   type Snapshot,
+  onSteps,
+  pricedSeries,
 } from '../lib/portfolioHistory';
+import { PRICE_SPAN, usePriceHistory } from '../lib/priceHistory';
 import { returnsOf, type Return } from '../lib/returns';
 import {
   DEMO_DAY_CHANGE,
@@ -586,6 +589,17 @@ type PrivState = 'ok' | 'loading' | 'locked' | 'soon';
  * How the balance splits between the private pool and the public wallet: one bar cut at the private share, and
  * both totals under it.
  */
+/** Each coin's own colour, for its segment of the Private vs Public bar. */
+const COIN_TONE: Partial<Record<Symbol, string>> = {
+  ETH: '#627eea',
+  BNB: '#f3ba2f',
+  USDC: '#2775ca',
+  USDT: '#26a17b',
+  DAI: '#f5ac37',
+  WBTC: '#f7931a',
+  USDG: '#7fb800',
+};
+
 function SplitCard({
   id,
   priv,
@@ -595,6 +609,7 @@ function SplitCard({
   hidden,
   mask,
   onOpenPrivate,
+  parts,
 }: {
   id: string;
   priv: number | null;
@@ -604,10 +619,11 @@ function SplitCard({
   hidden: boolean;
   mask: (s: string) => string;
   onOpenPrivate: () => void;
+  /** Each side's tokens by value, largest first: the bar's coloured segments and the small logos beside each side. */
+  parts: Record<Side, { symbol: Symbol; v: number }[]>;
 }) {
   const sum = priv !== null && pub !== null ? priv + pub : null;
   const share = privState === 'ok' && sum ? priv! / sum : null;
-  const shown = hidden ? null : share;
   const valueOf = (side: Side) => {
     const v = side === 'private' ? priv : pub;
     if (loading || (side === 'private' && privState === 'loading'))
@@ -633,15 +649,20 @@ function SplitCard({
           Private vs Public
         </h2>
       </header>
-      <div className="pfd__split-bar" aria-hidden="true">
-        <span
-          className="pfd__split-seg pfd__split-seg--private"
-          style={{ '--share': shown ?? 0 } as CSSProperties}
-        />
-        <span
-          className="pfd__split-seg pfd__split-seg--public"
-          style={{ '--share': shown === null ? 0 : 1 - shown } as CSSProperties}
-        />
+      {/* One bar, one segment per coin in its own colour, private first, edge to edge with no gaps. */}
+      <div className="pfd__split-bar pfd__split-bar--coins" aria-hidden="true">
+        {!hidden &&
+          sum !== null &&
+          sum > 0 &&
+          (['private', 'public'] as const).flatMap((side) =>
+            (side === 'private' && privState !== 'ok' ? [] : parts[side]).map((x) => (
+              <span
+                key={`${side}:${x.symbol}`}
+                className="pfd__coin-seg"
+                style={{ flexGrow: x.v, background: COIN_TONE[x.symbol] ?? 'var(--ink-3)' }}
+              />
+            )),
+          )}
       </div>
       <dl className="pfd__split-legend">
         {(['private', 'public'] as const).map((side) => (
@@ -649,6 +670,34 @@ function SplitCard({
             <dt>
               <span className={`pfd__key pfd__key--${side}`} aria-hidden="true" />
               {SIDE_NAME[side]}
+              {(side === 'public' || privState === 'ok') && parts[side].length > 0 && (
+                // An up-down mark that turns into the side's token logos when the row is hovered.
+                <span
+                  className="pfd__where"
+                  aria-label={parts[side].map((x) => x.symbol).join(', ')}
+                >
+                  <span className="pfd__where-logos pfd__logos" aria-hidden="true">
+                    {parts[side].slice(0, 5).map((x, i) => (
+                      <span
+                        key={x.symbol}
+                        className="pfd__logo"
+                        style={{ '--i': i } as CSSProperties}
+                      >
+                        <TokenIcon symbol={x.symbol} size={16} />
+                      </span>
+                    ))}
+                  </span>
+                  <svg
+                    className="pfd__where-mark"
+                    viewBox="0 0 12 12"
+                    width={12}
+                    height={12}
+                    aria-hidden="true"
+                  >
+                    <path d="M3.5 4.5 6 2l2.5 2.5M3.5 7.5 6 10l2.5-2.5" />
+                  </svg>
+                </span>
+              )}
             </dt>
             <dd className="pfd__split-val">{valueOf(side)}</dd>
             <dd className="pfd__split-pct">{pctOf(side)}</dd>
@@ -729,6 +778,11 @@ function Figure({
           {mask(moveText(shown))}
         </span>
         <span>{picked ? utcTime(picked.t) : rangeText}</span>
+        <InfoTip label="How is the chart counted?">
+          Value of your holdings at each moment&apos;s price. Where this browser saw your balance
+          change, the line follows what it recorded then. Money moved in or out is left out of the
+          change, so a deposit never reads as a gain.
+        </InfoTip>
       </p>
     </div>
   );
@@ -844,6 +898,8 @@ export function Portfolio({
   // Snapshots are kept per wallet and per set of networks, so the local test chain never mixes with real ones.
   const book = chains.map((c) => c.id).join('+');
   const history = useSyncExternalStore(subscribeHistory, () => readHistory(walletAddress, book));
+  // Past prices are read for every tracked coin whatever the wallet holds; the sample never asks for them.
+  const pastPrices = usePriceHistory(range, !demo);
 
   // The wallet is read on every network once when the page opens.
   useEffect(() => {
@@ -1015,6 +1071,22 @@ export function Portfolio({
     };
   });
   const held = holdings.filter((x) => x.amt > 0).sort((a, b) => (b.v ?? 0) - (a.v ?? 0));
+  // Per side, whatever the scope switch shows: the split card always compares the two.
+  const sideParts = (side: Side) =>
+    TOKENS.map((t) => {
+      let amt = 0;
+      for (const { c } of sel)
+        amt +=
+          side === 'public'
+            ? (publicByChain[c.id]?.[t.symbol] ?? 0)
+            : !unlocked || !poolHere(c.id)
+              ? 0
+              : (privateByChain[c.id]?.[t.symbol] ?? 0);
+      return { symbol: t.symbol, v: usdFor(amt, t.symbol) ?? 0 };
+    })
+      .filter((x) => x.v > 0)
+      .sort((a, b) => b.v - a.v);
+  const splitParts = { private: sideParts('private'), public: sideParts('public') };
   const empty = holdings.filter((x) => x.amt === 0);
   const listed = held.reduce((s, x) => s + (x.v ?? 0), 0);
 
@@ -1028,26 +1100,58 @@ export function Portfolio({
   const seriesScope: Scope = scope === 'all' && !unlocked && selPrivate ? 'public' : scope;
   const step = RANGE_STEP[range];
   const live = showFigures && total !== null ? total : null;
+  // With past prices the line is today's holdings at each moment's price, corrected by the recorded points where the
+  // balance was different; without them (still loading, or the service failed) it is the recorded points alone.
+  const priced =
+    pastPrices && live !== null
+      ? pricedSeries({
+          held: holdings.map((h) => ({ symbol: h.t.symbol, amount: h.amt, price: h.price })),
+          prices: pastPrices,
+          live,
+          list: history.list,
+          scope: seriesScope,
+          chain: net === 'all' ? undefined : net,
+          now,
+          span: PRICE_SPAN[range],
+          step,
+        })
+      : null;
   // The last point is the value shown right now, so the line follows it between recordings.
   const series = demo
     ? live === null
       ? []
       : demoSeries(range, now, live)
-    : withLive(
-        seriesOf(
+    : priced
+      ? priced.points
+      : onSteps(
+          withLive(
+            seriesOf(
+              history.list,
+              seriesScope,
+              now,
+              RANGE_SPAN[range],
+              net === 'all' ? undefined : net,
+              step,
+            ),
+            live === null ? null : { t: now, v: live },
+            step,
+          ),
+          step,
+        );
+  // The sample's line already shows what its holdings did, with nothing moved in or out. A priced line holds today's
+  // holdings before its first recorded point, so money moved before then is already in it and is not taken out.
+  const inflow = (from: number, to: number) =>
+    demo
+      ? 0
+      : netInflow(
+          flows,
           history.list,
           seriesScope,
-          now,
-          RANGE_SPAN[range],
-          net === 'all' ? undefined : net,
-          step,
-        ),
-        live === null ? null : { t: now, v: live },
-        step,
-      );
-  // The sample's line already shows what its holdings did, with nothing moved in or out.
-  const inflow = (from: number, to: number) =>
-    demo ? 0 : netInflow(flows, history.list, seriesScope, from, to, walletAddress, priceOf);
+          priced ? Math.max(from, priced.since) : from,
+          to,
+          walletAddress,
+          priceOf,
+        );
   const change = changeOf(series, inflow);
   const tone = toneOf(change?.usd ?? null);
   const scopeName = SCOPES.find((x) => x.value === scope)!.label;
@@ -1185,7 +1289,17 @@ export function Portfolio({
               {mask(fmt(h.amt))} <small>{h.t.symbol}</small>
             </td>
             <td>{hidden ? mask('') : <Money text={usdText(h.v)} />}</td>
-            <td className="pfd__soft">—</td>
+            <td>
+              {/* The networks this token sits on, as small rounded-square marks. */}
+              <span
+                className="pfd__chainsq"
+                aria-label={h.chains.map((c) => chainOf(c).name).join(', ')}
+              >
+                {h.chains.map((c) => (
+                  <ChainMark key={c} id={c} size={18} />
+                ))}
+              </span>
+            </td>
           </tr>
         ))}
       </tbody>
@@ -1270,6 +1384,7 @@ export function Portfolio({
           hidden={hidden}
           mask={mask}
           onOpenPrivate={onOpenPrivate}
+          parts={splitParts}
         />
         <section
           className="pfd__card pfd__perf pfd__sec"
@@ -1408,7 +1523,7 @@ export function Portfolio({
                   <th scope="col">Price</th>
                   <th scope="col">Balance</th>
                   <th scope="col">Value</th>
-                  <th scope="col">P/L</th>
+                  <th scope="col">Chain</th>
                 </tr>
               </thead>
               {tokenGroups}

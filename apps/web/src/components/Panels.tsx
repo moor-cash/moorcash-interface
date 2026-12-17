@@ -8,6 +8,7 @@ import {
   CloseLinear,
   CopyLinear,
   HandMoneyBold,
+  RefreshLinear,
   ShieldCheckBold,
   type Icon,
 } from './icons';
@@ -55,11 +56,10 @@ import { usePoolLive } from '../lib/pool';
 import { shortMoor } from '../lib/address';
 import { ActionTile } from './ActionTile';
 import { Review } from './Review';
-import { RunMark } from './RunMark';
 import { Term } from './InfoTip';
 import { ChainMark, MetaMaskMark, TokenIcon } from './Logos';
 import { TokenSelect } from './TokenSelect';
-import { PublicMark, Shield } from './Shield';
+import { Shield } from './Shield';
 import { IconChip, type Hue } from './IconChip';
 import type { ChipSize } from './chipSize';
 import { NAV_GLYPHS } from './navItems';
@@ -67,6 +67,7 @@ import { Reveal, SlideThumb } from './Presence';
 import { localToken, useLocalAction } from '../lib/localAction';
 import { resultAmount } from '../swap/inlineRun';
 import { TestAccounts } from '../dev/DevWallet';
+import { useOpenSign } from '../swap/connect';
 
 // Focusing an input on open would pop the on-screen keyboard over the drawer on touch devices.
 const finePointer = () => window.matchMedia('(pointer: fine)').matches;
@@ -432,6 +433,7 @@ export function WalletPanel({
     [],
   );
   const live = usePoolLive();
+  const openSign = useOpenSign();
   const [moving, setMoving] = useState<Direction | null>(startWith);
   const [done, flashDone] = useFlash('');
   const finish = (message: string) => {
@@ -501,10 +503,17 @@ export function WalletPanel({
                 />
               </span>
             </>
+          ) : live ? (
+            <>
+              <span className="wcard__val wcard__val--soft">Locked</span>
+              <span className="wcard__acts">
+                <button type="button" className="chip" onClick={openSign}>
+                  Sign to show
+                </button>
+              </span>
+            </>
           ) : (
-            <span className="wcard__val wcard__val--muted">
-              {live ? 'Sign to show' : COMING_SOON}
-            </span>
+            <span className="wcard__val wcard__val--muted">{COMING_SOON}</span>
           )}
         </div>
         {import.meta.env.DEV && <TestAccounts />}
@@ -526,10 +535,7 @@ export function WalletPanel({
       </Reveal>
 
       <section className="wsec">
-        <h3>
-          <PublicMark />
-          Public wallet
-        </h3>
+        <h3>Public wallet</h3>
         <Reveal show={balanceStatus === 'loading' || balanceStatus === 'error'}>
           <p className="wsec__sub">
             {balanceStatus === 'error'
@@ -544,8 +550,8 @@ export function WalletPanel({
 
       <section className="wsec">
         <h3>
-          <Shield kind="private" size={16} />
           Private balance
+          {live && unlocked && <LocalSync />}
         </h3>
         {!live ? (
           <p className="wsec__sub">
@@ -554,11 +560,19 @@ export function WalletPanel({
         ) : unlocked ? (
           <>
             <p className="wsec__sub">Not visible onchain. Decrypted here with your signature.</p>
-            <LocalSync />
             <Holdings balances={privateBalance} />
           </>
         ) : (
-          <p className="wsec__sub">Sign on the main screen to see it.</p>
+          <>
+            <p className="wsec__sub">Locked. Sign with your wallet to see it here.</p>
+            <button
+              type="button"
+              className="act act--sm act--primary wsec__sign"
+              onClick={openSign}
+            >
+              Sign to open
+            </button>
+          </>
         )}
       </section>
 
@@ -594,18 +608,17 @@ function LocalSync() {
       .finally(() => setBusy(false));
   };
   return (
-    // The label holds its place under the spinner, so the chip keeps its width while it works.
+    // Two arrows in a circle beside the heading; they turn while the scan runs.
     <button
       type="button"
-      className="chip chip--run"
+      className="wsec__sync"
       onClick={sync}
       disabled={busy}
       aria-busy={busy || undefined}
+      aria-label="Sync private balance"
+      title="Sync"
     >
-      <span className="chip__label" data-hidden={busy || undefined}>
-        Sync
-      </span>
-      {busy && <RunMark state="running" size={16} />}
+      <RefreshLinear size={16} aria-hidden="true" />
     </button>
   );
 }
@@ -790,12 +803,13 @@ function EntryIcon({ a, size }: { a: Activity; size: ChipSize }) {
   return <IconChip icon={glyph.icon} hue={glyph.hue} size={size} />;
 }
 
-function HistoryEmpty({ children }: { children: ReactNode }) {
+function HistoryEmpty({ children, action }: { children: ReactNode; action?: ReactNode }) {
   return (
     <div className="hist-empty">
       <IconChip {...NAV_GLYPHS.history} size={40} />
       <p className="empty">{children}</p>
       <p className="hist-empty__sub">Your swaps, sends and withdrawals will be listed here.</p>
+      {action}
     </div>
   );
 }
@@ -1209,6 +1223,7 @@ const historyViews = {
 export function HistoryPanel({ onClose }: { onClose: () => void }) {
   const { connected, unlocked, allActivity } = useSession();
   const live = usePoolLive();
+  const openSign = useOpenSign();
   const [openId, setOpenId] = useState<string | null>(null);
   const [returnTo, setReturnTo] = useState<string | null>(null);
   const [kind, setKind] = useState<KindFilter>('All');
@@ -1241,7 +1256,19 @@ export function HistoryPanel({ onClose }: { onClose: () => void }) {
       {!connected ? (
         <HistoryEmpty>Connect your wallet to see your history.</HistoryEmpty>
       ) : live && !unlocked ? (
-        <HistoryEmpty>Sign on the main screen to read your history on this device.</HistoryEmpty>
+        <HistoryEmpty
+          action={
+            <button
+              type="button"
+              className="act act--sm act--primary hist-empty__act"
+              onClick={openSign}
+            >
+              Sign to read it
+            </button>
+          }
+        >
+          Sign to read your history on this device.
+        </HistoryEmpty>
       ) : items.length === 0 ? (
         <HistoryEmpty>No activity yet.</HistoryEmpty>
       ) : (

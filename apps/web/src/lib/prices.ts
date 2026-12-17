@@ -9,7 +9,7 @@ import { setPrices, type Symbol } from './market';
 const token = (chain: 'ethereum' | 'robinhood', s: Symbol) =>
   `${chain}:${NETWORKS[chain].tokens[s]?.address}`;
 
-const IDS: Record<Symbol, string> = {
+export const PRICE_IDS: Record<Symbol, string> = {
   ETH: 'coingecko:ethereum',
   BNB: 'coingecko:binancecoin',
   USDC: token('ethereum', 'USDC'),
@@ -19,7 +19,7 @@ const IDS: Record<Symbol, string> = {
   USDG: token('robinhood', 'USDG'),
 };
 
-const PRICE_URL = `https://coins.llama.fi/prices/current/${[...new Set(Object.values(IDS))].join(',')}`;
+const PRICE_URL = `https://coins.llama.fi/prices/current/${[...new Set(Object.values(PRICE_IDS))].join(',')}`;
 const REFRESH_MS = 30_000;
 
 /** 'unavailable': the feed never answered, so the app shows no dollar values rather than made-up ones. */
@@ -43,7 +43,7 @@ export function refreshPrices() {
       if (!res.ok) throw new Error(`Prices ${res.status}`);
       const body = (await res.json()) as { coins: Record<string, { price?: number }> };
       const next: Partial<Record<Symbol, number>> = {};
-      for (const [s, id] of Object.entries(IDS) as [Symbol, string][]) {
+      for (const [s, id] of Object.entries(PRICE_IDS) as [Symbol, string][]) {
         const p = body.coins[id]?.price;
         if (typeof p === 'number' && p > 0) next[s] = p;
       }

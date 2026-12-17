@@ -14,9 +14,9 @@ import { utcTime, type Point } from '../lib/portfolioHistory';
 
 export type Tone = 'up' | 'down' | 'flat';
 
-/** Plot height and the strip under it for the time labels. */
 /** The right-hand column that holds the value labels, so they never sit over the line. */
 const AXIS_GUTTER = 64;
+/** Plot height and the strip under it for the time labels. */
 const H = 273;
 const AXIS = 28;
 /** Value labels stand about this far apart. */
@@ -174,12 +174,74 @@ function resample(l: Line, n: number, w: number): Line {
   return { xs, ys };
 }
 
+/**
+ * A soft line through every point: monotone cubic segments (Fritsch–Carlson), so it bends smoothly between readings
+ * but never swings above or below them.
+ */
 function pathOf(l: Line) {
-  let d = '';
-  for (let i = 0; i < l.xs.length; i++)
-    d += `${i ? 'L' : 'M'}${l.xs[i]!.toFixed(1)},${l.ys[i]!.toFixed(1)}`;
-  return d;
+  const { xs, ys } = l;
+  const n = xs.length;
+  if (n === 0) return '';
+  const p = (i: number) => `${xs[i]!.toFixed(1)},${ys[i]!.toFixed(1)}`;
+  if (n < 3) return Array.from({ length: n }, (_, i) => `${i ? 'L' : 'M'}${p(i)}`).join('');
+  const d: number[] = [];
+  const m: number[] = [];
+  for (let i = 0; i < n - 1; i++) {
+    const dx = xs[i + 1]! - xs[i]! || 1e-6;
+    d.push((ys[i + 1]! - ys[i]!) / dx);
+  }
+  m.push(d[0]!);
+  for (let i = 1; i < n - 1; i++) m.push(d[i - 1]! * d[i]! <= 0 ? 0 : (d[i - 1]! + d[i]!) / 2);
+  m.push(d[n - 2]!);
+  for (let i = 0; i < n - 1; i++) {
+    if (d[i] === 0) {
+      m[i] = 0;
+      m[i + 1] = 0;
+      continue;
+    }
+    const a = m[i]! / d[i]!;
+    const b = m[i + 1]! / d[i]!;
+    const h = a * a + b * b;
+    if (h > 9) {
+      const t = 3 / Math.sqrt(h);
+      m[i] = t * a * d[i]!;
+      m[i + 1] = t * b * d[i]!;
+    }
+  }
+  let out = `M${p(0)}`;
+  for (let i = 0; i < n - 1; i++) {
+    const dx = (xs[i + 1]! - xs[i]!) / 3;
+    const c1 = `${(xs[i]! + dx).toFixed(1)},${(ys[i]! + m[i]! * dx).toFixed(1)}`;
+    const c2 = `${(xs[i + 1]! - dx).toFixed(1)},${(ys[i + 1]! - m[i + 1]! * dx).toFixed(1)}`;
+    out += `C${c1} ${c2} ${p(i + 1)}`;
+  }
+  return out;
 }
+
+/**
+ * A light centred moving average over the drawn heights, so minute-to-minute price ticks read as a soft line instead
+ * of jitter. Drawing only: every figure shown still comes from the points. The window narrows toward either end, so
+ * the line starts and ends on the real values.
+ */
+function soften(ys: number[], radius: number): number[] {
+  if (radius < 1) return ys;
+  return ys.map((_, i) => {
+    const r = Math.min(radius, i, ys.length - 1 - i);
+    let sum = 0;
+    for (let j = i - r; j <= i + r; j++) sum += ys[j]!;
+    return sum / (2 * r + 1);
+  });
+}
+
+/**
+ * Points averaged either side: about one in a hundred, or about 6px worth where points are packed tighter than that
+ * on a narrow plot, and never more than one in thirty, so a real move still reads as one.
+ */
+const softRadius = (n: number, px: number) =>
+  Math.min(
+    Math.round(n / 30),
+    Math.max(Math.round(n / 100), Math.round((6 * n) / Math.max(1, px))),
+  );
 
 /** Nearest point to moment `t` in a time-sorted series. */
 function nearestIndex(points: Point[], t: number) {
@@ -192,8 +254,8 @@ function nearestIndex(points: Point[], t: number) {
 }
 
 /**
- * Value over time, edge to edge across its box: a thin line drawn straight from one recorded point to the next, a
- * fill that fades to nothing, a dotted grid, round value labels down the right and UTC time labels below. The latest
+ * Value over time, edge to edge across its box: a thin soft line through the points (lightly averaged where they
+ * are dense), a fill that fades to nothing, a dotted grid, round value labels down the right and UTC time labels below. The latest
  * point wears a round dot with a soft halo. Fewer than two points draw only a flat grey line.
  *
  * Motion runs outside React: the first data sweeps in from the left, a new range or scope morphs the old line into
@@ -239,8 +301,14 @@ export function ValueChart({
   // A flat series sits in the middle instead of on the floor.
   const y = (v: number) => (range ? PAD + (1 - (v - lo) / range) * (H - 2 * PAD) : H / 2);
 
+  const drawn = enough
+    ? soften(
+        points.map((p) => p.v),
+        softRadius(points.length, PW),
+      )
+    : [];
   const xy = enough
-    ? points.map((p) => [x(p.t), y(p.v)] as const)
+    ? points.map((p, i) => [x(p.t), y(drawn[i]!)] as const)
     : ([
         [0, H / 2],
         [PW, H / 2],

@@ -1,8 +1,10 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CHAINS, setPrices, ZERO_BALANCES, type Activity } from '../src/lib/market';
 import { recordSnapshot } from '../src/lib/portfolioHistory';
+import { clearPriceHistory } from '../src/lib/priceHistory';
+import { PRICE_IDS } from '../src/lib/prices';
 
 const session = {
   connected: true,
@@ -40,6 +42,17 @@ beforeEach(() => {
   session.settings.hideBalances = false;
   session.allActivity = [];
   localStorage.clear();
+  sessionStorage.clear();
+  clearPriceHistory();
+  // Past prices are unavailable unless a test serves them, so the chart falls back to recorded points.
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(() => Promise.reject(new Error('offline'))),
+  );
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
 });
 
 describe('portfolio dashboard', () => {
@@ -112,6 +125,37 @@ describe('portfolio dashboard', () => {
     expect(recent).toHaveTextContent('No recent activity');
     fireEvent.click(within(recent).getByRole('button', { name: 'See activity on all networks' }));
     expect(session.loadAllChains).toHaveBeenCalled();
+  });
+
+  it('draws the holdings at past prices when the price service answers', async () => {
+    const now = Date.now();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) => {
+        const ids = decodeURIComponent(new URL(url).pathname.replace('/chart/', '')).split(',');
+        const coins = Object.fromEntries(
+          ids.map((id) => {
+            const [from, to] = id === PRICE_IDS.ETH ? [1000, 2000] : [1, 1];
+            const prices = [
+              { timestamp: Math.floor((now - 86_400_000) / 1000), price: from },
+              { timestamp: Math.floor(now / 1000), price: to },
+            ];
+            return [id, { prices }];
+          }),
+        );
+        return Promise.resolve(new Response(JSON.stringify({ coins })));
+      }),
+    );
+    session.publicByChain = Object.fromEntries(CHAINS.map((c) => [c.id, { ...ZERO_BALANCES }]));
+    session.publicByChain.base = { ...ZERO_BALANCES, ETH: 1 };
+    renderPage();
+    // A day ago the same ether was worth half, and nothing was moved in, so the whole rise is gain.
+    await waitFor(() => {
+      const move = document.querySelector('.pfd__figure .pfd__move');
+      expect(move).toHaveAttribute('data-tone', 'up');
+      // The chart's first step sits a moment after the first price, so the rise reads a cent or so under $1,000.
+      expect(move?.textContent).toMatch(/^\$(999\.9\d|1,000\.00) \((99\.9\d|100\.00)%\)$/);
+    });
   });
 
   it('shows the change from recorded values, without money moved in', () => {

@@ -901,3 +901,45 @@
     text-decoration: underline;
   }
 }
+
+/* Section headings in the wallet panel: bold words, no icon; the private one carries its sync arrows at the end. */
+.wsec > h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 650;
+}
+.wsec__sync {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin-left: 2px;
+  border-radius: 50%;
+  color: var(--ink-3);
+  transition:
+    color var(--d-fast) var(--ease-out),
+    transform var(--press);
+}
+@media (hover: hover) and (pointer: fine) {
+  .wsec__sync:hover {
+    color: var(--ink);
+    background: var(--surface-hover);
+  }
+}
+.wsec__sync:active {
+  transform: scale(0.92);
+}
+.wsec__sync[aria-busy] svg {
+  animation: wsec-turn 0.9s linear infinite;
+}
+@keyframes wsec-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wsec__sync[aria-busy] svg {
+    animation: none;
+  }
+}

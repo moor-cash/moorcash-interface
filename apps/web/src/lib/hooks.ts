@@ -79,6 +79,10 @@ export function useDialogFocus(panel: RefObject<HTMLElement | null>) {
       const last = items[items.length - 1];
       if (!first || !last) return;
       const inside = root.contains(document.activeElement);
+      // A dialog opened over this one (the sign dialog over the wallet panel) keeps Tab to itself.
+      const over = document.activeElement?.closest('[aria-modal="true"]');
+      if (!inside && over && root.compareDocumentPosition(over) & Node.DOCUMENT_POSITION_FOLLOWING)
+        return;
       if (e.shiftKey && (document.activeElement === first || !inside)) {
         e.preventDefault();
         last.focus();
@@ -94,11 +98,16 @@ export function useDialogFocus(panel: RefObject<HTMLElement | null>) {
       // Checked a tick later: StrictMode re-runs this effect without removing the panel, and focus must stay inside it then.
       window.setTimeout(() => {
         if (el?.isConnected) return;
+        // A dialog still open underneath (the wallet panel under the sign dialog) takes focus back before the page.
+        const under = document
+          .querySelector('[aria-modal="true"]')
+          ?.querySelector<HTMLElement>(FOCUSABLE);
         // The opener may have turned disabled meanwhile (e.g. "Review swap" once the amount clears).
         const target =
           opener?.isConnected && !opener.matches(':disabled')
             ? opener
-            : (document.querySelector<HTMLElement>('#panel .act:not(:disabled)') ??
+            : (under ??
+              document.querySelector<HTMLElement>('#panel .act:not(:disabled)') ??
               document.getElementById('main'));
         target?.focus();
       }, 0);

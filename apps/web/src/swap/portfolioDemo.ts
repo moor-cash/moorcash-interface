@@ -155,6 +155,14 @@ function seeded(seed: number) {
   };
 }
 
+/** Centred moving average; near either end the window is cut off and averages what it holds. */
+function average(values: number[], radius: number): number[] {
+  return values.map((_, i) => {
+    const part = values.slice(Math.max(0, i - radius), i + radius + 1);
+    return part.reduce((s, v) => s + v, 0) / part.length;
+  });
+}
+
 /**
  * The sample value over a range, ending at `end` at `now`: a steady trend with a smoothed random wander on top that
  * starts and ends on the trend, so the last point always matches the total above the chart.
@@ -170,11 +178,9 @@ export function demoSeries(range: Range, now: number, end: number): Point[] {
     x += rand() - 0.5;
     walk.push(x);
   }
-  const smooth = walk.map((_, i) => {
-    const from = Math.max(0, i - 1);
-    const part = walk.slice(from, i + 2);
-    return part.reduce((s, v) => s + v, 0) / part.length;
-  });
+  // Two passes of a wide moving average (about a sixteenth of the range either side) turn the walk into slow swells.
+  const radius = Math.max(2, Math.round(n / 16));
+  const smooth = average(average(walk, radius), radius);
   // Pin both ends to zero, then scale the largest wander to 1.
   const first = smooth[0]!;
   const last = smooth[n - 1]!;

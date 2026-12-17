@@ -17,6 +17,8 @@ import {
   seriesOf,
   withLive,
   priceAt,
+  pricedSeries,
+  type PriceHistory,
   type Snapshot,
 } from '../src/lib/portfolioHistory';
 
@@ -222,5 +224,109 @@ describe('change over the window', () => {
     expect(fresh.usd).toBe(50);
     expect(fresh.pct).toBeCloseTo(0.05);
     expect(changeOf(pts(0, 0), () => 0)!.pct).toBeNull();
+  });
+});
+
+describe('value from past prices', () => {
+  // ETH climbs from 1,000 to 2,000 over the day; the live price is 2,000.
+  const prices: PriceHistory = {
+    ETH: [
+      { t: T0 - DAY, v: 1000 },
+      { t: T0, v: 2000 },
+    ],
+    USDC: [
+      { t: T0 - DAY, v: 1 },
+      { t: T0, v: 1 },
+    ],
+  };
+  const base = {
+    prices,
+    scope: 'all' as const,
+    now: T0,
+    span: DAY,
+    step: RANGE_STEP['1D'],
+  };
+
+  it('values the holdings of now at each step, ending on the live total', () => {
+    const out = pricedSeries({
+      ...base,
+      held: [{ symbol: 'ETH', amount: 1, price: 2000 }],
+      live: 2000,
+      list: [],
+    })!;
+    expect(out.points).toHaveLength(DAY / RANGE_STEP['1D'] + 1);
+    expect(out.points[0]).toEqual({ t: T0 - DAY, v: 1000 });
+    expect(out.points[144]!.v).toBeCloseTo(1500);
+    expect(out.points.at(-1)).toEqual({ t: T0, v: 2000 });
+    expect(out.since).toBe(Infinity);
+  });
+
+  it('scales the past to the live price when the last reading lags it', () => {
+    const out = pricedSeries({
+      ...base,
+      held: [{ symbol: 'ETH', amount: 1, price: 2100 }],
+      live: 2100,
+      list: [],
+    })!;
+    expect(out.points[0]!.v).toBeCloseTo(1050);
+  });
+
+  it('follows recorded balance changes and assumes the earliest holdings before them', () => {
+    // Holding 500 USDC until six hours ago, then 1 ETH was bought on top (at its recorded price of 1,750).
+    const list: Snapshot[] = [
+      { t: T0 - 20 * HOUR, v: { all: 500 }, p: { ETH: 1166.67, USDC: 1 } },
+      { t: T0 - 6 * HOUR, v: { all: 2250 }, p: { ETH: 1750, USDC: 1 } },
+      { t: T0 - 6 * HOUR + MINUTE, v: { all: 2250 }, p: { ETH: 1750.5, USDC: 1 } },
+    ];
+    const out = pricedSeries({
+      ...base,
+      held: [
+        { symbol: 'ETH', amount: 1, price: 2000 },
+        { symbol: 'USDC', amount: 500, price: 1 },
+      ],
+      live: 2500,
+      list,
+    })!;
+    // Before the change the line is the recorded share of today's holdings: about 500 / 1,666.67 of them.
+    const before = out.points.find((p) => p.t >= T0 - 12 * HOUR)!;
+    expect(before.v).toBeCloseTo((500 / 1666.67) * 2000, 0);
+    // From the change on, the holdings are today's.
+    const after = out.points.find((p) => p.t >= T0 - 3 * HOUR)!;
+    expect(after.v).toBeCloseTo(1875 + 500, 0);
+    expect(out.since).toBe(T0 - 20 * HOUR);
+  });
+
+  it('ignores small gaps between a snapshot and its own prices', () => {
+    const list: Snapshot[] = [{ t: T0 - 2 * HOUR, v: { all: 1917.1 }, p: { ETH: 1916.67 } }];
+    const out = pricedSeries({
+      ...base,
+      held: [{ symbol: 'ETH', amount: 1, price: 2000 }],
+      live: 2000,
+      list,
+    })!;
+    expect(out.points[0]!.v).toBe(1000);
+  });
+
+  it('reads one network and scope from the snapshots', () => {
+    const list: Snapshot[] = [
+      { t: T0 - 2 * HOUR, v: { all: 9999 }, c: { base: { public: 0 } }, p: { ETH: 1900 } },
+    ];
+    const out = pricedSeries({
+      ...base,
+      scope: 'public',
+      chain: 'base',
+      held: [{ symbol: 'ETH', amount: 1, price: 2000 }],
+      live: 2000,
+      list,
+    })!;
+    // Nothing was held there two hours ago, so the line is empty until the end.
+    expect(out.points[0]!.v).toBe(0);
+    expect(out.points.at(-1)!.v).toBe(2000);
+  });
+
+  it('gives up when a held token has no past prices, or nothing is held', () => {
+    const held = [{ symbol: 'DAI' as const, amount: 10, price: 1 }];
+    expect(pricedSeries({ ...base, held, live: 10, list: [] })).toBeNull();
+    expect(pricedSeries({ ...base, held: [], live: 0, list: [] })).toBeNull();
   });
 });

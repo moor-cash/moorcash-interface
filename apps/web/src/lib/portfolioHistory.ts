@@ -1,9 +1,11 @@
 import { PRIVATE_BALANCE, type Activity, type ChainId, type Symbol } from './market';
 
 /**
- * Portfolio value over time. There is no price history service, so the page records what it shows: a point every
- * minute while it is open and right after any balance change, kept in this browser and thinned as it ages. Profit and
- * loss is read from these points with money moved in or out taken away, so a deposit never reads as a gain.
+ * Portfolio value over time. The page records what it shows: a point every minute while it is open and right after
+ * any balance change, kept in this browser and thinned as it ages. With past prices loaded the chart values today's
+ * holdings at each moment's price and uses these points to place balance changes (see `pricedSeries`); without them
+ * it draws the points alone. Profit and loss is read from the line with money moved in or out taken away, so a
+ * deposit never reads as a gain.
  */
 
 export type Scope = 'all' | 'private' | 'public';
@@ -177,6 +179,139 @@ export function withLive(points: Point[], live: Point | null, step: number): Poi
   const same =
     step > 0 ? Math.floor(last.t / step) === Math.floor(live.t / step) : last.t === live.t;
   return same ? [...points.slice(0, -1), live] : [...points, live];
+}
+
+/**
+ * One point per step of the range, from the first reading on: a step with no reading of its own carries the last
+ * reading forward (the value did not change as far as the app knows). Nothing is drawn before the first reading.
+ */
+export function onSteps(points: Point[], step: number): Point[] {
+  if (step <= 0 || points.length < 2) return points;
+  const out: Point[] = [points[0]!];
+  for (let i = 1; i < points.length; i++) {
+    const prev = out[out.length - 1]!;
+    const next = points[i]!;
+    for (let t = prev.t + step; t < next.t - step / 2; t += step) out.push({ t, v: prev.v });
+    out.push(next);
+  }
+  return out;
+}
+
+/** Past USD prices per token, oldest first, `v` being the price. */
+export type PriceHistory = Partial<Record<Symbol, Point[]>>;
+
+/** One token the chart values: how much is held now and its live price. */
+export type Held = { symbol: Symbol; amount: number; price: number | null };
+
+/** A snapshot whose total differs from the same holdings at its own prices by less than this has the same holdings. */
+const SAME_HOLDINGS = 0.002;
+
+/** Price of a path at `t`, straight between its readings and held level past either end. */
+function pathAt(path: Point[], t: number) {
+  const n = path.length;
+  if (t <= path[0]!.t) return path[0]!.v;
+  if (t >= path[n - 1]!.t) return path[n - 1]!.v;
+  let lo = 0;
+  let hi = n - 1;
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    if (path[mid]!.t <= t) lo = mid;
+    else hi = mid;
+  }
+  const a = path[lo]!;
+  const b = path[hi]!;
+  return a.v + ((b.v - a.v) * (t - a.t)) / (b.t - a.t || 1);
+}
+
+/** value = holdings now at the moment's prices × k + add; `add` stands alone when the wallet now holds nothing. */
+type Fit = { t: number; k: number; add: number };
+
+/**
+ * Value over a range from price history: the holdings of now, valued at each step's price and scaled so the last
+ * point is the live total. Snapshots this browser recorded correct it where the holdings were different: a snapshot
+ * is compared with today's holdings at its own recorded prices, and from each moment that ratio changes (a deposit,
+ * withdrawal, swap or transfer) the line is scaled to the recorded value until the next change. Before the first
+ * snapshot the earliest recorded holdings are assumed. Null when a held token has no price history, so the caller
+ * can fall back to the recorded points alone. `since` is the first snapshot used: money moved in or out before it
+ * shows nowhere on this line, so the change over the range must not take it out either.
+ */
+export function pricedSeries({
+  held,
+  prices,
+  live,
+  list,
+  scope,
+  chain,
+  now,
+  span,
+  step,
+}: {
+  held: Held[];
+  prices: PriceHistory;
+  live: number;
+  list: Snapshot[];
+  scope: Scope;
+  chain?: ChainId | undefined;
+  now: number;
+  span: number;
+  step: number;
+}): { points: Point[]; since: number } | null {
+  const tokens: { symbol: Symbol; amount: number; path: Point[]; scale: number }[] = [];
+  for (const h of held) {
+    if (h.amount <= 0) continue;
+    const path = prices[h.symbol];
+    const last = path?.[path.length - 1];
+    if (!path || path.length < 2 || !last || last.v <= 0 || h.price === null) return null;
+    tokens.push({ symbol: h.symbol, amount: h.amount, path, scale: h.price / last.v });
+  }
+  if (!tokens.length || step <= 0 || !Number.isFinite(span)) return null;
+
+  const model = (t: number) =>
+    tokens.reduce((sum, x) => sum + x.amount * x.scale * pathAt(x.path, t), 0);
+  const atOwnPrices = (s: Snapshot) => {
+    let sum = 0;
+    for (const x of tokens) {
+      const p = s.p[x.symbol];
+      if (p === undefined) return null;
+      sum += x.amount * p;
+    }
+    return sum;
+  };
+
+  let first: Fit | null = null;
+  const fits: Fit[] = [];
+  for (const s of list) {
+    if (s.t > now) break;
+    const v = chain ? s.c?.[chain]?.[scope] : s.v[scope];
+    const m = atOwnPrices(s);
+    if (v === undefined || m === null) continue;
+    const k = m > 0 ? v / m : 0;
+    const fit: Fit = {
+      t: s.t,
+      k: Math.abs(k - 1) <= SAME_HOLDINGS ? 1 : k,
+      add: m > 0 ? 0 : v,
+    };
+    const cur = fits[fits.length - 1] ?? first;
+    if (!cur) {
+      first = fit;
+      continue;
+    }
+    const expected = m * cur.k + cur.add;
+    if (Math.abs(expected - v) > SAME_HOLDINGS * Math.max(Math.abs(v), Math.abs(expected)) + 0.01)
+      fits.push(fit);
+  }
+
+  const n = Math.max(1, Math.round(span / step));
+  const points: Point[] = [];
+  let fit = first ?? { t: -Infinity, k: 1, add: 0 };
+  let next = 0;
+  for (let i = 0; i < n; i++) {
+    const t = now - span + i * step;
+    while (next < fits.length && fits[next]!.t <= t) fit = fits[next++]!;
+    points.push({ t, v: Math.max(0, model(t) * fit.k + fit.add) });
+  }
+  points.push({ t: now, v: live });
+  return { points, since: first?.t ?? Infinity };
 }
 
 /** "+1,234.5 ETH" or "−0.25 USDC" as recorded on an activity entry. */

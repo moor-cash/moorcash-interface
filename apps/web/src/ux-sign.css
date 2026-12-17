@@ -1,0 +1,165 @@
+/* ---- Sign to open: the dialog every locked view opens, and the prompts that lead to it ---- */
+
+.sigdlg {
+  width: min(400px, 100%);
+}
+.sigdlg__body {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 36px 24px 24px;
+  text-align: center;
+}
+.msheet.sigdlg .sigdlg__body {
+  padding: 16px 16px calc(20px + env(safe-area-inset-bottom));
+}
+.sigdlg__close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--r-sm);
+  color: var(--ink-2);
+  transition:
+    background-color var(--d-fast) var(--ease-out),
+    color var(--d-fast) var(--ease-out),
+    transform var(--press);
+}
+.msheet.sigdlg .sigdlg__close {
+  top: 4px;
+  right: 8px;
+}
+.sigdlg__close:active {
+  transform: scale(0.97);
+}
+@media (hover: hover) and (pointer: fine) {
+  .sigdlg__close:hover {
+    color: var(--ink);
+    background: var(--surface-hover);
+  }
+}
+
+/* The wallet's own mark in a quiet tile, the shield on its corner saying what the signature opens. */
+.sigdlg__mark {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  margin-bottom: 8px;
+  border-radius: var(--r-lg);
+  background: var(--surface-soft);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+}
+.sigdlg__mark > .logo,
+.sigdlg__mark > .cw__letter {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--r-sm);
+}
+[data-theme='dark'] .sigdlg__mark > .logo--okx {
+  filter: invert(1);
+}
+/* While the wallet is being asked, a faint ring breathes around the tile; it stops once there is an answer. */
+.sigdlg__mark::after {
+  content: '';
+  position: absolute;
+  inset: -5px;
+  border-radius: calc(var(--r-lg) + 5px);
+  box-shadow: 0 0 0 2px color-mix(in oklab, var(--ink) 16%, transparent);
+  opacity: 0;
+  transition: opacity var(--d-fast) var(--ease-out);
+  pointer-events: none;
+}
+.sigdlg__mark[data-waiting]::after {
+  animation: sigdlg-breathe 1.8s var(--ease-in-out) infinite;
+}
+@keyframes sigdlg-breathe {
+  0%,
+  100% {
+    opacity: 0.15;
+    transform: scale(0.97);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sigdlg__mark[data-waiting]::after {
+    animation: none;
+    opacity: 0.6;
+  }
+}
+.sigdlg__badge {
+  position: absolute;
+  right: -6px;
+  bottom: -6px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--box);
+  box-shadow: 0 0 0 1px var(--hairline);
+}
+.sigdlg__title {
+  margin: 0;
+  font-size: var(--fs-lg);
+  line-height: var(--lh-heading);
+  font-weight: var(--fw-head);
+  text-wrap: balance;
+}
+.sigdlg__status {
+  display: grid;
+  justify-items: center;
+  min-height: 24px;
+}
+.sigdlg__wait {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: var(--fs-base);
+  line-height: 24px;
+  font-weight: var(--fw-ui);
+}
+.sigdlg__err {
+  margin: 0;
+  font-size: var(--fs-ui);
+  line-height: var(--lh-body);
+  color: var(--danger);
+  text-wrap: pretty;
+}
+.sigdlg__note {
+  max-width: 34ch;
+  margin: 0;
+  font-size: var(--fs-ui);
+  line-height: var(--lh-body);
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+.sigdlg__retry {
+  justify-self: stretch;
+  margin-top: 8px;
+}
+.sigdlg__retry .act {
+  width: 100%;
+}
+
+/* The prompts in the wallet panel and history that open it. */
+.wcard__val--soft {
+  font-size: var(--fs-ui);
+  color: var(--ink-2);
+}
+.wsec__sign {
+  justify-self: start;
+  margin-top: 8px;
+}
+.hist-empty__act {
+  margin-top: 16px;
+}
