@@ -1,7 +1,12 @@
 import { useCallback, useState } from 'react';
 
 /** One row of an action's progress. `detail` is the sub-step of a grouped row ("Combining notes (2 of 8)": "Proving"). */
-export type Step = { label: string; detail: string };
+export type Step = {
+  label: string;
+  detail: string;
+  /** A real count from the note, "Combining notes (2 of 8)": shown as 2/8 and run up to 8/8 when the row is done. */
+  count?: { at: number; of: number };
+};
 /** Where the action as a whole stands; every row but the last is always done. */
 export type StepsState = 'running' | 'done' | 'failed';
 
@@ -18,9 +23,16 @@ export function addStep(steps: readonly Step[], note: string): Step[] {
       ? { label: clean(note.slice(0, colon)), detail: clean(note.slice(colon + 2)) }
       : { label: clean(note), detail: '' };
   if (!next.label) return [...steps];
+  // "Label (2 of 8)" becomes one row "Label" with a count, so the row counts up instead of adding a row per item.
+  const counted = /^(.*?)\s*\((\d+) of (\d+)\)$/.exec(next.label);
+  if (counted) {
+    next.label = counted[1]!;
+    next.count = { at: Number(counted[2]), of: Number(counted[3]) };
+  }
   const last = steps[steps.length - 1];
   if (last?.label === next.label) {
-    return last.detail === next.detail ? [...steps] : [...steps.slice(0, -1), next];
+    const same = last.detail === next.detail && last.count?.at === next.count?.at;
+    return same ? [...steps] : [...steps.slice(0, -1), next];
   }
   return [...steps, next];
 }

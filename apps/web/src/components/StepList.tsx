@@ -1,6 +1,8 @@
 import { useLayoutEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { Reveal } from './Presence';
 import { RunMark } from './RunMark';
+import { RollingNumber } from './RollingNumber';
 import type { Step, StepsState } from './steps';
 
 /**
@@ -12,12 +14,21 @@ export function StepList({
   steps,
   state,
   className,
+  outside = false,
 }: {
   steps: readonly Step[];
   state: StepsState;
   className?: string;
+  /** Show the list in its own card under the trade card (the #trade-steps slot) instead of under the button. */
+  outside?: boolean;
 }) {
-  const last = steps.length - 1;
+  // Looked up on render: the slot is in the page by the time an action has steps to show.
+  const slot = outside ? document.getElementById('trade-steps') : null;
+  // Pacing lives in the run (swap/inlineRun.ts), which only reports done once every step has shown.
+  const visible = steps;
+  const settled = true;
+  const shownState: StepsState = state;
+  const last = visible.length - 1;
   const view = useRef<HTMLDivElement>(null);
   // Keep the newest row in sight; earlier ones scroll up under the top fade.
   useLayoutEffect(() => {
@@ -25,13 +36,18 @@ export function StepList({
     if (!el?.scrollTo) return;
     const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? true;
     el.scrollTo({ top: el.scrollHeight, behavior: still ? 'auto' : 'smooth' });
-  }, [steps.length, state]);
-  return (
-    <Reveal show={steps.length > 0} className={className ? `steplist ${className}` : 'steplist'}>
-      <div className="steplist__view" ref={view} data-more={steps.length > 3 || undefined}>
+  }, [visible.length, shownState]);
+  const list = (
+    <Reveal show={visible.length > 0} className={className ? `steplist ${className}` : 'steplist'}>
+      <div
+        className="steplist__view"
+        ref={view}
+        data-more={visible.length > 3 || undefined}
+        data-settled={settled && state === 'done' ? 'done' : undefined}
+      >
         <ol className="steplist__rows" aria-label="Progress" aria-live="polite">
-          {steps.map((s, i) => {
-            const rowState = i < last || state === 'done' ? 'done' : state;
+          {visible.map((s, i) => {
+            const rowState = i < last || shownState === 'done' ? 'done' : shownState;
             return (
               <li key={i} className="steplist__row" data-state={rowState}>
                 <span className="steplist__in">
@@ -42,6 +58,13 @@ export function StepList({
                       <small className="steplist__detail">{s.detail}</small>
                     )}
                   </span>
+                  {s.count && (
+                    <span className="steplist__count" aria-label={`${s.count.at} of ${s.count.of}`}>
+                      <RollingNumber
+                        value={`${rowState === 'done' ? s.count.of : s.count.at}/${s.count.of}`}
+                      />
+                    </span>
+                  )}
                 </span>
               </li>
             );
@@ -50,4 +73,5 @@ export function StepList({
       </div>
     </Reveal>
   );
+  return outside && slot ? createPortal(list, slot) : list;
 }

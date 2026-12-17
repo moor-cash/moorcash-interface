@@ -58,39 +58,53 @@
 }
 .rl-tile {
   display: grid;
-  align-content: start;
+  grid-template-rows: auto 1fr;
   gap: var(--s-2);
   min-width: 0;
-  padding: var(--s-5);
-  border-radius: var(--r-md);
+  padding: 14px 12px 12px 14px;
+  border-radius: 16px;
   background: var(--tone-surface);
   box-shadow: var(--tone-ring);
 }
 .rl-tile dt {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--s-2);
   min-width: 0;
   font-size: var(--fs-ui);
+  line-height: 18px;
   color: var(--ink-2);
 }
-/* Centred on the label's line, so a (?) hanging below it does not pull the glyph down. */
-.rl-tile dt .ic-glyph {
-  flex: none;
-  margin-top: calc((1lh - 20px) / 2);
-  margin-top: round(nearest, (1lh - 20px) / 2, 1px);
-}
+/* The figure and its note on the left, the solid round glyph in the bottom-right corner. */
 .rl-tile dd {
   display: grid;
-  gap: 2px;
+  grid-template-columns: minmax(0, 1fr) 36px;
+  grid-template-rows: auto 1fr;
+  column-gap: 8px;
+  row-gap: 2px;
   margin: 0;
   font-size: var(--fs-lg);
   font-weight: var(--fw-ui);
   letter-spacing: var(--track-tight);
   font-variant-numeric: tabular-nums;
+}
+.rl-tile__value {
+  grid-column: 1 / -1;
+  min-width: 0;
   overflow-wrap: anywhere;
 }
+.rl-tile__disc {
+  grid-column: 2;
+  grid-row: 2;
+  align-self: end;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--ic-fg);
+  color: var(--box);
+}
 .rl-tile__sub {
+  grid-column: 1;
+  align-self: end;
   font-size: var(--fs-xs);
   font-weight: var(--fw-body);
   letter-spacing: 0;
@@ -705,7 +719,7 @@
     display: none;
   }
   .rl-tile {
-    padding: 12px 14px;
+    padding: 12px 10px 10px 12px;
   }
   .rl-tile dd {
     font-size: var(--fs-base);

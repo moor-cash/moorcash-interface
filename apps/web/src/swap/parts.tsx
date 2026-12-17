@@ -110,7 +110,7 @@ export function ActionButton({
   const after = run && (
     <>
       <InlineError text={run.error} />
-      <StepList steps={run.steps} state={phase === 'running' ? 'running' : run.outcome} />
+      <StepList steps={run.steps} state={phase === 'running' ? 'running' : run.outcome} outside />
     </>
   );
 

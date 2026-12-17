@@ -193,3 +193,180 @@
 .steplist__row .runmark {
   margin-top: 0;
 }
+
+/* ---- The trade card's steps in their own card underneath, matching the card's width and corners ---- */
+.trade-steps:empty {
+  display: none;
+}
+.trade-steps {
+  margin-top: 8px;
+}
+.trade-steps .steplist__rows {
+  padding: 14px 16px;
+  border-radius: 24px;
+  background: var(--trade-frame, var(--box));
+  box-shadow: inset 0 0 0 1px var(--hairline);
+}
+/* A thin line joins each mark to the next; it turns green once the step above it is done. */
+.trade-steps .steplist__row {
+  position: relative;
+}
+.trade-steps .steplist__row:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  left: 7.5px;
+  top: calc(50% + 10px);
+  height: calc(100% - 20px + 2px);
+  width: 1px;
+  background: var(--hairline);
+  transition: background-color var(--d-base) var(--ease-out);
+}
+.trade-steps .steplist__row[data-state='done']:not(:last-child)::after {
+  background: color-mix(in oklab, #12b366 55%, var(--bg));
+}
+
+/* While an action runs, the trade card above softens so the eye follows the steps. */
+.swapcol:has(section.box .is-busy) section.box {
+  opacity: 0.6;
+  transition: opacity var(--d-move) var(--ease-out);
+}
+section.box {
+  transition: opacity var(--d-move) var(--ease-out);
+}
+
+/* A counted step ("Combining notes 3/8") keeps its count at the row's end, in steady figures. */
+.steplist__in {
+  width: 100%;
+}
+.steplist__count {
+  margin-left: auto;
+  padding-left: 12px;
+  font-size: var(--fs-sm);
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.steplist__row[data-state='done'] .steplist__count {
+  color: color-mix(in oklab, #12b366 80%, var(--ink));
+}
+
+/* When every step is ticked, the steps card slides up into the trade card and the two become one frame: the same
+   surface, one continuous hairline, the seam between them gone. */
+.trade-steps {
+  --steps-surface: #ffffff;
+  transition: transform var(--d-move) var(--ease-settle);
+}
+[data-theme='dark'] .trade-steps {
+  --steps-surface: #161717;
+}
+.trade-steps .steplist__rows {
+  background: var(--steps-surface);
+  transition:
+    border-radius var(--d-move) var(--ease-settle),
+    box-shadow var(--d-base) var(--ease-out),
+    padding var(--d-move) var(--ease-settle);
+}
+.swapcol #panel {
+  transition:
+    opacity var(--d-move) var(--ease-out),
+    border-radius var(--d-move) var(--ease-settle),
+    box-shadow var(--d-base) var(--ease-out);
+}
+.swapcol:has(.trade-steps .steplist) .trade-steps {
+  transform: translateY(-8px);
+}
+.swapcol:has(.trade-steps .steplist) #panel {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+  box-shadow:
+    inset 1px 0 0 var(--hairline),
+    inset -1px 0 0 var(--hairline),
+    inset 0 1px 0 var(--hairline);
+}
+.trade-steps .steplist .steplist__rows {
+  padding: 6px 24px 18px;
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+  box-shadow:
+    inset 1px 0 0 var(--hairline),
+    inset -1px 0 0 var(--hairline),
+    inset 0 -1px 0 var(--hairline);
+}
+
+/* The joining line between steps is dashed; finished steps keep their solid green disc with a white check. */
+.trade-steps .steplist__row:not(:last-child)::after,
+.trade-steps .steplist__row[data-state='done']:not(:last-child)::after {
+  width: 1px;
+  background: repeating-linear-gradient(
+    to bottom,
+    var(--steps-line, var(--hairline)) 0 3px,
+    transparent 3px 6px
+  );
+}
+.trade-steps .steplist__row[data-state='done']:not(:last-child)::after {
+  --steps-line: color-mix(in oklab, #12b366 70%, var(--bg));
+}
+
+/* A finished step: the solid green disc with its white check, circled by a thin dashed green ring a little out from it. */
+.steplist__row[data-state='done'] .runmark {
+  border-radius: 50%;
+  outline: 1px dashed color-mix(in oklab, #12b366 75%, var(--bg));
+  outline-offset: 2px;
+}
+
+/* The steps join the trade card as soon as they appear, not only when done: one frame from the first step. The
+   card no longer dims, since its frame now carries the steps. */
+.swapcol:has(section.box .is-busy) section.box {
+  opacity: 1;
+}
+/* Room for the dashed ring around a ticked mark, so nothing clips it. */
+.trade-steps .steplist__in {
+  overflow: visible;
+}
+/* Three rows at a time: older steps scroll up under a soft top fade while the newest stays in view. The window is
+   sized to three 30px rows plus the panel's top inset. */
+.trade-steps .steplist__view {
+  /* Exactly three 28px rows, their 2px gaps and the 18px bottom inset; each ring sits 3px inside its row, so none clips. */
+  max-height: 106px;
+  overflow-y: auto;
+  scroll-behavior: smooth;
+}
+.trade-steps .steplist__view[data-more] {
+  mask-image: none;
+}
+.trade-steps .steplist__row .runmark {
+  margin-inline: 3px;
+}
+.trade-steps .steplist__row:not(:last-child)::after {
+  left: 10.5px;
+}
+/* The step in progress: its words carry a soft light that sweeps across while it runs. */
+.steplist__row[data-state='running'] .steplist__text {
+  background: linear-gradient(
+      100deg,
+      var(--ink-3) 0%,
+      var(--ink-3) 35%,
+      var(--ink) 50%,
+      var(--ink-3) 65%,
+      var(--ink-3) 100%
+    )
+    0 0 / 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: steps-sweep 1.6s linear infinite;
+}
+@keyframes steps-sweep {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .steplist__row[data-state='running'] .steplist__text {
+    animation: none;
+    color: var(--ink);
+    background: none;
+  }
+}

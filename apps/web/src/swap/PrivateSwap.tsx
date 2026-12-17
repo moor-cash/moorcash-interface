@@ -413,6 +413,7 @@ function PrivateSwapForm() {
         amount={quote ? fmt(quote.out, decimalsOf(to)) : ''}
         usdValue={usdOf(quote?.out ?? 0, to)}
         pending={stale}
+        quoting={loading && !quote}
         roll={-6}
         aside={
           <Pop show={loading || !!quote} className="well__aside">

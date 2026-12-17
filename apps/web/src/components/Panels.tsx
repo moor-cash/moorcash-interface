@@ -8,6 +8,7 @@ import {
   CloseLinear,
   CopyLinear,
   HandMoneyBold,
+  ShieldCheckBold,
   type Icon,
 } from './icons';
 import {
@@ -52,6 +53,7 @@ import { useMask, useSession } from '../lib/session';
 import { sanctionsBlock, useSanctions } from '../lib/sanctions';
 import { usePoolLive } from '../lib/pool';
 import { shortMoor } from '../lib/address';
+import { ActionTile } from './ActionTile';
 import { Review } from './Review';
 import { RunMark } from './RunMark';
 import { Term } from './InfoTip';
@@ -209,18 +211,14 @@ function MoveInButton({
   disabled: boolean;
 }) {
   return (
-    <div className="split split--one">
-      <button
-        type="button"
-        className="split__btn"
-        aria-pressed={open}
-        disabled={disabled}
-        onClick={() => onOpen(open ? null : 'toPrivate')}
-      >
-        <Shield kind="private" size={20} />
-        Move to private
-      </button>
-    </div>
+    <ActionTile
+      className="wtile"
+      label="Move to private"
+      icon={ShieldCheckBold}
+      aria-pressed={open}
+      disabled={disabled}
+      onClick={() => onOpen(open ? null : 'toPrivate')}
+    />
   );
 }
 

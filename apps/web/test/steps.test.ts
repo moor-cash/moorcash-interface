@@ -17,8 +17,7 @@ describe('progress steps', () => {
         'Syncing your balance',
       ]),
     ).toEqual([
-      { label: 'Combining notes (1 of 2)', detail: 'Proving' },
-      { label: 'Combining notes (2 of 2)', detail: 'Proving' },
+      { label: 'Combining notes', detail: 'Proving', count: { at: 2, of: 2 } },
       { label: 'Preparing proof', detail: '' },
       { label: 'Proving', detail: '' },
       { label: 'Sending through relayer 0x9965…a4dc', detail: '' },

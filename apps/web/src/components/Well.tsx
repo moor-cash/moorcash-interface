@@ -43,6 +43,8 @@ type Props = {
   quickPicks?: Symbol[];
   /** The figure shown is the last quote while the next one is on its way: it stays put, faded, until replaced. */
   pending?: boolean;
+  /** The first quote for this pair is on its way and there is no earlier figure to hold in place. */
+  quoting?: boolean;
 };
 
 const PRESETS: [string, string, number][] = [
@@ -71,6 +73,7 @@ export function Well({
   emptyToken = false,
   quickPicks,
   pending = false,
+  quoting = false,
 }: Props) {
   const editable = !!onAmount;
   const mask = useMask();
@@ -148,12 +151,18 @@ export function Well({
           ) : (
             <output
               className="well__input well__input--out"
-              data-empty={amount ? undefined : ''}
-              aria-busy={pending || undefined}
+              data-empty={amount || quoting ? undefined : ''}
+              aria-busy={pending || (quoting && !amount) || undefined}
               aria-label={`${label} amount`}
             >
               {/* The first quote fades in once (fig-in); later ones roll digit by digit. */}
-              {amount ? <RollingNumber value={amount} className="well__val fig-in" /> : '0'}
+              {amount ? (
+                <RollingNumber value={amount} className="well__val fig-in" />
+              ) : quoting ? (
+                <span className="skel well__skel" aria-label="Getting a quote" />
+              ) : (
+                '0'
+              )}
             </output>
           )}
           <span className="well__usd">

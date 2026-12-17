@@ -72,6 +72,20 @@
     translate: 0 4px;
   }
 }
+/* The first quote for a pair: a bar the size of a short figure holds the line, in em so it follows the length
+   bands, and fades in late enough that a quick quote skips it. The line box stays the figure's, so nothing shifts. */
+.box .well .well__skel {
+  width: 3.4em;
+  height: 0.72em;
+  border-radius: var(--r-xs);
+  vertical-align: -0.08em;
+  animation: well-skel-in var(--d-fast) var(--ease-out) 80ms backwards;
+}
+@keyframes well-skel-in {
+  from {
+    opacity: 0;
+  }
+}
 
 .well__spin {
   display: grid;

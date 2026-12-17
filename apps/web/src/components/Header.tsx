@@ -10,7 +10,7 @@ import { MobileMenu } from './MobileMenu';
 import { useMenuBar } from '../lib/menuBar';
 import { NavMenu } from './NavMenu';
 import { LINK_GROUPS, NAV_GLYPHS, TABS, type HeaderPanel, type Page, type Tab } from './navItems';
-import { IconChip } from './IconChip';
+import { ActionTile } from './ActionTile';
 import { PrefsMenu } from './PrefsMenu';
 import { Socials } from './Socials';
 
@@ -191,19 +191,14 @@ export function Header({
           <p className="bmenu__title">Products</p>
           <div className="bmenu__products">
             {products.map((p) => (
-              <button
+              <ActionTile
                 key={p.title}
-                type="button"
                 role="menuitem"
-                className="bmenu__product ic-row"
+                label={p.title}
+                sublabel={p.body}
+                icon={NAV_GLYPHS[p.glyph].icon}
                 onClick={p.run}
-              >
-                <IconChip {...NAV_GLYPHS[p.glyph]} size={32} />
-                <span>
-                  <strong>{p.title}</strong>
-                  <small>{p.body}</small>
-                </span>
-              </button>
+              />
             ))}
           </div>
           <div className="bmenu__cols">
@@ -243,6 +238,7 @@ export function Header({
             id="trade"
             bar={bar}
             label="Trade"
+            panelClassName="tmenu"
             trigger={(props) => (
               <button
                 type="button"
@@ -260,17 +256,14 @@ export function Header({
             )}
           >
             {TABS.map((t) => (
-              <button
+              <ActionTile
                 key={t.id}
-                type="button"
                 role="menuitem"
-                className="nav__item"
+                label={t.label}
+                icon={NAV_GLYPHS[t.id].icon}
                 aria-current={page === 'swap' && tab === t.id ? 'true' : undefined}
                 onClick={() => openTab(t.id)}
-              >
-                <IconChip {...NAV_GLYPHS[t.id]} size={28} />
-                {t.label}
-              </button>
+              />
             ))}
           </NavMenu>
           <button

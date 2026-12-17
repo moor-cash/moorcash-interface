@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { AltArrowDownLinear, HamburgerMenuLinear } from './icons';
 
-import { IconChip } from './IconChip';
+import { ActionTile } from './ActionTile';
 import { LINK_GROUPS, NAV_GLYPHS, TABS, type HeaderPanel, type Page, type Tab } from './navItems';
 import { Link } from './Link';
 import { Overlay } from './Overlay';
@@ -103,20 +103,15 @@ export function MobileMenu({
           <ul className="mmenu__rows">
             {rows.map((r) => (
               <li key={r.label}>
-                <button
-                  type="button"
-                  className="mmenu__row"
+                <ActionTile
+                  label={r.label}
+                  icon={NAV_GLYPHS[r.glyph].icon}
                   aria-current={r.current ? 'page' : undefined}
                   onClick={() => {
                     close();
                     r.run();
                   }}
-                >
-                  {/* A plain mark: the menu closes on every pick, so a shared-layout slide would only cost a measure. */}
-                  {r.current && <span className="mmenu__mark" aria-hidden="true" />}
-                  <IconChip {...NAV_GLYPHS[r.glyph]} size={32} />
-                  {r.label}
-                </button>
+                />
               </li>
             ))}
           </ul>

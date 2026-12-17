@@ -1,0 +1,176 @@
+/* ---- Action tiles (components/ActionTile.tsx) ----
+   The portfolio's action tile, shared by the menus, the wallet panel and the app pages: a soft lime tint on a solid
+   base, a faint lime hairline, the label in deep lime ink at the top-left and a solid round glyph at the bottom-right.
+   Hover fades a deeper tint in on its own layer and swells the disc a touch; a press scales the tile. Only transforms
+   and opacity move. */
+.atile {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 36px;
+  grid-template-rows: minmax(0, 1fr) 36px;
+  column-gap: 8px;
+  min-width: 0;
+  min-height: 88px;
+  padding: 14px 12px 12px 14px;
+  border-radius: 16px;
+  background: color-mix(in oklab, var(--accent) 16%, var(--box));
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--hue-lime) 14%, transparent);
+  color: var(--hue-lime);
+  font-size: var(--fs-base);
+  line-height: 20px;
+  font-weight: var(--fw-ui);
+  text-align: left;
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform var(--press);
+}
+.atile::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: color-mix(in oklab, var(--accent) 30%, var(--box));
+  opacity: 0;
+  transition: opacity var(--d-fast) var(--ease-out);
+}
+[data-theme='dark'] .atile {
+  background: color-mix(in oklab, var(--accent) 8%, var(--box));
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--hue-lime) 12%, transparent);
+}
+[data-theme='dark'] .atile::before {
+  background: color-mix(in oklab, var(--accent) 15%, var(--box));
+}
+.atile[data-tone='neutral'] {
+  background: var(--tone-surface);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+  color: var(--ink);
+}
+.atile[data-tone='neutral']::before {
+  background: var(--well);
+}
+.atile__text {
+  grid-column: 1;
+  grid-row: 1 / -1;
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  min-width: 0;
+}
+.atile__label {
+  overflow-wrap: anywhere;
+}
+.atile__sub {
+  font-size: var(--fs-xs);
+  line-height: 16px;
+  font-weight: var(--fw-body);
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+.atile__disc {
+  grid-column: 2;
+  grid-row: 2;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-ink);
+  transition: transform var(--d-move) var(--ease-settle);
+}
+.atile__glyph {
+  flex: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .atile:hover:not(:disabled)::before {
+    opacity: 1;
+  }
+  .atile:hover:not(:disabled) .atile__disc {
+    transform: scale(1.06);
+  }
+}
+/* The open or current destination keeps the deeper tint and a firmer edge; no tick or check mark. */
+.atile[aria-current='true']::before,
+.atile[aria-current='page']::before,
+.atile[aria-pressed='true']::before {
+  opacity: 1;
+}
+.atile[aria-current='true'],
+.atile[aria-current='page'],
+.atile[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--hue-lime) 32%, transparent);
+}
+.atile:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.atile:focus-visible {
+  outline: 2px solid var(--hue-lime);
+  outline-offset: 2px;
+}
+.atile:disabled {
+  background: var(--well);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+  color: var(--ink-3);
+  cursor: not-allowed;
+}
+.atile:disabled .atile__disc {
+  background: var(--hairline);
+  color: var(--ink-3);
+}
+
+/* ---- Where the tiles sit ---- */
+
+/* Logo menu: the four products as a two-by-two grid of tiles. */
+.bmenu .bmenu__products {
+  gap: 8px;
+  margin: 0;
+  padding-bottom: 16px;
+}
+.bmenu .atile {
+  min-height: 96px;
+}
+
+/* Trade menu: the four trade screens as a two-by-two grid. */
+.nav__drop.tmenu {
+  grid-template-columns: repeat(2, 148px);
+  gap: 8px;
+  padding: 8px;
+}
+.tmenu .atile {
+  min-height: 80px;
+}
+
+/* Phone menu: the app screens as a two-column grid; History and Settings join it once a wallet connects. */
+.mmenu .mmenu__rows {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0 0 16px;
+}
+.mmenu__rows .atile {
+  width: 100%;
+  min-height: 80px;
+}
+
+/* Wallet panel: the move-in entry as one full-width tile. */
+.wtile {
+  min-height: 76px;
+}
+
+@media (max-width: 640px) {
+  .atile {
+    min-height: 80px;
+    padding: 12px 10px 10px 12px;
+    font-size: var(--fs-ui);
+    line-height: 18px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .atile,
+  .atile::before,
+  .atile__disc {
+    transition: none;
+  }
+}

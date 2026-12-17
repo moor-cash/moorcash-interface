@@ -8,6 +8,8 @@ import { useSteps, type Step, type StepsState } from '../components/steps';
 
 /** How long the green check stays on the button before it turns back into the form's action. */
 const DONE_MS = 3000;
+/** The least time each step shows with its spinner before the next appears, so fast steps can still be read. */
+const STEP_MS = 650;
 /** The button's turn into its spinner (ActionButton's `enter`); the task's first heavy step waits it out. */
 const MORPH_MS = 240;
 
@@ -76,7 +78,55 @@ export function runErrorText(e: unknown) {
 export function useInlineRun(): InlineRun {
   const { notify } = useSession();
   const [phase, setPhase] = useState<RunPhase>('idle');
-  const { steps, note, clear } = useSteps();
+  const { steps, note: addNote, clear: clearSteps } = useSteps();
+  // Notes queue here and reach the list one per STEP_MS; the run reports done only once the queue has drained, so the
+  // button, toast and form never get ahead of the steps on screen.
+  const queue = useRef<string[]>([]);
+  const lastShown = useRef(0);
+  const pump = useRef<number | undefined>(undefined);
+  const drained = useRef<(() => void)[]>([]);
+  const flush = useCallback(() => {
+    pump.current = undefined;
+    const next = queue.current.shift();
+    if (next === undefined) {
+      drained.current.splice(0).forEach((resolve) => resolve());
+      return;
+    }
+    addNote(next);
+    lastShown.current = Date.now();
+    pump.current = window.setTimeout(flush, STEP_MS);
+  }, [addNote]);
+  const note = useCallback(
+    (text: string) => {
+      queue.current.push(text);
+      if (pump.current === undefined) {
+        const wait = Math.max(0, lastShown.current + STEP_MS - Date.now());
+        pump.current = window.setTimeout(flush, wait);
+      }
+    },
+    [flush],
+  );
+  const drain = useCallback(
+    () =>
+      new Promise<void>((resolve) => {
+        if (pump.current === undefined && queue.current.length === 0) {
+          // Give the last step its own moment with a spinner before it ticks.
+          window.setTimeout(resolve, Math.max(0, lastShown.current + STEP_MS - Date.now()));
+          return;
+        }
+        drained.current.push(resolve);
+      }),
+    [],
+  );
+  const clear = useCallback(() => {
+    window.clearTimeout(pump.current);
+    pump.current = undefined;
+    queue.current = [];
+    lastShown.current = 0;
+    drained.current.splice(0).forEach((resolve) => resolve());
+    clearSteps();
+  }, [clearSteps]);
+  useEffect(() => () => window.clearTimeout(pump.current), []);
   const [outcome, setOutcome] = useState<StepsState>('running');
   const [result, setResult] = useState('');
   const [error, setError] = useState('');
@@ -84,8 +134,12 @@ export function useInlineRun(): InlineRun {
   const timer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
+  // When a run finishes, the form clears its own fields, which calls reset; that must not wipe the ticked list the
+  // user is still reading, so resets in the first moment after a finish leave the list alone.
+  const finishedAt = useRef(0);
   const reset = useCallback(() => {
     if (running.current) return;
+    if (Date.now() - finishedAt.current < 1500) return;
     window.clearTimeout(timer.current);
     setPhase('idle');
     clear();
@@ -105,7 +159,9 @@ export function useInlineRun(): InlineRun {
       // Starting it once the button has become a spinner keeps that turn smooth instead of freezing on the press.
       afterMorph()
         .then(() => task(note))
-        .then((text) => {
+        .then(async (text) => {
+          await drain();
+          finishedAt.current = Date.now();
           setResult(text);
           setOutcome('done');
           setPhase('done');
@@ -125,7 +181,7 @@ export function useInlineRun(): InlineRun {
           running.current = false;
         });
     },
-    [notify, note, clear],
+    [notify, note, clear, drain],
   );
 
   return { phase, steps, outcome, result, error, start, setError, reset };

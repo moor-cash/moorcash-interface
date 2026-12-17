@@ -451,6 +451,8 @@ function Shell() {
                                 </div>
                               </AutoHeight>
                             </section>
+                            {/* An action's steps show in their own card under the trade card (StepList with outside). */}
+                            <div id="trade-steps" className="trade-steps" />
                             <Intro />
                           </PresenceBoundary>
                         </m.div>

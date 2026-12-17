@@ -1,16 +1,13 @@
 /*
- * Header menus measured from the reference app. Logo menu: a white card with a hairline edge holding a #f9f9f9 panel
- * (radius 16 outside, 12 inside, 16px padding, 400px wide, no shadow), 32px tinted icon tiles with radius 8, 14px titles
- * and 10px captions. Trade menu: a white card with an almost invisible edge (radius 16, 4px padding and gap) holding one
- * 48px #f9f9f9 tile per action, radius 12, 16px medium grey labels.
+ * Header menus. Logo menu: a white card with a hairline edge holding a #f9f9f9 panel (radius 16, 16px padding, 400px
+ * wide, no shadow). Trade menu: a white card with an almost invisible edge (radius 16). The product and trade entries in
+ * both are the shared action tiles (ux-tiles.css).
  */
 :root {
   --menu-card: #ffffff;
   --menu-panel: #f9f9f9;
   --menu-edge: rgb(19 19 19 / 0.08);
   --menu-faint-edge: #f9f9f9;
-  --menu-tile: #f9f9f9;
-  --menu-tile-hover: #f2f2f2;
   --menu-muted: rgb(19 19 19 / 0.63);
 }
 [data-theme='dark'] {
@@ -18,8 +15,6 @@
   --menu-panel: #1b1b1b;
   --menu-edge: rgb(255 255 255 / 0.08);
   --menu-faint-edge: #1b1b1b;
-  --menu-tile: #1b1b1b;
-  --menu-tile-hover: #232323;
   --menu-muted: rgb(255 255 255 / 0.65);
 }
 
@@ -41,47 +36,9 @@
   color: var(--menu-muted);
 }
 .bmenu .bmenu__products {
-  gap: 16px;
+  gap: 8px;
   margin: 0;
   padding-bottom: 16px;
-}
-.bmenu .bmenu__product {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 0;
-  border-radius: 8px;
-}
-.bmenu .bmenu__product:hover,
-.bmenu .bmenu__product:focus-visible {
-  background: none;
-}
-.bmenu .bmenu__product .ic-chip {
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
-  background: var(--ic-bg);
-  transition: transform var(--d-fast) var(--ease-out);
-}
-.bmenu .bmenu__product .ic-chip svg {
-  width: 18px;
-  height: 18px;
-}
-@media (hover: hover) and (pointer: fine) {
-  .bmenu .bmenu__product:hover .ic-chip {
-    transform: scale(1.04);
-  }
-}
-.bmenu .bmenu__product strong {
-  font-size: var(--fs-ui);
-  line-height: 18px;
-  font-weight: var(--fw-body);
-  color: var(--ink);
-}
-.bmenu .bmenu__product small {
-  font-size: var(--fs-xs);
-  line-height: 16px;
-  color: var(--menu-muted);
 }
 .bmenu .bmenu__cols {
   gap: 0 16px;
@@ -124,42 +81,6 @@
   border-radius: 16px;
   background: var(--menu-card);
   box-shadow: 0 0 0 0.8px var(--menu-faint-edge);
-}
-.nav__drop:not(.bmenu) .nav__item {
-  gap: 8px;
-  height: 48px;
-  padding: 0 12px;
-  border-radius: 12px;
-  background: var(--menu-tile);
-  font-size: var(--fs-base);
-  font-weight: var(--fw-ui);
-  color: var(--menu-muted);
-  transition:
-    background-color var(--d-fast) var(--ease-out),
-    color var(--d-fast) var(--ease-out),
-    transform var(--press);
-}
-.nav__drop:not(.bmenu) .nav__item .ic-chip {
-  color: var(--menu-muted);
-  transition: color var(--d-fast) var(--ease-out);
-}
-.nav__drop:not(.bmenu) .nav__item:hover,
-.nav__drop:not(.bmenu) .nav__item:focus-visible {
-  background: var(--menu-tile-hover);
-  color: var(--ink);
-}
-.nav__drop:not(.bmenu) .nav__item:hover .ic-chip,
-.nav__drop:not(.bmenu) .nav__item:focus-visible .ic-chip {
-  color: var(--ink);
-}
-.nav__drop:not(.bmenu) .nav__item:active {
-  transform: scale(0.98);
-}
-@media (prefers-reduced-motion: reduce) {
-  .bmenu .bmenu__product .ic-chip,
-  .nav__drop:not(.bmenu) .nav__item {
-    transition: none;
-  }
 }
 
 /* While the header sits over the page (not scrolled), its empty band lets the pointer through, so the coins that

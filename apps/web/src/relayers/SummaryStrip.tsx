@@ -44,17 +44,18 @@ function Tile({
   className?: string;
 }) {
   const { icon: Glyph, hue } = TILE[label];
+  // The action tile's shape (label top-left, solid round glyph bottom-right) on the calm surface: a figure, not a button.
   return (
     <div className={`rl-tile tint${className ? ` ${className}` : ''}`}>
-      <dt>
-        <Glyph className={`ic-glyph ic--${hue}`} size={20} aria-hidden="true" />
-        {label}
-      </dt>
+      <dt>{label}</dt>
       <dd>
-        <Swap k={value} y={3}>
+        <Swap k={value} y={3} className="rl-tile__value">
           {value}
         </Swap>
         {sub && <span className="rl-tile__sub">{sub}</span>}
+        <span className={`rl-tile__disc ic--${hue}`} aria-hidden="true">
+          <Glyph size={20} />
+        </span>
       </dd>
     </div>
   );
