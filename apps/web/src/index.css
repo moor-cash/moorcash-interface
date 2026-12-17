@@ -6304,3 +6304,25 @@ li[data-state='failed'] .sheet__mark {
     max-height: none;
   }
 }
+
+.act.act--done,
+.act.act--done:hover {
+  height: auto;
+  min-height: 56px;
+  padding: 12px 18px;
+  white-space: normal;
+  /* One fixed green so white text keeps its contrast in both themes */
+  background: #1b8a4b;
+  color: #fff;
+}
+.act__done {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  font-size: var(--fs-sm);
+  line-height: 20px;
+}
+.act__done svg {
+  flex: none;
+}
