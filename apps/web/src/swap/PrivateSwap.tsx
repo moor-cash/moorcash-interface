@@ -224,7 +224,13 @@ function PrivateSwapForm() {
     label = 'Keep a little of the output yourself, or add another address';
   else if (minOut > quote.amountOut)
     label = `More than the swap returns (${fmt(quote.out, decimalsOf(to))} ${to})`;
-  else if (planError) label = planError;
+  else if (planError)
+    // The button carries a short label; a longer reason goes in the note under it, so the button never overflows.
+    label = planError.startsWith('The relayer fee is paid from one separate')
+      ? 'Use a little less ETH'
+      : planError.length > 40
+        ? 'Can’t swap this amount'
+        : planError;
   else if (from === native && value + relayFees > balance + 1e-12)
     label = `Leave ${fmt(relayFees, 6)} ${native} for relayer fees`;
   else if (relayFees > privateBalance[native] + 1e-12)
@@ -336,6 +342,11 @@ function PrivateSwapForm() {
         primary={!action.disabled}
         onClick={open}
       />
+      <Reveal show={!!planError && label !== planError} gap={6}>
+        <p className="rate__note rate__note--warn" role="status">
+          {planError}
+        </p>
+      </Reveal>
       <Reveal show={!live && value > 0} gap={6}>
         <p className="rate__note">{feeLine}</p>
       </Reveal>

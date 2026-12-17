@@ -97,3 +97,13 @@
     animation: none;
   }
 }
+
+/* A trade box's action button always holds one line: a long reason is shown as a note under it instead. */
+.box .act {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.rate__note--warn {
+  color: var(--ink-2);
+}
