@@ -421,3 +421,18 @@ section.box {
   display: flex;
   justify-content: flex-end;
 }
+
+/* The summary line ("You get … · Moor fee …"): small print, both ends on one text baseline. */
+#panel .tsum__row {
+  align-items: baseline;
+  font-size: 13px;
+  line-height: 18px;
+}
+#panel .tsum__toggle,
+#panel .tsum__fee {
+  font-size: 13px;
+  line-height: 18px;
+}
+#panel .tsum__chev {
+  align-self: center;
+}
