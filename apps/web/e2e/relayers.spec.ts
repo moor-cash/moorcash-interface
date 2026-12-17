@@ -19,7 +19,7 @@ test('the relayer pages keep their layout before launch, list no relayer and fit
   await expect(page.getByRole('heading', { level: 1, name: 'Relayers' })).toBeVisible();
   await expect(page.getByText(/The relayer registry isn’t deployed yet/)).toBeVisible();
   await expect(page.getByText('No relayers registered yet')).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Moor runs no relayer' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'How it will work' })).toBeVisible();
   await expect(page.getByRole('link', { name: /Read how relayers work/ })).toBeVisible();
   // Only the labelled example, never a real-looking row.
   await expect(page.locator('.rl-rows .rl-row')).toHaveCount(0);
