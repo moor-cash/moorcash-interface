@@ -408,53 +408,6 @@
 .swapcol #panel .well:not(.well--pick):focus-within {
   box-shadow: inset 0 1px 0 var(--moor-light);
 }
-/* The seam: the two sides of a trade pinch to 8px where they meet, around the round hinge. */
-.swapcol #panel .well:has(+ .flip) {
-  border-bottom-left-radius: 8px;
-  border-bottom-right-radius: 8px;
-}
-.swapcol #panel .flip + .well {
-  border-top-left-radius: 8px;
-  border-top-right-radius: 8px;
-}
-
-/* ---- Hinge (flip) ---- */
-.swapcol #panel .flip__btn,
-.swapcol #panel .flip__btn:hover {
-  top: -22px;
-  width: 44px;
-  height: 44px;
-  border: 4px solid var(--trade-frame);
-  border-radius: 50%;
-  background: var(--moor-hinge);
-  background-clip: padding-box;
-  box-shadow:
-    inset 0 0 0 1px var(--hairline),
-    0 2px 6px -2px rgb(11 13 12 / 0.14);
-  color: var(--ink);
-  transition:
-    transform var(--press),
-    opacity var(--d-fast) var(--ease-out),
-    color var(--d-fast) var(--ease-out),
-    box-shadow var(--d-base) var(--ease-out);
-}
-@media (hover: hover) and (pointer: fine) {
-  .swapcol #panel .flip__btn:hover {
-    color: var(--moor-mark);
-    box-shadow:
-      inset 0 0 0 1px var(--moor-focus),
-      0 2px 6px -2px rgb(11 13 12 / 0.14);
-  }
-}
-.swapcol #panel .flip__btn:focus-visible {
-  outline: 2px solid var(--moor-focus);
-  outline-offset: 0;
-}
-/* Half a turn per press, landing on the spring curve. */
-.swapcol #panel .flip__btn svg {
-  transition: transform var(--d-slow) var(--ease-settle);
-}
-
 /* ---- Tab switch: the new panel drifts in from the side it was reached from, on the spring curve ---- */
 #panel .box__panel--in {
   animation: moor-panel-fade var(--d-base) var(--ease-out);

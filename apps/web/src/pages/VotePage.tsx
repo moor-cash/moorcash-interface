@@ -4,7 +4,7 @@ import { RefreshLinear } from '../components/icons';
 
 import { Link } from '../components/Link';
 import { Mark } from '../components/Mark';
-import { PresenceBoundary, Reveal } from '../components/Presence';
+import { PresenceBoundary } from '../components/Presence';
 import { VOTE_PATH, type VoteView } from '../content/pages';
 import { DURATION, EASE_OUT } from '../lib/motion';
 import { useSession } from '../lib/session';
@@ -12,7 +12,7 @@ import { OpenConnect } from '../swap/connect';
 import { LockPanel } from '../vote/LockPanel';
 import { DEMO_ACTIONS, EXAMPLE_NAMES, exampleGov } from '../vote/example';
 import { AddressNames } from '../vote/addressNames';
-import { PendingLine, RiskNote, RulesCard } from '../vote/parts';
+import { RiskNote, RulesCard } from '../vote/parts';
 import { draftGov, pendingOf } from '../vote/pending';
 import { ProposalDetail } from '../vote/ProposalDetail';
 import { ProposalList, ProposalListLoading } from '../vote/ProposalList';
@@ -216,9 +216,6 @@ export default function VotePage({
 
   return (
     <div className="vote" data-narrow={view.view === 'new' || undefined}>
-      <Reveal show={!!pending && view.view !== 'example' && view.view !== 'missing'}>
-        {pending && <PendingLine pending={pending} />}
-      </Reveal>
       <AnimatePresence mode="wait" initial={false}>
         <m.div key={key} {...viewMotion}>
           <PresenceBoundary>{content}</PresenceBoundary>

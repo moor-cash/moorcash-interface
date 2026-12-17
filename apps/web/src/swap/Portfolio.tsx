@@ -659,56 +659,30 @@ function SplitCard({
   );
 }
 
-/**
- * A rounded square with one tight corner, the shape the page's tiles, banner and section marks share. Centred on
- * (cx, cy), side `size`; the bottom-left corner is the tight one.
- */
-function tagPath(cx: number, cy: number, size: number) {
-  const h = size / 2;
-  const r = size * 0.24;
-  const t = size * 0.07;
-  const [x0, y0, x1, y1] = [cx - h, cy - h, cx + h, cy + h];
-  return (
-    `M${x0 + r},${y0}H${x1 - r}A${r},${r} 0 0 1 ${x1},${y0 + r}V${y1 - r}` +
-    `A${r},${r} 0 0 1 ${x1 - r},${y1}H${x0 + t}A${t},${t} 0 0 1 ${x0},${y1 - t}V${y0 + r}` +
-    `A${r},${r} 0 0 1 ${x0 + r},${y0}Z`
-  );
-}
-
-const RINGS = [96, 152, 208, 264, 320];
-
-/** The sample wallet's banner: the ask on the left, nested tag rings drifting slowly on the right. */
+/** A lime banner over the sample wallet, with a few loose MOOR shapes cut off at its edges. */
 function DemoBanner({ onConnect }: { onConnect: () => void }) {
   return (
     <div className="pfd__banner">
-      <svg className="pfd__art" viewBox="0 0 360 240" aria-hidden="true">
-        <g className="pfd__rings">
-          {RINGS.map((size, i) => (
-            <path
-              key={size}
-              className="pfd__ring"
-              d={tagPath(250, 132, size)}
-              style={{ '--k': i } as CSSProperties}
-            />
-          ))}
-        </g>
-        <path className="pfd__tag" d={tagPath(250, 132, 52)} />
-        <rect className="pfd__tag-gem" x="244" y="126" width="12" height="12" rx="2.5" />
-        <rect className="pfd__gem pfd__gem--a" x="96" y="40" width="10" height="10" rx="2" />
-        <rect className="pfd__gem pfd__gem--b" x="64" y="176" width="7" height="7" rx="1.5" />
-        <rect className="pfd__gem pfd__gem--c" x="150" y="210" width="8" height="8" rx="2" />
+      <svg className="pfd__shape pfd__shape--blob-a" viewBox="0 0 120 120" aria-hidden="true">
+        <path d="M62 6c26 2 48 20 51 45 3 26-14 51-40 60-27 9-58-2-68-27C-5 59 8 30 30 15 40 9 50 5 62 6Z" />
       </svg>
-      <div className="pfd__banner-copy">
-        <p className="pfd__banner-title">
-          <b>Connect a wallet</b>
-        </p>
-        <p className="pfd__banner-text">
-          See your private and public balances on every network, and how they moved.
-        </p>
-        <button type="button" className="pfd__sign pfd__banner-cta" onClick={onConnect}>
-          Connect
-        </button>
-      </div>
+      <svg className="pfd__shape pfd__shape--blob-b" viewBox="0 0 120 120" aria-hidden="true">
+        <path d="M58 4c30-2 58 22 58 52 0 31-25 58-57 60C28 118 4 96 4 66 4 37 27 6 58 4Z" />
+      </svg>
+      <svg className="pfd__shape pfd__shape--coin" viewBox="0 0 80 80" aria-hidden="true">
+        <circle cx="40" cy="40" r="37" />
+        <circle cx="40" cy="40" r="26" />
+      </svg>
+      <span className="pfd__shape pfd__shape--sq pfd__shape--sq-a" aria-hidden="true" />
+      <span className="pfd__shape pfd__shape--sq pfd__shape--sq-b" aria-hidden="true" />
+      <span className="pfd__shape pfd__shape--sq pfd__shape--sq-c" aria-hidden="true" />
+      <span className="pfd__shape pfd__shape--sq pfd__shape--sq-d" aria-hidden="true" />
+      <p className="pfd__banner-text">
+        <b>Connect a wallet</b> to view your portfolio
+      </p>
+      <button type="button" className="pfd__sign pfd__banner-cta" onClick={onConnect}>
+        Connect
+      </button>
     </div>
   );
 }
@@ -750,7 +724,10 @@ function Figure({
       </p>
       <p className="pfd__pnl" aria-live={picked ? 'off' : undefined}>
         <Delta tone={toneOf(shown?.usd ?? null)} />
-        <span>{mask(moveText(shown))}</span>
+        {/* The amount and percent take the move's colour; the date or range words keep the muted ink. */}
+        <span className="pfd__move" data-tone={toneOf(shown?.usd ?? null)}>
+          {mask(moveText(shown))}
+        </span>
         <span>{picked ? utcTime(picked.t) : rangeText}</span>
       </p>
     </div>
@@ -782,9 +759,6 @@ function saveKnown(wallet: string, book: string, knownKey: string) {
   }
   recordSnapshot(wallet, book, { v, c, p });
 }
-
-/** "0x1234567890…12345678": longer than the name above it, for telling two similar addresses apart. */
-const longShort = (a: string) => (a.length > 22 ? `${a.slice(0, 10)}…${a.slice(-8)}` : a);
 
 type Holding = {
   t: Token;
@@ -1222,7 +1196,7 @@ export function Portfolio({
 
   const overview = (
     <div className="pfd__over" ref={overRef}>
-      <div className="pfd__card pfd__hero pfd__sec" style={secIndex(0)}>
+      <div className="pfd__hero pfd__sec" style={secIndex(0)}>
         <div className="pfd__top">
           {showFigures && total !== null ? (
             <Figure
@@ -1732,7 +1706,6 @@ export function Portfolio({
           ) : (
             <span className="pfd__who" title={walletAddress}>
               <span className="pfd__addr">{address}</span>
-              {walletAddress && <small className="pfd__full">{longShort(walletAddress)}</small>}
             </span>
           )}
           <div className="pfd__tools">

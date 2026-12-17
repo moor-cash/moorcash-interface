@@ -93,28 +93,16 @@
   gap: 0;
   margin-right: auto;
   min-width: 0;
-  transform: translate(calc(var(--f) * -24px), calc(var(--f) * 10px));
-}
-/* The sample's name is one line, already centred on the row, so it only moves in beside the smaller picture. */
-.pfd[data-demo] .pfd__who {
+  /* One line, already centred on the row, so it only moves in beside the smaller picture. */
   transform: translateX(calc(var(--f) * -24px));
 }
-.pfd__addr,
-.pfd__full {
+.pfd__addr {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.pfd__addr {
   font-size: var(--fs-lg);
   line-height: 24px;
   font-weight: var(--fw-body);
-}
-.pfd__full {
-  font-size: var(--fs-ui);
-  line-height: 18px;
-  color: color-mix(in oklab, var(--ink) 35%, transparent);
-  opacity: calc(1 - var(--f) * 1.6);
 }
 .pfd__tools {
   display: flex;
@@ -249,9 +237,9 @@
   }
 }
 
-/* ---- Overview: the value card, one row of actions, the split and the returns side by side, then the activity
-   timeline beside the tokens. Every card is solid, so the page grain stays in the background and never runs under
-   figures or text. ---- */
+/* ---- Overview: the total and its chart on the page itself, one row of actions, the split and the returns side by
+   side, then the activity timeline beside the tokens. Every card is solid, so the page grain stays in the background
+   and never runs under figures or text. ---- */
 .pfd__over {
   display: grid;
   gap: 16px;
@@ -284,6 +272,7 @@
 }
 .pfd__hero {
   display: grid;
+  min-width: 0;
   padding-bottom: 16px;
 }
 /* The total and its change on the left, the balance switch level with the total on the right. */
@@ -543,9 +532,9 @@
 }
 
 /* ---- Value chart ----
-   The plot runs edge to edge across its column. A lime dot grid sits behind it with its first row on the plot's top
-   edge, so the tiles beside it line up with that row. Value labels stand inside the right edge; the latest point
-   wears a small diamond. */
+   The plot runs edge to edge across its column. A neutral dot grid sits behind it with its first row on the plot's
+   top edge, so the tiles beside it line up with that row. Value labels stand inside the right edge; the latest point
+   wears a round dot with a soft halo. */
 .vchart {
   min-width: 0;
   margin: 16px 0 0;
@@ -573,28 +562,17 @@
   border-radius: var(--r-sm);
   box-shadow: 0 0 0 2px var(--ink);
 }
-/* Lime dots every 20px, the first row on the top edge, thinning out toward the left. */
+/* Dots every 20px, the first row on the top edge, thinning out toward the left. */
 .vchart__grid {
   position: absolute;
   inset: 0;
-  background-image: radial-gradient(
-    circle,
-    color-mix(in oklab, var(--hue-lime) 34%, transparent) 1px,
-    transparent 1.2px
-  );
+  background-image: radial-gradient(circle, var(--hairline-strong) 1px, transparent 1.2px);
   background-size: 20px 20px;
   background-position: -9px -9px;
   -webkit-mask-image: linear-gradient(90deg, transparent, #000 56px);
   mask-image: linear-gradient(90deg, transparent, #000 56px);
   pointer-events: none;
   animation: vchart-in var(--d-slow) var(--ease-out) both;
-}
-[data-theme='dark'] .vchart__grid {
-  background-image: radial-gradient(
-    circle,
-    color-mix(in oklab, var(--hue-lime) 22%, transparent) 1px,
-    transparent 1.2px
-  );
 }
 /* Out of the flow, so the drawing never props the plot open: the plot takes its column's width and the chart reads
    that width back. */
@@ -661,7 +639,7 @@
   background: linear-gradient(90deg, currentColor 40%, transparent 0) 0 0 / 5px 1px;
   opacity: 0.4;
 }
-/* The picked point: a tone-coloured diamond ringed in the page colour, with a soft square glow. */
+/* The picked point: a tone-coloured dot ringed in the page colour, with a soft halo. */
 .vchart__dot {
   width: 0;
   height: 0;
@@ -669,21 +647,21 @@
 .vchart__dot::before,
 .vchart__dot::after,
 .vchart__end-mark,
-.vchart__end-mark::before {
+.vchart__end-mark::before,
+.vchart__end-mark::after {
   content: '';
   position: absolute;
-  border-radius: 3px;
+  border-radius: 50%;
   background: currentColor;
-  rotate: 45deg;
 }
 .vchart__dot::before {
   inset: -12px;
-  border-radius: 6px;
-  opacity: 0.16;
+  opacity: 0.2;
 }
-.vchart__dot::after {
-  inset: -5.5px;
-  box-shadow: 0 0 0 2px var(--bg);
+.vchart__dot::after,
+.vchart__end-mark {
+  inset: -5px;
+  box-shadow: 0 0 0 1.6px var(--bg);
 }
 .vchart__y {
   position: absolute;
@@ -703,7 +681,7 @@
   transition: transform var(--d-move) var(--ease-settle);
   animation: vchart-in var(--d-base) var(--ease-out) both;
 }
-/* The resting end of the line: the same diamond, with a square ripple that breathes outward. */
+/* The resting end of the line: the same dot, with a halo that breathes outward. */
 .vchart__end {
   position: absolute;
   top: 0;
@@ -716,26 +694,23 @@
 .vchart__plot[data-hover] .vchart__end {
   opacity: 0;
 }
-.vchart__end-mark {
-  inset: -4.5px;
-  border-radius: 2px;
-  box-shadow: 0 0 0 2px var(--bg);
-}
-.vchart__end-mark::before {
-  inset: -4px;
-  border-radius: 4px;
-  rotate: 0deg;
+.vchart__end-mark::before,
+.vchart__end-mark::after {
+  inset: -9px;
   opacity: 0;
-  animation: vchart-ripple 2.4s var(--ease-out) infinite;
+  animation: vchart-pulse 2s var(--ease-out) infinite;
 }
-@keyframes vchart-ripple {
+.vchart__end-mark::after {
+  animation-delay: 1s;
+}
+@keyframes vchart-pulse {
   from {
-    opacity: 0.34;
-    transform: scale(0.6);
+    opacity: 0.32;
+    transform: scale(0.4);
   }
   to {
     opacity: 0;
-    transform: scale(2.1);
+    transform: scale(1);
   }
 }
 @keyframes vchart-in {
@@ -1437,119 +1412,121 @@
 .pfd__lead .pfd__sentinel {
   top: calc(100% + 64px);
 }
-/* A lime tag: soft gradient, faint lime ring, one tight corner. The ask sits on the left; nested tag rings drift
-   on the right, around a solid tag that carries the chart's diamond. */
+/* A soft lime banner on a faint square grid, with a few loose MOOR shapes cut off at its edges. */
 .pfd__banner {
+  --grid-line: color-mix(in oklab, var(--hue-lime) 12%, transparent);
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  display: flex;
-  align-items: center;
-  min-height: 216px;
-  padding: 32px 40px;
-  border-radius: 28px 28px 28px 10px;
-  background: linear-gradient(
-    110deg,
-    color-mix(in oklab, var(--accent) 9%, var(--bg)),
-    color-mix(in oklab, var(--accent) 24%, var(--bg))
-  );
-  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--hue-lime) 16%, transparent);
+  display: grid;
+  justify-items: center;
+  gap: 16px;
+  padding: 40px 24px;
+  border-radius: var(--r-lg);
+  background-color: color-mix(in oklab, var(--accent) 14%, var(--bg));
+  background-image:
+    linear-gradient(var(--grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
+  background-size: 24px 24px;
+  background-position: center;
+  text-align: center;
 }
 [data-theme='dark'] .pfd__banner {
-  background: linear-gradient(
-    110deg,
-    color-mix(in oklab, var(--accent) 4%, var(--bg)),
-    color-mix(in oklab, var(--accent) 12%, var(--bg))
-  );
-}
-.pfd__banner-copy {
-  position: relative;
-  display: grid;
-  justify-items: start;
-  max-width: 400px;
-}
-.pfd__banner-title {
-  margin: 0;
-  font-size: var(--fs-xl);
-  line-height: 30px;
-  letter-spacing: -0.01em;
-}
-.pfd__banner-title b {
-  font-weight: var(--fw-ui);
-  color: var(--ink);
+  --grid-line: color-mix(in oklab, var(--hue-lime) 9%, transparent);
+  background-color: color-mix(in oklab, var(--accent) 8%, var(--bg));
 }
 .pfd__banner-text {
-  margin: 6px 0 20px;
-  font-size: var(--fs-base);
-  line-height: 22px;
+  position: relative;
+  max-width: 32ch;
+  margin: 0;
+  font-size: var(--fs-lg);
+  line-height: 26px;
   color: var(--ink-3);
-  text-wrap: pretty;
+  text-wrap: balance;
+}
+.pfd__banner-text b {
+  color: var(--ink);
+  font-weight: var(--fw-ui);
 }
 /* Solid lime, the page's one loud action. */
 .pfd__banner .pfd__banner-cta {
+  position: relative;
   min-width: 148px;
   height: 46px;
   padding: 0 20px;
   font-size: var(--fs-base);
 }
-.pfd__art {
+.pfd__shape {
   position: absolute;
   z-index: -1;
-  top: 50%;
-  right: 0;
-  width: 420px;
-  height: 280px;
-  transform: translateY(-50%);
   pointer-events: none;
 }
-.pfd__ring {
+.pfd__shape--blob-a {
+  top: -48px;
+  left: -40px;
+  width: 128px;
+  height: 128px;
+  fill: var(--accent);
+  opacity: 0.7;
+}
+.pfd__shape--blob-b {
+  right: -56px;
+  bottom: -76px;
+  width: 156px;
+  height: 156px;
+  fill: var(--accent);
+  opacity: 0.45;
+}
+.pfd__shape--coin {
+  top: -24px;
+  right: 9%;
+  width: 72px;
+  height: 72px;
   fill: none;
   stroke: var(--hue-lime);
-  stroke-width: 1.5;
-  opacity: calc(0.4 - var(--k) * 0.07);
+  stroke-width: 2;
+  opacity: 0.45;
 }
-/* The rings breathe one after another, outward, so the art feels alive without ever pulling the eye. */
-.pfd__ring {
-  transform-box: view-box;
-  transform-origin: 250px 132px;
-  animation: pfd-breathe 6s var(--ease-in-out) infinite alternate;
-  animation-delay: calc(var(--k) * -0.9s);
+.pfd__shape--coin circle:last-child {
+  stroke-dasharray: 3 5;
+  stroke-linecap: round;
 }
-@keyframes pfd-breathe {
-  to {
-    transform: scale(1.035) rotate(1.5deg);
-  }
-}
-.pfd__tag {
-  fill: var(--accent);
-  stroke: color-mix(in oklab, var(--hue-lime) 40%, transparent);
-  stroke-width: 1;
-}
-.pfd__tag-gem {
-  fill: var(--accent-ink);
-  transform-box: fill-box;
-  transform-origin: center;
-  rotate: 45deg;
-}
-.pfd__gem {
-  fill: var(--hue-lime);
+.pfd__shape--sq {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  background: var(--hue-lime);
   opacity: 0.3;
-  transform-box: fill-box;
-  transform-origin: center;
-  rotate: 45deg;
-  animation: pfd-float 7s var(--ease-in-out) infinite alternate;
 }
-.pfd__gem--b {
-  animation-delay: -2.4s;
+.pfd__shape--sq-a {
+  bottom: 20px;
+  left: 15%;
+  transform: rotate(14deg);
 }
-.pfd__gem--c {
-  opacity: 0.2;
-  animation-delay: -4.8s;
+.pfd__shape--sq-b {
+  top: 58%;
+  left: 5%;
+  width: 8px;
+  height: 8px;
+  transform: rotate(-10deg);
 }
-@keyframes pfd-float {
-  to {
-    translate: 0 -6px;
-  }
+.pfd__shape--sq-c {
+  right: 21%;
+  bottom: 18px;
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--hue-lime);
+  opacity: 0.5;
+  transform: rotate(-18deg);
+}
+.pfd__shape--sq-d {
+  top: 34%;
+  right: 4%;
+  width: 9px;
+  height: 9px;
+  transform: rotate(22deg);
+}
+[data-theme='dark'] :is(.pfd__shape--blob-a, .pfd__shape--blob-b) {
+  opacity: 0.3;
 }
 .pfd__avatar--demo {
   display: grid;
@@ -1729,27 +1706,13 @@ li.pfd__row {
     padding: 0 8px;
     font-size: var(--fs-xs);
   }
-  /* Stacked: the copy on top, the rings pushed up into the far corner behind it. */
   .pfd__banner {
-    align-items: flex-end;
-    min-height: 248px;
-    padding: 28px 20px 24px;
-    border-radius: 24px 24px 24px 8px;
+    padding: 32px 20px;
   }
-  .pfd__art {
-    top: -64px;
-    right: -112px;
-    width: 360px;
-    height: 240px;
-    transform: none;
-    opacity: 0.7;
-  }
-  .pfd__banner-title {
-    font-size: var(--fs-lg);
-    line-height: 26px;
-  }
-  .pfd__banner-text {
-    margin-bottom: 16px;
+  .pfd__shape--coin {
+    top: -36px;
+    width: 60px;
+    height: 60px;
   }
   /* On a phone the banner sits 16px lower, under the taller header gap. */
   .pfd__lead {
@@ -1802,10 +1765,9 @@ li.pfd__row {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  /* A still diamond, still rings and gems, no entrances; everything lands in place. */
+  /* A still halo on the end dot, no entrances; everything lands in place. */
   .vchart__end-mark::before,
-  .pfd__ring,
-  .pfd__gem,
+  .vchart__end-mark::after,
   .pfd__row > td,
   li.pfd__row,
   .pfd__row .pfd__fill,
@@ -1831,5 +1793,9 @@ li.pfd__row {
   }
   .pfd__dock {
     transform: translate(-50%, 0);
+  }
+  .vchart__end-mark::before {
+    opacity: 0.2;
+    transform: none;
   }
 }

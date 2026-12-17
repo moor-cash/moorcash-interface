@@ -49,13 +49,7 @@ describe('vote page before Governance exists', () => {
       await screen.findByRole('heading', { level: 1, name: 'Governance' }),
     ).toBeInTheDocument();
     expect(screen.queryByText('Not live yet')).toBeNull();
-    expect(
-      screen.getByText(/Voting opens once Governance is deployed with the Moor token/),
-    ).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /How voting works/ })).toHaveAttribute(
-      'href',
-      '/docs/governance',
-    );
+    expect(screen.queryByText(/Voting opens once Governance is deployed/)).toBeNull();
     expect(screen.getByRole('button', { name: 'New proposal' })).toBeEnabled();
     expect(screen.getByRole('tablist', { name: 'Filter proposals' })).toBeInTheDocument();
     expect(screen.getByText('No proposals yet')).toBeInTheDocument();
@@ -111,7 +105,6 @@ describe('vote page before Governance exists', () => {
     window.history.replaceState(null, '', '/vote/new');
     render(<App />);
     expect(await screen.findByRole('heading', { name: 'New proposal' })).toBeInTheDocument();
-    expect(screen.getByText(/Voting opens once/)).toBeInTheDocument();
     fireEvent.click(await screen.findByRole('radio', { name: 'Voting rules' }));
     fireEvent.change(screen.getByRole('textbox', { name: /^Quorum/ }), { target: { value: '15' } });
     fireEvent.click(screen.getByRole('button', { name: 'Next' }));

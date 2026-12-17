@@ -9,7 +9,15 @@ import {
   type ChainId,
   type Symbol,
 } from '../lib/market';
-import { DAY, HOUR, MINUTE, type Point, type Range, type Scope } from '../lib/portfolioHistory';
+import {
+  DAY,
+  HOUR,
+  MINUTE,
+  RANGE_STEP,
+  type Point,
+  type Range,
+  type Scope,
+} from '../lib/portfolioHistory';
 import type { Returns } from '../lib/returns';
 
 export const DEMO_NAME = 'Demo wallet';
@@ -126,13 +134,13 @@ export function demoActivity(now: number): Activity[] {
 }
 
 /** Points drawn per range, the time they span and how much the value grew over it. */
-const SHAPE: Record<Range, { n: number; span: number; growth: number; swing: number }> = {
-  '1H': { n: 60, span: HOUR, growth: 0.004, swing: 0.003 },
-  '1D': { n: 96, span: DAY, growth: 0.018, swing: 0.009 },
-  '1W': { n: 84, span: 7 * DAY, growth: 0.042, swing: 0.02 },
-  '1M': { n: 90, span: 30 * DAY, growth: -0.021, swing: 0.035 },
-  '1Y': { n: 120, span: 365 * DAY, growth: 0.38, swing: 0.08 },
-  All: { n: 120, span: 540 * DAY, growth: 1.15, swing: 0.1 },
+const SHAPE: Record<Range, { span: number; growth: number; swing: number }> = {
+  '1H': { span: HOUR, growth: 0.004, swing: 0.003 },
+  '1D': { span: DAY, growth: 0.018, swing: 0.009 },
+  '1W': { span: 7 * DAY, growth: 0.042, swing: 0.02 },
+  '1M': { span: 30 * DAY, growth: -0.021, swing: 0.035 },
+  '1Y': { span: 365 * DAY, growth: 0.38, swing: 0.08 },
+  All: { span: 540 * DAY, growth: 1.15, swing: 0.1 },
 };
 
 /** A small seeded generator (mulberry32), so every visit draws the same line. */
@@ -152,7 +160,9 @@ function seeded(seed: number) {
  * starts and ends on the trend, so the last point always matches the total above the chart.
  */
 export function demoSeries(range: Range, now: number, end: number): Point[] {
-  const { n, span, growth, swing } = SHAPE[range];
+  const { span, growth, swing } = SHAPE[range];
+  // One point per step of the range, the same spacing a real wallet's chart uses (1 min, 5 min, 30 min, 2 h, 1 d, 5 d).
+  const n = Math.round(span / RANGE_STEP[range]) + 1;
   const rand = seeded(RANGES_SEED[range]);
   const walk: number[] = [];
   let x = 0;
@@ -161,8 +171,8 @@ export function demoSeries(range: Range, now: number, end: number): Point[] {
     walk.push(x);
   }
   const smooth = walk.map((_, i) => {
-    const from = Math.max(0, i - 3);
-    const part = walk.slice(from, i + 4);
+    const from = Math.max(0, i - 1);
+    const part = walk.slice(from, i + 2);
     return part.reduce((s, v) => s + v, 0) / part.length;
   });
   // Pin both ends to zero, then scale the largest wander to 1.

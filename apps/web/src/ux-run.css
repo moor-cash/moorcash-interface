@@ -463,3 +463,34 @@ section.box {
     font-size: 26px;
   }
 }
+
+/* Value labels live in their own right-hand column of the chart, right-aligned, never over the line. */
+.vchart .vchart__y {
+  right: 0;
+  width: 56px;
+  text-align: right;
+  text-shadow: none;
+}
+
+/* The dotted grid stops where the value column starts, so no dot sits under a label. */
+.vchart__grid {
+  right: 64px;
+}
+
+/* The portfolio change line: up in green, down in red; the date beside it stays muted. */
+.pfd__move[data-tone='up'] {
+  color: var(--ok);
+}
+.pfd__move[data-tone='down'] {
+  color: var(--danger);
+}
+
+/* Everything drawn on the plot (grid, hover overlay, veil) stops at the value column, 12px short of the labels, so no
+   dot or line ever runs under a number. */
+.vchart .vchart__grid,
+.vchart .vchart__hover {
+  right: 64px;
+}
+.vchart .vchart__y {
+  width: 52px;
+}

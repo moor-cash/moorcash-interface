@@ -15,11 +15,13 @@ import { utcTime, type Point } from '../lib/portfolioHistory';
 export type Tone = 'up' | 'down' | 'flat';
 
 /** Plot height and the strip under it for the time labels. */
+/** The right-hand column that holds the value labels, so they never sit over the line. */
+const AXIS_GUTTER = 64;
 const H = 273;
 const AXIS = 28;
 /** Value labels stand about this far apart. */
-const VALUE_STEP_PX = 40;
-/** Room above and below so the stroke and the end marker are never clipped. */
+const VALUE_STEP_PX = 26;
+/** Room above and below so the stroke, the end dot and its halo are never clipped. */
 const PAD = 16;
 /**
  * The plot never spans less than this share of the value, so a price tick of a few dollars on a large balance draws
@@ -30,8 +32,6 @@ const MIN_SPAN = 0.01;
 const DRAW_IN = 560;
 /** Time constant of the crosshair's glide toward the picked point: it settles in about 150 ms. */
 const GLIDE_MS = 42;
-/** A value label this close to the resting end marker steps aside, so the two never overlap. */
-const END_CLEAR = 20;
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -192,9 +192,9 @@ function nearestIndex(points: Point[], t: number) {
 }
 
 /**
- * Value over time, edge to edge across its box: a line that fades in from the left, a fill that fades to nothing, a
- * lime dot grid, round value labels down the right and UTC time labels below. The latest point wears a small
- * diamond. Fewer than two points draw only a flat grey line.
+ * Value over time, edge to edge across its box: a thin line drawn straight from one recorded point to the next, a
+ * fill that fades to nothing, a dotted grid, round value labels down the right and UTC time labels below. The latest
+ * point wears a round dot with a soft halo. Fewer than two points draw only a flat grey line.
  *
  * Motion runs outside React: the first data sweeps in from the left, a new range or scope morphs the old line into
  * the new one on a spring, and the crosshair glides after the pointer on its own frame loop, so moving across the
@@ -226,6 +226,8 @@ export function ValueChart({
   const enough = points.length >= 2;
 
   const W = Math.max(0, width);
+  // With value labels, they get their own column on the right and the line runs edge to edge across the rest.
+  const PW = valueAxis ? Math.max(0, W - AXIS_GUTTER) : W;
   const t0 = points[0]?.t ?? 0;
   const t1 = points[points.length - 1]?.t ?? 0;
   const span = t1 - t0 || 1;
@@ -233,7 +235,7 @@ export function ValueChart({
     ? domainOf(Math.min(...points.map((p) => p.v)), Math.max(...points.map((p) => p.v)))
     : [0, 0];
   const range = hi - lo;
-  const x = (t: number) => ((t - t0) / span) * W;
+  const x = (t: number) => ((t - t0) / span) * PW;
   // A flat series sits in the middle instead of on the floor.
   const y = (v: number) => (range ? PAD + (1 - (v - lo) / range) * (H - 2 * PAD) : H / 2);
 
@@ -241,20 +243,18 @@ export function ValueChart({
     ? points.map((p) => [x(p.t), y(p.v)] as const)
     : ([
         [0, H / 2],
-        [W, H / 2],
+        [PW, H / 2],
       ] as const);
   const target = lineOf(xy);
   const line = pathOf(target);
-  const endY = xy[xy.length - 1]![1];
+  const top = enough ? Math.min(...xy.map(([, py]) => py)) : H / 2;
   const levels =
     valueAxis && enough && showValues && range
-      ? valueTicks(lo, hi, H - 2 * PAD).filter(
-          (v) => y(v) > 10 && y(v) < H - 10 && Math.abs(y(v) - endY) > END_CLEAR,
-        )
+      ? valueTicks(lo, hi, H - 2 * PAD).filter((v) => y(v) > 8 && y(v) < H - 8)
       : [];
 
   // A label centred on its moment would hang past either end, so those near the edges give way.
-  const ticks = enough ? timeTicks(t0, t1, W).filter((k) => x(k.t) > 24 && x(k.t) < W - 24) : [];
+  const ticks = enough ? timeTicks(t0, t1, PW).filter((k) => x(k.t) > 24 && x(k.t) < PW - 24) : [];
 
   const svgRef = useRef<SVGSVGElement>(null);
   const lineRef = useRef<SVGPathElement>(null);
@@ -273,9 +273,9 @@ export function ValueChart({
   const morph = useRef<AnimationPlaybackControls | null>(null);
   const hover = useRef({ on: false, cx: 0, tx: 0, px: 0, idx: -1, raf: 0, last: 0 });
   // The newest geometry and handlers, read by the effects and the frame loop without re-running them.
-  const latest = useRef({ target, points, W, enough, onPick, format, x });
+  const latest = useRef({ target, points, W: PW, enough, onPick, format, x });
   useLayoutEffect(() => {
-    latest.current = { target, points, W, enough, onPick, format, x };
+    latest.current = { target, points, W: PW, enough, onPick, format, x };
   });
 
   /** Puts the crosshair, the level line, the marker and the veil at the glide's current x, on the line as drawn. */
@@ -427,9 +427,9 @@ export function ValueChart({
   const fromPointer = (e: PointerEvent<HTMLDivElement>) => {
     if (!enough) return;
     const rect = e.currentTarget.getBoundingClientRect();
-    const px = Math.min(W, Math.max(0, e.clientX - rect.left));
+    const px = Math.min(PW, Math.max(0, e.clientX - rect.left));
     hover.current.px = px;
-    aim(nearestIndex(points, t0 + (px / (W || 1)) * span));
+    aim(nearestIndex(points, t0 + (px / (PW || 1)) * span));
   };
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
     if (!enough || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
@@ -467,33 +467,17 @@ export function ValueChart({
               id={`${id}-fill`}
               gradientUnits="userSpaceOnUse"
               x1="0"
-              y1={PAD}
+              y1={top}
               x2="0"
               y2={H}
             >
-              <stop offset="0" stopColor="currentColor" stopOpacity="0.3" />
-              <stop offset="0.45" stopColor="currentColor" stopOpacity="0.1" />
+              <stop offset="0" stopColor="currentColor" stopOpacity="0.37" />
+              <stop offset="0.3" stopColor="currentColor" stopOpacity="0.18" />
               <stop offset="1" stopColor="currentColor" stopOpacity="0" />
-            </linearGradient>
-            {/* The line gathers strength from the left, so the latest stretch reads first. */}
-            <linearGradient
-              id={`${id}-stroke`}
-              gradientUnits="userSpaceOnUse"
-              x1="0"
-              y1="0"
-              x2={W}
-              y2="0"
-            >
-              <stop offset="0" stopColor="currentColor" stopOpacity="0.35" />
-              <stop offset="0.3" stopColor="currentColor" stopOpacity="1" />
             </linearGradient>
           </defs>
           {enough && <path ref={areaRef} className="vchart__area" fill={`url(#${id}-fill)`} />}
-          <path
-            ref={lineRef}
-            className="vchart__line"
-            style={enough ? { stroke: `url(#${id}-stroke)` } : undefined}
-          />
+          <path ref={lineRef} className="vchart__line" />
         </svg>
         <span className="vchart__hover" aria-hidden="true">
           <span className="vchart__veil-box">

@@ -844,6 +844,7 @@
 }
 .vlock__guest {
   display: grid;
+  justify-items: start;
   gap: 12px;
 }
 .vlock__guest p {
@@ -870,10 +871,16 @@
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
+/* Sized to their labels like the relayer card's actions; on narrow screens they split the row in half. */
 .vlock__acts {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
+  display: flex;
+  flex-wrap: wrap;
   gap: 8px;
+}
+@media (max-width: 900px) {
+  .vlock__acts > * {
+    flex: 1 1 calc(50% - 4px);
+  }
 }
 .vlock__caption,
 .vlock__foot {
@@ -1423,6 +1430,16 @@ fieldset.vfield > legend {
 
 .vaction {
   display: grid;
+}
+/* On desktop the action closes the Results card, sized to its label and set on the card's padding. */
+.vresults > .vaction {
+  margin-top: var(--s-4);
+}
+.vresults > .vaction > .vbtn {
+  justify-self: start;
+}
+.vresults .vaction__caption {
+  padding-inline: 0;
 }
 .vaction__caption {
   margin: var(--s-2) 0 0;

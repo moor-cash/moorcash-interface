@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ComponentProps } from 'react';
+import { useCallback, useEffect, useState, type ComponentProps, type ReactNode } from 'react';
 import { ArrowLeftLinear, HourglassBold } from '../components/icons';
 
 import { Link } from '../components/Link';
@@ -35,7 +35,17 @@ import { ErrorLine, TxButton, TxSteps } from '../components/chain/parts';
 import { ShortWho } from './names';
 import { useNow } from '../components/chain/useNow';
 
-function Results({ live, p, closed }: { live: LiveGov; p: ProposalData; closed: boolean }) {
+function Results({
+  live,
+  p,
+  closed,
+  children,
+}: {
+  live: LiveGov;
+  p: ProposalData;
+  closed: boolean;
+  children?: ReactNode;
+}) {
   const { decimals, symbol } = live.token;
   const cast = p.forVotes + p.againstVotes;
   const quorumMet = cast >= p.quorum;
@@ -107,6 +117,7 @@ function Results({ live, p, closed }: { live: LiveGov; p: ProposalData; closed: 
         </div>
       </dl>
       <QuorumMeter cast={cast} quorum={p.quorum} />
+      {children}
     </section>
   );
 }
@@ -230,7 +241,7 @@ export function ProposalDetail({
     <div className="vaction">
       {action.execute ? (
         <TxButton
-          wide
+          wide={phone}
           phase={exec.phase}
           idle={action.label}
           done="Executed"
@@ -240,7 +251,7 @@ export function ProposalDetail({
       ) : (
         <button
           type="button"
-          className={`act act--sm ${action.run ? 'act--accent' : 'act--quiet'} vbtn vbtn--wide`}
+          className={`act act--sm ${action.run ? 'act--accent' : 'act--quiet'} vbtn${phone ? ' vbtn--wide' : ''}`}
           disabled={!action.run}
           onClick={action.run}
         >
@@ -287,8 +298,9 @@ export function ProposalDetail({
 
       <div className="vdetail__grid">
         <aside className="vdetail__aside">
-          <Results live={live} p={p} closed={state !== 'active'} />
-          {!phone && actionBlock}
+          <Results live={live} p={p} closed={state !== 'active'}>
+            {!phone && actionBlock}
+          </Results>
           <section className="vcard" aria-labelledby="vstages-title">
             <h2 id="vstages-title" className="vcard__title">
               Time and stages
