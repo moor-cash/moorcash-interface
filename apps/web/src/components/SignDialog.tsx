@@ -1,11 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { AutoHeight } from './AutoHeight';
-import { ConnectedWalletMark } from './ConnectWallet';
-import { CloseLinear } from './icons';
+import { CloseLinear, ShieldCheckBold } from './icons';
 import { Overlay } from './Overlay';
 import { FadeRow, Swap } from './Presence';
-import { Shield } from './Shield';
 import { isUserRejection } from '../lib/onchain';
 import { useSession } from '../lib/session';
 import { OpenSign } from '../swap/connect';
@@ -115,11 +113,9 @@ function SignBody({
         <button type="button" className="sigdlg__close" aria-label="Close" onClick={onClose}>
           <CloseLinear size={20} aria-hidden="true" />
         </button>
-        <span className="sigdlg__mark" data-waiting={failed ? undefined : ''}>
-          <ConnectedWalletMark />
-          <span className="sigdlg__badge">
-            <Shield kind="private" size={16} />
-          </span>
+        {/* One clean mark: the private shield on a soft lime disc, with a ring that breathes while the wallet asks. */}
+        <span className="sigdlg__seal" data-waiting={failed ? undefined : ''} aria-hidden="true">
+          <ShieldCheckBold size={32} />
         </span>
         <h2 className="sigdlg__title">{SIGN_TITLE}</h2>
         <Swap k={failed ? 'failed' : 'waiting'} as="div" className="sigdlg__status" y={4}>

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { AnimatePresence, m } from 'motion/react';
 import { AddLinear } from '../components/icons';
 
@@ -63,11 +63,23 @@ function ExampleRow() {
   );
 }
 
-/**
- * The list header, the example, the All / Active / Closed filter and the proposals, newest first. `live` is null
- * before voting opens: the list is empty then, and the rules come from `parameters`.
- */
-export function ProposalList({
+const SUB = 'Proposals to upgrade Moor’s contracts or change the voting rules.';
+
+/** The page header. It spans the whole page, above the list and the side panel, with its action on the title's line. */
+export function ListHead({ children }: { children?: ReactNode }) {
+  return (
+    <header className="vhead">
+      <div>
+        <h1 className="vhead__title">Governance</h1>
+        <p className="vhead__sub">{SUB}</p>
+      </div>
+      {children}
+    </header>
+  );
+}
+
+/** "New proposal", greyed with the reason when the connected wallet hasn't locked enough to propose. */
+export function ProposeButton({
   live,
   account,
   parameters,
@@ -76,10 +88,43 @@ export function ProposalList({
   account: AccountGov | null;
   parameters: Parameters;
 }) {
+  const canPropose = !live || !account || account.locked >= proposalThreshold(live);
+  const pct = bpsText(parameters.proposalThresholdBps);
+  return (
+    <span className="vtip" data-tip={canPropose ? undefined : `Needs ${pct}% of the supply locked`}>
+      <button
+        type="button"
+        className="act act--sm act--accent vbtn"
+        disabled={!canPropose}
+        aria-describedby={canPropose ? undefined : 'vhead-need'}
+        onClick={() => navigate(`${VOTE_PATH}/new`)}
+      >
+        <AddLinear size={16} aria-hidden="true" />
+        New proposal
+      </button>
+      {!canPropose && (
+        <span id="vhead-need" className="sr-only">
+          Needs {pct}% of the supply locked to propose.
+        </span>
+      )}
+    </span>
+  );
+}
+
+/**
+ * The All / Active / Closed filter, the proposals newest first, and the example under them. `live` is null before
+ * voting opens: the list is empty then, and the rules come from `parameters`.
+ */
+export function ProposalList({
+  live,
+  parameters,
+}: {
+  live: LiveGov | null;
+  parameters: Parameters;
+}) {
   const now = useNow();
   const [filter, setFilter] = useState<Filter>('all');
   const reduce = useReducedMotion();
-  const canPropose = !live || !account || account.locked >= proposalThreshold(live);
   const proposals = live?.proposals ?? [];
   const shown = proposals.filter((p) => {
     if (filter === 'all' || !live) return true;
@@ -90,37 +135,6 @@ export function ProposalList({
 
   return (
     <div className="vlist">
-      <header className="vhead">
-        <div>
-          <h1 className="vhead__title">Governance</h1>
-          <p className="vhead__sub">
-            Proposals to upgrade Moor’s contracts or change the voting rules.
-          </p>
-        </div>
-        <span
-          className="vtip"
-          data-tip={canPropose ? undefined : `Needs ${pct}% of the supply locked`}
-        >
-          <button
-            type="button"
-            className="act act--sm act--accent vbtn"
-            disabled={!canPropose}
-            aria-describedby={canPropose ? undefined : 'vhead-need'}
-            onClick={() => navigate(`${VOTE_PATH}/new`)}
-          >
-            <AddLinear size={16} aria-hidden="true" />
-            New proposal
-          </button>
-          {!canPropose && (
-            <span id="vhead-need" className="sr-only">
-              Needs {pct}% of the supply locked to propose.
-            </span>
-          )}
-        </span>
-      </header>
-
-      <ExampleRow />
-
       <div className="vfilter" role="tablist" aria-label="Filter proposals">
         {FILTERS.map((f) => (
           <button
@@ -184,6 +198,8 @@ export function ProposalList({
           </Reveal>
         </>
       )}
+
+      <ExampleRow />
     </div>
   );
 }
@@ -192,14 +208,6 @@ export function ProposalList({
 export function ProposalListLoading() {
   return (
     <div className="vlist" aria-busy="true" aria-label="Loading proposals">
-      <header className="vhead">
-        <div>
-          <h1 className="vhead__title">Governance</h1>
-          <p className="vhead__sub">
-            Proposals to upgrade Moor’s contracts or change the voting rules.
-          </p>
-        </div>
-      </header>
       <ul className="vrows">
         {[0, 1, 2].map((i) => (
           <li key={i} className="vrow vrow--ghost">

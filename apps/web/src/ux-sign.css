@@ -163,3 +163,38 @@
 .hist-empty__act {
   margin-top: 16px;
 }
+
+/* The dialog's mark: a 64px soft lime disc holding the green check shield; a faint ring breathes out while waiting. */
+.sigdlg__seal {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  margin: 4px auto 0;
+  border-radius: 50%;
+  background: color-mix(in oklab, var(--accent) 22%, var(--box));
+}
+.sigdlg__seal::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  box-shadow: 0 0 0 0 color-mix(in oklab, var(--accent) 45%, transparent);
+}
+.sigdlg__seal[data-waiting]::after {
+  animation: sigdlg-breathe 1.8s var(--ease-out) infinite;
+}
+@keyframes sigdlg-breathe {
+  from {
+    box-shadow: 0 0 0 0 color-mix(in oklab, var(--accent) 45%, transparent);
+  }
+  to {
+    box-shadow: 0 0 0 14px transparent;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sigdlg__seal[data-waiting]::after {
+    animation: none;
+  }
+}

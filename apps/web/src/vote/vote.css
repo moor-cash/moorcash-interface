@@ -35,7 +35,7 @@
   display: grid;
   gap: 16px;
 }
-/* On phones the list header comes first, then voting power, then the proposals; the risk note closes the page. */
+/* On phones voting power comes first under the header, then the proposals; the risk note closes the page. */
 @media (max-width: 900px) {
   .vpage {
     grid-template-columns: minmax(0, 1fr);
@@ -54,9 +54,6 @@
   .vpage:has(> .vpage__main > .vlist) > .vpage__side,
   .vpage__main > .vlist {
     display: contents;
-  }
-  .vpage__main > .vlist > .vhead {
-    order: -2;
   }
   .vpage:has(> .vpage__main > .vlist) > .vpage__side > * {
     order: -1;
@@ -508,7 +505,7 @@
 .vfilter {
   margin-bottom: 12px;
 }
-.vrow--example + .vfilter {
+.vlist > .vrow--example {
   margin-top: 20px;
 }
 .vseg {
@@ -837,7 +834,7 @@
 }
 .vlock__body {
   display: grid;
-  gap: 14px;
+  gap: 12px;
 }
 .vlock__toggle + div .vlock__body {
   padding-top: 20px;
@@ -871,16 +868,11 @@
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
-/* Sized to their labels like the relayer card's actions; on narrow screens they split the row in half. */
+/* Lock and Unlock split the row in two equal halves. */
 .vlock__acts {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
   gap: 8px;
-}
-@media (max-width: 900px) {
-  .vlock__acts > * {
-    flex: 1 1 calc(50% - 4px);
-  }
 }
 .vlock__caption,
 .vlock__foot {
@@ -890,8 +882,11 @@
   color: var(--ink-2);
 }
 .vlock__foot {
-  padding-top: 4px;
   color: var(--ink-3);
+}
+/* The body's gap already spaces the not-yet line from the buttons. */
+.vlock__body > .vnotyet {
+  margin: 0;
 }
 .vlock__old {
   display: flex;

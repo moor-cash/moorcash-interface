@@ -9,7 +9,6 @@ import {
   CopyLinear,
   HandMoneyBold,
   RefreshLinear,
-  ShieldCheckBold,
   type Icon,
 } from './icons';
 import {
@@ -54,7 +53,6 @@ import { useMask, useSession } from '../lib/session';
 import { sanctionsBlock, useSanctions } from '../lib/sanctions';
 import { usePoolLive } from '../lib/pool';
 import { shortMoor } from '../lib/address';
-import { ActionTile } from './ActionTile';
 import { Review } from './Review';
 import { Term } from './InfoTip';
 import { ChainMark, MetaMaskMark, TokenIcon } from './Logos';
@@ -212,14 +210,18 @@ function MoveInButton({
   disabled: boolean;
 }) {
   return (
-    <ActionTile
-      className="wtile"
-      label="Move to private"
-      icon={ShieldCheckBold}
-      aria-pressed={open}
-      disabled={disabled}
-      onClick={() => onOpen(open ? null : 'toPrivate')}
-    />
+    <div className="split split--one">
+      <button
+        type="button"
+        className="split__btn"
+        aria-pressed={open}
+        disabled={disabled}
+        onClick={() => onOpen(open ? null : 'toPrivate')}
+      >
+        <Shield kind="private" size={20} />
+        Move to private
+      </button>
+    </div>
   );
 }
 
@@ -535,7 +537,10 @@ export function WalletPanel({
       </Reveal>
 
       <section className="wsec">
-        <h3>Public wallet</h3>
+        <h3>
+          Public wallet
+          <PublicSync />
+        </h3>
         <Reveal show={balanceStatus === 'loading' || balanceStatus === 'error'}>
           <p className="wsec__sub">
             {balanceStatus === 'error'
@@ -587,6 +592,25 @@ export function WalletPanel({
         Disconnect
       </button>
     </Drawer>
+  );
+}
+
+/** Reads the wallet's public balances again from the network. */
+function PublicSync() {
+  const { refreshBalance, balanceStatus } = useSession();
+  const busy = balanceStatus === 'loading';
+  return (
+    <button
+      type="button"
+      className="wsec__sync"
+      onClick={() => refreshBalance()}
+      disabled={busy}
+      aria-busy={busy || undefined}
+      aria-label="Refresh public wallet"
+      title="Refresh"
+    >
+      <RefreshLinear size={16} aria-hidden="true" />
+    </button>
   );
 }
 

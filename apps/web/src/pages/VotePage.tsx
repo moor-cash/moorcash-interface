@@ -15,7 +15,7 @@ import { AddressNames } from '../vote/addressNames';
 import { RiskNote, RulesCard } from '../vote/parts';
 import { draftGov, pendingOf } from '../vote/pending';
 import { ProposalDetail } from '../vote/ProposalDetail';
-import { ProposalList, ProposalListLoading } from '../vote/ProposalList';
+import { ListHead, ProposalList, ProposalListLoading, ProposeButton } from '../vote/ProposalList';
 import { ProposeFlow } from '../vote/ProposeFlow';
 import { useGovernance } from '../vote/useGovernance';
 import '../vote/vote.css';
@@ -130,26 +130,31 @@ export default function VotePage({
       ) : view.view === 'proposal' ? (
         <Missing />
       ) : (
-        <div className="vpage">
-          <div className="vpage__main">
-            <ProposalList live={null} account={null} parameters={pend.parameters} />
+        <>
+          <ListHead>
+            <ProposeButton live={null} account={null} parameters={pend.parameters} />
+          </ListHead>
+          <div className="vpage">
+            <div className="vpage__main">
+              <ProposalList live={null} parameters={pend.parameters} />
+            </div>
+            <div className="vpage__side">
+              <LockPanel
+                live={null}
+                account={null}
+                connected={connected}
+                actions={null}
+                onConnect={openConnect}
+              />
+              <RulesCard
+                parameters={pend.parameters}
+                executionWindow={pend.executionWindow}
+                fromChain={pend.fromChain}
+              />
+              <RiskNote timelock={timelock} />
+            </div>
           </div>
-          <div className="vpage__side">
-            <LockPanel
-              live={null}
-              account={null}
-              connected={connected}
-              actions={null}
-              onConnect={openConnect}
-            />
-            <RulesCard
-              parameters={pend.parameters}
-              executionWindow={pend.executionWindow}
-              fromChain={pend.fromChain}
-            />
-            <RiskNote timelock={timelock} />
-          </div>
-        </div>
+        </>
       );
   } else if (status.kind === 'error') {
     key = 'error';
@@ -157,9 +162,14 @@ export default function VotePage({
   } else if (status.kind === 'loading') {
     key = 'loading';
     content = (
-      <div className="vpage">
-        <ProposalListLoading />
-      </div>
+      <>
+        <ListHead />
+        <div className="vpage">
+          <div className="vpage__main">
+            <ProposalListLoading />
+          </div>
+        </div>
+      </>
     );
   } else if (view.view === 'proposal') {
     const proposal = status.proposals.find((p) => p.id === view.id);
@@ -191,26 +201,31 @@ export default function VotePage({
   } else {
     key = 'list';
     content = (
-      <div className="vpage">
-        <div className="vpage__main">
-          <ProposalList live={status} account={account} parameters={status.parameters} />
+      <>
+        <ListHead>
+          <ProposeButton live={status} account={account} parameters={status.parameters} />
+        </ListHead>
+        <div className="vpage">
+          <div className="vpage__main">
+            <ProposalList live={status} parameters={status.parameters} />
+          </div>
+          <div className="vpage__side">
+            <LockPanel
+              live={status}
+              account={account}
+              connected={connected}
+              actions={actions}
+              onConnect={openConnect}
+            />
+            <RulesCard
+              parameters={status.parameters}
+              executionWindow={status.executionWindow}
+              fromChain
+            />
+            <RiskNote timelock={timelock} />
+          </div>
         </div>
-        <div className="vpage__side">
-          <LockPanel
-            live={status}
-            account={account}
-            connected={connected}
-            actions={actions}
-            onConnect={openConnect}
-          />
-          <RulesCard
-            parameters={status.parameters}
-            executionWindow={status.executionWindow}
-            fromChain
-          />
-          <RiskNote timelock={timelock} />
-        </div>
-      </div>
+      </>
     );
   }
 

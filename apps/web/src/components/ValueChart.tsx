@@ -52,9 +52,10 @@ const STEPS = [
   2 * DAY,
   7 * DAY,
   14 * DAY,
-  30 * DAY,
-  91 * DAY,
 ];
+/** Month counts a label can step by once days no longer fit. */
+const MONTH_STEPS = [1, 2, 3, 6, 12];
+const MONTH = 30.44 * DAY;
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -65,13 +66,15 @@ type Tick = { t: number; text: string; day: boolean };
 
 /**
  * Time labels on round UTC moments, as many as fit. Within a day they read as clock times and the first moment of a
- * new day reads as its date, in bold; over longer spans every label is a date and a new month is the bold one.
+ * new day reads as its date, in bold; over weeks every label is a date and a new month is the bold one. Past that
+ * the labels sit on month starts, and each January reads as its year in bold, so a date is never mistaken for one.
  */
 function timeTicks(t0: number, t1: number, room: number): Tick[] {
   const span = t1 - t0;
   if (span <= 0) return [];
   const fit = Math.max(2, Math.floor(room / 84));
-  const step = STEPS.find((s) => span / s <= fit) ?? 365 * DAY;
+  const step = STEPS.find((s) => span / s <= fit);
+  if (step === undefined) return monthTicks(t0, t1, room);
   const ticks: Tick[] = [];
   for (let t = Math.ceil(t0 / step) * step; t <= t1; t += step) {
     const d = new Date(t);
@@ -82,6 +85,30 @@ function timeTicks(t0: number, t1: number, room: number): Tick[] {
       const month = d.getUTCDate() <= step / DAY;
       ticks.push({ t, text: dayText(d), day: month });
     }
+  }
+  return ticks;
+}
+
+function monthTicks(t0: number, t1: number, room: number): Tick[] {
+  // A month name is shorter than a date, so these labels can sit closer.
+  const fit = Math.max(2, Math.floor(room / 56));
+  const every = MONTH_STEPS.find((k) => (t1 - t0) / (k * MONTH) <= fit) ?? 12;
+  const start = new Date(t0);
+  let y = start.getUTCFullYear();
+  let m = start.getUTCMonth() + 1;
+  m = Math.ceil(m / every) * every;
+  const ticks: Tick[] = [];
+  for (let t = Date.UTC(y, m, 1); t <= t1; t = Date.UTC(y, m, 1)) {
+    const d = new Date(t);
+    const january = d.getUTCMonth() === 0;
+    ticks.push({
+      t,
+      text: january ? String(d.getUTCFullYear()) : MONTHS[d.getUTCMonth()]!,
+      day: january,
+    });
+    m += every;
+    y += Math.floor(m / 12);
+    m %= 12;
   }
   return ticks;
 }

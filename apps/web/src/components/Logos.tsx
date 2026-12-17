@@ -38,7 +38,19 @@ export function TokenIcon({ symbol, size = 28 }: { symbol: Symbol; size?: number
   return <Img file={TOKEN_FILE[symbol]} size={size} />;
 }
 
+/**
+ * Every network mark is a rounded square, the same shape across the app. The round logos sit on their own brand colour
+ * (set per chain in CSS), so the square's corners are filled rather than left see-through.
+ */
 export function ChainMark({ id, size = 20 }: { id: ChainId; size?: number }) {
+  return (
+    <span className="chain-sq" data-chain={id} style={{ width: size, height: size }}>
+      <ChainArt id={id} size={size} />
+    </span>
+  );
+}
+
+function ChainArt({ id, size }: { id: ChainId; size: number }) {
   const file = CHAIN_FILE[id];
   if (file) return <Img file={file} size={size} />;
   if (id === 'local') return <LocalMark size={size} />;
@@ -48,10 +60,7 @@ export function ChainMark({ id, size = 20 }: { id: ChainId; size?: number }) {
   );
 }
 
-/**
- * Base's mark is a solid blue square. Bare, it reads as a missing image next to the round chain logos, so it sits
- * centred on a white disc with the same ring as theirs.
- */
+/** Base's mark is a solid blue square. Bare, it reads as a missing image, so it sits centred on a white tile. */
 function BaseMark({ size }: { size: number }) {
   return (
     <svg
@@ -61,7 +70,7 @@ function BaseMark({ size }: { size: number }) {
       height={size}
       aria-hidden="true"
     >
-      <circle cx="12" cy="12" r="12" fill="#ffffff" />
+      <rect width="24" height="24" fill="#ffffff" />
       <rect x="6" y="6" width="12" height="12" rx="2.6" fill="#0000ff" />
     </svg>
   );
@@ -77,7 +86,7 @@ function LocalMark({ size }: { size: number }) {
       height={size}
       aria-hidden="true"
     >
-      <circle cx="12" cy="12" r="12" fill="#7d8580" />
+      <rect width="24" height="24" fill="#7d8580" />
       <circle
         cx="12"
         cy="12"

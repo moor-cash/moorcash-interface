@@ -51,6 +51,23 @@ export function useExit(onClose: () => void) {
 const FOCUSABLE =
   'button:not([disabled]), input:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])';
 
+/**
+ * Where focus goes once a dialog closes: its opener while that is still usable, else a dialog still open underneath
+ * (the wallet panel under the sign dialog), else the page. `closing` is the dialog on its way out, if still mounted.
+ */
+export function returnTarget(opener: HTMLElement | null, closing?: Element | null) {
+  // The opener may be gone (a "Sign to …" button once unlocked) or disabled ("Review swap" once the amount clears).
+  if (opener?.isConnected && !opener.matches(':disabled')) return opener;
+  const under = [...document.querySelectorAll('[aria-modal="true"]')].find(
+    (d) => !closing || !(d === closing || d.contains(closing) || closing.contains(d)),
+  );
+  return (
+    under?.querySelector<HTMLElement>(FOCUSABLE) ??
+    document.querySelector<HTMLElement>('#panel .act:not(:disabled)') ??
+    document.getElementById('main')
+  );
+}
+
 /** Keeps Tab inside a modal panel and hands focus back to whatever opened it. */
 export function useDialogFocus(panel: RefObject<HTMLElement | null>) {
   // Read during the first render, before autoFocus inside the panel moves focus away from the opener.
@@ -98,18 +115,7 @@ export function useDialogFocus(panel: RefObject<HTMLElement | null>) {
       // Checked a tick later: StrictMode re-runs this effect without removing the panel, and focus must stay inside it then.
       window.setTimeout(() => {
         if (el?.isConnected) return;
-        // A dialog still open underneath (the wallet panel under the sign dialog) takes focus back before the page.
-        const under = document
-          .querySelector('[aria-modal="true"]')
-          ?.querySelector<HTMLElement>(FOCUSABLE);
-        // The opener may have turned disabled meanwhile (e.g. "Review swap" once the amount clears).
-        const target =
-          opener?.isConnected && !opener.matches(':disabled')
-            ? opener
-            : (under ??
-              document.querySelector<HTMLElement>('#panel .act:not(:disabled)') ??
-              document.getElementById('main'));
-        target?.focus();
+        returnTarget(opener)?.focus();
       }, 0);
     };
   }, [panel, opener]);

@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Drawer } from '@base-ui/react/drawer';
 
+import { returnTarget } from '../lib/hooks';
 import type { OverlayProps } from './Overlay';
 
 /**
@@ -82,7 +83,7 @@ export default function PhoneSheet({
               data-overlay=""
               data-pending={body ? undefined : ''}
               initialFocus={false}
-              finalFocus={() => returnFocus.current}
+              finalFocus={() => returnTarget(returnFocus.current, popup.current)}
             >
               <div className="msheet__handle" aria-hidden="true" />
               <Drawer.Title className="sr-only">{label}</Drawer.Title>
