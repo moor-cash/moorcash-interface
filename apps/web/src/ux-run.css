@@ -937,3 +937,21 @@ body .split--one .split__btn {
 body .drawer__head h2 {
   font-size: var(--fs-base);
 }
+
+/* Vote legend: rounded-square keys; Against is red, in the key and in the bar. */
+body .vkey {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  opacity: 1;
+  box-shadow: none;
+}
+body .vkey--for {
+  background: var(--accent);
+}
+body :is(.vkey--against, .vbar__against),
+body [data-theme='dark'] :is(.vkey--against, .vbar__against),
+[data-theme='dark'] body :is(.vkey--against, .vbar__against) {
+  background: var(--danger);
+  opacity: 1;
+}
