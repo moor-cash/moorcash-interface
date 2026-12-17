@@ -5567,6 +5567,11 @@ body:not(:has(.home)) {
   --accent-deep: var(--logo-lime-deep);
   --hue-brand-bg: var(--logo-lime);
 }
+/* Main action buttons are lime in both themes, never black. */
+body {
+  --primary: var(--accent);
+  --primary-ink: var(--accent-ink);
+}
 [data-theme='dark'] body:not(:has(.home)) {
   --primary: var(--logo-lime);
   --hue-lime: var(--logo-lime);
