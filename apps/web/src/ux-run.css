@@ -684,14 +684,6 @@ section.box {
   box-shadow: none;
   border: 0;
 }
-.rl-table .rl-rows > *,
-.rl-rows > li,
-.rl-rows > a,
-.rl-rows > div {
-  border: 0;
-  border-radius: 0;
-  box-shadow: inset 0 -1px 0 var(--hairline);
-}
 .rl-cancan,
 .rl-cancan .vcard,
 .rl-cancan section,
@@ -757,4 +749,23 @@ body .vcard.rl-cancan {
 }
 .steplist__row[data-state='running'] .runmark__arc {
   stroke-width: 2.25;
+}
+
+/* Governance: the side column starts level with the first card of the list, below the filter row. */
+@media (min-width: 901px) {
+  .vpage:has(> .vpage__main > .vlist) > .vpage__side {
+    margin-top: 54px;
+  }
+}
+.vcard.vempty {
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+  padding-inline: 4px;
+}
+/* The "My wallet" shortcut in the withdraw form is a plain text button. */
+.chip.chip--plain {
+  border: 0;
+  box-shadow: none;
+  background: transparent;
 }

@@ -185,7 +185,7 @@ export function PrivateWithdraw() {
         aside={
           <button
             type="button"
-            className="chip chip--xs"
+            className="chip chip--xs chip--plain"
             disabled={!walletAddress || ownWallet}
             onClick={() => setTo(walletAddress)}
           >
