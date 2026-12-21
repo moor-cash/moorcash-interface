@@ -933,3 +933,12 @@ dd.rl-rules__unset {
 .rl-how .vsteps {
   margin: 0;
 }
+
+/* Run by Moor: the plain chip with a hairline only, quieter than the status beside it. */
+.vchip[data-tone='moor'] {
+  background: transparent;
+  color: var(--ink-2);
+}
+.rl-cancan__foot {
+  margin-top: 14px;
+}

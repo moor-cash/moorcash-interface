@@ -1,6 +1,6 @@
 # Terms of Use
 
-Last Updated: December 17, 2026
+Last Updated: December 21, 2026
 
 ## Introduction
 
@@ -82,7 +82,7 @@ Moor is not live. No Moor contract is deployed on a main network. The first depl
 
 The Moor fee is written into the contracts. Changing it takes a contract upgrade approved by a vote of Moor token holders, which then waits 7 days before it applies. Fees collect in each token's vault, apart from user funds, and anyone can send them on to one fixed fee address. Nobody can redirect them.
 
-If a relayer sends your transaction, you also pay that relayer's own fee. The relayer sets it, and it is paid in the chain's native coin from your private balance. Moor takes no share of it. If you send a transaction from your own wallet, you pay network gas. The Interface shows every fee before you confirm. The [Fees](/docs/fees) page has the details.
+If a relayer sends your transaction, you also pay that relayer's own fee. The relayer sets it, and it is paid in the chain's native coin from your private balance. Moor takes no share of other relayers' fees. If you send a transaction from your own wallet, you pay network gas. The Interface shows every fee before you confirm. The [Fees](/docs/fees) page has the details.
 
 ## 3.0 Assumption of risk
 
@@ -97,7 +97,7 @@ Using Moor carries real risk. By using the Services you accept these risks:
 - **Cryptographic risk.** Moor relies on Groth16, the Poseidon2 hash and standard encryption. A break in any of them, including one by a future quantum computer, could expose or endanger funds and history. The note encryption is not quantum-safe.
 - **Chain risk.** Each blockchain has operators with their own powers. On Robinhood Chain, the first chain, the operator screens transactions, can block or delay them, and can upgrade the chain itself. The same kind of risk applies to every later chain. Moor works only as well as the chain under it.
 - **Token risk.** Some token issuers can freeze addresses. If an issuer freezes the Moor vault for its token, that token is stuck there. Other tokens are not affected. Tokens bridged by a custodian, such as Binance-Peg tokens on BNB Chain, also depend on that custodian.
-- **Relayer risk.** Relayers are independent. They can be offline, refuse your transaction, log your IP address or charge more than you expect. If no relayer takes fees on a chain, or your private balance has too little native coin for the fee, the Interface sends from your own wallet instead and says so before you confirm. Your wallet is then the public sender.
+- **Relayer risk.** Any relayer, ours included, can be offline, refuse your transaction or charge more than you expect, and other relayers can log your IP address. If no relayer takes fees on a chain, or your private balance has too little native coin for the fee, the Interface sends from your own wallet instead and says so before you confirm. Your wallet is then the public sender.
 - **Key risk.** Your keys come from your wallet's signature. If you lose that wallet, you lose your private balance. If someone gets the signature, they can see and spend your private balance on that chain.
 - **Privacy risk.** Privacy depends on how many people use the pool and how you use it. Each chain has its own pool, and a new pool starts empty. A small pool hides little. Withdrawing soon after depositing, using unusual amounts or reusing addresses can link your activity.
 - **Irreversibility.** Blockchain transactions cannot be undone. Funds sent to a wrong address are gone.
@@ -169,7 +169,7 @@ The text, design and graphics of the Interface belong to the Moor contributors u
 
 ### 6.1 Privacy Policy
 
-Our [Privacy Policy](/privacy-policy) explains what happens to information about you. In short, we run no server that receives your data.
+Our [Privacy Policy](/privacy-policy) explains what happens to information about you. In short, the only server we run is one relayer, and it keeps no logs of the requests it serves.
 
 ### 6.2 Blockchain transparency
 
@@ -179,7 +179,7 @@ Blockchains are public and permanent. Deposits, withdrawals, swap amounts and th
 
 ### 7.1 Third-party services
 
-The Interface relies on services we do not run: your wallet, RPC nodes, the DefiLlama price feed, independent relayers, Uniswap and the web host. We are not responsible for them. Their own terms govern your use of them.
+The Interface relies on services we do not run: your wallet, RPC nodes, the DefiLlama price feed, relayers other than ours, Uniswap and the web host. We are not responsible for them. Their own terms govern your use of them.
 
 ### 7.2 Third-party links
 
@@ -337,13 +337,15 @@ The Moor contributors help where they can through public issues at https://githu
 
 ## 16.0 Relayers
 
-### 16.1 Independent operators
+### 16.1 Who runs relayers
 
-Relayers send private transactions to the chain for you, so your own wallet does not appear as the sender. We run no relayer. Each relayer is an independent operator, not our agent or partner.
+Relayers send private transactions to the chain for you, so your own wallet does not appear as the sender. Anyone can run one. We run one on the same terms as every other relayer: it is registered and staked, burns part of its stake on every transaction, and the Interface picks it by the same random draw, with no preference. Every other relayer is an independent operator, not our agent or partner.
+
+Using our relayer is optional. The relayer list marks it "Run by Moor". You can pin another relayer in Settings or send from your own wallet (section 16.5).
 
 ### 16.2 Relayer fees
 
-Each relayer sets its own fee and publishes it. The fee is paid in the chain's native coin from your private balance and goes to the relayer in full. Moor takes no share of it.
+Each relayer sets its own fee and publishes it. The fee is paid in the chain's native coin from your private balance and goes to the relayer in full. Moor takes no share of other relayers' fees.
 
 ### 16.3 The relayer registry
 

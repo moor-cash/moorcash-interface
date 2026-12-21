@@ -4,7 +4,7 @@ description: What Moor hides, what stays public, and the habits that decide how 
 slug: how-privacy-works
 group:
 order: 4
-updated: 2026-12-17
+updated: 2026-12-21
 ---
 
 # How privacy works
@@ -52,13 +52,13 @@ Moor does not measure your privacy for you and does not promise anonymity. Treat
 
 ## Who can see what
 
-| Party               | Sees                                                                                                                                                                                                                                             |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Anyone on chain     | Everything under "What is public"                                                                                                                                                                                                                |
-| The relayer you use | Your IP address and the transaction it sends for you. It cannot spend your funds or change where they go.                                                                                                                                        |
-| Your RPC node       | Your IP address; your wallet address when the app reads your public balance; each private transaction you send, because the app checks it with the node before sending and then asks whether it landed. This holds even when a relayer sends it. |
-| The person you pay  | The amount and the memo of the note you sent them                                                                                                                                                                                                |
-| Moor                | Nothing. Moor runs no server that receives your data. The web host that serves the app sees your IP address and which files were requested. See the [Privacy Policy](/privacy-policy).                                                           |
+| Party               | Sees                                                                                                                                                                                                                                                                     |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Anyone on chain     | Everything under "What is public"                                                                                                                                                                                                                                        |
+| The relayer you use | Your IP address and the transaction it sends for you. It cannot spend your funds or change where they go.                                                                                                                                                                |
+| Your RPC node       | Your IP address; your wallet address when the app reads your public balance; each private transaction you send, because the app checks it with the node before sending and then asks whether it landed. This holds even when a relayer sends it.                         |
+| The person you pay  | The amount and the memo of the note you sent them                                                                                                                                                                                                                        |
+| Moor                | Only what any relayer sees, and only if the draw gives you Moor's relayer: your IP address and when you sent. It keeps no logs of them. The web host that serves the app sees your IP address and which files were requested. See the [Privacy Policy](/privacy-policy). |
 
 ## Before real funds
 

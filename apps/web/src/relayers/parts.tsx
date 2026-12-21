@@ -45,6 +45,9 @@ export function CanCant() {
           </ul>
         </div>
       </div>
+      <p className="vlock__foot rl-cancan__foot">
+        Moor runs one relayer on these same terms. It keeps no logs of what it sees.
+      </p>
     </Card>
   );
 }

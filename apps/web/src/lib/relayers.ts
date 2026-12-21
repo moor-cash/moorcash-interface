@@ -22,7 +22,28 @@ export type RegistryConfig = ChainTarget & {
   fromBlock: bigint | null;
   /** Blocks per eth_getLogs request. */
   pageSize: bigint;
+  /** Relayers on this chain that Moor runs, from MOOR_RELAYERS; only ever used for the "Run by Moor" label. */
+  moorRun: readonly Address[];
 };
+
+/**
+ * The relayers Moor runs, per chain (ADR-0048). They register, stake and burn like any other relayer, and the app picks
+ * them by the same draw, so this list only labels them; selection never reads it.
+ */
+export const MOOR_RELAYERS: Record<ChainId, readonly Address[]> = {
+  // Filled in when Moor's relayer registers on that chain.
+  robinhood: [],
+  base: [],
+  ethereum: [],
+  arbitrum: [],
+  optimism: [],
+  bnb: [],
+  local: [],
+};
+
+/** Whether `address` is one of the relayers Moor runs on the registry's chain. */
+export const runByMoor = (config: Pick<RegistryConfig, 'moorRun'>, address: string) =>
+  config.moorRun.some((a) => a.toLowerCase() === address.toLowerCase());
 
 const block = (v: unknown) =>
   typeof v === 'string' && /^\d+$/.test(v.trim()) ? BigInt(v.trim()) : null;
@@ -35,6 +56,7 @@ function readConfig(): RegistryConfig | null {
       multicall: false,
       fromBlock: 0n,
       pageSize: 2_000n,
+      moorRun: MOOR_RELAYERS.local,
     };
   }
   if (!MOOR_REGISTRY) return null;
@@ -44,6 +66,7 @@ function readConfig(): RegistryConfig | null {
     multicall: true,
     fromBlock: block(import.meta.env.VITE_MOOR_REGISTRY_BLOCK),
     pageSize: 100_000n,
+    moorRun: MOOR_RELAYERS.robinhood,
   };
 }
 

@@ -4,7 +4,7 @@ description: Short answers to the questions people ask most.
 slug: faq
 group:
 order: 10
-updated: 2026-12-17
+updated: 2026-12-21
 ---
 
 # FAQ
@@ -43,7 +43,7 @@ No. The contracts offer no way to reverse, freeze or recover anything. A token-h
 
 ## Does Moor see my data?
 
-No. Moor runs no server that receives your data and uses no analytics or cookies. Your browser talks to blockchain nodes, a price feed and relayers run by others. See the [Privacy Policy](/privacy-policy).
+No. The app uses no analytics or cookies, and the only server Moor runs is one relayer. If the draw gives you that relayer, it sees your IP address and when you sent, like any relayer, and keeps no logs of either. Your browser also talks to blockchain nodes, a price feed and relayers run by others. See the [Privacy Policy](/privacy-policy).
 
 ## Why do I need ETH in my private balance to send USDC?
 

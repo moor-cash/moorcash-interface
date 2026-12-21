@@ -4,14 +4,14 @@ description: Who sends your private transaction to the chain, how the app picks 
 slug: relayers
 group:
 order: 6
-updated: 2026-12-16
+updated: 2026-12-21
 ---
 
 # Relayers
 
 A relayer sends your private transaction to the chain for you and pays its gas. Because the relayer's address appears as the sender, your own wallet stays off the transaction.
 
-Moor runs no relayers. They are independent operators.
+Anyone can run a relayer. Moor runs one too, on the same terms as everyone else: it is registered and staked, burns part of its stake on every transaction, and the app picks it by the same random draw as the rest, with no preference. The [list](/relayers) marks it "Run by Moor", so you can choose another one or send from your own wallet.
 
 ## How the app picks one
 
@@ -31,7 +31,7 @@ A relayer can:
 
 - see your IP address and the transaction it sends;
 - refuse to send it, or be offline;
-- log what it sees.
+- log what it sees. Moor's relayer keeps no logs of the requests it serves, but it still sees their IP address and timing while it sends them.
 
 A relayer cannot:
 
@@ -41,7 +41,7 @@ A relayer cannot:
 
 ## Paying a relayer
 
-Relayer fees are paid in the chain's native coin from your private balance, even when you move a token. Keep a little private ETH (or BNB on BNB Chain) if you want to use relayers. The relayer gets the whole fee; Moor takes no share of it. See [Fees](/docs/fees).
+Relayer fees are paid in the chain's native coin from your private balance, even when you move a token. Keep a little private ETH (or BNB on BNB Chain) if you want to use relayers. The relayer gets the whole fee. Moor takes no share of other relayers' fees, and its own relayer charges what its gas and stake burn cost, plus a small margin. See [Fees](/docs/fees).
 
 ## Sending without a relayer
 
@@ -53,6 +53,6 @@ Sending from your own wallet always works. No relayer can stop you from using Mo
 
 ## Running a relayer
 
-Anyone can run one. Register in the registry on Robinhood Chain with a stake, publish a fee list at `{your url}/fees` over https, and send the transactions you receive through the relay router, which burns part of your stake per transaction. A reference relayer and its API live in their own repository, apart from the app. If you run one, you are responsible for following the law that applies to you.
+Anyone can run one, on the same terms as Moor's. Register in the registry on Robinhood Chain with a stake, publish a fee list at `{your url}/fees` over https, and send the transactions you receive through the relay router, which burns part of your stake per transaction. A reference relayer and its API live in their own repository, apart from the app. If you run one, you are responsible for following the law that applies to you.
 
 Register, add stake and manage your listing on the [Relayers page](/relayers/join).

@@ -4,7 +4,7 @@ description: The three kinds of cost in Moor, who receives each one, and how the
 slug: fees
 group:
 order: 5
-updated: 2026-12-17
+updated: 2026-12-21
 ---
 
 # Fees
@@ -33,7 +33,7 @@ There are three kinds of cost in Moor: the Moor fee, the relayer fee and network
 If a relayer sends your transaction, it charges its own fee. Each relayer sets a fixed amount per transaction and publishes it. The app shows the fee in the review before you confirm.
 
 - It is always paid in the chain's native coin (ETH, or BNB on BNB Chain) from your private balance, even when you move a token. To use a relayer you need a little private native coin.
-- The relayer receives the whole fee. Moor takes no share of it.
+- The relayer receives the whole fee. Moor takes no share of other relayers' fees. Moor also runs one relayer, priced to cover its gas and stake burn plus a small margin, and the app picks it no more often than any other.
 - If the relayer you were given fails and the next one charges more, the app asks you before using it.
 
 Example: a relayed Private Send of 50 USDC with a relayer fee of 0.001 ETH. You pay no Moor fee on the 50 USDC, and 0.001 ETH from your private balance goes to the relayer.

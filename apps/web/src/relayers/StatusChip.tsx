@@ -29,6 +29,15 @@ export function FlagChip({ children }: { children: string }) {
   );
 }
 
+/** Marks a relayer Moor runs. Neutral on purpose: it informs the choice, it does not recommend. */
+export function MoorChip() {
+  return (
+    <span className="vchip" data-tone="moor">
+      Run by Moor
+    </span>
+  );
+}
+
 /** Marks anything illustrative, wherever it appears. */
 export function ExampleChip() {
   return (

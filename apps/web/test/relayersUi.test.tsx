@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { getAddress } from 'viem';
+import { getAddress, type Address } from 'viem';
 
 import App from '../src/App';
 import { SessionProvider } from '../src/lib/session';
@@ -57,7 +57,9 @@ describe('relayer pages before the registry exists', () => {
       'href',
       '/relayers/join',
     );
-    expect(screen.getByText(/Moor runs none of them/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Moor runs one on the same terms as everyone else/),
+    ).toBeInTheDocument();
     expect(
       screen.getByText(/Spend your funds or change the amount or recipient/),
     ).toBeInTheDocument();
@@ -165,7 +167,7 @@ describe('the example relayer page', () => {
   });
 });
 
-function fixture(): { live: LiveRegistry; account: RelayerAccount } {
+function fixture(moorRun: Address[] = []): { live: LiveRegistry; account: RelayerAccount } {
   const minStake = 100n * UNIT;
   const { rows, totalActiveStake } = toRows(
     [
@@ -204,6 +206,7 @@ function fixture(): { live: LiveRegistry; account: RelayerAccount } {
       multicall: true,
       fromBlock: null,
       pageSize: 1_000n,
+      moorRun,
     },
     rules: {
       token: { address: TOKEN, symbol: 'TEST', decimals: 18 },
@@ -399,6 +402,56 @@ describe('relayer detail, fed a fixture', () => {
     );
     expect(screen.getByRole('button', { name: 'Withdraw 5 TEST' })).toBeInTheDocument();
     expect(screen.getAllByText('Ready to withdraw').length).toBeGreaterThan(0);
+  });
+});
+
+describe('relayers Moor runs', () => {
+  it('labels a listed relayer in the list and leaves the others plain', () => {
+    // Listed in lowercase, to show the match does not depend on the checksum case.
+    const { live } = fixture([A.toLowerCase() as Address]);
+    render(<RelayerList live={live} account={null} />);
+    const alpha = screen.getByRole('link', { name: /^alpha\.test/ });
+    const beta = screen.getByRole('link', { name: /^beta\.test/ });
+    expect(within(alpha).getByText('Run by Moor')).toBeInTheDocument();
+    expect(alpha).toHaveAccessibleName('alpha.test, run by Moor, Active, 300 TEST staked');
+    expect(within(beta).queryByText('Run by Moor')).toBeNull();
+    expect(beta).toHaveAccessibleName('beta.test, Active, 100 TEST staked');
+  });
+
+  it('labels a listed relayer on its own page, and only that one', () => {
+    const { live } = fixture([A]);
+    const probe = () => Promise.resolve(null);
+    const { unmount } = render(
+      <SessionProvider>
+        <RelayerDetail
+          live={live}
+          row={live.relayers[0]!}
+          account={null}
+          actions={null}
+          probe={probe}
+        />
+      </SessionProvider>,
+    );
+    expect(screen.getByText('Run by Moor')).toBeInTheDocument();
+    unmount();
+    render(
+      <SessionProvider>
+        <RelayerDetail
+          live={live}
+          row={live.relayers[1]!}
+          account={null}
+          actions={null}
+          probe={probe}
+        />
+      </SessionProvider>,
+    );
+    expect(screen.queryByText('Run by Moor')).toBeNull();
+  });
+
+  it('labels nobody when the chain lists no Moor relayer', () => {
+    const { live } = fixture();
+    render(<RelayerList live={live} account={null} />);
+    expect(screen.queryByText('Run by Moor')).toBeNull();
   });
 });
 

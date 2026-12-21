@@ -8,7 +8,7 @@ import type { RelayLog, RelayerRow as Row, StakeToken } from '../lib/relayers';
 import { EXAMPLE_PATH } from './example';
 import { ShareBar } from './ShareBar';
 import { STATUS_LABEL } from './rules';
-import { ExampleChip, FlagChip, RelayerChip } from './StatusChip';
+import { ExampleChip, FlagChip, MoorChip, RelayerChip } from './StatusChip';
 
 const pct = (share: number) => (share * 100).toFixed(2).replace(/\.?0+$/, '');
 
@@ -17,12 +17,15 @@ export function RelayerRow({
   row,
   token,
   relays,
+  moor = false,
   example = false,
 }: {
   row: Row;
   token: StakeToken;
   /** Null when the relay log is off; then the column is not drawn at all. */
   relays: RelayLog | null;
+  /** Listed in MOOR_RELAYERS for this chain: labelled, and otherwise shown like any other row. */
+  moor?: boolean;
   /** The illustrative relayer: badged, muted, and opening /relayers/example. */
   example?: boolean;
 }) {
@@ -36,7 +39,7 @@ export function RelayerRow({
       aria-label={
         example
           ? `Example relayer ${name}, not a real relayer`
-          : `${name}, ${STATUS_LABEL[row.status]}, ${stake} ${token.symbol} staked`
+          : `${name}, ${moor ? 'run by Moor, ' : ''}${STATUS_LABEL[row.status]}, ${stake} ${token.symbol} staked`
       }
       data-relays={relays ? '' : undefined}
     >
@@ -58,6 +61,7 @@ export function RelayerRow({
       <span className="rl-row__bar">{row.share !== null && <ShareBar share={row.share} />}</span>
       <span className="rl-row__status">
         <RelayerChip status={row.status} />
+        {moor && <MoorChip />}
         {!row.https && <FlagChip>Not https</FlagChip>}
         {row.bypassing && <FlagChip>Skipped on this device</FlagChip>}
       </span>

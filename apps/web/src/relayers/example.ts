@@ -33,6 +33,7 @@ export const EXAMPLE_REGISTRY: LiveRegistry = {
     multicall: false,
     fromBlock: null,
     pageSize: 1n,
+    moorRun: [],
   },
   rules: {
     token: {

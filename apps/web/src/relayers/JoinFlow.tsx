@@ -407,7 +407,8 @@ export function JoinFlow({
       <h1 className="vhead__title">Run a relayer</h1>
       <p className="rl-join__lead">
         A relayer sends people’s private transactions, pays the gas and earns the fee each one
-        agrees to.
+        agrees to. Anyone can run one. Moor runs one too, under the same rules and with no head
+        start.
       </p>
       <Before burn={!!live?.rules.router} />
       <Rules live={live} />

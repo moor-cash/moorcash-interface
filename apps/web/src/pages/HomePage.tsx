@@ -496,7 +496,7 @@ function WalletPhone() {
 
 const RELAYERS = 3;
 
-/** A pump with no wallet behind it: an independent relayer is picked and pays the gas. */
+/** A pump with no wallet behind it: a relayer is picked and pays the gas. */
 function RelayerArt({ live }: { live: boolean }) {
   const picked = useStep(live, RELAYERS, 2400, 1);
   return (
@@ -620,7 +620,12 @@ const LIVE: LiveProduct[] = [
     icon: LayersMinimalisticBold,
     name: 'Relayers',
     title: 'Your wallet never pays gas',
-    body: <>Independent relayers send your transaction and pay its gas. Moor runs none of them.</>,
+    body: (
+      <>
+        A relayer sends your transaction and pays its gas. Anyone can run one; Moor runs one on the
+        same terms.
+      </>
+    ),
     cta: 'How relayers work',
     href: '/docs/relayers',
   },

@@ -16,13 +16,19 @@ import { RELAYERS_PATH } from '../content/pages';
 import { shortHex } from '../lib/address';
 import { amountText, dateText, pctText } from '../lib/format';
 import { useFlash } from '../lib/hooks';
-import { isHttps, type LiveRegistry, type RelayerAccount, type RelayerRow } from '../lib/relayers';
+import {
+  isHttps,
+  runByMoor,
+  type LiveRegistry,
+  type RelayerAccount,
+  type RelayerRow,
+} from '../lib/relayers';
 import { useSession } from '../lib/session';
 import { EXAMPLE_NOTE, exampleProbe } from './example';
 import { FeeList } from './FeeList';
 import { useFeeDoc, useUnstakeState } from './hooks';
 import { ShareBar } from './ShareBar';
-import { ExampleChip, FlagChip, RelayerChip } from './StatusChip';
+import { ExampleChip, FlagChip, MoorChip, RelayerChip } from './StatusChip';
 import type { FeeProbe, RelayerActions } from './useRelayers';
 import { YourRelayer } from './YourRelayer';
 import { Addr, Card } from '../components/chain/parts';
@@ -136,6 +142,7 @@ export function RelayerDetail({
       <header className="vcard rl-detail__head">
         <div className="rl-detail__chips">
           <RelayerChip status={row.status} />
+          {runByMoor(live.config, row.address) && <MoorChip />}
           {!row.https && <FlagChip>Not https</FlagChip>}
           {row.bypassing && <FlagChip>Skipped on this device</FlagChip>}
           {meElsewhere && (

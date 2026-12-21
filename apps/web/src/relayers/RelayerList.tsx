@@ -17,6 +17,7 @@ import {
   filterRows,
   hostOf,
   relayerStatus,
+  runByMoor,
   sortRows,
   type LiveRegistry,
   type RelayerAccount,
@@ -34,7 +35,8 @@ import { Countdown } from '../components/chain/Countdown';
 import { nowSeconds } from '../components/chain/useNow';
 import { useUnstakeState } from './hooks';
 
-const SUB = 'Independent operators that send private transactions for you. Moor runs none of them.';
+const SUB =
+  'They send private transactions for you. Anyone can run one; Moor runs one on the same terms as everyone else.';
 
 function Head({ mine }: { mine: RelayerAccount | null }) {
   return (
@@ -206,7 +208,14 @@ export function RelayerList({
                     animate="animate"
                     exit="exit"
                   >
-                    {live && <RelayerRow row={r} token={live.rules.token} relays={relays} />}
+                    {live && (
+                      <RelayerRow
+                        row={r}
+                        token={live.rules.token}
+                        relays={relays}
+                        moor={runByMoor(live.config, r.address)}
+                      />
+                    )}
                   </m.li>
                 ))}
               </AnimatePresence>
