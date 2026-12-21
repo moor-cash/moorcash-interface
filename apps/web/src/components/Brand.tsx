@@ -1,17 +1,10 @@
 import { Link } from './Link';
 
-/** The header logo: the mark alone, leading home. */
+/** The header wordmark, leading home. The drawn mark is being redesigned, so the name stands alone for now. */
 export function Brand() {
   return (
     <Link className="brand" href="/" aria-label="Moor home">
-      <img
-        className="brand__ghost"
-        decoding="async"
-        src="/brand/moor-ghost-96.webp"
-        alt=""
-        width={44}
-        height={44}
-      />
+      <span className="brand__word">moor</span>
     </Link>
   );
 }

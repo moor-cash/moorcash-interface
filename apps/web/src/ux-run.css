@@ -1060,3 +1060,27 @@ body .vkey.vkey--against {
   background: var(--danger);
   box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--danger) 60%, black 10%);
 }
+
+/* Wordmark in place of the drawn logo while it is redesigned. */
+.brand__word {
+  display: block;
+  font-size: 24px;
+  font-weight: 650;
+  letter-spacing: -0.04em;
+  line-height: 44px;
+  color: var(--ink);
+}
+.home-footer__word {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 650;
+  letter-spacing: -0.04em;
+  line-height: 1;
+  color: var(--ink);
+}
+@media (max-width: 768px) {
+  .brand__word {
+    font-size: 22px;
+    line-height: 40px;
+  }
+}
