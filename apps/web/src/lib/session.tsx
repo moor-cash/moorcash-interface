@@ -38,10 +38,10 @@ import {
 import { poolChain } from './poolChains';
 import { localRelayers, readRelayRouter, registryRelayers } from './registry';
 import type { LocalPool } from '../private/localPool';
+import { factsFor, factsKey, loadFacts, saveFacts, type ActivityFacts } from './activityFacts';
 
 export type NewActivity = Omit<Activity, 'id' | 'when' | 'time' | 'chain'>;
-/** Facts learned about an entry after the action ran: its hash, block, fees and who sent it. */
-export type ActivityFacts = Partial<Omit<Activity, 'id' | 'chain' | 'kind' | 'scope'>>;
+export type { ActivityFacts };
 export type Toast = { id: number; text: string; tone: 'ok' | 'error' };
 type ByChain = Partial<Record<ChainId, Balances>>;
 
@@ -238,7 +238,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   // Keys and notes of one chain's pool; memory only, dropped on lock, disconnect or an account change.
   const [localPool, setLocalPool] = useState<LocalPool | null>(null);
   const [localAddress, setLocalAddress] = useState('');
-  const facts = useRef(new Map<string, ActivityFacts>());
+  // Read once: the relayer of an action sent in this browser outlives a reload (activityFacts.ts).
+  const [savedFacts] = useState(loadFacts);
+  const facts = useRef(savedFacts);
   const lockNow = useCallback(() => {
     setLocalPool(null);
     setPrivate({});
@@ -353,8 +355,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   );
 
   const annotate = useCallback<Session['annotate']>((on, id, more) => {
-    const key = `${on}:${id}`;
+    const key = factsKey(on, id);
     facts.current.set(key, { ...facts.current.get(key), ...more });
+    saveFacts(facts.current);
     setActivity((list) => list.map((a) => (a.chain === on && a.id === id ? { ...a, ...more } : a)));
   }, []);
 
@@ -366,6 +369,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         Partial<Pick<Activity, 'moorFee'>>,
       time: number | null,
       block: number,
+      hash: string | undefined,
     ): Activity => ({
       ...e,
       chain: pool.chain,
@@ -374,7 +378,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       // A chain that gives no block time leaves the entry undated, and it shows under Earlier.
       ...(time === null ? {} : { time }),
       block,
-      ...facts.current.get(`${pool.chain}:${e.id}`),
+      ...(hash && { hash }),
+      ...factsFor(facts.current.get(factsKey(pool.chain, e.id)), { hash, block }),
     });
     const engine = [
       ...pool.sent().map((p) =>
@@ -389,6 +394,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           },
           p.time,
           p.block,
+          p.hash,
         ),
       ),
       ...pool.received().map((r) =>
@@ -402,6 +408,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           },
           r.time,
           r.block,
+          r.hash,
         ),
       ),
       // The whole output, with each address it paid listed as its own send, so the rows add up to the balance.
@@ -421,6 +428,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           },
           s.time,
           s.block,
+          s.hash,
         ),
       ),
     ].sort((a, b) => (b.time ?? 0) - (a.time ?? 0));

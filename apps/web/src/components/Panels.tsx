@@ -1076,6 +1076,7 @@ function Hex({ value, href }: { value: string; what?: string; href?: string | un
   return href ? (
     <a className="hist__mono hist__link" href={href} target="_blank" rel="noreferrer" title={value}>
       {short(value)}
+      <ArrowRightUpLinear size={12} aria-hidden="true" />
     </a>
   ) : (
     <span className="hist__mono" title={value}>
@@ -1123,13 +1124,20 @@ function Row({
   );
 }
 
+const sameAddress = (x: string | undefined, y: string) =>
+  !!x && !!y && x.toLowerCase() === y.toLowerCase();
+
 function HistoryDetail({ a, onBack }: { a: Activity; onBack: () => void }) {
   const { walletAddress = '' } = useSession();
   const net = NETWORKS[a.chain];
   const at = whenDate(a, new Date());
   const explorer = net?.explorer;
+  const addressLink = (v: string) => (explorer ? `${explorer}/address/${v}` : undefined);
   const link = a.link ?? (a.hash && explorer ? `${explorer}/tx/${a.hash}` : undefined);
-  const sender = a.sender ?? (a.relayed === false && walletAddress ? walletAddress : undefined);
+  // Older entries recorded only the sender; a sender that is this wallet means no relayer took part.
+  const selfSent =
+    a.relayed === false || (a.relayed === undefined && sameAddress(a.sender, walletAddress));
+  const relayer = selfSent ? '' : (a.sender ?? '');
   return (
     <div
       className="hist-detail"
@@ -1159,68 +1167,83 @@ function HistoryDetail({ a, onBack }: { a: Activity; onBack: () => void }) {
           <span className={`status status--${a.status.toLowerCase()}`}>{a.status}</span>
         )}
       </div>
-      <dl className="hist__detail">
-        <Row label="Status">{a.status}</Row>
-        <Row label="Type">{typeOf(a)}</Row>
-        <Row label="Time">{at ? utcFull(at, hasSeconds(a)) : '—'}</Row>
-        <Row label="Network">{chainOf(a.chain).name}</Row>
-        {a.sold ? (
-          <>
-            <Row label="Sold">{a.sold.replace(/^[+−-]/, '')}</Row>
-            <Row label="Received">{a.amount.replace(/^[+−-]/, '')}</Row>
-          </>
-        ) : (
-          <Row label="Amount">{a.amount.replace(/^[+−-]/, '')}</Row>
-        )}
-        {a.from && (
-          <Row label="From" tip={a.from === PRIVATE_BALANCE ? PRIVATE_TIP : undefined}>
-            <Party value={a.from} explorer={explorer} />
-          </Row>
-        )}
-        {a.to ? (
-          <Row label="To" tip={a.to === PRIVATE_BALANCE ? PRIVATE_TIP : undefined}>
-            <Party value={a.to} explorer={explorer} />
-          </Row>
-        ) : (
-          // Older entries kept only their one-line summary.
-          !a.from && <Row label="Details">{a.title}</Row>
-        )}
-        {a.moorFee && <Row label="Moor fee">{paidText(a.moorFee, true)}</Row>}
-        {a.relayerFee && (
-          <Row
-            label="Relayer fee"
-            tip="Paid to the relayer that sent the transaction, so your wallet stays out of it."
-          >
-            {paidText(a.relayerFee)}
-          </Row>
-        )}
-        {(a.gas || a.relayed) && (
-          <Row
-            label="Network gas"
-            tip={a.relayed ? 'The relayer paid the gas. Its fee covers it.' : undefined}
-          >
-            {a.gas ? paidText(a.gas) : '—'}
-          </Row>
-        )}
-        {sender && (
-          <Row
-            label="Sent by"
-            tip={
-              a.relayed
-                ? 'The relayer that sent the transaction. Your wallet does not show onchain.'
-                : 'Your wallet sent the transaction.'
-            }
-          >
-            <Hex value={sender} href={explorer ? `${explorer}/address/${sender}` : undefined} />
-          </Row>
-        )}
-        {a.hash && (
-          <Row label="Transaction hash">
-            <Hex value={a.hash} href={link} />
-          </Row>
-        )}
-        {a.block !== undefined && <Row label="Block">{a.block.toLocaleString('en-US')}</Row>}
-      </dl>
+      <div className="hist-detail__facts">
+        <dl className="hist__detail">
+          <Row label="Status">{a.status}</Row>
+          <Row label="Type">{typeOf(a)}</Row>
+          <Row label="Time">{at ? utcFull(at, hasSeconds(a)) : '—'}</Row>
+          <Row label="Network">{chainOf(a.chain).name}</Row>
+        </dl>
+        <dl className="hist__detail">
+          {a.sold ? (
+            <>
+              <Row label="Sold">{a.sold.replace(/^[+−-]/, '')}</Row>
+              <Row label="Received">{a.amount.replace(/^[+−-]/, '')}</Row>
+            </>
+          ) : (
+            <Row label="Amount">{a.amount.replace(/^[+−-]/, '')}</Row>
+          )}
+          {a.from && (
+            <Row label="From" tip={a.from === PRIVATE_BALANCE ? PRIVATE_TIP : undefined}>
+              <Party value={a.from} explorer={explorer} />
+            </Row>
+          )}
+          {a.to ? (
+            <Row label="To" tip={a.to === PRIVATE_BALANCE ? PRIVATE_TIP : undefined}>
+              <Party value={a.to} explorer={explorer} />
+            </Row>
+          ) : (
+            // Older entries kept only their one-line summary.
+            !a.from && <Row label="Details">{a.title}</Row>
+          )}
+        </dl>
+        <dl className="hist__detail">
+          {a.moorFee && <Row label="Moor fee">{paidText(a.moorFee, true)}</Row>}
+          {a.relayerFee && (
+            <Row
+              label="Relayer fee"
+              tip="Paid to the relayer that sent the transaction, so your wallet stays out of it."
+            >
+              {paidText(a.relayerFee)}
+            </Row>
+          )}
+          {(a.gas || a.relayed) && (
+            <Row
+              label="Network gas"
+              tip={a.relayed ? 'The relayer paid the gas. Its fee covers it.' : undefined}
+            >
+              {a.gas ? paidText(a.gas) : '—'}
+            </Row>
+          )}
+        </dl>
+        <dl className="hist__detail">
+          {walletAddress && (
+            <Row label="Wallet" tip="The wallet this history belongs to.">
+              <Hex value={walletAddress} href={addressLink(walletAddress)} />
+            </Row>
+          )}
+          {selfSent ? (
+            <Row label="Relayer" tip="Your wallet sent the transaction itself.">
+              Your wallet
+            </Row>
+          ) : (
+            relayer && (
+              <Row
+                label="Relayer"
+                tip="The relayer that sent the transaction. Your wallet does not show onchain."
+              >
+                <Hex value={relayer} href={addressLink(relayer)} />
+              </Row>
+            )
+          )}
+          {a.hash && (
+            <Row label="Transaction">
+              <Hex value={a.hash} href={link} />
+            </Row>
+          )}
+          {a.block !== undefined && <Row label="Block">{a.block.toLocaleString('en-US')}</Row>}
+        </dl>
+      </div>
       {link && !a.hash && (
         <a
           className="act act--sm act--quiet hist-detail__link"

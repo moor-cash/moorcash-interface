@@ -1,5 +1,5 @@
 import type { Note } from '@moor/circuits';
-import type { Address } from 'viem';
+import type { Address, Hex } from 'viem';
 
 /** A note this account can spend, as found by the scanner. */
 export interface OwnedNote {
@@ -20,6 +20,8 @@ export interface OwnedNote {
    */
   received?: boolean;
   time?: bigint;
+  /** For a received note: the transaction that paid it. Missing from notes saved before it was kept. */
+  transactionHash?: Hex;
 }
 
 /**
@@ -38,6 +40,8 @@ export interface SentPayment {
   blockNumber: bigint;
   /** Block timestamp in seconds, when the event source can read it. */
   time?: bigint;
+  /** The transaction that made the payment; missing from payments saved before it was kept. */
+  transactionHash?: Hex;
   /**
    * Set when the payment belongs to one of this account's Private Swaps: the swap's `position` (SwapRecord). The
    * recipients that fit in the swap's proof are paid in the swap itself; the rest by follow-up sends right after it
@@ -70,6 +74,8 @@ export interface SwapRecord {
   kept: bigint;
   blockNumber: bigint;
   time?: bigint;
+  /** The swap's transaction; missing from swaps saved before it was kept. */
+  transactionHash?: Hex;
 }
 
 export interface ScanState {

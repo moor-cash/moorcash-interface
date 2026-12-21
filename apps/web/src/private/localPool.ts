@@ -88,6 +88,8 @@ export type LocalSent = {
   token: LocalToken;
   time: number | null;
   block: number;
+  /** The transaction, from the same log read as the rest; scans saved before it was kept have none. */
+  hash?: string;
   viaSwap: boolean;
 };
 /** A payment someone else made to this account. */
@@ -97,6 +99,7 @@ export type LocalReceived = {
   token: LocalToken;
   time: number | null;
   block: number;
+  hash?: string;
 };
 /** What a mined transaction cost: its block, and the gas burned in the native coin. */
 export type LocalReceipt = { block: number; gas: number };
@@ -112,6 +115,7 @@ export type LocalSwap = {
   swapFee: number;
   time: number | null;
   block: number;
+  hash?: string;
 };
 /** The venue's price for the amount entered, after the 0.20% swap fee comes out of it. */
 export type LocalQuote = { amountOut: bigint; out: number; swapFee: number };
@@ -755,6 +759,7 @@ export async function openLocalPool(
               token,
               time: seconds(p.time),
               block: Number(p.blockNumber),
+              ...(p.transactionHash && { hash: p.transactionHash }),
               viaSwap: p.swap !== undefined,
             },
           ];
@@ -775,6 +780,7 @@ export async function openLocalPool(
               token,
               time: seconds(n.time),
               block: Number(n.blockNumber),
+              ...(n.transactionHash && { hash: n.transactionHash }),
             },
           ];
         }),
@@ -798,6 +804,7 @@ export async function openLocalPool(
               swapFee: fromUnits(s.swapFee, decimalsOf(from)),
               time: seconds(s.time),
               block: Number(s.blockNumber),
+              ...(s.transactionHash && { hash: s.transactionHash }),
             },
           ];
         }),

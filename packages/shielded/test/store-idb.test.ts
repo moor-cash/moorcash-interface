@@ -327,6 +327,7 @@ describe('IndexedDbStore', () => {
     });
     expect(reopened.swaps()).toEqual(scanner.swaps());
     expect(reopened.swaps()).toHaveLength(1);
+    expect(reopened.swaps()[0]!.transactionHash).toMatch(/^0x[0-9a-f]{64}$/);
     expect(reopened.sent()).toEqual(scanner.sent());
     expect(reopened.sent().every((p) => p.swap === scanner.swaps()[0]!.position)).toBe(true);
     expect(reopened.balance(daiAsset)).toBe(scanner.balance(daiAsset));

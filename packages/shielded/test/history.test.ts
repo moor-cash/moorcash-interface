@@ -70,6 +70,7 @@ describe('sent history', () => {
       assetId: usdcAsset,
       blockNumber: pool.block,
       time: FakeChain.timeOf(pool.block),
+      transactionHash: FakeChain.hashOf(pool.block),
       commitment: payment.commitments[0],
     });
     expect(sent!.memo[0]).toBe(7);
@@ -124,7 +125,12 @@ describe('sent history', () => {
     const bobStore = new MemoryStore();
     const bobScanner = await scannerFor(bob, pool, bobStore);
     expect(bobScanner.notes()).toMatchObject([
-      { received: true, time: FakeChain.timeOf(pool.block), note: { value: 100n } },
+      {
+        received: true,
+        time: FakeChain.timeOf(pool.block),
+        transactionHash: FakeChain.hashOf(pool.block),
+        note: { value: 100n },
+      },
     ]);
     const reopened = await Scanner.open({
       confirmations: 0n,

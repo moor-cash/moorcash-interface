@@ -31,6 +31,7 @@ export function rpcEventSource(client: PublicClient, pool: Address): PoolEventSo
         const position = {
           blockNumber: log.blockNumber,
           logIndex: log.logIndex,
+          transactionHash: log.transactionHash,
           ...(log.blockTimestamp != null && { blockTimestamp: log.blockTimestamp }),
         };
         if (log.eventName === 'NullifierSpent') {

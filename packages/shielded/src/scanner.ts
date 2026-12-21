@@ -7,7 +7,7 @@ import {
   outputRho,
 } from '@moor/circuits';
 import { getAddress, hexToBytes, zeroAddress } from 'viem';
-import type { Address } from 'viem';
+import type { Address, Hex } from 'viem';
 
 import { encodeAddress } from './address';
 import { decryptNote, decryptOutgoing } from './encryption';
@@ -30,6 +30,8 @@ interface EventPosition {
   logIndex: number;
   /** Seconds; nodes that return it in eth_getLogs (geth, reth, anvil) let sent payments carry their time. */
   blockTimestamp?: bigint;
+  /** The transaction that logged the event, read from the same eth_getLogs answer: no lookup per transaction. */
+  transactionHash?: Hex;
 }
 
 export type PoolEvent =
@@ -68,6 +70,7 @@ interface TransactionScan {
   firstCommitment: bigint;
   blockNumber: bigint;
   blockTimestamp?: bigint;
+  transactionHash?: Hex;
   swap?: SwapEvent;
   /** Some output opened with this account's outgoing key: the account built the transaction. */
   mine: boolean;
@@ -310,6 +313,7 @@ export class Scanner {
         for (const note of txn.owned) {
           note.received = true;
           if (txn.blockTimestamp !== undefined) note.time = txn.blockTimestamp;
+          if (txn.transactionHash !== undefined) note.transactionHash = txn.transactionHash;
         }
       }
       const swapPosition = txn.swap && txn.mine ? txn.firstPosition : undefined;
@@ -335,6 +339,7 @@ export class Scanner {
         kept: txn.kept,
         blockNumber: txn.blockNumber,
         ...(txn.blockTimestamp !== undefined && { time: txn.blockTimestamp }),
+        ...(txn.transactionHash !== undefined && { transactionHash: txn.transactionHash }),
       });
     };
 
@@ -415,6 +420,7 @@ export class Scanner {
           firstCommitment: event.commitment,
           blockNumber: event.blockNumber,
           ...(event.blockTimestamp !== undefined && { blockTimestamp: event.blockTimestamp }),
+          ...(event.transactionHash !== undefined && { transactionHash: event.transactionHash }),
           ...(pendingSwap !== undefined && { swap: pendingSwap }),
           mine: false,
           kept: 0n,
@@ -480,7 +486,12 @@ export class Scanner {
    */
   private readOwnOutput(
     txn: TransactionScan,
-    event: { ciphertext: Uint8Array; blockNumber: bigint; blockTimestamp?: bigint },
+    event: {
+      ciphertext: Uint8Array;
+      blockNumber: bigint;
+      blockTimestamp?: bigint;
+      transactionHash?: Hex;
+    },
     context: { domain: bigint; rho: bigint; commitment: bigint },
     position: number,
     outputIndex: number,
@@ -513,6 +524,7 @@ export class Scanner {
       blockNumber: event.blockNumber,
       // Never a per-payment block lookup: which blocks a wallet asks about would tell the RPC which sends are its own.
       ...(event.blockTimestamp !== undefined && { time: event.blockTimestamp }),
+      ...(event.transactionHash !== undefined && { transactionHash: event.transactionHash }),
     });
   }
 

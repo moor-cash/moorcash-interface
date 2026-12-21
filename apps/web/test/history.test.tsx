@@ -19,6 +19,7 @@ const utcDay = (d: Date) =>
   `${pad(d.getUTCMonth() + 1)}/${pad(d.getUTCDate())}/${d.getUTCFullYear()}`;
 const hash = `0x${'ab'.repeat(32)}`;
 const relayer = '0x9965507D1a55bcC2695C58ba16FB37d819B0A4dc';
+const wallet = '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266';
 
 const activity: Activity[] = [
   {
@@ -51,6 +52,24 @@ const activity: Activity[] = [
     status: 'Completed',
   },
   {
+    id: 'swap-7',
+    chain: 'local',
+    scope: 'private',
+    kind: 'Swap',
+    title: '10 USDC → DAI',
+    amount: '+9.98 DAI',
+    sold: '10 USDC',
+    pair: ['USDC', 'DAI'],
+    time: at.getTime() / 1000 - 60,
+    status: 'Completed',
+    from: 'private',
+    to: 'private',
+    hash: `0x${'cd'.repeat(32)}`,
+    block: 1200,
+    sender: wallet,
+    relayed: false,
+  },
+  {
     id: 'sent-1',
     chain: 'local',
     scope: 'private',
@@ -72,6 +91,7 @@ vi.mock('../src/lib/session', async (importOriginal) => {
       activity,
       allActivity: activity,
       chain: 'local',
+      walletAddress: wallet,
     }),
   };
 });
@@ -85,6 +105,13 @@ vi.mock('../src/lib/market', async (importOriginal) => {
 });
 
 const { HistoryPanel } = await import('../src/components/Panels');
+
+/** The value beside a fact's label in the opened entry. */
+const value = (label: string) =>
+  [...document.querySelectorAll('.hist__detail dt')]
+    .find((dt) => dt.textContent?.replace(/\u00a0.*/, '') === label)!
+    .closest('div')!
+    .querySelector('dd')!;
 
 const renderPanel = () =>
   render(
@@ -134,6 +161,25 @@ describe('History panel', () => {
       expect(screen.queryByText(note)).toBeNull();
     expect(screen.getByText(/^0\.0075 USDC · \$/)).toBeInTheDocument();
     expect(screen.queryByText(/chain id/)).toBeNull();
+  });
+
+  it('names the wallet, the relayer and the transaction of an entry', async () => {
+    renderPanel();
+    fireEvent.click(screen.getByText('Withdraw USDC').closest('button')!);
+    await screen.findByRole('button', { name: 'Back to history' });
+    expect(value('Wallet')).toHaveTextContent('0xf39F…2266');
+    expect(value('Relayer')).toHaveTextContent('0x9965…A4dc');
+    expect(value('Transaction')).toHaveTextContent('0xabab…abab');
+    expect(document.querySelectorAll('.hist-detail__facts > dl')).toHaveLength(4);
+  });
+
+  it('shows "Your wallet" as the relayer of an entry the wallet sent itself', async () => {
+    renderPanel();
+    fireEvent.click(screen.getByText('USDC → DAI').closest('button')!);
+    await screen.findByRole('button', { name: 'Back to history' });
+    expect(value('Relayer')).toHaveTextContent('Your wallet');
+    expect(value('Transaction')).toHaveTextContent('0xcdcd…cdcd');
+    expect(value('Sold')).toHaveTextContent('10 USDC');
   });
 
   it('steps back to the list on Escape', async () => {

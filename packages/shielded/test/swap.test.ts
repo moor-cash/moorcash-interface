@@ -146,6 +146,7 @@ describe('private swap builder', () => {
         amountOut,
         minOut: 700n,
         kept: amountOut,
+        transactionHash: FakeChain.hashOf(pool.block),
       }),
     ]);
     // The surplus note is spendable like any other.

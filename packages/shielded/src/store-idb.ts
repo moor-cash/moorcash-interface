@@ -2,7 +2,7 @@ import { bigIntToBytesLE } from '@moor/circuits';
 import { xchacha20poly1305 } from '@noble/ciphers/chacha';
 import { blake2b } from '@noble/hashes/blake2';
 import { randomBytes } from '@noble/hashes/utils';
-import type { Address } from 'viem';
+import type { Address, Hex } from 'viem';
 
 import { concatBytes, fromHex, toHex } from './bytes';
 import type { ViewingKeys } from './keys';
@@ -369,6 +369,9 @@ const json = (value: unknown) =>
   );
 const parse = (bytes: Uint8Array) => JSON.parse(decoder.decode(bytes)) as Record<string, unknown>;
 const big = (v: unknown) => BigInt(v as string);
+/** Records saved before the hash was kept have none; they stay readable. */
+const txHash = (v: Record<string, unknown>): { transactionHash?: Hex } =>
+  typeof v.transactionHash === 'string' ? { transactionHash: v.transactionHash as Hex } : {};
 const bytes = (v: unknown) => fromHex(v as string);
 
 function encodeScan(scan: Scan): Uint8Array {
@@ -405,6 +408,7 @@ function decodeNote(plaintext: Uint8Array): Omit<OwnedNote, 'spent'> {
     blockNumber: big(v.blockNumber),
     ...(v.received === true ? { received: true } : {}),
     ...(v.time === undefined ? {} : { time: big(v.time) }),
+    ...txHash(v),
   };
 }
 
@@ -423,6 +427,7 @@ function decodeSent(plaintext: Uint8Array): SentPayment {
     memo: bytes(v.memo),
     blockNumber: big(v.blockNumber),
     ...(v.time === undefined ? {} : { time: big(v.time) }),
+    ...txHash(v),
     ...(v.swap === undefined ? {} : { swap: Number(v.swap) }),
     ...(v.followUp === undefined ? {} : { followUp: v.followUp === true }),
   };
@@ -442,6 +447,7 @@ function decodeSwap(plaintext: Uint8Array): SwapRecord {
     kept: big(v.kept),
     blockNumber: big(v.blockNumber),
     ...(v.time === undefined ? {} : { time: big(v.time) }),
+    ...txHash(v),
   };
 }
 

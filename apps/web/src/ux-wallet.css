@@ -519,19 +519,28 @@
   font-size: var(--fs-xs);
 }
 
-/* Facts only: label muted on the left, value on the right, one row height, no box around them. */
+/* Facts only, in groups under a hairline: label muted on the left, value on the right, every row one height. */
+.hist-detail__facts {
+  display: grid;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--hairline);
+}
 .hist__detail {
   gap: 0;
   margin: 0;
   padding: 0;
   border-radius: 0;
   background: none;
-  font-size: var(--fs-ui);
+  font-size: var(--fs-sm);
   line-height: 18px;
+}
+.hist__detail:empty {
+  display: none;
 }
 .hist__detail div {
   align-items: center;
-  min-height: 32px;
+  height: 30px;
 }
 .hist__detail dt {
   flex: none;
@@ -539,8 +548,12 @@
 }
 .hist__detail dd {
   min-width: 0;
+  overflow: hidden;
+  color: var(--ink);
+  font-weight: var(--fw-ui);
   font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .hist__vis,
 .hist__copy {
@@ -553,8 +566,16 @@
   gap: 2px;
 }
 .hist__mono {
-  margin-right: 4px;
   font-variant-numeric: tabular-nums;
+}
+a.hist__mono {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+a.hist__mono svg {
+  flex: none;
+  color: var(--ink-3);
 }
 .hist__copy .copy-chip--icon {
   width: 24px;

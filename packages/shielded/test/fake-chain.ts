@@ -1,4 +1,4 @@
-import { decodeFunctionData, getAddress, hexToBytes, zeroAddress } from 'viem';
+import { decodeFunctionData, getAddress, hexToBytes, numberToHex, zeroAddress } from 'viem';
 import type { Address, Hex } from 'viem';
 
 import {
@@ -175,12 +175,14 @@ export class FakeChain implements PoolEventSource {
   ): void {
     this.block += 1n;
     const blockTimestamp = FakeChain.timeOf(this.block);
+    const transactionHash = FakeChain.hashOf(this.block);
     let logIndex = 0;
     for (const nullifier of nullifiers) {
       this.log.push({
         type: 'nullifier',
         blockNumber: this.block,
         blockTimestamp,
+        transactionHash,
         logIndex: logIndex++,
         nullifier,
       });
@@ -190,6 +192,7 @@ export class FakeChain implements PoolEventSource {
         type: 'swap',
         blockNumber: this.block,
         blockTimestamp,
+        transactionHash,
         logIndex: logIndex++,
         ...swap.swap,
       });
@@ -199,6 +202,7 @@ export class FakeChain implements PoolEventSource {
         type: 'commitment',
         blockNumber: this.block,
         blockTimestamp,
+        transactionHash,
         logIndex: logIndex++,
         leafIndex: this.tree.insert(commitment),
         commitment,
@@ -211,6 +215,7 @@ export class FakeChain implements PoolEventSource {
         type: 'surplus',
         blockNumber: this.block,
         blockTimestamp,
+        transactionHash,
         logIndex: logIndex++,
         leafIndex: this.tree.insert(commitment),
         commitment,
@@ -224,6 +229,11 @@ export class FakeChain implements PoolEventSource {
 
   static timeOf(blockNumber: bigint): bigint {
     return 1_700_000_000n + blockNumber * 2n;
+  }
+
+  /** One transaction per block here, so the block number stands in for its hash. */
+  static hashOf(blockNumber: bigint): Hex {
+    return numberToHex(blockNumber, { size: 32 });
   }
 
   latestBlock(): Promise<bigint> {
