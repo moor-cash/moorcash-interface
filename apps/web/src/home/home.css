@@ -198,7 +198,7 @@
 .home-hero + .home-section {
   padding-top: 40px;
 }
-/* Bands: "Coming next" and "Read before you trust it" sit on a soft wash that fades in and out, so the page reads
+/* Bands: "Moor’s own relayer" and "Read before you trust it" sit on a soft wash that fades in and out, so the page reads
    white, band, white, band without hard stripes. White cards on the band carry the contrast. */
 .home {
   --band-pad: 80px;
@@ -512,7 +512,7 @@
   }
 }
 
-/* Coming next: three smaller white cards, the picture under the copy. A swipe row on phones. */
+/* Three smaller white cards on the band. A swipe row on phones. */
 .more__grid {
   list-style: none;
   margin: 0;
@@ -529,6 +529,39 @@
 }
 .ncard .mcard__copy {
   max-width: none;
+}
+/* Where the phone apps will be: two quiet pills under the section lede, not links until the apps exist. */
+.stores {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.stores__item {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: var(--box);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--ink) 6%, transparent);
+  font-size: var(--fs-ui);
+  font-weight: var(--fw-ui);
+  color: var(--ink);
+}
+.stores__soon {
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-body);
+  color: var(--ink-3);
+}
+/* A card with no picture under its copy closes with the same padding it opens with. */
+.ncard--plain {
+  padding-bottom: 28px;
+}
+.ncard--plain .mcard__cta {
+  margin-top: 16px;
 }
 .home .ncard h3 {
   margin-top: 14px;
@@ -1801,6 +1834,10 @@
   .more__grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+  /* With two columns an odd last card would sit alone; it takes the whole row instead. */
+  .more__grid > .mcard:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
   .home-footer__grid {
     flex-direction: column;
   }
@@ -1884,7 +1921,7 @@
     font-size: var(--fs-ui);
   }
 
-  /* Coming next becomes a tidy two-up grid: art and a short title, nothing running off the screen. */
+  /* The band’s cards become a tidy two-up grid: art and a short title, nothing running off the screen. */
   .more__lede {
     display: none;
   }

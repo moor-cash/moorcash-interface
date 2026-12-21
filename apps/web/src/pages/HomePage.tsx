@@ -24,6 +24,7 @@ import {
   ShieldWarningBold,
   LayersMinimalisticBold,
   ShieldCheckBold,
+  SmartphoneBold,
   RoutingBold,
   DownloadMinimalisticBold,
   UploadMinimalisticBold,
@@ -709,6 +710,118 @@ function Products() {
   );
 }
 
+const WALLET_CARDS: Product[] = [
+  {
+    hue: 'lime',
+    icon: WalletBold,
+    name: 'Moor Wallet',
+    title: 'Your keys and your private balance, in one place',
+    body: 'A wallet of its own: no extension to install and no second wallet to connect before you can trade privately.',
+  },
+  {
+    hue: 'pink',
+    icon: SmartphoneBold,
+    name: 'On your phone',
+    title: 'iPhone and Android',
+    body: 'Native apps for the App Store and Google Play, on the same pool as the web app, so every user adds to the same crowd.',
+  },
+  {
+    hue: 'green',
+    icon: ShieldCheckBold,
+    name: 'Same privacy',
+    title: 'Nothing new to trust',
+    body: 'Proofs are made on your phone, the way your browser makes them today. Your keys never leave the device.',
+  },
+];
+
+function WalletApps() {
+  return (
+    <section className="home-section home-next" aria-labelledby="wallet-title">
+      <div className="home-wrap">
+        <header className="sec-head">
+          <h2 id="wallet-title">
+            <ScrollWords text="A wallet of its own" />
+          </h2>
+          <p className="sec-lede more__lede">
+            <ScrollWords text="Moor is becoming a wallet you carry: private balance, swaps and sends in one app on your phone." />
+          </p>
+          <ul className="stores" aria-label="Where the apps will be">
+            <li className="stores__item">
+              App Store <span className="stores__soon">coming soon</span>
+            </li>
+            <li className="stores__item">
+              Google Play <span className="stores__soon">coming soon</span>
+            </li>
+          </ul>
+        </header>
+        <ul className="more__grid" aria-labelledby="wallet-title">
+          {WALLET_CARDS.map((p) => (
+            <li key={p.name} className={`mcard ncard ncard--plain hue--${p.hue} tint--${p.hue}`}>
+              <CardCopy p={p} />
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
+  );
+}
+
+type AgentCard = Product & { cta: string; href: string };
+
+const AGENT_CARDS: AgentCard[] = [
+  {
+    hue: 'lime',
+    icon: UsersGroupRoundedBold,
+    name: 'Same rules',
+    title: 'No head start',
+    body: 'It registers, stakes and burns part of its stake on every relay, like any other relayer. The app picks it by the same random draw.',
+    cta: 'See relayers',
+    href: '/relayers',
+  },
+  {
+    hue: 'green',
+    icon: ShieldCheckBold,
+    name: 'The agent',
+    title: 'Looked after around the clock',
+    body: 'A small agent restarts it, checks it every minute and pauses it when something looks wrong. It never moves funds.',
+    cta: 'How relayers work',
+    href: '/docs/relayers',
+  },
+  {
+    hue: 'sky',
+    icon: RoutingBold,
+    name: 'Your choice',
+    title: 'Pick another, or none',
+    body: 'It keeps no log of who sent what. Choose another relayer, run your own, or send from your own wallet whenever you like.',
+    cta: 'Run a relayer',
+    href: '/relayers/join',
+  },
+];
+
+function RelayerAgent() {
+  return (
+    <section className="home-section home-next" aria-labelledby="agent-title">
+      <div className="home-wrap">
+        <header className="sec-head">
+          <h2 id="agent-title">
+            <ScrollWords text="Moor’s own relayer" />
+          </h2>
+          <p className="sec-lede more__lede">
+            <ScrollWords text="One relayer run by Moor keeps private sends working from day one, on the same terms as everyone else. It goes live with the relayer registry." />
+          </p>
+        </header>
+        <ul className="more__grid" aria-labelledby="agent-title">
+          {AGENT_CARDS.map((p) => (
+            <li key={p.name} className={`mcard ncard ncard--plain hue--${p.hue} tint--${p.hue}`}>
+              <CardCopy p={p} cta={{ label: p.cta, href: p.href }} />
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
+  );
+}
+
 const HIDDEN = [
   'Which wallet owns a balance in the pool.',
   'What you swapped, and when.',
@@ -896,6 +1009,8 @@ export default function HomePage() {
     <div className="home">
       <Hero />
       <Products />
+      <WalletApps />
+      <RelayerAgent />
       <Privacy />
       <Explore />
       <HomeFooter />
