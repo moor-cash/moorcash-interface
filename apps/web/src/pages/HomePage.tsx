@@ -47,6 +47,7 @@ import { useReveal } from '../lib/reveal';
 import { Well } from '../components/Well';
 import { CHAINS, decimalsOf, fmt, toInput, tokensFor, usdOf, type Symbol } from '../lib/market';
 import { prefersReducedMotion } from '../lib/motion';
+import { AgentSim } from '../home/AgentSim';
 import { STARTING_PARAMETERS } from '../lib/governance';
 import { FlipArrows, FlipButton } from '../swap/parts';
 
@@ -715,6 +716,41 @@ function Products() {
   );
 }
 
+/** Store marks drawn as plain shapes, sized to the pill text. */
+function AppleMark() {
+  return (
+    <svg className="stores__mark" viewBox="0 0 24 24" width={16} height={16} aria-hidden="true">
+      <path
+        fill="currentColor"
+        d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"
+      />
+    </svg>
+  );
+}
+
+function PlayMark() {
+  return (
+    <svg className="stores__mark" viewBox="0 0 24 24" width={16} height={16} aria-hidden="true">
+      <path
+        fill="#00d7fe"
+        d="M1.337.924a1.486 1.486 0 0 0-.112.568v21.017c0 .217.045.419.124.6l11.155-11.087L1.337.924z"
+      />
+      <path
+        fill="#00f076"
+        d="M13.544 10.989l3.258-3.238L3.45.195a1.466 1.466 0 0 0-.946-.179l11.04 10.973z"
+      />
+      <path
+        fill="#ffc900"
+        d="M22.018 13.298l-3.919 2.218-3.515-3.493 3.543-3.521 3.891 2.202a1.49 1.49 0 0 1 0 2.594z"
+      />
+      <path
+        fill="#ff3a44"
+        d="M13.544 13.056l-11 10.933c.298.036.612-.016.906-.183l13.324-7.54-3.23-3.21z"
+      />
+    </svg>
+  );
+}
+
 const WALLET_CARDS: Product[] = [
   {
     hue: 'lime',
@@ -752,9 +788,11 @@ function WalletApps() {
           </p>
           <ul className="stores" aria-label="Where the apps will be">
             <li className="stores__item">
+              <AppleMark />
               App Store <span className="stores__soon">coming soon</span>
             </li>
             <li className="stores__item">
+              <PlayMark />
               Google Play <span className="stores__soon">coming soon</span>
             </li>
           </ul>
@@ -771,57 +809,66 @@ function WalletApps() {
   );
 }
 
-type AgentCard = Product & { cta: string; href: string };
-
-const AGENT_CARDS: AgentCard[] = [
+const AGENT_POINTS = [
   {
-    hue: 'lime',
     icon: UsersGroupRoundedBold,
-    name: 'Same rules',
-    title: 'No head start',
-    body: 'It registers, stakes and burns part of its stake on every relay, like any other relayer. The app picks it by the same random draw.',
-    cta: 'See relayers',
-    href: '/relayers',
+    title: 'Same rules as everyone',
+    body: 'Registered, staked, and it burns part of its stake on every relay. The app picks it by the same random draw.',
   },
   {
-    hue: 'green',
     icon: ShieldCheckBold,
-    name: 'The agent',
-    title: 'Looked after around the clock',
-    body: 'A small agent restarts it, checks it every minute and pauses it when something looks wrong. It never moves funds.',
-    cta: 'How relayers work',
-    href: '/docs/relayers',
+    title: 'An agent watches it',
+    body: 'It restarts the relayer, checks it every minute and holds it when something looks wrong. It never moves funds.',
   },
   {
-    hue: 'sky',
     icon: RoutingBold,
-    name: 'Your choice',
-    title: 'Pick another, or none',
-    body: 'It keeps no log of who sent what. Choose another relayer, run your own, or send from your own wallet whenever you like.',
-    cta: 'Run a relayer',
-    href: '/relayers/join',
+    title: 'Always your choice',
+    body: 'No logs of who sent what. Pick another relayer, run your own, or send from your own wallet.',
   },
 ];
 
 function RelayerAgent() {
+  const ref = useRef<HTMLDivElement>(null);
+  const live = useLive(ref);
   return (
-    <section className="home-section home-next" aria-labelledby="agent-title">
+    <section className="home-section home-agent" aria-labelledby="agent-title">
       <div className="home-wrap">
         <header className="sec-head">
           <h2 id="agent-title">
             <ScrollWords text="Moor’s own relayer" />
           </h2>
-          <p className="sec-lede more__lede">
-            <ScrollWords text="One relayer run by Moor keeps private sends working from day one, on the same terms as everyone else. It goes live with the relayer registry." />
+          <p className="sec-lede">
+            <ScrollWords text="One relayer run by Moor keeps private sends working from day one, with an agent looking after it. It goes live with the relayer registry." />
           </p>
         </header>
-        <ul className="more__grid" aria-labelledby="agent-title">
-          {AGENT_CARDS.map((p) => (
-            <li key={p.name} className={`mcard ncard ncard--plain hue--${p.hue} tint--${p.hue}`}>
-              <CardCopy p={p} cta={{ label: p.cta, href: p.href }} />
-            </li>
-          ))}
-        </ul>
+        <div ref={ref} className="agent-card" data-play={live ? 'on' : 'off'}>
+          <div className="agent-card__copy">
+            <ul className="agent-card__points">
+              {AGENT_POINTS.map(({ icon: Glyph, title, body }) => (
+                <li key={title}>
+                  <span className="agent-card__icon">
+                    <Glyph size={18} aria-hidden="true" />
+                  </span>
+                  <span>
+                    <b>{title}</b>
+                    {body}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <p className="agent-card__links">
+              <Link className="mcard__cta" href="/relayers">
+                See relayers
+                <ArrowRightLinear size={20} aria-hidden="true" />
+              </Link>
+              <Link className="mcard__cta" href="/relayers/join">
+                Run your own
+                <ArrowRightLinear size={20} aria-hidden="true" />
+              </Link>
+            </p>
+          </div>
+          <AgentSim live={live} />
+        </div>
       </div>
     </section>
   );

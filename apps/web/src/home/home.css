@@ -2127,3 +2127,290 @@
   z-index: 0;
   pointer-events: none;
 }
+
+/* ---- Moor's own relayer: one wide card, the points on the left and a live picture of the agent on the right ---- */
+.home-agent {
+  padding-bottom: var(--band-pad);
+}
+.stores__item {
+  align-items: center;
+}
+.stores__mark {
+  flex: none;
+}
+.agent-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+  gap: 40px;
+  align-items: center;
+  padding: 36px;
+  border-radius: 28px;
+  background: color-mix(in oklab, var(--accent) 10%, var(--box));
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--hue-lime) 16%, transparent);
+}
+.agent-card__points {
+  display: grid;
+  gap: 22px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.agent-card__points li {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+  font-size: var(--fs-base);
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+.agent-card__points b {
+  display: block;
+  margin-bottom: 2px;
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-head);
+  color: var(--ink);
+}
+.agent-card__icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  background: var(--accent);
+  color: #0b0d0c;
+}
+.agent-card__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 28px 0 0;
+}
+
+/* The simulation: a white panel with the agent, its checks and one relay crossing. */
+.asim {
+  display: grid;
+  gap: 18px;
+  padding: 22px;
+  border-radius: 20px;
+  background: var(--box);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in oklab, var(--ink) 6%, transparent),
+    0 18px 40px -24px color-mix(in oklab, var(--ink) 30%, transparent);
+  font-size: var(--fs-ui);
+}
+.asim__agent {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.asim__ghost {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+}
+.asim__who {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.asim__who b {
+  font-weight: var(--fw-head);
+  color: var(--ink);
+}
+.asim__status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-sm);
+  color: #12b366;
+  transition: color var(--d-base) var(--ease-out);
+}
+.asim__status::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.agent-card[data-play='on'] .asim__status[data-tone='ok']::before {
+  animation: asim-pulse 1.6s var(--ease-out) infinite;
+}
+.asim__status[data-tone='hold'] {
+  color: #c98a00;
+}
+.asim__tag {
+  margin-left: auto;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: var(--fs-xs);
+  color: var(--ink-3);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--ink) 8%, transparent);
+}
+.asim__checks {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.asim__checks li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--ink-3);
+  transition: color var(--d-base) var(--ease-out);
+}
+.asim__checks li[data-done] {
+  color: var(--ink);
+}
+.asim__tick {
+  position: relative;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--ink) 18%, transparent);
+  transition:
+    background-color var(--d-base) var(--ease-out),
+    box-shadow var(--d-base) var(--ease-out);
+}
+.asim__tick::after {
+  content: '';
+  position: absolute;
+  left: 5px;
+  top: 3px;
+  width: 4px;
+  height: 7px;
+  border: solid #fff;
+  border-width: 0 1.75px 1.75px 0;
+  rotate: 45deg;
+  opacity: 0;
+  scale: 0.6;
+  transition:
+    opacity var(--d-base) var(--ease-out),
+    scale var(--d-base) var(--ease-out);
+}
+li[data-done] > .asim__tick {
+  background: #12b366;
+  box-shadow: none;
+}
+li[data-done] > .asim__tick::after {
+  opacity: 1;
+  scale: 1;
+}
+
+/* The relay: three stops on a rail; the packet slides to the stop the request has reached. */
+.asim__flow {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding-top: 18px;
+  border-top: 1px solid color-mix(in oklab, var(--ink) 6%, transparent);
+}
+.asim__rail {
+  position: absolute;
+  top: 25px;
+  left: calc(100% / 6);
+  right: calc(100% / 6);
+  height: 2px;
+  border-radius: 1px;
+  background: repeating-linear-gradient(
+    90deg,
+    color-mix(in oklab, var(--ink) 16%, transparent) 0 6px,
+    transparent 6px 11px
+  );
+}
+.asim__packet {
+  position: absolute;
+  top: -4px;
+  left: 0;
+  width: 10px;
+  height: 10px;
+  margin-left: -5px;
+  border-radius: 3px 3px 3px 1px;
+  background: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 30%, transparent);
+  opacity: 0;
+  transition:
+    left 0.8s var(--ease-settle),
+    opacity var(--d-base) var(--ease-out);
+}
+.asim__flow[data-at='0'] .asim__packet {
+  left: 0;
+  opacity: 1;
+}
+.asim__flow[data-at='1'] .asim__packet {
+  left: 50%;
+  opacity: 1;
+}
+.asim__flow[data-at='2'] .asim__packet {
+  left: 100%;
+  opacity: 1;
+}
+.asim__node {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  font-size: var(--fs-xs);
+  color: var(--ink-3);
+  text-align: center;
+  transition: color var(--d-base) var(--ease-out);
+}
+.asim__node[data-lit] {
+  color: var(--ink);
+}
+.asim__dot {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--box);
+  box-shadow: inset 0 0 0 2px color-mix(in oklab, var(--ink) 16%, transparent);
+  transition: box-shadow var(--d-base) var(--ease-out);
+}
+.asim__node[data-lit] .asim__dot {
+  box-shadow: inset 0 0 0 5px #12b366;
+}
+.asim__flow[data-holding] .asim__node[data-i='1'] .asim__dot {
+  box-shadow: inset 0 0 0 5px #c98a00;
+}
+.asim__done {
+  grid-column: 3;
+  justify-self: center;
+  margin-top: 8px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: var(--fs-xs);
+  color: #0d7a46;
+  background: color-mix(in oklab, #12b366 14%, var(--box));
+  opacity: 0;
+  translate: 0 4px;
+  transition:
+    opacity var(--d-base) var(--ease-out),
+    translate var(--d-base) var(--ease-out);
+}
+.asim__done[data-on] {
+  opacity: 1;
+  translate: 0 0;
+}
+@keyframes asim-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .asim__packet,
+  .asim__tick,
+  .asim__tick::after,
+  .asim__done {
+    transition: none;
+  }
+}
+@media (max-width: 900px) {
+  .agent-card {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
+    padding: 24px;
+  }
+}

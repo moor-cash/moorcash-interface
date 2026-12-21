@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { drawRelayers, relayerOf, setStakedRelayers, type StakedRelayer } from '../src/lib/market';
+import type * as Relayers from '../src/lib/relayers';
 
 // Made-up addresses. The mock lists one of them as Moor's, so a future change that let the list reach selection
 // would show up here as a different draw.
@@ -8,7 +9,7 @@ const MOOR = '0xa000000000000000000000000000000000000001';
 const OTHER = '0xb000000000000000000000000000000000000002';
 
 vi.mock('../src/lib/relayers', async (importOriginal) => {
-  const real = await importOriginal<typeof import('../src/lib/relayers')>();
+  const real = await importOriginal<typeof Relayers>();
   return { ...real, MOOR_RELAYERS: { ...real.MOOR_RELAYERS, robinhood: [MOOR] } };
 });
 
