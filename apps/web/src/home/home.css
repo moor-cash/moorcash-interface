@@ -345,16 +345,11 @@
 .mcard__cta {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  height: 44px;
+  align-self: flex-start;
+  gap: 6px;
   margin-top: auto;
-  padding: 0 16px 0 18px;
-  border-radius: var(--r-pill);
-  background: var(--bg);
-  box-shadow:
-    inset 0 0 0 1px var(--hairline-strong),
-    0 1px 2px rgb(12 13 12 / 0.04);
-  font-size: var(--fs-base);
+  padding: 4px 0;
+  font-size: var(--fs-ui);
   font-weight: var(--fw-ui);
   color: var(--ink);
   text-decoration: none;
@@ -373,7 +368,9 @@
 }
 @media (hover: hover) and (pointer: fine) {
   .mcard__cta:hover {
-    background: var(--accent);
+    color: var(--ink);
+    text-decoration: underline;
+    text-underline-offset: 4px;
   }
   .mcard__cta:hover svg {
     translate: 3px 0;
@@ -2413,4 +2410,85 @@ li[data-done] > .asim__tick::after {
     gap: 28px;
     padding: 24px;
   }
+}
+.mcard__cta svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* ---- Moor Relay Agent: a night panel, unlike the light cards around it, with the agent at work on the right ---- */
+.agent-card {
+  --night: #0e1210;
+  --night-2: #171c19;
+  --night-ink: #f4f6f2;
+  --night-ink-2: rgb(244 246 242 / 0.68);
+  --night-ink-3: rgb(244 246 242 / 0.42);
+  --night-line: rgb(244 246 242 / 0.1);
+  background:
+    radial-gradient(
+      120% 90% at 100% 0%,
+      color-mix(in oklab, var(--accent) 16%, transparent),
+      transparent 60%
+    ),
+    var(--night);
+  box-shadow: 0 30px 60px -36px rgb(0 0 0 / 0.55);
+  color: var(--night-ink);
+}
+.agent-card__points li {
+  color: var(--night-ink-2);
+}
+.agent-card__points b {
+  color: var(--night-ink);
+}
+.agent-card__links {
+  gap: 24px;
+  margin-top: 32px;
+}
+.agent-card .mcard__cta {
+  color: var(--night-ink);
+}
+.agent-card .asim {
+  background: var(--night-2);
+  box-shadow: inset 0 0 0 1px var(--night-line);
+}
+.agent-card .asim__who b,
+.agent-card .asim__checks li[data-done],
+.agent-card .asim__node[data-lit] {
+  color: var(--night-ink);
+}
+.agent-card .asim__checks li,
+.agent-card .asim__node {
+  color: var(--night-ink-3);
+}
+.agent-card .asim__status {
+  color: #3ddc8a;
+}
+.agent-card .asim__status[data-tone='hold'] {
+  color: #f2b52f;
+}
+.agent-card .asim__tick {
+  box-shadow: inset 0 0 0 1.5px var(--night-line);
+}
+.agent-card .asim__flow {
+  border-top-color: var(--night-line);
+}
+.agent-card .asim__rail {
+  background: repeating-linear-gradient(90deg, var(--night-ink-3) 0 6px, transparent 6px 11px);
+}
+.agent-card .asim__dot {
+  background: var(--night-2);
+  box-shadow: inset 0 0 0 2px var(--night-ink-3);
+}
+.agent-card .asim__node[data-lit] .asim__dot {
+  box-shadow: inset 0 0 0 5px #3ddc8a;
+}
+.agent-card .asim__flow[data-holding] .asim__node[data-i='1'] .asim__dot {
+  box-shadow: inset 0 0 0 5px #f2b52f;
+}
+.agent-card .asim__done {
+  color: #3ddc8a;
+  background: rgb(61 220 138 / 0.12);
+}
+.home .agent-card .agent-card__links {
+  margin: 28px 0 0 50px;
 }

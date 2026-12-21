@@ -7,7 +7,7 @@ const CHECKS = [
   'No unstake started',
 ];
 
-const NODES = ['Your browser', 'Moor relayer', 'Robinhood Chain'] as const;
+const NODES = ['Your browser', 'Relay agent', 'Onchain'] as const;
 
 /** One loop of the scene, a beat per step: the checks tick in, a relay crosses, gas spikes and the agent holds. */
 const STEPS = 13;
@@ -70,7 +70,6 @@ export function AgentSim({ live }: { live: boolean }) {
             {scene.holding ? 'Holding: gas above its limit' : 'Watching'}
           </span>
         </span>
-        <span className="asim__tag">Simulation</span>
       </div>
 
       <ul className="asim__checks">

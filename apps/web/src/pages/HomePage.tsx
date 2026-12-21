@@ -835,10 +835,10 @@ function RelayerAgent() {
       <div className="home-wrap">
         <header className="sec-head">
           <h2 id="agent-title">
-            <ScrollWords text="Moor’s own relayer" />
+            <ScrollWords text="Moor Relay Agent" />
           </h2>
           <p className="sec-lede">
-            <ScrollWords text="One relayer run by Moor keeps private sends working from day one, with an agent looking after it. It goes live with the relayer registry." />
+            <ScrollWords text="Moor runs a relayer with an agent looking after it, so private sends work from day one. It goes live with the relayer registry." />
           </p>
         </header>
         <div ref={ref} className="agent-card" data-play={live ? 'on' : 'off'}>
