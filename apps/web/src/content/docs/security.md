@@ -48,10 +48,10 @@ More detail: [Wallet keys](/docs/technical/wallet-keys).
 
 ## Check what you run
 
-- Use the app from the official address announced at https://github.com/moorcash, or build it yourself from the source.
+- Use the app from the official address announced at https://github.com/moor-cash, or build it yourself from the source.
 - Check that the contract addresses the app uses match the published ones.
 - Your wallet should never be asked to sign "Moor account key v1" on any other site.
 
 ## Reporting a vulnerability
 
-Do not open a public issue for a security bug. Use private vulnerability reporting on the Moor repositories at https://github.com/moorcash.
+Do not open a public issue for a security bug. Use private vulnerability reporting on the Moor repositories at https://github.com/moor-cash.

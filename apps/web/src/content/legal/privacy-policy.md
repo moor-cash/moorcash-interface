@@ -22,7 +22,7 @@ Moor is not live yet. No Moor contract is deployed on a main network. This polic
 
 ### 1.1 Information you provide
 
-The Services have no forms, no sign-up and no contact address that sends information to us. If you open an issue or a discussion on GitHub at https://github.com/moorcash, what you write is public on GitHub and handled under GitHub's own terms and privacy statement. Do not post wallet addresses, transaction details or anything else you want to keep private there.
+The Services have no forms, no sign-up and no contact address that sends information to us. If you open an issue or a discussion on GitHub at https://github.com/moor-cash, what you write is public on GitHub and handled under GitHub's own terms and privacy statement. Do not post wallet addresses, transaction details or anything else you want to keep private there.
 
 ### 1.2 Information collected automatically
 
@@ -87,7 +87,7 @@ We use no analytics. We learn what to improve from public GitHub issues and from
 
 ### 2.5 Communications
 
-We do not send emails, newsletters or notifications, and we have no list to send them to. Announcements are posted publicly at https://github.com/moorcash.
+We do not send emails, newsletters or notifications, and we have no list to send them to. Announcements are posted publicly at https://github.com/moor-cash.
 
 ### 2.6 Legal requests
 
@@ -180,7 +180,7 @@ No software is perfectly secure. The [Security](/docs/security) page explains ho
 
 Depending on where you live, you may have the right to access, correct, delete or move personal data held about you. We hold none, so there is nothing for us to give you, correct or delete. The data in your browser is under your control: clear the Moor app's site data to remove it. For data held by an RPC node, relayer, the price feed, your wallet or the web host, contact that party.
 
-If you think we hold something about you, open an issue at https://github.com/moorcash and we will look into it.
+If you think we hold something about you, open an issue at https://github.com/moor-cash and we will look into it.
 
 ### 8.2 California residents
 
@@ -216,7 +216,7 @@ The Services do not track you, so a Do Not Track signal changes nothing about ho
 
 ## 14.0 Contact us
 
-Moor has no email address and no mailing address. To ask about this policy, open an issue or reach the contributors at https://github.com/moorcash. Report security problems privately through the repository's Security tab, not in a public issue.
+Moor has no email address and no mailing address. To ask about this policy, open an issue or reach the contributors at https://github.com/moor-cash. Report security problems privately through the repository's Security tab, not in a public issue.
 
 ## 15.0 Additional information
 
@@ -228,4 +228,4 @@ Wallet addresses and Moor addresses do not carry your name, but they are not ano
 
 We make no automated decisions about you. When the Interface picks a relayer, it draws one at random from those near the cheapest fee, weighted by stake. Nothing about you goes into that draw. Chain operators and relayers make their own decisions about which transactions to send. On Robinhood Chain, for example, the chain operator screens transactions and can block or delay them. That is outside our control.
 
-Questions about this policy go to https://github.com/moorcash.
+Questions about this policy go to https://github.com/moor-cash.

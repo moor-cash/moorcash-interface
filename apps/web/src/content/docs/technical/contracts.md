@@ -53,4 +53,4 @@ An upgrade can change anything in these contracts, including the code that holds
 
 ## Where the code is
 
-The contracts, the circuit and the app are developed in the open at https://github.com/moorcash under the GNU General Public License, version 3. Contract addresses will be published there before any deployment is announced.
+The contracts, the circuit and the app are developed in the open at https://github.com/moor-cash under the GNU General Public License, version 3. Contract addresses will be published there before any deployment is announced.

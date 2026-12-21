@@ -298,11 +298,11 @@ export function CeremonyPage() {
           Everything is public and checkable: the instructions, the frozen circuit and the
           transcript are at{' '}
           <a
-            href="https://github.com/moorcash/moor-ceremony"
+            href="https://github.com/moor-cash/moorcash-ceremony"
             target="_blank"
             rel="noopener noreferrer"
           >
-            github.com/moorcash/moor-ceremony
+            github.com/moor-cash/moorcash-ceremony
           </a>
           .
         </p>

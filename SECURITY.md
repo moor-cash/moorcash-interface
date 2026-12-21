@@ -18,6 +18,6 @@ named.
 
 ## Out of scope
 
-- The contracts and circuits. Report those to [moorcash/moor-core](https://github.com/moorcash/moor-core) the same
+- The contracts and circuits. Report those to [moor-cash/moorcash-core](https://github.com/moor-cash/moorcash-core) the same
   way.
 - Findings in third-party dependencies that are already public; report those upstream.

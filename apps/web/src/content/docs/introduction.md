@@ -11,7 +11,7 @@ updated: 2026-12-15
 
 Moor is open-source privacy software for EVM blockchains. It gives you a private balance next to your normal wallet. You deposit tokens from your wallet, and inside Moor you can send them to other Moor users and swap them without your wallet showing up as the sender. When you want them back in a normal wallet, you withdraw.
 
-> Moor is not live yet. No Moor contract is deployed on a main network. Do not send real funds to anything that claims to be Moor before an announcement at https://github.com/moorcash.
+> Moor is not live yet. No Moor contract is deployed on a main network. Do not send real funds to anything that claims to be Moor before an announcement at https://github.com/moor-cash.
 
 ## What these docs cover
 
@@ -28,4 +28,4 @@ The **Technical** pages go one level deeper, into the [contracts](/docs/technica
 
 ## Source code
 
-All Moor code is public at https://github.com/moorcash under the GNU General Public License, version 3. Report security problems privately through the repository's Security tab, not in a public issue.
+All Moor code is public at https://github.com/moor-cash under the GNU General Public License, version 3. Report security problems privately through the repository's Security tab, not in a public issue.

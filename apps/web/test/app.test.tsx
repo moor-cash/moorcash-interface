@@ -148,7 +148,7 @@ describe('app without a deployed pool', () => {
     expect(within(footer).getByRole('link', { name: 'Docs' })).toHaveAttribute('href', '/docs');
     expect(within(footer).getByRole('link', { name: /Support/ })).toHaveAttribute(
       'href',
-      'https://github.com/moorcash',
+      'https://github.com/moor-cash',
     );
     expect(within(footer).getByRole('link', { name: /Support/ })).toHaveAttribute(
       'rel',

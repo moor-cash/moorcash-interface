@@ -2,7 +2,7 @@ import { ChatRoundDotsBold } from './icons';
 
 import { Link } from './Link';
 
-const SUPPORT_URL = 'https://github.com/moorcash';
+const SUPPORT_URL = 'https://github.com/moor-cash';
 
 /** One thin row on every screen: the legal pages and Docs on the left, Support on the right. */
 export function Footer({ path }: { path: string }) {

@@ -9,7 +9,7 @@ updated: 2026-12-17
 
 # How to use Moor
 
-> Moor is not live yet. These steps describe the app as it is built today. Do not send real funds to anything that claims to be Moor before an announcement at https://github.com/moorcash.
+> Moor is not live yet. These steps describe the app as it is built today. Do not send real funds to anything that claims to be Moor before an announcement at https://github.com/moor-cash.
 
 ## What you need
 

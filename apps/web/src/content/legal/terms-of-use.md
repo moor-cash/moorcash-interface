@@ -68,7 +68,7 @@ Nobody from Moor will ever ask for your recovery phrase, your private keys or yo
 
 ### 2.5 Development status
 
-Moor is not live. No Moor contract is deployed on a main network. The first deployment is planned on Robinhood Chain, then Base, Ethereum, Arbitrum, Optimism and BNB Chain. No chain counts as supported until its tests pass. Moor opens on Robinhood Chain after the trusted setup ceremony and before any independent cryptographic review, with no limit on deposit size; you use it at your own risk. Do not send real funds to anything that claims to be Moor before an announcement at https://github.com/moorcash.
+Moor is not live. No Moor contract is deployed on a main network. The first deployment is planned on Robinhood Chain, then Base, Ethereum, Arbitrum, Optimism and BNB Chain. No chain counts as supported until its tests pass. Moor opens on Robinhood Chain after the trusted setup ceremony and before any independent cryptographic review, with no limit on deposit size; you use it at your own risk. Do not send real funds to anything that claims to be Moor before an announcement at https://github.com/moor-cash.
 
 ### 2.6 Fees
 
@@ -275,7 +275,7 @@ Sections 3, 5, 8, 9, 10, 13 and 14 continue to apply after these Terms end.
 
 ### 13.1 Informal resolution
 
-If you have a dispute with us, open an issue at https://github.com/moorcash first and give us 30 days to try to resolve it before you take any other step. Any claim related to the Services must be brought within one year after it arose, or it is permanently barred, where the law allows such a limit.
+If you have a dispute with us, open an issue at https://github.com/moor-cash first and give us 30 days to try to resolve it before you take any other step. Any claim related to the Services must be brought within one year after it arose, or it is permanently barred, where the law allows such a limit.
 
 ### 13.2 Class action waiver
 
@@ -329,11 +329,11 @@ These Terms are written in English. If a translation differs from the English ve
 
 ### 14.10 Electronic communications
 
-You agree that notices about these Terms can be given by posting them in the Moor app or at https://github.com/moorcash.
+You agree that notices about these Terms can be given by posting them in the Moor app or at https://github.com/moor-cash.
 
 ## 15.0 Support
 
-The Moor contributors help where they can through public issues at https://github.com/moorcash. Help is best effort, with no promised response time. We cannot recover lost funds, reverse transactions or restore access to a private balance, and nobody else can either. Report security problems privately through the repository's Security tab, not in a public issue.
+The Moor contributors help where they can through public issues at https://github.com/moor-cash. Help is best effort, with no promised response time. We cannot recover lost funds, reverse transactions or restore access to a private balance, and nobody else can either. Report security problems privately through the repository's Security tab, not in a public issue.
 
 ## 16.0 Relayers
 
@@ -367,4 +367,4 @@ BY USING THE SERVICES, YOU CONFIRM THAT YOU HAVE READ, UNDERSTOOD AND AGREE TO T
 - you alone are responsible for your wallet, your keys and your transactions;
 - you understand that nobody, Moor included, can reverse a transaction or recover lost funds.
 
-Questions about these Terms go to https://github.com/moorcash.
+Questions about these Terms go to https://github.com/moor-cash.

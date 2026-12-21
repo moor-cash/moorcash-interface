@@ -12,7 +12,6 @@ import {
 } from 'react';
 
 import {
-  AddSquareBold,
   AltArrowDownLinear,
   ArrowRightLinear,
   ArrowRightUpBold,
@@ -21,28 +20,16 @@ import {
   BillListBold,
   BoltBold,
   BookBold,
-  CheckCircleBold,
-  CodeBold,
-  CoinsBold,
-  DocumentTextBold,
   GasStationBold,
   ShieldWarningBold,
-  GraphDownBold,
-  GraphUpBold,
-  HandMoneyBold,
   LayersMinimalisticBold,
   ShieldCheckBold,
-  RepeatBold,
   RoutingBold,
-  ShareBold,
-  SmartphoneBold,
   DownloadMinimalisticBold,
   UploadMinimalisticBold,
-  TargetBold,
   TransferHorizontalBold,
   UsersGroupRoundedBold,
   WalletBold,
-  WalletMoneyBold,
   type Icon,
 } from '../components/icons';
 import { AutoHeight } from '../components/AutoHeight';
@@ -654,328 +641,6 @@ const LIVE: LiveProduct[] = [
   },
 ];
 
-const HOME_TILES = [12, 22, 8, 0, 16, 26, 20, 10, 14, 24, 6, 18];
-const MOOR_TILE = 4;
-
-function PhoneArt() {
-  return (
-    <>
-      <div className="mc-phone mc__l" style={layer(1, { left: 32, top: 40 })}>
-        <span className="mc-phone__island" />
-        <ul className="mc-phone__grid">
-          {HOME_TILES.map((mix, i) =>
-            i === MOOR_TILE ? (
-              <li key={i} className="mc-phone__app mc-phone__app--moor">
-                <i>
-                  <img
-                    loading="lazy"
-                    decoding="async"
-                    src="/brand/moor-ghost-96.webp"
-                    alt=""
-                    width={34}
-                    height={34}
-                  />
-                </i>
-                <span>Moor</span>
-              </li>
-            ) : (
-              <li key={i} className="mc-phone__app">
-                <i style={{ '--mix': `${mix}%` } as CSSProperties} />
-                <b />
-              </li>
-            ),
-          )}
-        </ul>
-      </div>
-      <span className="mc-pill mc__l mc-bob" style={layer(2.4, { left: 20, top: 244 })}>
-        <AddSquareBold {...art(24)} />
-        Add to Home Screen
-      </span>
-    </>
-  );
-}
-
-function OrdersArt() {
-  return (
-    <>
-      <svg
-        className="mc-chart mc__l"
-        style={layer(0.6, { left: -30, top: 110 })}
-        viewBox="0 0 360 310"
-      >
-        <defs>
-          <linearGradient id="mc-chart-fill" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="currentColor" stopOpacity="0.22" />
-            <stop offset="1" stopColor="currentColor" stopOpacity="0" />
-          </linearGradient>
-        </defs>
-        <path
-          d="M0 96 C40 90 60 60 96 70 S150 150 184 196 S236 232 262 200 S318 96 360 70 V310 H0 Z"
-          fill="url(#mc-chart-fill)"
-        />
-        <path
-          d="M0 96 C40 90 60 60 96 70 S150 150 184 196 S236 232 262 200 S318 96 360 70"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="3"
-          strokeLinecap="round"
-        />
-        <line
-          x1="0"
-          y1="214"
-          x2="360"
-          y2="214"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeDasharray="2 8"
-          strokeLinecap="round"
-        />
-        <circle cx="228" cy="214" r="14" fill="currentColor" opacity="0.16" />
-        <circle cx="228" cy="214" r="6.5" fill="currentColor" />
-      </svg>
-      <span className="mc-chip mc__l" style={layer(1.4, { left: 120, top: 24 })}>
-        <TargetBold {...art(24)} />
-        Limit
-      </span>
-      <span className="mc-chip mc__l" style={layer(1.8, { left: 40, top: 96 })}>
-        <RepeatBold {...art(24)} />
-        Every week
-      </span>
-      <span className="mc-chip mc-chip--on mc__l mc-bob" style={layer(2.6, { left: 92, top: 172 })}>
-        <GraphDownBold {...art(24)} />
-        Buy the dip
-      </span>
-    </>
-  );
-}
-
-const STATEMENT_ROWS = [
-  { logo: 'usdc', w: 62 },
-  { logo: 'dai', w: 48 },
-  null,
-  { logo: 'wbtc', w: 70 },
-  { logo: 'link', w: 54 },
-  { logo: 'uni', w: 66 },
-];
-
-function ReceiptArt() {
-  return (
-    <>
-      <div className="mc-sheet mc__l" style={layer(0.8, { left: 25, top: 30 })}>
-        <p className="mc-sheet__head">
-          <DocumentTextBold {...art(20)} />
-          Statement
-        </p>
-        {STATEMENT_ROWS.map((row, i) =>
-          row ? (
-            <div key={i} className="mc-sheet__row">
-              <img
-                loading="lazy"
-                decoding="async"
-                src={`/logos/${row.logo}.webp`}
-                alt=""
-                width={28}
-                height={28}
-              />
-              <span>
-                <b style={{ width: `${row.w}%` }} />
-                <b />
-              </span>
-              <b />
-            </div>
-          ) : (
-            <div key={i} className="mc-sheet__gap" />
-          ),
-        )}
-      </div>
-      <div className="mc-shared mc__l mc-bob" style={layer(2.2, { left: 26, top: 178 })}>
-        <span className="mc-shared__coins">
-          <img
-            loading="lazy"
-            decoding="async"
-            src="/logos/eth.webp"
-            alt=""
-            width={32}
-            height={32}
-          />
-          <img
-            loading="lazy"
-            decoding="async"
-            src="/logos/usdc.webp"
-            alt=""
-            width={32}
-            height={32}
-          />
-        </span>
-        <span className="mc-shared__text">
-          <strong>Swap</strong>
-          ETH to USDC
-        </span>
-      </div>
-      <span className="mc-badge mc__l" style={layer(2.8, { left: 168, top: 140 })}>
-        <ShareBold {...art(20)} />
-        Shared
-      </span>
-    </>
-  );
-}
-
-function DefiArt() {
-  return (
-    <>
-      <span
-        className="mc-coin mc__l"
-        style={layer(1, { left: 70, top: 60, width: 160, height: 160 })}
-      >
-        <img
-          loading="lazy"
-          decoding="async"
-          src="/logos/eth.webp"
-          alt=""
-          width={192}
-          height={192}
-        />
-      </span>
-      <span
-        className="mc-coin mc__l mc-bob"
-        style={layer(1.6, { left: 30, top: 206, width: 112, height: 112 })}
-      >
-        <img
-          loading="lazy"
-          decoding="async"
-          src="/logos/usdc.webp"
-          alt=""
-          width={192}
-          height={192}
-        />
-      </span>
-      <span
-        className="mc-coin mc__l mc-bob mc-bob--late"
-        style={layer(1.3, { left: 166, top: 222, width: 104, height: 104 })}
-      >
-        <img
-          loading="lazy"
-          decoding="async"
-          src="/logos/aave.webp"
-          alt=""
-          width={192}
-          height={192}
-        />
-      </span>
-      <span className="mc-up mc__l" style={layer(2, { left: 208, top: 40 })}>
-        <GraphUpBold {...art(32)} />
-      </span>
-      <span className="mc-pill mc__l" style={layer(2.6, { left: 20, top: 26 })}>
-        <HandMoneyBold {...art(20)} />
-        Lend
-      </span>
-      <span className="mc-pill mc__l" style={layer(2.4, { left: 150, top: 170 })}>
-        <WalletMoneyBold {...art(20)} />
-        Borrow
-      </span>
-    </>
-  );
-}
-
-/** A short integration snippet and the check it comes back with. */
-function SdkArt() {
-  return (
-    <>
-      <div className="mc-code mc__l" style={layer(1.2, { left: 0, top: 40 })}>
-        <p className="mc-code__bar">
-          <i />
-          <i />
-          <i />
-        </p>
-        <code>
-          <span>
-            <em>await</em> moor.swap({'{'}
-          </span>
-          <span className="mc-code__in">from: &apos;ETH&apos;,</span>
-          <span className="mc-code__in">to: &apos;USDC&apos;,</span>
-          <span>{'})'}</span>
-        </code>
-      </div>
-      <span className="mc-proof hue--green mc__l mc-bob" style={layer(2.6, { left: 70, top: 250 })}>
-        <CheckCircleBold {...art(20)} />
-        Proof verified
-      </span>
-    </>
-  );
-}
-
-function WalletArt() {
-  return (
-    <>
-      <span className="mc-grid" />
-      <span className="mc-ghost mc__l" style={layer(0.8, { left: 120, top: 18 })} />
-      <span className="mc-icon mc__l mc-bob" style={layer(1.8, { left: 26, top: 90 })}>
-        <img
-          loading="lazy"
-          decoding="async"
-          src="/brand/moor-ghost.webp"
-          alt=""
-          width={156}
-          height={156}
-        />
-      </span>
-    </>
-  );
-}
-
-type NextProduct = Product & { Art: () => ReactNode };
-
-const NEXT: NextProduct[] = [
-  {
-    Art: PhoneArt,
-    hue: 'pink',
-    icon: SmartphoneBold,
-    name: 'Moor on your phone',
-    title: 'An app on your home screen',
-    body: 'You’ll be able to open Moor from your phone like any other app, with the same private balance.',
-  },
-  {
-    Art: OrdersArt,
-    hue: 'indigo',
-    icon: TargetBold,
-    name: 'Limit orders and DCA',
-    title: 'Buy at a price, or every week',
-    body: 'Set a price or a schedule, and the trade will run from your private balance.',
-  },
-  {
-    Art: ReceiptArt,
-    hue: 'green',
-    icon: ShareBold,
-    name: 'Shareable details',
-    title: 'Show one trade and nothing else',
-    body: 'You’ll be able to give an accountant one trade without opening the rest of your history.',
-  },
-  {
-    Art: DefiArt,
-    hue: 'orange',
-    icon: CoinsBold,
-    name: 'Private DeFi',
-    title: 'Lend, borrow and stake',
-    body: 'Put your private balance to work in lending markets without moving it back to a public wallet.',
-  },
-  {
-    Art: SdkArt,
-    hue: 'teal',
-    icon: CodeBold,
-    name: 'SDK and clean-funds proofs',
-    title: 'Other apps on the same pool',
-    body: 'Other apps will be able to send their users’ trades through the Moor pool.',
-  },
-  {
-    Art: WalletArt,
-    hue: 'violet',
-    icon: WalletBold,
-    name: 'Moor wallet',
-    title: 'Private from the first address',
-    body: 'A wallet where every new address starts private, with nothing to set up.',
-  },
-];
-
 /** Label, title, body and, for live products, a link. */
 function CardCopy({ p, cta }: { p: Product; cta?: { label: string; href: string } }) {
   return (
@@ -1022,26 +687,6 @@ function Tile({ p }: { p: LiveProduct }) {
   );
 }
 
-function NextCard({ p }: { p: NextProduct }) {
-  const ref = useRef<HTMLLIElement>(null);
-  const live = useLive(ref);
-  const { Art } = p;
-  return (
-    <li
-      ref={ref}
-      className={`mcard ncard hue--${p.hue} tint--${p.hue}`}
-      data-play={live ? 'on' : 'off'}
-    >
-      <CardCopy p={p} />
-      <div className="ncard__art" aria-hidden="true">
-        <div className="mcard__stage">
-          <Art />
-        </div>
-      </div>
-    </li>
-  );
-}
-
 function Products() {
   return (
     <section className="home-section home-products" id="products" aria-labelledby="products-title">
@@ -1059,28 +704,6 @@ function Products() {
             <Tile key={p.name} p={p} />
           ))}
         </div>
-      </div>
-    </section>
-  );
-}
-
-function NextUp() {
-  return (
-    <section className="home-section home-next" aria-labelledby="more-title">
-      <div className="home-wrap">
-        <header className="sec-head">
-          <h2 id="more-title">
-            <ScrollWords text="Coming next" />
-          </h2>
-          <p className="sec-lede more__lede">
-            <ScrollWords text="All of these run on the same pool, so every new user adds to everyone’s privacy." />
-          </p>
-        </header>
-        <ul className="more__grid" aria-labelledby="more-title">
-          {NEXT.map((p) => (
-            <NextCard key={p.name} p={p} />
-          ))}
-        </ul>
       </div>
     </section>
   );
@@ -1273,7 +896,6 @@ export default function HomePage() {
     <div className="home">
       <Hero />
       <Products />
-      <NextUp />
       <Privacy />
       <Explore />
       <HomeFooter />

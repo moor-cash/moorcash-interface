@@ -59,4 +59,4 @@ Not today. Work on a way to show this without giving up your privacy has started
 
 ## Where is the source code, and how do I report a bug?
 
-At https://github.com/moorcash. Report security bugs privately through the repository's Security tab, not in a public issue.
+At https://github.com/moor-cash. Report security bugs privately through the repository's Security tab, not in a public issue.

@@ -14,7 +14,7 @@ const MARKS = {
 const SOCIALS: { name: string; href: string | null; mark: keyof typeof MARKS }[] = [
   { name: 'X', href: 'https://x.com/moordotcash', mark: 'x' },
   { name: 'Discord', href: null, mark: 'discord' },
-  { name: 'GitHub', href: 'https://github.com/moorcash', mark: 'github' },
+  { name: 'GitHub', href: 'https://github.com/moor-cash', mark: 'github' },
 ];
 
 export function Socials({

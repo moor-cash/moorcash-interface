@@ -31,7 +31,7 @@ A turn lasts 15 minutes. If your upload does not arrive in time, the next person
 
 Both phases run on that page, one after the other, so if you take part in the first, please come back for the second.
 The first moves a larger file, about 150 MB. Command-line steps for either phase are in the public
-[ceremony repository](https://github.com/moorcash/moor-ceremony).
+[ceremony repository](https://github.com/moor-cash/moorcash-ceremony).
 
 ## What is published
 

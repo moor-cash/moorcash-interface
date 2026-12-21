@@ -1,7 +1,7 @@
 # @moor/contracts (ABIs only)
 
 The typed ABIs of the MOOR contracts, as `const` exports for viem. The Solidity sources, their tests and the
-deploy scripts live in [moorcash/moor-core](https://github.com/moorcash/moor-core); this package keeps only the
+deploy scripts live in [moor-cash/moorcash-core](https://github.com/moor-cash/moorcash-core); this package keeps only the
 generated `src/index.ts`.
 
 Do not edit `src/index.ts` by hand. When the contracts change in moor-core, copy the new file:
