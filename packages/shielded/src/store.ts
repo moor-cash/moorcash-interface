@@ -1,6 +1,8 @@
 import type { Note } from '@moor/circuits';
 import type { Address, Hex } from 'viem';
 
+import type { OpenWithdrawal } from './withdrawal-memo';
+
 /** A note this account can spend, as found by the scanner. */
 export interface OwnedNote {
   note: Note;
@@ -86,6 +88,8 @@ export interface ScanState {
   notes: readonly OwnedNote[];
   sent: readonly SentPayment[];
   swaps: readonly SwapRecord[];
+  /** Withdrawals paid to a one-time address and not passed on since. */
+  withdrawals: readonly OpenWithdrawal[];
 }
 
 /** What one scanned page adds; a store applies it all or nothing. */
@@ -97,6 +101,9 @@ export interface ScanUpdate {
   spent: readonly bigint[];
   sent: readonly SentPayment[];
   swaps: readonly SwapRecord[];
+  withdrawals: readonly OpenWithdrawal[];
+  /** One-time addresses of earlier withdrawals that were passed on in the page. */
+  settled: readonly Address[];
 }
 
 /** Nullifier -> ExtData.deadline of each note a built transaction holds until the scanner sees it spent. */
@@ -122,6 +129,7 @@ export class MemoryStore implements ShieldedStore {
         notes: OwnedNote[];
         sent: SentPayment[];
         swaps: SwapRecord[];
+        withdrawals: OpenWithdrawal[];
       }
     | undefined;
   private holds = new Map<bigint, bigint>();
@@ -135,17 +143,29 @@ export class MemoryStore implements ShieldedStore {
         notes: state.notes.map((n) => ({ ...n })),
         sent: state.sent.map((p) => ({ ...p })),
         swaps: state.swaps.map((s) => ({ ...s })),
+        withdrawals: [...state.withdrawals],
       },
     );
   }
 
   apply(update: ScanUpdate): Promise<void> {
-    const state = (this.state ??= { nextBlock: 0n, leaves: [], notes: [], sent: [], swaps: [] });
+    const state = (this.state ??= {
+      nextBlock: 0n,
+      leaves: [],
+      notes: [],
+      sent: [],
+      swaps: [],
+      withdrawals: [],
+    });
     state.nextBlock = update.nextBlock;
     for (const leaf of update.leaves) state.leaves.push(leaf);
     for (const note of update.notes) state.notes.push({ ...note });
     for (const payment of update.sent) state.sent.push({ ...payment });
     for (const swap of update.swaps) state.swaps.push({ ...swap });
+    state.withdrawals = [
+      ...state.withdrawals.filter((w) => !update.settled.includes(w.account)),
+      ...update.withdrawals,
+    ];
     const spent = new Set(update.spent);
     for (const note of state.notes) if (spent.has(note.nullifier)) note.spent = true;
     return Promise.resolve();

@@ -3,7 +3,7 @@ import type { Address } from 'viem';
 import { describe, expect, it } from 'vitest';
 
 import { IndexedDbStore, StoreError, WithdrawalLog, deriveShieldedKeys } from '../src/index';
-import type { LoggedWithdrawal } from '../src/index';
+import type { LoggedWithdrawal, OpenWithdrawal } from '../src/index';
 import { POOL, USDC, chain } from './fake-chain';
 
 const alice = deriveShieldedKeys(new Uint8Array(64).fill(1), chain);
@@ -58,13 +58,13 @@ describe('withdrawal log', () => {
       [withdrawal(1).account, 98n],
       [withdrawal(2).account, 3n],
     ]);
-    const balanceOf = (w: LoggedWithdrawal) => Promise.resolve(held.get(w.account)!);
-    expect(await log.waiting(balanceOf, 900n)).toEqual([withdrawal(1)]);
+    const balanceOf = (w: OpenWithdrawal) => Promise.resolve(held.get(w.account)!);
+    expect(await log.waiting(balanceOf, [], 900n)).toEqual([withdrawal(1)]);
     expect(await log.all()).toHaveLength(2);
     // Just past the deadline a last block may still be on its way to the node.
-    await log.waiting(balanceOf, 1_300n);
+    await log.waiting(balanceOf, [], 1_300n);
     expect(await log.all()).toHaveLength(2);
-    expect(await log.waiting(balanceOf, 2_000n)).toEqual([withdrawal(1)]);
+    expect(await log.waiting(balanceOf, [], 2_000n)).toEqual([withdrawal(1)]);
     expect(await log.all()).toEqual([withdrawal(1)]);
   });
 
@@ -76,7 +76,7 @@ describe('withdrawal log', () => {
     });
     await log.add(withdrawal(1));
     await expect(
-      log.waiting(() => Promise.reject(new StoreError('node down')), 9_000n),
+      log.waiting(() => Promise.reject(new StoreError('node down')), [], 9_000n),
     ).rejects.toThrow('node down');
     expect(await log.all()).toHaveLength(1);
   });

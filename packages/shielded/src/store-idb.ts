@@ -15,6 +15,7 @@ import type {
   ShieldedStore,
   SwapRecord,
 } from './store';
+import type { OpenWithdrawal } from './withdrawal-memo';
 
 /**
  * Schema of the IndexedDB database; each step in MIGRATIONS takes a database from one version to the next, so a
@@ -26,8 +27,11 @@ import type {
  *
  * Version 3 (ADR-0034) clears everything again: notes now carry a deposit label inside P, so no note saved before it
  * opens under the labelled commitment, and the pool it came from runs the old circuit.
+ *
+ * Version 4 (ADR-0049) adds the withdrawals waiting at a one-time address. No pool had paid one before it, so nothing
+ * saved earlier is missing any and the scan goes on where it was.
  */
-export const STORE_SCHEMA_VERSION = 3;
+export const STORE_SCHEMA_VERSION = 4;
 
 /** Format byte of every sealed record; a record with another one is refused rather than misread. */
 const RECORD_VERSION = 1;
@@ -46,7 +50,9 @@ const NOTES = 'notes';
 const SPENT = 'spent';
 const SENT = 'sent';
 const SWAPS = 'swaps';
-const ALL_STORES = [META, LEAVES, NOTES, SPENT, SENT, SWAPS];
+const WITHDRAWALS = 'withdrawals';
+const V3_STORES = [META, LEAVES, NOTES, SPENT, SENT, SWAPS];
+const ALL_STORES = [...V3_STORES, WITHDRAWALS];
 
 const MIGRATIONS: ((db: IDBDatabase) => void)[] = [
   (db) => {
@@ -64,10 +70,13 @@ const MIGRATIONS: ((db: IDBDatabase) => void)[] = [
     db.createObjectStore(SWAPS);
   },
   (db) => {
-    for (const name of ALL_STORES) {
+    for (const name of V3_STORES) {
       db.deleteObjectStore(name);
       db.createObjectStore(name);
     }
+  },
+  (db) => {
+    db.createObjectStore(WITHDRAWALS);
   },
 ];
 
@@ -156,6 +165,8 @@ export class IndexedDbStore implements ShieldedStore {
       sent,
       swapIds,
       swaps,
+      withdrawalIds,
+      withdrawals,
     ] = await Promise.all([
       request<unknown>(tx.objectStore(META).get('scan')),
       request(tx.objectStore(LEAVES).getAllKeys()),
@@ -167,6 +178,8 @@ export class IndexedDbStore implements ShieldedStore {
       request(tx.objectStore(SENT).getAll()),
       request(tx.objectStore(SWAPS).getAllKeys()),
       request(tx.objectStore(SWAPS).getAll()),
+      request(tx.objectStore(WITHDRAWALS).getAllKeys()),
+      request(tx.objectStore(WITHDRAWALS).getAll()),
     ]);
     if (scanRecord === undefined) return undefined;
     const scan = decodeScan(this.open(META, 'scan', scanRecord));
@@ -208,6 +221,14 @@ export class IndexedDbStore implements ShieldedStore {
         throw new StoreError('a swap record is misplaced');
       return swap;
     });
+    const open = withdrawals.map((record, i) => {
+      const id = idOf(withdrawalIds[i]);
+      const withdrawal = decodeWithdrawal(this.open(WITHDRAWALS, id, record));
+      if (withdrawalId(this.key, withdrawal.account) !== id) {
+        throw new StoreError('a withdrawal record is misplaced');
+      }
+      return withdrawal;
+    });
     owned.sort((a, b) => a.position - b.position);
     payments.sort((a, b) => a.position - b.position);
     swapRecords.sort((a, b) => a.position - b.position);
@@ -217,6 +238,7 @@ export class IndexedDbStore implements ShieldedStore {
       notes: owned,
       sent: payments,
       swaps: swapRecords,
+      withdrawals: open,
     };
   }
 
@@ -256,6 +278,13 @@ export class IndexedDbStore implements ShieldedStore {
     for (const swap of update.swaps) {
       const id = swapId(this.key, swap.position);
       tx.objectStore(SWAPS).put(this.seal(SWAPS, id, json(swap)), id);
+    }
+    for (const account of update.settled) {
+      tx.objectStore(WITHDRAWALS).delete(withdrawalId(this.key, account));
+    }
+    for (const withdrawal of update.withdrawals) {
+      const id = withdrawalId(this.key, withdrawal.account);
+      tx.objectStore(WITHDRAWALS).put(this.seal(WITHDRAWALS, id, json(withdrawal)), id);
     }
     await transactionDone(tx);
     this.scan = scan;
@@ -364,6 +393,8 @@ const sentId = (key: Uint8Array, position: number) =>
   keyedId(key, 'sent', bigIntToBytesLE(BigInt(position), 8));
 const swapId = (key: Uint8Array, position: number) =>
   keyedId(key, 'swap', bigIntToBytesLE(BigInt(position), 8));
+const withdrawalId = (key: Uint8Array, account: Address) =>
+  keyedId(key, 'withdrawal', fromHex(account));
 
 function idOf(key: IDBValidKey | undefined): string {
   if (typeof key !== 'string') throw new StoreError('a record has an unexpected key');
@@ -447,6 +478,24 @@ function decodeSent(plaintext: Uint8Array): SentPayment {
     ...txHash(v),
     ...(v.swap === undefined ? {} : { swap: Number(v.swap) }),
     ...(v.followUp === undefined ? {} : { followUp: v.followUp === true }),
+  };
+}
+
+function decodeWithdrawal(plaintext: Uint8Array): OpenWithdrawal {
+  const v = parse(plaintext);
+  const terms = v.terms as Record<string, unknown>;
+  return {
+    account: v.account as Address,
+    terms: {
+      recipient: terms.recipient as Address,
+      token: terms.token as Address,
+      fee: big(terms.fee),
+      sold: big(terms.sold),
+      path: terms.path as Hex,
+      salt: terms.salt as Hex,
+    },
+    forwarder: v.forwarder as Address,
+    paidOut: big(v.paidOut),
   };
 }
 

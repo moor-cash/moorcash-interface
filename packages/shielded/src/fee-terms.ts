@@ -82,6 +82,11 @@ export function feeAccountAddress(
   });
 }
 
+/** The account contract is the first thing a forwarder ever creates, so its address follows from the forwarder's own. */
+export function accountImplementationOf(forwarder: Address): Address {
+  return getContractAddress({ from: forwarder, nonce: 1n });
+}
+
 /** Terms with a fresh random salt, checked by the rules the forwarder releases under. */
 export function newFeeTerms(params: {
   source: FeeFromAmount;

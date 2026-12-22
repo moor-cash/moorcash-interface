@@ -14,6 +14,7 @@ import {
   StoreError,
   TransactionBuilder,
   WithdrawalLog,
+  accountImplementationOf,
   deriveShieldedKeys,
   depositVault,
   encodeAddress,
@@ -39,7 +40,7 @@ import {
   type FeeLaneTerms,
   type FeeTerms,
   type IndexedDbStoreOptions,
-  type LoggedWithdrawal,
+  type OpenWithdrawal,
   type PoolEventSource,
   type PlannedPayment,
   type PreparedTransaction,
@@ -61,7 +62,6 @@ import {
   defineChain,
   erc20Abi,
   getAddress,
-  getContractAddress,
   http,
   zeroAddress,
   type Address,
@@ -367,7 +367,8 @@ export async function openLocalPool(
   const { store, scanner } = await openScan(
     keys,
     pool.domain,
-    rpcEventSource(client, pool.address),
+    // The configured forwarder, not this session's router: a payout missed by the scan would look unpaid for good.
+    rpcEventSource(client, pool.address, chain.feeForwarder ?? undefined),
     storeOptions,
     chain,
   );
@@ -835,39 +836,44 @@ export async function openLocalPool(
   };
 
   /**
-   * Keeps the terms of a withdrawal before any relayer has it. A relayer can leave the money at the one-time address,
-   * and nothing but these terms gets it out.
+   * Keeps a copy of a withdrawal's terms before any relayer has it, so a relayer that stops halfway is noticed at once.
+   * The withdrawal carries the same terms, so a browser that cannot save them only learns of it from the next scan.
    */
   const keepTerms = async (tx: PreparedTransaction) => {
     if (!forwarder || !tx.terms || tx.terms.recipient === zeroAddress) return;
-    try {
-      await withdrawals.add({
+    await withdrawals
+      .add({
         account: feeAccountAddress(forwarder, tx.terms),
         terms: tx.terms,
         forwarder: forwarder.address,
         paidOut: -tx.extData.extAmount,
         deadline: tx.extData.deadline,
-      });
-    } catch (e) {
-      builder.release(tx);
-      throw new NotPossibleError(
-        'Moor couldn’t save this withdrawal in your browser, so nothing was sent. Free up some space and try again.',
-        { cause: e },
-      );
-    }
+      })
+      .catch(() => undefined);
   };
-  const waitingNow = () =>
-    withdrawals.waiting(({ account, terms }) =>
-      terms.token === zeroAddress
-        ? client.getBalance({ address: account })
-        : client.readContract({
-            address: terms.token,
-            abi: erc20Abi,
-            functionName: 'balanceOf',
-            args: [account],
-          }),
+  const heldAt = ({ account, terms }: OpenWithdrawal) =>
+    terms.token === zeroAddress
+      ? client.getBalance({ address: account })
+      : client.readContract({
+          address: terms.token,
+          abi: erc20Abi,
+          functionName: 'balanceOf',
+          args: [account],
+        });
+  /**
+   * Drops the copies of withdrawals the scan saw arrive. Asking for the balance of a one-time address tells the RPC
+   * which withdrawal this wallet cares about, so it is not asked once the pool-wide events have answered.
+   */
+  const forgetPassedOn = () =>
+    Promise.all(scanner.passedOn().map((account) => withdrawals.remove(account))).catch(
+      () => undefined,
     );
-  const shownWaiting = ({ account: id, terms, forwarder: at, paidOut }: LoggedWithdrawal) => {
+  /** Those of the saved copies and of the scan, which needs no saved data. */
+  const waitingNow = async () => {
+    await forgetPassedOn();
+    return withdrawals.waiting(heldAt, scanner.openWithdrawals());
+  };
+  const shownWaiting = ({ account: id, terms, forwarder: at, paidOut }: OpenWithdrawal) => {
     const token = tokenOf(terms.token);
     const own = terms.recipient === account;
     return {
@@ -1216,6 +1222,7 @@ export async function openLocalPool(
       const { found } = await scanner.sync();
       // A scan that outlives a lock must not bring the locked balance back.
       if (closed) throw new Error('This private balance was closed.');
+      await forgetPassedOn();
       return found.length;
     },
     /** Whether the scan is past `block`; it stays some blocks behind the head, so a new transaction shows later. */
@@ -1499,8 +1506,8 @@ export async function openLocalPool(
       };
     },
     /**
-     * Withdrawals a relayer took out of the pool without passing them on. The money sits at its one-time address, where
-     * only the terms kept here reach it.
+     * Withdrawals a relayer took out of the pool without passing them on. The money sits at its one-time address, which
+     * the terms written into the withdrawal open.
      */
     waitingWithdrawals: async (): Promise<WaitingWithdrawal[]> =>
       (await waitingNow()).map(shownWaiting),
@@ -1542,10 +1549,7 @@ export async function openLocalPool(
   };
 }
 
-/**
- * The chain's FeeForwarder when the relay router uses that very one; null for a router without it. The account contract
- * is the first thing the forwarder ever created, so its address follows from the forwarder's own.
- */
+/** The chain's FeeForwarder when the relay router uses that very one; null for a router without it. */
 async function forwarderOf(
   client: PublicClient,
   router: Address,
@@ -1559,7 +1563,7 @@ async function forwarderOf(
   if (used !== address) return null;
   return {
     address,
-    accountImplementation: getContractAddress({ from: address, nonce: 1n }),
+    accountImplementation: accountImplementationOf(address),
     wrappedNative: getAddress(chain.swap.weth),
   };
 }

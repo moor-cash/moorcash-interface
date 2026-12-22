@@ -102,14 +102,17 @@ export interface EncryptNoteParams {
   memo?: Uint8Array;
 }
 
+/** The memo as the plaintext carries it, and as a reader gets it back. */
+export function padMemo(memo: Uint8Array): Uint8Array {
+  if (memo.length > MEMO_BYTES) throw new RangeError(`a memo is at most ${MEMO_BYTES} bytes`);
+  const padded = new Uint8Array(MEMO_BYTES);
+  padded.set(memo);
+  return padded;
+}
+
 export function encryptNote(params: EncryptNoteParams): Uint8Array {
   const { note, recipient, domain, ovk } = params;
-  const memo = new Uint8Array(MEMO_BYTES);
-  if (params.memo !== undefined) {
-    if (params.memo.length > MEMO_BYTES)
-      throw new RangeError(`a memo is at most ${MEMO_BYTES} bytes`);
-    memo.set(params.memo);
-  }
+  const memo = padMemo(params.memo ?? new Uint8Array());
   if (note.owner !== recipient.ownerD)
     throw new Error('the note is not owned by the recipient address');
   const pkD = decodeGroupElement(recipient.pkD);

@@ -43,9 +43,10 @@ import type { Address, Hex } from 'viem';
 import { decodeAddress } from './address';
 import { toHex } from './bytes';
 import type { ChainRef } from './chain';
-import { ciphertextHash, encryptNote, encryptSurplusNote } from './encryption';
+import { ciphertextHash, encryptNote, encryptSurplusNote, padMemo } from './encryption';
 import { feeAccountAddress, feePartOf, newFeeTerms } from './fee-terms';
 import type { FeeFromAmount, FeeTerms } from './fee-terms';
+import { parseWithdrawalMemos, withdrawalMemos } from './withdrawal-memo';
 import { depositFeeOf, moorFeeOf } from './fees';
 import { followUpMemo } from './follow-up-memo';
 import { newPaymentAddress } from './keys';
@@ -193,7 +194,8 @@ export interface PreparedTransaction {
   swap?: PreparedSwap;
   /**
    * Set when the withdrawal pays its relayer out of its own amount: `extData.recipient` is the one-time address of
-   * these terms. Keep them: only they can release or claim what reaches that address.
+   * these terms, and only they can release or claim what reaches it. A withdrawal with a recipient also carries them
+   * in its own notes, so the account's keys find them again on chain (withdrawal-memo.ts).
    */
   terms?: FeeTerms;
   /** A swap whose route pays the relayer, which the swap's own calldata does not say. */
@@ -280,6 +282,8 @@ interface Plan {
   /** The relayer fee when it comes out of the main lane's amount instead of the fee lane (ADR-0049). */
   feeFromAmount?: bigint;
   terms?: FeeTerms;
+  /** One per output, in slot order; only for a transaction whose outputs all go to this account. */
+  memos?: Uint8Array[];
   feeInRoute?: boolean;
   /**
    * Proves the labels against this association set (ADR-0034); root 0 (no proof) when omitted. Every input, the fee
@@ -647,15 +651,22 @@ export class TransactionBuilder {
       throw new RangeError(`an association set has depth ${ASSOC_TREE_DEPTH}`);
     }
     const inputs = this.selectNotes(assetId, params.amount, set);
+    const account = fromAmount && terms && feeAccountAddress(fromAmount.forwarder, terms);
+    const memos =
+      fromAmount &&
+      terms &&
+      withdrawalMemos({ forwarder: fromAmount.forwarder.address, terms, paidOut });
+    // Money at an address whose terms do not read back could be lost for good.
+    if (memos && parseWithdrawalMemos(memos.map(padMemo))?.account !== account) {
+      throw new Error('the terms of this withdrawal would not read back from its notes');
+    }
     return this.build({
       kind: 'withdraw',
       assetId,
       mainInputs: inputs,
       mainOutputs: [this.toSelf(sum(inputs) - params.amount), this.toSelf(0n)],
       ext: {
-        recipient: addressInt(
-          fromAmount && terms ? feeAccountAddress(fromAmount.forwarder, terms) : params.recipient,
-        ),
+        recipient: addressInt(account ?? params.recipient),
         extAmount: -paidOut,
         relayerFee: terms ? 0n : relayerFee,
         refund,
@@ -663,6 +674,7 @@ export class TransactionBuilder {
         token: addressInt(token),
       },
       ...(terms ? { feeFromAmount: relayerFee, terms } : {}),
+      ...(memos ? { memos } : {}),
       ...(set ? { associationSet: set } : {}),
     });
   }
@@ -924,7 +936,10 @@ export class TransactionBuilder {
       ...plan.mainOutputs,
       ...Array.from({ length: MAIN_OUTPUTS - plan.mainOutputs.length }, () => this.toSelf(0n)),
     ];
-    const outputPlans = [...mainOutputPlans, feeOutput];
+    const outputPlans = [...mainOutputPlans, feeOutput].map((out, j) => {
+      const memo = plan.memos?.[j];
+      return memo ? { ...out, memo } : out;
+    });
     const assetOut = plan.swap?.assetOut ?? 0n;
     // The labels the circuit gives the outputs (ADR-0034 C3): computed here too, since each ciphertext carries its
     // note's label and the ciphertext hashes go into ExtData before the proof. A deposit's secret makes its label

@@ -12,6 +12,8 @@ import type { Address, Hex } from 'viem';
 import { encodeAddress } from './address';
 import { decryptNote, decryptOutgoing } from './encryption';
 import { parseFollowUpMemo } from './follow-up-memo';
+import { parseWithdrawalMemos } from './withdrawal-memo';
+import type { OpenWithdrawal } from './withdrawal-memo';
 import { isOwnAddress } from './keys';
 import type { ViewingKeys } from './keys';
 import type { OwnedNote, ScanUpdate, SentPayment, ShieldedStore, SwapRecord } from './store';
@@ -58,7 +60,9 @@ export type PoolEvent =
       value: bigint;
       assetId: bigint;
       ciphertext: Uint8Array;
-    });
+    })
+  /** The FeeForwarder paid out a one-time address, by a release or a claim. */
+  | (EventPosition & { type: 'settled'; account: Address });
 
 type SwapEvent = Extract<PoolEvent, { type: 'swap' }>;
 
@@ -78,6 +82,8 @@ interface TransactionScan {
   kept: bigint;
   /** Set by an own output whose memo carries the follow-up tag (follow-up-memo.ts). */
   followUpOf?: number;
+  /** Memos of the outputs this account made for itself: a withdrawal's terms are spread over them. */
+  ownMemos: Uint8Array[];
   payments: SentPayment[];
   /** This account's notes among the outputs, marked `received` at the end when someone else built the transaction. */
   owned: OwnedNote[];
@@ -86,7 +92,10 @@ interface TransactionScan {
 /** The scanner's view of the chain; `rpcEventSource` in rpc.ts reads it over JSON-RPC. */
 export interface PoolEventSource {
   latestBlock(): Promise<bigint>;
-  /** The pool's NullifierSpent, SwapExecuted, NoteCommitted and SurplusNoteCommitted events in [fromBlock, toBlock]. */
+  /**
+   * The pool's NullifierSpent, SwapExecuted, NoteCommitted and SurplusNoteCommitted events in [fromBlock, toBlock],
+   * with the FeeForwarder's Released and Claimed ones where there is a forwarder.
+   */
   events(fromBlock: bigint, toBlock: bigint): Promise<PoolEvent[]>;
   /** When present, the scanner checks its mirror's root against the pool before saving each page. */
   isKnownRoot?(root: bigint): Promise<boolean>;
@@ -147,6 +156,9 @@ export class Scanner {
   private readonly sentPayments: SentPayment[] = [];
   private readonly swapRecords: SwapRecord[] = [];
   private nextBlock: bigint;
+  /** By one-time address; see openWithdrawals. */
+  private readonly open = new Map<Address, OpenWithdrawal>();
+  private readonly paid = new Set<Address>();
   /** Set once a page fails: the in-memory tree and notes may hold that page, the store does not. */
   private failed = false;
   /** Whether a scan resumed from the store has been matched against the chain once. */
@@ -177,6 +189,7 @@ export class Scanner {
     for (const note of state?.notes ?? []) scanner.track({ ...note });
     for (const payment of state?.sent ?? []) scanner.sentPayments.push({ ...payment });
     for (const swap of state?.swaps ?? []) scanner.swapRecords.push({ ...swap });
+    for (const w of state?.withdrawals ?? []) scanner.open.set(w.account, w);
     return scanner;
   }
 
@@ -291,6 +304,19 @@ export class Scanner {
     return this.swapRecords.map((s) => ({ ...s }));
   }
 
+  /**
+   * This account's withdrawals that were paid to a one-time address and have not been passed on. Read from the chain
+   * alone, so they are found again with nothing but the account's keys.
+   */
+  openWithdrawals(): OpenWithdrawal[] {
+    return [...this.open.values()];
+  }
+
+  /** One-time addresses of this account's withdrawals the scan has seen passed on since it was opened. */
+  passedOn(): Address[] {
+    return [...this.paid];
+  }
+
   /** Unspent value per asset id. */
   balances(): Map<bigint, bigint> {
     const totals = new Map<bigint, bigint>();
@@ -317,6 +343,8 @@ export class Scanner {
     const spent: bigint[] = [];
     const sent: SentPayment[] = [];
     const swaps: SwapRecord[] = [];
+    const opened = new Map<Address, OpenWithdrawal>();
+    const settled: Address[] = [];
     let pending: bigint[] = [];
     let pendingSwap: SwapEvent | undefined;
     let current: TransactionScan | undefined;
@@ -370,6 +398,13 @@ export class Scanner {
     };
 
     for (const event of ordered) {
+      if (event.type === 'settled') {
+        // Read in log order: a release from before the pool paid the address leaves the withdrawal open.
+        if (!this.open.delete(event.account)) continue;
+        this.paid.add(event.account);
+        if (!opened.delete(event.account)) settled.push(event.account);
+        continue;
+      }
       if (event.type === 'nullifier') {
         if (current !== undefined && current.nextOutput < OUTPUTS_PER_TRANSACTION) {
           throw new ScanIntegrityError('a nullifier was logged among the outputs of a transaction');
@@ -440,6 +475,7 @@ export class Scanner {
           ...(pendingSwap !== undefined && { swap: pendingSwap }),
           mine: false,
           kept: 0n,
+          ownMemos: [],
           payments: [],
           owned: [],
         };
@@ -459,10 +495,17 @@ export class Scanner {
       const rho = outputRho(current.nullifiers, outputIndex);
       const context = { domain: this.options.domain, rho, commitment: event.commitment };
       this.readOwnOutput(current, event, context, position, outputIndex);
-      const opened = decryptNote(event.ciphertext, this.options.keys, context);
+      if (current.nextOutput === OUTPUTS_PER_TRANSACTION) {
+        const withdrawal = parseWithdrawalMemos(current.ownMemos);
+        if (withdrawal !== undefined) {
+          this.open.set(withdrawal.account, withdrawal);
+          opened.set(withdrawal.account, withdrawal);
+        }
+      }
+      const mine = decryptNote(event.ciphertext, this.options.keys, context);
       // Zero-value outputs are the change slots and dummies every proof carries; they cannot pay for anything.
-      if (opened === undefined || opened.note.value === 0n) continue;
-      const owned = this.own(opened, rho, position, event);
+      if (mine === undefined || mine.note.value === 0n) continue;
+      const owned = this.own(mine, rho, position, event);
       notes.push(owned);
       current.owned.push(owned);
     }
@@ -473,7 +516,16 @@ export class Scanner {
       throw new ScanIntegrityError('a page ended inside a transaction');
     }
     finish();
-    return { nextBlock, leaves, notes, spent, sent, swaps };
+    return {
+      nextBlock,
+      leaves,
+      notes,
+      spent,
+      sent,
+      swaps,
+      withdrawals: [...opened.values()],
+      settled,
+    };
   }
 
   private own(
@@ -498,7 +550,7 @@ export class Scanner {
 
   /**
    * Opens an output with the outgoing viewing key. One that opens was made by this account: a payment to another
-   * address, or its own change, whose memo may carry the follow-up tag. Zero-value slots carry nothing to list.
+   * address, or its own change, whose memo may carry the follow-up tag or part of a withdrawal's terms. Zero-value slots carry nothing to list.
    */
   private readOwnOutput(
     txn: TransactionScan,
@@ -525,6 +577,7 @@ export class Scanner {
       ) {
         txn.kept += out.note.value;
       }
+      txn.ownMemos.push(out.memo);
       const followUpOf = parseFollowUpMemo(out.memo);
       if (followUpOf !== undefined) txn.followUpOf ??= followUpOf;
       return;

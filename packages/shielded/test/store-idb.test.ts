@@ -247,7 +247,7 @@ describe('IndexedDbStore', () => {
       };
       req.onerror = () => reject(req.error ?? new Error('IndexedDB request failed'));
     });
-    expect(STORE_SCHEMA_VERSION).toBe(3);
+    expect(STORE_SCHEMA_VERSION).toBe(4);
     const store = await open(indexedDB);
     expect(await store.load()).toBeUndefined();
     expect(await store.loadHolds()).toEqual(new Map());

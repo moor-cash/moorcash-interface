@@ -1,4 +1,4 @@
-import { poolAbi } from '@moor/contracts';
+import { feeForwarderAbi, poolAbi } from '@moor/contracts';
 import { getAbiItem, hexToBytes } from 'viem';
 import type { Address, PublicClient } from 'viem';
 
@@ -10,19 +10,32 @@ const nullifierSpent = getAbiItem({ abi: poolAbi, name: 'NullifierSpent' });
 const noteCommitted = getAbiItem({ abi: poolAbi, name: 'NoteCommitted' });
 const swapExecuted = getAbiItem({ abi: poolAbi, name: 'SwapExecuted' });
 const surplusNoteCommitted = getAbiItem({ abi: poolAbi, name: 'SurplusNoteCommitted' });
+const released = getAbiItem({ abi: feeForwarderAbi, name: 'Released' });
+const claimed = getAbiItem({ abi: feeForwarderAbi, name: 'Claimed' });
 
 /**
- * The pool's events over plain JSON-RPC (eth_blockNumber, eth_getLogs, one eth_call for the root check). Every
- * request has the same shape whoever is scanning: the pool address and a block range, never a key or an address.
+ * The pool's events over plain JSON-RPC (eth_blockNumber, eth_getLogs, one eth_call for the root check), with the
+ * payouts of the chain's FeeForwarder in the same request. Every request has the same shape whoever is scanning: the
+ * contracts and a block range, never a key or an address of the account's own.
  */
-export function rpcEventSource(client: PublicClient, pool: Address): PoolEventSource {
+export function rpcEventSource(
+  client: PublicClient,
+  pool: Address,
+  forwarder?: Address,
+): PoolEventSource {
   return {
     latestBlock: () => client.getBlockNumber({ cacheTime: 0 }),
 
     async events(fromBlock, toBlock) {
       const logs = await client.getLogs({
-        address: pool,
-        events: [nullifierSpent, swapExecuted, noteCommitted, surplusNoteCommitted],
+        address: forwarder ? [pool, forwarder] : pool,
+        events: [
+          nullifierSpent,
+          swapExecuted,
+          noteCommitted,
+          surplusNoteCommitted,
+          ...(forwarder ? [released, claimed] : []),
+        ],
         fromBlock,
         toBlock,
         strict: true,
@@ -34,6 +47,9 @@ export function rpcEventSource(client: PublicClient, pool: Address): PoolEventSo
           transactionHash: log.transactionHash,
           ...(log.blockTimestamp != null && { blockTimestamp: log.blockTimestamp }),
         };
+        if (log.eventName === 'Released' || log.eventName === 'Claimed') {
+          return { type: 'settled', ...position, account: log.args.account };
+        }
         if (log.eventName === 'NullifierSpent') {
           return { type: 'nullifier', ...position, nullifier: log.args.nullifier };
         }

@@ -10,8 +10,8 @@ import { plainSymbol } from '../lib/tokens';
 import { resultAmount, runErrorText } from './inlineRun';
 
 /**
- * A relayer can take a withdrawal out of the pool and stop there. Its money then waits where only this browser can
- * reach it, so this stays in view until the user passes it on.
+ * A relayer can take a withdrawal out of the pool and stop there. Its money then waits at a one-time address that only
+ * this account can open, so this stays in view until the user passes it on.
  */
 export function WaitingWithdrawals({
   list,
@@ -54,8 +54,7 @@ export function WaitingWithdrawals({
           <p className="waiting__text">
             The relayer took it out of the pool and stopped there. The money is safe, and you can
             pass it on from your wallet for a little gas.
-            {!w.own && ' Your wallet will show as the sender.'} Until then, keep this browser’s
-            data: the details that unlock it are only saved here.
+            {!w.own && ' Your wallet will show as the sender.'}
           </p>
           <div className="waiting__acts">
             <button

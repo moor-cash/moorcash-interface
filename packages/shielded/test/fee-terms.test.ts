@@ -16,6 +16,7 @@ import {
   MemoryStore,
   Scanner,
   TransactionBuilder,
+  accountImplementationOf,
   deriveShieldedKeys,
   encodeAddress,
   enteredFor,
@@ -43,7 +44,9 @@ import {
 const alice = deriveShieldedKeys(new Uint8Array(64).fill(1), chain);
 const bob = deriveShieldedKeys(new Uint8Array(64).fill(2), chain);
 const FORWARDER = getAddress('0x00000000000000000000000000000000000000f1');
-const IMPLEMENTATION = getAddress('0x00000000000000000000000000000000000000f2');
+const IMPLEMENTATION = accountImplementationOf(FORWARDER);
+/** The implementation the cast-derived address below was worked out with. */
+const CAST_IMPLEMENTATION = getAddress('0x00000000000000000000000000000000000000f2');
 const ROUTER = getAddress('0x00000000000000000000000000000000000000f3');
 const PAYEE = getAddress('0x00000000000000000000000000000000000000b0');
 const forwarder = {
@@ -83,14 +86,17 @@ describe('one-time addresses', () => {
   it('gives the CREATE2 address the forwarder deploys at', () => {
     // Worked out with Foundry's cast: abi-encode, keccak and create2.
     expect(
-      feeAccountAddress(forwarder, {
-        recipient: PAYEE,
-        token: USDC,
-        fee: 1000n,
-        sold: 2000n,
-        path: PATH,
-        salt: `0x${'11'.repeat(32)}`,
-      }),
+      feeAccountAddress(
+        { ...forwarder, accountImplementation: CAST_IMPLEMENTATION },
+        {
+          recipient: PAYEE,
+          token: USDC,
+          fee: 1000n,
+          sold: 2000n,
+          path: PATH,
+          salt: `0x${'11'.repeat(32)}`,
+        },
+      ),
     ).toBe(getAddress('0xA0000F683cdE5A24ED06c4FC0C960CEbFae3E3BD'));
   });
 

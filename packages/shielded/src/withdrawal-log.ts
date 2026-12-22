@@ -1,6 +1,5 @@
 import type { Address, Hex } from 'viem';
 
-import type { FeeTerms } from './fee-terms';
 import {
   StoreError,
   databaseName,
@@ -11,16 +10,10 @@ import {
   transactionDone,
 } from './store-idb';
 import type { IndexedDbStoreOptions } from './store-idb';
+import type { OpenWithdrawal } from './withdrawal-memo';
 
 /** A withdrawal that pays its relayer out of its own amount (ADR-0049 T1), as it was handed to a relayer. */
-export interface LoggedWithdrawal {
-  /** The one-time address of `terms`, which the pool pays. */
-  account: Address;
-  terms: FeeTerms;
-  /** The FeeForwarder that opens it. */
-  forwarder: Address;
-  /** What the pool pays that address, in the token's base units. */
-  paidOut: bigint;
+export interface LoggedWithdrawal extends OpenWithdrawal {
   /** The pool refuses the withdrawal after this time, in seconds. */
   deadline: bigint;
 }
@@ -34,10 +27,10 @@ const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
 /**
- * The terms of every relayed withdrawal in flight. A relayer can call the pool without the relay router, and the money
- * then waits at the one-time address, which only these terms open: losing them would lose it. They are kept in a
- * database of their own because nothing on chain could bring them back, while the scan's database is deleted and read
- * again whenever it is out of step. Sealed under the same key as the scan.
+ * The terms of every relayed withdrawal in flight, as a second copy. A relayer can call the pool without the relay
+ * router, and the money then waits at the one-time address, which only these terms open. The withdrawal carries them
+ * in its own notes (withdrawal-memo.ts), but a scan reads those only once the block is final; this copy answers at
+ * once. A database of its own, because the scan's is deleted whenever it is out of step. Sealed under the same key.
  */
 export class WithdrawalLog {
   private constructor(
@@ -89,17 +82,21 @@ export class WithdrawalLog {
   }
 
   /**
-   * The withdrawals whose money still waits at its one-time address. `balanceOf` reads what that address holds of the
-   * withdrawal's token. Records that can no longer matter are dropped: past the deadline, with nothing waiting. Anyone
+   * The withdrawals whose money still waits at its one-time address, of the saved ones and those `found` on chain.
+   * `balanceOf` reads what that address holds of the withdrawal's token. Records that can no longer matter are dropped: past the deadline, with nothing waiting. Anyone
    * can send dust to the address, so less than half of what the pool paid does not count.
    */
   async waiting(
-    balanceOf: (withdrawal: LoggedWithdrawal) => Promise<bigint>,
+    balanceOf: (withdrawal: OpenWithdrawal) => Promise<bigint>,
+    found: readonly OpenWithdrawal[] = [],
     now = BigInt(Math.floor(Date.now() / 1000)),
-  ): Promise<LoggedWithdrawal[]> {
-    const logged = await this.all();
-    const balances = await Promise.all(logged.map(balanceOf));
-    const waiting = logged.filter((w, i) => balances[i]! * 2n >= w.paidOut);
+  ): Promise<OpenWithdrawal[]> {
+    // Unreadable copies must not hide what the chain still shows.
+    const logged = await this.all().catch(() => []);
+    const saved = new Set(logged.map((w) => w.account));
+    const all: OpenWithdrawal[] = [...logged, ...found.filter((w) => !saved.has(w.account))];
+    const balances = await Promise.all(all.map(balanceOf));
+    const waiting = all.filter((w, i) => balances[i]! * 2n >= w.paidOut);
     for (const w of logged) {
       if (!waiting.includes(w) && w.deadline + GRACE_SECONDS < now) await this.remove(w.account);
     }
