@@ -30,8 +30,11 @@ import type { OpenWithdrawal } from './withdrawal-memo';
  *
  * Version 4 (ADR-0049) adds the withdrawals waiting at a one-time address. No pool had paid one before it, so nothing
  * saved earlier is missing any and the scan goes on where it was.
+ *
+ * Version 5 keeps when each note was made and spent. Notes saved before it have neither time, so the pool is read
+ * again from its deployment. Holds stay: they name notes the new scan finds again.
  */
-export const STORE_SCHEMA_VERSION = 4;
+export const STORE_SCHEMA_VERSION = 5;
 
 /** Format byte of every sealed record; a record with another one is refused rather than misread. */
 const RECORD_VERSION = 1;
@@ -54,7 +57,7 @@ const WITHDRAWALS = 'withdrawals';
 const V3_STORES = [META, LEAVES, NOTES, SPENT, SENT, SWAPS];
 const ALL_STORES = [...V3_STORES, WITHDRAWALS];
 
-const MIGRATIONS: ((db: IDBDatabase) => void)[] = [
+const MIGRATIONS: ((db: IDBDatabase, upgrade: IDBTransaction) => void)[] = [
   (db) => {
     db.createObjectStore(META);
     db.createObjectStore(LEAVES);
@@ -77,6 +80,14 @@ const MIGRATIONS: ((db: IDBDatabase) => void)[] = [
   },
   (db) => {
     db.createObjectStore(WITHDRAWALS);
+  },
+  (db, upgrade) => {
+    upgrade.objectStore(META).delete('scan');
+    for (const name of ALL_STORES) {
+      if (name === META) continue;
+      db.deleteObjectStore(name);
+      db.createObjectStore(name);
+    }
   },
 ];
 
@@ -107,8 +118,8 @@ interface Scan {
  * block instead of reading the pool again from its deployment.
  *
  * What is kept: the pool's leaves (public, the same for everyone, stored as they are), and sealed records for the
- * scan position, this account's notes, its sent payments and the holds of transactions in flight. The spent set is
- * kept as record ids only. Spending keys are never stored: the app derives every key again from the wallet signature
+ * scan position, this account's notes and when each was spent, its sent payments and the holds of transactions in
+ * flight. Spending keys are never stored: the app derives every key again from the wallet signature
  * each session, and this store needs only the viewing keys.
  *
  * Sealing: XChaCha20-Poly1305 with a random 24-byte nonce under k = BLAKE2b-256(personal "MOOR_v1_StoreKey",
@@ -161,6 +172,7 @@ export class IndexedDbStore implements ShieldedStore {
       noteIds,
       notes,
       spentIds,
+      spentRecords,
       sentIds,
       sent,
       swapIds,
@@ -174,6 +186,7 @@ export class IndexedDbStore implements ShieldedStore {
       request(tx.objectStore(NOTES).getAllKeys()),
       request(tx.objectStore(NOTES).getAll()),
       request(tx.objectStore(SPENT).getAllKeys()),
+      request(tx.objectStore(SPENT).getAll()),
       request(tx.objectStore(SENT).getAllKeys()),
       request(tx.objectStore(SENT).getAll()),
       request(tx.objectStore(SWAPS).getAllKeys()),
@@ -200,14 +213,19 @@ export class IndexedDbStore implements ShieldedStore {
       throw new StoreError(`expected ${scan.leafCount} stored leaves, found ${leaves.length}`);
     }
 
-    const spent = new Set(spentIds.map(idOf));
+    const spent = new Map(
+      spentRecords.map((record, i) => {
+        const id = idOf(spentIds[i]);
+        return [id, decodeSpent(this.open(SPENT, id, record))] as const;
+      }),
+    );
     // Each record is sealed to its own id, and the id is a keyed hash of what the record holds: both are checked.
     const owned = notes.map((record, i) => {
       const id = idOf(noteIds[i]);
       const note = decodeNote(this.open(NOTES, id, record));
       if (noteId(this.key, note.nullifier) !== id)
         throw new StoreError('a note record is misplaced');
-      return { ...note, spent: spent.has(id) };
+      return { ...note, spent: spent.has(id), ...spent.get(id) };
     });
     const payments = sent.map((record, i) => {
       const id = idOf(sentIds[i]);
@@ -273,9 +291,11 @@ export class IndexedDbStore implements ShieldedStore {
     for (const note of update.notes) {
       const id = noteId(this.key, note.nullifier);
       tx.objectStore(NOTES).put(this.seal(NOTES, id, encodeNote(note)), id);
-      if (note.spent) tx.objectStore(SPENT).put(true, id);
     }
-    for (const nf of update.spent) tx.objectStore(SPENT).put(true, noteId(this.key, nf));
+    for (const { nullifier, time } of update.spent) {
+      const id = noteId(this.key, nullifier);
+      tx.objectStore(SPENT).put(this.seal(SPENT, id, json({ spentTime: time })), id);
+    }
     for (const payment of update.sent) {
       const id = sentId(this.key, payment.position);
       tx.objectStore(SENT).put(this.seal(SENT, id, encodeSent(payment)), id);
@@ -437,11 +457,16 @@ function decodeScan(plaintext: Uint8Array): Scan {
 }
 
 function encodeNote(owned: OwnedNote): Uint8Array {
-  const { spent: _spent, ...rest } = owned;
+  const { spent: _spent, spentTime: _spentTime, ...rest } = owned;
   return json(rest);
 }
 
-function decodeNote(plaintext: Uint8Array): Omit<OwnedNote, 'spent'> {
+function decodeSpent(plaintext: Uint8Array): { spentTime?: bigint } {
+  const { spentTime } = parse(plaintext);
+  return spentTime === undefined ? {} : { spentTime: big(spentTime) };
+}
+
+function decodeNote(plaintext: Uint8Array): Omit<OwnedNote, 'spent' | 'spentTime'> {
   const v = parse(plaintext);
   const note = v.note as Record<string, unknown>;
   return {
@@ -542,7 +567,7 @@ function openDatabase(factory: IDBFactory, name: string): Promise<IDBDatabase> {
     const req = factory.open(name, STORE_SCHEMA_VERSION);
     req.onupgradeneeded = (event) => {
       for (let version = event.oldVersion; version < STORE_SCHEMA_VERSION; version++) {
-        MIGRATIONS[version]!(req.result);
+        MIGRATIONS[version]!(req.result, req.transaction!);
       }
     };
     req.onsuccess = () => resolve(req.result);

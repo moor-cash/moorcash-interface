@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ComponentType } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, m } from 'motion/react';
 import {
   AltArrowRightLinear,
@@ -8,68 +8,20 @@ import {
   WalletBold,
 } from './icons';
 import { Link } from './Link';
-import WalletCoinbase from '@web3icons/react/icons/wallets/WalletCoinbase';
-import WalletMetamask from '@web3icons/react/icons/wallets/WalletMetamask';
-import WalletOkx from '@web3icons/react/icons/wallets/WalletOkx';
-import WalletPhantom from '@web3icons/react/icons/wallets/WalletPhantom';
-import WalletRabby from '@web3icons/react/icons/wallets/WalletRabby';
-import WalletTrust from '@web3icons/react/icons/wallets/WalletTrust';
-import TokenBNB from '@web3icons/react/icons/tokens/TokenBNB';
 import { exitTween, SPRING, tween } from '../lib/motion';
 import { AutoHeight } from './AutoHeight';
 import { Reveal, Swap } from './Presence';
 import { Overlay } from './Overlay';
+import { WalletMark } from './WalletMark';
+import { MARKS } from './walletMarks';
 import { LOCAL_CHAIN } from '../lib/localChain';
 import type { Eip1193 } from '../lib/onchain';
 import { useSession } from '../lib/session';
-import { useAnnouncedWallets, walletRows, type WalletId, type WalletRow } from '../lib/wallets';
-
-type IconProps = {
-  size?: number;
-  variant?: 'branded';
-  className?: string;
-  'aria-hidden'?: boolean;
-};
-
-// Bundled marks for the wallets web3icons covers. Binance Wallet and Brave Wallet use the icon they announce, or a letter.
-const MARKS: Partial<Record<WalletId, ComponentType<IconProps>>> = {
-  metamask: WalletMetamask,
-  rabby: WalletRabby,
-  coinbase: WalletCoinbase,
-  phantom: WalletPhantom,
-  okx: WalletOkx,
-  trust: WalletTrust,
-  // Binance Wallet's mark is the Binance logo.
-  binance: TokenBNB,
-};
+import { useAnnouncedWallets, walletRows } from '../lib/wallets';
 
 const STATUS_TEXT = { connected: 'Connected', ready: 'Detected', install: 'Install' } as const;
 
 const TEST_KEY = 'local-test';
-
-function WalletIcon({ row }: { row: Pick<WalletRow, 'id' | 'name' | 'icon'> }) {
-  // A CSP that blocks data: images fails the announced icon; the letter takes its place.
-  const [broken, setBroken] = useState(false);
-  const Mark = row.id ? MARKS[row.id] : undefined;
-  if (Mark)
-    return <Mark size={40} variant="branded" className={`logo logo--${row.id}`} aria-hidden />;
-  if (row.icon && !broken)
-    return (
-      <img
-        className="logo cw__img"
-        src={row.icon}
-        width={40}
-        height={40}
-        alt=""
-        onError={() => setBroken(true)}
-      />
-    );
-  return (
-    <span className="cw__letter" aria-hidden="true">
-      {row.name.charAt(0).toUpperCase()}
-    </span>
-  );
-}
 
 /** Where a wallet stands; a row ready to pick also shows a chevron on hover, so the whole row reads as the button. */
 function WalletStatus({
@@ -252,7 +204,7 @@ function ConnectBody({ onClose }: { onClose: () => void }) {
                       else if (row.provider) pick(row.key, row.provider, row.name);
                     }}
                   >
-                    <WalletIcon row={row} />
+                    <WalletMark row={row} />
                     <span className="cw__name">{row.name}</span>
                     <WalletStatus
                       status={row.status}
@@ -302,7 +254,7 @@ function ConnectBody({ onClose }: { onClose: () => void }) {
                       rel="noopener noreferrer"
                       aria-label={`Install ${row.name} (opens in a new tab)`}
                     >
-                      <WalletIcon row={row} />
+                      <WalletMark row={row} />
                       <span className="cw__name">{row.name}</span>
                       <span className="cw__status" data-status="install">
                         Install

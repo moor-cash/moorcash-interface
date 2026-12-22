@@ -6,9 +6,9 @@ describe('progress steps', () => {
   it('turns notes into rows, grouping by prefix and dropping repeats', () => {
     expect(
       stepsFromNotes([
-        'Combining notes (1 of 2): Preparing proof',
-        'Combining notes (1 of 2): Proving',
-        'Combining notes (2 of 2): Proving',
+        'Combining your balance (1 of 2): Preparing proof',
+        'Combining your balance (1 of 2): Proving',
+        'Combining your balance (2 of 2): Proving',
         'Preparing proof…',
         'Proving',
         'Proving',
@@ -17,12 +17,18 @@ describe('progress steps', () => {
         'Syncing your balance',
       ]),
     ).toEqual([
-      { label: 'Combining notes', detail: 'Proving', count: { at: 2, of: 2 } },
+      { label: 'Combining your balance', detail: 'Proving', count: { at: 2, of: 2 } },
       { label: 'Preparing proof', detail: '' },
       { label: 'Proving', detail: '' },
       { label: 'Sending through relayer 0x9965…a4dc', detail: '' },
       { label: 'Waiting for the network', detail: '' },
       { label: 'Syncing your balance', detail: '' },
+    ]);
+  });
+
+  it('shows no count for a single item', () => {
+    expect(stepsFromNotes(['Combining your balance (1 of 1): About 60 seconds left'])).toEqual([
+      { label: 'Combining your balance', detail: 'About 60 seconds left' },
     ]);
   });
 });

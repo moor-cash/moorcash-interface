@@ -6,6 +6,7 @@ import {
   cleanName,
   legacyWallet,
   safeIcon,
+  walletNamed,
   walletRows,
   type Announced,
 } from '../src/lib/wallets';
@@ -56,6 +57,21 @@ describe('cleanName', () => {
     expect(cleanName('x'.repeat(50))).toHaveLength(32);
     expect(cleanName('   ')).toBe('Browser wallet');
     expect(cleanName(undefined)).toBe('Browser wallet');
+  });
+});
+
+describe('walletNamed', () => {
+  it('finds a supported wallet by its name, with or without an announcement', () => {
+    expect(walletNamed('Phantom', [])).toEqual({ id: 'phantom', name: 'Phantom', icon: null });
+  });
+
+  it('takes the icon another wallet announced, and nothing when it announced none', () => {
+    const frame = announce('xyz.frame');
+    expect(walletNamed(cleanName(frame.info.name), [frame])).toMatchObject({
+      id: null,
+      icon: safeIcon(frame.info.icon),
+    });
+    expect(walletNamed('Browser wallet', [])).toMatchObject({ id: null, icon: null });
   });
 });
 

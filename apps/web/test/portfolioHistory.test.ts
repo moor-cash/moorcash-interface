@@ -10,6 +10,9 @@ import {
   changeOf,
   flowSign,
   loadSnapshots,
+  coveringRange,
+  firstMove,
+  movesSeries,
   netInflow,
   parseAmount,
   priceChange,
@@ -18,6 +21,7 @@ import {
   withLive,
   priceAt,
   pricedSeries,
+  type Move,
   type PriceHistory,
   type Snapshot,
 } from '../src/lib/portfolioHistory';
@@ -351,5 +355,82 @@ describe('value from past prices', () => {
     const held = [{ symbol: 'DAI' as const, amount: 10, price: 1 }];
     expect(pricedSeries({ ...base, held, live: 10, list: [] })).toBeNull();
     expect(pricedSeries({ ...base, held: [], live: 0, list: [] })).toBeNull();
+  });
+});
+
+describe('the private balance from its own moves', () => {
+  const prices: PriceHistory = {
+    ETH: [
+      { t: T0 - DAY, v: 1000 },
+      { t: T0, v: 2000 },
+    ],
+    NVDA: [
+      { t: T0 - DAY, v: 140 },
+      { t: T0, v: 140 },
+    ],
+  };
+  const move = (ago: number, symbol: Move['symbol'], amount: number, swap = false): Move => ({
+    t: T0 - ago,
+    symbol,
+    amount,
+    swap,
+  });
+  const series = (moves: Move[], live = 0, span = DAY) =>
+    movesSeries({
+      moves,
+      prices,
+      priceNow: (s) => (s === 'ETH' ? 2000 : 140),
+      live,
+      now: T0,
+      span,
+      step: RANGE_STEP['1D'],
+    });
+  const at = (points: { t: number; v: number }[], ago: number) =>
+    points.findLast((p) => p.t <= T0 - ago)!.v;
+
+  it('still shows what was held after all of it was withdrawn', () => {
+    const { points, inflow, paidIn } = series([
+      move(12 * HOUR, 'ETH', 1),
+      move(6 * HOUR, 'ETH', -1),
+    ])!;
+    expect(at(points, 13 * HOUR)).toBe(0);
+    expect(at(points, 12 * HOUR)).toBeCloseTo(1500);
+    expect(at(points, 6 * HOUR + 1)).toBeCloseTo(1750, 0);
+    expect(at(points, 6 * HOUR)).toBe(0);
+    expect(points.at(-1)).toEqual({ t: T0, v: 0 });
+    // $1,500 came in and $1,750 went out: the $250 between them is what the ether gained inside.
+    const change = changeOf(points, inflow, paidIn)!;
+    expect(change.usd).toBeCloseTo(250);
+    expect(change.pct).toBeCloseTo(250 / 1500);
+  });
+
+  it('keeps a balance held for less than a step', () => {
+    const { points } = series([move(100_000, 'ETH', 1), move(50_000, 'ETH', -1)])!;
+    expect(Math.max(...points.map((p) => p.v))).toBeGreaterThan(1990);
+  });
+
+  it('takes a swap as neither money in nor out, unless one side is not counted', () => {
+    const swap = [
+      move(12 * HOUR, 'ETH', 1),
+      move(6 * HOUR, 'ETH', -1, true),
+      move(6 * HOUR, 'NVDA', 12.5, true),
+    ];
+    const { points, inflow } = series(swap, 1750)!;
+    expect(at(points, 5 * HOUR)).toBeCloseTo(1750);
+    expect(inflow(T0 - 7 * HOUR, T0)).toBe(0);
+    const away = [swap[0]!, swap[1]!, { ...swap[2]!, symbol: 'NOT-LISTED' as Move['symbol'] }];
+    expect(series(away)!.inflow(T0 - 7 * HOUR, T0)).toBeCloseTo(-1750);
+  });
+
+  it('gives up without a price history for something held, or with nothing ever held', () => {
+    expect(series([move(HOUR, 'DAI', 5)])).toBeNull();
+    expect(series([])).toBeNull();
+    expect(firstMove([])).toBeNull();
+  });
+
+  it('picks the shortest range that reaches back far enough', () => {
+    expect(coveringRange(2 * HOUR)).toBe('1D');
+    expect(coveringRange(2 * DAY)).toBe('1W');
+    expect(coveringRange(900 * DAY)).toBe('All');
   });
 });

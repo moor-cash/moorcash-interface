@@ -99,6 +99,18 @@ async function scenario(indexedDB: IDBFactory) {
   return { pool, store, scanner, builder, bobAddress };
 }
 
+const done = <T>(req: IDBRequest<T>) =>
+  new Promise<T>((resolve, reject) => {
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error ?? new Error('IndexedDB request failed'));
+  });
+
+function openAt(factory: IDBFactory, name: string, version?: number, stores: string[] = []) {
+  const req = factory.open(name, version);
+  req.onupgradeneeded = () => stores.forEach((s) => req.result.createObjectStore(s));
+  return done(req);
+}
+
 describe('IndexedDbStore', () => {
   it('resumes a scanner after a reload: same notes, spent set, sent history and tree, no rescan', async () => {
     const indexedDB = new IDBFactory();
@@ -118,10 +130,13 @@ describe('IndexedDbStore', () => {
       scanner.notes().map((n) => n.note.value),
     );
     expect(resumed.notes({ includeSpent: true }).filter((n) => n.spent)).toHaveLength(1);
-    // The funded notes came from someone else, the change did not; the mark and its time survive the reload.
-    expect(
-      resumed.notes({ includeSpent: true }).filter((n) => n.received && n.time !== undefined),
-    ).toHaveLength(3);
+    // The funded notes came from someone else, the change did not.
+    expect(resumed.notes({ includeSpent: true }).filter((n) => n.received)).toHaveLength(3);
+    // Every note knows when it was made, and a spent one when it went.
+    for (const note of resumed.notes({ includeSpent: true })) {
+      expect(note.time).toBeDefined();
+      expect(note.spentTime !== undefined).toBe(note.spent);
+    }
     expect(resumed.sent()).toEqual(scanner.sent());
     expect(resumed.sent()).toHaveLength(1);
     expect(resumed.tree.root).toBe(scanner.tree.root);
@@ -247,7 +262,7 @@ describe('IndexedDbStore', () => {
       };
       req.onerror = () => reject(req.error ?? new Error('IndexedDB request failed'));
     });
-    expect(STORE_SCHEMA_VERSION).toBe(4);
+    expect(STORE_SCHEMA_VERSION).toBe(5);
     const store = await open(indexedDB);
     expect(await store.load()).toBeUndefined();
     expect(await store.loadHolds()).toEqual(new Map());
@@ -280,6 +295,41 @@ describe('IndexedDbStore', () => {
     expect(await store.load()).toBeUndefined();
     expect(await store.loadHolds()).toEqual(new Map());
     store.close();
+  });
+
+  it('reads a version 4 database again for the times its notes lack, and keeps its holds', async () => {
+    const indexedDB = new IDBFactory();
+    const { pool, store, scanner } = await scenario(indexedDB);
+    const holds = new Map([[7n, 1_900_000_000n]]);
+    await store.saveHolds(holds);
+    store.close();
+    // The same records under schema version 4, which kept the spent set as bare ids.
+    const from = await openAt(indexedDB, store.name);
+    const older = new IDBFactory();
+    const to = await openAt(older, store.name, 4, [...from.objectStoreNames]);
+    for (const name of from.objectStoreNames) {
+      const read = from.transaction(name).objectStore(name);
+      const [ids, records] = await Promise.all([done(read.getAllKeys()), done(read.getAll())]);
+      const write = to.transaction(name, 'readwrite').objectStore(name);
+      await Promise.all(
+        ids.map((id, i) => done(write.put(name === 'spent' ? true : records[i], id))),
+      );
+    }
+    from.close();
+    to.close();
+
+    const upgraded = await open(older);
+    expect(await upgraded.load()).toBeUndefined();
+    expect(await upgraded.loadHolds()).toEqual(holds);
+    const again = await Scanner.open({
+      confirmations: 0n,
+      keys: alice,
+      domain,
+      source: pool,
+      store: upgraded,
+    });
+    await again.sync();
+    expect(again.notes({ includeSpent: true })).toEqual(scanner.notes({ includeSpent: true }));
   });
 
   it('keeps swap records and the swap tags of sent payments across a reload', async () => {

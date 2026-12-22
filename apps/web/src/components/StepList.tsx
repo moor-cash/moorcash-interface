@@ -53,18 +53,23 @@ export function StepList({
                 <span className="steplist__in">
                   <RunMark state={rowState} size={16} />
                   <span className="steplist__text">
-                    <span className="steplist__label">{s.label}</span>
+                    <span className="steplist__line">
+                      <span className="steplist__label">{s.label}</span>
+                      {s.count && (
+                        <span
+                          className="steplist__count"
+                          aria-label={`${s.count.at} of ${s.count.of}`}
+                        >
+                          <RollingNumber
+                            value={`${rowState === 'done' ? s.count.of : s.count.at}/${s.count.of}`}
+                          />
+                        </span>
+                      )}
+                    </span>
                     {rowState === 'running' && s.detail && (
                       <small className="steplist__detail">{s.detail}</small>
                     )}
                   </span>
-                  {s.count && (
-                    <span className="steplist__count" aria-label={`${s.count.at} of ${s.count.of}`}>
-                      <RollingNumber
-                        value={`${rowState === 'done' ? s.count.of : s.count.at}/${s.count.of}`}
-                      />
-                    </span>
-                  )}
                 </span>
               </li>
             );

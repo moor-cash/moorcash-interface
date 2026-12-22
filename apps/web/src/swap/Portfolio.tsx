@@ -56,6 +56,7 @@ import { InfoTip } from '../components/InfoTip';
 import { SlideThumb } from '../components/Presence';
 import { RollingNumber, TweenNumber } from '../components/RollingNumber';
 import { NAV_GLYPHS, type Tab } from '../components/navItems';
+import { Pager } from '../components/Pager';
 import { ValueChart, type Tone } from '../components/ValueChart';
 import {
   DAY,
@@ -74,12 +75,16 @@ import {
   utcTime,
   withLive,
   type Change,
+  type Move,
   type Point,
   type Range,
   type Scope,
   type ScopeValues,
   type Snapshot,
   onSteps,
+  coveringRange,
+  firstMove,
+  movesSeries,
   pricedSeries,
 } from '../lib/portfolioHistory';
 import { PRICE_SPAN, usePriceHistory } from '../lib/priceHistory';
@@ -737,6 +742,7 @@ function Figure({
   total,
   change,
   inflow,
+  paidIn,
   rangeText,
   hidden,
   mask,
@@ -746,13 +752,14 @@ function Figure({
   total: number;
   change: Change | null;
   inflow: (from: number, to: number) => number;
+  paidIn: ((from: number, to: number) => number) | undefined;
   rangeText: string;
   hidden: boolean;
   mask: (s: string) => string;
 }) {
   const at = useSyncExternalStore(pick.subscribe, pick.get, pick.get);
   const picked = at === null ? null : (series[at] ?? null);
-  const shown = picked && at !== null ? changeOf(series.slice(0, at + 1), inflow) : change;
+  const shown = picked && at !== null ? changeOf(series.slice(0, at + 1), inflow, paidIn) : change;
   return (
     <div className="pfd__figure">
       <p className="pfd__total">
@@ -811,6 +818,27 @@ type Holding = {
 
 type SortDir = 'desc' | 'asc';
 
+/** Rows on one page of the Activity tab. */
+const ACT_PAGE = 25;
+/** Rows of Recent activity on the overview. */
+const RECENT_ROWS = 10;
+
+/** The moves behind the private balance the filter shows; null when any network in it cannot say. */
+function movesOf(
+  chains: { id: ChainId }[],
+  net: ChainId | 'all',
+  byChain: Partial<Record<ChainId, Move[] | null>>,
+): Move[] | null {
+  const all: Move[] = [];
+  for (const { id } of chains) {
+    if (!poolLive(id) || (net !== 'all' && id !== net)) continue;
+    const moves = byChain[id];
+    if (!moves) return null;
+    all.push(...moves);
+  }
+  return all;
+}
+
 /** Everything the wallet holds across Moor's networks, private and public, with its value over time. */
 export function Portfolio({
   onOpenPrivate,
@@ -864,6 +892,7 @@ export function Portfolio({
   const [actQuery, setActQuery] = useState('');
   const [actKind, setActKind] = useState<ActKind>('all');
   const [actSpan, setActSpan] = useState<ActSpan>('all');
+  const [actAt, setActAt] = useState({ key: '', page: 1 });
   const [showHidden, setShowHidden] = useState(false);
   // The chart point under the pointer, if any; the headline shows that moment while it is set.
   const [pick] = useState(createPick);
@@ -875,6 +904,7 @@ export function Portfolio({
   const bar = useRef<HTMLDivElement>(null);
   const tokensRef = useRef<HTMLElement>(null);
   const overRef = useRef<HTMLDivElement>(null);
+  const actTop = useRef<HTMLDivElement>(null);
   const dock = useRef<HTMLDivElement>(null);
   const veil = useRef<HTMLDivElement>(null);
   // The range words and the view tabs, so arrow keys can move focus with the choice.
@@ -888,7 +918,12 @@ export function Portfolio({
   const book = chains.map((c) => c.id).join('+');
   const history = useSyncExternalStore(subscribeHistory, () => readHistory(walletAddress, book));
   // Past prices are read for every tracked coin whatever the wallet holds; the sample never asks for them.
-  const pastPrices = usePriceHistory(range, !demo);
+  // The private balance's own record says what was held when, so its line does not depend on this browser having been
+  // open. "All" then starts at the first deposit, at the finest prices that reach back to it.
+  const moves = scope === 'private' && !demo ? movesOf(chains, net, session.privateMoves) : null;
+  const since = moves && firstMove(moves);
+  const priceRange = since && range === 'All' ? coveringRange(clock - since) : range;
+  const pastPrices = usePriceHistory(priceRange, !demo);
 
   // The wallet is read on every network once when the page opens.
   useEffect(() => {
@@ -1102,8 +1137,21 @@ export function Portfolio({
   const live = showFigures && total !== null ? total : null;
   // With past prices the line is today's holdings at each moment's price, corrected by the recorded points where the
   // balance was different; without them (still loading, or the service failed) it is the recorded points alone.
+  const recorded =
+    pastPrices && live !== null && moves && since
+      ? movesSeries({
+          moves,
+          prices: pastPrices,
+          priceNow: priceOf,
+          live,
+          now,
+          // A little room before the first deposit, so the line rises from zero.
+          span: range === 'All' ? (now - since) * 1.04 : RANGE_SPAN[range],
+          step: RANGE_STEP[priceRange],
+        })
+      : null;
   const priced =
-    pastPrices && live !== null
+    !recorded && pastPrices && live !== null
       ? pricedSeries({
           // The line follows the total, which leaves unlisted tokens out.
           held: holdings
@@ -1124,38 +1172,43 @@ export function Portfolio({
     ? live === null
       ? []
       : demoSeries(range, now, live)
-    : priced
-      ? priced.points
-      : onSteps(
-          withLive(
-            seriesOf(
-              history.list,
-              seriesScope,
-              now,
-              RANGE_SPAN[range],
-              net === 'all' ? undefined : net,
+    : recorded
+      ? recorded.points
+      : priced
+        ? priced.points
+        : onSteps(
+            withLive(
+              seriesOf(
+                history.list,
+                seriesScope,
+                now,
+                RANGE_SPAN[range],
+                net === 'all' ? undefined : net,
+                step,
+              ),
+              live === null ? null : { t: now, v: live },
               step,
             ),
-            live === null ? null : { t: now, v: live },
             step,
-          ),
-          step,
-        );
+          );
   // The sample's line already shows what its holdings did, with nothing moved in or out. A priced line holds today's
   // holdings before its first recorded point, so money moved before then is already in it and is not taken out.
   const inflow = (from: number, to: number) =>
     demo
       ? 0
-      : netInflow(
-          flows,
-          history.list,
-          seriesScope,
-          priced ? Math.max(from, priced.since) : from,
-          to,
-          walletAddress,
-          priceOf,
-        );
-  const change = changeOf(series, inflow);
+      : recorded
+        ? recorded.inflow(from, to)
+        : netInflow(
+            flows,
+            history.list,
+            seriesScope,
+            priced ? Math.max(from, priced.since) : from,
+            to,
+            walletAddress,
+            priceOf,
+          );
+  const paidIn = recorded?.paidIn;
+  const change = changeOf(series, inflow, paidIn);
   const tone = toneOf(change?.usd ?? null);
   const scopeName = SCOPES.find((x) => x.value === scope)!.label;
 
@@ -1261,7 +1314,7 @@ export function Portfolio({
           .map((side) => ({ side, rows: sideHoldings(side).slice(0, 4) }))
           .filter((g) => g.rows.length > 0);
 
-  const recent = flows.slice(0, 5);
+  const recent = flows.slice(0, RECENT_ROWS);
   // Entries can arrive before the balances do; only an empty list still being read waits on a skeleton.
   const actPending = loading && flows.length === 0;
   const weekCount = flows.filter((a) => (a.time ?? 0) * 1000 >= now - 7 * DAY).length;
@@ -1328,6 +1381,7 @@ export function Portfolio({
               total={total}
               change={change}
               inflow={inflow}
+              paidIn={paidIn}
               rangeText={RANGE_TEXT[range]}
               hidden={hidden}
               mask={mask}
@@ -1764,8 +1818,21 @@ export function Portfolio({
     return !aq || `${titleOf(a)} ${a.amount} ${chainOf(a.chain).name}`.toLowerCase().includes(aq);
   });
 
+  // A new filter starts again from the first page.
+  const actKey = `${net}|${actKind}|${actSpan}|${aq}`;
+  const actPages = Math.max(1, Math.ceil(actRows.length / ACT_PAGE));
+  const actPage = actAt.key === actKey ? Math.min(actAt.page, actPages) : 1;
+  const actFrom = (actPage - 1) * ACT_PAGE;
+  const turnTo = (page: number) => {
+    setActAt({ key: actKey, page });
+    actTop.current?.scrollIntoView({
+      block: 'start',
+      behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+    });
+  };
+
   const activityView = (
-    <div className="pfd__aview">
+    <div className="pfd__aview" ref={actTop}>
       <div className="pfd__atools">
         <label className="pfd__filter">
           <span className="sr-only">Type</span>
@@ -1823,7 +1890,7 @@ export function Portfolio({
               </tr>
             </thead>
             <tbody>
-              {actRows.map((a, i) => {
+              {actRows.slice(actFrom, actFrom + ACT_PAGE).map((a, i) => {
                 const at = atOf(a);
                 const Glyph = KIND_GLYPH[a.kind].icon;
                 return (
@@ -1860,6 +1927,15 @@ export function Portfolio({
             </tbody>
           </table>
         </div>
+      )}
+      {!activityLocked && actPages > 1 && (
+        <Pager
+          page={actPage}
+          pages={actPages}
+          label="Activity pages"
+          note={`${actFrom + 1}–${Math.min(actFrom + ACT_PAGE, actRows.length)} of ${actRows.length}`}
+          onPage={turnTo}
+        />
       )}
     </div>
   );

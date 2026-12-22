@@ -71,6 +71,7 @@ import {
 import { NO_ROUTE } from '../lib/market';
 import { matchWalletChain, type Eip1193 } from '../lib/onchain';
 import type { PoolChain, PoolToken } from '../lib/poolChains';
+import type { Move } from '../lib/portfolioHistory';
 import { addCustomToken, customTokenAt, customTokens, readToken } from '../lib/tokens';
 import { launchpadRoute } from './launchpads';
 import {
@@ -84,6 +85,7 @@ import {
 } from './feeRoute';
 import { bestRoute, quoteLegs, type Route } from './route';
 import { markBypassing, wentThroughRouter } from '../lib/bypass';
+import { countDown, scanDelay } from '../lib/countdown';
 import { fromUnits, toUnits } from '../lib/units';
 import { FeeNoteShort, smallerAmountHelps } from './feeNoteShort';
 import { depositLimit, POOL_ERRORS, poolError } from './poolErrors';
@@ -988,10 +990,12 @@ export async function openLocalPool(
   };
 
   /** Waits until the note a merge made can be spent. The scanner stays behind the head, so it is not there at once. */
-  const settled = async (progress: Progress, tx: PreparedTransaction) => {
+  const settled = async (progress: Progress, tx: PreparedTransaction, fromWallet: boolean) => {
     const spends = new Set(tx.spends.map((n) => n.nullifier));
     if (!scanner.notes().some((n) => spends.has(n.nullifier))) return;
-    progress('waiting for the network to settle it');
+    // Said here, since the wallet asking a second time after a minute would otherwise look like a mistake.
+    const next = fromWallet ? ', then confirm once more' : '';
+    const stop = countDown(scanDelay(chain.confirmations), (left) => progress(`${left}${next}`));
     try {
       await waitUntilSeen({ scanner, pollMs: seenPollMs, timeoutMs: SEEN_TIMEOUT_MS }, tx);
     } catch (e) {
@@ -999,6 +1003,8 @@ export async function openLocalPool(
         'Your notes were combined, but Moor can’t see the new one yet. Try again in a minute.',
         { cause: e },
       );
+    } finally {
+      stop();
     }
   };
 
@@ -1021,10 +1027,11 @@ export async function openLocalPool(
       step++;
       const [index, total, now] = [step, step + left.merges - 1, left];
       onStep?.({ phase: 'merge', index, total });
-      const note = (text: string) => progress(`Combining notes (${index} of ${total}): ${text}`);
+      const note = (text: string) =>
+        progress(`Combining your balance (${index} of ${total}): ${text}`);
       const merged = await runOne(note, (terms) => merge(now, terms), relay);
       seconds += merged.proofSeconds;
-      await settled(note, merged.tx);
+      await settled(note, merged.tx, !relay);
       // Planned again before each step: a merge that paid its own relayer leaves less to cover, and prices move.
       left = planned(plan);
     }
@@ -1314,6 +1321,36 @@ export async function openLocalPool(
             },
           ];
         }),
+    /**
+     * What each of this account's transactions did to its private balance, oldest first: what it added less what it
+     * spent, per token, so a payment and its change count once and a merge counts as nothing. Null while a note has
+     * no block time, since the balance at a moment is then unknown.
+     */
+    moves: (): Move[] | null => {
+      const assets = assetMap();
+      const swapped = new Set(scanner.swaps().map((s) => s.time));
+      const net = new Map<string, { time: bigint; token: LocalToken; units: bigint }>();
+      const add = (time: bigint, token: LocalToken, units: bigint) => {
+        const key = `${time}:${token}`;
+        net.set(key, { time, token, units: (net.get(key)?.units ?? 0n) + units });
+      };
+      for (const n of scanner.notes({ includeSpent: true })) {
+        const token = assets.get(n.note.assetId);
+        if (!token || n.note.value === 0n) continue;
+        if (n.time === undefined || (n.spent && n.spentTime === undefined)) return null;
+        add(n.time, token, n.note.value);
+        if (n.spentTime !== undefined) add(n.spentTime, token, -n.note.value);
+      }
+      return [...net.values()]
+        .filter((m) => m.units !== 0n)
+        .sort((a, b) => Number(a.time - b.time))
+        .map((m) => ({
+          t: Number(m.time) * 1000,
+          symbol: m.token,
+          amount: fromUnits(m.units, decimalsOf(m.token)),
+          swap: swapped.has(m.time),
+        }));
+    },
     /**
      * The block and gas of a transaction this account just sent or had relayed. Only ever asked for the hash of the
      * user's own action, which the RPC already saw submitted, so it tells the RPC nothing new.

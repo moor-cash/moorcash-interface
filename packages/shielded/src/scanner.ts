@@ -17,7 +17,14 @@ import type { OpenWithdrawal } from './withdrawal-memo';
 import { isOwnAddress } from './keys';
 import type { ViewingKeys } from './keys';
 import { StoreConflictError } from './store-idb';
-import type { OwnedNote, ScanUpdate, SentPayment, ShieldedStore, SwapRecord } from './store';
+import type {
+  OwnedNote,
+  ScanUpdate,
+  SentPayment,
+  ShieldedStore,
+  SpentNote,
+  SwapRecord,
+} from './store';
 
 /**
  * Pool.transact and Pool.swap both log, in this order: NullifierSpent x3 (main inputs, fee input), then (swap only)
@@ -298,7 +305,7 @@ export class Scanner {
         throw error;
       });
       result.found.push(...update.notes);
-      result.spent.push(...update.spent.map((nf) => this.byNullifier.get(nf)!));
+      result.spent.push(...update.spent.map((s) => this.byNullifier.get(s.nullifier)!));
       result.sent.push(...update.sent);
       result.swaps.push(...update.swaps);
       this.sentPayments.push(...update.sent);
@@ -375,7 +382,7 @@ export class Scanner {
     );
     const leaves: bigint[] = [];
     const notes: OwnedNote[] = [];
-    const spent: bigint[] = [];
+    const spent: SpentNote[] = [];
     const sent: SentPayment[] = [];
     const swaps: SwapRecord[] = [];
     const opened = new Map<Address, OpenWithdrawal>();
@@ -391,7 +398,6 @@ export class Scanner {
       if (!txn.mine) {
         for (const note of txn.owned) {
           note.received = true;
-          if (txn.blockTimestamp !== undefined) note.time = txn.blockTimestamp;
           if (txn.transactionHash !== undefined) note.transactionHash = txn.transactionHash;
         }
       }
@@ -451,8 +457,10 @@ export class Scanner {
         pending.push(event.nullifier);
         const mine = this.byNullifier.get(event.nullifier);
         if (mine !== undefined && !mine.spent) {
+          const time = event.blockTimestamp;
           mine.spent = true;
-          spent.push(event.nullifier);
+          if (time !== undefined) mine.spentTime = time;
+          spent.push({ nullifier: event.nullifier, ...(time !== undefined && { time }) });
         }
         continue;
       }
@@ -567,7 +575,7 @@ export class Scanner {
     opened: NonNullable<ReturnType<typeof decryptNote>>,
     rho: bigint,
     position: number,
-    event: { commitment: bigint; blockNumber: bigint },
+    event: { commitment: bigint; blockNumber: bigint; blockTimestamp?: bigint },
   ): OwnedNote {
     const owned: OwnedNote = {
       note: opened.note,
@@ -577,6 +585,7 @@ export class Scanner {
       nullifier: noteNullifier(this.options.domain, this.options.keys.nk, rho, BigInt(position)),
       memo: opened.memo,
       blockNumber: event.blockNumber,
+      ...(event.blockTimestamp !== undefined && { time: event.blockTimestamp }),
       spent: false,
     };
     this.track(owned);

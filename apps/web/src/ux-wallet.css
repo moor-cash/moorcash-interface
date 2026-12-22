@@ -171,6 +171,15 @@
 .wcard__note {
   line-height: 16px;
 }
+/* The connected wallet's own mark; a wallet without one keeps its initial on the bare badge. */
+.wcard__badge > .logo {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+}
+.wcard__badge > .cw__letter {
+  background: none;
+}
 /* Money that landed onchain but is not in the balance yet. */
 .wsec__due {
   display: flex;

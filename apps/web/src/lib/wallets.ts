@@ -108,6 +108,18 @@ export function cleanName(name: unknown): string {
   return text || 'Browser wallet';
 }
 
+/** Which wallet a display name belongs to, with the icon it announced: the mark of a wallet that is already connected. */
+export function walletNamed(
+  name: string,
+  announced: readonly Announced[],
+): Pick<WalletRow, 'id' | 'name' | 'icon'> {
+  const known = WALLETS.find((w) => w.name === name);
+  const hit = announced.find((a) =>
+    known ? known.rdns.includes(a.info.rdns) : cleanName(a.info.name) === name,
+  );
+  return { id: known?.id ?? null, name, icon: safeIcon(hit?.info.icon) };
+}
+
 const RANK: Record<WalletStatus, number> = { connected: 0, ready: 1, install: 2 };
 
 /**

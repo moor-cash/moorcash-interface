@@ -21,6 +21,7 @@ import {
   type Balances,
   type ChainId,
 } from './market';
+import type { Move } from './portfolioHistory';
 import { shortHex } from './address';
 import {
   NETWORKS,
@@ -115,6 +116,8 @@ type Session = {
   publicByChain: ByChain;
   /** Private balances per chain, only where a pool is open on this device. */
   privateByChain: ByChain;
+  /** What made each chain's private balance, oldest first; null where the chain gave no block times. */
+  privateMoves: Partial<Record<ChainId, Move[] | null>>;
   /** Reads live public balances on all chains. */
   loadAllChains: () => void;
   allLoading: boolean;
@@ -232,6 +235,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const preloaded = useRef('');
   const [publicByChain, setPublic] = useState<ByChain>({});
   const [privateByChain, setPrivate] = useState<ByChain>({});
+  const [privateMoves, setMoves] = useState<Session['privateMoves']>({});
   const [allActivity, setActivity] = useState<Activity[]>([]);
   const [settings, setAll] = useState<Settings>(loadSettings);
   const [walletChain, setWalletChain] = useState<number | null>(null);
@@ -248,6 +252,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const lockNow = useCallback(() => {
     setLocalPool(null);
     setPrivate({});
+    setMoves({});
     setArriving([]);
   }, []);
   // A dropped pool stops its proving worker and closes its store; the keys go with it.
@@ -369,6 +374,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const showLocal = useCallback((pool: LocalPool) => {
     setPrivate((m) => ({ ...m, [pool.chain]: { ...ZERO, ...pool.balances() } }));
+    setMoves((m) => ({ ...m, [pool.chain]: pool.moves() }));
     const isIn = (a: Arriving) => a.chain === pool.chain && pool.hasScanned(a.block);
     setArriving((l) => (l.some(isIn) ? l.filter((a) => !isIn(a)) : l));
     // Private sends, payments received and swaps come from the engine's history, which survives a reload with the store.
@@ -470,6 +476,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       notify,
       publicByChain,
       privateByChain,
+      privateMoves,
       allLoading,
       loadAllChains: () => {
         if (!account) return;
@@ -646,6 +653,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       chain,
       publicByChain,
       privateByChain,
+      privateMoves,
       allActivity,
       settings,
       record,

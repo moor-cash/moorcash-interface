@@ -1311,10 +1311,73 @@
   }
 }
 
-/* ---- Activity tab: two filters and a search over one table of every entry ---- */
+/* ---- Activity tab: two filters and a search over a table of every entry, a page at a time ---- */
 .pfd__aview {
   display: grid;
   gap: 32px;
+  /* Turning a page scrolls back to the filters, clear of the site header and the bar stuck under it. */
+  scroll-margin-top: 160px;
+}
+
+.pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: -12px;
+}
+.pager__note {
+  font-size: var(--fs-ui);
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.pager__pages {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.pager__btn {
+  display: inline-grid;
+  place-items: center;
+  min-width: 40px;
+  height: 40px;
+  padding: 0 8px;
+  border-radius: 8px;
+  font-size: var(--fs-ui);
+  font-weight: var(--fw-ui);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-3);
+  transition:
+    color var(--d-fast) var(--ease-out),
+    transform var(--press);
+}
+.pager__btn--back svg {
+  transform: rotate(180deg);
+}
+.pager__btn[aria-current='page'] {
+  background: color-mix(in srgb, var(--ink) 8%, var(--bg));
+  color: var(--ink);
+}
+.pager__btn:disabled {
+  opacity: 0.35;
+}
+.pager__btn:not(:disabled):active {
+  transform: scale(0.96);
+}
+.pager__btn:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+.pager__gap {
+  min-width: 24px;
+  text-align: center;
+  color: var(--ink-3);
+}
+@media (hover: hover) and (pointer: fine) {
+  .pager__btn:not(:disabled):hover {
+    color: var(--ink);
+  }
 }
 .pfd__atools {
   display: flex;

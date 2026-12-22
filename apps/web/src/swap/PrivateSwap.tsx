@@ -535,7 +535,7 @@ function PrivateSwapForm() {
                 !!mergeFees &&
                   mergeFees.amount > 0 && {
                     key: 'merge-fees',
-                    label: <Term tip={TIPS.mergeFees}>Combining notes</Term>,
+                    label: <Term tip={TIPS.mergeFees}>Combining your balance</Term>,
                     value: (
                       <FeeCell
                         amount={mergeFees.amount}

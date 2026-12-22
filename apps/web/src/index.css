@@ -3504,9 +3504,6 @@ p {
   color: var(--ink);
   font-weight: var(--fw-ui);
 }
-.wcard__initial {
-  font-weight: var(--fw-ui);
-}
 .connect-err {
   margin-bottom: 14px;
   padding: 10px 14px;

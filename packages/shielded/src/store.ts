@@ -18,10 +18,13 @@ export interface OwnedNote {
   spent: boolean;
   /**
    * Set when someone else built the transaction that made this note: a payment to this account, not its own change,
-   * deposit or swap output. `time` is that block's timestamp in seconds, when the event source reads it.
+   * deposit or swap output.
    */
   received?: boolean;
+  /** Timestamp in seconds of the block that made the note, when the event source reads it. */
   time?: bigint;
+  /** The same for the block that spent it; missing while the note is unspent. */
+  spentTime?: bigint;
   /** For a received note: the transaction that paid it. Missing from notes saved before it was kept. */
   transactionHash?: Hex;
 }
@@ -92,13 +95,19 @@ export interface ScanState {
   withdrawals: readonly OpenWithdrawal[];
 }
 
+/** A note of this account that a page saw spent. */
+export interface SpentNote {
+  nullifier: bigint;
+  time?: bigint;
+}
+
 /** What one scanned page adds; a store applies it all or nothing. */
 export interface ScanUpdate {
   nextBlock: bigint;
   leaves: readonly bigint[];
   notes: readonly OwnedNote[];
-  /** Nullifiers of this account's notes that were spent in the page. */
-  spent: readonly bigint[];
+  /** This account's notes that were spent in the page. */
+  spent: readonly SpentNote[];
   sent: readonly SentPayment[];
   swaps: readonly SwapRecord[];
   withdrawals: readonly OpenWithdrawal[];
@@ -166,8 +175,13 @@ export class MemoryStore implements ShieldedStore {
       ...state.withdrawals.filter((w) => !update.settled.includes(w.account)),
       ...update.withdrawals,
     ];
-    const spent = new Set(update.spent);
-    for (const note of state.notes) if (spent.has(note.nullifier)) note.spent = true;
+    const spent = new Map(update.spent.map((s) => [s.nullifier, s]));
+    for (const note of state.notes) {
+      const by = spent.get(note.nullifier);
+      if (by === undefined) continue;
+      note.spent = true;
+      if (by.time !== undefined) note.spentTime = by.time;
+    }
     return Promise.resolve();
   }
 

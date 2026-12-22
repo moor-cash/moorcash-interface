@@ -1,5 +1,4 @@
 import NetworkRobinhood from '@web3icons/react/icons/networks/NetworkRobinhood';
-import WalletMetamask from '@web3icons/react/icons/wallets/WalletMetamask';
 import { isListed, type ChainId, type Symbol } from '../lib/market';
 import { plainSymbol } from '../lib/tokens';
 
@@ -123,8 +122,4 @@ function LocalMark({ size }: { size: number }) {
       <circle cx="12" cy="12" r="2" fill="#fff" />
     </svg>
   );
-}
-
-export function MetaMaskMark({ size = 24 }: { size?: number }) {
-  return <WalletMetamask size={size} variant="branded" className="logo" aria-hidden />;
 }

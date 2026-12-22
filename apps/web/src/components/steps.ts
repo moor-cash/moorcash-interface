@@ -1,10 +1,10 @@
 import { useCallback, useState } from 'react';
 
-/** One row of an action's progress. `detail` is the sub-step of a grouped row ("Combining notes (2 of 8)": "Proving"). */
+/** One row of an action's progress. `detail` is the sub-step of a grouped row ("Combining your balance (2 of 8)": "Proving"). */
 export type Step = {
   label: string;
   detail: string;
-  /** A real count from the note, "Combining notes (2 of 8)": shown as 2/8 and run up to 8/8 when the row is done. */
+  /** A real count from the note, "Combining your balance (2 of 8)": shown as 2/8 and run up to 8/8 when the row is done. */
   count?: { at: number; of: number };
 };
 /** Where the action as a whole stands; every row but the last is always done. */
@@ -13,7 +13,7 @@ export type StepsState = 'running' | 'done' | 'failed';
 const clean = (text: string) => text.trim().replace(/(…|\.\.\.|\.)$/, '');
 
 /**
- * Adds one progress note to the rows. "Combining notes (2 of 8): Proving" groups under its prefix, so a run of notes
+ * Adds one progress note to the rows. "Combining your balance (2 of 8): Proving" groups under its prefix, so a run of notes
  * with the same prefix updates one row's detail instead of adding rows; a note equal to the last row is dropped.
  */
 export function addStep(steps: readonly Step[], note: string): Step[] {
@@ -26,8 +26,10 @@ export function addStep(steps: readonly Step[], note: string): Step[] {
   // "Label (2 of 8)" becomes one row "Label" with a count, so the row counts up instead of adding a row per item.
   const counted = /^(.*?)\s*\((\d+) of (\d+)\)$/.exec(next.label);
   if (counted) {
+    const [at, of] = [Number(counted[2]), Number(counted[3])];
     next.label = counted[1]!;
-    next.count = { at: Number(counted[2]), of: Number(counted[3]) };
+    // One of one is no progress to follow.
+    if (of > 1) next.count = { at, of };
   }
   const last = steps[steps.length - 1];
   if (last?.label === next.label) {

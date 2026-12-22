@@ -186,14 +186,6 @@
   stroke: #fff;
   stroke-width: 2.6;
 }
-/* The row's mark sits on the text line's optical centre: 16px mark on a 20px line. */
-.steplist__in {
-  align-items: center;
-}
-.steplist__row .runmark {
-  margin-top: 0;
-}
-
 /* ---- The trade card's steps in their own card underneath, matching the card's width and corners ---- */
 .trade-steps:empty {
   display: none;
@@ -234,13 +226,17 @@ section.box {
   transition: opacity var(--d-move) var(--ease-out);
 }
 
-/* A counted step ("Combining notes 3/8") keeps its count at the row's end, in steady figures. */
+/* A counted step ("Combining your balance 3/8") keeps its count right after the label, in steady figures. The line the
+   two share is its own, so a longer line under it never pushes the count away. */
 .steplist__in {
   width: 100%;
 }
+.steplist__line {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
 .steplist__count {
-  margin-left: auto;
-  padding-left: 12px;
   font-size: var(--fs-sm);
   color: var(--ink-3);
   font-variant-numeric: tabular-nums;
@@ -396,6 +392,10 @@ section.box {
 .trade-steps .steplist .steplist__view {
   max-height: 88px;
   margin: 6px 24px 18px;
+}
+/* A second line under the running step needs its 16px, or the oldest of three rows would be cut. */
+.trade-steps .steplist .steplist__view:has(.steplist__detail) {
+  max-height: 104px;
 }
 .trade-steps .steplist .steplist__rows,
 .trade-steps [data-settled='done'] .steplist__rows {
@@ -721,8 +721,8 @@ body .vcard.rl-cancan {
   padding: 0;
 }
 
-/* The running row: the label on its own line with the shimmer, the sub-step under it in plain grey, the counter set
-   right beside the label instead of floating at the far edge, and a spinner drawn as a green arc on a faint track. */
+/* The running row: the label on its own line with the shimmer, the sub-step under it in plain grey, and
+   a spinner drawn as a green arc on a faint track. */
 .steplist__label {
   display: block;
 }
@@ -730,12 +730,6 @@ body .vcard.rl-cancan {
   display: block;
   color: var(--ink-3);
   font-weight: inherit;
-}
-.steplist__count {
-  margin-left: 8px;
-  padding-left: 0;
-  align-self: flex-start;
-  line-height: 20px;
 }
 .steplist__row[data-state='running'] .runmark {
   color: #12b366;

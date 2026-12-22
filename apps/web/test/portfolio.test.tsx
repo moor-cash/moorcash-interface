@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CHAINS, setPrices, ZERO_BALANCES, type Activity } from '../src/lib/market';
-import { recordSnapshot } from '../src/lib/portfolioHistory';
+import { recordSnapshot, type Move } from '../src/lib/portfolioHistory';
 import { clearPriceHistory } from '../src/lib/priceHistory';
 import { PRICE_IDS } from '../src/lib/prices';
 import { addCustomToken, removeCustomToken } from '../src/lib/tokens';
@@ -12,6 +12,7 @@ const session = {
   unlocked: false,
   publicByChain: {} as Record<string, typeof ZERO_BALANCES>,
   privateByChain: {} as Record<string, typeof ZERO_BALANCES>,
+  privateMoves: {} as Record<string, Move[] | null>,
   loadAllChains: vi.fn(),
   allLoading: false,
   settings: { hideBalances: false },
@@ -40,6 +41,7 @@ beforeEach(() => {
   session.allLoading = false;
   session.publicByChain = {};
   session.privateByChain = {};
+  session.privateMoves = {};
   session.settings.hideBalances = false;
   session.allActivity = [];
   localStorage.clear();
@@ -264,6 +266,45 @@ describe('portfolio dashboard', () => {
     expect(within(table).getByRole('columnheader', { name: 'Network' })).toBeInTheDocument();
     expect(within(table).getByText('Deposited')).toBeInTheDocument();
     expect(within(table).getByTitle(/08:45:12 UTC/)).toBeInTheDocument();
+  });
+
+  it('lists the ten latest in Recent activity and 25 to a page on the Activity tab', () => {
+    const newest = Date.UTC(2026, 11, 16) / 1000;
+    session.allActivity = Array.from({ length: 60 }, (_, i) => ({
+      id: `d${i}`,
+      chain: 'base',
+      scope: 'public',
+      kind: i < 26 ? 'Deposit' : 'Withdraw',
+      title: '',
+      amount: `+${i + 1} ETH`,
+      status: 'Completed',
+      time: newest - i * 60,
+    }));
+    Element.prototype.scrollIntoView = vi.fn();
+    renderPage();
+    const recent = screen.getByRole('region', { name: 'Recent activity' });
+    expect(within(recent).getAllByRole('listitem')).toHaveLength(10);
+
+    fireEvent.click(within(recent).getByRole('button', { name: 'View all activity' }));
+    const rows = () => within(screen.getByRole('table')).getAllByRole('row').length - 1;
+    const pager = within(screen.getByRole('navigation', { name: 'Activity pages' }));
+    expect(rows()).toBe(25);
+    expect(pager.getByText('1–25 of 60')).toBeInTheDocument();
+    expect(pager.getByRole('button', { name: 'Previous page' })).toBeDisabled();
+    fireEvent.click(pager.getByRole('button', { name: 'Page 3' }));
+    expect(rows()).toBe(10);
+    expect(pager.getByText('51–60 of 60')).toBeInTheDocument();
+    expect(pager.getByRole('button', { name: 'Next page' })).toBeDisabled();
+
+    // A filter starts again from its first page, and one page needs no pager.
+    fireEvent.change(screen.getByRole('combobox', { name: 'Type' }), {
+      target: { value: 'Deposit' },
+    });
+    expect(pager.getByText('1–25 of 26')).toBeInTheDocument();
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search activity' }), {
+      target: { value: '26 ETH' },
+    });
+    expect(screen.queryByRole('navigation', { name: 'Activity pages' })).toBeNull();
   });
 
   it('runs the quick actions', () => {

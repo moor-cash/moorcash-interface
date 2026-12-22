@@ -58,6 +58,10 @@ export const RANGE_SPAN: Record<Range, number> = {
   All: Infinity,
 };
 
+/** The shortest range that reaches back `age`. */
+export const coveringRange = (age: number): Range =>
+  RANGES.find((r) => RANGE_SPAN[r] >= age) ?? 'All';
+
 /** One chart point per this much time, so every range draws a few hundred points at most. */
 export const RANGE_STEP: Record<Range, number> = {
   '1H': MINUTE,
@@ -314,6 +318,93 @@ export function pricedSeries({
   return { points, since: first?.t ?? Infinity };
 }
 
+/** What one of this account's transactions did to its private balance of a token: added when positive. */
+export type Move = {
+  /** Unix milliseconds. */
+  t: number;
+  symbol: Symbol;
+  amount: number;
+  /** A swap trades one token for another inside the balance, so nothing came in or left. */
+  swap: boolean;
+};
+
+export const firstMove = (moves: Move[]) =>
+  moves.length ? Math.min(...moves.map((m) => m.t)) : null;
+
+/**
+ * Value over a range from the moves that made the balance: what was held at each moment, at that moment's price. It
+ * still shows what was there once everything has been withdrawn, on any device. Each move adds a point just before
+ * and one at its moment, so a balance held for less than a step is not skipped. Only listed tokens count, as in the
+ * totals. Null when a token that was held has no price history.
+ */
+export function movesSeries({
+  moves,
+  prices,
+  priceNow,
+  live,
+  now,
+  span,
+  step,
+}: {
+  moves: Move[];
+  prices: PriceHistory;
+  priceNow: (s: Symbol) => number | null;
+  live: number;
+  now: number;
+  span: number;
+  step: number;
+}): {
+  points: Point[];
+  inflow: (from: number, to: number) => number;
+  /** What was put in alone, before anything that went out. */
+  paidIn: (from: number, to: number) => number;
+} | null {
+  const counted = moves.filter((m) => isListed(m.symbol) && m.t <= now).sort((a, b) => a.t - b.t);
+  if (!counted.length || step <= 0 || !Number.isFinite(span)) return null;
+
+  const priceOf = new Map<Symbol, (t: number) => number>();
+  for (const { symbol } of counted) {
+    if (priceOf.has(symbol)) continue;
+    const path = prices[symbol];
+    const last = path?.[path.length - 1];
+    if (!path || path.length < 2 || !last || last.v <= 0) return null;
+    const scale = (priceNow(symbol) ?? last.v) / last.v;
+    priceOf.set(symbol, (t) => pathAt(path, t) * scale);
+  }
+
+  const start = now - span;
+  const times = new Set([now]);
+  for (let t = start; t < now; t += step) times.add(t);
+  for (const m of counted) {
+    if (m.t <= start || m.t >= now) continue;
+    times.add(m.t - 1);
+    times.add(m.t);
+  }
+
+  const held = new Map<Symbol, number>();
+  let next = 0;
+  const points = [...times]
+    .sort((a, b) => a - b)
+    .map((t) => {
+      for (; next < counted.length && counted[next]!.t <= t; next++) {
+        const { symbol, amount } = counted[next]!;
+        held.set(symbol, (held.get(symbol) ?? 0) + amount);
+      }
+      let v = 0;
+      for (const [symbol, amount] of held) v += amount * priceOf.get(symbol)!(t);
+      return { t, v: t === now ? live : Math.max(0, v) };
+    });
+
+  // Trading an unlisted token takes the other side out of the counted value, or brings it in.
+  const unlisted = new Set(moves.filter((m) => !isListed(m.symbol)).map((m) => m.t));
+  const flows = counted.filter((m) => !m.swap || unlisted.has(m.t));
+  const sumOf = (list: Move[]) => (from: number, to: number) =>
+    list
+      .filter((m) => m.t > from && m.t <= to)
+      .reduce((sum, m) => sum + m.amount * priceOf.get(m.symbol)!(m.t), 0);
+  return { points, inflow: sumOf(flows), paidIn: sumOf(flows.filter((m) => m.amount > 0)) };
+}
+
 /** "+1,234.5 ETH" or "−0.25 USDC" as recorded on an activity entry. */
 export function parseAmount(text: string): { amount: number; symbol: Symbol } | null {
   const m = /^[+\-−]?\s*([\d,]*\.?\d+)\s+(\S+)$/.exec(text.trim());
@@ -423,11 +514,13 @@ export type Change = {
 
 /**
  * Change in value over the points, less what was moved in or out. Percent is of the starting value, or of what came
- * in when it started from nothing. Null when there are fewer than two points.
+ * in when it started from nothing: `paidIn` when it is known, since money that came and went again nets to almost
+ * nothing. Null when there are fewer than two points.
  */
 export function changeOf(
   points: Point[],
   inflow: (from: number, to: number) => number,
+  paidIn?: (from: number, to: number) => number,
 ): Change | null {
   const first = points[0];
   const last = points[points.length - 1];
@@ -435,7 +528,7 @@ export function changeOf(
   const change = last.v - first.v;
   const moved = inflow(first.t, last.t);
   const gain = change - moved;
-  const base = first.v > 0 ? first.v : Math.max(0, moved);
+  const base = first.v > 0 ? first.v : Math.max(0, paidIn?.(first.t, last.t) ?? moved);
   return {
     change,
     moved,

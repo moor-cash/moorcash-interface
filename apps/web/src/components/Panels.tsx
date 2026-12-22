@@ -62,7 +62,8 @@ import { usePoolLive } from '../lib/pool';
 import { shortMoor } from '../lib/address';
 import { Review } from './Review';
 import { Term } from './InfoTip';
-import { ChainMark, MetaMaskMark, TokenIcon } from './Logos';
+import { ChainMark, TokenIcon } from './Logos';
+import { ConnectedWalletMark } from './WalletMark';
 import { TokenSelect } from './TokenSelect';
 import { Shield } from './Shield';
 import { IconChip, type Hue } from './IconChip';
@@ -469,11 +470,7 @@ export function WalletPanel({
       <section className="wcard">
         <div className="wcard__row">
           <span className="wcard__badge">
-            {walletName === 'MetaMask' ? (
-              <MetaMaskMark size={28} />
-            ) : (
-              <span className="wcard__initial">{walletName.slice(0, 1)}</span>
-            )}
+            <ConnectedWalletMark name={walletName} />
           </span>
           <span className="wcard__who">
             <b>{walletName}</b>
