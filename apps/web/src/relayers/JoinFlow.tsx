@@ -416,8 +416,8 @@ export function JoinFlow({
       <h1 className="vhead__title">Run a Relayer Agent</h1>
       <p className="rl-join__lead">
         A Relayer Agent sends people’s private transactions, pays the gas and earns the fee each one
-        agrees to. It works unattended, and anyone can run one. Moor runs one too, under the same
-        rules and with no head start.
+        agrees to. It works unattended, and anyone can run one. Moor will run one too, under the
+        same rules and with no head start.
       </p>
       <Before burn={!!live?.rules.router} />
       <Rules live={live} />

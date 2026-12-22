@@ -5,7 +5,7 @@ import { EASE, useTicker } from '../motion';
 import './agent.css';
 import { clamp, randoms, useCanvas } from './canvas';
 
-/* The relayer agent at work: one mark a minute for each thing it checks, and what it did about the bad ones. */
+/* The Relayer Agent's two jobs: transactions passing through it, then what it checks about itself each minute. */
 
 const NOISE = randoms(997, 5);
 /** Where the shown hour starts, and the minutes in which gas is high or the relayer stops answering. */
@@ -20,7 +20,6 @@ const CHECKS: {
   bad?: { is: (minute: number) => boolean; label: string };
 }[] = [
   { name: 'Fees answer over https', fine: 'Answering', bad: { is: isDown, label: 'No answer' } },
-  { name: 'Latest sends confirmed', fine: 'Confirmed' },
   { name: 'Gas under the limit', fine: 'Under', bad: { is: isHigh, label: 'Too high' } },
   { name: 'Gas wallet funded', fine: 'Funded' },
   { name: 'Stake above the minimum', fine: 'Above' },
@@ -47,6 +46,68 @@ function lastDeeds(minute: number, count: number) {
     if (text) found.push({ minute: i, text });
   }
   return found;
+}
+
+const STEPS = [
+  ['Receives', 'a private transaction'],
+  ['Checks', 'that it will go through'],
+  ['Sends', 'it and pays the gas'],
+  ['Earns', 'the fee it carries'],
+] as const;
+/** Minutes on the board's clock a transaction takes from one step to the next. */
+const STEP_TIME = 1.5;
+const CROSSING = STEP_TIME * (STEPS.length - 1);
+/** Room for a step's ring at the canvas edge. */
+const NODE = 8;
+
+/** Whether a transaction came in that minute. None do while the agent is paused or not answering. */
+const arrives = (minute: number) =>
+  !isHigh(minute) && !isDown(minute) && NOISE[(((minute * 13) % 997) + 997) % 997]! < 0.62;
+
+/** Along the track in steps: a short stop at each one, then on to the next. */
+function along(age: number) {
+  const step = Math.min(Math.floor(age / STEP_TIME), STEPS.length - 1);
+  const moving = clamp((age / STEP_TIME - step - 0.35) / 0.65);
+  return Math.min(step + moving * moving * (3 - 2 * moving), STEPS.length - 1);
+}
+
+/** Transactions crossing the four steps, on the same clock as the checks below. */
+function Track({ minute }: { minute: number }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const last = useRef({ minute, at: 0 });
+  useCanvas(ref, ({ ctx, w, h, t, still, color }) => {
+    if (last.current.minute !== minute) last.current = { minute, at: t };
+    const now = minute + (still ? 0 : clamp(t - last.current.at));
+    const gap = w / STEPS.length;
+    const y = h / 2;
+    const [line, fine] = [color('--hm-edge'), color('--art-green')];
+    ctx.fillStyle = line;
+    ctx.fillRect(NODE, y - 0.5, gap * (STEPS.length - 1), 1);
+
+    const lit = STEPS.map(() => 0);
+    ctx.fillStyle = fine;
+    for (let i = minute; i > minute - CROSSING - 2; i--) {
+      if (!arrives(i)) continue;
+      const age = now - i;
+      const at = along(age);
+      const x = NODE + at * gap;
+      const nearest = Math.round(at);
+      lit[nearest] = Math.max(lit[nearest]!, 1 - Math.abs(at - nearest) * 5);
+      ctx.globalAlpha = clamp(age * 3) * clamp((CROSSING + 0.9 - age) * 2);
+      ctx.beginPath();
+      ctx.arc(x, y, 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    lit.forEach((on, i) => {
+      ctx.globalAlpha = 1;
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = on > 0 ? fine : line;
+      ctx.beginPath();
+      ctx.arc(NODE + i * gap, y, 6.5, 0, Math.PI * 2);
+      ctx.stroke();
+    });
+  });
+  return <canvas ref={ref} />;
 }
 
 const PITCH = 9;
@@ -84,8 +145,22 @@ export function AgentArt() {
   const paused = isHigh(minute);
   return (
     <div ref={ref} className="ag" aria-hidden="true">
-      <header data-paused={paused || undefined}>
-        <span>{paused ? 'Paused' : 'Relaying'}</span>
+      <header>
+        <span>Sends transactions</span>
+        <b data-paused={paused || undefined}>{paused ? 'Paused' : 'Relaying'}</b>
+      </header>
+      <div className="ag__track">
+        <Track minute={minute} />
+        <ol>
+          {STEPS.map(([lead, rest]) => (
+            <li key={lead}>
+              <b>{lead}</b> {rest}
+            </li>
+          ))}
+        </ol>
+      </div>
+      <header>
+        <span>Checks itself every minute</span>
         <code>{clock(minute)}</code>
       </header>
       <ul>

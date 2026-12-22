@@ -43,7 +43,7 @@ No. The contracts offer no way to reverse, freeze or recover anything. A token-h
 
 ## Does Moor see my data?
 
-No. The app uses no analytics or cookies, and the only server Moor runs is one relayer. If the draw gives you that relayer, it sees your IP address and when you sent, like any relayer, and keeps no logs of either. Your browser also talks to blockchain nodes, a price feed and relayers run by others. See the [Privacy Policy](/privacy-policy).
+No. The app uses no analytics or cookies. The only server Moor plans to run is one relayer. If the draw gives you that relayer, it will see your IP address and when you sent, like any relayer, and keep no logs of either. Your browser also talks to blockchain nodes, a price feed and relayers run by others. See the [Privacy Policy](/privacy-policy).
 
 ## Do I need ETH in my private balance to send USDC?
 

@@ -8,10 +8,10 @@ const FACTS = [
   ['You can skip it.', 'Sending from your own wallet always stays an option.'],
 ];
 const DUTIES = [
-  'Restarts the relayer if it stops answering.',
-  'Pauses it while gas is above the limit, or when something looks wrong.',
-  'Alerts a person when the gas wallet or the stake runs low.',
-  'Can never move funds.',
+  'Restarts itself if it stops answering.',
+  'Pauses while gas is above the limit, or when something looks wrong.',
+  'Alerts its owner when gas money or stake runs low.',
+  'Can’t change where your money goes.',
 ];
 const LINKS = [
   ['See relayers', '/relayers'],
@@ -45,10 +45,11 @@ export function Relayer() {
         <div className="fr-agent">
           <div>
             <h3>
-              Relayer agent <span>checks every minute</span>
+              Relayer Agent <span>sends your transactions</span>
             </h3>
             <p>
-              Moor runs one relayer, on the same terms as everyone else’s. An agent looks after it.
+              The software that sends private transactions for people, pays the gas and earns the
+              fee. It also looks after itself, day and night, so nobody has to sit and watch it.
             </p>
             <ul>
               {DUTIES.map((d) => (
