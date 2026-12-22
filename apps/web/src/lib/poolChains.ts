@@ -24,6 +24,8 @@ export type SwapVenue =
       quoter: `0x${string}`;
       v2Router: `0x${string}`;
       v4Quoter: `0x${string}`;
+      /** Uniswap's SwapRouter02, which trades the leg of a swap that also pays the relayer (feeRoute.ts). */
+      swapRouter: `0x${string}`;
       /** Launchpad routes (launchpads.ts): Pons V2, reached on its curve or, once graduated, through these two. */
       universalRouter: `0x${string}`;
       permit2: `0x${string}`;
@@ -43,6 +45,12 @@ export type PoolChain = {
   tokens: PoolToken[];
   /** This chain's own RelayerRegistry; null reads relayers from the shared one on Robinhood Chain. */
   registry: `0x${string}` | null;
+  /**
+   * The relay router's FeeForwarder, which lets a relayer be paid out of the amount (ADR-0049). Fixed at build time like
+   * the pool: withdrawals go to addresses worked out from it, so an RPC must not be the one to name it. Null keeps
+   * relayer fees on private ETH notes.
+   */
+  feeForwarder: `0x${string}` | null;
   swap: SwapVenue | null;
   /** The circuit's witness generator and the ceremony's final proving key. */
   proving: { wasm: string; zkey: string };
@@ -94,6 +102,7 @@ function robinhood(): PoolChain | null {
       ...ROBINHOOD_TOKENS,
     ],
     registry: null,
+    feeForwarder: address(env.VITE_MOOR_FEE_FORWARDER_ROBINHOOD),
     swap: { kind: 'uniswap', ...ROBINHOOD_UNISWAP },
     proving: { wasm: `${provingBase}/joinsplit.wasm`, zkey: `${provingBase}/joinsplit.zkey` },
     confirmations: ROBINHOOD_CONFIRMATIONS,
@@ -115,6 +124,7 @@ function local(chain: LocalChain): PoolChain {
       ...(chain.swap?.kind === 'uniswap' ? ROBINHOOD_TOKENS : []),
     ],
     registry: chain.registry,
+    feeForwarder: chain.feeForwarder,
     swap: chain.swap,
     // Served by the dev server from the circuit build, with the UNSAFE test key.
     proving: { wasm: '/__moor/proving/joinsplit.wasm', zkey: '/__moor/proving/joinsplit.zkey' },

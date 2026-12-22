@@ -15,6 +15,7 @@
 //                                 MOOR_DEV_FORK = an RPC URL to fork)
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer as createHttpServer } from 'node:http';
 import { createServer } from 'node:net';
 import { createInterface } from 'node:readline';
 import { dirname, join, resolve } from 'node:path';
@@ -145,6 +146,36 @@ const mintCall = (to, amount) =>
  * The reference relayer as an operator runs it, then listed with its own CLI (approve and register with the stake).
  * Returns its URL, or null when moor-relayer is not there or does not come up; the app then sends from the wallet.
  */
+/**
+ * The chain's RPC with no suggested tip, for the relayers. Anvil always suggests 1 gwei, about 50 times what gas costs
+ * on Robinhood Chain, and a relayer turns down a fee that does not cover its gas.
+ */
+async function untippedRpc(target) {
+  const port = await freePort();
+  const answer = async (body) => {
+    const call = JSON.parse(body);
+    if (call.method === 'eth_maxPriorityFeePerGas')
+      return JSON.stringify({ jsonrpc: '2.0', id: call.id, result: '0x0' });
+    const headers = { 'content-type': 'application/json' };
+    return (await fetch(target, { method: 'POST', headers, body })).text();
+  };
+  const server = createHttpServer(async (req, res) => {
+    let body = '';
+    for await (const chunk of req) body += chunk;
+    try {
+      const text = await answer(body);
+      res.setHeader('content-type', 'application/json');
+      res.end(text);
+    } catch {
+      res.statusCode = 502;
+      res.end();
+    }
+  });
+  await new Promise((ready) => server.listen(port, '127.0.0.1', ready));
+  server.unref();
+  return `http://127.0.0.1:${port}`;
+}
+
 async function startRelayer(info, { key, fee, address }) {
   if (!existsSync(join(relayerDir, 'node_modules', 'tsx'))) {
     say(
@@ -154,7 +185,7 @@ async function startRelayer(info, { key, fee, address }) {
   }
   if (address) {
     try {
-      await sendFromDeployer(info.rpc, info.stakeToken, mintCall(address, info.minStake));
+      await sendFromDeployer(info.rpc, info.stakeToken, mintCall(address, info.relayerStake));
     } catch (e) {
       console.error(`Minting the second relayer's stake failed: ${e.message}`);
       return null;
@@ -166,8 +197,9 @@ async function startRelayer(info, { key, fee, address }) {
   const env = {
     ...process.env,
     RELAYER_CHAINS: String(id),
-    [`RELAYER_${id}_RPC_URL`]: info.rpc,
+    [`RELAYER_${id}_RPC_URL`]: await untippedRpc(info.rpc),
     [`RELAYER_${id}_POOLS`]: info.pool,
+    ...(info.router ? { [`RELAYER_${id}_ROUTER`]: info.router } : {}),
     [`RELAYER_${id}_FEE`]: fee.toString(),
     [`RELAYER_${id}_MAX_GAS_PRICE`]: RELAYER_MAX_GAS_PRICE.toString(),
     RELAYER_PRIVATE_KEY: key,
@@ -211,7 +243,7 @@ async function startRelayer(info, { key, fee, address }) {
       '--url',
       url,
       '--amount',
-      info.minStake,
+      info.relayerStake,
     ],
     {
       cwd: relayerDir,
@@ -266,7 +298,13 @@ createInterface({ input: chain.stdout }).on('line', async (line) => {
             `VITE_MOOR_V4_QUOTER_LOCAL=${info.uniswap.v4Quoter}`,
           ]
         : []),
-      ...(relayerUrls.length ? [`VITE_MOOR_REGISTRY_LOCAL=${info.registry}`] : []),
+      ...(relayerUrls.length
+        ? [
+            `VITE_MOOR_REGISTRY_LOCAL=${info.registry}`,
+            // Lets the relayers be paid out of the amount instead of from a private ETH note (ADR-0049).
+            ...(info.feeForwarder ? [`VITE_MOOR_FEE_FORWARDER_LOCAL=${info.feeForwarder}`] : []),
+          ]
+        : []),
       '# Read by the dev server only (no VITE_ prefix): the join-split circuit and its UNSAFE proving key.',
       `MOOR_JOINSPLIT_WASM=${info.wasm}`,
       `MOOR_JOINSPLIT_ZKEY=${info.zkey}`,

@@ -14,6 +14,7 @@ import { plainSymbol } from '../lib/tokens';
 import { usePoolLive } from '../lib/pool';
 import { useSession, type NewActivity } from '../lib/session';
 import { planProblem, type PlanProblem } from '../private/feeNoteShort';
+import type { OwnFee } from '../private/localPool';
 import { useChainReset } from '../lib/useChainReset';
 import { sanctionsBlock, useSanctions } from '../lib/sanctions';
 import { getAddress } from 'viem';
@@ -27,13 +28,17 @@ import { ActionButton, Details, FeeCell, TradeSummary, WalletWarning } from './p
 import { resultAmount, useInlineRun } from './inlineRun';
 import { relayerRow, useDepositFirst, useDepositForFees, visibleRow } from './rows';
 import { AddressWell } from './PrivatePanel';
+import { WaitingWithdrawals } from './WaitingList';
+import { useWaitingWithdrawals } from './waitingWithdrawals';
 import { Reveal } from '../components/Presence';
 import { Well } from '../components/Well';
 import {
   drawRelay,
   feeSummary,
+  relayerPart,
   senderNote,
   type Relay,
+  useFeePricing,
   useRelay,
   walletChoice,
   withdrawFeeNote,
@@ -52,6 +57,7 @@ export function PrivateWithdraw() {
   const [to, setTo] = useState('');
   const liveRelay = useRelay();
   const run = useInlineRun();
+  const waiting = useWaitingWithdrawals();
   // Drawn on the press and kept while it runs, so the fee shown is the fee charged.
   const [drawn, setDrawn] = useState<Relay | null>(null);
   useChainReset((c) => {
@@ -75,25 +81,32 @@ export function PrivateWithdraw() {
     'destination',
   );
   const native = relay.native;
-  const received = value - value * FEE.withdraw;
   const relayFee = relay.relay === 'network' ? relay.fee : 0;
-  // Planned with its relay terms: merges before it each pay a relayer fee, and the fee needs a separate native note.
+  const pricing = useFeePricing(relayFee, token);
+  // Planned with its relay terms: merges before it each pay a relayer fee, out of the amount or from a private note.
   let merges = 0;
+  let ownFee: OwnFee | null = null;
   let mixesLabels = false;
   let planned: PlanProblem | null = null;
   if (local.pool && value > 0 && value <= balance) {
     try {
-      ({ merges, mixesLabels } = local.pool.planWithdraw(localToken(token), amount, relayFee));
+      ({ merges, mixesLabels, ownFee } = local.pool.planWithdraw(
+        localToken(token),
+        amount,
+        relayFee,
+      ));
     } catch (e) {
       planned = planProblem(e, 'Can’t withdraw this amount');
     }
   }
-  const relayFees = swapRelayFees(relayFee, merges + 1);
+  const received = value - value * FEE.withdraw - (ownFee?.fromPaid ?? 0);
+  const own = ownFee && { fee: ownFee, token, plannedFee: relayFee };
+  const relayerFees = relayerPart(relay, merges + 1, own);
+  // What a private note of the native coin still has to pay.
+  const relayFees = ownFee ? 0 : swapRelayFees(relayFee, merges + 1);
   const depositFirst = useDepositFirst()(token);
   const depositForFees = useDepositForFees()(relayFees);
-  // Withdrawing the gas coin itself leaves room for the relayer fee, so Max stays withdrawable.
-  const maxOut =
-    token === native && relayFee > 0 ? Math.max(balance - swapRelayFees(relayFee, 1), 0) : balance;
+  const maxOut = local.pool?.spendable('withdraw', token, relayFee) ?? balance;
   const feeLine = withdrawFeeNote(relay, FEE.withdraw);
   const wallet = walletChoice(relay, walletShort);
   const transactionsTip = [
@@ -109,7 +122,8 @@ export function PrivateWithdraw() {
   else if (value > balance) {
     label = `Deposit ${plainSymbol(token)} first`;
     disabled = !depositFirst;
-  } else if (planned) {
+  } else if (pricing) label = 'Getting the relayer fee…';
+  else if (planned) {
     label = planned.label;
     disabled = !(planned.deposit && depositForFees);
   } else if (token === native && value + relayFees > balance + 1e-12)
@@ -129,7 +143,6 @@ export function PrivateWithdraw() {
 
   const withdraw = () => {
     const terms = drawRelay(liveRelay);
-    const result = `Withdrew ${resultAmount(received)} ${token} to ${ownWallet ? 'your wallet' : shortTo}.`;
     const entry: NewActivity = {
       scope: 'public',
       kind: 'Withdraw',
@@ -139,18 +152,31 @@ export function PrivateWithdraw() {
       from: PRIVATE_BALANCE,
       to: dest,
       moorFee: paid(value * FEE.withdraw, token),
-      ...relayerFeeFacts(terms, merges + 1),
+      ...relayerFeeFacts(terms, relayerPart(terms, merges + 1, own)),
     };
     setDrawn(terms);
     run.start(
       async (progress) => {
         try {
-          await local.run(
-            (pool) =>
-              pool.withdraw(dest, localToken(token), amount, progress, local.relayFor(terms)),
-            entry,
-          );
-          return result;
+          let arrived = received;
+          let halfway = false;
+          await local.run(async (pool) => {
+            const done = await pool.withdraw(
+              dest,
+              localToken(token),
+              amount,
+              progress,
+              local.relayFor(terms),
+            );
+            arrived = done.received ?? arrived;
+            halfway = done.waiting !== undefined;
+            return done;
+          }, entry);
+          if (halfway) {
+            await waiting.refresh();
+            return 'The withdrawal left your private balance but hasn’t arrived yet. Finish it above.';
+          }
+          return `Withdrew ${resultAmount(arrived)} ${token} to ${ownWallet ? 'your wallet' : shortTo}.`;
         } finally {
           setDrawn(null);
         }
@@ -166,6 +192,7 @@ export function PrivateWithdraw() {
 
   return (
     <>
+      <WaitingWithdrawals {...waiting} />
       <Well
         label="Withdraw"
         held="private"
@@ -215,16 +242,10 @@ export function PrivateWithdraw() {
               Arrives <TokenAmount amount={Math.max(received, 0)} token={token} />
             </>
           }
-          fee={feeSummary(
-            [
-              { amount: value * FEE.withdraw, token },
-              { amount: relayFees, token: native },
-            ],
-            {
-              pending: !!relay.noPool,
-              upTo: relay.auto && !relay.order && relay.feeFrom < relay.fee,
-            },
-          )}
+          fee={feeSummary([{ amount: value * FEE.withdraw, token }, relayerFees], {
+            pending: !!relay.noPool,
+            upTo: relay.auto && !relay.order && relay.feeFrom < relay.fee,
+          })}
         >
           <Details
             rows={[
@@ -233,11 +254,7 @@ export function PrivateWithdraw() {
                 label: `Moor fee (${feePct(FEE.withdraw)})`,
                 value: <FeeCell amount={value * FEE.withdraw} token={token} />,
               },
-              relayerRow(
-                relay,
-                relayFees,
-                relay.auto && !relay.order ? relay.feeFrom * (merges + 1) : undefined,
-              ),
+              relayerRow(relay, relayerFees),
               merges > 0 && {
                 key: 'txs',
                 label: <Term tip={transactionsTip}>Transactions</Term>,
@@ -271,7 +288,7 @@ export function PrivateWithdraw() {
           (value > balance && depositFirst) || (planned?.deposit && depositForFees) || withdraw
         }
       />
-      <Reveal show={!!planned?.note && run.phase !== 'running'} gap={6}>
+      <Reveal show={!!planned?.note && !pricing && run.phase !== 'running'} gap={6}>
         <p className="rate__note rate__note--warn" role="status">
           {planned?.note}
         </p>

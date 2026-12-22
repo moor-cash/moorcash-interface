@@ -32,11 +32,14 @@ There are three kinds of cost in Moor: the Moor fee, the relayer fee and network
 
 If a relayer sends your transaction, it charges its own fee. Each relayer sets a fixed amount per transaction and publishes it. The app shows the fee in the review before you confirm.
 
-- It is always paid in the chain's native coin (ETH, or BNB on BNB Chain) from your private balance, even when you move a token. To use a relayer you need a little private native coin.
+- The relayer is always paid in the chain's native coin (ETH, or BNB on BNB Chain).
+- On Robinhood Chain you do not need to deposit ETH for it. A swap or a withdrawal pays the fee out of the amount. A Private Send uses your private ETH when you have enough, and otherwise sells just enough of the token you send.
+- That sale happens in the same transaction, through a public pool. The app sells about 3% more than the fee needs, in case the price moves; whatever the sale brings goes to the relayer.
+- If no pool trades your token for the native coin, or the chain has no relay router, the fee comes from your private native coin.
 - The relayer receives the whole fee. Moor takes no share of other relayers' fees. Moor also runs one relayer, priced to cover its gas and stake burn plus a small margin, and the app picks it no more often than any other.
 - If the relayer you were given fails and the next one charges more, the app asks you before using it.
 
-Example: a relayed Private Send of 50 USDC with a relayer fee of 0.001 ETH. You pay no Moor fee on the 50 USDC, and 0.001 ETH from your private balance goes to the relayer.
+Example: a relayed Private Send of 50 USDC with a relayer fee of 0.001 ETH. You pay no Moor fee on the 50 USDC. The relayer gets 0.001 ETH from your private ETH, or from a small part of your remaining USDC if you hold none.
 
 ## Refund
 

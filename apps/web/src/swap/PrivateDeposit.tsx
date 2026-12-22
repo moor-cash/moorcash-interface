@@ -16,6 +16,7 @@ import {
   usdOf,
   type Symbol,
 } from '../lib/market';
+import { poolChain } from '../lib/poolChains';
 import { plainSymbol } from '../lib/tokens';
 import { usePoolLive } from '../lib/pool';
 import { useSession, type NewActivity } from '../lib/session';
@@ -70,6 +71,7 @@ export function PrivateDeposit() {
     depositing: token,
     native,
     relay: settings.relay,
+    feeFromAmount: !!poolChain(chain)?.feeForwarder,
     privateNative: privateBalance[native] ?? 0,
     walletNative: publicBalance[native] ?? 0,
     price: priceOf(native),

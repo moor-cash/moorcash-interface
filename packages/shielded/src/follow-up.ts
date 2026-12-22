@@ -127,8 +127,14 @@ async function isSeen(scanner: Scanner, tx: PreparedTransaction): Promise<boolea
   return !scanner.notes().some((n) => nullifiers.has(n.nullifier));
 }
 
-/** Syncs the scanner until every note the transaction spends shows as spent. */
-async function waitUntilSeen(options: FollowUpOptions, tx: PreparedTransaction): Promise<void> {
+/**
+ * Syncs the scanner until every note the transaction spends shows as spent, which is when the notes it made can be
+ * spent too. A scanner that stays some blocks behind the head sees a transaction only that much later.
+ */
+export async function waitUntilSeen(
+  options: Pick<FollowUpOptions, 'scanner' | 'pollMs' | 'timeoutMs'>,
+  tx: PreparedTransaction,
+): Promise<void> {
   const { scanner } = options;
   const pollMs = options.pollMs ?? 2_000;
   const deadline = Date.now() + (options.timeoutMs ?? 600_000);

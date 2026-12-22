@@ -57,7 +57,7 @@ describe('deposit labels (ADR-0034)', () => {
       [200n, usdcAsset, FUND_LABEL],
     ]);
     // Largest first across labels would take 300 + 250 and mix them; 300 + 200 keeps one label.
-    expect(builder.planSend({ token: USDC, amount: 450n })).toEqual({
+    expect(builder.planSend({ token: USDC, amount: 450n })).toMatchObject({
       notes: 2,
       merges: 0,
       mixesLabels: false,

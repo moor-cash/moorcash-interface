@@ -151,6 +151,25 @@ describe('scanner', () => {
     expect(bobScanner.balance(USDC)).toBe(11n);
   });
 
+  it('runs syncs asked for at the same time one after another', async () => {
+    const pool = new FakePool();
+    pool.transact([[toAlice(), 5n, USDC]]);
+    const scanner = await Scanner.open({
+      confirmations: 0n,
+      keys: alice,
+      domain,
+      source: pool,
+      store: new MemoryStore(),
+      startBlock: 100n,
+    });
+    const [first, second] = await Promise.all([scanner.sync(), scanner.sync()]);
+    expect(first.found).toHaveLength(1);
+    expect(second.found).toHaveLength(0);
+    expect(scanner.tree.root).toBe(pool.tree.root);
+    expect(scanner.next).toBe(pool.block + 1n);
+    expect(scanner.balance(USDC)).toBe(5n);
+  });
+
   it('marks a note spent when its nullifier appears, and keeps that across a reopen', async () => {
     const pool = new FakePool();
     pool.transact([

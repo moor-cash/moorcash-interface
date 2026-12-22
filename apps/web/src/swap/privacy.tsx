@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { useSession, type Settings } from '../lib/session';
 import {
   AUTO_RELAYER,
@@ -15,11 +16,14 @@ import {
   usd,
   usdOf,
 } from '../lib/market';
+import { poolChain } from '../lib/poolChains';
 import { useRegistry } from '../lib/registry';
+import { plainSymbol } from '../lib/tokens';
+import type { OwnFee } from '../private/localPool';
 
 /**
- * Who submits one private action, as it applies now; see useRelay. The relayer fee is always in the chain's native
- * coin and comes out of the private native balance, so the fee never shows which token moved.
+ * Who submits one private action, as it applies now; see useRelay. The relayer is always paid in the chain's native
+ * coin; whether that comes from a private note of it or out of the amount is the plan's to say (OwnFee).
  */
 export type Relay = Pick<Settings, 'relay' | 'relayerId'> & {
   chain: ChainId;
@@ -47,11 +51,11 @@ export type Relay = Pick<Settings, 'relay' | 'relayerId'> & {
 
 /**
  * The relay setting for the current chain, for an action of `transactions` withdrawals. When no relayer quotes the
- * native coin or the private native balance cannot pay the fee, it is priced as a wallet send with `fallback` set, and
- * the saved setting is left alone; a relayer is used again as soon as both hold.
+ * native coin, or only a private native balance could pay one and it falls short, it is priced as a wallet send with
+ * `fallback` set, and the saved setting is left alone; a relayer is used again as soon as both hold.
  */
 export function useRelay(transactions = 1): Relay {
-  const { chain, settings, privateBalance } = useSession();
+  const { chain, settings, privateBalance, localPool } = useSession();
   useRegistry();
   const native = chainOf(chain).native;
   const auto = settings.relayerId === AUTO_RELAYER;
@@ -71,7 +75,8 @@ export function useRelay(transactions = 1): Relay {
   const band = auto ? relayerBand(chain, native) : [];
   const highest = band.at(-1)?.fee ?? relayerFee(chain, native, settings.relayerId);
   const fee = highest * transactions;
-  if (fee > (privateBalance[native] ?? 0) + 1e-12)
+  const feeFromAmount = localPool ? localPool.feeFromAmount : !!poolChain(chain)?.feeForwarder;
+  if (!feeFromAmount && fee > (privateBalance[native] ?? 0) + 1e-12)
     return { ...base, relay: 'self', fee: 0, fallback: 'no-native' };
   return { ...base, relay: 'network', fee, feeFrom: band[0]?.fee ?? highest, fallback: null };
 }
@@ -93,6 +98,62 @@ export function drawRelay(relay: Relay): Relay {
     relayerId: first.id,
     fee: first.fee * relay.transactions,
     feeFrom: first.fee,
+  };
+}
+
+/** How often an open form prices the relayer fee in its token again. */
+const FEE_REPRICE_MS = 30_000;
+
+/**
+ * Prices the relayer fee in the tokens a form moves, so its plan can take the fee out of the amount. True while the
+ * first price is on its way: until then the plan does not know which side pays.
+ */
+export function useFeePricing(relayFee: number, ...tokens: Symbol[]): boolean {
+  const { localPool } = useSession();
+  const [tick, setTick] = useState(0);
+  const [priced, setPriced] = useState<{ pool: unknown; key: string } | null>(null);
+  const key = [relayFee, ...tokens].join();
+  const needed = !!localPool?.feeFromAmount && relayFee > 0;
+  useEffect(() => {
+    if (!localPool || !needed) return;
+    let live = true;
+    let again: number | undefined;
+    const [fee, ...of] = key.split(',');
+    // The next price is asked for only once this one is in: a slow network would otherwise never settle.
+    const settle = () => {
+      if (!live) return;
+      setPriced({ pool: localPool, key });
+      again = window.setTimeout(() => setTick((t) => t + 1), FEE_REPRICE_MS);
+    };
+    localPool.priceRelayFee(Number(fee), ...of).then(settle, settle);
+    return () => {
+      live = false;
+      window.clearTimeout(again);
+    };
+  }, [localPool, needed, key, tick]);
+  return needed && (priced?.pool !== localPool || priced?.key !== key);
+}
+
+/** What the relayers of one action take, in the coin it is paid with; `from` is the low end before the draw. */
+export type RelayerPart = { amount: number; token: Symbol; from?: number };
+
+/**
+ * The relayers' part of an action of `transactions` transactions. `ownFee` is the plan's, made for a fee of
+ * `plannedFee` each; a relayer drawn since may charge less.
+ */
+export function relayerPart(
+  relay: Relay,
+  transactions: number,
+  ownFee?: { fee: OwnFee; token: Symbol; plannedFee: number } | null,
+): RelayerPart {
+  if (relay.relay !== 'network') return { amount: 0, token: relay.native };
+  const each = ownFee
+    ? (ownFee.fee.fromPaid + ownFee.fee.onTop) / (ownFee.plannedFee || 1)
+    : transactions;
+  return {
+    amount: relay.fee * each,
+    token: ownFee ? ownFee.token : relay.native,
+    ...(relay.auto && !relay.order && { from: relay.feeFrom * each }),
   };
 }
 
@@ -138,8 +199,7 @@ export const senderNote = (relay: Settings['relay']) =>
     : ' A relayer sends it, so your wallet is not shown.';
 
 /**
- * One line for the fees: the Moor fee comes out of the amount, the relayer fee out of the private native balance.
- * They stay separate words because different parties earn them.
+ * One line for the fees. The Moor fee and the relayer fee stay separate words because different parties earn them.
  */
 export function feeNote(relay: Relay, { moorRate = 0, pool = false, transactions = 1 } = {}) {
   const taken = [
@@ -165,7 +225,7 @@ export function feeNote(relay: Relay, { moorRate = 0, pool = false, transactions
     : transactions > 1
       ? ' Each withdrawal gets its own relayer and fee when it is sent.'
       : ' The exact fee is in the review.';
-  return `${moor ? `${moor} ` : ''}Relayer fee: ${amount} from your private ${relay.native}.${exact}`;
+  return `${moor ? `${moor} ` : ''}Relayer fee: ${amount}.${exact}`;
 }
 
 /** A withdrawal's fee line: the Moor fee comes out of the amount entered, the relayer fee as everywhere else. */
@@ -189,9 +249,10 @@ export function feeSummary(
   // Dollars where there is a price, the token's own amount where there is none, so no part of the fee goes unsaid.
   const priced = due.flatMap((p) => usdOf(p.amount, p.token) ?? []);
   const total = priced.reduce((s, v) => s + v, 0);
-  const shares = due
-    .filter((p) => usdOf(p.amount, p.token) === null)
-    .map((p) => `${fmt(p.amount, 6)} ${p.token}`);
+  const unpriced = new Map<Symbol, number>();
+  for (const { amount, token } of due)
+    if (usdOf(amount, token) === null) unpriced.set(token, (unpriced.get(token) ?? 0) + amount);
+  const shares = [...unpriced].map(([token, amount]) => `${fmt(amount, 6)} ${plainSymbol(token)}`);
   if (priced.length > 0) shares.unshift(total < 0.01 ? '<$0.01' : usd(total));
   return `${label} ${upTo ? 'up to ' : ''}${shares.join(' + ')}${pending ? ' + relayer' : ''}`;
 }

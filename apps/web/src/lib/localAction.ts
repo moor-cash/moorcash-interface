@@ -1,8 +1,7 @@
 import { useState } from 'react';
 import { useSession, type ActivityFacts, type NewActivity } from './session';
 import { chainOf, paid, relayerOf, type ChainId } from './market';
-import { swapRelayFees } from './split';
-import type { Relay } from '../swap/privacy';
+import type { Relay, RelayerPart } from '../swap/privacy';
 import type { Done, LocalPool, LocalRelay, LocalToken } from '../private/localPool';
 
 /** A relayer charging more than the fee the user accepted, waiting for a yes or no (RelayClient's confirmFeeIncrease). */
@@ -27,7 +26,8 @@ export type EngineEntry = {
  * records it.
  */
 export function useLocalAction() {
-  const { localPool, syncLocal, refreshBalance, record, annotate, walletAddress } = useSession();
+  const { localPool, syncLocal, refreshBalance, record, annotate, notify, walletAddress } =
+    useSession();
   const [done, setDone] = useState<Done | null>(null);
   const [feeAsk, setFeeAsk] = useState<FeeAsk | null>(null);
   /** `entry` null records nothing; the engine's history still shows what it can read of the action. */
@@ -43,9 +43,14 @@ export function useLocalAction() {
     setDone(result);
     await syncLocal();
     refreshBalance();
-    if (!entry) return;
     // The last transaction's facts; a missing receipt only leaves the block and gas out.
     const receipt = await localPool.receipt(result.txHash).catch(() => null);
+    if (receipt && !localPool.hasScanned(receipt.block))
+      notify('The new balance shows in about a minute.');
+    const scanned = scannedPast(localPool, syncLocal, receipt?.block);
+    // Nothing waits on this: the action is done, and the balance catches up on its own.
+    scanned.catch(() => undefined);
+    if (!entry) return;
     const sent: ActivityFacts = {
       hash: result.txHash,
       relayed: result.relayer !== null,
@@ -56,12 +61,19 @@ export function useLocalAction() {
       }),
     };
     if (!('engine' in entry)) {
-      record({ ...sent, ...entry });
+      if (result.waiting)
+        record({ ...sent, ...entry, status: 'Pending' }, waitingEntryId(result.waiting));
+      else record({ ...sent, ...entry });
       return;
     }
-    const id = entry.engine(localPool);
-    if (id && id !== before) annotate(localPool.chain, id, { ...sent, ...entry.facts });
-    else if (entry.fallback) record({ ...sent, ...entry.facts, ...entry.fallback });
+    const { engine, facts, fallback } = entry;
+    scanned
+      .then(() => {
+        const id = engine(localPool);
+        if (id && id !== before) annotate(localPool.chain, id, { ...sent, ...facts });
+        else if (fallback) record({ ...sent, ...facts, ...fallback });
+      })
+      .catch(() => undefined);
   };
   /** The relayers to try for one action, as the review drew them; null sends it from the wallet. */
   const relayFor = (relay: Relay): LocalRelay | null => {
@@ -97,11 +109,31 @@ export function useLocalAction() {
   };
 }
 
+const RESCAN_MS = 3_000;
+/** Failed scans in a row before giving up: an RPC that is down, or a private balance locked in the meantime. */
+const RESCAN_TRIES = 5;
+
+/** Scans until `block` is in, which on a chain read behind its head is a while after the transaction landed. */
+async function scannedPast(pool: LocalPool, sync: () => Promise<number>, block?: number) {
+  let failures = 0;
+  while (block !== undefined && !pool.hasScanned(block)) {
+    await new Promise((resolve) => setTimeout(resolve, RESCAN_MS));
+    try {
+      await sync();
+      failures = 0;
+    } catch (e) {
+      failures += 1;
+      if (failures === RESCAN_TRIES) throw e;
+    }
+  }
+}
+
+/** The history entry of a withdrawal that waits at `account`, so finishing it can complete the entry. */
+export const waitingEntryId = (account: string) => `waiting-${account.toLowerCase()}`;
+
 /** The relayer fees an action pays, for its history entry; nothing when the wallet sends it. */
-export const relayerFeeFacts = (relay: Relay, transactions: number): ActivityFacts =>
-  relay.relay === 'network'
-    ? { relayerFee: paid(swapRelayFees(relay.fee, transactions), relay.native) }
-    : {};
+export const relayerFeeFacts = (relay: Relay, part: RelayerPart): ActivityFacts =>
+  relay.relay === 'network' ? { relayerFee: paid(part.amount, part.token) } : {};
 
 export const sentByText = (relayer: string) =>
   `Sent by relayer ${relayer.slice(0, 6)}…${relayer.slice(-4)}`;

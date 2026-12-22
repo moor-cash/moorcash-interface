@@ -24,7 +24,7 @@ describe('feeSummary', () => {
         { amount: 0.2, token: 'PONS·39dB' },
         { amount: 0.002, token: 'ETH' },
       ]),
-    ).toBe('Fee $3.00 + 0.2 PONS·39dB');
+    ).toBe('Fee $3.00 + 0.2 PONS');
   });
 
   it('lists token amounts while no price is known', () => {
@@ -34,6 +34,12 @@ describe('feeSummary', () => {
         { amount: 0.002, token: 'ETH' },
       ]),
     ).toBe('Fee 0.2 USDG + 0.002 ETH');
+    expect(
+      feeSummary([
+        { amount: 0.15, token: 'USDG·5fc5' },
+        { amount: 0.076885, token: 'USDG·5fc5' },
+      ]),
+    ).toBe('Fee 0.226885 USDG');
     expect(feeSummary([{ amount: 0, token: 'ETH' }])).toBe('No fees');
   });
 });

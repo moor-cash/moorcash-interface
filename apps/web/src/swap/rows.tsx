@@ -12,7 +12,7 @@ import { useSession } from '../lib/session';
 import { Term } from '../components/InfoTip';
 import { askDeposit, OpenTab } from './connect';
 import { FeeCell, type DetailRow } from './parts';
-import type { Relay } from './privacy';
+import type { Relay, RelayerPart } from './privacy';
 import { TIPS } from './tips';
 
 /**
@@ -61,10 +61,10 @@ export const walletGasRow: DetailRow = {
 };
 
 /**
- * Who pays the network: a relayer, for its fee in the native coin (`from` is the low end while an automatic pick is
- * not drawn yet), or the wallet itself when it sends.
+ * Who pays the network: a relayer, for its fee in whichever coin the action pays it with, or the wallet itself when it
+ * sends.
  */
-export function relayerRow(relay: Relay, amount: number, from?: number): DetailRow {
+export function relayerRow(relay: Relay, { amount, token, from }: RelayerPart): DetailRow {
   if (relay.relay === 'self') return walletGasRow;
   return {
     key: 'relayer',
@@ -72,7 +72,7 @@ export function relayerRow(relay: Relay, amount: number, from?: number): DetailR
     value: relay.noPool ? (
       '—'
     ) : (
-      <FeeCell amount={amount} token={relay.native} {...(from === undefined ? {} : { from })} />
+      <FeeCell amount={amount} token={token} {...(from === undefined ? {} : { from })} />
     ),
   };
 }

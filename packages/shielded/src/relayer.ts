@@ -1,7 +1,20 @@
-import { poolAbi } from '@moor/contracts';
-import { BaseError, decodeErrorResult, decodeFunctionData, getAddress } from 'viem';
+import {
+  feeAccountAbi,
+  feeForwarderAbi,
+  poolAbi,
+  relayRouterAbi,
+  relayerRegistryAbi,
+} from '@moor/contracts';
+import {
+  BaseError,
+  decodeErrorResult,
+  decodeFunctionData,
+  encodeFunctionData,
+  getAddress,
+} from 'viem';
 import type { Address, Hex, PublicClient } from 'viem';
 
+import { feeTermsJson } from './fee-terms';
 import type { FeeLaneTerms, PreparedTransaction } from './tx';
 
 /** Key of the native coin in a relayer's fee document (the registry convention the app reads). */
@@ -197,9 +210,10 @@ export interface PoolReader {
   isSpent(nullifiers: readonly bigint[]): Promise<boolean>;
   /**
    * Optional dry run of the transaction before any relayer sees it; throws a RelayError when the pool would revert.
-   * Without it, a transaction the pool refuses is tried on every relayer before the client gives up.
+   * Without it, a transaction the pool refuses is tried on every relayer before the client gives up. `relayer` is the
+   * one about to be asked: a transaction that pays its relayer out of the amount runs as that relayer would send it.
    */
-  simulate?(tx: PreparedTransaction): Promise<void>;
+  simulate?(tx: PreparedTransaction, relayer: RelayerListing): Promise<void>;
 }
 
 export interface RelayClientOptions {
@@ -333,12 +347,25 @@ export class RelayClient {
         try {
           checkPrepared(next, fee);
           checkSameNotes(next, attempts);
-          if (attempts.length === 0) await this.options.pool.simulate?.(next);
         } catch (error) {
           request.release?.(next);
           throw error;
         }
         tx = next;
+      }
+      // Nobody has seen it yet, so a refusal that would meet every relayer ends the attempt before any of them does.
+      if (attempts.length === 0) {
+        try {
+          await this.options.pool.simulate?.(tx, relayer);
+        } catch (error) {
+          if (error instanceof RelayError && RELAYER_FAULTS.has(error.reason ?? '')) {
+            last = error;
+            this.emit({ type: 'failover', relayer, error });
+            continue;
+          }
+          request.release?.(tx);
+          throw error;
+        }
       }
       const current: Attempt = { relayer, tx };
       attempts.push(current);
@@ -515,13 +542,44 @@ export class RelayClient {
   }
 }
 
+/** Whether this transaction pays its relayer out of its own amount, which only the relay router can carry out. */
+function needsRouter(tx: PreparedTransaction): boolean {
+  return tx.terms !== undefined || tx.feeInRoute === true;
+}
+
+/** The RelayRouter call a relayer sends for `tx`, refusing any fee below the one agreed. */
+export function relayRouterCalldata(tx: PreparedTransaction): Hex {
+  const minFee = tx.fees.relayerFee;
+  const { functionName, args } = decodeFunctionData({ abi: poolAbi, data: tx.data });
+  if (functionName === 'swap') {
+    return encodeFunctionData({
+      abi: relayRouterAbi,
+      functionName,
+      args: [tx.to, ...args, minFee],
+    });
+  }
+  if (functionName !== 'transact') {
+    throw new Error('the calldata is not a Pool.transact or Pool.swap call');
+  }
+  return tx.terms
+    ? encodeFunctionData({
+        abi: relayRouterAbi,
+        functionName: 'withdraw',
+        args: [tx.to, ...args, tx.terms, minFee],
+      })
+    : encodeFunctionData({ abi: relayRouterAbi, functionName, args: [tx.to, ...args, minFee] });
+}
+
 /**
  * A PoolReader on a viem client: `isSpent` reads Pool.isSpent, `simulate` runs the call with eth_call and names the
- * Pool's custom error when the node returns revert data.
+ * custom error when the node returns revert data. `router` is the registry's RelayRouter: a transaction that pays its
+ * relayer out of the amount is run through it, from the relayer's own address, since the pool alone would not show
+ * whether the fee arrives.
  */
 export function poolReader(
   client: Pick<PublicClient, 'readContract' | 'call'>,
   pool: Address,
+  router?: Address,
 ): PoolReader {
   return {
     async isSpent(nullifiers) {
@@ -532,9 +590,17 @@ export function poolReader(
       );
       return spent.every(Boolean);
     },
-    async simulate(tx) {
+    async simulate(tx, relayer) {
+      const viaRouter = needsRouter(tx);
+      if (viaRouter && !router) {
+        throw new Error('a fee out of the amount needs the relay router');
+      }
       try {
-        await client.call({ to: tx.to, data: tx.data });
+        await client.call(
+          viaRouter
+            ? { account: relayer.address, to: router!, data: relayRouterCalldata(tx) }
+            : { to: tx.to, data: tx.data },
+        );
       } catch (error) {
         const reason = revertReason(error);
         throw new RelayError(
@@ -547,13 +613,25 @@ export function poolReader(
   };
 }
 
+/** Errors of every contract a relayed transaction can revert in, each name once. */
+const REVERT_ABI = [
+  ...poolAbi,
+  ...relayRouterAbi,
+  ...feeForwarderAbi,
+  ...feeAccountAbi,
+  ...relayerRegistryAbi,
+].filter((item) => item.type === 'error');
+
+/** Reverts that say something about the relayer asked and nothing about the transaction: the next one may send it. */
+const RELAYER_FAULTS: ReadonlySet<string> = new Set(['InsufficientStake', 'ForwardFailed']);
+
 function revertReason(error: unknown): string | undefined {
   if (!(error instanceof BaseError)) return undefined;
   const found = error.walk((e) => typeof (e as { data?: unknown }).data === 'string');
   const data = (found as { data?: Hex } | null)?.data;
   if (!data || data === '0x') return undefined;
   try {
-    return decodeErrorResult({ abi: poolAbi, data }).errorName;
+    return decodeErrorResult({ abi: REVERT_ABI, data }).errorName;
   } catch {
     return undefined;
   }
@@ -561,8 +639,8 @@ function revertReason(error: unknown): string | undefined {
 
 /**
  * The POST /v1/relay body: the Pool.transact arguments, numbers as decimal strings. A Private Swap adds the two
- * arguments Pool.swap takes beyond them, `swapData` and `surplusCiphertext` (provisional: ADR-0030 leaves the relayer
- * API's swap request type open).
+ * arguments Pool.swap takes beyond them, `swapData` and `surplusCiphertext`; a withdrawal or send that pays its
+ * relayer out of the amount adds `terms` (ADR-0049).
  */
 export function relayBody(chainId: number, tx: PreparedTransaction) {
   const { functionName, args } = decodeFunctionData({ abi: poolAbi, data: tx.data });
@@ -615,7 +693,11 @@ export function relayBody(chainId: number, tx: PreparedTransaction) {
   };
   if (functionName === 'transact') {
     const [, , ciphertexts] = args;
-    return { ...body, ciphertexts: [...ciphertexts] };
+    return {
+      ...body,
+      ciphertexts: [...ciphertexts],
+      ...(tx.terms ? { terms: feeTermsJson(tx.terms) } : {}),
+    };
   }
   const [, , swapData, ciphertexts, surplusCiphertext] = args;
   return {

@@ -56,22 +56,22 @@ async function setup(usdcNotes: bigint[], eth: bigint[] = [ETH]) {
 describe('note merging', () => {
   it('plans no merge when two notes cover the payment, one per extra note otherwise', async () => {
     const { builder } = await setup([400n, 300n, 200n, 100n]);
-    expect(builder.planSend({ token: USDC, amount: 400n })).toEqual({
+    expect(builder.planSend({ token: USDC, amount: 400n })).toMatchObject({
       notes: 1,
       merges: 0,
       mixesLabels: false,
     });
-    expect(builder.planSend({ token: USDC, amount: 700n })).toEqual({
+    expect(builder.planSend({ token: USDC, amount: 700n })).toMatchObject({
       notes: 2,
       merges: 0,
       mixesLabels: false,
     });
-    expect(builder.planSend({ token: USDC, amount: 701n })).toEqual({
+    expect(builder.planSend({ token: USDC, amount: 701n })).toMatchObject({
       notes: 3,
       merges: 1,
       mixesLabels: false,
     });
-    expect(builder.planSend({ token: USDC, amount: 1_000n })).toEqual({
+    expect(builder.planSend({ token: USDC, amount: 1_000n })).toMatchObject({
       notes: 4,
       merges: 2,
       mixesLabels: false,
@@ -81,12 +81,12 @@ describe('note merging', () => {
 
   it('counts a native withdrawal by its amount entered; the relayer fee comes from the fee lane', async () => {
     const { builder } = await setup([], [ETH, ETH, ETH]);
-    expect(builder.planWithdraw({ token: zeroAddress, amount: 2n * ETH })).toEqual({
+    expect(builder.planWithdraw({ token: zeroAddress, amount: 2n * ETH })).toMatchObject({
       notes: 2,
       merges: 0,
       mixesLabels: false,
     });
-    expect(builder.planWithdraw({ token: zeroAddress, amount: 2n * ETH + 1n })).toEqual({
+    expect(builder.planWithdraw({ token: zeroAddress, amount: 2n * ETH + 1n })).toMatchObject({
       notes: 3,
       merges: 1,
       mixesLabels: false,
@@ -96,7 +96,7 @@ describe('note merging', () => {
   it('refuses to plan a relayed payment when every native note is needed for the amount', async () => {
     const { builder } = await setup([], [ETH, ETH, ETH]);
     const relay = { relayerFee: 10n ** 15n };
-    expect(builder.planSend({ token: zeroAddress, amount: 2n * ETH, relay })).toEqual({
+    expect(builder.planSend({ token: zeroAddress, amount: 2n * ETH, relay })).toMatchObject({
       notes: 2,
       merges: 0,
       mixesLabels: false,
@@ -109,6 +109,34 @@ describe('note merging', () => {
     ).toThrow(FeeNoteError);
     // Without a relayer the wallet pays gas, so the same amounts plan fine.
     expect(builder.planSend({ token: zeroAddress, amount: 3n * ETH }).merges).toBe(1);
+  });
+
+  it('wants a fee for every merge as well as the payment from the notes beside it', async () => {
+    const relay = { relayerFee: 10n };
+    const send = { token: USDC, amount: 350n, relay };
+    const notes = [100n, 100n, 100n, 100n];
+    // Two merges and the send: three fees, from one note's change or from several notes.
+    expect((await setup(notes, [30n])).builder.planSend(send).merges).toBe(2);
+    expect((await setup(notes, [19n, 15n, 5n, 12n])).builder.planSend(send).merges).toBe(2);
+    const short = (await setup(notes, [29n])).builder;
+    expect(() => short.planSend(send)).toThrow(FeeNoteError);
+    expect(() => short.planWithdraw(send)).toThrow(FeeNoteError);
+    // A refund comes on top of the last fee.
+    const refund = { ...send, relay: { ...relay, refund: 1n } };
+    await expect(setupPlan([30n], refund)).rejects.toThrow(FeeNoteError);
+    await expect(setupPlan([31n], refund)).resolves.toMatchObject({ merges: 2 });
+    async function setupPlan(eth: bigint[], params: typeof refund) {
+      return (await setup(notes, eth)).builder.planWithdraw(params);
+    }
+  });
+
+  it('counts the fees the native notes can pay without the ones a payment needs', async () => {
+    const { builder } = await setup([100n], [100n, 35n, 9n]);
+    const fees = (token: typeof USDC, amount: bigint) =>
+      builder.feePaymentsBeside({ token, amount, relayerFee: 10n });
+    expect(fees(USDC, 50n)).toBe(13);
+    expect(fees(zeroAddress, 50n)).toBe(3);
+    expect(fees(zeroAddress, 120n)).toBe(0);
   });
 
   it('refuses a send that needs more than two notes, and a merge with nothing to merge', async () => {
@@ -195,7 +223,7 @@ describe('holds across a reload', () => {
 
     pool.include(tx);
     await scanner.sync();
-    expect(builder.planSend({ token: USDC, amount: 1n })).toEqual({
+    expect(builder.planSend({ token: USDC, amount: 1n })).toMatchObject({
       notes: 1,
       merges: 0,
       mixesLabels: false,

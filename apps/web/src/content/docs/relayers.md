@@ -41,13 +41,17 @@ A relayer cannot:
 
 ## Paying a relayer
 
-Relayer fees are paid in the chain's native coin from your private balance, even when you move a token. Keep a little private ETH (or BNB on BNB Chain) if you want to use relayers. The relayer gets the whole fee. Moor takes no share of other relayers' fees, and its own relayer charges what its gas and stake burn cost, plus a small margin. See [Fees](/docs/fees).
+Relayers are paid in the chain's native coin. On Robinhood Chain the fee comes out of what you move: a swap pays it from its route, and a withdrawal sells a small part of the token in the same transaction. A Private Send uses your private ETH when you have enough and sells a little of the token when you don't.
+
+When a private send pays from the token, the size of that small sale and the token are public. The recipient and the amount you send are not.
+
+If no pool trades your token for the native coin, or the chain has no relay router, keep a little private native coin for the fee. The relayer gets the whole fee. Moor takes no share of other relayers' fees, and its own relayer charges what its gas and stake burn cost, plus a small margin. See [Fees](/docs/fees).
 
 ## Sending without a relayer
 
 In Settings, under "Who sends private transactions", you can send from your own wallet instead. You pay gas directly and there is no relayer fee. The cost is privacy: your wallet address is public as the sender of that transaction.
 
-If no relayer takes fees on that chain, or your private balance has too little native coin for the fee, the app sends from your own wallet and says so in the review before you confirm. Cancel if you don't want that. Your saved setting does not change, and the app goes back to a relayer once one is available and you have the native coin for its fee.
+If no relayer takes fees on that chain, or the fee can be paid neither from the token nor from private native coin, the app sends from your own wallet and says so in the review before you confirm. Cancel if you don't want that. Your saved setting does not change, and the app goes back to a relayer once one is available and its fee can be paid.
 
 Sending from your own wallet always works. No relayer can stop you from using Moor.
 

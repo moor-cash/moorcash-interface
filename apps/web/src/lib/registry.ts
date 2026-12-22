@@ -236,11 +236,17 @@ const SEL_ROUTER = '0xf887ea40';
 
 /**
  * The relay router the registry deployed (ADR-0043 F3), which serves Robinhood Chain's pools; null without a
- * registry, without a router, or on any other chain.
+ * registry, without a router, or on any other chain. The local chain has its own.
  */
 export async function readRelayRouter(chain: string): Promise<string | null> {
-  if (chain !== 'robinhood' || !MOOR_REGISTRY) return null;
-  const word = String(await call(NETWORKS.robinhood.rpc, MOOR_REGISTRY, SEL_ROUTER));
+  const [url, registry] =
+    chain === 'local'
+      ? [LOCAL_CHAIN?.rpc, LOCAL_CHAIN?.registry]
+      : chain === 'robinhood'
+        ? [NETWORKS.robinhood.rpc, MOOR_REGISTRY]
+        : [];
+  if (!url || !registry) return null;
+  const word = String(await call(url, registry, SEL_ROUTER));
   const address = `0x${word.slice(-40)}`;
   return /^0x0{40}$/.test(address) ? null : address;
 }

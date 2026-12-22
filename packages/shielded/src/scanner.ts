@@ -151,6 +151,8 @@ export class Scanner {
   private failed = false;
   /** Whether a scan resumed from the store has been matched against the chain once. */
   private storeChecked = false;
+  /** The scan under way, settled or not; the next one starts when it ends. */
+  private last: Promise<unknown> = Promise.resolve();
 
   private constructor(
     private readonly options: ScannerOptions,
@@ -186,8 +188,22 @@ export class Scanner {
     return this.options.domain;
   }
 
-  /** Scans up to `latest - confirmations` (or `toBlock`), one page at a time, saving each page once it checks out. */
-  async sync(toBlock?: bigint): Promise<SyncResult> {
+  /** The first block not scanned yet. */
+  get next(): bigint {
+    return this.nextBlock;
+  }
+
+  /**
+   * Scans up to `latest - confirmations` (or `toBlock`), one page at a time, saving each page once it checks out. Calls
+   * run one after another: two at once would each put the same page into the tree.
+   */
+  sync(toBlock?: bigint): Promise<SyncResult> {
+    const run = this.last.then(() => this.scan(toBlock));
+    this.last = run.catch(() => undefined);
+    return run;
+  }
+
+  private async scan(toBlock?: bigint): Promise<SyncResult> {
     if (this.failed) {
       throw new ScanIntegrityError('this scanner stopped on a bad page; reopen it from the store');
     }

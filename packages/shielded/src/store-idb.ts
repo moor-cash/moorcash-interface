@@ -257,7 +257,7 @@ export class IndexedDbStore implements ShieldedStore {
       const id = swapId(this.key, swap.position);
       tx.objectStore(SWAPS).put(this.seal(SWAPS, id, json(swap)), id);
     }
-    await done(tx);
+    await transactionDone(tx);
     this.scan = scan;
   }
 
@@ -279,7 +279,7 @@ export class IndexedDbStore implements ShieldedStore {
       this.seal(META, 'holds', encoder.encode(JSON.stringify(entries))),
       'holds',
     );
-    await done(tx);
+    await transactionDone(tx);
   }
 
   private async readScan(): Promise<Scan | undefined> {
@@ -289,33 +289,49 @@ export class IndexedDbStore implements ShieldedStore {
   }
 
   private seal(store: string, id: string, plaintext: Uint8Array): Uint8Array {
-    const nonce = randomBytes(NONCE_BYTES);
-    const sealed = xchacha20poly1305(this.key, nonce, aad(store, id)).encrypt(plaintext);
-    return concatBytes(Uint8Array.of(RECORD_VERSION), nonce, sealed);
+    return sealRecord(this.key, store, id, plaintext);
   }
 
   private open(store: string, id: string, record: unknown): Uint8Array {
-    if (!(record instanceof Uint8Array) || record.length < 1 + NONCE_BYTES) {
-      throw new StoreError(`a ${store} record is malformed`);
-    }
-    if (record[0] !== RECORD_VERSION) {
-      throw new StoreError(
-        `a ${store} record has format ${record[0]}, this app reads ${RECORD_VERSION}`,
-      );
-    }
-    try {
-      return xchacha20poly1305(
-        this.key,
-        record.subarray(1, 1 + NONCE_BYTES),
-        aad(store, id),
-      ).decrypt(record.subarray(1 + NONCE_BYTES));
-    } catch {
-      throw new StoreError(`a ${store} record does not open with this account's keys`);
-    }
+    return openRecord(this.key, store, id, record);
   }
 }
 
-function storeKey({ keys, pool }: IndexedDbStoreOptions): Uint8Array {
+export function sealRecord(
+  key: Uint8Array,
+  store: string,
+  id: string,
+  plaintext: Uint8Array,
+): Uint8Array {
+  const nonce = randomBytes(NONCE_BYTES);
+  const sealed = xchacha20poly1305(key, nonce, aad(store, id)).encrypt(plaintext);
+  return concatBytes(Uint8Array.of(RECORD_VERSION), nonce, sealed);
+}
+
+export function openRecord(
+  key: Uint8Array,
+  store: string,
+  id: string,
+  record: unknown,
+): Uint8Array {
+  if (!(record instanceof Uint8Array) || record.length < 1 + NONCE_BYTES) {
+    throw new StoreError(`a ${store} record is malformed`);
+  }
+  if (record[0] !== RECORD_VERSION) {
+    throw new StoreError(
+      `a ${store} record has format ${record[0]}, this app reads ${RECORD_VERSION}`,
+    );
+  }
+  try {
+    return xchacha20poly1305(key, record.subarray(1, 1 + NONCE_BYTES), aad(store, id)).decrypt(
+      record.subarray(1 + NONCE_BYTES),
+    );
+  } catch {
+    throw new StoreError(`a ${store} record does not open with this account's keys`);
+  }
+}
+
+export function storeKey({ keys, pool }: IndexedDbStoreOptions): Uint8Array {
   const scope = `${keys.chain.chainFamily}:${keys.chain.chainId}:${pool.toLowerCase()}`;
   return blake2b(concatBytes(keys.ovk, bigIntToBytesLE(keys.ivk, 32), encoder.encode(scope)), {
     dkLen: 32,
@@ -323,8 +339,9 @@ function storeKey({ keys, pool }: IndexedDbStoreOptions): Uint8Array {
   });
 }
 
-function databaseName(key: Uint8Array): string {
-  const digest = blake2b(encoder.encode('database'), {
+/** `holding` keeps an account's databases apart; the scan's own is 'database'. */
+export function databaseName(key: Uint8Array, holding = 'database'): string {
+  const digest = blake2b(encoder.encode(holding), {
     key,
     dkLen: 16,
     personalization: DB_NAME_PERSONALIZATION,
@@ -451,14 +468,14 @@ function decodeSwap(plaintext: Uint8Array): SwapRecord {
   };
 }
 
-function request<T>(req: IDBRequest<T>): Promise<T> {
+export function request<T>(req: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error ?? new StoreError('IndexedDB request failed'));
   });
 }
 
-function done(tx: IDBTransaction): Promise<void> {
+export function transactionDone(tx: IDBTransaction): Promise<void> {
   return new Promise((resolve, reject) => {
     tx.oncomplete = () => resolve();
     tx.onabort = () => reject(tx.error ?? new StoreError('IndexedDB transaction aborted'));

@@ -11,7 +11,7 @@ export class FeeNoteShort extends Error {
     super(
       lessHelps
         ? 'This amount uses up every ETH deposit that could pay the relayer fee. Use a little less, or deposit more ETH.'
-        : 'The relayer fee comes from a separate ETH deposit, and you don’t have one to spare. A small one is enough.',
+        : 'This token can’t pay the relayer fee, so private ETH has to, and you have none to spare. A small deposit is enough.',
       options,
     );
     this.lessHelps = lessHelps;

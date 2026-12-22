@@ -12,6 +12,8 @@ export type LocalChain = {
   usdc: `0x${string}`;
   /** The chain's own RelayerRegistry, set when `pnpm dev:chain` also runs a local relayer; null otherwise. */
   registry: `0x${string}` | null;
+  /** The relay router's FeeForwarder; null keeps relayer fees on private ETH notes (ADR-0049). */
+  feeForwarder: `0x${string}` | null;
   /** A second mock token, so a swap between two stablecoins can be tried; null on an older dev chain. */
   dai: `0x${string}` | null;
   /**
@@ -59,6 +61,7 @@ function read(): LocalChain | null {
       : 0n,
     usdc,
     registry: address(env.VITE_MOOR_REGISTRY_LOCAL),
+    feeForwarder: address(env.VITE_MOOR_FEE_FORWARDER_LOCAL),
     dai: address(env.VITE_MOOR_DAI_LOCAL),
     swap: swapVenue(),
     governance: address(env.VITE_MOOR_GOVERNANCE_LOCAL),

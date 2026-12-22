@@ -510,3 +510,36 @@
     color: var(--ink);
   }
 }
+
+/* ---- A withdrawal its relayer left halfway ---- */
+.waiting {
+  display: grid;
+  gap: 6px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  box-shadow: inset 0 0 0 1px var(--trade-in-line-hover);
+}
+.waiting + .waiting {
+  margin-top: 4px;
+}
+.waiting__title {
+  margin: 0;
+  font-size: var(--fs-ui);
+  font-weight: 600;
+  line-height: 20px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.waiting__text {
+  margin: 0;
+  font-size: var(--fs-xs);
+  line-height: 18px;
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+.waiting__acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 4px;
+}

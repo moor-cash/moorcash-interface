@@ -561,6 +561,40 @@ describe('RelayClient', () => {
     expect(req.released).toEqual([10n]);
   });
 
+  it('moves on when only the relayer asked is at fault, and still simulates for the next one', async () => {
+    const broke = await relayer(10n, accepting());
+    const good = await relayer(10n, accepting());
+    const asked: string[] = [];
+    const simulate = (_tx: PreparedTransaction, listing: RelayerListing) => {
+      asked.push(listing.address);
+      return listing === broke.listing
+        ? Promise.reject(new RelayError('simulation_failed', 'reverts', 'InsufficientStake'))
+        : Promise.resolve();
+    };
+    const req = request();
+    const events: RelayProgress[] = [];
+    const result = await client([broke, good], events, 2_000, {
+      pool: { ...pool, simulate },
+    }).submit(req);
+    expect(result.relayer).toBe(good.listing);
+    expect(asked).toEqual([broke.listing.address, good.listing.address]);
+    expect(broke.posts).toHaveLength(0);
+    // The same proof goes to the next relayer at the same fee.
+    expect(req.released).toEqual([]);
+    expect(events.some((e) => e.type === 'failover')).toBe(true);
+  });
+
+  it('frees the notes when every relayer is at fault', async () => {
+    const broke = await relayer(10n, accepting());
+    const req = request();
+    const simulate = () =>
+      Promise.reject(new RelayError('simulation_failed', 'reverts', 'InsufficientStake'));
+    await expect(
+      client([broke], [], 2_000, { pool: { ...pool, simulate } }).submit(req),
+    ).rejects.toMatchObject({ reason: 'InsufficientStake' });
+    expect(req.released).toEqual([10n]);
+  });
+
   it('does not take a relayer at its word: a claimed confirmation that the pool does not show fails over', async () => {
     const liar = await relayer(10n, (req, _body, res) =>
       req.method === 'POST'

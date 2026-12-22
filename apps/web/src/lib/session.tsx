@@ -584,6 +584,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
               setLocalPool(pool);
               setLocalAddress(pool.freshAddress());
               showLocal(pool);
+              void pool
+                .waitingWithdrawals()
+                .then((list) => {
+                  if (list.length > 0)
+                    notify('A withdrawal hasn’t reached its wallet. Open Withdraw to finish it.');
+                })
+                // Withdraw reads them again when it opens.
+                .catch(() => undefined);
             },
           }
         : {}),

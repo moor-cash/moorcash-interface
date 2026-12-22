@@ -220,15 +220,16 @@ export const NO_PROTECTION = 1;
 export const NATIVE_NUDGE_USD = 5;
 
 /**
- * Relayers are paid in the native coin from the private balance, so a deposit of only tokens would leave every
+ * Where relayers can only be paid from a private note of the native coin, a deposit of only tokens would leave every
  * private action sent from the wallet. Returns how much native coin to suggest moving in too, or null when no nudge
- * applies: the wallet sends anyway, the deposit is the native coin, the private side already holds enough, the
- * wallet has none, or the price is unknown.
+ * applies: the fee comes out of the amount (ADR-0049), the wallet sends anyway, the deposit is the native coin, the
+ * private side already holds enough, the wallet has none, or the price is unknown.
  */
 export function nativeNudge({
   depositing,
   native,
   relay,
+  feeFromAmount,
   privateNative,
   walletNative,
   price,
@@ -236,11 +237,13 @@ export function nativeNudge({
   depositing: Symbol;
   native: Symbol;
   relay: 'network' | 'self';
+  feeFromAmount: boolean;
   privateNative: number;
   walletNative: number;
   price: number | null;
 }): number | null {
-  if (relay === 'self' || depositing === native || !price || walletNative <= 0) return null;
+  if (feeFromAmount || relay === 'self' || depositing === native || !price || walletNative <= 0)
+    return null;
   if (privateNative * price >= NATIVE_NUDGE_USD) return null;
   return Math.min(NATIVE_NUDGE_USD / price, walletNative);
 }

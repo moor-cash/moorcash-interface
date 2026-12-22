@@ -50,6 +50,7 @@ import {
   type PaidAmount,
   type Symbol,
 } from '../lib/market';
+import { poolChain } from '../lib/poolChains';
 import { NETWORKS } from '../lib/onchain';
 import { useMask, useSession } from '../lib/session';
 import { sanctionsBlock, useSanctions } from '../lib/sanctions';
@@ -255,6 +256,7 @@ function MoveInForm({ onDone }: { onDone: (message: string) => void }) {
     depositing: symbol,
     native,
     relay: settings.relay,
+    feeFromAmount: !!poolChain(chain)?.feeForwarder,
     privateNative: privateBalance[native] ?? 0,
     walletNative: publicBalance[native] ?? 0,
     price: priceOf(native),

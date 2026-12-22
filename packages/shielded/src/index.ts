@@ -22,7 +22,9 @@ export {
 export type { DecryptedNote, DecryptedOutgoing, EncryptNoteParams } from './encryption';
 export { f4jumble, f4jumbleInverse } from './f4jumble';
 export { DEPOSIT_FEE_BPS, WITHDRAW_FEE_BPS, depositFeeOf, moorFeeOf } from './fees';
-export { FollowUpError, payFollowUps } from './follow-up';
+export { enteredFor, feeAccountAddress, feePartOf, feeTermsJson, newFeeTerms } from './fee-terms';
+export type { FeeForwarderRef, FeeFromAmount, FeeTerms } from './fee-terms';
+export { FollowUpError, payFollowUps, waitUntilSeen } from './follow-up';
 export type { FollowUpOptions, SubmitPrepared } from './follow-up';
 export { FOLLOW_UP_MEMO_TAG, followUpMemo, parseFollowUpMemo } from './follow-up-memo';
 export { DIVERSIFIED_BASE_DST, GROUP_ORDER, diversifiedBase } from './group';
@@ -63,6 +65,7 @@ export {
   poolReader,
   rankRelayers,
   relayBody,
+  relayRouterCalldata,
   secureRandomBelow,
 } from './relayer';
 export type {
@@ -121,3 +124,5 @@ export type {
   TransactionBuilderOptions,
   TransactionSubmitter,
 } from './tx';
+export { WithdrawalLog } from './withdrawal-log';
+export type { LoggedWithdrawal } from './withdrawal-log';

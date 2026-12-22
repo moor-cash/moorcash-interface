@@ -56,9 +56,9 @@ Send funds from your private balance to any wallet, your own included. The Moor 
 
 ## Who sends your transaction
 
-By default the app picks a relayer to send private transactions for you, so your wallet does not appear on chain. The relayer charges a fee in the native coin, so keep a little private ETH (or BNB) to pay it. You can turn this off in Settings and send from your own wallet instead. Your wallet then shows up as the sender.
+By default the app picks a relayer to send private transactions for you, so your wallet does not appear on chain. The relayer charges a fee, which on Robinhood Chain comes out of what you swap, send or withdraw, so you do not need to deposit ETH first. You can turn this off in Settings and send from your own wallet instead. Your wallet then shows up as the sender.
 
-If no relayer takes fees on that chain, or your private balance has too little native coin for the fee, the app sends from your own wallet and says so in the review before you confirm. Cancel if you don't want that. See [Relayers](/docs/relayers).
+If no relayer takes fees on that chain, or the fee can be paid neither from the token nor from private native coin, the app sends from your own wallet and says so in the review before you confirm. Cancel if you don't want that. See [Relayers](/docs/relayers).
 
 ## Lock when you are done
 

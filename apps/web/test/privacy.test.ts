@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   fallbackNote,
   feeNote,
+  relayerPart,
   walletChoice,
   withdrawFeeNote,
   type Relay,
@@ -24,15 +25,13 @@ const base: Relay = {
 describe('fee lines', () => {
   it('names the Moor fee and the relayer fee separately', () => {
     expect(feeNote(base, { moorRate: 0.001 })).toBe(
-      'Includes a 0.10% Moor fee. Relayer fee: 0.003 ETH from your private ETH.',
+      'Includes a 0.10% Moor fee. Relayer fee: 0.003 ETH.',
     );
   });
 
   it('shows the band range before an automatic pick is drawn', () => {
     const auto = { ...base, auto: true, feeFrom: 0.003, fee: 0.0035 };
-    expect(feeNote(auto)).toBe(
-      'Relayer fee: 0.003–0.0035 ETH from your private ETH. The exact fee is in the review.',
-    );
+    expect(feeNote(auto)).toBe('Relayer fee: 0.003–0.0035 ETH. The exact fee is in the review.');
   });
 
   it('has no relayer fee when the wallet sends', () => {
@@ -54,11 +53,43 @@ describe('fee lines', () => {
 
   it('puts the Moor fee of a withdrawal on the amount entered', () => {
     expect(withdrawFeeNote(base, 0.001)).toBe(
-      'Moor fee: 0.10% of the amount entered. Relayer fee: 0.003 ETH from your private ETH.',
+      'Moor fee: 0.10% of the amount entered. Relayer fee: 0.003 ETH.',
     );
     expect(withdrawFeeNote({ ...base, relay: 'self', fee: 0 }, 0.001)).toBe(
       'Moor fee: 0.10% of the amount entered.',
     );
+  });
+});
+
+describe('what the relayers of an action take', () => {
+  it('is the native coin, once per transaction, when a private note or the route pays', () => {
+    const { amount, token } = relayerPart(base, 3);
+    expect(amount).toBeCloseTo(0.009, 12);
+    expect(token).toBe('ETH');
+  });
+
+  it('is the token that moves when the plan takes it from there', () => {
+    const fee = { fromPaid: 6, onTop: 3 };
+    expect(relayerPart(base, 2, { fee, token: 'USDC', plannedFee: 0.003 })).toEqual({
+      amount: 9,
+      token: 'USDC',
+    });
+  });
+
+  it('follows the relayer drawn since the plan, and shows the band before', () => {
+    const fee = { fromPaid: 7, onTop: 0 };
+    const own = { fee, token: 'USDC', plannedFee: 0.0035 };
+    const auto = { ...base, auto: true, feeFrom: 0.003, fee: 0.0035 };
+    const undrawn = relayerPart(auto, 1, own);
+    expect(undrawn.amount).toBeCloseTo(7, 9);
+    expect(undrawn.from).toBeCloseTo(6, 9);
+    const drawn = relayerPart({ ...auto, fee: 0.003, order: [] }, 1, own);
+    expect(drawn.amount).toBeCloseTo(6, 9);
+    expect(drawn.from).toBeUndefined();
+  });
+
+  it('is nothing when the wallet sends', () => {
+    expect(relayerPart({ ...base, relay: 'self', fee: 0 }, 2).amount).toBe(0);
   });
 });
 

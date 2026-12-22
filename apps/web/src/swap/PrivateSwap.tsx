@@ -49,7 +49,16 @@ import { resultAmount, useInlineRun } from './inlineRun';
 import { relayerRow, useDepositFirst, useDepositForFees, visibleRow } from './rows';
 import { TIPS } from './tips';
 import { minOutFor, splitProblem, swapRelayFees } from '../lib/split';
-import { drawRelay, feeSummary, feeNote, senderNote, useRelay, walletChoice } from './privacy';
+import {
+  drawRelay,
+  feeSummary,
+  feeNote,
+  relayerPart,
+  senderNote,
+  useFeePricing,
+  useRelay,
+  walletChoice,
+} from './privacy';
 import { Fanout, type Recipient } from './PrivatePanel';
 import type {
   Done,
@@ -71,7 +80,7 @@ const baseUnits = (chain: ChainId, s: Symbol) =>
   NETWORKS[chain].tokens[s]?.decimals ?? tokenInfo(s).custom?.decimals ?? 18;
 
 /** The router's price for what is typed, read again when the pair or amount changes or the ring runs out. */
-function useLocalQuote(from: Symbol, to: Symbol, amount: string) {
+function useLocalQuote(from: Symbol, to: Symbol, amount: string, relayFee: number) {
   const { pool } = useLocalAction();
   const { chain } = useSession();
   const [tick, setTick] = useState(0);
@@ -82,14 +91,14 @@ function useLocalQuote(from: Symbol, to: Symbol, amount: string) {
     failed: string | null;
   } | null>(null);
   const pair = `${chain}:${from}>${to}`;
-  const key = `${pair}:${amount}:${tick}`;
+  const key = `${pair}:${amount}:${relayFee}:${tick}`;
   const value = parseFloat(amount) || 0;
   useEffect(() => {
     if (!pool || !value) return;
     let live = true;
     const timer = window.setTimeout(() => {
       pool
-        .quoteSwap(localToken(from), localToken(to), amount)
+        .quoteSwap(localToken(from), localToken(to), amount, relayFee)
         .then((quote) => {
           if (live) setResult({ key, pair, quote, failed: null });
         })
@@ -103,7 +112,7 @@ function useLocalQuote(from: Symbol, to: Symbol, amount: string) {
       live = false;
       window.clearTimeout(timer);
     };
-  }, [pool, from, to, amount, value, key, pair]);
+  }, [pool, from, to, amount, relayFee, value, key, pair]);
   const current = result?.key === key ? result : null;
   // No pool, no router: nothing is on its way, so the Buy side stays empty instead of spinning.
   const loading = !!pool && value > 0 && !current;
@@ -177,13 +186,16 @@ function PrivateSwapForm() {
     setUnpaid(0);
   });
   const liveRelay = useRelay();
+  const relayFee = liveRelay.relay === 'network' ? liveRelay.fee : 0;
+  // Only sends that follow the swap pay their fee in the token bought.
+  const pricing = useFeePricing(relayFee, ...(toPicked && sendOn ? [from, to] : [from]));
   const {
     quote: fresh,
     previous,
     failed,
     loading,
     refresh,
-  } = useLocalQuote(from, to, toPicked ? amount : '');
+  } = useLocalQuote(from, to, toPicked ? amount : '', relayFee);
   // The quote refreshes quietly on a timer while the form is idle; no countdown is drawn beside the amount.
   const idle = run.phase === 'idle';
   useEffect(() => {
@@ -239,7 +251,6 @@ function PrivateSwapForm() {
       )
     : null;
   const addressesOk = problem === null;
-  const relayFee = liveRelay.relay === 'network' ? liveRelay.fee : 0;
   let plan: LocalSwapPlan | null = null;
   let planned: PlanProblem | null = null;
   if (
@@ -258,7 +269,14 @@ function PrivateSwapForm() {
   }
   // Every transaction pays its relayer: merges first, the swap, then one follow-up send per three extra addresses.
   const transactions = plan ? plan.merges + 1 + plan.followUpSends : 1;
-  const relayFees = swapRelayFees(relayFee, transactions);
+  // The route pays its own relayer in ETH; merges before it pay in the token sold.
+  const ownFee = plan?.ownFee ?? null;
+  const relayerFees = relayerPart(liveRelay, transactions - (ownFee ? (plan?.merges ?? 0) : 0));
+  const mergeFees = ownFee
+    ? relayerPart(liveRelay, 0, { fee: ownFee, token: from, plannedFee: relayFee })
+    : null;
+  // What a private note of the native coin still has to pay.
+  const relayFees = plan?.inRoute ? 0 : swapRelayFees(relayFee, transactions);
   const depositFirst = useDepositFirst()(from);
   const depositForFees = useDepositForFees()(relayFees);
 
@@ -282,6 +300,7 @@ function PrivateSwapForm() {
     label = 'Keep a little of the output yourself, or add another address';
   else if (minOut > quote.amountOut)
     label = `More than the swap returns (${fmt(quote.out, decimalsOf(to))} ${plainSymbol(to)})`;
+  else if (pricing) label = 'Getting the relayer fee…';
   else if (planned) {
     label = planned.label;
     disabled = !(planned.deposit && depositForFees);
@@ -367,17 +386,20 @@ function PrivateSwapForm() {
                 : `Paying more addresses (${step.index} of ${step.total})`;
         };
         const note = (text: string) => progress(group ? `${group}: ${text}` : text);
+        const before = local.pool?.swaps()[0]?.id;
         await local
           .run((pool) => pool.swap(params, note, local.relayFor(drawn), onStep), {
             engine: (pool) => pool.swaps()[0]?.id,
             facts: {
               moorFee: feePaid(value * FEE.privateSwap, sold),
-              ...relayerFeeFacts(drawn, total),
+              ...relayerFeeFacts(drawn, relayerPart(drawn, total)),
             },
           })
           .catch(unpaidFollowUps);
         const latest = local.pool?.swaps()[0];
-        if (!latest) return 'Swap done.';
+        // The scan can be behind the chain; the newest swap it knows is then an earlier one.
+        if (!latest || latest.id === before)
+          return `Swapped ${resultAmount(value)} ${sold} for ${bought}.`;
         const entered = `${resultAmount(latest.entered)} ${sold}`;
         if (paid === 0)
           return `Swapped ${entered} for ${resultAmount(latest.amountOut)} ${bought}.`;
@@ -403,7 +425,7 @@ function PrivateSwapForm() {
         }}
         usdValue={usdOf(value, from)}
         balance={balance}
-        spendable={from === native && relayFee > 0 ? Math.max(balance - relayFee, 0) : balance}
+        spendable={local.pool?.spendable('swap', from, relayFee) ?? balance}
       />
       <FlipButton
         onClick={() => {
@@ -473,12 +495,12 @@ function PrivateSwapForm() {
           fee={feeSummary(
             [
               { amount: value * FEE.privateSwap, token: from },
-              { amount: relayFees, token: native },
+              relayerFees,
+              ...(mergeFees ? [mergeFees] : []),
             ],
             {
               pending: !!liveRelay.noPool,
-              upTo:
-                liveRelay.auto && !liveRelay.order && liveRelay.feeFrom * transactions < relayFees,
+              upTo: liveRelay.auto && !liveRelay.order && liveRelay.feeFrom < relayFee,
             },
           )}
         >
@@ -509,11 +531,19 @@ function PrivateSwapForm() {
                   label: <Term tip={TIPS.route}>Route</Term>,
                   value: quote.route,
                 },
-                relayerRow(
-                  liveRelay,
-                  relayFees,
-                  liveRelay.auto && !liveRelay.order ? liveRelay.feeFrom * transactions : undefined,
-                ),
+                relayerRow(liveRelay, relayerFees),
+                !!mergeFees &&
+                  mergeFees.amount > 0 && {
+                    key: 'merge-fees',
+                    label: <Term tip={TIPS.mergeFees}>Combining notes</Term>,
+                    value: (
+                      <FeeCell
+                        amount={mergeFees.amount}
+                        token={mergeFees.token}
+                        {...(mergeFees.from === undefined ? {} : { from: mergeFees.from })}
+                      />
+                    ),
+                  },
                 transactions > 1 && {
                   key: 'txs',
                   label: <Term tip={transactionsTip}>Transactions</Term>,
@@ -561,7 +591,7 @@ function PrivateSwapForm() {
           onCancel={() => local.feeAsk?.answer(false)}
         />
       )}
-      <Reveal show={!!planned?.note && run.phase !== 'running'} gap={6}>
+      <Reveal show={!!planned?.note && !pricing && run.phase !== 'running'} gap={6}>
         <p className="rate__note rate__note--warn" role="status">
           {planned?.note}
         </p>

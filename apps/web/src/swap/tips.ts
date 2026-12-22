@@ -1,7 +1,9 @@
 /** Short explanations behind the (?) and (!) next to trade terms. Wording follows the Fees and How privacy works docs. */
 export const TIPS = {
   relayer:
-    'A relayer sends the transaction and pays its gas, so your wallet is not shown as the sender. You pay it back from your private balance in the chain’s native coin.',
+    'A relayer sends the transaction and pays its gas, so your wallet is not shown as the sender. Its fee comes out of what you swap, send or withdraw. A send uses private ETH instead when you have some, so it doesn’t show which token moved.',
+  mergeFees:
+    'Your balance is in several notes, so they are combined before the swap. Each of those transactions pays its relayer in the token you sell.',
   walletGas:
     'Your wallet sends this one and pays the network gas itself, so it shows as the sender.',
   route:

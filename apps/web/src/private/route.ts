@@ -25,6 +25,8 @@ export type Route = {
   hops: SwapHop[];
   /** Tokens between the input and the output, router side (the wrapped native coin for ETH). */
   via: Address[];
+  /** What the first of two hops pays out, in the token between them. */
+  firstOut?: bigint;
   /** For the review: "Uniswap v3 0.05%", "Uniswap v2, then v4 0.30%". */
   label: string;
 };
@@ -124,12 +126,12 @@ const MAX_UINT128 = (1n << 128n) - 1n;
  */
 const QUOTE_GAS = 3_000_000n;
 
-type Leg = { amountOut: bigint; hop: SwapHop };
+export type Leg = { amountOut: bigint; hop: SwapHop };
 
 const lower = (a: Address) => a.toLowerCase();
 
 /** Every pool between `tokenIn` and `tokenOut` the venue can quote for `amountIn`; failed quotes (no pool) drop out. */
-async function quoteLegs(
+export async function quoteLegs(
   client: PublicClient,
   venue: UniswapVenue,
   tokenIn: Address,
@@ -209,7 +211,7 @@ async function quoteLegs(
   return (await Promise.all(quotes)).filter((q): q is Leg => q !== null);
 }
 
-const best = (legs: Leg[]): Leg | null =>
+export const bestLeg = (legs: readonly Leg[]): Leg | null =>
   legs.reduce<Leg | null>((top, leg) => (!top || leg.amountOut > top.amountOut ? leg : top), null);
 
 export function hopLabel(hop: SwapHop): string {
@@ -230,7 +232,7 @@ export async function bestRoute(
   tokenOut: Address,
   amountIn: bigint,
 ): Promise<Route | null> {
-  const direct = best(await quoteLegs(client, venue, tokenIn, tokenOut, amountIn));
+  const direct = bestLeg(await quoteLegs(client, venue, tokenIn, tokenOut, amountIn));
   let top: Route | null = direct
     ? {
         amountOut: direct.amountOut,
@@ -242,14 +244,15 @@ export async function bestRoute(
 
   const weth = venue.weth;
   if (lower(tokenIn) !== lower(weth) && lower(tokenOut) !== lower(weth)) {
-    const first = best(await quoteLegs(client, venue, tokenIn, weth, amountIn));
+    const first = bestLeg(await quoteLegs(client, venue, tokenIn, weth, amountIn));
     if (first) {
-      const second = best(await quoteLegs(client, venue, weth, tokenOut, first.amountOut));
+      const second = bestLeg(await quoteLegs(client, venue, weth, tokenOut, first.amountOut));
       if (second && (!top || second.amountOut > top.amountOut)) {
         top = {
           amountOut: second.amountOut,
           hops: [first.hop, second.hop],
           via: [weth],
+          firstOut: first.amountOut,
           label: `Uniswap ${hopLabel(first.hop)}, then ${hopLabel(second.hop)} through WETH`,
         };
       }

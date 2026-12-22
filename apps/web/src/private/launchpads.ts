@@ -37,7 +37,7 @@ export type LaunchpadVenue = {
   permit2: Address;
 };
 
-type Call = {
+export type Call = {
   target: Address;
   value: bigint;
   data: Hex;
@@ -46,9 +46,9 @@ type Call = {
   valueIsAmount: boolean;
 };
 
-const NONE = maxUint256;
+export const NONE = maxUint256;
 /** Written where a call's amount goes, then found again to record its offset; the executor overwrites it. */
-const AMOUNT_MARKER = BigInt(`0x${'a1'.repeat(15)}`);
+export const AMOUNT_MARKER = BigInt(`0x${'a1'.repeat(15)}`);
 /** A made-up caller for simulations; its balances exist only inside the eth_call. */
 const SIMULATOR: Address = '0x00000000000000000000000000000000000c0ffe';
 /** Graduated Pons V2 pools: fee 0 (the hook takes fees), tick spacing 200. */
@@ -77,7 +77,7 @@ const ADAPTER_ABI = parseAbi([
   'struct ExactInputParams { bytes path; address recipient; uint256 amountIn; uint256 amountOutMinimum; }',
   'function exactInput(ExactInputParams params) payable returns (uint256 amountOut)',
 ]);
-const CALLS_TYPE = [
+export const CALLS_TYPE = [
   {
     type: 'tuple[][]',
     components: [
@@ -100,7 +100,7 @@ function offsetOf(data: Hex, word: bigint): bigint {
   return at < 0 || at % 2 !== 0 ? NONE : BigInt(at / 2);
 }
 
-const call = (
+export const call = (
   target: Address,
   data: Hex,
   amount: boolean,
@@ -153,8 +153,8 @@ export function ponsCalls(
   info: PonsToken,
   buying: boolean,
 ): Call[] {
-  const native = lower(info.quote) === lower(venue.weth);
   if (!info.graduated) {
+    const native = lower(info.quote) === lower(venue.weth);
     if (buying) {
       const buy = encodeFunctionData({
         abi: PONS_CURVE_ABI,
@@ -172,12 +172,26 @@ export function ponsCalls(
     });
     return [approve(token, info.curve), call(info.curve, sell, true, true)];
   }
-  // Graduated: the hooked v4 pool through the Universal Router (V4_SWAP: swap exact in, settle all, take all).
-  const currencyQuote = native ? zeroAddress : info.quote;
+  return v4Calls(venue, buying ? currencyFor(info) : token, buying ? token : currencyFor(info), {
+    ...PONS_POOL,
+    hooks: venue.pons.hook,
+  });
+
+  function currencyFor({ quote }: PonsToken): Address {
+    return lower(quote) === lower(venue.weth) ? zeroAddress : quote;
+  }
+}
+
+/** A swap of all of `payIn` in one v4 pool through the Universal Router; the zero address is the native coin. */
+export function v4Calls(
+  venue: Pick<LaunchpadVenue, 'weth' | 'universalRouter' | 'permit2'>,
+  payIn: Address,
+  takeOut: Address,
+  pool: { fee: number; tickSpacing: number; hooks: Address },
+): Call[] {
   const [currency0, currency1] =
-    lower(currencyQuote) < lower(token) ? [currencyQuote, token] : [token, currencyQuote];
-  const payIn = buying ? currencyQuote : token;
-  const takeOut = buying ? token : currencyQuote;
+    lower(payIn) < lower(takeOut) ? [payIn, takeOut] : [takeOut, payIn];
+  // V4_SWAP: swap exact in, settle all, take all.
   const swap = encodeAbiParameters(
     [
       {
@@ -203,13 +217,7 @@ export function ponsCalls(
     ],
     [
       {
-        poolKey: {
-          currency0,
-          currency1,
-          fee: PONS_POOL.fee,
-          tickSpacing: PONS_POOL.tickSpacing,
-          hooks: venue.pons.hook,
-        },
+        poolKey: { currency0, currency1, ...pool },
         zeroForOne: lower(payIn) === lower(currency0),
         amountIn: AMOUNT_MARKER,
         amountOutMinimum: 0n,
@@ -256,7 +264,7 @@ export function ponsCalls(
   ];
 }
 
-const unwrap = (venue: LaunchpadVenue) =>
+export const unwrap = (venue: Pick<LaunchpadVenue, 'weth'>) =>
   call(
     venue.weth,
     encodeFunctionData({ abi: WETH_ABI, functionName: 'withdraw', args: [AMOUNT_MARKER] }),
@@ -264,7 +272,7 @@ const unwrap = (venue: LaunchpadVenue) =>
     false,
   );
 
-const approve = (token: Address, spender: Address) =>
+export const approve = (token: Address, spender: Address) =>
   call(
     token,
     encodeFunctionData({ abi: erc20Abi, functionName: 'approve', args: [spender, AMOUNT_MARKER] }),
@@ -272,7 +280,7 @@ const approve = (token: Address, spender: Address) =>
     false,
   );
 
-function callsHop(calls: Call[]): SwapHop {
+export function callsHop(calls: Call[]): SwapHop {
   return { version: 'calls', route: hexToBytes(encodeAbiParameters(CALLS_TYPE, [[calls]])) };
 }
 
@@ -401,17 +409,23 @@ export async function launchpadRoute(
   ]);
   if (!outInfo && !inInfo) return null;
   const label = (info: PonsToken) => (info.graduated ? 'its Pons v4 pool' : 'the Pons curve');
-  const candidates: { hops: SwapHop[]; via: Address[]; label: string }[] = [];
+  const candidates: Omit<Route, 'amountOut'>[] = [];
 
   if (outInfo && inInfo) {
     // Pons to Pons: sell into the first token's quote asset, then buy with it (same quote asset only).
     if (lower(inInfo.quote) === lower(outInfo.quote)) {
+      const sell = callsHop(ponsCalls(venue, tokenIn, inInfo, false));
+      const sold = await simulatePath(
+        client,
+        adapter,
+        tokenIn,
+        amountIn,
+        encodeSwapPath([tokenIn, inInfo.quote].map(BigInt), [sell]),
+      );
       candidates.push({
-        hops: [
-          callsHop(ponsCalls(venue, tokenIn, inInfo, false)),
-          callsHop(ponsCalls(venue, tokenOut, outInfo, true)),
-        ],
+        hops: [sell, callsHop(ponsCalls(venue, tokenOut, outInfo, true))],
         via: [inInfo.quote],
+        ...(sold ? { firstOut: sold } : {}),
         label: `Sold on ${label(inInfo)}, bought on ${label(outInfo)}`,
       });
     }
@@ -425,6 +439,7 @@ export async function launchpadRoute(
         candidates.push({
           hops: [first.hops[0]!, hop],
           via: [outInfo.quote],
+          firstOut: first.amountOut,
           label: `${first.label}, then bought on ${label(outInfo)}`,
         });
       }
@@ -443,10 +458,11 @@ export async function launchpadRoute(
         encodeSwapPath([tokenIn, inInfo.quote].map(BigInt), [hop]),
       );
       const second = sold ? await typed(inInfo.quote, tokenOut, sold) : null;
-      if (second && second.via.length === 0) {
+      if (sold && second && second.via.length === 0) {
         candidates.push({
           hops: [hop, second.hops[0]!],
           via: [inInfo.quote],
+          firstOut: sold,
           label: `Sold on ${label(inInfo)}, then ${hopLabel(second.hops[0]!)}`,
         });
       }

@@ -82,7 +82,7 @@ Moor is not live. No Moor contract is deployed on a main network. The first depl
 
 The Moor fee is written into the contracts. Changing it takes a contract upgrade approved by a vote of Moor token holders, which then waits 7 days before it applies. Fees collect in each token's vault, apart from user funds, and anyone can send them on to one fixed fee address. Nobody can redirect them.
 
-If a relayer sends your transaction, you also pay that relayer's own fee. The relayer sets it, and it is paid in the chain's native coin from your private balance. Moor takes no share of other relayers' fees. If you send a transaction from your own wallet, you pay network gas. The Interface shows every fee before you confirm. The [Fees](/docs/fees) page has the details.
+If a relayer sends your transaction, you also pay that relayer's own fee. The relayer sets it and is paid in the chain's native coin, from your private balance or out of the amount you move (section 16.2). Moor takes no share of other relayers' fees. If you send a transaction from your own wallet, you pay network gas. The Interface shows every fee before you confirm. The [Fees](/docs/fees) page has the details.
 
 ## 3.0 Assumption of risk
 
@@ -97,7 +97,7 @@ Using Moor carries real risk. By using the Services you accept these risks:
 - **Cryptographic risk.** Moor relies on Groth16, the Poseidon2 hash and standard encryption. A break in any of them, including one by a future quantum computer, could expose or endanger funds and history. The note encryption is not quantum-safe.
 - **Chain risk.** Each blockchain has operators with their own powers. On Robinhood Chain, the first chain, the operator screens transactions, can block or delay them, and can upgrade the chain itself. The same kind of risk applies to every later chain. Moor works only as well as the chain under it.
 - **Token risk.** Some token issuers can freeze addresses. If an issuer freezes the Moor vault for its token, that token is stuck there. Other tokens are not affected. Tokens bridged by a custodian, such as Binance-Peg tokens on BNB Chain, also depend on that custodian.
-- **Relayer risk.** Any relayer, ours included, can be offline, refuse your transaction or charge more than you expect, and other relayers can log your IP address. If no relayer takes fees on a chain, or your private balance has too little native coin for the fee, the Interface sends from your own wallet instead and says so before you confirm. Your wallet is then the public sender.
+- **Relayer risk.** Any relayer, ours included, can be offline, refuse your transaction or charge more than you expect, and other relayers can log your IP address. If no relayer takes fees on a chain, or the fee can be paid neither from the token nor from your private native coin, the Interface sends from your own wallet instead and says so before you confirm. Your wallet is then the public sender.
 - **Unlisted tokens.** Anyone can bring any token into the Protocol, and nobody reviews it. We list a few dozen tokens because they trade the most, which is not a recommendation or a promise about any of them; every other token is one you choose at your own risk. Its contract can charge fees on transfers, change or shrink balances, block addresses, stop working or be worthless, and its name and symbol can imitate another token. The Interface labels unlisted tokens with part of their address and marks one that goes by a listed token's name, but it cannot tell an honest token from a dishonest one. Losses from a token stay with that token's vault and its holders.
 - **Swap risk.** Private Swaps trade on Uniswap pools and launchpad curves that we do not run. A thin or manipulated market can give a bad price, a launchpad can charge taxes on early buys, cap a buy or stop trading when its token graduates, and a pool with a hook runs its own code during the swap. Your minimum output stops a swap from filling below it, and the price you are quoted can move before the swap runs. A swap through a launchpad or a hooked pool runs a list of calls you accept in the review; it can lose that swap's input but cannot reach other funds in the Protocol.
 - **Key risk.** Your keys come from your wallet's signature. If you lose that wallet, you lose your private balance. If someone gets the signature, they can see and spend your private balance on that chain.
@@ -347,7 +347,7 @@ Using our relayer is optional. The relayer list marks it "Run by Moor". You can 
 
 ### 16.2 Relayer fees
 
-Each relayer sets its own fee and publishes it. The fee is paid in the chain's native coin from your private balance and goes to the relayer in full. Moor takes no share of other relayers' fees.
+Each relayer sets its own fee and publishes it. The relayer receives the fee in the chain's native coin and in full. It is taken from your private native coin, or out of the amount you swap, send or withdraw. In the second case the Interface sells a small part of the token on a public pool in the same transaction, slightly more than the fee needs in case the price moves, and the relayer receives what the sale brings. The review shows the fee before you confirm. Moor takes no share of other relayers' fees.
 
 ### 16.3 The relayer registry
 

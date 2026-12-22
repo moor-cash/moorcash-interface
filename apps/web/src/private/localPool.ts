@@ -13,12 +13,17 @@ import {
   StoreConflictError,
   StoreError,
   TransactionBuilder,
+  WithdrawalLog,
   deriveShieldedKeys,
   depositVault,
   encodeAddress,
   evmChain,
+  feeAccountAddress,
+  feePartOf,
+  feeTermsJson,
   keyRootFromSignature,
   keyRootTypedData,
+  moorFeeOf,
   newPaymentAddress,
   payFollowUps,
   poolReader,
@@ -26,10 +31,15 @@ import {
   rpcEventSource,
   tokenAssetId,
   verifyKeyRootSignatures,
+  waitUntilSeen,
   workerProver,
+  type FeeForwarderRef,
+  type FeeFromAmount,
   type FeeIncrease,
   type FeeLaneTerms,
+  type FeeTerms,
   type IndexedDbStoreOptions,
+  type LoggedWithdrawal,
   type PoolEventSource,
   type PlannedPayment,
   type PreparedTransaction,
@@ -38,8 +48,10 @@ import {
   type RelayProgress,
   type RelayerListing,
   type ShieldedKeys,
+  type SpendPlan,
+  type SwapPlan,
 } from '@moor/shielded';
-import { poolAbi, vaultAbi } from '@moor/contracts';
+import { feeForwarderAbi, poolAbi, relayRouterAbi, vaultAbi } from '@moor/contracts';
 import { swapFeeOf } from '@moor/circuits';
 import {
   BaseError,
@@ -49,6 +61,7 @@ import {
   defineChain,
   erc20Abi,
   getAddress,
+  getContractAddress,
   http,
   zeroAddress,
   type Address,
@@ -59,7 +72,16 @@ import { NO_ROUTE } from '../lib/market';
 import type { PoolChain, PoolToken } from '../lib/poolChains';
 import { addCustomToken, customTokenAt, customTokens, readToken } from '../lib/tokens';
 import { launchpadRoute } from './launchpads';
-import { bestRoute, type Route } from './route';
+import {
+  feeSaleOf,
+  hopsPayingFee,
+  outputAfterFee,
+  priceSale,
+  salePath,
+  type FeeVenue,
+  type RouteFee,
+} from './feeRoute';
+import { bestRoute, quoteLegs, type Route } from './route';
 import { markBypassing, wentThroughRouter } from '../lib/bypass';
 import { fromUnits, toUnits } from '../lib/units';
 import { FeeNoteShort, smallerAmountHelps } from './feeNoteShort';
@@ -82,13 +104,48 @@ export type Progress = (note: string) => void;
 export type LocalToken = string;
 export type LocalBalances = Partial<Record<LocalToken, number>>;
 /** `proofs` counts every proof the action needed: merges, the action itself and any follow-up sends. */
-export type Done = { proofSeconds: number; txHash: Hex; relayer: Address | null; proofs: number };
+export type Done = {
+  proofSeconds: number;
+  txHash: Hex;
+  relayer: Address | null;
+  proofs: number;
+  /** What a withdrawal left for its recipient, once the Moor fee and the relayer's part came out of it. */
+  received?: number;
+  /** The one-time address where the relayer left the withdrawal instead of passing it on: see `waitingWithdrawals`. */
+  waiting?: Address;
+};
+/** A transaction that went through, with the version of it that did: each relayer may be handed another. */
+type Sent = Done & { tx: PreparedTransaction };
+/** A withdrawal that left the pool and still has to be passed on to its recipient. */
+export type WaitingWithdrawal = {
+  id: Address;
+  recipient: Address;
+  token: LocalToken;
+  amount: number;
+  /** The connected wallet is the recipient, so it can take everything without paying a fee. */
+  own: boolean;
+  /** Everything the recipient needs to claim it, as JSON. */
+  details: string;
+};
 /**
  * How a payment spends the notes: `merges` extra transactions first when more than two notes are needed.
  * `mixesLabels`: the notes come from more than one deposit, so the result can no longer be shown to come from one
  * deposit in a published set (ADR-0034).
  */
-export type LocalPlan = { notes: number; merges: number; mixesLabels: boolean };
+export type LocalPlan = {
+  notes: number;
+  merges: number;
+  mixesLabels: boolean;
+  /** Set when the relayers are paid in the token that moves; null when a private ETH note pays them. */
+  ownFee: OwnFee | null;
+};
+/** Relayer fees paid in the token that moves (ADR-0049), in that token. */
+export type OwnFee = {
+  /** Comes out of what a withdrawal's recipient gets. */
+  fromPaid: number;
+  /** Comes from the balance beside the amount entered: a send's own fee, and that of every merge. */
+  onTop: number;
+};
 /** A payment to someone else's Moor address, recovered from the chain with the outgoing viewing key. */
 export type LocalSent = {
   id: string;
@@ -133,9 +190,13 @@ export type LocalQuote = {
   swapFee: number;
   /** Which pools the swap goes through, as the review shows it; null on the test router. */
   route: string | null;
+  /** The route pays the relayer, and `amountOut` is what is left after it. */
+  paysRelayer: boolean;
 };
 /** A Private Swap as the review shows it: who is paid inside the swap's proof and who by follow-up sends. */
 export type LocalSwapPlan = LocalPlan & {
+  /** The route pays the relayer, so the swap itself needs no private ETH. */
+  inRoute: boolean;
   inProof: number;
   followUps: number;
   followUpSends: number;
@@ -211,6 +272,12 @@ export type LocalRelay = {
  */
 const TEST_FEE = 3000;
 
+/** How long to wait for a transaction to be deep enough for the scanner to see it, about a minute on Robinhood Chain. */
+const SEEN_TIMEOUT_MS = 300_000;
+
+/** How long a priced sale for the relayer fee stands before it is quoted again. */
+const SALE_QUOTE_MS = 15_000;
+
 const TEST_ROUTER_ABI = [
   {
     type: 'function',
@@ -229,6 +296,9 @@ const TEST_ROUTER_ABI = [
 class RejectedError extends Error {
   code = 4001;
 }
+
+/** A refusal already worded for the user. */
+class NotPossibleError extends Error {}
 
 const STAGE_NOTES: Record<ProveStage, string> = {
   loading: 'Loading the proving key',
@@ -291,13 +361,19 @@ export async function openLocalPool(
   const keys = deriveShieldedKeys(keyRootFromSignature(signatures[0]), evmChain(chain.chainId));
 
   const pool = await readPoolContext(client, chain.pool);
+  const router = relayRouter ? getAddress(relayRouter) : undefined;
+  const forwarder = router ? await forwarderOf(client, router, chain) : null;
+  const storeOptions = { keys, pool: pool.address };
   const { store, scanner } = await openScan(
     keys,
     pool.domain,
     rpcEventSource(client, pool.address),
-    { keys, pool: pool.address },
+    storeOptions,
     chain,
   );
+  const withdrawals = await WithdrawalLog.open(storeOptions);
+  const seenPollMs = chain.id === 'local' ? 250 : 2_000;
+  let closed = false;
 
   // The worker keeps the proving key after its first proof; the progress line follows the step it is on.
   let onStage: (stage: ProveStage) => void = () => {};
@@ -344,18 +420,39 @@ export async function openLocalPool(
       functionName: 'swapRouter',
     }));
   /** The route each pair and amount last quoted best at, so the swap takes the route its quote showed. */
-  const bestRoutes = new Map<string, Route>();
+  const bestRoutes = new Map<string, Route & { amountIn: bigint; pays: RouteFee | null }>();
   const routeKey = (from: LocalToken, to: LocalToken, entered: bigint) =>
     `${from}>${to}:${entered}`;
   /** Planning only counts notes, so any route will do; the swap itself refuses to run without its quote's route. */
-  const routeOf = (from: LocalToken, to: LocalToken, entered: bigint, forSwap: boolean) => {
-    if (chain.swap?.kind !== 'uniswap') return { fees: [TEST_FEE] };
+  const routeOf = (
+    from: LocalToken,
+    to: LocalToken,
+    entered: bigint,
+    forSwap: boolean,
+    /** Set when the route pays the relayer this much. */
+    fee = 0n,
+  ) => {
+    const venue = chain.swap;
+    if (venue?.kind !== 'uniswap') return { fees: [TEST_FEE] };
     const route = bestRoutes.get(routeKey(from, to, entered));
     if (!route) {
       if (forSwap) throw new Error('Get a price quote before you swap.');
       return { fees: [TEST_FEE] };
     }
-    return { hops: route.hops, via: route.via };
+    const hops =
+      fee > 0n && route.pays && router
+        ? hopsPayingFee({
+            venue,
+            relayRouter: router,
+            route,
+            tokenIn: routerToken(from),
+            tokenOut: routerToken(to),
+            amountIn: route.amountIn,
+            fee,
+            how: route.pays,
+          })
+        : route.hops;
+    return { hops, via: route.via };
   };
   const assetMap = () =>
     new Map(
@@ -373,7 +470,16 @@ export async function openLocalPool(
 
   const freshAddress = () => encodeAddress(newPaymentAddress(keys));
 
+  /** Whether a transaction that has not been scanned yet still holds notes of `token`, or of any token. */
+  const settling = (token?: LocalToken) => {
+    const { holds } = builder;
+    return scanner
+      .notes()
+      .some((n) => holds.has(n.nullifier) && (!token || n.note.assetId === assetOf(token)));
+  };
+
   const readable = (e: unknown) => {
+    if (e instanceof NotPossibleError || e instanceof FeeNoteShort) return e;
     if (e instanceof FeeNoteError)
       return new FeeNoteShort(
         smallerAmountHelps(
@@ -386,7 +492,12 @@ export async function openLocalPool(
         { cause: e },
       );
     if (e instanceof InsufficientFundsError)
-      return new Error('Not enough in your private balance for that.', { cause: e });
+      return new Error(
+        settling()
+          ? 'Your last transaction is still settling. Try again in a minute.'
+          : 'Not enough in your private balance for that.',
+        { cause: e },
+      );
     if (e instanceof InvalidAddressError)
       return new Error("That Moor address isn't valid on this network.", { cause: e });
     if (e instanceof RelayError) return new Error(relayMessage(e), { cause: e });
@@ -417,8 +528,207 @@ export async function openLocalPool(
       throw readable(e);
     }
   };
-  const relayOf = (relayFee: number) =>
-    relayFee > 0 ? { relay: { relayerFee: toUnits(relayFee.toFixed(18), 18) } } : {};
+  const wei = (relayFee: number) => (relayFee > 0 ? toUnits(relayFee.toFixed(18), 18) : 0n);
+
+  /** The token's address as the router knows it: WETH stands for the native coin. */
+  const routerToken = (token: LocalToken): Address =>
+    token === 'ETH' && chain.swap ? chain.swap.weth : tokenAddress(token);
+
+  /**
+   * The best route between two router-side tokens: Uniswap's plain pools, or a launchpad curve or hooked pool when
+   * either side is a Pons token.
+   */
+  const quoteRoute = async (tokenIn: Address, tokenOut: Address, amountIn: bigint) => {
+    const venue = chain.swap;
+    if (venue?.kind !== 'uniswap') return null;
+    const typed = (a: Address, b: Address, amount: bigint) =>
+      bestRoute(quoteClient, venue, a, b, amount);
+    const [plain, launchpad] = await Promise.all([
+      typed(tokenIn, tokenOut, amountIn),
+      adapterAddress().then((at) =>
+        launchpadRoute(quoteClient, venue, at, tokenIn, tokenOut, amountIn, typed),
+      ),
+    ]);
+    if (!plain || !launchpad) return plain ?? launchpad;
+    return launchpad.amountOut > plain.amountOut ? launchpad : plain;
+  };
+
+  /**
+   * The best route for a swap that also pays `fee`, with what is left to come out (ADR-0049 T2): from the WETH it goes
+   * through, or by selling a little of the token sold, else of the token bought. Null when none of these covers it.
+   */
+  const routePaying = async (
+    venue: FeeVenue & Parameters<typeof quoteLegs>[1],
+    tokenIn: Address,
+    tokenOut: Address,
+    amountIn: bigint,
+    fee: bigint,
+  ): Promise<(Route & { pays: RouteFee }) | null> => {
+    const isWeth = (a: Address) => a.toLowerCase() === venue.weth.toLowerCase();
+    if (isWeth(tokenIn)) {
+      const rest = amountIn > fee ? await quoteRoute(tokenIn, tokenOut, amountIn - fee) : null;
+      return rest && { ...rest, pays: { from: 'weth' } };
+    }
+    const route = await quoteRoute(tokenIn, tokenOut, amountIn);
+    if (!route) return null;
+    if (isWeth(tokenOut) || route.via.some(isWeth)) {
+      const amountOut = outputAfterFee(route, tokenOut, venue.weth, fee);
+      if (amountOut) return { ...route, amountOut, pays: { from: 'weth' } };
+      if (isWeth(tokenOut)) return null;
+    }
+    const saleOf = (token: Address) =>
+      feeSaleOf(token, venue.weth, fee, (a, b, amount) =>
+        quoteLegs(quoteClient, venue, a, b, amount),
+      );
+    const ofInput = await saleOf(tokenIn);
+    if (ofInput && ofInput.sold < amountIn) {
+      const rest = await quoteRoute(tokenIn, tokenOut, amountIn - ofInput.sold);
+      // Another route may now be best, and it may go through WETH; the sale pays on any of them.
+      if (rest) return { ...rest, pays: { from: 'sale', sale: ofInput, fee } };
+    }
+    const ofOutput = await saleOf(tokenOut);
+    if (!ofOutput || ofOutput.sold >= route.amountOut) return null;
+    return {
+      ...route,
+      amountOut: route.amountOut - ofOutput.sold,
+      pays: { from: 'sale', sale: ofOutput, fee },
+    };
+  };
+
+  /** The last sale priced for a relayer fee, by token; `from` is null when the token cannot be sold for it. */
+  const sales = new Map<LocalToken, { fee: bigint; at: number; from: FeeFromAmount | null }>();
+  const isNative = (token: LocalToken) =>
+    token === 'ETH' || tokenAddress(token).toLowerCase() === forwarder?.wrappedNative.toLowerCase();
+
+  /** How `token` can pay `fee` out of its own amount, priced now unless it was a moment ago. */
+  const priceFeeIn = async (token: LocalToken, fee: bigint): Promise<FeeFromAmount | null> => {
+    if (!forwarder || fee === 0n) return null;
+    if (isNative(token)) return { forwarder };
+    const last = sales.get(token);
+    if (last?.fee === fee && Date.now() - last.at < SALE_QUOTE_MS) return last.from;
+    const address = tokenAddress(token);
+    const weth = forwarder.wrappedNative;
+    const probe = await quoteRoute(weth, address, fee);
+    const priced =
+      probe &&
+      (await priceSale(fee, probe.amountOut, (amountIn) => quoteRoute(address, weth, amountIn)));
+    const from = priced && {
+      forwarder,
+      sale: { sold: priced.sold, path: salePath(address, weth, priced.result) },
+    };
+    sales.set(token, { fee, at: Date.now(), from });
+    return from;
+  };
+  /** The same from the last price, for planning without a wait; another fee is scaled to. */
+  const knownFeeIn = (token: LocalToken, fee: bigint): FeeFromAmount | null => {
+    if (!forwarder || fee === 0n) return null;
+    if (isNative(token)) return { forwarder };
+    const last = sales.get(token);
+    if (!last?.from?.sale) return null;
+    const { sold, path } = last.from.sale;
+    return {
+      forwarder,
+      sale: { sold: last.fee === fee ? sold : (sold * fee) / last.fee + 1n, path },
+    };
+  };
+  const takenFor = (fee: bigint, source: FeeFromAmount) => source.sale?.sold ?? fee;
+  /** The same for terms already made: what they keep from the recipient. */
+  const takenBy = (terms: FeeTerms) => (terms.sold > 0n ? terms.sold : terms.fee);
+
+  /** Where a payment's relayers are paid from: a separate private ETH note, or the amount itself. */
+  type PaidFrom = 'note' | 'amount';
+  type PaymentPlan = SpendPlan & { from: PaidFrom; ownFee: OwnFee | null };
+
+  /**
+   * Plans a payment and picks where its relayer fee comes from. A withdrawal pays out of the amount whenever the token
+   * can, so accounts with and without a private ETH note look alike; a send prefers the note, which keeps its token
+   * hidden (ADR-0049 T6).
+   */
+  const planPayment = (
+    kind: 'send' | 'withdraw',
+    token: LocalToken,
+    amount: bigint,
+    fee: bigint,
+  ): PaymentPlan => {
+    const plan = (relay?: FeeLaneTerms) => {
+      const params = { token: tokenAddress(token), amount, ...(relay && { relay }) };
+      return kind === 'send' ? builder.planSend(params) : builder.planWithdraw(params);
+    };
+    const fromNote = (): PaymentPlan => ({
+      ...plan(fee > 0n ? { relayerFee: fee } : undefined),
+      from: 'note',
+      ownFee: null,
+    });
+    const source = knownFeeIn(token, fee);
+    if (!source) return fromNote();
+
+    const show = (value: bigint) => fromUnits(value, decimalsOf(token));
+    const each = feePartOf(fee, source);
+    const fromAmount = (): PaymentPlan => {
+      try {
+        const spend = plan({ relayerFee: fee, fromAmount: source });
+        const payers = spend.merges + (kind === 'send' ? 1 : 0);
+        return {
+          ...spend,
+          from: 'amount',
+          ownFee: {
+            fromPaid: kind === 'withdraw' ? show(takenFor(fee, source)) : 0,
+            onTop: show(each * BigInt(payers)),
+          },
+        };
+      } catch (e) {
+        if (!(e instanceof InsufficientFundsError) || amount > scanner.balance(assetOf(token)))
+          throw e;
+        throw new NotPossibleError(
+          settling(token)
+            ? 'Your last transaction is still settling'
+            : 'Leave a little for the relayer fee',
+          { cause: e },
+        );
+      }
+    };
+    if (kind === 'withdraw') {
+      if (takenFor(fee, source) < amount - moorFeeOf(amount)) return fromAmount();
+      try {
+        return fromNote();
+      } catch (e) {
+        if (!(e instanceof FeeNoteError)) throw e;
+        throw new NotPossibleError('The relayer fee is more than that', { cause: e });
+      }
+    }
+    try {
+      return fromNote();
+    } catch (e) {
+      if (!(e instanceof FeeNoteError)) throw e;
+      return fromAmount();
+    }
+  };
+  const localPlan = ({ notes, merges, mixesLabels, ownFee }: PaymentPlan): LocalPlan => ({
+    notes,
+    merges,
+    mixesLabels,
+    ownFee,
+  });
+
+  /** A relayer's terms for one transaction, with the sale that pays them when they come out of the amount. */
+  const paidFrom = async (
+    from: PaidFrom,
+    token: LocalToken,
+    terms: FeeLaneTerms | undefined,
+  ): Promise<{ relay?: FeeLaneTerms }> => {
+    if (!terms) return {};
+    if (from === 'note') return { relay: terms };
+    const fromAmount = await priceFeeIn(token, terms.relayerFee);
+    if (!fromAmount)
+      throw new NotPossibleError(`No pool sells ${token} for the relayer fee right now.`);
+    return { relay: { ...terms, fromAmount } };
+  };
+  /** The fee of the relayer that goes first, which is what an action is planned with. */
+  const firstFee = (relay: LocalRelay | null | undefined) => {
+    const first = relay?.order[0]?.address.toLowerCase();
+    const listing = listRelayers().find((r) => r.address.toLowerCase() === first);
+    return listing?.feeByChain[String(chain.chainId)]?.[NATIVE_FEE_KEY] ?? 0n;
+  };
 
   const prepare = async (progress: Progress, build: () => Promise<PreparedTransaction>) => {
     try {
@@ -501,7 +811,7 @@ export async function openLocalPool(
   const selfRun = async (
     progress: Progress,
     build: (relay?: FeeLaneTerms) => Promise<PreparedTransaction>,
-  ): Promise<Done> => {
+  ): Promise<Sent> => {
     const { tx, proofSeconds } = await prepare(progress, () => build());
     let txHash: Hex;
     try {
@@ -514,14 +824,64 @@ export async function openLocalPool(
     }
     progress('Syncing your balance');
     await scanner.sync();
-    return { proofSeconds, txHash, relayer: null, proofs: 1 };
+    return { proofSeconds, txHash, relayer: null, proofs: 1, tx };
   };
 
   /** Notes a relayer that sent around the relay router, so its stake burn was skipped (ADR-0043 F3). */
   const checkRoute = async (hash: Hex, relayer: string) => {
-    if (!relayRouter) return;
+    if (!router) return;
     const sent = await client.getTransaction({ hash }).catch(() => null);
-    if (sent && !wentThroughRouter(sent.to, relayRouter)) markBypassing(relayer);
+    if (sent && !wentThroughRouter(sent.to, router)) markBypassing(relayer);
+  };
+
+  /**
+   * Keeps the terms of a withdrawal before any relayer has it. A relayer can leave the money at the one-time address,
+   * and nothing but these terms gets it out.
+   */
+  const keepTerms = async (tx: PreparedTransaction) => {
+    if (!forwarder || !tx.terms || tx.terms.recipient === zeroAddress) return;
+    try {
+      await withdrawals.add({
+        account: feeAccountAddress(forwarder, tx.terms),
+        terms: tx.terms,
+        forwarder: forwarder.address,
+        paidOut: -tx.extData.extAmount,
+        deadline: tx.extData.deadline,
+      });
+    } catch (e) {
+      builder.release(tx);
+      throw new NotPossibleError(
+        'Moor couldn’t save this withdrawal in your browser, so nothing was sent. Free up some space and try again.',
+        { cause: e },
+      );
+    }
+  };
+  const waitingNow = () =>
+    withdrawals.waiting(({ account, terms }) =>
+      terms.token === zeroAddress
+        ? client.getBalance({ address: account })
+        : client.readContract({
+            address: terms.token,
+            abi: erc20Abi,
+            functionName: 'balanceOf',
+            args: [account],
+          }),
+    );
+  const shownWaiting = ({ account: id, terms, forwarder: at, paidOut }: LoggedWithdrawal) => {
+    const token = tokenOf(terms.token);
+    const own = terms.recipient === account;
+    return {
+      id,
+      recipient: terms.recipient,
+      token: token ?? `${terms.token.slice(0, 6)}…${terms.token.slice(-4)}`,
+      amount: fromUnits(own ? paidOut : paidOut - takenBy(terms), token ? decimalsOf(token) : 18),
+      own,
+      details: JSON.stringify(
+        { chainId: chain.chainId, feeForwarder: at, claim: feeTermsJson(terms) },
+        null,
+        2,
+      ),
+    } satisfies WaitingWithdrawal;
   };
 
   /**
@@ -532,7 +892,7 @@ export async function openLocalPool(
     progress: Progress,
     build: (relay?: FeeLaneTerms) => Promise<PreparedTransaction>,
     relay: LocalRelay,
-  ): Promise<Done> => {
+  ): Promise<Sent> => {
     const relayers = listRelayers();
     const byAddress = new Map(relayers.map((r) => [r.address.toLowerCase(), r]));
     const order: RankedRelayer[] = relay.order.flatMap(({ address }) => {
@@ -550,7 +910,7 @@ export async function openLocalPool(
     const relayClient = new RelayClient({
       relayers,
       chainId: chain.chainId,
-      pool: poolReader(client, pool.address),
+      pool: poolReader(client, pool.address, router),
       allowHttp: true,
       confirmFeeIncrease: (inc: FeeIncrease) =>
         relay.confirmFeeIncrease({
@@ -567,6 +927,7 @@ export async function openLocalPool(
           prepare: async (terms) => {
             const step = await timed(progress, () => build(terms));
             proofSeconds = step.proofSeconds;
+            await keepTerms(step.tx);
             return step.tx;
           },
           release: (tx) => builder.release(tx),
@@ -576,7 +937,13 @@ export async function openLocalPool(
       progress('Syncing your balance');
       await scanner.sync();
       void checkRoute(result.txHash, result.relayer.address);
-      return { proofSeconds, txHash: result.txHash, relayer: result.relayer.address, proofs: 1 };
+      return {
+        proofSeconds,
+        txHash: result.txHash,
+        relayer: result.relayer.address,
+        proofs: 1,
+        tx: result.tx,
+      };
     } catch (e) {
       if (e instanceof RelayError && e.reason) await scanner.sync().catch(() => undefined);
       throw readable(e);
@@ -595,54 +962,132 @@ export async function openLocalPool(
     return relayedRun(progress, build, relay);
   };
 
+  /** Waits until the note a merge made can be spent. The scanner stays behind the head, so it is not there at once. */
+  const settled = async (progress: Progress, tx: PreparedTransaction) => {
+    const spends = new Set(tx.spends.map((n) => n.nullifier));
+    if (!scanner.notes().some((n) => spends.has(n.nullifier))) return;
+    progress('waiting for the network to settle it');
+    try {
+      await waitUntilSeen({ scanner, pollMs: seenPollMs, timeoutMs: SEEN_TIMEOUT_MS }, tx);
+    } catch (e) {
+      throw new NotPossibleError(
+        'Your notes were combined, but Moor can’t see the new one yet. Try again in a minute.',
+        { cause: e },
+      );
+    }
+  };
+
   /**
    * Merges first when the payment needs more than two notes (each merge a full transaction the scanner must see
    * before the next), then the payment itself. Every step is sent the same way as the payment.
    */
-  const pay = async (
+  const pay = async <P extends Pick<SpendPlan, 'merges' | 'needs'>>(
     progress: Progress,
-    plan: () => LocalPlan,
-    merge: (relay?: FeeLaneTerms) => Promise<PreparedTransaction>,
-    build: (relay?: FeeLaneTerms) => Promise<PreparedTransaction>,
+    plan: () => P,
+    merge: (plan: P, relay?: FeeLaneTerms) => Promise<PreparedTransaction>,
+    build: (plan: P, relay?: FeeLaneTerms) => Promise<PreparedTransaction>,
     relay?: LocalRelay | null,
     onStep?: (step: SwapStep) => void,
-  ): Promise<Done> => {
-    let total: number;
-    try {
-      total = plan().merges;
-    } catch (e) {
-      throw readable(e);
-    }
+  ): Promise<Sent> => {
     let seconds = 0;
-    for (let step = 1; step <= total; step++) {
-      onStep?.({ phase: 'merge', index: step, total });
-      const note = (text: string) => progress(`Combining notes (${step} of ${total}): ${text}`);
-      seconds += (await runOne(note, merge, relay)).proofSeconds;
+    let step = 0;
+    let left = planned(plan);
+    while (left.merges > 0) {
+      step++;
+      const [index, total, now] = [step, step + left.merges - 1, left];
+      onStep?.({ phase: 'merge', index, total });
+      const note = (text: string) => progress(`Combining notes (${index} of ${total}): ${text}`);
+      const merged = await runOne(note, (terms) => merge(now, terms), relay);
+      seconds += merged.proofSeconds;
+      await settled(note, merged.tx);
+      // Planned again before each step: a merge that paid its own relayer leaves less to cover, and prices move.
+      left = planned(plan);
     }
-    const done = await runOne(progress, build, relay);
-    return { ...done, proofSeconds: done.proofSeconds + seconds, proofs: total + 1 };
+    const last = left;
+    const done = await runOne(progress, (terms) => build(last, terms), relay);
+    return { ...done, proofSeconds: done.proofSeconds + seconds, proofs: step + 1 };
   };
 
-  const swapParams = (p: LocalSwapParams, forSwap = false) => ({
+  const swapParams = (p: LocalSwapParams, forSwap = false, feeInRoute = 0n) => ({
     tokenIn: tokenAddress(p.from),
     tokenOut: tokenAddress(p.to),
     amount: units(p.from, p.amount),
     minOut: p.minOut,
-    route: routeOf(p.from, p.to, units(p.from, p.amount), forSwap),
+    route: routeOf(p.from, p.to, units(p.from, p.amount), forSwap, feeInRoute),
     recipients: p.recipients.map((r) => ({ to: r.to.trim(), amount: units(p.to, r.amount) })),
   });
+
+  type TradePlan = SwapPlan & { inRoute: boolean; mergesFrom: PaidFrom; mergeFee: bigint };
+
+  /** Plans a swap: its route pays the relayer where it can (ADR-0049 T2), otherwise a private ETH note does. */
+  const planTrade = (params: LocalSwapParams, fee: bigint): TradePlan => {
+    const entered = units(params.from, params.amount);
+    const source = knownFeeIn(params.from, fee);
+    if (fee > 0n && bestRoutes.get(routeKey(params.from, params.to, entered))?.pays) {
+      const plan = builder.planSwap({
+        ...swapParams(params, false, fee),
+        relay: { relayerFee: fee, inRoute: true, ...(source && { fromAmount: source }) },
+      });
+      if (plan.merges === 0 || source)
+        return {
+          ...plan,
+          inRoute: true,
+          mergesFrom: 'amount',
+          mergeFee: source ? feePartOf(fee, source) : 0n,
+        };
+    }
+    try {
+      const plan = builder.planSwap({
+        ...swapParams(params),
+        ...(fee > 0n && { relay: { relayerFee: fee } }),
+      });
+      return { ...plan, inRoute: false, mergesFrom: 'note', mergeFee: 0n };
+    } catch (e) {
+      // With a forwarder every route that can pay does, so this one is too small or never comes near WETH.
+      if (!(e instanceof FeeNoteError) || !forwarder || chain.swap?.kind !== 'uniswap') throw e;
+      throw new NotPossibleError('This swap can’t cover the relayer fee', { cause: e });
+    }
+  };
+
+  /**
+   * Follow-up sends pay their relayers from private ETH as long as the swap leaves enough of it, then from the output
+   * the swap keeps for this account.
+   */
+  const checkFollowUpFees = (params: LocalSwapParams, plan: TradePlan, fee: bigint) => {
+    if (fee === 0n || plan.followUpSends === 0) return;
+    const beside = builder.feePaymentsBeside({
+      token: tokenAddress(params.from),
+      amount: plan.needs,
+      relayerFee: fee,
+    });
+    const spentBefore = plan.inRoute ? 0 : plan.merges + 1;
+    const fromChange = params.from === 'ETH' ? Number(plan.change / fee) : 0;
+    const unpaid = plan.followUpSends - (beside - spentBefore + fromChange);
+    if (unpaid <= 0) return;
+    const source = knownFeeIn(params.to, fee);
+    if (!source) {
+      // The ETH the swap brings in can still pay for its own sends.
+      if (params.to === 'ETH') return;
+      throw new FeeNoteShort(false);
+    }
+    const paid = params.recipients.reduce((sum, r) => sum + units(params.to, r.amount), 0n);
+    if (params.minOut - paid < feePartOf(fee, source) * BigInt(unpaid))
+      throw new NotPossibleError('Keep a little for the relayer fees');
+  };
 
   /**
    * Pays the swap's recipients that did not fit in its proof, one follow-up private send per three, each sent the
    * same way as the swap. A failure leaves the swap done and hands back a retry for the recipients still unpaid.
    *
    * Provisional: ADR-0030 leaves open how follow-up sends are ordered and retried. Here they go in the order entered,
-   * share the swap's relayer draw, wait up to two minutes each to be seen, and are retried only when the user asks.
+   * share the swap's relayer draw, wait up to five minutes each to be seen, and are retried only when the user asks.
    * A retry first syncs and crosses off every recipient a follow-up of this swap already paid, and waits while an
    * earlier send may still land (its notes held), so nobody is paid twice.
    */
   const followUp = async (
     swapTx: PreparedTransaction,
+    /** The token bought, which is what these sends move. */
+    token: LocalToken,
     swapDone: Done,
     progress: Progress,
     relay: LocalRelay | null | undefined,
@@ -693,13 +1138,24 @@ export async function openLocalPool(
           builder,
           scanner,
           swap: { ...swapTx, swap: { ...swapTx.swap!, followUps: pending } },
-          pollMs: 250,
-          timeoutMs: 120_000,
+          pollMs: seenPollMs,
+          timeoutMs: SEEN_TIMEOUT_MS,
           submit: async (prepareSend) => {
             const index = first + sent + 1;
             onStep?.({ phase: 'followUp', index, total });
             // The review's step list names the send; the button keeps the short note so it fits a phone.
-            const step = await runOne(progressNow, prepareSend, relay);
+            const step = await runOne(
+              progressNow,
+              async (terms) => {
+                try {
+                  return await prepareSend(terms);
+                } catch (e) {
+                  if (!(e instanceof FeeNoteError)) throw e;
+                  return prepareSend((await paidFrom('amount', token, terms)).relay);
+                }
+              },
+              relay,
+            );
             done = {
               ...done,
               proofSeconds: done.proofSeconds + step.proofSeconds,
@@ -746,6 +1202,8 @@ export async function openLocalPool(
     chain: chain.id,
     /** The chain has the router Private Swap goes through. */
     canSwap: !!chain.swap,
+    /** Relayers can be paid out of the amount, so a private ETH note is not needed for it (ADR-0049). */
+    feeFromAmount: forwarder !== null,
     /** Where quotes come from: Uniswap's own contracts, or the local chain's TEST-ONLY router. */
     venue: chain.swap?.kind ?? null,
     freshAddress,
@@ -754,7 +1212,14 @@ export async function openLocalPool(
         tokens().map((t) => [t, fromUnits(scanner.balance(assetOf(t)), decimalsOf(t))]),
       ),
     /** Number of new notes found for this account. */
-    sync: async () => (await scanner.sync()).found.length,
+    sync: async () => {
+      const { found } = await scanner.sync();
+      // A scan that outlives a lock must not bring the locked balance back.
+      if (closed) throw new Error('This private balance was closed.');
+      return found.length;
+    },
+    /** Whether the scan is past `block`; it stays some blocks behind the head, so a new transaction shows later. */
+    hasScanned: (block: number) => scanner.next > BigInt(block),
     /** Payments sent to other Moor addresses, newest first. */
     sent: (): LocalSent[] =>
       scanner
@@ -831,21 +1296,47 @@ export async function openLocalPool(
         gas: fromUnits(r.gasUsed * r.effectiveGasPrice, 18),
       };
     },
-    /** Null without a swap venue or for an amount the 0.20% swap fee would eat. */
+    /**
+     * Prices `relayFee` in each token, so the plans below can count on it being paid out of the amount; an answer is
+     * kept for a few seconds. A token no pool sells keeps paying from a private ETH note.
+     */
+    priceRelayFee: async (relayFee: number, ...of: LocalToken[]) => {
+      await Promise.all(of.map((token) => priceFeeIn(token, wei(relayFee))));
+    },
+    /** The most of `token` one action can take, once the relayer fees it has to pay from it are left behind. */
+    spendable: (kind: 'send' | 'withdraw' | 'swap', token: LocalToken, relayFee = 0): number => {
+      const balance = scanner.balance(assetOf(token));
+      const notes = scanner.notes().filter((n) => n.note.assetId === assetOf(token));
+      const fee = wei(relayFee);
+      const source = knownFeeIn(token, fee);
+      const payers = BigInt(Math.max(notes.length - 2, 0) + (kind === 'send' ? 1 : 0));
+      // The price can move before the last transaction, so a sale is left 2% more than it needs now.
+      const reserve = source
+        ? (feePartOf(fee, source) * payers * (source.sale ? 102n : 100n)) / 100n
+        : token === 'ETH'
+          ? fee
+          : 0n;
+      return fromUnits(balance > reserve ? balance - reserve : 0n, decimalsOf(token));
+    },
+    /**
+     * Null without a swap venue or for an amount the 0.20% swap fee would eat. `relayFee` (native coin) comes out of
+     * the quote when the route can pay it.
+     */
     quoteSwap: async (
       from: LocalToken,
       to: LocalToken,
       amount: string,
+      relayFee = 0,
     ): Promise<LocalQuote | null> => {
       if (!chain.swap || from === to) return null;
       const entered = units(from, amount);
       const swapFee = swapFeeOf(entered);
       if (entered - swapFee <= 0n) return null;
       const venue = chain.swap;
-      const routerToken = (t: LocalToken) => (t === 'ETH' ? venue.weth : tokenAddress(t));
       const amountIn = entered - swapFee;
       let amountOut: bigint;
       let label: string | null = null;
+      let pays: RouteFee | null = null;
       if (venue.kind === 'test') {
         amountOut = await client.readContract({
           address: venue.router,
@@ -854,32 +1345,14 @@ export async function openLocalPool(
           args: [routerToken(from), routerToken(to), amountIn],
         });
       } else {
-        const typed = (a: Address, b: Address, amount: bigint) =>
-          bestRoute(quoteClient, venue, a, b, amount);
-        // Uniswap's plain pools, and a launchpad curve or hooked pool when either side is a Pons token; the higher
-        // output wins.
-        const [plain, launchpad] = await Promise.all([
-          typed(routerToken(from), routerToken(to), amountIn),
-          adapterAddress().then((adapter) =>
-            launchpadRoute(
-              quoteClient,
-              venue,
-              adapter,
-              routerToken(from),
-              routerToken(to),
-              amountIn,
-              typed,
-            ),
-          ),
-        ]);
-        const route =
-          plain && launchpad
-            ? launchpad.amountOut > plain.amountOut
-              ? launchpad
-              : plain
-            : (plain ?? launchpad);
+        const [tokenIn, tokenOut] = [routerToken(from), routerToken(to)];
+        const fee = forwarder ? wei(relayFee) : 0n;
+        const paying = fee > 0n ? await routePaying(venue, tokenIn, tokenOut, amountIn, fee) : null;
+        const plain = paying ? null : await quoteRoute(tokenIn, tokenOut, amountIn);
+        const route = paying ?? (plain && { ...plain, pays: null });
         if (!route) throw new Error(NO_ROUTE);
-        bestRoutes.set(routeKey(from, to, entered), route);
+        bestRoutes.set(routeKey(from, to, entered), { ...route, amountIn });
+        pays = route.pays;
         amountOut = route.amountOut;
         label = route.label;
       }
@@ -888,6 +1361,7 @@ export async function openLocalPool(
         out: fromUnits(amountOut, decimalsOf(to)),
         swapFee: fromUnits(swapFee, decimalsOf(from)),
         route: label,
+        paysRelayer: pays !== null,
       };
     },
     /**
@@ -896,8 +1370,13 @@ export async function openLocalPool(
      */
     planSwap: (params: LocalSwapParams, relayFee = 0): LocalSwapPlan => {
       try {
-        const plan = builder.planSwap({ ...swapParams(params), ...relayOf(relayFee) });
+        const fee = wei(relayFee);
+        const plan = planTrade(params, fee);
+        checkFollowUpFees(params, plan, fee);
+        const onTop = fromUnits(plan.mergeFee * BigInt(plan.merges), decimalsOf(params.from));
         return {
+          inRoute: plan.inRoute,
+          ownFee: plan.mergesFrom === 'amount' ? { fromPaid: 0, onTop } : null,
           notes: plan.notes,
           merges: plan.merges,
           mixesLabels: plan.mixesLabels,
@@ -921,51 +1400,39 @@ export async function openLocalPool(
       relay?: LocalRelay | null,
       onStep?: (step: SwapStep) => void,
     ): Promise<Done> => {
+      const fee = firstFee(relay);
+      await Promise.all([priceFeeIn(params.from, fee), priceFeeIn(params.to, fee)]);
+      // Read before the first proof, so a swap without its quote's route is refused at once.
       const swap = swapParams(params, true);
-      // The one that landed: a failover proves the swap again for the next relayer's fee.
-      const landed: { tx?: PreparedTransaction } = {};
-      const done = await pay(
+      const { tx, ...done } = await pay(
         progress,
-        () => builder.planSwap(swap),
-        (terms) =>
+        () => planTrade(params, fee),
+        async ({ needs, mergesFrom }, terms) =>
           builder.merge({
             token: swap.tokenIn,
-            amount: swap.amount,
-            ...(terms ? { relay: terms } : {}),
+            amount: needs,
+            ...(await paidFrom(mergesFrom, params.from, terms)),
           }),
-        async (terms) => {
+        ({ inRoute }, terms) => {
           onStep?.({ phase: 'swap', index: 1, total: 1 });
-          landed.tx = await builder.swap({
-            ...swap,
-            ...(terms ? { relay: { relayerFee: terms.relayerFee } } : {}),
+          return builder.swap({
+            ...(terms && inRoute ? swapParams(params, true, terms.relayerFee) : swap),
+            ...(terms && { relay: { relayerFee: terms.relayerFee, inRoute } }),
           });
-          return landed.tx;
         },
         relay,
         onStep,
       );
-      return landed.tx ? followUp(landed.tx, done, progress, relay, onStep) : done;
+      return followUp(tx, params.to, done, progress, relay, onStep);
     },
     /**
      * Throws the same readable error as a payment when the balance cannot cover it. `relayFee` (native coin, per
      * transaction) checks that a separate native note can pay the fee lane, as planSwap does.
      */
     planSend: (token: LocalToken, amount: string, relayFee = 0): LocalPlan =>
-      planned(() =>
-        builder.planSend({
-          token: tokenAddress(token),
-          amount: units(token, amount),
-          ...relayOf(relayFee),
-        }),
-      ),
+      planned(() => localPlan(planPayment('send', token, units(token, amount), wei(relayFee)))),
     planWithdraw: (token: LocalToken, amount: string, relayFee = 0): LocalPlan =>
-      planned(() =>
-        builder.planWithdraw({
-          token: tokenAddress(token),
-          amount: units(token, amount),
-          ...relayOf(relayFee),
-        }),
-      ),
+      planned(() => localPlan(planPayment('withdraw', token, units(token, amount), wei(relayFee)))),
     deposit: async (token: LocalToken, amount: string, progress: Progress) => {
       const params = { token: tokenAddress(token), amount: units(token, amount) };
       // Checked before the proof, so an amount the vault cannot take is refused at once.
@@ -975,55 +1442,125 @@ export async function openLocalPool(
       if (tooMuch) throw new Error(tooMuch);
       return selfRun(progress, () => builder.deposit(params));
     },
-    send: (
+    send: async (
       to: string,
       token: LocalToken,
       amount: string,
       progress: Progress,
       relay?: LocalRelay | null,
-    ) => {
+    ): Promise<Done> => {
       const params = { token: tokenAddress(token), amount: units(token, amount) };
-      return pay(
+      const fee = firstFee(relay);
+      await priceFeeIn(token, fee);
+      const { tx: _tx, ...done } = await pay(
         progress,
-        () => builder.planSend(params),
-        (terms) => builder.merge({ ...params, ...(terms ? { relay: terms } : {}) }),
-        (terms) => builder.send({ ...params, to: to.trim(), ...(terms ? { relay: terms } : {}) }),
+        () => planPayment('send', token, params.amount, fee),
+        async ({ needs, from }, terms) =>
+          builder.merge({ ...params, amount: needs, ...(await paidFrom(from, token, terms)) }),
+        async ({ from }, terms) =>
+          builder.send({ ...params, to: to.trim(), ...(await paidFrom(from, token, terms)) }),
         relay,
       );
+      return done;
     },
     /** `amount` is the amount entered; the 0.15% Moor fee comes out of it and the recipient gets the rest. */
-    withdraw: (
+    withdraw: async (
       recipient: string,
       token: LocalToken,
       amount: string,
       progress: Progress,
       relay?: LocalRelay | null,
-    ) => {
+    ): Promise<Done> => {
       const params = { token: tokenAddress(token), amount: units(token, amount) };
-      return pay(
+      const fee = firstFee(relay);
+      await priceFeeIn(token, fee);
+      const { tx, ...done } = await pay(
         progress,
-        () => builder.planWithdraw(params),
-        // A native withdrawal's relayer fee comes from its fee lane, so the merge covers only what the notes pay.
-        (terms) =>
-          builder.merge({
-            ...params,
-            amount: params.amount - (token === 'ETH' ? (terms?.relayerFee ?? 0n) : 0n),
-            ...(terms ? { relay: terms } : {}),
-          }),
-        (terms) =>
+        () => planPayment('withdraw', token, params.amount, fee),
+        async ({ needs, from }, terms) =>
+          builder.merge({ ...params, amount: needs, ...(await paidFrom(from, token, terms)) }),
+        async ({ from }, terms) =>
           builder.withdraw({
             ...params,
             recipient: getAddress(recipient.trim()),
-            ...(terms ? { relay: terms } : {}),
+            ...(await paidFrom(from, token, terms)),
           }),
         relay,
       );
+      const { terms } = tx;
+      const received = -tx.extData.extAmount - (terms ? takenBy(terms) : 0n);
+      // A failed read is no answer; the next time the balance opens asks again.
+      const left = terms ? await waitingNow().catch(() => []) : [];
+      const waiting = left.find((w) => w.terms.salt === terms?.salt)?.account;
+      return {
+        ...done,
+        received: fromUnits(received, decimalsOf(token)),
+        ...(waiting && { waiting }),
+      };
     },
-    /** Stops the proving worker and closes the store; the keys go with this object. */
+    /**
+     * Withdrawals a relayer took out of the pool without passing them on. The money sits at its one-time address, where
+     * only the terms kept here reach it.
+     */
+    waitingWithdrawals: async (): Promise<WaitingWithdrawal[]> =>
+      (await waitingNow()).map(shownWaiting),
+    /** Passes a waiting withdrawal on from the connected wallet, which pays the gas and shows as the sender. */
+    finishWithdrawal: async (id: Address, progress: Progress): Promise<Hex> => {
+      const found = (await waitingNow()).find((w) => w.account === id);
+      if (!found) throw new Error('This withdrawal already reached its wallet.');
+      const { terms } = found;
+      const call = {
+        address: found.forwarder,
+        abi: feeForwarderAbi,
+        functionName: terms.recipient === account ? 'claim' : 'release',
+        args: [terms],
+        account,
+      } as const;
+      try {
+        await client.simulateContract(call);
+      } catch (e) {
+        throw new Error(
+          'This can’t be finished from your wallet right now. The money is still there: try again later, or send the details to the recipient.',
+          { cause: e },
+        );
+      }
+      progress('Confirm in your wallet');
+      const hash = await wallet.writeContract(call).catch((e: unknown) => {
+        throw isRejection(e) ? new RejectedError('Rejected in the wallet.') : e;
+      });
+      progress('Waiting for the network');
+      await confirm(hash, 'The withdrawal');
+      return hash;
+    },
+    /** Stops the proving worker and closes the stores; the keys go with this object. */
     close: () => {
+      closed = true;
       prover.terminate();
       store.close();
+      withdrawals.close();
     },
+  };
+}
+
+/**
+ * The chain's FeeForwarder when the relay router uses that very one; null for a router without it. The account contract
+ * is the first thing the forwarder ever created, so its address follows from the forwarder's own.
+ */
+async function forwarderOf(
+  client: PublicClient,
+  router: Address,
+  chain: PoolChain,
+): Promise<FeeForwarderRef | null> {
+  if (!chain.feeForwarder || !chain.swap) return null;
+  const address = getAddress(chain.feeForwarder);
+  const used = await client
+    .readContract({ address: router, abi: relayRouterAbi, functionName: 'feeForwarder' })
+    .catch(() => null);
+  if (used !== address) return null;
+  return {
+    address,
+    accountImplementation: getContractAddress({ from: address, nonce: 1n }),
+    wrappedNative: getAddress(chain.swap.weth),
   };
 }
 

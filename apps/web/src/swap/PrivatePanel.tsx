@@ -28,7 +28,15 @@ import { DURATION, EASE_EXIT, SPRING, exitTween, tween } from '../lib/motion';
 import { Pop, Reveal } from '../components/Presence';
 import { Well } from '../components/Well';
 import { Shield } from '../components/Shield';
-import { drawRelay, feeSummary, senderNote, useRelay, walletChoice } from './privacy';
+import {
+  drawRelay,
+  feeSummary,
+  relayerPart,
+  senderNote,
+  useFeePricing,
+  useRelay,
+  walletChoice,
+} from './privacy';
 import {
   localToken,
   moorAddressCheck,
@@ -386,14 +394,14 @@ export function PrivateSend() {
   const moorValid = moorAddressCheck(chain)(moor);
   const validTo = kind === 'moor' ? moorValid : kind === 'evm' ? walletValid : false;
   // A send that stays inside Moor is free; paying a 0x wallet leaves private and is charged as a withdrawal,
-  // taken out of the amount sent. The relayer fee comes out of the private native coin instead.
+  // taken out of the amount sent.
   const feeRate = kind === 'evm' ? FEE.withdraw : 0;
   const fee = value * feeRate;
   const native = relay.native;
-  const received = value - fee;
   const relayFee = relay.relay === 'network' ? relay.fee : 0;
+  const pricing = useFeePricing(relayFee, token);
   // Planned as the form changes, with the relay terms: more than two notes means merges first, each with its own
-  // relayer fee, and a relayed payment needs a separate private native note for the fee.
+  // relayer fee. A payment to a wallet pays it out of the amount; a private one from an ETH note while there is one.
   let merge: LocalPlan | null = null;
   let planned: PlanProblem | null = null;
   if (local.pool && value > 0 && value <= balance) {
@@ -407,12 +415,16 @@ export function PrivateSend() {
     }
   }
   const transactions = (merge?.merges ?? 0) + 1;
-  const relayFees = swapRelayFees(relayFee, transactions);
+  const ownFee = merge?.ownFee ?? null;
+  const received = value - fee - (ownFee?.fromPaid ?? 0);
+  const own = ownFee && { fee: ownFee, token, plannedFee: relayFee };
+  const relayerFees = relayerPart(relay, transactions, own);
+  // What a private note of the native coin still has to pay.
+  const relayFees = ownFee ? 0 : swapRelayFees(relayFee, transactions);
   const depositFirst = useDepositFirst()(token);
   const depositForFees = useDepositForFees()(relayFees);
-  // Sending the gas coin itself leaves room for the relayer fee, so Max stays sendable.
   const maxSend =
-    token === native && relayFee > 0 ? Math.max(balance - swapRelayFees(relayFee, 1), 0) : balance;
+    local.pool?.spendable(kind === 'evm' ? 'withdraw' : 'send', token, relayFee) ?? balance;
   const fromWallet = relay.relay !== 'network';
   const walletWarning = walletChoice(relay, walletShort)?.warning;
 
@@ -428,6 +440,9 @@ export function PrivateSend() {
   } else if (value > balance) {
     label = `Deposit ${plainSymbol(token)} first`;
     disabled = !depositFirst;
+  } else if (pricing) {
+    label = 'Getting the relayer fee…';
+    disabled = true;
   } else if (planned) {
     label = planned.label;
     disabled = !(planned.deposit && depositForFees);
@@ -456,13 +471,9 @@ export function PrivateSend() {
     // Fixed at the press, so the relayer that sends it is the one whose fee the details showed.
     const drawn = drawRelay(relay);
     const sentTo = shortTo;
-    const result =
-      kind === 'evm'
-        ? `Sent ${resultAmount(received)} ${token} to ${sentTo}.`
-        : `Sent ${resultAmount(received)} ${token} privately to ${sentTo}.`;
     const fees = {
       moorFee: paid(fee, token),
-      ...relayerFeeFacts(drawn, transactions),
+      ...relayerFeeFacts(drawn, relayerPart(drawn, transactions, own)),
     };
     const row: NewActivity = {
       scope: 'private',
@@ -480,14 +491,22 @@ export function PrivateSend() {
       kind === 'evm' ? row : { engine: (pool) => pool.sent()[0]?.id, facts: fees, fallback: row };
     run.start(
       async (progress) => {
-        await local.run(
-          (pool) =>
+        let arrived = received;
+        await local.run(async (pool) => {
+          const done =
             kind === 'evm'
-              ? pool.withdraw(wallet, localToken(token), amount, progress, local.relayFor(drawn))
-              : pool.send(moor, localToken(token), amount, progress, local.relayFor(drawn)),
-          entry,
-        );
-        return result;
+              ? await pool.withdraw(
+                  wallet,
+                  localToken(token),
+                  amount,
+                  progress,
+                  local.relayFor(drawn),
+                )
+              : await pool.send(moor, localToken(token), amount, progress, local.relayFor(drawn));
+          arrived = done.received ?? arrived;
+          return done;
+        }, entry);
+        return `Sent ${resultAmount(arrived)} ${token} ${kind === 'evm' ? '' : 'privately '}to ${sentTo}.`;
       },
       {
         onDone: () => {
@@ -576,16 +595,10 @@ export function PrivateSend() {
               They get <TokenAmount amount={Math.max(received, 0)} token={token} />
             </>
           }
-          fee={feeSummary(
-            [
-              { amount: fee, token },
-              { amount: relayFee, token: native },
-            ],
-            {
-              pending: !!relay.noPool,
-              upTo: relay.auto && !relay.order && relay.feeFrom < relayFee,
-            },
-          )}
+          fee={feeSummary([{ amount: fee, token }, relayerFees], {
+            pending: !!relay.noPool,
+            upTo: relay.auto && !relay.order && relay.feeFrom < relayFee,
+          })}
         >
           <Details
             rows={[
@@ -594,7 +607,7 @@ export function PrivateSend() {
                 label: kind === 'evm' ? `Moor fee (${feePct(FEE.withdraw)})` : 'Moor fee',
                 value: kind === 'evm' ? <FeeCell amount={fee} token={token} /> : 'None',
               },
-              relayerRow(relay, relayFee, relay.auto && !relay.order ? relay.feeFrom : undefined),
+              relayerRow(relay, relayerFees),
               extra > 0 && {
                 key: 'txs',
                 label: (
@@ -616,7 +629,9 @@ export function PrivateSend() {
                 (kind === 'evm'
                   ? 'The receiving wallet, the token and the amount are public, like any withdrawal from the pool.'
                   : kind === 'moor'
-                    ? 'The amount, token and recipient stay private. Onchain, only the transfer itself shows.'
+                    ? ownFee
+                      ? 'The amount and recipient stay private. The token shows, because a little of it is sold for the relayer fee.'
+                      : 'The amount, token and recipient stay private. Onchain, only the transfer itself shows.'
                     : 'To a Moor address, the amount, token and recipient stay private; onchain, only the transfer itself shows. To a 0x wallet, the wallet, token and amount are public.') +
                   senderNote(relay.relay),
               ),
@@ -634,7 +649,7 @@ export function PrivateSend() {
         run={run}
         onClick={(value > balance && depositFirst) || (planned?.deposit && depositForFees) || send}
       />
-      <Reveal show={!!planned?.note && run.phase !== 'running'} gap={6}>
+      <Reveal show={!!planned?.note && !pricing && run.phase !== 'running'} gap={6}>
         <p className="rate__note rate__note--warn" role="status">
           {planned?.note}
         </p>

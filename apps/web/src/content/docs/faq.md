@@ -45,9 +45,11 @@ No. The contracts offer no way to reverse, freeze or recover anything. A token-h
 
 No. The app uses no analytics or cookies, and the only server Moor runs is one relayer. If the draw gives you that relayer, it sees your IP address and when you sent, like any relayer, and keeps no logs of either. Your browser also talks to blockchain nodes, a price feed and relayers run by others. See the [Privacy Policy](/privacy-policy).
 
-## Why do I need ETH in my private balance to send USDC?
+## Do I need ETH in my private balance to send USDC?
 
-Relayers are paid in the chain's native coin. Keep a little private ETH (or BNB on BNB Chain), or send from your own wallet and pay gas there. If you have too little private native coin for the fee, the app sends from your own wallet and says so in the review, which makes your wallet the public sender.
+No, on Robinhood Chain. Relayers are paid in ETH, and when you hold no private ETH the app sells just enough of your USDC in the same transaction to cover the fee. The review shows what it takes before you confirm.
+
+This needs a pool that trades your token for ETH. If there is none, or the chain has no relay router yet, keep a little private native coin for the fee. Without it the app sends from your own wallet and says so in the review, which makes your wallet the public sender.
 
 ## Can I move funds between chains inside Moor?
 

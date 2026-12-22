@@ -44,6 +44,8 @@ import { decodeAddress } from './address';
 import { toHex } from './bytes';
 import type { ChainRef } from './chain';
 import { ciphertextHash, encryptNote, encryptSurplusNote } from './encryption';
+import { feeAccountAddress, feePartOf, newFeeTerms } from './fee-terms';
+import type { FeeFromAmount, FeeTerms } from './fee-terms';
 import { depositFeeOf, moorFeeOf } from './fees';
 import { followUpMemo } from './follow-up-memo';
 import { newPaymentAddress } from './keys';
@@ -79,6 +81,11 @@ export interface FeeLaneTerms {
   relayerFee: bigint;
   /** Native coin for a fresh withdrawal recipient's gas; withdrawals only. */
   refund?: bigint;
+  /**
+   * Takes the fee out of the amount instead of a native-coin note (ADR-0049): a withdrawal gives up part of what its
+   * recipient gets, a send or a merge withdraws just enough to pay for itself. Allows no refund.
+   */
+  fromAmount?: FeeFromAmount;
 }
 
 /** One payment to a MOOR address; the recipient receives exactly `amount`. */
@@ -123,7 +130,7 @@ export interface SwapParams {
   recipients?: readonly Payment[];
   /**
    * Through a relayer: its fee in the native coin. From the fee lane by default; with `inRoute`, the route itself pays
-   * it out of the input (ADR-0049 T2), so no native-coin note is needed.
+   * it out of the input (ADR-0049 T2), so no native-coin note is needed; `fromAmount` then prices the merges, if any.
    */
   relay?: Omit<FeeLaneTerms, 'refund'> & { inRoute?: boolean };
 }
@@ -184,6 +191,13 @@ export interface PreparedTransaction {
   assocRoot: bigint;
   /** Set on a Private Swap. */
   swap?: PreparedSwap;
+  /**
+   * Set when the withdrawal pays its relayer out of its own amount: `extData.recipient` is the one-time address of
+   * these terms. Keep them: only they can release or claim what reaches that address.
+   */
+  terms?: FeeTerms;
+  /** A swap whose route pays the relayer, which the swap's own calldata does not say. */
+  feeInRoute?: boolean;
 }
 
 /**
@@ -229,6 +243,11 @@ export interface SpendPlan {
    * expected to hold (ADR-0034 C3). The wallet should say so before going ahead.
    */
   mixesLabels: boolean;
+  /**
+   * What the notes must cover: the amount, with the fees of this transaction and of its merges when they come out of
+   * the same notes. `merge` takes it as its `amount`.
+   */
+  needs: bigint;
 }
 
 interface OutputPlan {
@@ -260,6 +279,8 @@ interface Plan {
   swap?: SwapTerms;
   /** The relayer fee when it comes out of the main lane's amount instead of the fee lane (ADR-0049). */
   feeFromAmount?: bigint;
+  terms?: FeeTerms;
+  feeInRoute?: boolean;
   /**
    * Proves the labels against this association set (ADR-0034); root 0 (no proof) when omitted. Every input, the fee
    * note included, was chosen with a label the set holds.
@@ -371,10 +392,12 @@ export class TransactionBuilder {
     const planned = payments.map((p) => this.planPayment(p));
     const total = planned.reduce((t, p) => t + p.amount, 0n);
     assertAmount(total);
-    const assetId = this.assetOf(getAddress(params.token));
-    const inputs = this.selectNotes(assetId, total);
+    const token = getAddress(params.token);
+    const assetId = this.assetOf(token);
+    const fee = this.sendFee(token, params.relay);
+    const inputs = this.selectNotes(assetId, total + fee.entered);
     const change = this.toSelf(
-      sum(inputs) - total,
+      sum(inputs) - total - fee.entered,
       params.followUpOf === undefined ? undefined : followUpMemo(params.followUpOf),
     );
     return this.build({
@@ -382,15 +405,53 @@ export class TransactionBuilder {
       assetId,
       mainInputs: inputs,
       mainOutputs: [...planned.map(paymentOutput), change],
-      ext: {
-        recipient: 0n,
-        extAmount: 0n,
-        relayerFee: params.relay?.relayerFee ?? 0n,
-        refund: 0n,
-        moorFee: 0n,
-        token: 0n,
-      },
+      ...fee.plan,
     });
+  }
+
+  /**
+   * How a send or a merge pays its relayer: from the fee lane, or by withdrawing just the relayer's part to a one-time
+   * address whose terms name no recipient (ADR-0049 T3). `entered` is what that withdrawal takes from the notes.
+   */
+  private sendFee(
+    token: Address,
+    relay: FeeLaneTerms | undefined,
+  ): { entered: bigint; plan: Pick<Plan, 'ext' | 'feeFromAmount' | 'terms'> } {
+    const relayerFee = relay?.relayerFee ?? 0n;
+    if (relayerFee === 0n || !relay?.fromAmount) {
+      return {
+        entered: 0n,
+        plan: {
+          ext: { recipient: 0n, extAmount: 0n, relayerFee, refund: 0n, moorFee: 0n, token: 0n },
+        },
+      };
+    }
+    const { fromAmount } = relay;
+    const entered = feePartOf(relayerFee, fromAmount);
+    const moorFee = moorFeeOf(entered);
+    const paidOut = entered - moorFee;
+    const terms = newFeeTerms({
+      source: fromAmount,
+      recipient: zeroAddress,
+      token,
+      fee: relayerFee,
+      paidOut,
+    });
+    return {
+      entered,
+      plan: {
+        ext: {
+          recipient: addressInt(feeAccountAddress(fromAmount.forwarder, terms)),
+          extAmount: -paidOut,
+          relayerFee: 0n,
+          refund: 0n,
+          moorFee,
+          token: addressInt(token),
+        },
+        feeFromAmount: relayerFee,
+        terms,
+      },
+    };
   }
 
   /**
@@ -401,19 +462,18 @@ export class TransactionBuilder {
   planSwap(params: SwapParams): SwapPlan {
     const terms = this.swapTerms(params);
     const assetIn = this.assetOf(terms.tokenIn);
-    const covering = this.covering(assetIn, terms.amountEntered);
+    const { covering, needs } = this.coveringWithMerges(assetIn, terms.amountEntered, params.relay);
     const change = sum(covering.slice(0, MAX_MAIN_INPUTS)) - terms.amountEntered;
     const layout = layoutSwap(
       change > 0n || covering.length > MAX_MAIN_INPUTS,
       terms.recipients,
       terms.minOut,
     );
-    if (params.relay !== undefined && params.relay.relayerFee > 0n && !params.relay.inRoute) {
-      // Every note that covers the amount stays out of the fee lane's reach, as swap() leaves its main inputs out.
-      this.selectFeeNote(params.relay.relayerFee, covering);
-    }
+    const spend = planOf(covering, needs);
+    // Every note that covers the amount stays out of the fee lane's reach, as swap() leaves its main inputs out.
+    if (!params.relay?.inRoute) this.assertFeeNotes(params.relay, covering, spend.merges + 1);
     return {
-      ...planOf(covering),
+      ...spend,
       amountIn: terms.amountIn,
       swapFee: terms.swapFee,
       inProof: layout.inProof,
@@ -460,7 +520,9 @@ export class TransactionBuilder {
         moorFee: terms.swapFee,
         token: addressInt(terms.tokenIn),
       },
-      ...(params.relay?.inRoute ? { feeFromAmount: params.relay.relayerFee } : {}),
+      ...(params.relay?.inRoute
+        ? { feeFromAmount: params.relay.relayerFee, feeInRoute: true }
+        : {}),
       swap: {
         tokenIn: terms.tokenIn,
         tokenOut: terms.tokenOut,
@@ -544,7 +606,8 @@ export class TransactionBuilder {
   /**
    * Withdraws to a 0x address. `amount` is the amount entered E: it leaves the notes, the MOOR fee is 0.15% of it
    * (ADR-0019 R1, rounded as ADR-0025) and the recipient receives the rest. Through a relayer, the fee lane pays the
-   * relayer fee and refund from a separate native-coin note, outside E and with no MOOR fee (ADR-0033). With
+   * relayer fee and refund from a separate native-coin note, outside E and with no MOOR fee (ADR-0033); with
+   * `relay.fromAmount` the relayer is paid out of what the recipient would get, and needs no such note. With
    * `associationSet`, it spends only notes, the fee note included, whose label the set holds, and the proof shows it
    * (ADR-0034 C8); InsufficientFundsError or FeeNoteError when such notes do not cover the amount or the fee.
    */
@@ -566,6 +629,19 @@ export class TransactionBuilder {
     const moorFee = moorFeeOf(params.amount);
     const paidOut = params.amount - moorFee;
     if (paidOut <= 0n) throw new RangeError('the amount does not cover the fees');
+    const fromAmount = relayerFee > 0n ? params.relay?.fromAmount : undefined;
+    if (fromAmount && refund > 0n) {
+      throw new RangeError('a refund needs a native-coin note to pay it from');
+    }
+    const terms =
+      fromAmount &&
+      newFeeTerms({
+        source: fromAmount,
+        recipient: getAddress(params.recipient),
+        token,
+        fee: relayerFee,
+        paidOut,
+      });
     const set = params.associationSet;
     if (set && set.depth !== ASSOC_TREE_DEPTH) {
       throw new RangeError(`an association set has depth ${ASSOC_TREE_DEPTH}`);
@@ -577,26 +653,36 @@ export class TransactionBuilder {
       mainInputs: inputs,
       mainOutputs: [this.toSelf(sum(inputs) - params.amount), this.toSelf(0n)],
       ext: {
-        recipient: addressInt(params.recipient),
+        recipient: addressInt(
+          fromAmount && terms ? feeAccountAddress(fromAmount.forwarder, terms) : params.recipient,
+        ),
         extAmount: -paidOut,
-        relayerFee,
+        relayerFee: terms ? 0n : relayerFee,
         refund,
         moorFee,
         token: addressInt(token),
       },
+      ...(terms ? { feeFromAmount: relayerFee, terms } : {}),
       ...(set ? { associationSet: set } : {}),
     });
   }
 
   /**
    * How a send of `amount` would spend this account's notes. Throws InsufficientFundsError when they cannot cover it,
-   * and FeeNoteError when a relayed send has no separate native-coin note for its fee lane.
+   * and FeeNoteError when a relayed send has no separate native-coin notes for its fee lane and that of its merges.
    */
   planSend(params: { token: Address; amount: bigint; relay?: FeeLaneTerms }): SpendPlan {
     assertAmount(params.amount);
-    const covering = this.covering(this.assetOf(getAddress(params.token)), params.amount);
-    this.assertFeeNote(params.relay, covering);
-    return planOf(covering);
+    const { relay } = params;
+    const ownFee = relay?.fromAmount && relay.relayerFee > 0n;
+    const { covering, needs } = this.coveringWithMerges(
+      this.assetOf(getAddress(params.token)),
+      params.amount + (ownFee ? feePartOf(relay.relayerFee, relay.fromAmount!) : 0n),
+      relay,
+    );
+    const plan = planOf(covering, needs);
+    this.assertFeeNotes(relay, covering, plan.merges + 1);
+    return plan;
   }
 
   /**
@@ -611,15 +697,21 @@ export class TransactionBuilder {
   }): SpendPlan {
     assertAmount(params.amount);
     const set = params.associationSet;
-    const covering = this.covering(this.assetOf(getAddress(params.token)), params.amount, set);
-    this.assertFeeNote(params.relay, covering, set);
-    return planOf(covering);
+    const { covering, needs } = this.coveringWithMerges(
+      this.assetOf(getAddress(params.token)),
+      params.amount,
+      params.relay,
+      set,
+    );
+    const plan = planOf(covering, needs);
+    this.assertFeeNotes(params.relay, covering, plan.merges + 1, set);
+    return plan;
   }
 
   /**
-   * The next merge toward a payment of `amount` (the main-lane amount: for a withdrawal, as planWithdraw counts it):
-   * the two smallest of the notes that cover it become one note at a fresh address of this account. No MOOR fee (it is
-   * a send to self); through a relayer the fee lane pays `relay.relayerFee` as on any send. Submit it and sync the
+   * The next merge toward a payment of `amount` (the plan's `needs`): the two smallest of the notes that cover it
+   * become one note at a fresh address of this account. No MOOR fee (it is a send to self); its relayer is paid as on
+   * any send, from the fee lane or out of the merged note. Submit it and sync the
    * scanner before the next step, since the merged note must be in the tree to be spent.
    */
   async merge(params: {
@@ -628,39 +720,85 @@ export class TransactionBuilder {
     relay?: FeeLaneTerms;
   }): Promise<PreparedTransaction> {
     assertAmount(params.amount);
-    const assetId = this.assetOf(getAddress(params.token));
+    const token = getAddress(params.token);
+    const assetId = this.assetOf(token);
     const covering = this.covering(assetId, params.amount);
     if (covering.length <= MAX_MAIN_INPUTS) {
       throw new Error(`${covering.length} note(s) already cover the amount; nothing to merge`);
     }
     const inputs = covering.slice(-MAX_MAIN_INPUTS);
+    const fee = this.sendFee(token, params.relay);
+    const merged = sum(inputs) - fee.entered;
+    if (merged <= 0n) {
+      throw new InsufficientFundsError('the notes to merge are worth less than the relayer fee');
+    }
     return this.build({
       kind: 'merge',
       assetId,
       mainInputs: inputs,
-      mainOutputs: [this.toSelf(sum(inputs)), this.toSelf(0n)],
-      ext: {
-        recipient: 0n,
-        extAmount: 0n,
-        relayerFee: params.relay?.relayerFee ?? 0n,
-        refund: 0n,
-        moorFee: 0n,
-        token: 0n,
-      },
+      mainOutputs: [this.toSelf(merged), this.toSelf(0n)],
+      ...fee.plan,
     });
   }
 
   /**
-   * A relayed transaction pays its fee lane from one native-coin note outside the notes covering the payment, as
-   * build() does; every covering note is kept out, since merges may spend any of them first.
+   * The notes that cover `amount` and, when the relayer is paid out of these same notes, the fee of every merge they
+   * need first. More fees can take one more note, hence one more merge, so it repeats until the two agree.
    */
-  private assertFeeNote(
+  private coveringWithMerges(
+    assetId: bigint,
+    amount: bigint,
+    relay: Pick<FeeLaneTerms, 'relayerFee' | 'fromAmount'> | undefined,
+    set?: IncrementalMerkleTree,
+  ): { covering: OwnedNote[]; needs: bigint } {
+    const perMerge =
+      relay?.fromAmount && relay.relayerFee > 0n
+        ? feePartOf(relay.relayerFee, relay.fromAmount)
+        : 0n;
+    let needs = amount;
+    for (;;) {
+      const covering = this.covering(assetId, needs, set);
+      const withMerges = amount + perMerge * BigInt(planOf(covering, needs).merges);
+      if (withMerges <= needs) return { covering, needs };
+      needs = withMerges;
+    }
+  }
+
+  /**
+   * Each of `transactions` relayed transactions pays its fee lane from one native-coin note outside the notes covering
+   * the payment, as build() does, and gets the change back as a note the next one can spend; the last also pays the
+   * refund. Every covering note is kept out, since merges may spend any of them first.
+   */
+  private assertFeeNotes(
     relay: FeeLaneTerms | undefined,
     covering: readonly OwnedNote[],
+    transactions: number,
     set?: IncrementalMerkleTree,
   ): void {
-    const feeLaneOut = (relay?.relayerFee ?? 0n) + (relay?.refund ?? 0n);
-    if (feeLaneOut > 0n) this.selectFeeNote(feeLaneOut, covering, set);
+    if (relay?.fromAmount) return;
+    const relayerFee = relay?.relayerFee ?? 0n;
+    const values = this.feeNotes(covering, set).map((n) => n.note.value);
+    for (let left = transactions; left > 0; left--) {
+      const out = relayerFee + (left === 1 ? (relay?.refund ?? 0n) : 0n);
+      if (out === 0n) continue;
+      const at = values.findIndex((value) => value >= out);
+      if (at < 0) throw feeNoteError(out, set);
+      values[at]! -= out;
+      values.sort(ascending);
+    }
+  }
+
+  /**
+   * How many relayer fees of `relayerFee` the native-coin notes can pay one after another, leaving alone the notes
+   * that cover a payment of `amount` of `token`.
+   */
+  feePaymentsBeside(params: { token: Address; amount: bigint; relayerFee: bigint }): number {
+    if (params.relayerFee <= 0n) throw new RangeError('the relayer fee must be positive');
+    const covering = this.covering(this.assetOf(params.token), params.amount);
+    return this.feeNotes(covering).reduce(
+      (count, n) => count + Number(n.note.value / params.relayerFee),
+      0,
+    );
   }
 
   private assetOf(token: Address): bigint {
@@ -946,6 +1084,8 @@ export class TransactionBuilder {
       spends: [...plan.mainInputs, ...feeSpend],
       fees: { moorFee: ext.moorFee, relayerFee: relayerFee + (plan.feeFromAmount ?? 0n), refund },
       assocRoot,
+      ...(plan.terms ? { terms: plan.terms } : {}),
+      ...(plan.feeInRoute ? { feeInRoute: true } : {}),
       ...(plan.swap &&
         swap && {
           swap: {
@@ -1035,26 +1175,33 @@ export class TransactionBuilder {
     used: readonly OwnedNote[],
     set?: IncrementalMerkleTree,
   ): OwnedNote {
-    const fit = this.spendable()
+    const fit = this.feeNotes(used, set).find((n) => n.note.value >= amount);
+    if (fit === undefined) throw feeNoteError(amount, set);
+    return fit;
+  }
+
+  /** The native-coin notes a fee lane may spend beside `used`, smallest first. */
+  private feeNotes(used: readonly OwnedNote[], set?: IncrementalMerkleTree): OwnedNote[] {
+    return this.spendable()
       .filter(
         (n) =>
           n.note.assetId === this.options.pool.feeAsset &&
           !used.includes(n) &&
-          n.note.value >= amount &&
           (!set || set.indexOf(n.note.label) >= 0),
       )
-      .sort((a, b) => (a.note.value === b.note.value ? 0 : a.note.value < b.note.value ? -1 : 1));
-    if (fit[0] === undefined) {
-      throw new FeeNoteError(
-        set
-          ? `no single native-coin note from a deposit in this set covers the fee lane's ${amount} wei`
-          : `no single native-coin note covers the fee lane's ${amount} wei`,
-        amount,
-      );
-    }
-    return fit[0];
+      .sort((a, b) => ascending(a.note.value, b.note.value));
   }
 }
+
+const ascending = (a: bigint, b: bigint) => (a === b ? 0 : a < b ? -1 : 1);
+
+const feeNoteError = (amount: bigint, set?: IncrementalMerkleTree) =>
+  new FeeNoteError(
+    set
+      ? `no single native-coin note from a deposit in this set covers the fee lane's ${amount} wei`
+      : `no single native-coin note covers the fee lane's ${amount} wei`,
+    amount,
+  );
 
 /** The fewest of `notes` (already largest first) whose sum covers `amount`, or undefined if all of them do not. */
 function largestFirst(notes: readonly OwnedNote[], amount: bigint): OwnedNote[] | undefined {
@@ -1066,8 +1213,9 @@ function largestFirst(notes: readonly OwnedNote[], amount: bigint): OwnedNote[] 
   return sum(chosen) >= amount ? chosen : undefined;
 }
 
-function planOf(covering: readonly OwnedNote[]): SpendPlan {
+function planOf(covering: readonly OwnedNote[], needs: bigint): SpendPlan {
   return {
+    needs,
     notes: covering.length,
     merges: Math.max(0, covering.length - MAX_MAIN_INPUTS),
     mixesLabels: mixesLabels(covering),

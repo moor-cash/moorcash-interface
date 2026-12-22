@@ -393,6 +393,11 @@ export const relayerRegistryAbi = [
 ] as const;
 
 export const relayRouterAbi = [
+  {
+    type: 'constructor',
+    inputs: [{ name: 'feeForwarder_', type: 'address', internalType: 'contract FeeForwarder' }],
+    stateMutability: 'nonpayable',
+  },
   { type: 'receive', stateMutability: 'payable' },
   {
     type: 'function',
@@ -413,6 +418,13 @@ export const relayRouterAbi = [
     name: 'burnBps',
     inputs: [],
     outputs: [{ name: '', type: 'uint16', internalType: 'uint16' }],
+    stateMutability: 'view',
+  },
+  {
+    type: 'function',
+    name: 'feeForwarder',
+    inputs: [],
+    outputs: [{ name: '', type: 'address', internalType: 'contract FeeForwarder' }],
     stateMutability: 'view',
   },
   {
@@ -513,6 +525,7 @@ export const relayRouterAbi = [
       },
       { name: 'ciphertexts', type: 'bytes[5]', internalType: 'bytes[5]' },
       { name: 'surplusCiphertext', type: 'bytes', internalType: 'bytes' },
+      { name: 'minFee', type: 'uint256', internalType: 'uint256' },
     ],
     outputs: [],
     stateMutability: 'nonpayable',
@@ -552,6 +565,7 @@ export const relayRouterAbi = [
         ],
       },
       { name: 'ciphertexts', type: 'bytes[5]', internalType: 'bytes[5]' },
+      { name: 'minFee', type: 'uint256', internalType: 'uint256' },
     ],
     outputs: [],
     stateMutability: 'nonpayable',
@@ -572,6 +586,59 @@ export const relayRouterAbi = [
     ],
     outputs: [],
     stateMutability: 'payable',
+  },
+  {
+    type: 'function',
+    name: 'withdraw',
+    inputs: [
+      { name: 'pool', type: 'address', internalType: 'contract Pool' },
+      {
+        name: 'txn',
+        type: 'tuple',
+        internalType: 'struct Pool.Transaction',
+        components: [
+          { name: 'proof', type: 'bytes', internalType: 'bytes' },
+          { name: 'root', type: 'uint256', internalType: 'uint256' },
+          { name: 'nullifiers', type: 'uint256[3]', internalType: 'uint256[3]' },
+          { name: 'commitments', type: 'uint256[5]', internalType: 'uint256[5]' },
+          { name: 'assocRoot', type: 'uint256', internalType: 'uint256' },
+        ],
+      },
+      {
+        name: 'extData',
+        type: 'tuple',
+        internalType: 'struct Pool.ExtData',
+        components: [
+          { name: 'recipient', type: 'address', internalType: 'address' },
+          { name: 'relayer', type: 'address', internalType: 'address' },
+          { name: 'extAmount', type: 'int256', internalType: 'int256' },
+          { name: 'relayerFee', type: 'uint256', internalType: 'uint256' },
+          { name: 'refund', type: 'uint256', internalType: 'uint256' },
+          { name: 'moorFee', type: 'uint256', internalType: 'uint256' },
+          { name: 'deadline', type: 'uint256', internalType: 'uint256' },
+          { name: 'token', type: 'address', internalType: 'address' },
+          { name: 'ciphertextHashes', type: 'bytes32[5]', internalType: 'bytes32[5]' },
+          { name: 'swapDataHash', type: 'bytes32', internalType: 'bytes32' },
+        ],
+      },
+      { name: 'ciphertexts', type: 'bytes[5]', internalType: 'bytes[5]' },
+      {
+        name: 'terms',
+        type: 'tuple',
+        internalType: 'struct FeeForwarder.Terms',
+        components: [
+          { name: 'recipient', type: 'address', internalType: 'address' },
+          { name: 'token', type: 'address', internalType: 'address' },
+          { name: 'fee', type: 'uint256', internalType: 'uint256' },
+          { name: 'sold', type: 'uint256', internalType: 'uint256' },
+          { name: 'path', type: 'bytes', internalType: 'bytes' },
+          { name: 'salt', type: 'bytes32', internalType: 'bytes32' },
+        ],
+      },
+      { name: 'minFee', type: 'uint256', internalType: 'uint256' },
+    ],
+    outputs: [],
+    stateMutability: 'nonpayable',
   },
   {
     type: 'function',
@@ -617,9 +684,18 @@ export const relayRouterAbi = [
   { type: 'error', name: 'FailedCall', inputs: [] },
   {
     type: 'error',
+    name: 'FeeBelowMinimum',
+    inputs: [
+      { name: 'minFee', type: 'uint256', internalType: 'uint256' },
+      { name: 'fee', type: 'uint256', internalType: 'uint256' },
+    ],
+  },
+  {
+    type: 'error',
     name: 'ForwardFailed',
     inputs: [{ name: 'relayer', type: 'address', internalType: 'address' }],
   },
+  { type: 'error', name: 'InvalidForwarder', inputs: [] },
   {
     type: 'error',
     name: 'InvalidGovernance',
@@ -633,11 +709,28 @@ export const relayRouterAbi = [
     inputs: [{ name: 'caller', type: 'address', internalType: 'address' }],
   },
   { type: 'error', name: 'NotInitializing', inputs: [] },
+  { type: 'error', name: 'RecipientIsRouter', inputs: [] },
+  {
+    type: 'error',
+    name: 'RecipientMismatch',
+    inputs: [
+      { name: 'expected', type: 'address', internalType: 'address' },
+      { name: 'given', type: 'address', internalType: 'address' },
+    ],
+  },
   { type: 'error', name: 'Reentrancy', inputs: [] },
   {
     type: 'error',
     name: 'TickOutOfRange',
     inputs: [{ name: 'tick', type: 'int24', internalType: 'int24' }],
+  },
+  {
+    type: 'error',
+    name: 'TokenMismatch',
+    inputs: [
+      { name: 'expected', type: 'address', internalType: 'address' },
+      { name: 'given', type: 'address', internalType: 'address' },
+    ],
   },
   { type: 'error', name: 'UUPSUnauthorizedCallContext', inputs: [] },
   {
@@ -646,6 +739,246 @@ export const relayRouterAbi = [
     inputs: [{ name: 'slot', type: 'bytes32', internalType: 'bytes32' }],
   },
   { type: 'error', name: 'UnexpectedNative', inputs: [] },
+] as const;
+
+export const feeForwarderAbi = [
+  {
+    type: 'constructor',
+    inputs: [
+      { name: 'swapAdapter_', type: 'address', internalType: 'contract ISwapRouter02' },
+      { name: 'wrappedNative_', type: 'address', internalType: 'contract IWETH9' },
+    ],
+    stateMutability: 'nonpayable',
+  },
+  {
+    type: 'function',
+    name: 'accountImplementation',
+    inputs: [],
+    outputs: [{ name: '', type: 'address', internalType: 'address' }],
+    stateMutability: 'view',
+  },
+  {
+    type: 'function',
+    name: 'addressOf',
+    inputs: [
+      {
+        name: 'terms',
+        type: 'tuple',
+        internalType: 'struct FeeForwarder.Terms',
+        components: [
+          { name: 'recipient', type: 'address', internalType: 'address' },
+          { name: 'token', type: 'address', internalType: 'address' },
+          { name: 'fee', type: 'uint256', internalType: 'uint256' },
+          { name: 'sold', type: 'uint256', internalType: 'uint256' },
+          { name: 'path', type: 'bytes', internalType: 'bytes' },
+          { name: 'salt', type: 'bytes32', internalType: 'bytes32' },
+        ],
+      },
+    ],
+    outputs: [{ name: '', type: 'address', internalType: 'address' }],
+    stateMutability: 'view',
+  },
+  {
+    type: 'function',
+    name: 'claim',
+    inputs: [
+      {
+        name: 'terms',
+        type: 'tuple',
+        internalType: 'struct FeeForwarder.Terms',
+        components: [
+          { name: 'recipient', type: 'address', internalType: 'address' },
+          { name: 'token', type: 'address', internalType: 'address' },
+          { name: 'fee', type: 'uint256', internalType: 'uint256' },
+          { name: 'sold', type: 'uint256', internalType: 'uint256' },
+          { name: 'path', type: 'bytes', internalType: 'bytes' },
+          { name: 'salt', type: 'bytes32', internalType: 'bytes32' },
+        ],
+      },
+    ],
+    outputs: [],
+    stateMutability: 'nonpayable',
+  },
+  {
+    type: 'function',
+    name: 'release',
+    inputs: [
+      {
+        name: 'terms',
+        type: 'tuple',
+        internalType: 'struct FeeForwarder.Terms',
+        components: [
+          { name: 'recipient', type: 'address', internalType: 'address' },
+          { name: 'token', type: 'address', internalType: 'address' },
+          { name: 'fee', type: 'uint256', internalType: 'uint256' },
+          { name: 'sold', type: 'uint256', internalType: 'uint256' },
+          { name: 'path', type: 'bytes', internalType: 'bytes' },
+          { name: 'salt', type: 'bytes32', internalType: 'bytes32' },
+        ],
+      },
+    ],
+    outputs: [{ name: 'paid', type: 'uint256', internalType: 'uint256' }],
+    stateMutability: 'nonpayable',
+  },
+  {
+    type: 'function',
+    name: 'swapAdapter',
+    inputs: [],
+    outputs: [{ name: '', type: 'address', internalType: 'contract ISwapRouter02' }],
+    stateMutability: 'view',
+  },
+  {
+    type: 'function',
+    name: 'wrappedNative',
+    inputs: [],
+    outputs: [{ name: '', type: 'address', internalType: 'contract IWETH9' }],
+    stateMutability: 'view',
+  },
+  {
+    type: 'event',
+    name: 'Claimed',
+    inputs: [
+      { name: 'account', type: 'address', indexed: true, internalType: 'address' },
+      { name: 'recipient', type: 'address', indexed: true, internalType: 'address' },
+      { name: 'token', type: 'address', indexed: false, internalType: 'address' },
+      { name: 'sent', type: 'uint256', indexed: false, internalType: 'uint256' },
+    ],
+    anonymous: false,
+  },
+  {
+    type: 'event',
+    name: 'Released',
+    inputs: [
+      { name: 'account', type: 'address', indexed: true, internalType: 'address' },
+      { name: 'recipient', type: 'address', indexed: true, internalType: 'address' },
+      { name: 'caller', type: 'address', indexed: true, internalType: 'address' },
+      { name: 'token', type: 'address', indexed: false, internalType: 'address' },
+      { name: 'paid', type: 'uint256', indexed: false, internalType: 'uint256' },
+      { name: 'sent', type: 'uint256', indexed: false, internalType: 'uint256' },
+    ],
+    anonymous: false,
+  },
+  { type: 'error', name: 'FailedDeployment', inputs: [] },
+  {
+    type: 'error',
+    name: 'InsufficientBalance',
+    inputs: [
+      { name: 'balance', type: 'uint256', internalType: 'uint256' },
+      { name: 'needed', type: 'uint256', internalType: 'uint256' },
+    ],
+  },
+  { type: 'error', name: 'InvalidAddress', inputs: [] },
+  { type: 'error', name: 'InvalidTerms', inputs: [] },
+  {
+    type: 'error',
+    name: 'NotRecipient',
+    inputs: [{ name: 'caller', type: 'address', internalType: 'address' }],
+  },
+  { type: 'error', name: 'Reentrancy', inputs: [] },
+] as const;
+
+export const feeAccountAbi = [
+  {
+    type: 'constructor',
+    inputs: [
+      { name: 'swapAdapter_', type: 'address', internalType: 'contract ISwapRouter02' },
+      { name: 'wrappedNative_', type: 'address', internalType: 'contract IWETH9' },
+    ],
+    stateMutability: 'nonpayable',
+  },
+  { type: 'receive', stateMutability: 'payable' },
+  {
+    type: 'function',
+    name: 'claim',
+    inputs: [
+      { name: 'token', type: 'address', internalType: 'address' },
+      { name: 'recipient', type: 'address', internalType: 'address' },
+    ],
+    outputs: [{ name: 'sent', type: 'uint256', internalType: 'uint256' }],
+    stateMutability: 'nonpayable',
+  },
+  {
+    type: 'function',
+    name: 'forwarder',
+    inputs: [],
+    outputs: [{ name: '', type: 'address', internalType: 'address' }],
+    stateMutability: 'view',
+  },
+  {
+    type: 'function',
+    name: 'release',
+    inputs: [
+      {
+        name: 'terms',
+        type: 'tuple',
+        internalType: 'struct FeeForwarder.Terms',
+        components: [
+          { name: 'recipient', type: 'address', internalType: 'address' },
+          { name: 'token', type: 'address', internalType: 'address' },
+          { name: 'fee', type: 'uint256', internalType: 'uint256' },
+          { name: 'sold', type: 'uint256', internalType: 'uint256' },
+          { name: 'path', type: 'bytes', internalType: 'bytes' },
+          { name: 'salt', type: 'bytes32', internalType: 'bytes32' },
+        ],
+      },
+      { name: 'caller', type: 'address', internalType: 'address' },
+    ],
+    outputs: [
+      { name: 'paid', type: 'uint256', internalType: 'uint256' },
+      { name: 'sent', type: 'uint256', internalType: 'uint256' },
+    ],
+    stateMutability: 'nonpayable',
+  },
+  {
+    type: 'function',
+    name: 'swapAdapter',
+    inputs: [],
+    outputs: [{ name: '', type: 'address', internalType: 'contract ISwapRouter02' }],
+    stateMutability: 'view',
+  },
+  {
+    type: 'function',
+    name: 'wrappedNative',
+    inputs: [],
+    outputs: [{ name: '', type: 'address', internalType: 'contract IWETH9' }],
+    stateMutability: 'view',
+  },
+  {
+    type: 'error',
+    name: 'InputOverspent',
+    inputs: [
+      { name: 'minBalance', type: 'uint256', internalType: 'uint256' },
+      { name: 'balance', type: 'uint256', internalType: 'uint256' },
+    ],
+  },
+  {
+    type: 'error',
+    name: 'InsufficientFee',
+    inputs: [
+      { name: 'fee', type: 'uint256', internalType: 'uint256' },
+      { name: 'raised', type: 'uint256', internalType: 'uint256' },
+    ],
+  },
+  {
+    type: 'error',
+    name: 'NativeTransferFailed',
+    inputs: [{ name: 'to', type: 'address', internalType: 'address' }],
+  },
+  {
+    type: 'error',
+    name: 'NotForwarder',
+    inputs: [{ name: 'caller', type: 'address', internalType: 'address' }],
+  },
+  {
+    type: 'error',
+    name: 'TokenCallFailed',
+    inputs: [{ name: 'token', type: 'address', internalType: 'address' }],
+  },
+  {
+    type: 'error',
+    name: 'UnsoldRemainder',
+    inputs: [{ name: 'amount', type: 'uint256', internalType: 'uint256' }],
+  },
 ] as const;
 
 export const poolAbi = [

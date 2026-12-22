@@ -168,6 +168,7 @@ describe('native coin nudge on deposit', () => {
     depositing: 'USDC' as const,
     native: 'ETH' as const,
     relay: 'network' as const,
+    feeFromAmount: false,
     privateNative: 0,
     walletNative: 1,
     price: 2500,
@@ -184,6 +185,7 @@ describe('native coin nudge on deposit', () => {
   it('stays quiet when it does not apply', () => {
     expect(nativeNudge({ ...base, depositing: 'ETH' })).toBeNull();
     expect(nativeNudge({ ...base, relay: 'self' })).toBeNull();
+    expect(nativeNudge({ ...base, feeFromAmount: true })).toBeNull();
     expect(nativeNudge({ ...base, privateNative: 0.002 })).toBeNull();
     expect(nativeNudge({ ...base, walletNative: 0 })).toBeNull();
     expect(nativeNudge({ ...base, price: null })).toBeNull();

@@ -7,6 +7,7 @@ export const ROBINHOOD_UNISWAP = {
   quoter: '0x33e885ed0ec9bf04ecfb19341582aadcb4c8a9e7',
   v2Router: '0x89e5db8b5aa49aa85ac63f691524311aeb649eba',
   v4Quoter: '0x8dc178efb8111bb0973dd9d722ebeff267c98f94',
+  swapRouter: '0xCaf681a66D020601342297493863E78C959E5cb2',
   weth: '0x0Bd7D308f8E1639FAb988df18A8011f41EAcAD73',
   // Universal Router and Permit2 as Uniswap lists them; Pons V2's factory and graduated-pool hook as Bitquery lists
   // them. Checked on chain 2026-12-16: a Pons token's launchFactory() is this factory, a curve buy and sell and a
