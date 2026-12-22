@@ -5548,7 +5548,7 @@ p {
   --logo-lime: #c6f800;
   --logo-lime-deep: #b2df00;
 }
-body:not(:has(.home)) {
+body:not([data-home]) {
   --accent: var(--logo-lime);
   --accent-deep: var(--logo-lime-deep);
   --hue-brand-bg: var(--logo-lime);
@@ -5558,14 +5558,14 @@ body {
   --primary: var(--accent);
   --primary-ink: var(--accent-ink);
 }
-[data-theme='dark'] body:not(:has(.home)) {
+[data-theme='dark'] body:not([data-home]) {
   --primary: var(--logo-lime);
   --hue-lime: var(--logo-lime);
 }
 
 /* In the app every callout, cautions included, wears the logo's lime in the soft gradient style; only the (!) mark
    keeps its amber, so a caution still reads as one. The home page keeps its own colours. */
-body:not(:has(.home)) {
+body:not([data-home]) {
   --caution-surface: linear-gradient(
     180deg,
     color-mix(in oklab, var(--logo-lime) 16%, var(--n-box)),
@@ -5575,7 +5575,7 @@ body:not(:has(.home)) {
     inset 0 0 0 1px color-mix(in oklab, var(--logo-lime) 48%, transparent),
     inset 0 1px 0 var(--tone-light);
 }
-[data-theme='dark'] body:not(:has(.home)) {
+[data-theme='dark'] body:not([data-home]) {
   /* A lime wash over the whole box turns olive on near-black, so the lime shows as a corner glow, a hairline and a
      lit top edge on a neutral surface, the same treatment as the home cards. */
   --lime-box-dark:
@@ -5596,7 +5596,7 @@ body:not(:has(.home)) {
  * In the app only a few boxes carry the logo's lime: the relayer stat tiles and the caution callouts (the public
  * withdrawal note and the ones like it), plus the buttons. Every other card stays white.
  */
-body:not(:has(.home)) :is(.rl-tile, .notes__public) {
+body:not([data-home]) :is(.rl-tile, .notes__public) {
   --tone: var(--hue-lime);
   --tone-wash: var(--logo-lime);
   background: linear-gradient(
@@ -5609,7 +5609,7 @@ body:not(:has(.home)) :is(.rl-tile, .notes__public) {
     inset 0 1px 0 var(--tone-light);
 }
 /* On dark a lime box is a restrained tint with a lime hairline; a stronger wash turns olive. */
-[data-theme='dark'] body:not(:has(.home)) :is(.rl-tile, .notes__public) {
+[data-theme='dark'] body:not([data-home]) :is(.rl-tile, .notes__public) {
   background: var(--lime-box-dark);
   box-shadow: var(--lime-ring-dark);
   --ink-2: var(--n-ink-2);
@@ -5617,7 +5617,7 @@ body:not(:has(.home)) :is(.rl-tile, .notes__public) {
 }
 /* A faint lime hairline reads khaki on near-black, and any lime in the fill turns it olive; the stat tiles carry a
    firmer hairline over a plain neutral fill. */
-[data-theme='dark'] body:not(:has(.home)) .rl-tile {
+[data-theme='dark'] body:not([data-home]) .rl-tile {
   background: var(--n-box);
   box-shadow:
     inset 0 0 0 1px color-mix(in oklab, var(--logo-lime) 30%, transparent),
@@ -5629,7 +5629,7 @@ body:not(:has(.home)) :is(.rl-tile, .notes__public) {
  * wrong-network bar) wears the same logo lime as the public-withdrawal note. Example notices are not cautions, so
  * they stay white like the cards, and keep their (!) mark and wording to say what they are.
  */
-body:not(:has(.home)) :is(.vrisk.tint--amber, .vcall.tint--amber, .md-callout.tint--amber) {
+body:not([data-home]) :is(.vrisk.tint--amber, .vcall.tint--amber, .md-callout.tint--amber) {
   --tone: var(--hue-lime);
   --tone-wash: var(--logo-lime);
   background: var(--caution-surface);
@@ -5742,7 +5742,7 @@ body .docs__mark {
 /*
  * Inside a lime box the (?), (!) and solid marks take the box's deep lime; icon chips keep their own hue.
  */
-body:not(:has(.home))
+body:not([data-home])
   :is(
     .rl-tile,
     .notes__public,
@@ -5759,7 +5759,7 @@ body:not(:has(.home))
   --icon-info: var(--hue-lime);
   --icon-ok: var(--hue-lime);
 }
-body:not(:has(.home))
+body:not([data-home])
   :is(
     .rl-tile,
     .notes__public,
@@ -5794,10 +5794,10 @@ body:not(:has(.home))
 }
 
 /* In the app a (!) mark on a plain surface is neutral ink, not amber; inside a lime box it takes the lime. */
-body:not(:has(.home)) .mark--warn {
+body:not([data-home]) .mark--warn {
   --mark-tone: var(--ink-2);
 }
-body:not(:has(.home))
+body:not([data-home])
   :is(
     .rl-tile,
     .notes__public,
@@ -6037,10 +6037,11 @@ body:not(:has(.home))
 .well .well__reveal > :nth-last-child(5) {
   --stag: 160ms;
 }
+/* The buttons by class, never "> *": a bare wildcard after :hover restyles the whole subtree of whatever is hovered. */
 .well__reveal:has(:focus-visible) {
   pointer-events: auto;
 }
-.well .well__reveal:has(:focus-visible) > * {
+.well .well__reveal:has(:focus-visible) > :is(.chip, .well__pick) {
   opacity: 1;
   translate: none;
   scale: none;
@@ -6049,7 +6050,7 @@ body:not(:has(.home))
   .well:hover .well__reveal {
     pointer-events: auto;
   }
-  .well:hover .well__reveal > * {
+  .well:hover .well__reveal > :is(.chip, .well__pick) {
     opacity: 1;
     translate: none;
     scale: none;

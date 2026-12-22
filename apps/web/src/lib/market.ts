@@ -404,7 +404,9 @@ export function toInput(n: number, decimals: number) {
 export const floorTo = (n: number, decimals: number) =>
   Math.floor(n * 10 ** decimals) / 10 ** decimals;
 
-export const usd = (n: number) => n.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
+// One formatter for all: toLocaleString builds a new one per call, which shows wherever figures update every frame.
+const USD = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
+export const usd = (n: number) => USD.format(n);
 
 /** A dollar figure, or a dash while the price is unknown. */
 export const usdText = (n: number | null) => (n === null ? '$ —' : usd(n));

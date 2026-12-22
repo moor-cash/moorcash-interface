@@ -51,6 +51,6 @@
     background: color-mix(in oklab, var(--accent) 88%, var(--box));
   }
 }
-[data-theme='dark'] body:not(:has(.home)) {
+[data-theme='dark'] body:not([data-home]) {
   --hue-lime: #3ddc8a;
 }

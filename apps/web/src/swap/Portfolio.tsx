@@ -718,6 +718,15 @@ function DemoBanner({ onConnect }: { onConnect: () => void }) {
   );
 }
 
+// Outside the figure, which renders on every point the pointer passes.
+const CHART_TIP = (
+  <InfoTip label="How is the chart counted?">
+    Value of your holdings at each moment&apos;s price. Where this browser saw your balance change,
+    the line follows what it recorded then. Money moved in or out is left out of the change, so a
+    deposit never reads as a gain.
+  </InfoTip>
+);
+
 /**
  * The overview's total and change. While a chart point is picked the total counts to that moment's value and the
  * change runs up to it; the range words give way to the moment's time.
@@ -760,11 +769,7 @@ function Figure({
           {mask(moveText(shown))}
         </span>
         <span>{picked ? utcTime(picked.t) : rangeText}</span>
-        <InfoTip label="How is the chart counted?">
-          Value of your holdings at each moment&apos;s price. Where this browser saw your balance
-          change, the line follows what it recorded then. Money moved in or out is left out of the
-          change, so a deposit never reads as a gain.
-        </InfoTip>
+        {CHART_TIP}
       </p>
     </div>
   );

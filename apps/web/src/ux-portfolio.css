@@ -420,6 +420,11 @@
   color: var(--ink-3);
 }
 /* The overview's headline total reads as one figure; elsewhere the cents step back. */
+/* Counts on every frame while the chart is read: its own box, so the page around it is never laid out again. */
+.pfd__figure .pfd__total {
+  height: 40px;
+  contain: size layout style;
+}
 .pfd__figure .pfd__total .pfd__cents {
   color: inherit;
 }

@@ -262,7 +262,7 @@ body .vpropose .vseg__opt > .vseg__thumb {
 /* ---- Caution notes ---- */
 /* The risk note and an unknown call are the only cautions here: a flat amber wash with an amber edge and an amber
    mark, never a gradient and never the green the shared caution surface now resolves to. */
-:root body:not(:has(.home)) .vote :is(.vrisk, .vcall).tint--amber {
+:root body:not([data-home]) .vote :is(.vrisk, .vcall).tint--amber {
   --tone: var(--hue-amber);
   --mark-tone: var(--hue-amber);
   --shield-tone: var(--hue-amber);
@@ -270,7 +270,7 @@ body .vpropose .vseg__opt > .vseg__thumb {
   background: color-mix(in oklab, var(--hue-amber) 7%, var(--n-box));
   box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--hue-amber) 28%, transparent);
 }
-:root body:not(:has(.home)) .vote :is(.vrisk, .vcall).tint--amber :is(.mark, .shield, .mark--warn) {
+:root body:not([data-home]) .vote :is(.vrisk, .vcall).tint--amber :is(.mark, .shield, .mark--warn) {
   --mark-tone: var(--hue-amber);
   --shield-tone: var(--hue-amber);
   --ic-fg: var(--hue-amber);

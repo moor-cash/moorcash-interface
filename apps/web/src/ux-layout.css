@@ -402,10 +402,10 @@
 }
 
 /* Lime buttons carry no grey ring in the app: the fill alone defines them. */
-body:not(:has(.home)) {
+body:not([data-home]) {
   --accent-edge: 0 0 0 0 transparent;
 }
-body:not(:has(.home)) .act.act--soft {
+body:not([data-home]) .act.act--soft {
   box-shadow: none;
 }
 
@@ -430,7 +430,7 @@ body:not(:has(.home)) .act.act--soft {
 }
 
 /* Lighter type across the app: labels, buttons and headings one step thinner. The home page keeps its own weights. */
-body:not(:has(.home)) {
+body:not([data-home]) {
   --fw-body: 400;
   --fw-ui: 480;
   --fw-head: 560;

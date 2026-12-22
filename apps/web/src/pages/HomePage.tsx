@@ -8,7 +8,7 @@ import '../home/art/layout.css';
 import '../home/art/free.css';
 import '../home/art/hero.css';
 
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { AltArrowDownLinear } from '../components/icons';
 import { AutoHeight } from '../components/AutoHeight';
@@ -99,6 +99,19 @@ function SwapCard() {
       </section>
     </div>
   );
+}
+
+/**
+ * Marks the body while the home page is up, for the styles that differ from the app's. A :has() lookup on the body would
+ * restyle the whole page on every change to it, which cost the animated pages most of their frames.
+ */
+function useHomeMark() {
+  useLayoutEffect(() => {
+    document.body.dataset.home = '';
+    return () => {
+      delete document.body.dataset.home;
+    };
+  }, []);
 }
 
 /** The scroll cue goes once you scroll. */
@@ -278,6 +291,7 @@ function HomeFooter() {
 }
 
 export default function HomePage() {
+  useHomeMark();
   useReveal('home');
   return (
     <div className="home">

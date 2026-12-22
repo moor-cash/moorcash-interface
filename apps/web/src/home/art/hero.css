@@ -1,5 +1,5 @@
 /* Plain white under the home page: the app’s paper grain reads as grey behind this much open space. */
-[data-theme='light'] body:has(.home) {
+[data-theme='light'] body[data-home] {
   background-image: none;
 }
 

@@ -2,7 +2,7 @@
 
 /* Summary tiles: calm neutral boxes like every other app card. The brand colour is black now, so any brand mix in the
    fill turned the tiles a heavy grey with a dark ring; the coloured glyph alone says what each figure measures. */
-body:not(:has(.home)) .rl-page .rl-tile {
+body:not([data-home]) .rl-page .rl-tile {
   --ink-2: var(--n-ink-2);
   --ink-3: var(--n-ink-3);
   --well: var(--n-well);
@@ -11,7 +11,7 @@ body:not(:has(.home)) .rl-page .rl-tile {
   background: var(--n-box);
   box-shadow: inset 0 0 0 1px rgb(11 13 12 / 0.08);
 }
-[data-theme='dark'] body:not(:has(.home)) .rl-page .rl-tile {
+[data-theme='dark'] body:not([data-home]) .rl-page .rl-tile {
   background: var(--n-box);
   box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.075);
 }
@@ -151,7 +151,7 @@ body:not(:has(.home)) .rl-page .rl-tile {
 }
 
 @media (max-width: 640px) {
-  body:not(:has(.home)) .rl-page .rl-tile {
+  body:not([data-home]) .rl-page .rl-tile {
     padding: 12px;
   }
   .rl-page .rl-cancan__col + .rl-cancan__col {

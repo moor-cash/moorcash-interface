@@ -516,10 +516,14 @@ export function ValueChart({
     [],
   );
 
+  // The plot's left edge, read when the pointer arrives: reading it on every move would lay the page out mid-frame.
+  const left = useRef(0);
+  const enter = (e: PointerEvent<HTMLDivElement>) => {
+    left.current = e.currentTarget.getBoundingClientRect().left;
+  };
   const fromPointer = (e: PointerEvent<HTMLDivElement>) => {
     if (!enough) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    const px = Math.min(PW, Math.max(0, e.clientX - rect.left));
+    const px = Math.min(PW, Math.max(0, e.clientX - left.current));
     hover.current.px = px;
     aim(nearestIndex(points, t0 + (px / (PW || 1)) * span));
   };
@@ -556,6 +560,7 @@ export function ValueChart({
         role="img"
         aria-label={label}
         tabIndex={enough ? 0 : undefined}
+        onPointerEnter={enter}
         onPointerDown={fromPointer}
         onPointerMove={fromPointer}
         onPointerLeave={release}
