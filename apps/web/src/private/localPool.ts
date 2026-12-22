@@ -69,6 +69,7 @@ import {
   type PublicClient,
 } from 'viem';
 import { NO_ROUTE } from '../lib/market';
+import { matchWalletChain, type Eip1193 } from '../lib/onchain';
 import type { PoolChain, PoolToken } from '../lib/poolChains';
 import { addCustomToken, customTokenAt, customTokens, readToken } from '../lib/tokens';
 import { launchpadRoute } from './launchpads';
@@ -322,7 +323,7 @@ export type LocalPool = Awaited<ReturnType<typeof openLocalPool>>;
  */
 export async function openLocalPool(
   chain: PoolChain,
-  provider: Parameters<typeof custom>[0],
+  provider: Eip1193,
   owner: string,
   listRelayers: () => readonly RelayerListing[] = () => [],
   rpcUrl: string = chain.rpc,
@@ -349,6 +350,10 @@ export async function openLocalPool(
   });
   const wallet = createWalletClient({ account, chain: network, transport: custom(provider) });
 
+  /** Before every wallet request: the user can change the wallet's network at any time. */
+  const onThisChain = () => matchWalletChain(provider, chain.id, chain.name, 'ETH');
+
+  await onThisChain();
   const typed = keyRootTypedData(chain.chainId);
   let signatures: [Hex, Hex];
   try {
@@ -765,6 +770,7 @@ export async function openLocalPool(
         const vault = await depositVault(client, tx.to, tx.approval.token);
         const token = tokenOf(tx.approval.token) ?? 'token';
         progress(`Approve ${token} in your wallet`);
+        await onThisChain();
         const approval = await wallet.writeContract({
           address: tx.approval.token,
           abi: erc20Abi,
@@ -776,6 +782,7 @@ export async function openLocalPool(
       }
       await client.call({ account, to: tx.to, data: tx.data, value: tx.value });
       progress('Confirm in your wallet');
+      await onThisChain();
       const hash = await wallet.sendTransaction({ to: tx.to, data: tx.data, value: tx.value });
       progress('Waiting for the network');
       let replaced = false;
@@ -1532,6 +1539,7 @@ export async function openLocalPool(
         );
       }
       progress('Confirm in your wallet');
+      await onThisChain();
       const hash = await wallet.writeContract(call).catch((e: unknown) => {
         throw isRejection(e) ? new RejectedError('Rejected in the wallet.') : e;
       });

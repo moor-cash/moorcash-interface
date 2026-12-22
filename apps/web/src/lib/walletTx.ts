@@ -10,7 +10,7 @@ import {
 
 import { chainClient, type ChainTarget } from './chainClient';
 import { chainOf } from './market';
-import { isUserRejection, switchWalletChain, walletChainId, type Eip1193 } from './onchain';
+import { isUserRejection, matchWalletChain, WalletNetworkError, type Eip1193 } from './onchain';
 
 /**
  * One contract call from the connected wallet: switch the wallet to the right network, dry-run the call so a refusal
@@ -49,6 +49,7 @@ export type Explain = (
 
 export function readableTxError(e: unknown, explain: Explain, fallback: string): Error {
   if (e instanceof TxError || e instanceof TxRejected) return e;
+  if (e instanceof WalletNetworkError) return new TxError(e.message);
   if (isUserRejection(e)) return new TxRejected('Rejected in the wallet.');
   const revert =
     e instanceof BaseError ? e.walk((x) => x instanceof ContractFunctionRevertedError) : null;
@@ -63,9 +64,7 @@ export function readableTxError(e: unknown, explain: Explain, fallback: string):
 async function onChain(ctx: WalletContext) {
   const want = chainOf(ctx.target.chain);
   const client = chainClient(ctx.target, ctx.rpcUrl);
-  const chainId = await client.getChainId();
-  if ((await walletChainId(ctx.provider)) !== chainId)
-    await switchWalletChain(ctx.provider, ctx.target.chain, want.name, want.native);
+  await matchWalletChain(ctx.provider, ctx.target.chain, want.name, want.native);
   const wallet = createWalletClient({
     account: getAddress(ctx.account),
     chain: client.chain,

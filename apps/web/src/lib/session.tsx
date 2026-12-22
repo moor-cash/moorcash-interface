@@ -563,7 +563,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       record,
       annotate,
       updateActivity,
-      refreshBalance: () => setBalanceRead((n) => n + 1),
+      refreshBalance: () => {
+        // After a failed read there is no figure on screen to keep, so the wait shows.
+        setBalanceStatus((s) => (s === 'error' ? 'loading' : s));
+        setBalanceRead((n) => n + 1);
+      },
       // Only the chain the pool was opened on; on any other nothing may plan, quote or send through it.
       localPool: here ? localPool : null,
       // The engine is loaded on demand, only on a chain with a deployed pool.

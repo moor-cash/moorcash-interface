@@ -40,8 +40,10 @@ import { TokenAmount } from '../components/figures/TokenAmount';
 export function PrivateDeposit() {
   const {
     publicBalance,
+    publicByChain,
     privateBalance,
     balanceStatus,
+    refreshBalance,
     walletShort,
     walletAddress,
     chain,
@@ -63,6 +65,9 @@ export function PrivateDeposit() {
   );
 
   const available = publicBalance[token] ?? 0;
+  // A balance that was never read is unknown, not zero.
+  const unread = !publicByChain[chain];
+  const readFailed = unread && balanceStatus === 'error';
   const value = parseFloat(amount) || 0;
   const moorFee = value * FEE.deposit;
   const arrives = value - moorFee;
@@ -81,6 +86,11 @@ export function PrivateDeposit() {
   let disabled = false;
   if (!value) {
     label = 'Enter an amount';
+    disabled = true;
+  } else if (readFailed) {
+    label = 'Read your balance again';
+  } else if (unread) {
+    label = 'Reading your balance';
     disabled = true;
   } else if (value > available) {
     label = `Not enough ${plainSymbol(token)}`;
@@ -180,7 +190,7 @@ export function PrivateDeposit() {
         disabled={action.disabled}
         primary={!action.disabled}
         run={run}
-        onClick={deposit}
+        onClick={readFailed ? refreshBalance : deposit}
       />
     </>
   );

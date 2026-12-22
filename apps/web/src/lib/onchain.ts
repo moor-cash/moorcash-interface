@@ -276,6 +276,12 @@ export async function walletChainId(p: Eip1193) {
   return parseInt((await p.request({ method: 'eth_chainId' })) as string, 16);
 }
 
+/** The wallet does not know the chain. MetaMask's mobile app wraps the code in an internal error. */
+const isUnknownChain = (e: unknown) => {
+  const error = e as { code?: number; data?: { originalError?: { code?: number } } };
+  return error?.code === 4902 || error?.data?.originalError?.code === 4902;
+};
+
 /** Asks the wallet to move to a chain, adding it first if the wallet does not know it (error 4902). */
 export async function switchWalletChain(p: Eip1193, chain: ChainId, name: string, native: Symbol) {
   const net = NETWORKS[chain];
@@ -283,7 +289,7 @@ export async function switchWalletChain(p: Eip1193, chain: ChainId, name: string
   try {
     await p.request({ method: 'wallet_switchEthereumChain', params: [{ chainId }] });
   } catch (e) {
-    if ((e as { code?: number }).code !== 4902) throw e;
+    if (!isUnknownChain(e)) throw e;
     await p.request({
       method: 'wallet_addEthereumChain',
       params: [
@@ -297,6 +303,31 @@ export async function switchWalletChain(p: Eip1193, chain: ChainId, name: string
       ],
     });
   }
+}
+
+/** The wallet stayed on another network; the message is for the user. */
+export class WalletNetworkError extends Error {}
+
+/**
+ * Puts the wallet on a chain before it is asked to sign or send there: wallets refuse a message or transaction for a
+ * network they are not on. Some answer the switch a moment before they report the new network, so it is read again.
+ */
+export async function matchWalletChain(p: Eip1193, chain: ChainId, name: string, native: Symbol) {
+  const wanted = NETWORKS[chain].chainId;
+  if ((await walletChainId(p)) === wanted) return;
+  try {
+    await switchWalletChain(p, chain, name, native);
+    for (let i = 0; i < 10; i++) {
+      if ((await walletChainId(p)) === wanted) return;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+  } catch (e) {
+    if (isUserRejection(e))
+      throw new WalletNetworkError(`Your wallet has to be on ${name}. Switch to it and try again.`);
+  }
+  throw new WalletNetworkError(
+    `Your wallet couldn’t switch to ${name}. Turn that network on in the wallet’s settings, then try again.`,
+  );
 }
 
 /** Current gas price in native units per gas, for rough cost estimates. */
