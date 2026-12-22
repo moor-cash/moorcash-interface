@@ -16,6 +16,7 @@ import {
   usdOf,
   type Symbol,
 } from '../lib/market';
+import { plainSymbol } from '../lib/tokens';
 import { usePoolLive } from '../lib/pool';
 import { useSession, type NewActivity } from '../lib/session';
 import { useChainReset } from '../lib/useChainReset';
@@ -80,7 +81,7 @@ export function PrivateDeposit() {
     label = 'Enter an amount';
     disabled = true;
   } else if (value > available) {
-    label = `Not enough ${token}`;
+    label = `Not enough ${plainSymbol(token)}`;
     disabled = true;
   } else if (sanctions) {
     label = sanctions;

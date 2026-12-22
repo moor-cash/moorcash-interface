@@ -70,18 +70,13 @@
 }
 
 /* ---- Desktop modal ---- */
-/* Anchored near the top rather than centred: when a search shortens the list, only the bottom edge moves. */
-.ovl--modal:has(> .dpanel.tpick) {
-  align-items: flex-start;
-}
-.dpanel.tpick:has(.tpick__list[data-long]) {
-  height: min(700px, calc(100dvh - 104px));
+/* Centred at one height, so neither edge moves while a search shortens the list or an address is looked up. */
+.dpanel.tpick:has(:is(.tpick__list[data-long], .tpick__found)) {
+  height: min(700px, calc(100dvh - 48px));
 }
 .dpanel.tpick {
-  transform-origin: 50% 0;
-  width: min(420px, 100%);
-  max-height: min(700px, calc(100dvh - 104px));
-  margin-top: 56px;
+  width: min(400px, 100%);
+  max-height: min(700px, calc(100dvh - 48px));
   padding: 16px 16px 0;
   border-radius: var(--r-md);
   box-shadow: 0 0 0 1px var(--pk-hairline);
@@ -104,7 +99,7 @@
 /* ---- Phone sheet ---- */
 /* A fixed height, so the search field stays put while a query shortens the list; the list scrolls inside. */
 .msheet.tpick {
-  height: min(528px, calc(85dvh - var(--drawer-keyboard-inset, 0px)));
+  height: min(600px, calc(85dvh - var(--drawer-keyboard-inset, 0px)));
   max-height: none;
   padding-top: 9px;
   border-radius: var(--r-md) var(--r-md) 0 0;
@@ -323,7 +318,7 @@
   display: grid;
   flex: none;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 8px;
+  gap: 4px;
   margin-top: 12px;
 }
 .tpick__chip {
@@ -376,14 +371,18 @@
 
 /* ---- List ---- */
 .tpick .tpick__heading {
+  position: sticky;
+  top: 0;
+  z-index: 1;
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 36px;
-  margin-top: 8px;
-  padding: 0 8px;
+  height: 40px;
+  padding: 12px 8px 8px;
+  background: var(--box);
   font-size: var(--fs-base);
   line-height: 20px;
+  letter-spacing: -0.01em;
   font-weight: var(--fw-body);
   color: var(--ink-2);
 }
@@ -399,11 +398,12 @@
   font-size: var(--fs-ui);
   color: var(--ink-2);
 }
-/* Positioned, so every row measures from the list itself when a search glides them (lib/listFlip.ts). */
 .tpick .tpick__list {
   position: relative;
   scrollbar-color: var(--hairline) transparent;
   padding-bottom: 20px;
+  /* Keeps a row reached by keyboard clear of the sticky heading and the lower fade. */
+  scroll-padding: 40px 0 28px;
 }
 /* Chromium draws the standard thin scrollbar with arrow buttons on Windows; its own part takes over there. */
 @supports selector(::-webkit-scrollbar) {
@@ -426,70 +426,63 @@
     background: var(--hairline-strong);
   }
 }
-/* Rows dissolve at an edge with more list behind it, instead of being cut through. */
-@property --tpick-top {
-  syntax: '<length>';
-  inherits: false;
-  initial-value: 0px;
+/* The list fades into the dialog's lower edge. Painted over the rows, never a mask on them: a mask repaints the whole
+   list on every frame of a scroll. */
+.tpick__body {
+  position: relative;
 }
-@property --tpick-bottom {
-  syntax: '<length>';
-  inherits: false;
-  initial-value: 28px;
-}
-@supports (animation-timeline: scroll()) {
-  .tpick .tpick__list {
-    -webkit-mask-image: linear-gradient(
-      transparent,
-      #000 var(--tpick-top),
-      #000 calc(100% - var(--tpick-bottom)),
-      transparent
-    );
-    mask-image: linear-gradient(
-      transparent,
-      #000 var(--tpick-top),
-      #000 calc(100% - var(--tpick-bottom)),
-      transparent
-    );
-    animation:
-      tpick-top linear both,
-      tpick-bottom linear both;
-    animation-timeline: scroll(self);
-    animation-range:
-      0 28px,
-      calc(100% - 28px) 100%;
-  }
-}
-@keyframes tpick-top {
-  to {
-    --tpick-top: 28px;
-  }
-}
-@keyframes tpick-bottom {
-  to {
-    --tpick-bottom: 0px;
-  }
-}
-/* The highlight under the mouse (lib/rowGlow.ts). */
-.tpick__glow {
+.tpick__body::after {
+  content: '';
   position: absolute;
-  top: 0;
   right: 0;
+  bottom: 0;
   left: 0;
-  border-radius: var(--r-md);
-  background: var(--well);
-  opacity: 0;
+  height: 28px;
+  background: linear-gradient(transparent, var(--box));
   pointer-events: none;
-  transition:
-    translate 160ms var(--ease-out),
-    height 160ms var(--ease-out),
-    opacity 120ms var(--ease-out);
 }
-.tpick__glow[data-on] {
-  opacity: 1;
+.tpick__top {
+  padding: 0 8px;
 }
-.tpick__glow[data-arriving] {
-  transition: none;
+.tpick__tip {
+  display: flex;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: var(--r-sm);
+  background: linear-gradient(
+    100deg,
+    color-mix(in srgb, var(--hue-green) 13%, var(--box)),
+    color-mix(in srgb, var(--hue-green) 5%, var(--box))
+  );
+  font-size: var(--fs-ui);
+  line-height: 18px;
+}
+.tpick__tip > svg {
+  flex: none;
+  color: var(--hue-green);
+}
+.tpick__tip p {
+  flex: 1;
+  margin: 0;
+}
+.tpick__tip b {
+  display: block;
+  font-weight: var(--fw-body);
+  color: var(--ink);
+}
+.tpick__tip span {
+  color: var(--ink-2);
+}
+.tpick__tip button {
+  position: relative;
+  align-self: flex-start;
+  color: var(--ink-2);
+}
+.tpick__tip button::after {
+  content: '';
+  position: absolute;
+  inset: -12px;
 }
 .tpick .tpick__row {
   min-height: 64px;
@@ -502,7 +495,9 @@
 }
 @media (hover: hover) and (pointer: fine) {
   .tpick .tpick__row:hover:not(:disabled) {
-    background: none;
+    background: var(--well);
+    /* In at once, out softly: the fill never lags behind the pointer. */
+    transition-duration: 80ms, 0ms;
   }
 }
 .tpick .tpick__row:active:not(:disabled) {
@@ -531,21 +526,27 @@
 .tpick .tpick__sym {
   font-size: var(--fs-lg);
   line-height: 24px;
+  letter-spacing: -0.012em;
   font-weight: var(--fw-body);
 }
 .tpick .tpick__sub {
   display: flex;
   gap: 8px;
   min-width: 0;
-  font-size: var(--fs-base);
-  line-height: 20px;
+  font-size: var(--fs-ui);
+  line-height: 18px;
   font-weight: var(--fw-body);
   color: var(--ink-2);
   white-space: nowrap;
 }
 .tpick .tpick__addr {
   font-weight: var(--fw-body);
-  color: var(--ink-3);
+  color: color-mix(in srgb, var(--ink) 58%, transparent);
+  flex: none;
+}
+.tpick .tpick__sub > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .tpick .tpick__addr::before {
   content: none;
@@ -553,17 +554,43 @@
 .tpick .tpick__bal b {
   font-size: var(--fs-lg);
   line-height: 24px;
+  letter-spacing: -0.012em;
   font-weight: var(--fw-body);
 }
-.tpick .tpick__bal span {
-  font-size: var(--fs-base);
-  line-height: 20px;
+.tpick .tpick__bal > span {
+  font-size: var(--fs-ui);
+  line-height: 18px;
   color: var(--ink-2);
+}
+/* Beside the name's row, never competing with it: a hairline pill in the smallest type. */
+.tpick__tag {
+  flex: none;
+  margin-left: auto;
+  padding: 2px 6px;
+  border-radius: var(--r-pill);
+  box-shadow: inset 0 0 0 1px var(--pk-hairline);
+  font-size: var(--fs-xs);
+  line-height: 16px;
+  font-weight: var(--fw-body);
+  color: var(--ink-2);
+}
+/* The network badge hugs the logo: a hairline of the dialog's own colour, no white tile around Base's square. */
+:is(.tpick, .tsel) .tchain__badge {
+  right: -3px;
+  bottom: -2px;
+  padding: 1.5px;
+  border-radius: 30%;
+}
+:is(.tpick, .tsel) .tchain__badge .chain-sq {
+  border-radius: 27%;
+}
+:is(.tpick, .tsel) .tchain__badge [data-chain='base'] rect {
+  fill: #0052ff;
 }
 .tpick .tpick__sym {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 .tpick__sym > span:first-child {
   overflow: hidden;
@@ -574,112 +601,25 @@
   flex: none;
   color: var(--hue-red);
 }
-.itip.fakemark {
-  --itip: 20px;
-}
-.fakemark__title,
 .peek__flag strong {
   display: block;
   font-weight: var(--fw-ui);
   color: var(--ink);
 }
-/* ---- A token on several networks: one row, its networks under it on request ---- */
-.tpick__multi {
-  display: flex;
-  align-items: center;
+.tpick .tpick__found {
+  margin-right: -8px;
+  margin-left: -8px;
+  padding-bottom: 16px;
+  overflow-y: auto;
 }
-.tpick__multi .tpick__row {
-  flex: 1;
-  min-width: 0;
+.tpick .tpick__found .tpick__none {
+  margin: 0 8px;
 }
-.tpick__where {
-  position: relative;
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 6px;
-  height: 40px;
-  margin-right: 8px;
-  padding: 0 8px;
-  border-radius: var(--r-sm);
-  color: var(--ink-2);
-  transition:
-    transform var(--pk-press),
-    background-color var(--pk-tint);
+.tpick__hits {
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
-.tpick__where:active {
-  transform: scale(0.96);
-}
-@media (hover: hover) and (pointer: fine) {
-  .tpick__where:hover {
-    background: var(--surface-hover);
-  }
-}
-.tpick__where > svg:last-child {
-  transition: transform var(--d-base) var(--ease-settle);
-}
-.tpick__where[aria-expanded='true'] > svg:last-child {
-  transform: rotate(180deg);
-}
-.tpick__stack {
-  display: flex;
-}
-.tpick__stack > * {
-  border-radius: 6px;
-  box-shadow: 0 0 0 2px var(--box);
-}
-.tpick__stack > * + * {
-  margin-left: -5px;
-}
-.tpick .tpick__row--on {
-  min-height: 48px;
-  padding-left: 60px;
-  font-size: var(--fs-base);
-  line-height: 20px;
-}
-.tpick__on {
-  flex: 1;
-  color: var(--ink);
-}
-
-/* What the token is, outlined so it stays quieter than a balance in the same place. */
-.tpick__tag {
-  flex: none;
-  padding: 5px 12px;
-  border-radius: var(--r-pill);
-  box-shadow: inset 0 0 0 1px var(--hairline-strong);
-  font-size: var(--fs-ui);
-  line-height: 18px;
-  color: var(--ink-2);
-}
-.tpick .tpick__hit {
-  min-height: 72px;
-  padding: 8px;
-  background: var(--well);
-}
-.tpick .tpick__soon {
-  padding: 2px 8px;
-  font-size: var(--fs-xs);
-  line-height: 16px;
-  background: none;
-  box-shadow: inset 0 0 0 1px var(--hairline-strong);
-}
-
-.tpick .tpick__add {
-  flex: none;
-  min-height: 36px;
-  padding: 0 14px;
-  border-radius: var(--r-sm);
-  font-size: var(--fs-ui);
-  font-weight: var(--fw-ui);
-  color: var(--primary-ink);
-  background: var(--primary);
-  white-space: nowrap;
-}
-.tpick .tpick__add:disabled {
-  opacity: 0.45;
-}
-
 /* ---- The day's price, beside the picker, for the row under the pointer (TokenPeek) ---- */
 .peek {
   position: fixed;
@@ -894,9 +834,6 @@
   .tpick .tpick__clear,
   .tpick__chip,
   .tpick .tpick__row,
-  .tpick__where,
-  .tpick__where > svg:last-child,
-  .tpick__glow,
   .peek[data-glide],
   .tnets .tnets__row,
   .lbox .lbox__btn,
@@ -922,5 +859,125 @@
   .msheet.tpick,
   .ovl.ovl--sheet:has(+ .msheet-vp .msheet.tpick) {
     transition-duration: 1ms;
+  }
+}
+
+/* ---- The stop before an unlisted token is picked (TokenCheck) ---- */
+.tcheck {
+  align-items: center;
+  gap: 12px;
+  text-align: center;
+}
+.dpanel.tcheck {
+  width: min(420px, 100%);
+  padding: 24px;
+  border-radius: 24px;
+}
+/* The picker under it is already over a blurred page; blurring twice costs frames and hides what is being confirmed. */
+.ovl--modal:has(> .tcheck) > .ovl__scrim {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+/* On phones it is a second sheet, so its dimming has to cover the picker's sheet too. */
+.ovl--sheet:has(~ .msheet-vp > .tcheck) {
+  z-index: 1062;
+}
+.msheet-vp:has(> .tcheck) {
+  z-index: 1063;
+}
+.msheet.tcheck {
+  padding-inline: 24px;
+}
+.tcheck__icon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  margin-bottom: 8px;
+  border-radius: var(--r-md);
+  background: color-mix(in srgb, currentcolor 9%, transparent);
+  color: var(--ink);
+}
+.tcheck__icon[data-copy] {
+  color: var(--danger);
+}
+.tcheck h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: var(--fw-ui);
+  line-height: 24px;
+  text-wrap: balance;
+}
+.tcheck p {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--fs-sm);
+  line-height: 20px;
+  text-wrap: pretty;
+}
+.tcheck__address {
+  width: 100%;
+  padding: 10px 8px;
+  border-radius: var(--r-md);
+  background: var(--well);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: var(--fs-xs);
+  line-height: 18px;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.tcheck__quiet {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+  color: var(--ink-2);
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+.tcheck__quiet input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--ink);
+  cursor: pointer;
+}
+.tcheck__acts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  width: 100%;
+  margin-top: 8px;
+}
+.tcheck__btn {
+  height: 44px;
+  border-radius: var(--r-md);
+  background: var(--well);
+  color: var(--ink);
+  font-size: var(--fs-base);
+  font-weight: var(--fw-ui);
+  transition:
+    transform 100ms ease-out,
+    background-color var(--d-fast) var(--ease-out);
+}
+.tcheck__btn:active {
+  transform: scale(0.98);
+}
+.tcheck__btn--go {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+@media (hover: hover) and (pointer: fine) {
+  .tcheck__btn:hover {
+    background: color-mix(in srgb, var(--well), var(--ink) 5%);
+  }
+  .tcheck__btn--go:hover {
+    background: color-mix(in oklab, var(--accent), var(--accent-ink) 12%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tcheck__btn:active {
+    transform: none;
   }
 }

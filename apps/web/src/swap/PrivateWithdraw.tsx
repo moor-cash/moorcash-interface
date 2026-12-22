@@ -10,6 +10,7 @@ import {
   usdOf,
   type Symbol,
 } from '../lib/market';
+import { plainSymbol } from '../lib/tokens';
 import { usePoolLive } from '../lib/pool';
 import { useSession, type NewActivity } from '../lib/session';
 import { planProblem, type PlanProblem } from '../private/feeNoteShort';
@@ -106,7 +107,7 @@ export function PrivateWithdraw() {
   let disabled = true;
   if (!value) label = 'Enter an amount';
   else if (value > balance) {
-    label = `Deposit ${token} first`;
+    label = `Deposit ${plainSymbol(token)} first`;
     disabled = !depositFirst;
   } else if (planned) {
     label = planned.label;

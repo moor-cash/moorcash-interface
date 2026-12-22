@@ -844,6 +844,15 @@ p {
   display: block;
   flex: none;
 }
+/* Moor lists no logo for this token: the start of its symbol on a pale disc of one hue. */
+.logo--unlisted circle {
+  fill: color-mix(in srgb, currentcolor 12%, var(--box));
+}
+.logo--unlisted text {
+  fill: currentcolor;
+  font-weight: var(--fw-ui);
+  letter-spacing: 0;
+}
 .logo--round {
   border-radius: 50%;
   outline: 1px solid var(--logo-ring);
@@ -3507,41 +3516,11 @@ p {
   font-size: var(--fs-sm);
 }
 
-/* Empty private balance: one prompt above the tabs, with the only live button on the screen. */
-.empty-bal {
-  display: grid;
-  gap: 14px;
-  margin-bottom: 16px;
-  padding: 18px;
-  border-radius: var(--r-lg);
-  background: var(--tone-surface);
-  box-shadow: var(--tone-ring), var(--shadow);
-  animation: rise-in 0.4s var(--out) both;
-}
-.empty-bal h2 {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  font-size: var(--fs-base);
-  font-weight: var(--fw-head);
-  letter-spacing: var(--track-tight);
-}
-.empty-bal h2 > .shield {
-  margin-top: calc((1lh - 20px) / 2);
-  margin-top: round(nearest, (1lh - 20px) / 2, 1px);
-}
-.empty-bal p {
-  margin-top: 6px;
-  font-size: var(--fs-ui);
-  line-height: var(--lh-body);
-  color: var(--ink-2);
-}
-@media (min-width: 560px) {
-  .empty-bal {
-    grid-template-columns: 1fr auto;
-    align-items: center;
-    gap: 20px;
-  }
+/* Under a dialog the page rests: its animations resume where they stopped when the dialog closes (lib/overlays). */
+[data-covered] main *,
+[data-covered] main *::before,
+[data-covered] main *::after {
+  animation-play-state: paused !important;
 }
 
 /* Loading placeholders */
@@ -5538,31 +5517,10 @@ p {
   }
 }
 
-/*
- * Press feedback on the trade panels: pressing a Sell, Buy or recipient panel
- * sinks it to 0.985 and 0.75 opacity. A press on a control inside the panel (token pill, chips, buttons) gives only
- * that control's own feedback, so the two never fire together. A press in the amount field gives none at all: the
- * user is placing a caret or selecting text, and a panel that shrinks under the cursor fights that.
- */
+/* A trade panel never moves or fades when pressed; only the control under the pointer answers. */
 .well {
-  transition:
-    box-shadow var(--d-fast) var(--ease-out),
-    transform var(--press),
-    opacity var(--d-fast) var(--ease-out);
+  transition: box-shadow var(--d-fast) var(--ease-out);
 }
-.well:active:not(:has(button:active, a:active, input:active, textarea:active, label:active)):not(
-    [data-locked='true']
-  ) {
-  transform: scale(0.985);
-  opacity: 0.75;
-}
-@media (prefers-reduced-motion: reduce) {
-  .well,
-  .well:active {
-    transform: none;
-  }
-}
-
 /* The token pill presses to scale 0.98 and opacity 0.75, enough to register without the row moving. */
 .tsel__btn {
   transition:
@@ -6043,59 +6001,165 @@ body:not(:has(.home))
 .well--pick {
   cursor: pointer;
 }
-/* Hover reveals on a well: amount shortcuts on Sell, one-click tokens on Buy. Always shown where there is no hover. */
+/*
+ * Hover reveals on a well: amount shortcuts on Sell, one-click tokens on Buy. They drop in one after another starting
+ * from the token button, and leave together. Always shown where there is no hover.
+ */
 .well__top {
   gap: 8px;
 }
 .well__reveal {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   margin-left: auto;
-  opacity: 0;
-  transform: translateY(-4px);
   pointer-events: none;
-  transition:
-    opacity var(--d-fast) var(--ease-out),
-    transform var(--d-fast) var(--ease-out);
 }
-.well:focus-within .well__reveal {
-  opacity: 1;
-  transform: none;
+.well .well__reveal > * {
+  opacity: 0;
+  translate: 0 -8px;
+  scale: 0.95;
+  transition:
+    opacity 200ms ease-out,
+    translate 200ms ease-out,
+    scale 200ms ease-out,
+    background-color var(--d-fast) var(--ease-out);
+}
+.well .well__reveal > :nth-last-child(2) {
+  --stag: 40ms;
+}
+.well .well__reveal > :nth-last-child(3) {
+  --stag: 80ms;
+}
+.well .well__reveal > :nth-last-child(4) {
+  --stag: 120ms;
+}
+.well .well__reveal > :nth-last-child(5) {
+  --stag: 160ms;
+}
+.well__reveal:has(:focus-visible) {
   pointer-events: auto;
+}
+.well .well__reveal:has(:focus-visible) > * {
+  opacity: 1;
+  translate: none;
+  scale: none;
 }
 @media (hover: hover) and (pointer: fine) {
   .well:hover .well__reveal {
-    opacity: 1;
-    transform: none;
     pointer-events: auto;
+  }
+  .well:hover .well__reveal > * {
+    opacity: 1;
+    translate: none;
+    scale: none;
+    transition-delay: var(--stag, 0ms), var(--stag, 0ms), var(--stag, 0ms), 0ms;
   }
 }
 @media (hover: none), (pointer: coarse) {
   .well__reveal {
-    opacity: 1;
-    transform: none;
     pointer-events: auto;
   }
-}
-.well__pick {
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  border-radius: var(--r-pill);
-  box-shadow: inset 0 0 0 1px var(--line);
-  transition:
-    transform var(--press),
-    box-shadow var(--d-fast) var(--ease-out);
-}
-@media (hover: hover) and (pointer: fine) {
-  .well__pick:hover {
-    box-shadow: inset 0 0 0 1px var(--ink-3);
+  .well .well__reveal > * {
+    opacity: 1;
+    translate: none;
+    scale: none;
   }
 }
-.well__pick:active {
-  transform: scale(0.94);
+/* The button keeps its size and only the disc inside grows, so the pointer never slips off its edge. */
+.well__pick {
+  position: relative;
+  /* 4px taller than the label's row: kept out of the layout, so the side is as tall with a token as without. */
+  margin-block: -2px;
+  border-radius: var(--r-pill);
+}
+.well__pick:hover {
+  z-index: 1;
+}
+/* As many as fit between the flip button and the edge. */
+@media (max-width: 480px) {
+  .well__pick:nth-child(n + 5) {
+    display: none;
+  }
+}
+@media (max-width: 379px) {
+  .well__pick:nth-child(n + 4) {
+    display: none;
+  }
+}
+.well__coin {
+  display: grid;
+  padding: 4px;
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+  transition:
+    transform 80ms ease-in-out,
+    background-color 80ms ease-in-out;
+}
+.well__coin .tchain__badge {
+  right: -3px;
+  bottom: -2px;
+  padding: 1px;
+  border-radius: 30%;
+}
+.well__pick:active .well__coin {
+  transform: scale(1);
+}
+.well__tip {
+  position: absolute;
+  bottom: calc(100% + 9px);
+  left: 50%;
+  padding: 8px 12px;
+  border-radius: var(--r-sm);
+  background: var(--n-box);
+  box-shadow: var(--pop-shadow);
+  color: var(--ink);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-ui);
+  line-height: 16px;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, 4px);
+  transition:
+    opacity 120ms ease-out,
+    transform 120ms ease-out;
+}
+.well__tip::after {
+  content: '';
+  position: absolute;
+  bottom: -4px;
+  left: calc(50% - 5px);
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  background: var(--n-box);
+  transform: rotate(45deg);
+}
+.well__pick:focus-visible .well__tip {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+@media (hover: hover) and (pointer: fine) {
+  .well__pick:hover .well__coin {
+    background: color-mix(in srgb, var(--ink) 12%, transparent);
+    transform: scale(1.1);
+  }
+  .well__pick:hover .well__tip {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .well .well__reveal > *,
+  .well__tip {
+    translate: none;
+    scale: none;
+    transition-property: opacity;
+  }
+  .well__pick:hover .well__coin {
+    transform: none;
+  }
 }
 .tsel__btn.tsel__btn--empty {
   height: 44px;

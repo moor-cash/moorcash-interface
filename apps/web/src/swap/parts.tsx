@@ -12,6 +12,7 @@ import {
 } from 'react';
 import { cssEase, DURATION, prefersReducedMotion } from '../lib/motion';
 import { chainOf, COMING_SOON, decimalsOf, fmt, type Symbol } from '../lib/market';
+import { plainSymbol } from '../lib/tokens';
 import { useSession } from '../lib/session';
 import type { InlineRun } from './inlineRun';
 import { OpenConnect } from './connect';
@@ -229,10 +230,10 @@ export function RateFlip({
     <button
       type="button"
       className="rate__flip"
-      title={`Price after fees. Press to show 1 ${quote}.`}
+      title={`Price after fees. Press to show 1 ${plainSymbol(quote)}.`}
       onClick={() => setInverted((v) => !v)}
     >
-      1 {base} = {fmt(rate, places)} {quote}
+      1 {plainSymbol(base)} = {fmt(rate, places)} {plainSymbol(quote)}
     </button>
   );
 }
@@ -323,7 +324,7 @@ export const FeeCell = memo(function FeeCell({
   const ranged = from !== undefined && from < amount;
   return (
     <>
-      {ranged ? `${fmt(from, 6)}–${fmt(amount, 6)}` : fmt(amount, 6)} {token}
+      {ranged ? `${fmt(from, 6)}–${fmt(amount, 6)}` : fmt(amount, 6)} {plainSymbol(token)}
       <UsdAmount
         amount={amount}
         token={token}

@@ -167,3 +167,35 @@ export function describeToken(read: {
     decimals: read.decimals,
   };
 }
+
+/** A token's label without the piece of address that tells it from others of the same symbol. */
+export const plainSymbol = (label: string) => label.split('·')[0]!;
+
+const CHECKED_KEY = 'moor:checked-tokens:v1';
+
+const checkedKey = (chain: ChainId, address: string) => `${chain}:${address.toLowerCase()}`;
+
+const checkedTokens = (): string[] => {
+  try {
+    const raw = JSON.parse(localStorage.getItem(CHECKED_KEY) ?? '[]') as unknown;
+    return Array.isArray(raw) ? raw.filter((x) => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+};
+
+/** Whether the user said not to ask about this unlisted token again on this device. */
+export const isChecked = (chain: ChainId, address: string) =>
+  checkedTokens().includes(checkedKey(chain, address));
+
+export function rememberChecked(chain: ChainId, address: string) {
+  if (isChecked(chain, address)) return;
+  try {
+    localStorage.setItem(
+      CHECKED_KEY,
+      JSON.stringify([...checkedTokens(), checkedKey(chain, address)]),
+    );
+  } catch {
+    // Without storage the question simply comes back next time.
+  }
+}

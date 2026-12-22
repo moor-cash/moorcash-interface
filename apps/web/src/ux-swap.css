@@ -8,7 +8,6 @@
 .box .well,
 .box .flip__btn,
 .box .act,
-.box .well__pick,
 .rate__flip {
   --press: var(--d-press) var(--ease-out);
 }
@@ -118,9 +117,6 @@
 /* Amount shortcuts: the micro size. */
 .well__reveal .chip.chip--sm {
   font-size: var(--fs-xs);
-}
-.box .well__pick {
-  transition: transform var(--press);
 }
 
 /* ---- Flip ---- */
@@ -436,77 +432,6 @@
   }
 }
 
-/* ---- Shortcut chips: they arrive one after another (25 ms apart) and leave together, faster ---- */
-.swapcol #panel .well__reveal {
-  opacity: 1;
-  transform: none;
-  transition: none;
-}
-.swapcol #panel .well__reveal > * {
-  --stag: 0ms;
-  opacity: 0;
-  translate: 0 -4px;
-  scale: 0.92;
-  transition:
-    opacity var(--d-fast) var(--ease-exit),
-    translate var(--d-fast) var(--ease-exit),
-    scale var(--d-fast) var(--ease-exit),
-    transform var(--press),
-    background-color var(--d-fast) var(--ease-out),
-    color var(--d-fast) var(--ease-out);
-}
-.swapcol #panel .well__reveal > :nth-child(2) {
-  --stag: 25ms;
-}
-.swapcol #panel .well__reveal > :nth-child(3) {
-  --stag: 50ms;
-}
-.swapcol #panel .well__reveal > :nth-child(4) {
-  --stag: 75ms;
-}
-.swapcol #panel .well:focus-within .well__reveal > * {
-  opacity: 1;
-  translate: 0 0;
-  scale: 1;
-  transition:
-    opacity var(--d-base) var(--ease-out) var(--stag),
-    translate var(--d-move) var(--ease-settle) var(--stag),
-    scale var(--d-move) var(--ease-settle) var(--stag),
-    transform var(--press),
-    background-color var(--d-fast) var(--ease-out),
-    color var(--d-fast) var(--ease-out);
-}
-@media (hover: hover) and (pointer: fine) {
-  .swapcol #panel .well:hover .well__reveal > * {
-    opacity: 1;
-    translate: 0 0;
-    scale: 1;
-    transition:
-      opacity var(--d-base) var(--ease-out) var(--stag),
-      translate var(--d-move) var(--ease-settle) var(--stag),
-      scale var(--d-move) var(--ease-settle) var(--stag),
-      transform var(--press),
-      background-color var(--d-fast) var(--ease-out),
-      color var(--d-fast) var(--ease-out);
-  }
-}
-/* No hover to wait for: the chips are always there, and rise in once when they first appear. */
-@media (hover: none), (pointer: coarse) {
-  .swapcol #panel .well__reveal > * {
-    opacity: 1;
-    translate: 0 0;
-    scale: 1;
-    animation: moor-chip-in var(--d-move) var(--ease-settle) var(--stag) backwards;
-  }
-}
-@keyframes moor-chip-in {
-  from {
-    opacity: 0;
-    translate: 0 -4px;
-    scale: 0.92;
-  }
-}
-
 /* ---- Main action: concentric with the frame; every state change (ready, busy, done) melts rather than cuts ---- */
 .swapcol #panel .act:not(.act--done),
 .swapcol #panel .act.act--done {
@@ -543,7 +468,6 @@
   #panel .box__panel--in[data-dir] {
     animation: moor-panel-fade var(--d-fast) var(--ease-out);
   }
-  .swapcol #panel .well__reveal > *,
   .tsum .sdetails > div {
     translate: none;
     scale: none;

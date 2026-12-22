@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 
-import { useTicker } from '../motion';
+import { useLive, useTicker } from '../motion';
 import { noise } from './noise';
 
 /* ---- The hash: Poseidon2's 4 full, 56 partial and 4 full rounds, one bar each ---- */
@@ -8,8 +8,10 @@ import { noise } from './noise';
 const ROUNDS = 64;
 
 export function Rounds() {
+  const ref = useRef<HTMLSpanElement>(null);
+  const live = useLive(ref);
   return (
-    <span className="art-rounds">
+    <span className="art-rounds" ref={ref} data-live={live || undefined}>
       {Array.from({ length: ROUNDS }, (_, r) => (
         <i
           key={r}

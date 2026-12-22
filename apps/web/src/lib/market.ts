@@ -1,5 +1,6 @@
 import { LOCAL_CHAIN } from './localChain';
 import { isBypassing } from './bypass';
+import { NETWORKS } from './onchain';
 import { poolChain } from './poolChains';
 import { ROBINHOOD_TOKENS, type RobinhoodSymbol, type TokenCategory } from './robinhoodTokens';
 import { customToken, customTokens, type CustomToken } from './tokens';
@@ -150,15 +151,18 @@ const POOL_ASSETS: Record<ChainId, ListedSymbol[]> = {
 
 const sameAddress = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
-/** The chain's listed tokens, then the ones added by address or found in its pool, where a pool is live. */
+/** Whether Moor lists the token at this address, so an entry the user added for it earlier would show it twice. */
+const listedAt = (id: ChainId, address: string) =>
+  [...(poolChain(id)?.tokens ?? []), ...Object.values(NETWORKS[id].tokens)].some(
+    (t) => !!t && sameAddress(t.address, address),
+  );
+
+/** The chain's listed tokens, then the ones added by address or found in its pool. */
 export const tokensFor = (id: ChainId): Token[] => [
   ...POOL_ASSETS[id].map(tokenInfo),
-  ...(poolChain(id)
-    ? customTokens(id)
-        // Added by address before Moor listed it: its listed entry stands for both.
-        .filter((c) => !poolChain(id)?.tokens.some((t) => sameAddress(t.address, c.address)))
-        .map(customInfo)
-    : []),
+  ...customTokens(id)
+    .filter((c) => !listedAt(id, c.address))
+    .map(customInfo),
 ];
 
 /** Dev only: a local fork of Robinhood Chain has the same tokens at the same addresses. */

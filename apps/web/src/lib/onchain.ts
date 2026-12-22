@@ -129,6 +129,9 @@ export async function requestAccount(p: Eip1193) {
 /** A public RPC that hangs would otherwise leave the loading screen up for good. */
 const RPC_TIMEOUT_MS = 6000;
 
+/** The node answered, and its answer was an error: a call that reverted, mostly. */
+export class RpcError extends Error {}
+
 export async function rpc(url: string, method: string, params: unknown[]) {
   const res = await fetch(url, {
     method: 'POST',
@@ -138,7 +141,7 @@ export async function rpc(url: string, method: string, params: unknown[]) {
   });
   if (!res.ok) throw new Error(`RPC ${res.status}`);
   const body = (await res.json()) as { result?: string; error?: { message: string } };
-  if (body.error || !body.result) throw new Error(body.error?.message ?? 'Empty RPC result');
+  if (body.error || !body.result) throw new RpcError(body.error?.message ?? 'Empty RPC result');
   return body.result;
 }
 

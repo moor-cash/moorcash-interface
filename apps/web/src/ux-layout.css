@@ -328,20 +328,6 @@
 }
 
 /* ---- Token picker ---- */
-.tpick__quick {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.tpick__chip {
-  flex-direction: row;
-  gap: 6px;
-  min-height: 32px;
-  height: 32px;
-  padding: 0 12px 0 6px;
-  border-radius: var(--r-pill);
-  font-size: var(--fs-ui);
-}
 .tpick .tpick__net {
   gap: 4px;
   padding: 0 8px 0 10px;

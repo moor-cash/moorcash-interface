@@ -999,30 +999,6 @@
     animation: none;
   }
 }
-.tpick__hit {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px;
-  border-radius: var(--r-md);
-  background: var(--surface-soft);
-}
-.tpick__blank {
-  flex: none;
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  background: var(--act);
-}
-.tpick__soon {
-  padding: 4px 10px;
-  border-radius: var(--r-pill);
-  font-size: var(--fs-xs);
-  font-weight: var(--fw-ui);
-  color: var(--ink-2);
-  background: var(--act);
-  white-space: nowrap;
-}
 
 /* ---- Connect a wallet ---- */
 .dpanel.cw {

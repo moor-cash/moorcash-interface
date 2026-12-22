@@ -27,7 +27,6 @@ import { Intro } from './components/Intro';
 import { Toaster } from './components/Toaster';
 import { NetworkBanner } from './components/NetworkBanner';
 import { CeremonyBanner } from './components/CeremonyBanner';
-import { EmptyBalance } from './components/EmptyBalance';
 import { Portfolio } from './swap/Portfolio';
 import { ConnectWallet } from './components/ConnectWallet';
 import { Footer } from './components/Footer';
@@ -194,8 +193,7 @@ export default function App() {
 
 function Shell() {
   // Status only: balance reads, history and notices re-render the parts that show them, not this shell.
-  const { connected, unlocked, connectError, privateEmpty, hideBalances, switchingTo, chain } =
-    useSessionStatus();
+  const { connected, unlocked, connectError, switchingTo, chain } = useSessionStatus();
   const { path, entrance } = useNavigation();
   const route = resolveRoute(path);
   const [chainTitle, setChainTitle] = useState<{ path: string; title: string } | null>(null);
@@ -243,7 +241,7 @@ function Shell() {
     showPage('swap');
   };
   const [panel, setPanel] = useState<'history' | 'wallet' | 'settings' | null>(null);
-  // Set when the wallet panel opens from the empty-balance prompt, so it lands on the move-in form.
+  // Set when the wallet panel opens from Portfolio's Deposit, so it lands on the move-in form.
   const [moveIn, setMoveIn] = useState(false);
   const [walletOpen, setWalletOpen] = useState(false);
   const openWallet = () => setWalletOpen(true);
@@ -267,8 +265,6 @@ function Shell() {
     const next = TABS[tabIndex(tab) + delta];
     if (next) setTab(next.id);
   });
-  // Hidden balances stay hidden: the prompt would give away that the balance is zero.
-  const empty = live && connected && unlocked && !hideBalances && privateEmpty;
   usePricePolling();
 
   // Arrow keys move between tabs, as in any tab bar; the panel follows the focused tab.
@@ -390,9 +386,6 @@ function Shell() {
                               <p className="connect-err" role="alert">
                                 {connectError}
                               </p>
-                            </Reveal>
-                            <Reveal show={!!empty}>
-                              <EmptyBalance onMoveIn={openMoveIn} />
                             </Reveal>
                             <div className="modes-bar">
                               <div

@@ -49,9 +49,9 @@ describe('tokens added by address', () => {
     expect(customTokens('local')).toHaveLength(0);
   });
 
-  it('lists added tokens only on a chain with a live pool', () => {
+  it('lists added tokens on a chain whose pool is not live yet', () => {
     addCustomToken('base', { label: 'X·aF3D', symbol: 'X', name: 'X', address: AAPL, decimals: 6 });
-    expect(tokensFor('base').some((t) => t.symbol === 'X·aF3D')).toBe(false);
+    expect(tokensFor('base').some((t) => t.symbol === 'X·aF3D')).toBe(true);
     removeCustomToken('base', AAPL);
   });
 });

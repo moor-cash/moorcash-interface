@@ -185,8 +185,6 @@ export type SessionStatus = Pick<
   | 'connectError'
 > & {
   hideBalances: boolean;
-  /** Nothing held privately on the current chain. */
-  privateEmpty: boolean;
 };
 
 const StatusCtx = createContext<SessionStatus | null>(null);
@@ -621,8 +619,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     ],
   );
 
-  const privateHere = privateByChain[chain];
-  const privateEmpty = !privateHere || Object.values(privateHere).every((v) => !(v > 0));
   const status = useMemo<SessionStatus>(
     () => ({
       connected: value.connected,
@@ -633,7 +629,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       switchingTo: value.switchingTo,
       connectError: value.connectError,
       hideBalances: value.settings.hideBalances,
-      privateEmpty,
     }),
     [
       value.connected,
@@ -644,7 +639,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       value.switchingTo,
       value.connectError,
       value.settings.hideBalances,
-      privateEmpty,
     ],
   );
 

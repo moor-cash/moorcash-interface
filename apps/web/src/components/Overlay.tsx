@@ -12,7 +12,7 @@ import { createPortal } from 'react-dom';
 import { AnimatePresence, m, useIsPresent } from 'motion/react';
 
 import { useDialogFocus } from '../lib/hooks';
-import { DURATION, exitTween, usePhone } from '../lib/motion';
+import { exitTween, usePhone } from '../lib/motion';
 import { useCountOpenOverlay } from '../lib/overlays';
 
 export type OverlayProps = {
@@ -87,17 +87,25 @@ const SheetWarmup = lazy(() => loadSheet().then((m) => ({ default: m.SheetWarmup
 let sheetWarmed = false;
 
 /**
- * A modal rises 8px from 97% while the scrim dims on its own slightly longer clock, so the panel lands sharp before
- * the page behind finishes dimming. A corner panel hangs from the header, so it grows down out of its corner instead.
+ * A modal rises 24px from 96% while the scrim dims with it, and sinks back the way it came. Its transform is one
+ * string, so the browser's compositor runs it and mounting a long list never holds a frame of it back. A corner panel hangs from the header, so it grows down out of its corner instead.
  * Both open on one long-tailed ease-out and move only transform and opacity, so the first frames never stutter on a
  * filter repaint. Both leave faster than they came, and the scrim fades with them rather than vanishing in one frame.
  */
 const OPEN = { duration: 0.24, ease: [0.16, 1, 0.3, 1] } as const;
 const MODAL = {
-  initial: { opacity: 0, y: 8, scale: 0.97 },
-  animate: { opacity: 1, y: 0, scale: 1, transition: OPEN },
-  exit: { opacity: 0, y: 4, scale: 0.985, transition: exitTween(0.14) },
-};
+  initial: { opacity: 0, transform: 'translateY(24px) scale(0.96)' },
+  animate: {
+    opacity: 1,
+    transform: 'translateY(0px) scale(1)',
+    transition: { ...OPEN, duration: 0.36, opacity: { duration: 0.2, ease: 'easeOut' } },
+  },
+  exit: {
+    opacity: 0,
+    transform: 'translateY(16px) scale(0.975)',
+    transition: { duration: 0.2, ease: [0.4, 0, 0.2, 1] },
+  },
+} as const;
 const CORNER = {
   initial: { opacity: 0, y: -6, scale: 0.97 },
   animate: { opacity: 1, y: 0, scale: 1, transition: OPEN },
@@ -105,9 +113,26 @@ const CORNER = {
 };
 const SCRIM = {
   initial: { opacity: 0 },
-  animate: { opacity: 1, transition: { ...OPEN, duration: 0.25 } },
-  exit: { opacity: 0, transition: exitTween(DURATION.exit) },
-};
+  animate: { opacity: 1, transition: { duration: 0.24, ease: 'easeOut' } },
+  exit: { opacity: 0, transition: { duration: 0.2, ease: 'easeOut' } },
+} as const;
+
+let locks = 0;
+let overflowBefore = '';
+
+/** Holds the page still until every modal that asked for it is gone; two of them may close in either order. */
+function lockScroll() {
+  const { style } = document.documentElement;
+  if (locks === 0) {
+    overflowBefore = style.overflow;
+    style.overflow = 'hidden';
+  }
+  locks += 1;
+  return () => {
+    locks -= 1;
+    if (locks === 0) style.overflow = overflowBefore;
+  };
+}
 
 function DesktopLayer(props: OverlayProps) {
   return createPortal(
@@ -136,12 +161,7 @@ function DesktopDialog({
     (initialFocus?.current ?? first ?? panel.current)?.focus();
     // The page behind a modal stays put; scrollbar-gutter keeps the layout from shifting when its scrollbar goes.
     if (!modal) return;
-    const root = document.documentElement;
-    const before = root.style.overflow;
-    root.style.overflow = 'hidden';
-    return () => {
-      root.style.overflow = before;
-    };
+    return lockScroll();
   }, [initialFocus, modal]);
 
   // A closing layer stays on screen for its exit; it must not catch the clicks meant for the page under it.

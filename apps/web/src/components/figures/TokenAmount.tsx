@@ -1,5 +1,6 @@
 import { memo } from 'react';
 import { fmt, shortAmount, type Symbol } from '../../lib/market';
+import { plainSymbol } from '../../lib/tokens';
 
 type Props = {
   amount: number;
@@ -16,7 +17,7 @@ type Props = {
 export const TokenAmount = memo(function TokenAmount({ amount, token, places }: Props) {
   return (
     <>
-      {places === undefined ? shortAmount(amount) : fmt(amount, places)} {token}
+      {places === undefined ? shortAmount(amount) : fmt(amount, places)} {plainSymbol(token)}
     </>
   );
 });

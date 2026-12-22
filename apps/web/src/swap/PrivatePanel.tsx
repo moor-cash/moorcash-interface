@@ -12,6 +12,7 @@ import {
   paid,
   PRIVATE_BALANCE,
 } from '../lib/market';
+import { plainSymbol } from '../lib/tokens';
 import { usePoolLive } from '../lib/pool';
 import { useSession, type NewActivity } from '../lib/session';
 import { useChainReset } from '../lib/useChainReset';
@@ -300,9 +301,9 @@ export function Fanout({
                   className="field fanout__amt"
                   name={`fanout-amount-${i + 1}`}
                   inputMode="decimal"
-                  placeholder={`0 ${to}`}
+                  placeholder={`0 ${plainSymbol(to)}`}
                   autoComplete="off"
-                  aria-label={`Amount of ${to} for address ${i + 1}`}
+                  aria-label={`Amount of ${plainSymbol(to)} for address ${i + 1}`}
                   value={r.amount}
                   onChange={(e) => {
                     const v = e.target.value.replace(',', '.');
@@ -338,7 +339,7 @@ export function Fanout({
             <p className="fanout__note">{note}</p>
           </Reveal>
           <p className="field__hint">
-            Onchain, only the swap shows. Who gets the {to} and how much stays private.
+            Onchain, only the swap shows. Who gets the {plainSymbol(to)} and how much stays private.
           </p>
         </div>
       </Reveal>
@@ -425,7 +426,7 @@ export function PrivateSend() {
     label = 'Enter an amount';
     disabled = true;
   } else if (value > balance) {
-    label = `Deposit ${token} first`;
+    label = `Deposit ${plainSymbol(token)} first`;
     disabled = !depositFirst;
   } else if (planned) {
     label = planned.label;

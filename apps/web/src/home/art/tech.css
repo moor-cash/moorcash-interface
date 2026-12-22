@@ -118,6 +118,10 @@
   height: 16px;
   background: color-mix(in srgb, var(--ink) 26%, transparent);
   animation: round-pass 4.2s linear infinite;
+  animation-play-state: paused;
+}
+.home .art-rounds[data-live] i {
+  animation-play-state: running;
 }
 .home .art-rounds i[data-full] {
   height: 44px;

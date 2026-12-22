@@ -1,6 +1,6 @@
 import { decodeAbiParameters, hexToString, type Hex } from 'viem';
 
-import { rpc, rpcFor } from './onchain';
+import { rpc, RpcError, rpcFor } from './onchain';
 import type { ChainId } from './market';
 
 export type FoundToken = { address: string; name: string; symbol: string; decimals: number };
@@ -24,7 +24,8 @@ const cache = new Map<string, Promise<FoundToken | null>>();
 
 /**
  * Reads a token's name, symbol and decimals straight from the chain, through the same RPC the app uses for balances.
- * No token list or third-party API is asked: what someone pastes is nobody else's business.
+ * No token list or third-party API is asked: what someone pastes is nobody else's business. Null when there is no
+ * token at the address; rejects when the network did not answer, which says nothing about the address.
  */
 export function lookupToken(
   chain: ChainId,
@@ -37,12 +38,13 @@ export function lookupToken(
     hit = (async () => {
       const url = await rpcFor(chain, rpcOverride);
       const call = (data: string) => rpc(url, 'eth_call', [{ to: address, data }, 'latest']);
+      const answers = await Promise.all([call(NAME), call(SYMBOL), call(DECIMALS)]).catch((e) => {
+        if (e instanceof RpcError) return null;
+        throw e;
+      });
+      if (!answers) return null;
       try {
-        const [name, symbol, decimals] = await Promise.all([
-          call(NAME),
-          call(SYMBOL),
-          call(DECIMALS),
-        ]);
+        const [name, symbol, decimals] = answers;
         if (name === '0x' || symbol === '0x') return null;
         const places = Number(BigInt(decimals));
         if (places > MAX_DECIMALS) return null;

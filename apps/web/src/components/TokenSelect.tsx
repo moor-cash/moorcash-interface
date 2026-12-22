@@ -16,6 +16,8 @@ import { AnimatePresence, m } from 'motion/react';
 import {
   AltArrowDownLinear,
   CloseLinear,
+  CoinsBold,
+  CopyLinear,
   DangerCircleBold,
   MagnifierLinear,
   TrendUp,
@@ -37,29 +39,26 @@ import {
 } from '../lib/market';
 import { NETWORKS } from '../lib/onchain';
 import { useSession } from '../lib/session';
-import { isAddress, lookupToken, type FoundToken } from '../lib/tokenLookup';
-import { poolChain } from '../lib/poolChains';
+import { isAddress } from '../lib/tokenLookup';
 import { useFreshVolumes } from '../lib/tokenVolumes';
-import { addCustomToken, customTokenAt, describeToken, useCustomTokens } from '../lib/tokens';
 import {
-  exitTween,
-  POPOVER,
-  prefersReducedMotion,
-  SPRING,
-  tween,
-  useFinePointer,
-  usePhone,
-} from '../lib/motion';
-import { useListFlip } from '../lib/listFlip';
-import { useRowGlow } from '../lib/rowGlow';
-import { groupTokens } from '../lib/tokenGroups';
+  addCustomToken,
+  customToken,
+  isChecked,
+  plainSymbol,
+  rememberChecked,
+  useCustomTokens,
+  type CustomToken,
+} from '../lib/tokens';
+import { exitTween, POPOVER, SPRING, tween, useFinePointer, usePhone } from '../lib/motion';
+import { matchOf, buttonSymbol, rowName, shortAddress } from '../lib/tokenRows';
 import { ownsHotkey, useHotkey } from '../lib/shortcuts';
 import { ChainMark, TokenIcon } from './Logos';
 import { Overlay } from './Overlay';
-import { AutoHeight } from './AutoHeight';
+import { PastedToken } from './PastedToken';
+import { TokenCheck, type Unchecked } from './TokenCheck';
 import { TokenOnChain } from './TokenOnChain';
 import { TokenPeek } from './TokenPeek';
-import { ImpersonatorMark } from './ImpersonatorMark';
 import { AutoWidth, Pop, Reveal, Swap } from './Presence';
 import { carriedPick, carry } from './tokenCarry';
 
@@ -102,18 +101,13 @@ const NET_MENU = {
 };
 
 /** Quick picks above the list: the current network's first few tokens, one tap each. */
-const QUICK_PICKS = 4;
+const QUICK_PICKS = 5;
 
-const short = (a: string) => `${a.slice(0, 6)}...${a.slice(-4)}`;
+/** Kinds a row names, so a stock is never taken for a coin. */
+const TAGGED = new Set<string>(['Stocks', 'ETFs']);
 
 /** What a balance is worth; dust reads as under a cent, never as nothing. */
 const worthText = (n: number | null) => (n !== null && n > 0 && n < 0.01 ? '<$0.01' : usdText(n));
-
-type Lookup =
-  | { state: 'idle' }
-  | { state: 'loading' }
-  | { state: 'found'; token: FoundToken }
-  | { state: 'none' };
 
 /** Arrow keys walk the rows of a list; Up from the first row goes back to the search field. */
 function walkRows(
@@ -122,7 +116,9 @@ function walkRows(
   search: HTMLInputElement | null,
 ) {
   if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
-  const rows = Array.from(list?.querySelectorAll<HTMLElement>('button:not(:disabled)') ?? []);
+  const rows = Array.from(
+    list?.querySelectorAll<HTMLElement>('button:not(:disabled, .tpick__top *)') ?? [],
+  );
   if (!rows.length) return;
   e.preventDefault();
   const i = rows.indexOf(document.activeElement as HTMLElement);
@@ -167,6 +163,7 @@ const TokenSelectView = memo(function TokenSelectView({
   const search = useRef<HTMLInputElement>(null);
   const escape = useRef<() => boolean>(() => false);
   const token = tokenInfo(value);
+  const address = token.custom?.address;
 
   // A layout effect, so the carried token replaces the network's default before the browser paints either.
   useLayoutEffect(() => {
@@ -185,7 +182,8 @@ const TokenSelectView = memo(function TokenSelectView({
   };
   useHotkey(HOTKEY, trigger, show, hotkey);
   const close = useCallback(() => setOpen(false), []);
-  const pick = useCallback(
+  const [asked, setAsked] = useState<Unchecked | null>(null);
+  const commit = useCallback(
     (s: Symbol, on: ChainId) => {
       close();
       // The tap only has to start the sheet's slide down. The new token re-renders the whole swap form (and a new
@@ -212,6 +210,14 @@ const TokenSelectView = memo(function TokenSelectView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [chain, label, onChange, close],
   );
+  const pick = useCallback(
+    (s: Symbol, on: ChainId, found?: CustomToken) => {
+      const unlisted = found ?? customToken(s);
+      if (unlisted && !isChecked(on, unlisted.address)) setAsked({ token: unlisted, chain: on });
+      else commit(s, on);
+    },
+    [commit, setAsked],
+  );
 
   return (
     <div className="tsel">
@@ -222,8 +228,11 @@ const TokenSelectView = memo(function TokenSelectView({
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-label={
-          empty ? `${label}: select token` : `${label}: ${value} on ${chainOf(chain).name}`
+          empty
+            ? `${label}: select token`
+            : `${label}: ${plainSymbol(value)}${address ? ` ${shortAddress(address)}` : ''} on ${chainOf(chain).name}`
         }
+        title={address}
         onClick={show}
       >
         <AutoWidth>
@@ -237,9 +246,9 @@ const TokenSelectView = memo(function TokenSelectView({
               <span className="tsel__select">Select token</span>
             ) : (
               <>
-                <TokenOnChain symbol={value} size={28} chain={chain} badge={false} />
+                <TokenOnChain symbol={value} size={28} chain={chain} />
                 <span className="tsel__text">
-                  <span className="tsel__sym">{value}</span>
+                  <span className="tsel__sym">{buttonSymbol(plainSymbol(value))}</span>
                   <span className="tsel__name">{token.name}</span>
                 </span>
               </>
@@ -272,6 +281,15 @@ const TokenSelectView = memo(function TokenSelectView({
           keyHint={keyHint ? HOTKEY : undefined}
         />
       </Overlay>
+      <TokenCheck
+        asked={asked}
+        onBack={() => setAsked(null)}
+        onContinue={({ token: t, chain: on }, quiet) => {
+          if (quiet) rememberChecked(on, t.address);
+          setAsked(null);
+          commit(addCustomToken(on, t).label, on);
+        }}
+      />
     </div>
   );
 });
@@ -301,7 +319,7 @@ type BodyProps = {
   label: string;
   tokens: Token[] | undefined;
   note: string | undefined;
-  onPick: (s: Symbol, on: ChainId) => void;
+  onPick: (s: Symbol, on: ChainId, found?: CustomToken) => void;
   onClose: () => void;
   searchRef: RefObject<HTMLInputElement | null>;
   /** The picker's own Escape step (closing the network menu), read by the Overlay before it closes. */
@@ -313,11 +331,34 @@ type BodyProps = {
 /** About a phone screen of token rows (72px each), with headings counted as rows. */
 const FIRST_ROWS = 12;
 
-/** Network marks shown on a token that is on several. */
-const STACK = 3;
-
 /** Rows that fill the desktop dialog. */
 const LONG_LIST = 4;
+
+const TIP_KEY = 'moor:picker-tip:v1';
+
+const tipDismissed = () => {
+  try {
+    return localStorage.getItem(TIP_KEY) !== null;
+  } catch {
+    return false;
+  }
+};
+
+/** The one hint at the top of the list, until it is dismissed on this device. */
+function PasteTip({ onDismiss }: { onDismiss: () => void }) {
+  return (
+    <div className="tpick__tip">
+      <CopyLinear size={24} aria-hidden="true" />
+      <p>
+        <b>Looking for a newer token?</b>
+        <span>Paste its contract address above.</span>
+      </p>
+      <button type="button" aria-label="Dismiss" onClick={onDismiss}>
+        <CloseLinear size={20} aria-hidden="true" />
+      </button>
+    </div>
+  );
+}
 
 const TokenPickerBody = memo(function TokenPickerBody({
   value,
@@ -340,9 +381,21 @@ const TokenPickerBody = memo(function TokenPickerBody({
   const [choosingNet, setChoosingNet] = useState(false);
   const [query, setQuery] = useState('');
   const [netQuery, setNetQuery] = useState('');
-  /** The token whose networks are spread out under its row. */
-  const [openToken, setOpenToken] = useState<Symbol | null>(null);
+  const [tip, setTip] = useState(() => !tipDismissed());
+  const dismissTip = () => {
+    setTip(false);
+    if (!phone) searchRef.current?.focus();
+    try {
+      localStorage.setItem(TIP_KEY, 'dismissed');
+    } catch {
+      // Storage is blocked: the hint returns with the next picker.
+    }
+  };
   const list = useRef<HTMLUListElement>(null);
+  // Two lists overlap while the network filter crossfades; the one leaving must not clear the ref of the one arriving.
+  const setList = useCallback((el: HTMLUListElement | null) => {
+    if (el) list.current = el;
+  }, []);
   const netList = useRef<HTMLUListElement>(null);
   const bar = useRef<HTMLDivElement>(null);
   // The first frame lays out and paints only a screenful of rows; the rest of the list follows once it has painted,
@@ -402,8 +455,6 @@ const TokenPickerBody = memo(function TokenPickerBody({
   const volumes = useFreshVolumes();
   const rows = useMemo(() => {
     if (pasted) return [];
-    const matches = (t: Token) =>
-      !q || t.symbol.toLowerCase().includes(q) || t.name.toLowerCase().includes(q);
     const listed: { chain: ChainId; token: Token }[] =
       net === 'all'
         ? [chain, ...NETWORK_CHOICES.map((c) => c.id).filter((id) => id !== chain)].flatMap((id) =>
@@ -418,58 +469,42 @@ const TokenPickerBody = memo(function TokenPickerBody({
     const held = (r: { chain: ChainId; token: Token }) =>
       connected ? (publicByChain[r.chain]?.[r.token.symbol] ?? 0) : 0;
     const worth = (r: { chain: ChainId; token: Token }) => usdOf(held(r), r.token.symbol) ?? 0;
-    const found = listed.filter((r) => matches(r.token));
+    const nets = new Map<Symbol, number>();
+    for (const { token } of listed) nets.set(token.symbol, (nets.get(token.symbol) ?? 0) + 1);
+    const name = (r: (typeof listed)[0]) =>
+      rowName(r.chain, r.token, nets.get(r.token.symbol)! > 1);
+    const match = new Map(listed.map((r) => [r, matchOf(r.token, q, name(r))]));
+    const found = listed.filter((r) => match.get(r) !== null);
     // Tokens the wallet holds lead the list, largest dollar value first. The rest follow by what they traded in the
-    // last day; until that is known, or where it is not, they keep the listed order.
+    // last day; until that is known, or where it is not, they keep the listed order. A search puts the closest
+    // matches first in both.
     const traded = (r: { chain: ChainId; token: Token }) =>
       volumes.by[r.chain]?.[r.token.symbol]?.volume;
-    const mine = found.filter((r) => held(r) > 0).sort((a, b) => worth(b) - worth(a));
-    const rest = groupTokens(
-      found.filter((r) => held(r) <= 0),
-      chain,
-      traded,
-    );
+    const closest = (a: (typeof listed)[0], b: (typeof listed)[0]) => match.get(a)! - match.get(b)!;
+    const mine = found
+      .filter((r) => held(r) > 0)
+      .sort((a, b) => closest(a, b) || worth(b) - worth(a));
+    const rest = found
+      .filter((r) => held(r) <= 0)
+      .sort((a, b) => closest(a, b) || (traded(b) ?? -1) - (traded(a) ?? -1));
     return [
-      ...mine.map((r) => ({ ...r, nets: [r.chain], balance: held(r), mine: true })),
-      ...rest.map((r) => ({ ...r, balance: 0, mine: false })),
+      ...mine.map((r) => ({ ...r, name: name(r), balance: held(r), mine: true })),
+      ...rest.map((r) => ({ ...r, name: name(r), balance: 0, mine: false })),
     ];
     // `added` is what tokensFor reads: without it a token just added would be missing from the list.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pasted, q, net, chain, tokens, connected, publicByChain, added, volumes]);
 
-  // A pasted contract address is read on the chosen network, or on the current one when every network is shown.
-  const lookupNet: ChainId = all ? chain : net;
-  const key = pasted ? `${lookupNet}:${pasted.toLowerCase()}` : '';
-  const [result, setResult] = useState<{ key: string; token: FoundToken | null } | null>(null);
-  useEffect(() => {
-    if (!pasted) return;
-    let live = true;
-    void lookupToken(lookupNet, pasted, settings.rpc || undefined).then((t) => {
-      if (live) setResult({ key: `${lookupNet}:${pasted.toLowerCase()}`, token: t });
-    });
-    return () => {
-      live = false;
-    };
-  }, [pasted, lookupNet, settings.rpc]);
-  // The address of a token the list already has picks that row, so nothing is added twice.
-  const known: Symbol | undefined = pasted
-    ? (poolChain(lookupNet)?.tokens.find((t) => t.address.toLowerCase() === pasted.toLowerCase())
-        ?.symbol ?? customTokenAt(lookupNet, pasted)?.label)
-    : undefined;
-  // Any ERC-20 can be added where a pool is live, unless a flow offers a fixed list (ADR-0047).
-  const canAdd = !!poolChain(lookupNet) && !(tokens && lookupNet === chain);
-  const add = (token: FoundToken) =>
-    onPick(known ?? addCustomToken(lookupNet, describeToken(token)).label, lookupNet);
-  const lookup: Lookup = !pasted
-    ? { state: 'idle' }
-    : result?.key !== key
-      ? { state: 'loading' }
-      : result.token
-        ? { state: 'found', token: result.token }
-        : { state: 'none' };
+  // A pasted contract address is read on the chosen network, or on all of them, the current one listed first.
+  const lookupNets = useMemo<ChainId[]>(
+    () =>
+      net === 'all'
+        ? [chain, ...NETWORK_CHOICES.map((c) => c.id).filter((id) => id !== chain)]
+        : [net],
+    [net, chain],
+  );
 
   const netName = all ? 'All networks' : chainOf(net).name;
-  const lookupName = chainOf(lookupNet).name;
   const nets = NETWORK_CHOICES.filter((c) =>
     c.name.toLowerCase().includes(netQuery.trim().toLowerCase()),
   );
@@ -482,7 +517,6 @@ const TokenPickerBody = memo(function TokenPickerBody({
     setNet(id);
     setChoosingNet(false);
     setQuery('');
-    setOpenToken(null);
     if (!phone) window.setTimeout(() => searchRef.current?.focus(), 0);
   };
 
@@ -493,8 +527,11 @@ const TokenPickerBody = memo(function TokenPickerBody({
     return own.length > 1 ? own.slice(0, QUICK_PICKS) : [];
   }, [tokens, chain]);
 
+  const showTip = tip && !q && !tokens;
+  const showQuick = all && !q && quick.length > 0;
+
   // "By volume" is only said when every network listed answered.
-  const ranked = rows.every((r) => r.mine || r.token.custom || r.nets.every((n) => volumes.by[n]));
+  const ranked = rows.every((r) => r.mine || r.token.custom || volumes.by[r.chain]);
   const ranking = volumes.pending && !q;
 
   // While the wallet's balances on every network are still being read, placeholder rows hold the place the held
@@ -505,46 +542,48 @@ const TokenPickerBody = memo(function TokenPickerBody({
   // Rows only change with the list itself or the selection, not with the search bar or the network menu above them.
   const items = useMemo(() => {
     const masked = (text: string) => (hidden ? '••••' : text);
-    return rows.flatMap(({ chain: on, token: t, nets, mine, balance }, i) => {
+    return rows.flatMap(({ chain: on, token: t, name, mine, balance }, i) => {
       const address = t.custom?.address ?? NETWORKS[on]?.tokens[t.symbol]?.address;
       const current = on === chain;
       const selected = current && t.symbol === value;
       const first = i === 0 || rows[i - 1]?.mine !== mine;
       const group = first ? (
-        <li key={`head:${mine}`} className="tpick__heading" data-flip={`head:${mine}`}>
+        <li key={`head:${mine}`} className="tpick__heading">
           {mine ? (
-            'Your tokens'
+            <>
+              <CoinsBold size={16} aria-hidden="true" />
+              Your tokens
+            </>
+          ) : q ? (
+            <>
+              <MagnifierLinear size={16} aria-hidden="true" />
+              Search results
+            </>
           ) : (
             <>
-              <TrendUp width={20} height={20} aria-hidden="true" />
+              <TrendUp width={16} height={16} aria-hidden="true" />
               {ranked || ranking ? 'Tokens by 24H volume' : 'Popular tokens'}
             </>
           )}
         </li>
       ) : null;
       if (ranking && !mine) return group ? [group] : [];
-      const several = nets.length > 1;
-      const key = several ? `all:${t.symbol}` : `${on}:${t.symbol}`;
-      const expanded = several && openToken === t.symbol;
-      const toggle = () => setOpenToken(expanded ? null : t.symbol);
+      const key = `${on}:${t.symbol}`;
       const row = (
-        <li key={key} data-flip={key} data-row="" className={several ? 'tpick__multi' : undefined}>
+        <li key={key}>
           <button
             type="button"
             className="tpick__row"
             data-token={`${on}:${t.symbol}`}
             aria-current={selected || undefined}
             disabled={current && t.symbol === exclude}
-            // A tap takes the token on the current network; where it is only on others, it asks which.
-            aria-expanded={several && !current ? expanded : undefined}
-            onClick={() => (several && !current ? toggle() : onPick(t.symbol, on))}
+            onClick={() => onPick(t.symbol, on)}
             onKeyDown={(e) => walkRows(e, list.current, searchRef.current)}
           >
-            <TokenOnChain symbol={t.symbol} size={40} chain={on} badge={!several} />
+            <TokenOnChain symbol={t.symbol} size={40} chain={on} />
             <span className="tpick__text">
-              {/* A token's own contract picks its name, so an unlisted one leads with the label that carries its address. */}
               <span className="tpick__sym">
-                <span>{t.custom ? t.symbol : t.name}</span>
+                <span>{name}</span>
                 {t.custom && copiesListed(t.custom) && (
                   <DangerCircleBold
                     className="fakemark"
@@ -555,86 +594,30 @@ const TokenPickerBody = memo(function TokenPickerBody({
                 )}
               </span>
               <span className="tpick__sub">
-                {t.custom ? t.name : t.symbol}
-                {several ? (
-                  <span className="tpick__addr">{nets.length} networks</span>
-                ) : (
-                  address && <span className="tpick__addr">{short(address)}</span>
-                )}
+                <span>{plainSymbol(t.symbol)}</span>
+                {address ? <span className="tpick__addr">{shortAddress(address)}</span> : null}
               </span>
             </span>
-            {several ? null : balance > 0 ? (
+            {balance > 0 ? (
               <span className="tpick__bal">
                 {/* A token Moor does not list has no price, so its amount stands alone. */}
                 {!t.custom && <b>{masked(worthText(usdOf(balance, t.symbol)))}</b>}
                 <span>{masked(shortAmount(balance))}</span>
               </span>
             ) : (
-              t.category && <span className="tpick__tag">{t.category}</span>
+              TAGGED.has(t.category ?? '') && <span className="tpick__tag">{t.category}</span>
             )}
           </button>
-          {several && (
-            <button
-              type="button"
-              className="tpick__where"
-              aria-label={`${t.symbol} on ${nets.length} networks`}
-              aria-expanded={expanded}
-              onClick={toggle}
-              onKeyDown={(e) => walkRows(e, list.current, searchRef.current)}
-            >
-              <span className="tpick__stack">
-                {nets
-                  .filter((n) => n !== 'local')
-                  .slice(0, STACK)
-                  .map((n) => (
-                    <ChainMark key={n} id={n} size={20} />
-                  ))}
-              </span>
-              <AltArrowDownLinear size={16} aria-hidden="true" />
-            </button>
-          )}
         </li>
       );
-      const choices = expanded
-        ? nets.map((n) => (
-            <li key={`${n}:${t.symbol}`} data-flip={`${n}:${t.symbol}`} data-row="">
-              <button
-                type="button"
-                className="tpick__row tpick__row--on"
-                data-token={`${n}:${t.symbol}`}
-                aria-current={(n === chain && t.symbol === value) || undefined}
-                disabled={n === chain && t.symbol === exclude}
-                onClick={() => onPick(t.symbol, n)}
-                onKeyDown={(e) => walkRows(e, list.current, searchRef.current)}
-              >
-                <ChainMark id={n} size={24} />
-                <span className="tpick__on">{chainOf(n).name}</span>
-                {NETWORKS[n]?.tokens[t.symbol] && (
-                  <span className="tpick__addr">
-                    {short(NETWORKS[n].tokens[t.symbol]!.address)}
-                  </span>
-                )}
-              </button>
-            </li>
-          ))
-        : [];
-      return group ? [group, row, ...choices] : [row, ...choices];
+      return group ? [group, row] : [row];
     });
-  }, [rows, chain, value, exclude, hidden, onPick, searchRef, ranked, ranking, openToken]);
+  }, [rows, chain, value, exclude, hidden, onPick, searchRef, ranked, ranking, q]);
   const shown = useMemo(() => (allRows ? items : items.slice(0, FIRST_ROWS)), [allRows, items]);
-  // A search or a balance arriving moves rows: they glide to their new places and new ones rise in.
-  useListFlip(list, shown);
-  const glow = useRef<HTMLLIElement>(null);
-  useRowGlow(list, glow, !pasted);
-  // A token opened near the bottom edge brings its networks into view.
-  useEffect(() => {
-    if (!openToken) return;
-    const rows = list.current?.querySelectorAll<HTMLElement>('.tpick__row--on');
-    rows?.[rows.length - 1]?.scrollIntoView({
-      block: 'nearest',
-      behavior: prefersReducedMotion() ? 'auto' : 'smooth',
-    });
-  }, [openToken]);
+  // A new search starts at its closest match, wherever the list was scrolled to.
+  useLayoutEffect(() => {
+    if (list.current) list.current.scrollTop = 0;
+  }, [q]);
 
   return (
     <>
@@ -663,10 +646,7 @@ const TokenPickerBody = memo(function TokenPickerBody({
             spellCheck={false}
             aria-label="Search tokens"
             value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              setOpenToken(null);
-            }}
+            onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => walkRows(e, list.current, e.currentTarget)}
           />
           {keyHint && !query && (
@@ -768,80 +748,22 @@ const TokenPickerBody = memo(function TokenPickerBody({
       <AnimatePresence mode="popLayout" initial={false}>
         {pasted ? (
           <m.div key="found" className="tpick__found" aria-live="polite" {...blockFade}>
-            <AutoHeight>
-              <Swap k={lookup.state} as="div" enter={0.18} exit={0.1}>
-                {lookup.state === 'loading' && (
-                  <p className="tpick__none tpick__reading">
-                    Reading the contract on {lookupName}…
-                  </p>
-                )}
-                {lookup.state === 'none' && (
-                  <p className="tpick__none">
-                    No token at this address on {lookupName}.{' '}
-                    <button type="button" className="tpick__link" onClick={openNets}>
-                      Try another network
-                    </button>
-                  </p>
-                )}
-                {lookup.state === 'found' && (
-                  <>
-                    <div className="tpick__hit">
-                      {known ? (
-                        <TokenOnChain symbol={known} size={48} chain={lookupNet} />
-                      ) : (
-                        <span className="tpick__blank" aria-hidden="true" />
-                      )}
-                      <span className="tpick__text">
-                        <span className="tpick__sym">
-                          <span>{lookup.token.name}</span>
-                          {!known && copiesListed(lookup.token) && (
-                            <ImpersonatorMark symbol={lookup.token.symbol} />
-                          )}
-                        </span>
-                        <span className="tpick__sub">
-                          {lookup.token.symbol}
-                          {!canAdd && ` · ${lookupName}`}
-                          <span className="tpick__addr">{short(lookup.token.address)}</span>
-                        </span>
-                      </span>
-                      {canAdd ? (
-                        <button
-                          type="button"
-                          className="tpick__add"
-                          disabled={!!known && lookupNet === chain && known === exclude}
-                          onClick={() => add(lookup.token)}
-                        >
-                          {known ? 'Select' : 'Add token'}
-                        </button>
-                      ) : (
-                        <span className="tpick__soon">Swaps soon</span>
-                      )}
-                    </div>
-                  </>
-                )}
-              </Swap>
-            </AutoHeight>
+            <PastedToken
+              key={`${net}:${pasted.toLowerCase()}`}
+              address={pasted}
+              networks={lookupNets}
+              chain={chain}
+              fixed={!!tokens}
+              exclude={exclude}
+              rpc={settings.rpc || undefined}
+              onPick={onPick}
+              onChooseNetwork={openNets}
+              listRef={setList}
+              onRowKey={(e) => walkRows(e, list.current, searchRef.current)}
+            />
           </m.div>
         ) : (
           <m.div key={net} className="tpick__body" {...blockFade}>
-            {all && !q && quick.length > 0 && (
-              <div className="tpick__quick" role="group" aria-label="Quick picks">
-                {quick.map((t) => (
-                  <button
-                    key={t.symbol}
-                    type="button"
-                    className="tpick__chip"
-                    aria-label={`${t.symbol} on ${chainOf(chain).name}`}
-                    aria-current={t.symbol === value || undefined}
-                    disabled={t.symbol === exclude}
-                    onClick={() => onPick(t.symbol, chain)}
-                  >
-                    <TokenIcon symbol={t.symbol} size={20} />
-                    <span>{t.symbol}</span>
-                  </button>
-                ))}
-              </div>
-            )}
             <Reveal show={rows.length === 0}>
               <p className="tpick__none">No token matches “{listQuery}”.</p>
             </Reveal>
@@ -850,8 +772,36 @@ const TokenPickerBody = memo(function TokenPickerBody({
                 Reading your balances
               </p>
             )}
-            <ul className="tpick__list" ref={list} aria-label={label} data-long={long || undefined}>
-              <li className="tpick__glow" ref={glow} aria-hidden="true" />
+            <ul
+              className="tpick__list"
+              ref={setList}
+              aria-label={label}
+              data-long={long || undefined}
+            >
+              {/* These scroll away with the rows, so a short dialog still gives the list its whole height. */}
+              {(showTip || showQuick) && (
+                <li className="tpick__top">
+                  {showTip && <PasteTip onDismiss={dismissTip} />}
+                  {showQuick && (
+                    <div className="tpick__quick" role="group" aria-label="Quick picks">
+                      {quick.map((t) => (
+                        <button
+                          key={t.symbol}
+                          type="button"
+                          className="tpick__chip"
+                          aria-label={`${t.symbol} on ${chainOf(chain).name}`}
+                          aria-current={t.symbol === value || undefined}
+                          disabled={t.symbol === exclude}
+                          onClick={() => onPick(t.symbol, chain)}
+                        >
+                          <TokenIcon symbol={t.symbol} size={24} />
+                          <span>{t.symbol}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </li>
+              )}
               {readingMine && <SkeletonRows count={2} />}
               {shown}
               {ranking && <SkeletonRows count={7} />}

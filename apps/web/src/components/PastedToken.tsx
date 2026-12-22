@@ -1,0 +1,175 @@
+import { useEffect, useState, type KeyboardEvent, type Ref } from 'react';
+
+import { chainOf, copiesListed, type ChainId, type Symbol } from '../lib/market';
+import { NETWORKS } from '../lib/onchain';
+import { shortAddress } from '../lib/tokenRows';
+import { lookupToken, type FoundToken } from '../lib/tokenLookup';
+import { customTokenAt, describeToken, type CustomToken } from '../lib/tokens';
+import { AutoHeight } from './AutoHeight';
+import { DangerCircleBold, MagnifierLinear } from './icons';
+import { Swap } from './Presence';
+import { TokenOnChain } from './TokenOnChain';
+
+/** What each network said about the address: its token, null for no token there, 'unread' when it did not answer. */
+type Answers = Partial<Record<ChainId, FoundToken | null | 'unread'>>;
+
+type Props = {
+  address: string;
+  /** Networks to read, in the order their answers are listed. */
+  networks: ChainId[];
+  /** The network the app is on. */
+  chain: ChainId;
+  /** The current network offers a fixed list, so nothing can be added to it. */
+  fixed: boolean;
+  exclude: Symbol | undefined;
+  rpc: string | undefined;
+  /** `found` is a token the list does not have yet. */
+  onPick: (symbol: Symbol, chain: ChainId, found?: CustomToken) => void;
+  onChooseNetwork: () => void;
+  listRef: Ref<HTMLUListElement>;
+  /** Arrow keys between the search field and the rows. */
+  onRowKey: (e: KeyboardEvent<HTMLElement>) => void;
+};
+
+const names = (ids: ChainId[]) =>
+  new Intl.ListFormat('en', { type: 'disjunction' }).format(ids.map((id) => chainOf(id).name));
+
+/** The token at a pasted contract address, on every network that has one there. Remount it for a new address. */
+export function PastedToken({
+  address,
+  networks,
+  chain,
+  fixed,
+  exclude,
+  rpc,
+  onPick,
+  onChooseNetwork,
+  listRef,
+  onRowKey,
+}: Props) {
+  const [answers, setAnswers] = useState<Answers>({});
+  const asked = networks.join();
+  useEffect(() => {
+    let live = true;
+    for (const id of asked.split(',') as ChainId[]) {
+      void lookupToken(id, address, rpc)
+        .catch(() => 'unread' as const)
+        .then((answer) => {
+          if (live) setAnswers((all) => ({ ...all, [id]: answer }));
+        });
+    }
+    return () => {
+      live = false;
+    };
+  }, [address, asked, rpc]);
+
+  const hits = networks.flatMap((id) => {
+    const token = answers[id];
+    return token && token !== 'unread' ? [{ id, token }] : [];
+  });
+  const waiting = networks.some((id) => answers[id] === undefined);
+  const unread = networks.filter((id) => answers[id] === 'unread');
+  const one = networks.length === 1 ? chainOf(networks[0]!).name : null;
+  const state = hits.length ? 'found' : waiting ? 'loading' : 'none';
+
+  return (
+    <AutoHeight>
+      <Swap k={state} as="div" enter={0.18} exit={0.1}>
+        {state === 'loading' && (
+          <p className="tpick__none tpick__reading">
+            {one ? `Reading the contract on ${one}…` : `Looking on ${networks.length} networks…`}
+          </p>
+        )}
+        {state === 'none' && (
+          <p className="tpick__none">
+            {unread.length
+              ? `${names(unread)} didn’t answer, so this address couldn’t be checked there. Paste it again to retry.`
+              : `No token at this address on ${one ?? 'any network Moor supports'}.`}{' '}
+            {one && (
+              <button type="button" className="tpick__link" onClick={onChooseNetwork}>
+                Try another network
+              </button>
+            )}
+          </p>
+        )}
+        {state === 'found' && (
+          <ul className="tpick__hits" ref={listRef} aria-label="Search results">
+            <li className="tpick__heading">
+              <MagnifierLinear size={16} aria-hidden="true" />
+              Search results
+            </li>
+            {hits.map(({ id, token }) => (
+              <Hit
+                key={id}
+                network={id}
+                token={token}
+                fixed={fixed && id === chain}
+                taken={id === chain ? exclude : undefined}
+                onPick={onPick}
+                onRowKey={onRowKey}
+              />
+            ))}
+          </ul>
+        )}
+      </Swap>
+    </AutoHeight>
+  );
+}
+
+/** A row like any other in the list. A token the list lacks is handed over whole, to be added once it is picked for good. */
+function Hit({
+  network,
+  token,
+  fixed,
+  taken,
+  onPick,
+  onRowKey,
+}: {
+  network: ChainId;
+  token: FoundToken;
+  fixed: boolean;
+  taken: Symbol | undefined;
+  onPick: Props['onPick'];
+  onRowKey: Props['onRowKey'];
+}) {
+  // The address of a token the list already has picks that row, so nothing is added twice.
+  const listed = Object.entries(NETWORKS[network].tokens).find(
+    ([, t]) => t?.address.toLowerCase() === token.address.toLowerCase(),
+  )?.[0];
+  const known = listed ?? customTokenAt(network, token.address)?.label;
+  return (
+    <li>
+      <button
+        type="button"
+        className="tpick__row"
+        disabled={fixed || (!!known && known === taken)}
+        onClick={() => {
+          if (known) return onPick(known, network);
+          const found = describeToken(token);
+          onPick(found.label, network, found);
+        }}
+        onKeyDown={onRowKey}
+      >
+        <TokenOnChain symbol={known ?? token.symbol} size={40} chain={network} unlisted={!listed} />
+        <span className="tpick__text">
+          <span className="tpick__sym">
+            <span>{token.name}</span>
+            {!listed && copiesListed(token) && (
+              <DangerCircleBold
+                className="fakemark"
+                size={20}
+                role="img"
+                aria-label="Possible impersonator"
+              />
+            )}
+          </span>
+          <span className="tpick__sub">
+            <span>{token.symbol}</span>
+            <span className="tpick__addr">{shortAddress(token.address)}</span>
+          </span>
+        </span>
+        <span className="sr-only"> on {chainOf(network).name}</span>
+      </button>
+    </li>
+  );
+}

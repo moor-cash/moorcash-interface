@@ -61,7 +61,7 @@ The `soft/` folder holds blurred copies of the hero logos, made by `apps/web/scr
 
 ## `tokens/`: the app's token list (2026-12-22, CoinGecko)
 
-Every token the app lists wears CoinGecko's image, 192 px WebP. ETH and USDT are set on a white disc; WBTC is cut to a circle. Robinhood's stock tokens share one image on CoinGecko, so they wear the company or fund logo from CoinGecko's page for the same stock issued by Ondo, cropped to a full disc.
+Every token the app lists wears CoinGecko's image, 192 px WebP. ETH is the exception: it wears the blue disc of its network (eth.webp above), which stays clear on a white row. USDT is set on a white disc; WBTC is cut to a circle. Robinhood's stock tokens share one image on CoinGecko, so they wear the company or fund logo from CoinGecko's page for the same stock issued by Ondo, cropped to a full disc.
 
 | File         | Token   | Source URL                                                                                   |
 | ------------ | ------- | -------------------------------------------------------------------------------------------- |

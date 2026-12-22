@@ -1,6 +1,7 @@
 import NetworkRobinhood from '@web3icons/react/icons/networks/NetworkRobinhood';
 import WalletMetamask from '@web3icons/react/icons/wallets/WalletMetamask';
 import { isListed, type ChainId, type Symbol } from '../lib/market';
+import { plainSymbol } from '../lib/tokens';
 
 // Listed tokens wear CoinGecko's images and networks CoinMarketCap's, all stored in /public/logos, so the app never calls
 // either at runtime. Base and Robinhood Chain have no coin of their own: Robinhood uses its web3icons mark, Base its own
@@ -33,38 +34,29 @@ export function TokenIcon({ symbol, size = 28 }: { symbol: Symbol; size?: number
   return file ? <Img file={file} size={size} /> : <UnlistedMark symbol={symbol} size={size} />;
 }
 
+const MARK_HUES = ['sky', 'teal', 'orange', 'green', 'pink', 'blue'];
+
 /**
- * A token MOOR does not list gets no logo, since its contract can claim any name: a plain disc with its first letter,
- * so it never looks like a listed coin.
+ * A token MOOR does not list gets no logo, since its contract can claim any name: a pale disc with the start of its
+ * symbol, in a colour that stays the same for that symbol.
  */
-function UnlistedMark({ symbol, size }: { symbol: Symbol; size: number }) {
+export function UnlistedMark({ symbol, size }: { symbol: Symbol; size: number }) {
+  const name = plainSymbol(symbol);
+  const text = name.slice(0, 3).toUpperCase();
+  const seed = [...name].reduce((sum, c) => sum * 31 + c.charCodeAt(0), 7) % 997;
+  const hue = MARK_HUES[seed % MARK_HUES.length];
   return (
     <svg
-      className="logo logo--round"
-      viewBox="0 0 24 24"
+      className="logo logo--round logo--unlisted"
+      style={{ color: `var(--hue-${hue})` }}
+      viewBox="0 0 40 40"
       width={size}
       height={size}
       aria-hidden="true"
     >
-      <circle
-        cx="12"
-        cy="12"
-        r="11.25"
-        fill="none"
-        stroke="currentColor"
-        strokeOpacity="0.35"
-        strokeWidth="1.5"
-      />
-      <text
-        x="12"
-        y="16"
-        textAnchor="middle"
-        fontSize="11"
-        fontWeight="600"
-        fill="currentColor"
-        fillOpacity="0.7"
-      >
-        {symbol.charAt(0).toUpperCase()}
+      <circle cx="20" cy="20" r="20" />
+      <text x="20" y="20" dy="0.36em" textAnchor="middle" fontSize={text.length > 2 ? 11 : 14}>
+        {text}
       </text>
     </svg>
   );

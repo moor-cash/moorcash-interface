@@ -1,27 +1,29 @@
 import type { ChainId, Symbol } from '../lib/market';
-import { ChainMark, TokenIcon } from './Logos';
+import { ChainMark, TokenIcon, UnlistedMark } from './Logos';
 
 /**
- * A token logo with the network it lives on as a small badge on its corner. The pill in the form goes without, since
- * the network shows beside it, and the local test chain never gets one.
+ * A token logo with the network it lives on as a small badge on its corner. The local test
+ * chain never gets one.
  */
 export function TokenOnChain({
   symbol,
   size,
   chain,
-  badge = true,
+  unlisted = false,
 }: {
   symbol: Symbol;
   size: number;
   chain: ChainId;
-  badge?: boolean;
+  /** A contract nobody has added yet: it can claim a listed symbol, so it never gets that symbol's logo. */
+  unlisted?: boolean;
 }) {
-  if (!badge || chain === 'local') return <TokenIcon symbol={symbol} size={size} />;
+  const Mark = unlisted ? UnlistedMark : TokenIcon;
+  if (chain === 'local') return <Mark symbol={symbol} size={size} />;
   return (
     <span className="tchain" style={{ width: size, height: size }}>
-      <TokenIcon symbol={symbol} size={size} />
+      <Mark symbol={symbol} size={size} />
       <span className="tchain__badge">
-        <ChainMark id={chain} size={Math.round(size * 0.42)} />
+        <ChainMark id={chain} size={Math.round(size * 0.4)} />
       </span>
     </span>
   );

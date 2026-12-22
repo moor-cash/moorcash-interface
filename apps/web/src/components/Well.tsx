@@ -7,11 +7,13 @@ import {
   shortAmount,
   toInput,
   usdText,
+  type ChainId,
   type Symbol,
   type Token,
 } from '../lib/market';
+import { plainSymbol } from '../lib/tokens';
 import { TokenSelect } from './TokenSelect';
-import { TokenIcon } from './Logos';
+import { TokenOnChain } from './TokenOnChain';
 import { useMask, useSession } from '../lib/session';
 import { Swap } from './Presence';
 import { RollingNumber } from './RollingNumber';
@@ -39,8 +41,10 @@ type Props = {
   roll?: number;
   /** No token chosen yet (the Buy side before a pick). */
   emptyToken?: boolean;
-  /** Tokens offered as one-click picks when the pointer is over the well. */
+  /** Tokens offered as one-click picks when the pointer is over a side with no token chosen. */
   quickPicks?: Symbol[];
+  /** The network those tokens are on; the app's own when left out. */
+  picksOn?: ChainId;
   /** The figure shown is the last quote while the next one is on its way: it stays put, faded, until replaced. */
   pending?: boolean;
   /** The first quote for this pair is on its way and there is no earlier figure to hold in place. */
@@ -72,12 +76,13 @@ export function Well({
   roll,
   emptyToken = false,
   quickPicks,
+  picksOn,
   pending = false,
   quoting = false,
 }: Props) {
   const editable = !!onAmount;
   const mask = useMask();
-  const { connected } = useSession();
+  const { connected, chain } = useSession();
   const set = (v: string) => onAmount?.(v);
   const usable = Math.min(spendable ?? balance ?? 0, balance ?? 0);
   // A share of what may be spent: Max takes all of it, the others round down so the amount never exceeds it.
@@ -111,7 +116,7 @@ export function Well({
             ))}
           </div>
         )}
-        {!editable && quickPicks && quickPicks.length > 0 && (
+        {emptyToken && quickPicks && quickPicks.length > 0 && (
           <div className="well__reveal" role="group" aria-label="Popular tokens">
             {quickPicks.map((s) => (
               <button
@@ -119,10 +124,14 @@ export function Well({
                 type="button"
                 className="well__pick"
                 aria-label={`Buy ${s}`}
-                title={s}
                 onClick={() => onToken(s)}
               >
-                <TokenIcon symbol={s} size={28} />
+                <span className="well__coin">
+                  <TokenOnChain symbol={s} size={20} chain={picksOn ?? chain} />
+                </span>
+                <span className="well__tip" aria-hidden="true">
+                  {s}
+                </span>
               </button>
             ))}
           </div>
@@ -184,7 +193,7 @@ export function Well({
           {usdNote}
         </span>
         {editable && connected && balance !== undefined && (
-          <span className="well__bal" title={mask(`${fmt(balance, 8)} ${token}`)}>
+          <span className="well__bal" title={mask(`${fmt(balance, 8)} ${plainSymbol(token)}`)}>
             <Swap
               k={loading ? 'loading' : 'value'}
               className="well__balval"
@@ -195,7 +204,7 @@ export function Well({
               {loading ? (
                 <span className="skel skel--sm" role="img" aria-label="Loading" />
               ) : (
-                mask(`${shortAmount(balance)} ${token}`)
+                mask(`${shortAmount(balance)} ${plainSymbol(token)}`)
               )}
             </Swap>
           </span>

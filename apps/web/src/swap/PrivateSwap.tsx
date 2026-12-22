@@ -17,6 +17,7 @@ import {
   type ChainId,
   type Symbol,
 } from '../lib/market';
+import { plainSymbol } from '../lib/tokens';
 import { usePoolLive } from '../lib/pool';
 import { useSession } from '../lib/session';
 import { useChainReset } from '../lib/useChainReset';
@@ -267,7 +268,7 @@ function PrivateSwapForm() {
   if (!toPicked) label = 'Select a token';
   else if (!value) label = 'Enter an amount';
   else if (value > balance) {
-    label = `Deposit ${from} first`;
+    label = `Deposit ${plainSymbol(from)} first`;
     disabled = !depositFirst;
   } else if (loading && !quote) label = 'Getting a quote…';
   else if (failed) label = failed === NO_ROUTE ? NO_ROUTE : 'Couldn’t get a price. Try again';
@@ -276,11 +277,11 @@ function PrivateSwapForm() {
   else if (problem === 'bad-address') label = 'Check the Moor addresses';
   else if (problem === 'no-amount') label = 'Enter an amount for each address';
   else if (problem === 'over-minimum')
-    label = `More than the swap’s minimum of ${fmt(floor, decimalsOf(to))} ${to}`;
+    label = `More than the swap’s minimum of ${fmt(floor, decimalsOf(to))} ${plainSymbol(to)}`;
   else if (problem === 'lone-takes-all')
     label = 'Keep a little of the output yourself, or add another address';
   else if (minOut > quote.amountOut)
-    label = `More than the swap returns (${fmt(quote.out, decimalsOf(to))} ${to})`;
+    label = `More than the swap returns (${fmt(quote.out, decimalsOf(to))} ${plainSymbol(to)})`;
   else if (planned) {
     label = planned.label;
     disabled = !(planned.deposit && depositForFees);
@@ -424,7 +425,7 @@ function PrivateSwapForm() {
         quickPicks={tokensFor(chain)
           .map((t) => t.symbol)
           .filter((sym) => sym !== from)
-          .slice(0, 4)}
+          .slice(0, 5)}
         amount={quote ? fmt(quote.out, decimalsOf(to)) : ''}
         usdValue={usdOf(quote?.out ?? 0, to)}
         pending={stale}
@@ -444,7 +445,7 @@ function PrivateSwapForm() {
           quote ? (
             <>
               <TokenAmount amount={sent} token={to} places={decimalsOf(to)} /> of at least{' '}
-              {fmt(floor, decimalsOf(to))} {to}
+              {fmt(floor, decimalsOf(to))} {plainSymbol(to)}
             </>
           ) : (
             <TokenAmount amount={sent} token={to} places={decimalsOf(to)} />
@@ -492,7 +493,7 @@ function PrivateSwapForm() {
                   ),
                   value: (
                     <>
-                      {fmt(floor, decimalsOf(to))} {to}
+                      {fmt(floor, decimalsOf(to))} {plainSymbol(to)}
                     </>
                   ),
                 },

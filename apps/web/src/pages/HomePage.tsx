@@ -85,7 +85,9 @@ function SwapCard() {
               emptyToken={!toPicked}
               quickPicks={tokensFor('robinhood')
                 .map((t) => t.symbol)
-                .slice(0, 4)}
+                .filter((sym) => sym !== from)
+                .slice(0, 5)}
+              picksOn="robinhood"
               amount={out ? fmt(out, decimalsOf(to)) : ''}
               usdValue={out ? usdOf(out, to) : value ? null : 0}
             />

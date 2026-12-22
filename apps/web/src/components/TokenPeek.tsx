@@ -16,6 +16,8 @@ const GAP = 12;
 const EDGE = 12;
 const OPEN_MS = 120;
 const CLOSE_MS = 100;
+/** How long after its last movement a scrolled list counts as still. */
+const SETTLE_MS = 140;
 const CHART = { width: 264, height: 88 };
 
 /** The hovered or keyboard-focused row of the list, by its data-token ("chain:symbol"). */
@@ -26,10 +28,12 @@ function useHoveredRow(list: RefObject<HTMLUListElement | null>): Peek | null {
     if (!ul) return;
     let timer = 0;
     let open = false;
+    let settle = 0;
     const show = (target: EventTarget | null) => {
       const row = (target as Element | null)?.closest<HTMLElement>('[data-token]');
       const dialog = ul.closest('.tpick');
-      if (!row || !dialog) return;
+      // Rows passing under a still pointer are not being pointed at.
+      if (settle || !row || !dialog) return;
       const [chain, symbol] = row.dataset.token!.split(/:(.*)/) as [ChainId, Symbol];
       clearTimeout(timer);
       // The first card waits for the pointer to settle; once one is up, the next row's takes its place at once.
@@ -53,19 +57,29 @@ function useHoveredRow(list: RefObject<HTMLUListElement | null>): Peek | null {
         setPeek(null);
       }, CLOSE_MS);
     };
+    const scroll = () => {
+      if (open) hide();
+      else clearTimeout(timer);
+      clearTimeout(settle);
+      settle = window.setTimeout(() => {
+        settle = 0;
+        show(ul.querySelector('[data-token]:hover'));
+      }, SETTLE_MS);
+    };
     const over = (e: PointerEvent) => e.pointerType === 'mouse' && show(e.target);
     const focus = (e: FocusEvent) =>
       (e.target as Element).matches(':focus-visible') && show(e.target);
     ul.addEventListener('pointerover', over);
     ul.addEventListener('pointerleave', hide);
-    ul.addEventListener('scroll', hide, { passive: true });
+    ul.addEventListener('scroll', scroll, { passive: true });
     ul.addEventListener('focusin', focus);
     ul.addEventListener('focusout', hide);
     return () => {
       clearTimeout(timer);
+      clearTimeout(settle);
       ul.removeEventListener('pointerover', over);
       ul.removeEventListener('pointerleave', hide);
-      ul.removeEventListener('scroll', hide);
+      ul.removeEventListener('scroll', scroll);
       ul.removeEventListener('focusin', focus);
       ul.removeEventListener('focusout', hide);
     };
