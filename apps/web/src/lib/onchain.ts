@@ -1,11 +1,12 @@
 import type { ChainId, Symbol } from './market';
 import { LOCAL_CHAIN } from './localChain';
+import { ROBINHOOD_TOKEN_MAP } from './robinhoodTokens';
 import { customTokens } from './tokens';
 
 /**
  * Chain IDs, public RPCs and token contracts, checked against issuer docs, explorers and on-chain calls
- * on 2026-12-09. Robinhood Chain lists only Paxos USDG as a stablecoin. Only pool assets are listed: the wallet's
- * balance of each is what it can move to private. Note the Binance-Peg stablecoins on BNB Chain use 18 decimals, not 6.
+ * on 2026-12-09. Robinhood Chain lists only Paxos USDG as a stablecoin. Only tokens Moor lists are here: the
+ * wallet's balance of each is what it can move to private. Note the Binance-Peg stablecoins on BNB Chain use 18 decimals, not 6.
  */
 export const NETWORKS: Record<
   ChainId,
@@ -65,6 +66,7 @@ export const NETWORKS: Record<
     explorer: 'https://robinhoodchain.blockscout.com',
     tokens: {
       USDG: { address: '0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168', decimals: 6 },
+      ...ROBINHOOD_TOKEN_MAP,
     },
   },
   bnb: {
@@ -86,6 +88,7 @@ export const NETWORKS: Record<
       ? {
           USDC: { address: LOCAL_CHAIN.usdc, decimals: 6 },
           ...(LOCAL_CHAIN.dai ? { DAI: { address: LOCAL_CHAIN.dai, decimals: 18 } } : {}),
+          ...(LOCAL_CHAIN.swap?.kind === 'uniswap' ? ROBINHOOD_TOKEN_MAP : {}),
         }
       : {},
   },

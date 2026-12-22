@@ -748,37 +748,6 @@ export async function openLocalPool(
     canSwap: !!chain.swap,
     /** Where quotes come from: Uniswap's own contracts, or the local chain's TEST-ONLY router. */
     venue: chain.swap?.kind ?? null,
-    /**
-     * How many deposits and swaps have brought `token` into the pool: a rough size of the crowd its private holders
-     * hide in. Null for the native coin and listed tokens, or when the logs cannot be read.
-     */
-    crowd: async (token: LocalToken): Promise<number | null> => {
-      if (token === 'ETH' || chain.tokens.some((t) => t.symbol === token)) return null;
-      try {
-        const vault = await client.readContract({
-          address: pool.address,
-          abi: poolAbi,
-          functionName: 'vaultOf',
-          args: [tokenAddress(token)],
-        });
-        if (vault === zeroAddress) return 0;
-        const head = await client.getBlockNumber();
-        let count = 0;
-        for (let from = chain.fromBlock; from <= head; from += chain.pageSize) {
-          const to = from + chain.pageSize - 1n < head ? from + chain.pageSize - 1n : head;
-          const logs = await client.getLogs({
-            address: vault,
-            events: vaultEvents,
-            fromBlock: from,
-            toBlock: to,
-          });
-          count += logs.length;
-        }
-        return count;
-      } catch {
-        return null;
-      }
-    },
     freshAddress,
     balances: (): LocalBalances =>
       Object.fromEntries(
@@ -1058,15 +1027,6 @@ export async function openLocalPool(
   };
 }
 
-/**
- * Resumes the saved scan, or starts over when it cannot be used: a restarted local chain redeploys the pool at the
- * same address, so the old chain's scan opens and must be thrown away. Everything the store holds is found again on
- * chain; only the time of the rescan is lost.
- */
-const vaultEvents = vaultAbi.filter(
-  (item) => item.type === 'event' && (item.name === 'Deposited' || item.name === 'SwapCredited'),
-);
-
 /** Adds every token with a vault in the pool that is neither listed nor added yet, named from its own contract. */
 async function discoverTokens(client: PublicClient, chain: PoolChain, poolAddress: Address) {
   const held = await client.readContract({
@@ -1084,6 +1044,11 @@ async function discoverTokens(client: PublicClient, chain: PoolChain, poolAddres
   }
 }
 
+/**
+ * Resumes the saved scan, or starts over when it cannot be used: a restarted local chain redeploys the pool at the
+ * same address, so the old chain's scan opens and must be thrown away. Everything the store holds is found again on
+ * chain; only the time of the rescan is lost.
+ */
 async function openScan(
   keys: ShieldedKeys,
   domain: bigint,

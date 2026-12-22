@@ -5761,11 +5761,6 @@ body .rl-mine__pending {
   background: var(--n-box);
   box-shadow: inset 0 0 0 1px var(--hairline);
 }
-body .tpick__groupnow {
-  background: none;
-  color: var(--ink-3);
-  box-shadow: inset 0 0 0 1px var(--hairline);
-}
 /* One neutral grey for every selected or track surface. */
 body .docs__mark {
   background: var(--well);

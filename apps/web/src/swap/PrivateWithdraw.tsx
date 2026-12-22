@@ -22,7 +22,6 @@ import { FeeIncrease } from '../components/FeeIncrease';
 import { Term } from '../components/InfoTip';
 import { TIPS } from './tips';
 import { swapRelayFees } from '../lib/split';
-import { TokenWarnings } from './TokenWarnings';
 import { ActionButton, Details, FeeCell, TradeSummary, WalletWarning } from './parts';
 import { resultAmount, useInlineRun } from './inlineRun';
 import { relayerRow, useDepositFirst, useDepositForFees, visibleRow } from './rows';
@@ -260,7 +259,6 @@ export function PrivateWithdraw() {
       </Reveal>
 
       {/* No relayer can take it: this changes who shows as the sender, so it stays in view above the button. */}
-      <TokenWarnings tokens={[token]} />
       <WalletWarning text={value > 0 && run.phase === 'idle' ? wallet?.warning : null} />
       <ActionButton
         label={action.label}

@@ -32,7 +32,7 @@ More detail: [Wallet keys](/docs/technical/wallet-keys).
 
 ## 2. Deposit
 
-Pick a token and an amount and confirm in your wallet. The Moor fee is 0.15% of the amount, and the rest lands in your private balance. You also pay gas. ETH and USDG each have a maximum per deposit, fixed when the vaults were deployed; a token you add by address has none.
+Pick a token and an amount and confirm in your wallet. The Moor fee is 0.15% of the amount, and the rest lands in your private balance. You also pay gas. ETH and USDG each have a maximum per deposit, fixed when the vaults were deployed; every other token has none.
 
 A deposit is public: anyone can see your wallet address, the token and the amount.
 
@@ -46,7 +46,7 @@ Paste a Moor address and an amount. The app builds a proof in your browser. Ther
 
 ## 5. Private Swap
 
-Swap one token for another inside your private balance. The swap goes through a Uniswap router fixed for that chain. The token pair and the amounts are public; who swapped is not. The Moor fee is 0.20%. Set price protection to limit how far the price may move before the swap fails.
+Swap one token for another inside your private balance. The token list is ordered by what each token traded in the last 24 hours; to swap a token that is not on it, paste its contract address into the search. The swap goes through a Uniswap router fixed for that chain. The token pair and the amounts are public; who swapped is not. The Moor fee is 0.20%. Set price protection to limit how far the price may move before the swap fails.
 
 Private Swap comes after Deposit, Private Send and Withdraw in the delivery plan.
 

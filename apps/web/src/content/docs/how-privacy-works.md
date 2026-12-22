@@ -39,7 +39,7 @@ These habits weaken your privacy:
 - **Withdrawing to the wallet you deposited from.** That joins the two ends for anyone watching.
 - **Sending from your own wallet.** Without a relayer, your wallet is the public sender.
 - **A new or small pool.** Each chain has its own pool, and each new deployment starts empty. Early users have less cover.
-- **A token few people hold.** Your crowd is the people holding the same token. ETH and USDG have the most company; a token you added by address may have only you. If you are the only one who brought a token in, the next withdrawal of that token is plainly yours. The app shows how many deposits and swaps have brought each unlisted token in.
+- **A token few people hold.** Your crowd is the people holding the same token. ETH and USDG should have the most company; a stock or meme token has less, and a token you added by address may have only you. If you are the only one who brought a token in, the next withdrawal of that token is plainly yours.
 
 These help:
 

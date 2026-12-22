@@ -1,7 +1,7 @@
 # Cloudflare Pages / Netlify headers.
 # connect-src allows any HTTPS host: a custom RPC saved in Settings can be any https:// URL, so a fixed list
 # would block it. The defaults are the six public RPCs (src/lib/onchain.ts), plus the price feed
-# (src/lib/prices.ts) and each staked relayer's fee list at its own registered URL (src/lib/registry.ts). Plain http and wss stay blocked.
+# (src/lib/prices.ts), the volume feed (src/lib/tokenVolumes.ts) and each staked relayer's fee list at its own registered URL (src/lib/registry.ts). Plain http and wss stay blocked.
 # img-src allows data: for the icons wallets announce over EIP-6963; src/lib/wallets.ts (safeIcon) only passes
 # data:image URLs, so nothing is loaded from another host.
 # 'wasm-unsafe-eval' lets snarkjs compile its WebAssembly to prove and to check ceremony keys; it does not allow eval.

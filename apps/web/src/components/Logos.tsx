@@ -1,18 +1,12 @@
 import NetworkRobinhood from '@web3icons/react/icons/networks/NetworkRobinhood';
 import WalletMetamask from '@web3icons/react/icons/wallets/WalletMetamask';
-import type { ChainId, Symbol } from '../lib/market';
+import { isListed, type ChainId, type Symbol } from '../lib/market';
 
-// Token and chain logos are CoinMarketCap's images, stored in /public/logos so the app never calls CoinMarketCap at runtime.
-// Base and Robinhood Chain have no coin on CoinMarketCap: Robinhood uses its web3icons mark, Base its own square below.
-const TOKEN_FILE: Partial<Record<Symbol, string>> = {
-  ETH: 'eth',
-  BNB: 'bnb',
-  USDC: 'usdc',
-  USDT: 'usdt',
-  DAI: 'dai',
-  WBTC: 'wbtc',
-  USDG: 'usdg',
-};
+// Listed tokens wear CoinGecko's images and networks CoinMarketCap's, all stored in /public/logos, so the app never calls
+// either at runtime. Base and Robinhood Chain have no coin of their own: Robinhood uses its web3icons mark, Base its own
+// square below.
+const tokenFile = (symbol: Symbol) =>
+  isListed(symbol) ? `tokens/${symbol.toLowerCase()}` : undefined;
 
 const CHAIN_FILE: Partial<Record<ChainId, string>> = {
   ethereum: 'eth',
@@ -35,7 +29,7 @@ function Img({ file, size }: { file: string; size: number }) {
 }
 
 export function TokenIcon({ symbol, size = 28 }: { symbol: Symbol; size?: number }) {
-  const file = TOKEN_FILE[symbol];
+  const file = tokenFile(symbol);
   return file ? <Img file={file} size={size} /> : <UnlistedMark symbol={symbol} size={size} />;
 }
 

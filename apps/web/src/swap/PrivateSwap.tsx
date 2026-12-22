@@ -14,6 +14,7 @@ import {
   tokensFor,
   tokenInfo,
   usdOf,
+  type ChainId,
   type Symbol,
 } from '../lib/market';
 import { usePoolLive } from '../lib/pool';
@@ -49,7 +50,6 @@ import { TIPS } from './tips';
 import { minOutFor, splitProblem, swapRelayFees } from '../lib/split';
 import { drawRelay, feeSummary, feeNote, senderNote, useRelay, walletChoice } from './privacy';
 import { Fanout, type Recipient } from './PrivatePanel';
-import { TokenWarnings } from './TokenWarnings';
 import type {
   Done,
   LocalQuote,
@@ -58,15 +58,16 @@ import type {
   SwapStep,
 } from '../private/localPool';
 import { TokenAmount } from '../components/figures/TokenAmount';
+import { NETWORKS } from '../lib/onchain';
 
 /** How often an idle quote refreshes, matching the old countdown's minute. */
 const QUOTE_REFRESH_MS = 60_000;
 
 type RetryFrom = (progress: (note: string) => void) => Promise<Done>;
 
-/** Base units of the pool tokens; market.ts decimals are display places. */
-const UNITS: Partial<Record<Symbol, number>> = { ETH: 18, USDC: 6, DAI: 18, USDG: 6 };
-const unitsOf = (s: Symbol) => UNITS[s] ?? tokenInfo(s).custom?.decimals ?? 18;
+/** A token's base-unit decimals on a chain; market.ts decimals are display places. Native coins have 18. */
+const baseUnits = (chain: ChainId, s: Symbol) =>
+  NETWORKS[chain].tokens[s]?.decimals ?? tokenInfo(s).custom?.decimals ?? 18;
 
 /** The router's price for what is typed, read again when the pair or amount changes or the ring runs out. */
 function useLocalQuote(from: Symbol, to: Symbol, amount: string) {
@@ -213,6 +214,7 @@ function PrivateSwapForm() {
     }
   };
 
+  const unitsOf = (s: Symbol) => baseUnits(chain, s);
   const filled = sendOn ? recipients.filter((r) => r.address.trim() || r.amount) : [];
   const toAddresses = filled.reduce((s, r) => s + toUnits(r.amount, unitsOf(to)), 0n);
   const minOut = quote
@@ -535,7 +537,6 @@ function PrivateSwapForm() {
           )}
         </TradeSummary>
       </Reveal>
-      <TokenWarnings tokens={toPicked ? [from, to] : [from]} />
       {/* No relayer can take it: this changes who shows as the sender, so it stays in view above the button. */}
       <WalletWarning text={quote && run.phase === 'idle' ? fromWallet?.warning : null} />
 

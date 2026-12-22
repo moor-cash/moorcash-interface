@@ -103,19 +103,23 @@ function untilStale(range: Range) {
 
 type ChartBody = { coins?: Record<string, { prices?: { timestamp: number; price: number }[] }> };
 
-/** The requests for a range: every tracked coin, split so no request passes the service's cap. */
-export function chartUrls(range: Range): string[] {
+/** The requests for every tracked coin at `count` prices each, split so none passes the service's cap. */
+export function chartRequests(count: number, period: string, width: number): string[] {
   const ids = [...new Set(Object.values(PRICE_IDS))];
-  const count = Math.round(PRICE_SPAN[range] / RANGE_STEP[range]) + 1;
   const perRequest = Math.max(1, Math.floor(MAX_PRICES / count));
-  // Half a step either side, so each slot finds a price even where the service's readings are sparse.
-  const width = Math.max(600, Math.round(RANGE_STEP[range] / 2000));
   const urls: string[] = [];
   for (let i = 0; i < ids.length; i += perRequest) {
     const coins = ids.slice(i, i + perRequest).join(',');
-    urls.push(`${CHART_URL}${coins}?span=${count}&period=${PERIOD[range]}&searchWidth=${width}`);
+    urls.push(`${CHART_URL}${coins}?span=${count}&period=${period}&searchWidth=${width}`);
   }
   return urls;
+}
+
+export function chartUrls(range: Range): string[] {
+  const count = Math.round(PRICE_SPAN[range] / RANGE_STEP[range]) + 1;
+  // Half a step either side, so each slot finds a price even where the service's readings are sparse.
+  const width = Math.max(600, Math.round(RANGE_STEP[range] / 2000));
+  return chartRequests(count, PERIOD[range], width);
 }
 
 /** Each symbol's prices out of the answers, oldest first; a coin with fewer than two prices is left out. */
@@ -135,20 +139,24 @@ export function parseCharts(bodies: ChartBody[]): PriceHistory {
   return out;
 }
 
-/** Reads the range's prices once; a request that fails only leaves its coins out. */
+/** Reads the requests side by side; one that fails only leaves its coins out. */
+export async function readCharts(urls: string[]): Promise<PriceHistory> {
+  const answers = await Promise.allSettled(
+    urls.map(async (url) => {
+      const res = await fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer' });
+      if (!res.ok) throw new Error(`Price chart ${res.status}`);
+      return (await res.json()) as ChartBody;
+    }),
+  );
+  return parseCharts(answers.flatMap((a) => (a.status === 'fulfilled' ? [a.value] : [])));
+}
+
+/** Reads the range's prices once, however many charts ask. */
 export function loadPriceHistory(range: Range): Promise<void> {
   let run = inflight.get(range);
   if (!run) {
     run = (async () => {
-      const answers = await Promise.allSettled(
-        chartUrls(range).map(async (url) => {
-          const res = await fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer' });
-          if (!res.ok) throw new Error(`Price chart ${res.status}`);
-          return (await res.json()) as ChartBody;
-        }),
-      );
-      const bodies = answers.flatMap((a) => (a.status === 'fulfilled' ? [a.value] : []));
-      const data = parseCharts(bodies);
+      const data = await readCharts(chartUrls(range));
       publish(range, { at: Date.now(), data: Object.keys(data).length ? data : null });
     })().finally(() => inflight.delete(range));
     inflight.set(range, run);

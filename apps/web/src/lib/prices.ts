@@ -1,5 +1,6 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import { NETWORKS } from './onchain';
+import { ROBINHOOD_TOKENS, type RobinhoodSymbol } from './robinhoodTokens';
 import { setPrices, type ListedSymbol, type Symbol } from './market';
 
 /**
@@ -17,6 +18,9 @@ export const PRICE_IDS: Record<ListedSymbol, string> = {
   DAI: token('ethereum', 'DAI'),
   WBTC: token('ethereum', 'WBTC'),
   USDG: token('robinhood', 'USDG'),
+  ...(Object.fromEntries(
+    ROBINHOOD_TOKENS.map((t) => [t.symbol, token('robinhood', t.symbol)]),
+  ) as Record<RobinhoodSymbol, string>),
 };
 
 const PRICE_URL = `https://coins.llama.fi/prices/current/${[...new Set(Object.values(PRICE_IDS))].join(',')}`;

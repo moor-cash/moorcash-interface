@@ -1,12 +1,14 @@
 import { LOCAL_CHAIN } from './localChain';
 import { isBypassing } from './bypass';
 import { poolChain } from './poolChains';
+import { ROBINHOOD_TOKENS, type RobinhoodSymbol, type TokenCategory } from './robinhoodTokens';
 import { customToken, customTokens, type CustomToken } from './tokens';
 
 /** Chains, tokens, live prices and Moor's fees. Every figure here is either fixed by Moor or read live. */
 
 /** The tokens MOOR lists, with names it checked. */
-export type ListedSymbol = 'ETH' | 'BNB' | 'USDC' | 'USDT' | 'DAI' | 'WBTC' | 'USDG';
+export type ListedSymbol =
+  'ETH' | 'BNB' | 'USDC' | 'USDT' | 'DAI' | 'WBTC' | 'USDG' | RobinhoodSymbol;
 
 /**
  * A token's key in the app: a listed symbol, or the label of a token added by address or found in the pool
@@ -18,19 +20,27 @@ export type Token = {
   symbol: Symbol;
   name: string;
   decimals: number;
+  category?: TokenCategory;
   /** Set for a token MOOR does not list: anyone can deploy a contract with any name (ADR-0047). */
   custom?: CustomToken;
 };
 
 /** `decimals` here are display places, not the token's base units. */
 export const TOKENS: Token[] = [
-  { symbol: 'ETH', name: 'Ethereum', decimals: 6 },
-  { symbol: 'BNB', name: 'BNB', decimals: 5 },
-  { symbol: 'USDC', name: 'USD Coin', decimals: 2 },
-  { symbol: 'USDT', name: 'Tether USD', decimals: 2 },
-  { symbol: 'DAI', name: 'Dai', decimals: 2 },
-  { symbol: 'WBTC', name: 'Wrapped Bitcoin', decimals: 8 },
-  { symbol: 'USDG', name: 'Global Dollar', decimals: 2 },
+  { symbol: 'ETH', name: 'Ethereum', decimals: 6, category: 'Majors' },
+  { symbol: 'BNB', name: 'BNB', decimals: 5, category: 'Majors' },
+  { symbol: 'USDC', name: 'USD Coin', decimals: 2, category: 'Stablecoins' },
+  { symbol: 'USDT', name: 'Tether USD', decimals: 2, category: 'Stablecoins' },
+  { symbol: 'DAI', name: 'Dai', decimals: 2, category: 'Stablecoins' },
+  { symbol: 'WBTC', name: 'Wrapped Bitcoin', decimals: 8, category: 'Majors' },
+  { symbol: 'USDG', name: 'Global Dollar', decimals: 2, category: 'Stablecoins' },
+  ...ROBINHOOD_TOKENS.map(({ symbol, name, category, decimals }) => ({
+    symbol,
+    name,
+    category,
+    // Bitcoin's own eight places; the 18 of the others would only be noise.
+    decimals: decimals === 8 ? 8 : 6,
+  })),
 ];
 
 const customInfo = (t: CustomToken): Token => ({
@@ -48,6 +58,19 @@ export const tokenInfo = (s: Symbol): Token => {
 };
 
 export const isListed = (s: Symbol) => TOKENS.some((t) => t.symbol === s);
+
+const plain = (s: string) =>
+  s
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '');
+
+/**
+ * Whether a token Moor does not list goes by the symbol or name of one it does. Ask only about a contract that is not
+ * the listed one: the copy may be an honest bridge of the same coin, but it is not the token people know by that name.
+ */
+export const copiesListed = (t: { symbol: string; name: string }) =>
+  TOKENS.some((l) => plain(l.symbol) === plain(t.symbol) || plain(l.name) === plain(t.name));
 
 /** The token an amount is in ("+9.9 USDC" is USDC), when it is one the app knows. */
 export function symbolOf(amount: string): Symbol | undefined {
@@ -106,23 +129,36 @@ export const poolAction = (live: boolean, label: string, disabled = false) =>
 export const startChain = (local = LOCAL_CHAIN): ChainId => (local ? 'local' : CHAINS[0]!.id);
 
 /**
- * Pool assets per chain: native USDC only (no USDC.e), no cDAI (new cDAI is paused, 2026-12-09). Robinhood Chain: ETH and Paxos USDG, the only
- * stablecoin Robinhood's docs list (2026-12-09).
+ * Listed tokens per chain: native USDC only (no USDC.e), no cDAI (new cDAI is paused, 2026-12-09). Robinhood Chain: ETH, Paxos USDG (the only
+ * stablecoin Robinhood's docs list, 2026-12-09) and its most traded tokens (robinhoodTokens.ts).
  */
 const POOL_ASSETS: Record<ChainId, ListedSymbol[]> = {
   ethereum: ['ETH', 'USDC', 'USDT', 'DAI', 'WBTC'],
   arbitrum: ['ETH', 'USDC', 'USDT', 'DAI', 'WBTC'],
   base: ['ETH', 'USDC', 'USDT', 'DAI'],
   optimism: ['ETH', 'USDC', 'USDT', 'DAI', 'WBTC'],
-  robinhood: ['ETH', 'USDG'],
+  robinhood: ['ETH', 'USDG', ...ROBINHOOD_TOKENS.map((t) => t.symbol)],
   bnb: ['BNB', 'USDC', 'USDT', 'DAI'],
-  local: LOCAL_CHAIN?.dai ? ['ETH', 'USDC', 'DAI'] : ['ETH', 'USDC'],
+  local: [
+    'ETH',
+    'USDC',
+    ...(LOCAL_CHAIN?.dai ? (['DAI'] as const) : []),
+    // A dev chain that forks Robinhood Chain has its tokens too.
+    ...(LOCAL_CHAIN?.swap?.kind === 'uniswap' ? ROBINHOOD_TOKENS.map((t) => t.symbol) : []),
+  ],
 };
+
+const sameAddress = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
 /** The chain's listed tokens, then the ones added by address or found in its pool, where a pool is live. */
 export const tokensFor = (id: ChainId): Token[] => [
   ...POOL_ASSETS[id].map(tokenInfo),
-  ...(poolChain(id) ? customTokens(id).map(customInfo) : []),
+  ...(poolChain(id)
+    ? customTokens(id)
+        // Added by address before Moor listed it: its listed entry stands for both.
+        .filter((c) => !poolChain(id)?.tokens.some((t) => sameAddress(t.address, c.address)))
+        .map(customInfo)
+    : []),
 ];
 
 /** The dollar stablecoin a chain's screens start on: USDC where it exists, otherwise USDG. */
@@ -146,15 +182,7 @@ export const usdOf = (amount: number, s: Symbol): number | null => {
 
 export type Balances = Record<Symbol, number>;
 
-export const ZERO_BALANCES: Balances = {
-  ETH: 0,
-  BNB: 0,
-  USDC: 0,
-  USDT: 0,
-  DAI: 0,
-  WBTC: 0,
-  USDG: 0,
-};
+export const ZERO_BALANCES: Balances = Object.fromEntries(TOKENS.map((t) => [t.symbol, 0]));
 
 /**
  * Moor fees, each taken on the amount entered: moving in 0.15%, leaving private for any 0x wallet (the user's own

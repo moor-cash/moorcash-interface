@@ -59,7 +59,6 @@ import { Review } from './Review';
 import { Term } from './InfoTip';
 import { ChainMark, MetaMaskMark, TokenIcon } from './Logos';
 import { TokenSelect } from './TokenSelect';
-import { TokenWarnings } from '../swap/TokenWarnings';
 import { Shield } from './Shield';
 import { IconChip, type Hue } from './IconChip';
 import type { ChipSize } from './chipSize';
@@ -133,6 +132,9 @@ export function Drawer({
 /** The wallet panel only moves funds in; taking them out is the Withdraw tab. */
 type Direction = 'toPrivate';
 
+/** Listed tokens the wallet panel shows with nothing in them, in the network's own order. */
+const EMPTY_ROWS = 5;
+
 function Holdings({
   balances,
   loading = false,
@@ -141,7 +143,8 @@ function Holdings({
   loading?: boolean;
 }) {
   const { chain } = useSession();
-  const tokens = tokensFor(chain);
+  // Every token held, and the first few listed ones even while empty; the rest would only be a column of zeros.
+  const tokens = tokensFor(chain).filter((t, i) => i < EMPTY_ROWS || (balances[t.symbol] ?? 0) > 0);
   const mask = useMask();
   // Unknown while any held listed token has no live price, rather than a total that silently leaves it out. Tokens
   // MOOR does not list are never priced (ADR-0047) and are left out; each still shows its own amount below.
@@ -367,7 +370,6 @@ function MoveInForm({ onDone }: { onDone: (message: string) => void }) {
           </button>
         </p>
       </Reveal>
-      <TokenWarnings tokens={[symbol]} />
       <p className="move__note">
         Public onchain: your wallet {walletShort}, {symbol} and the amount.
       </p>

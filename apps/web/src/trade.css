@@ -107,26 +107,6 @@
   color: var(--ink-2);
 }
 
-/* A token Moor does not list: a soft amber note, kept apart from the small print around it. */
-.tokwarn {
-  display: grid;
-  gap: 8px;
-  padding: 12px 14px;
-  border-radius: var(--r-md);
-  font-size: var(--fs-ui);
-  line-height: 1.45;
-  color: var(--ink-2);
-  background: color-mix(in srgb, var(--warn) 10%, transparent);
-}
-.tokwarn p {
-  margin: 0;
-  text-wrap: pretty;
-}
-.tokwarn strong {
-  font-weight: var(--fw-ui);
-  color: var(--ink);
-}
-
 /* The swap's review, inline under the button: label left, value right, one quiet row each. */
 .sdetails {
   display: grid;

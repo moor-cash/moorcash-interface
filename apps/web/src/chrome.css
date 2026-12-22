@@ -854,13 +854,6 @@
 .tpick__net[aria-expanded='true']::after {
   opacity: 0;
 }
-.tpick__heading {
-  margin: 16px 0 4px;
-  font-size: var(--fs-sm);
-  line-height: 20px;
-  font-weight: var(--fw-ui);
-  color: var(--ink-2);
-}
 .tpick__note,
 .tpick__none {
   margin: 12px 0 0;
@@ -1454,29 +1447,6 @@
   grid-template-columns: 1fr 1fr;
   place-items: center;
   gap: 2px;
-}
-.tpick__group {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 32px;
-  margin-top: 8px;
-  padding: 0 8px;
-  font-size: var(--fs-xs);
-  font-weight: var(--fw-ui);
-  color: var(--ink-2);
-}
-.tpick__list > .tpick__group:first-child {
-  margin-top: 0;
-}
-.tpick__groupnow {
-  margin-left: auto;
-  padding: 2px 8px;
-  border-radius: var(--r-pill);
-  background: var(--hue-lime-bg);
-  color: var(--hue-lime);
-  font-size: 11px;
-  line-height: 16px;
 }
 .tnets__list {
   scrollbar-width: thin;

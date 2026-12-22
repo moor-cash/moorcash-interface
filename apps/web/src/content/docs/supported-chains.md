@@ -13,7 +13,7 @@ Moor is planned for six EVM chains. None of them is supported yet: a chain count
 
 ## Order
 
-1. **Robinhood Chain.** The first network, with no test-network stage first: Deposit, Private Send, Withdraw and Private Swap, for ETH, USDG and any ERC-20 token with a Uniswap v2, v3 or v4 pool there. Tokens other than ETH and USDG are added by their address, and the app warns that Moor has not checked them.
+1. **Robinhood Chain.** The first network, with no test-network stage first: Deposit, Private Send, Withdraw and Private Swap, for ETH, USDG and any ERC-20 token with a Uniswap v2, v3 or v4 pool there. The app lists ETH, USDG and the most traded tokens there: Bitcoin as cbBTC, Robinhood's stock and fund tokens such as NVDA, AAPL and SPY, and two of the chain's own, PONS and CASHCAT. Any other token is added by pasting its address, and Moor has not checked it.
 2. **Base, Ethereum, Arbitrum, Optimism and BNB Chain.** Later, each with its own pool.
 
 The [trusted setup ceremony](/ceremony) is done. Robinhood Chain opens first, before the independent cryptographic review. See [Security](/docs/security).

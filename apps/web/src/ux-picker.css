@@ -375,12 +375,17 @@
 .tpick .tpick__heading {
   display: flex;
   align-items: center;
-  gap: 4px;
-  margin: 16px 0 4px;
-  font-size: var(--fs-ui);
+  gap: 8px;
+  height: 36px;
+  margin-top: 8px;
+  padding: 0 8px;
+  font-size: var(--fs-base);
   line-height: 20px;
-  font-weight: var(--fw-ui);
+  font-weight: var(--fw-body);
   color: var(--ink-2);
+}
+.tpick .tpick__heading svg {
+  flex: none;
 }
 .tpick .tpick__note {
   font-size: var(--fs-ui);
@@ -396,28 +401,10 @@
   position: relative;
   scrollbar-color: var(--hairline) transparent;
 }
-.tpick .tpick__group {
-  height: 28px;
-  font-size: var(--fs-base);
-  line-height: 20px;
-  font-weight: var(--fw-body);
-  color: var(--ink-2);
-}
-/* A neutral tag: the list stays calm, so "current" reads from the outline rather than a colour. */
-.tpick .tpick__groupnow {
-  padding: 1px 7px;
-  border-radius: var(--r-pill);
-  background: none;
-  box-shadow: inset 0 0 0 1px var(--hairline-strong);
-  color: var(--ink-2);
-  font-size: var(--fs-xs);
-  line-height: 16px;
-}
-
 .tpick .tpick__row {
-  min-height: 58px;
+  min-height: 72px;
   padding: 8px;
-  gap: 12px;
+  gap: 14px;
   border-radius: var(--r-md);
   transition:
     transform var(--pk-press),
@@ -443,8 +430,8 @@
 .tpick .tpick__row[aria-current='true']::before {
   content: '';
   position: absolute;
-  top: 18px;
-  bottom: 18px;
+  top: 24px;
+  bottom: 24px;
   left: 0;
   width: 3px;
   border-radius: 0 var(--r-pill) var(--r-pill) 0;
@@ -457,25 +444,67 @@
   font-weight: var(--fw-body);
 }
 .tpick .tpick__sub {
-  font-size: var(--fs-ui);
-  line-height: 18px;
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+  font-size: var(--fs-base);
+  line-height: 20px;
   font-weight: var(--fw-body);
   color: var(--ink-2);
+  white-space: nowrap;
 }
 .tpick .tpick__addr {
   font-weight: var(--fw-body);
   color: var(--ink-3);
 }
+.tpick .tpick__addr::before {
+  content: none;
+}
 .tpick .tpick__bal b {
-  font-size: var(--fs-base);
+  font-size: var(--fs-lg);
   line-height: 24px;
+  font-weight: var(--fw-body);
 }
 .tpick .tpick__bal span {
+  font-size: var(--fs-base);
+  line-height: 20px;
+  color: var(--ink-2);
+}
+.tpick .tpick__sym {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.tpick__sym > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* A red (!) by a name that copies a listed token's. */
+.fakemark {
+  flex: none;
+  color: var(--hue-red);
+}
+.itip.fakemark {
+  --itip: 20px;
+}
+.fakemark__title,
+.peek__flag strong {
+  display: block;
+  font-weight: var(--fw-ui);
+  color: var(--ink);
+}
+/* What the token is, outlined so it stays quieter than a balance in the same place. */
+.tpick__tag {
+  flex: none;
+  padding: 5px 12px;
+  border-radius: var(--r-pill);
+  box-shadow: inset 0 0 0 1px var(--hairline-strong);
   font-size: var(--fs-ui);
+  line-height: 18px;
   color: var(--ink-2);
 }
 .tpick .tpick__hit {
-  min-height: 58px;
+  min-height: 72px;
   padding: 8px;
   background: var(--well);
 }
@@ -501,20 +530,132 @@
 .tpick .tpick__add:disabled {
   opacity: 0.45;
 }
-.tpick .tpick__caution {
-  margin: 8px 8px 0;
+
+/* ---- The day's price, beside the picker, for the row under the pointer (TokenPeek) ---- */
+.peek {
+  position: fixed;
+  z-index: 1100;
+  display: grid;
+  gap: 12px;
+  padding: 20px;
+  border-radius: var(--r-lg);
+  background: var(--box);
+  box-shadow: var(--ring-strong), var(--elev-3);
+  pointer-events: none;
+}
+.peek p {
+  margin: 0;
+}
+.peek__head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.peek__head > span:last-child {
+  display: grid;
+  min-width: 0;
+}
+.peek__head b,
+.peek__head > span:last-child span {
+  overflow: hidden;
+  font-size: var(--fs-base);
+  line-height: 20px;
+  font-weight: var(--fw-body);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.peek__head b {
+  font-weight: var(--fw-ui);
+  color: var(--ink);
+}
+.peek__head > span:last-child span {
+  color: var(--ink-2);
+}
+.peek__body {
+  display: grid;
+  gap: 12px;
+  color: var(--ink-3);
+}
+.peek__body[data-tone='up'] {
+  color: var(--hue-green);
+}
+.peek__body[data-tone='down'] {
+  color: var(--hue-red);
+}
+.peek__price {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.peek__price b {
+  font-size: 28px;
+  line-height: 32px;
+  font-weight: var(--fw-ui);
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+.peek__price > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-base);
+  line-height: 20px;
+  color: var(--ink-2);
+}
+.peek__arrow {
+  width: 8px;
+  height: 6px;
+  background: var(--hue-red);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+[data-tone='up'] .peek__arrow {
+  background: var(--hue-green);
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+.peek__chart {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.peek__dot {
+  fill: var(--ink-3);
+  fill-opacity: 0.45;
+}
+.peek__foot {
+  display: flex;
+  gap: 20px;
   font-size: var(--fs-ui);
-  line-height: 18px;
+  line-height: 20px;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.peek__foot span + span {
+  position: relative;
+}
+.peek__foot span + span::before {
+  content: '';
+  position: absolute;
+  top: 8px;
+  left: -12px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--ink-3);
+}
+.peek__flag {
+  font-size: var(--fs-ui);
+  line-height: 20px;
   color: var(--ink-2);
   text-wrap: pretty;
 }
 
-/* Placeholder rows while balances load: the same 58px footprint as a token row, flat well-coloured shapes. */
+/* Placeholder rows while balances or volumes load: the same 72px footprint as a token row, flat well-coloured shapes. */
 .tpick__skel {
   display: flex;
   align-items: center;
-  gap: 12px;
-  min-height: 58px;
+  gap: 14px;
+  min-height: 72px;
   padding: 8px;
   animation: tpick-breathe 1.2s ease-in-out infinite alternate;
 }
@@ -525,8 +666,8 @@
 }
 .tpick__skel .tpick__skelicon {
   flex: none;
-  width: 40px;
-  height: 40px;
+  width: 48px;
+  height: 48px;
 }
 .tpick__skel .tpick__skeltext {
   display: grid;

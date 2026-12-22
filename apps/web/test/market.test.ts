@@ -25,6 +25,7 @@ import {
   usdText,
   type StakedRelayer,
 } from '../src/lib/market';
+import { ROBINHOOD_TOKENS } from '../src/lib/robinhoodTokens';
 
 const relayer = (address: string, fee: number, staked: bigint): StakedRelayer => ({
   address,
@@ -84,8 +85,12 @@ describe('tokens per chain', () => {
     expect(stableFor('robinhood')).toBe('USDG');
   });
 
-  it('lists only pool assets, with the native coin of each chain', () => {
-    expect(tokensFor('robinhood').map((t) => t.symbol)).toEqual(['ETH', 'USDG']);
+  it('leads with the native coin and the stablecoin, then the listed tokens', () => {
+    expect(tokensFor('robinhood').map((t) => t.symbol)).toEqual([
+      'ETH',
+      'USDG',
+      ...ROBINHOOD_TOKENS.map((t) => t.symbol),
+    ]);
     expect(tokensFor('bnb').map((t) => t.symbol)).toContain('BNB');
   });
 });

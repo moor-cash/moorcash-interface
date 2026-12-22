@@ -1,6 +1,7 @@
 import type { ChainId, Symbol } from './market';
 import { LOCAL_CHAIN, type LocalChain } from './localChain';
 import { NETWORKS } from './onchain';
+import { ROBINHOOD_TOKENS } from './robinhoodTokens';
 import { ROBINHOOD_UNISWAP } from './robinhoodVenues';
 
 /**
@@ -88,7 +89,10 @@ function robinhood(): PoolChain | null {
     rpc: net.rpc,
     pool,
     fromBlock,
-    tokens: [{ symbol: 'USDG', address: net.tokens.USDG!.address as `0x${string}`, decimals: 6 }],
+    tokens: [
+      { symbol: 'USDG', address: net.tokens.USDG!.address as `0x${string}`, decimals: 6 },
+      ...ROBINHOOD_TOKENS,
+    ],
     registry: null,
     swap: { kind: 'uniswap', ...ROBINHOOD_UNISWAP },
     proving: { wasm: `${provingBase}/joinsplit.wasm`, zkey: `${provingBase}/joinsplit.zkey` },
@@ -108,6 +112,7 @@ function local(chain: LocalChain): PoolChain {
     tokens: [
       { symbol: 'USDC', address: chain.usdc, decimals: 6 },
       ...(chain.dai ? [{ symbol: 'DAI' as const, address: chain.dai, decimals: 18 }] : []),
+      ...(chain.swap?.kind === 'uniswap' ? ROBINHOOD_TOKENS : []),
     ],
     registry: chain.registry,
     swap: chain.swap,

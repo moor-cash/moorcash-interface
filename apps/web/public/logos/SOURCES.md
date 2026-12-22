@@ -58,3 +58,34 @@ from the PNGs beside them. To regenerate, resize the original with Lanczos and s
 - bal, pepe: cropped to a circle; bal keeps its white disc because the mark itself is black.
 
 The `soft/` folder holds blurred copies of the hero logos, made by `apps/web/scripts/soften-logos.mjs`.
+
+## `tokens/`: the app's token list (2026-12-22, CoinGecko)
+
+Every token the app lists wears CoinGecko's image, 192 px WebP. ETH and USDT are set on a white disc; WBTC is cut to a circle. Robinhood's stock tokens share one image on CoinGecko, so they wear the company or fund logo from CoinGecko's page for the same stock issued by Ondo, cropped to a full disc.
+
+| File         | Token   | Source URL                                                                                   |
+| ------------ | ------- | -------------------------------------------------------------------------------------------- |
+| aapl.webp    | AAPL    | https://coin-images.coingecko.com/coins/images/68616/large/aaplon_160x160.png                |
+| amc.webp     | AMC     | https://coin-images.coingecko.com/coins/images/71400/large/amcon_160x160.png                 |
+| amd.webp     | AMD     | https://coin-images.coingecko.com/coins/images/68589/large/amdon_160x160.png                 |
+| bnb.webp     | BNB     | https://coin-images.coingecko.com/coins/images/825/large/bnb-icon2_2x.png                    |
+| cashcat.webp | CASHCAT | https://coin-images.coingecko.com/coins/images/102174280/large/cashcat-logo.jpg              |
+| cbbtc.webp   | cbBTC   | https://coin-images.coingecko.com/coins/images/40143/large/cbbtc.webp                        |
+| coin.webp    | COIN    | https://coin-images.coingecko.com/coins/images/68612/large/coinon_160x160.png                |
+| crcl.webp    | CRCL    | https://coin-images.coingecko.com/coins/images/68595/large/crclon_160x160.png                |
+| dai.webp     | DAI     | https://coin-images.coingecko.com/coins/images/9956/large/Badge_Dai.png                      |
+| eth.webp     | ETH     | https://coin-images.coingecko.com/coins/images/279/large/ethereum.png                        |
+| gld.webp     | GLD     | https://coin-images.coingecko.com/coins/images/71467/large/gldon_160x160.png                 |
+| googl.webp   | GOOGL   | https://coin-images.coingecko.com/coins/images/68606/large/googlon_160x160.png               |
+| meta.webp    | META    | https://coin-images.coingecko.com/coins/images/68645/large/metaon_160x160.png                |
+| mstr.webp    | MSTR    | https://coin-images.coingecko.com/coins/images/68530/large/mstron_160x160.png                |
+| nvda.webp    | NVDA    | https://coin-images.coingecko.com/coins/images/68623/large/nvdaon_160x160.png                |
+| pons.webp    | PONS    | https://coin-images.coingecko.com/coins/images/102174571/large/jhitvkisdq8fhxvimdkpcw7y3dx5. |
+| qqq.webp     | QQQ     | https://coin-images.coingecko.com/coins/images/68654/large/qqqon_160x160.png                 |
+| spcx.webp    | SPCX    | https://coin-images.coingecko.com/coins/images/102173730/large/spcxon.png                    |
+| spy.webp     | SPY     | https://coin-images.coingecko.com/coins/images/68655/large/spyon_160x160.png                 |
+| tsla.webp    | TSLA    | https://coin-images.coingecko.com/coins/images/68628/large/tslaon_160x160.png                |
+| usdc.webp    | USDC    | https://coin-images.coingecko.com/coins/images/6319/large/USDC.png                           |
+| usdg.webp    | USDG    | https://coin-images.coingecko.com/coins/images/51281/large/GDN_USDG_Token_200x200.png        |
+| usdt.webp    | USDT    | https://coin-images.coingecko.com/coins/images/325/large/Tether.png                          |
+| wbtc.webp    | WBTC    | https://coin-images.coingecko.com/coins/images/7598/large/WBTCLOGO.png                       |

@@ -14,7 +14,7 @@ Moor is not live yet. No Moor contract is deployed on a main network. This polic
 
 - The Interface runs in your browser and keeps what it needs on your device. The only server we run is one relayer: it sees the IP address and timing of the requests it serves and keeps no logs of them.
 - We have no accounts, no sign-up, no email list, no analytics, no advertising and no cookies.
-- Your browser also talks directly to services we do not run: blockchain nodes, a price feed, other relayers and the web host that serves the files. Each of them can see your IP address.
+- Your browser also talks directly to services we do not run: blockchain nodes, a price feed, a trading volume feed, other relayers and the web host that serves the files. Each of them can see your IP address.
 - Anything you do on a blockchain is public and permanent. Moor hides some links between transactions, not all of them.
 - Because we hold no personal data, there is nothing for us to sell, share, hand over or delete.
 
@@ -36,6 +36,7 @@ The Interface does keep some information in your own browser so it works after a
 | Light or dark theme, and whether you have seen the intro                                                                                     | `localStorage`       | Display only                                                           |
 | Your private balance cache: the notes you own, the parts of the pool's record the Interface has read, what you have sent and swapped         | IndexedDB, encrypted | So the Interface does not have to read the whole chain again each time |
 | Tokens you added by address, and tokens found in the pool: each one's address, symbol, name and decimals                                     | `localStorage`       | So those tokens stay in your lists after a reload                      |
+| Trading volume of the listed tokens, the same for everyone                                                                                   | `localStorage`       | So the token list opens in order without asking again                  |
 
 The private balance cache is encrypted with a key derived from your viewing keys. Someone who copies the database file without your keys sees only ciphertext.
 
@@ -47,7 +48,8 @@ The Interface contacts other parties to do its job. Apart from our own relayer, 
 
 - **Blockchain nodes (RPC providers).** To show balances, read the private pool, look up a token you add by address and get swap quotes, the Interface calls a public node for the chain you picked. Swap quotes come from Uniswap's quoter contracts read through that node, so the node sees which pair and amount you are pricing; no Uniswap or other price service is asked. You can replace the default node with any `https://` node in Settings. The node sees your IP address and every request. When the Interface reads your public wallet balance, the request contains your wallet address. When you send a private transaction, the Interface checks it with the node first and then asks whether it landed, so the node can link your IP address to that transaction even when a relayer sends it.
 - **Your wallet.** Your browser wallet (MetaMask, Rabby, Coinbase Wallet or another extension) is separate software with its own policy. When you deposit, or send a private transaction yourself, your wallet sends it through whatever node it is set up to use.
-- **The price feed.** About every 30 seconds the Interface asks DefiLlama (`coins.llama.fi`) for token prices in USD. The request names only the tokens Moor lists, never your address and never a token you added. DefiLlama sees your IP address.
+- **The price feed.** About every 30 seconds the Interface asks DefiLlama (`coins.llama.fi`) for token prices in USD. The request names only the tokens Moor lists, never your address and never a token you added. When you open the token list with a mouse, it also asks for the last day of prices of that same whole list, to draw the small charts. DefiLlama sees your IP address.
+- **The trading volume feed.** When you open the token list, the Interface asks GeckoTerminal (`api.geckoterminal.com`) how much each listed token traded in the last 24 hours and how much its pools hold. It asks for the whole list, never for what you hold, search for or pick, and keeps the answer in your browser so it asks at most every five minutes. GeckoTerminal sees your IP address.
 - **Relayers.** Relayers send private transactions to the chain for you. Anyone can run one, and we run one on the same terms as the rest: the Interface picks it by the same random draw and gives it no preference. The Interface asks each listed relayer for its fee list, a request that is the same for every visitor. When you use a relayer, it receives your finished proof and the transaction data, and it sees your IP address. It never receives your keys. Our relayer sees the IP address and timing of each request it serves and keeps no logs of them. The relayer list marks it "Run by Moor"; to avoid it, pin another relayer or send from your own wallet in Settings.
 - **Block explorers.** If you open a transaction link, your browser goes to that chain's explorer. We do not open these for you.
 

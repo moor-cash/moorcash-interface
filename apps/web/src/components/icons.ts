@@ -76,6 +76,7 @@ import BanknotesMini from '@heroicons/react/20/solid/BanknotesIcon';
 import BanknotesMicro from '@heroicons/react/16/solid/BanknotesIcon';
 import BuildingLibraryMini from '@heroicons/react/20/solid/BuildingLibraryIcon';
 import BuildingLibraryMicro from '@heroicons/react/16/solid/BuildingLibraryIcon';
+import ArrowTrendingUpMini from '@heroicons/react/20/solid/ArrowTrendingUpIcon';
 import ChartPieMini from '@heroicons/react/20/solid/ChartPieIcon';
 import ChartPieMicro from '@heroicons/react/16/solid/ChartPieIcon';
 import ChatBubbleOvalLeftEllipsisMini from '@heroicons/react/20/solid/ChatBubbleOvalLeftEllipsisIcon';
@@ -234,6 +235,8 @@ export const MenuDotsBold = sized(
   EllipsisHorizontalMicro,
 );
 export const MoonBold = sized(SolarMoonBold, MoonMini, MoonMicro);
+/** Drawn at 20px only, beside the token picker's heading. */
+export const TrendUp = ArrowTrendingUpMini;
 export const PieChart2Bold = sized(SolarPieChart2Bold, ChartPieMini, ChartPieMicro);
 export const SettingsBold = sized(SolarSettingsBold, Cog6ToothMini, Cog6ToothMicro);
 // The privacy shield is drawn in-house (solid shield, white check) so it reads the same at every size and tone.

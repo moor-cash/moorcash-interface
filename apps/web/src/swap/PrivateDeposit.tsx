@@ -25,7 +25,6 @@ import { Well } from '../components/Well';
 import { Reveal } from '../components/Presence';
 import { Term } from '../components/InfoTip';
 import { feeSummary } from './privacy';
-import { TokenWarnings } from './TokenWarnings';
 import { ActionButton, Details, FeeCell, TradeSummary } from './parts';
 import { resultAmount, useInlineRun } from './inlineRun';
 import { visibleRow, walletGasRow } from './rows';
@@ -173,7 +172,6 @@ export function PrivateDeposit() {
           </button>
         </p>
       </Reveal>
-      <TokenWarnings tokens={[token]} />
       <ActionButton
         label={action.label}
         disabled={action.disabled}
