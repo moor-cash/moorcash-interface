@@ -84,7 +84,7 @@ export class StoreError extends Error {
   override name = 'StoreError';
 }
 
-/** Another tab on the same account saved pages after this instance read the store; reopening it picks them up. */
+/** Another tab on the same account saved pages after this instance read the store; loading it again picks them up. */
 export class StoreConflictError extends StoreError {
   override name = 'StoreConflictError';
 }
@@ -181,7 +181,10 @@ export class IndexedDbStore implements ShieldedStore {
       request(tx.objectStore(WITHDRAWALS).getAllKeys()),
       request(tx.objectStore(WITHDRAWALS).getAll()),
     ]);
-    if (scanRecord === undefined) return undefined;
+    if (scanRecord === undefined) {
+      this.scan = undefined;
+      return undefined;
+    }
     const scan = decodeScan(this.open(META, 'scan', scanRecord));
 
     const leaves: bigint[] = [];
@@ -232,6 +235,8 @@ export class IndexedDbStore implements ShieldedStore {
     owned.sort((a, b) => a.position - b.position);
     payments.sort((a, b) => a.position - b.position);
     swapRecords.sort((a, b) => a.position - b.position);
+    // The next page is saved on top of what was read here.
+    this.scan = scan;
     return {
       nextBlock: scan.nextBlock,
       leaves,
@@ -258,7 +263,7 @@ export class IndexedDbStore implements ShieldedStore {
       current?.leafCount !== this.scan?.leafCount
     ) {
       tx.abort();
-      throw new StoreConflictError('the store was updated in another tab; reopen it');
+      throw new StoreConflictError('the store was updated in another tab; load it again');
     }
     tx.objectStore(META).put(this.seal(META, 'scan', encodeScan(scan)), 'scan');
     if (update.leaves.length > 0) {

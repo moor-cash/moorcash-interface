@@ -404,6 +404,32 @@ export function toInput(n: number, decimals: number) {
 export const floorTo = (n: number, decimals: number) =>
   Math.floor(n * 10 ** decimals) / 10 ** decimals;
 
+/** Figures kept of a share. A balance reaches the page as a number good for about 15; past that it can say too much. */
+const SHARE_DIGITS = 12;
+
+/** Input text for a share of a balance, rounded down. */
+export function shareText(n: number, decimals: number) {
+  if (!(n > 0)) return '';
+  const places = Math.min(decimals, Math.max(SHARE_DIGITS - 1 - Math.floor(Math.log10(n)), 0));
+  return toInput(floorTo(n, places), places);
+}
+
+/**
+ * Input text for all of a private balance: every digit, so it reads back as the same number, which the engine takes to
+ * mean every unit of it (localPool.ts). Fewer places would ask for more than there is, or leave dust behind.
+ */
+export function allText(n: number) {
+  const text = String(n);
+  return n > 0 && /^[\d.]+$/.test(text) ? text : toInput(n, 18);
+}
+
+/** What Max leaves in the wallet for the deposit's own gas: about four times what one costs on Robinhood Chain. */
+export const DEPOSIT_GAS_RESERVE = 0.0001;
+
+/** The most of a wallet balance a deposit can take. */
+export const depositable = (token: Symbol, balance: number, native: Symbol) =>
+  token === native ? Math.max(balance - DEPOSIT_GAS_RESERVE, 0) : balance;
+
 // One formatter for all: toLocaleString builds a new one per call, which shows wherever figures update every frame.
 const USD = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
 export const usd = (n: number) => USD.format(n);

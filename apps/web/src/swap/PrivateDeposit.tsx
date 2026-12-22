@@ -4,6 +4,7 @@ import {
   decimalsOf,
   FEE,
   feePct,
+  depositable,
   floorTo,
   fmt,
   nativeNudge,
@@ -16,6 +17,7 @@ import {
   usdOf,
   type Symbol,
 } from '../lib/market';
+import { depositedText } from '../lib/catchUp';
 import { poolChain } from '../lib/poolChains';
 import { plainSymbol } from '../lib/tokens';
 import { usePoolLive } from '../lib/pool';
@@ -112,7 +114,7 @@ export function PrivateDeposit() {
       to: PRIVATE_BALANCE,
       moorFee: paid(moorFee, token),
     };
-    const result = `${resultAmount(arrives)} ${token} is now in your private balance.`;
+    const result = depositedText(`${resultAmount(arrives)} ${token}`, chain);
     run.start(
       async (progress) => {
         await local.run((pool) => pool.deposit(localToken(token), amount, progress), entry);
@@ -138,6 +140,7 @@ export function PrivateDeposit() {
         }}
         usdValue={usdOf(value, token)}
         balance={available}
+        spendable={depositable(token, available, native)}
         loading={balanceStatus === 'loading'}
       />
       <Reveal show={value > 0} gap={8}>

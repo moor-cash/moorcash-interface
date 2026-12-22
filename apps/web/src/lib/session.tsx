@@ -35,6 +35,7 @@ import {
   walletLabel,
   type Eip1193,
 } from './onchain';
+import { scannedPast, type Arriving } from './catchUp';
 import { poolChain } from './poolChains';
 import { localRelayers, readRelayRouter, registryRelayers } from './registry';
 import { useCustomTokens } from './tokens';
@@ -166,6 +167,9 @@ type Session = {
   openLocal?: () => Promise<void>;
   /** Scans this chain's pool again and shows what it found; returns the number of new notes. */
   syncLocal: () => Promise<number>;
+  /** This account's transactions that landed but are not in the private balance yet. */
+  arriving: readonly Arriving[];
+  expectArrival: (a: Arriving) => void;
 };
 
 const Ctx = createContext<Session | null>(null);
@@ -237,12 +241,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   // Keys and notes of one chain's pool; memory only, dropped on lock, disconnect or an account change.
   const [localPool, setLocalPool] = useState<LocalPool | null>(null);
   const [localAddress, setLocalAddress] = useState('');
+  const [arriving, setArriving] = useState<readonly Arriving[]>([]);
   // Read once: the relayer of an action sent in this browser outlives a reload (activityFacts.ts).
   const [savedFacts] = useState(loadFacts);
   const facts = useRef(savedFacts);
   const lockNow = useCallback(() => {
     setLocalPool(null);
     setPrivate({});
+    setArriving([]);
   }, []);
   // A dropped pool stops its proving worker and closes its store; the keys go with it.
   useEffect(() => () => localPool?.close(), [localPool]);
@@ -363,6 +369,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const showLocal = useCallback((pool: LocalPool) => {
     setPrivate((m) => ({ ...m, [pool.chain]: { ...ZERO, ...pool.balances() } }));
+    const isIn = (a: Arriving) => a.chain === pool.chain && pool.hasScanned(a.block);
+    setArriving((l) => (l.some(isIn) ? l.filter((a) => !isIn(a)) : l));
     // Private sends, payments received and swaps come from the engine's history, which survives a reload with the store.
     const entry = (
       e: Pick<Activity, 'id' | 'kind' | 'title' | 'amount' | 'pair' | 'sold' | 'from' | 'to'> &
@@ -588,6 +596,21 @@ export function SessionProvider({ children }: { children: ReactNode }) {
               setLocalPool(pool);
               setLocalAddress(pool.freshAddress());
               showLocal(pool);
+              // Opened within a minute of a deposit, the scan stops short of it: read on until this moment is in.
+              void pool
+                .head()
+                .then((head) =>
+                  scannedPast(
+                    pool,
+                    async () => {
+                      const found = await pool.sync();
+                      if (found > 0 || pool.hasScanned(head)) showLocal(pool);
+                      return found;
+                    },
+                    head,
+                  ),
+                )
+                .catch(() => undefined);
               void pool
                 .waitingWithdrawals()
                 .then((list) => {
@@ -605,6 +628,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         showLocal(localPool);
         return found;
       },
+      arriving: arriving.filter((a) => a.chain === chain),
+      expectArrival: (a) => setArriving((l) => [...l, a]),
     }),
     [
       switchingTo,
@@ -630,6 +655,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       localPool,
       localAddress,
       showLocal,
+      arriving,
     ],
   );
 

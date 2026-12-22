@@ -270,7 +270,7 @@
 
 /* ---- Wallet panel ---- */
 .wcard__addr {
-  grid-template-columns: minmax(0, auto) minmax(0, 1fr) auto;
+  grid-template-columns: max-content minmax(0, 1fr) auto;
 }
 .wcard__kind {
   font-size: var(--fs-ui);

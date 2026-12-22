@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { scannedPast } from './catchUp';
 import { useSession, type ActivityFacts, type NewActivity } from './session';
 import { chainOf, paid, relayerOf, type ChainId } from './market';
 import type { Relay, RelayerPart } from '../swap/privacy';
@@ -26,8 +27,16 @@ export type EngineEntry = {
  * records it.
  */
 export function useLocalAction() {
-  const { localPool, syncLocal, refreshBalance, record, annotate, notify, walletAddress } =
-    useSession();
+  const {
+    localPool,
+    syncLocal,
+    refreshBalance,
+    record,
+    annotate,
+    notify,
+    walletAddress,
+    expectArrival,
+  } = useSession();
   const [done, setDone] = useState<Done | null>(null);
   const [feeAsk, setFeeAsk] = useState<FeeAsk | null>(null);
   /** `entry` null records nothing; the engine's history still shows what it can read of the action. */
@@ -41,13 +50,24 @@ export function useLocalAction() {
     const before = entry && 'engine' in entry ? entry.engine(localPool) : undefined;
     const result = await act(localPool);
     setDone(result);
-    await syncLocal();
+    // Sent already: a read that fails here must not make it look as if it was not. The scan below tries again.
+    await syncLocal().catch(() => 0);
     refreshBalance();
     // The last transaction's facts; a missing receipt only leaves the block and gas out.
     const receipt = await localPool.receipt(result.txHash).catch(() => null);
-    if (receipt && !localPool.hasScanned(receipt.block))
-      notify('The new balance shows in about a minute.');
-    const scanned = scannedPast(localPool, syncLocal, receipt?.block);
+    const landed = receipt?.block ?? (await localPool.head().catch(() => undefined));
+    if (landed !== undefined && !localPool.hasScanned(landed)) {
+      const deposited = entry && 'kind' in entry && entry.kind === 'Deposit';
+      expectArrival({
+        chain: localPool.chain,
+        hash: result.txHash,
+        block: landed,
+        amount: deposited ? entry.amount.replace(/^\+/, '') : null,
+      });
+      // A deposit's own result line says it.
+      if (!deposited) notify('The new balance shows in about a minute.');
+    }
+    const scanned = scannedPast(localPool, syncLocal, landed);
     // Nothing waits on this: the action is done, and the balance catches up on its own.
     scanned.catch(() => undefined);
     if (!entry) return;
@@ -107,25 +127,6 @@ export function useLocalAction() {
     /** @deprecated Always empty: result lines no longer carry the proving time. Drop it from callers. */
     proofNote: '',
   };
-}
-
-const RESCAN_MS = 3_000;
-/** Failed scans in a row before giving up: an RPC that is down, or a private balance locked in the meantime. */
-const RESCAN_TRIES = 5;
-
-/** Scans until `block` is in, which on a chain read behind its head is a while after the transaction landed. */
-async function scannedPast(pool: LocalPool, sync: () => Promise<number>, block?: number) {
-  let failures = 0;
-  while (block !== undefined && !pool.hasScanned(block)) {
-    await new Promise((resolve) => setTimeout(resolve, RESCAN_MS));
-    try {
-      await sync();
-      failures = 0;
-    } catch (e) {
-      failures += 1;
-      if (failures === RESCAN_TRIES) throw e;
-    }
-  }
 }
 
 /** The history entry of a withdrawal that waits at `account`, so finishing it can complete the entry. */

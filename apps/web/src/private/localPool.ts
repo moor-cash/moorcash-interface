@@ -472,6 +472,16 @@ export async function openLocalPool(
   const tokenOf = (address: Address): LocalToken | null =>
     tokens().find((t) => tokenAddress(t).toLowerCase() === address.toLowerCase()) ?? null;
   const units = (token: LocalToken, amount: string) => toUnits(amount, decimalsOf(token));
+  /**
+   * An amount to spend. The page shows balances as numbers, which drop the last digits of an 18-decimal token, so an
+   * amount that reads as the same number as the balance means all of it: no dust stays and no unit too many is asked for.
+   */
+  const spendUnits = (token: LocalToken, amount: string) => {
+    const balance = scanner.balance(assetOf(token));
+    return Number(amount) === fromUnits(balance, decimalsOf(token))
+      ? balance
+      : units(token, amount);
+  };
   const seconds = (time: bigint | undefined) => (time === undefined ? null : Number(time));
 
   const freshAddress = () => encodeAddress(newPaymentAddress(keys));
@@ -831,7 +841,8 @@ export async function openLocalPool(
       throw e;
     }
     progress('Syncing your balance');
-    await scanner.sync();
+    // Sent and mined: failing to read it back is not a failure to send, and the caller scans again.
+    await scanner.sync().catch(() => undefined);
     return { proofSeconds, txHash, relayer: null, proofs: 1, tx };
   };
 
@@ -948,7 +959,8 @@ export async function openLocalPool(
         order,
       );
       progress('Syncing your balance');
-      await scanner.sync();
+      // As in selfRun: an error now would invite sending the same payment twice.
+      await scanner.sync().catch(() => undefined);
       void checkRoute(result.txHash, result.relayer.address);
       return {
         proofSeconds,
@@ -1024,9 +1036,9 @@ export async function openLocalPool(
   const swapParams = (p: LocalSwapParams, forSwap = false, feeInRoute = 0n) => ({
     tokenIn: tokenAddress(p.from),
     tokenOut: tokenAddress(p.to),
-    amount: units(p.from, p.amount),
+    amount: spendUnits(p.from, p.amount),
     minOut: p.minOut,
-    route: routeOf(p.from, p.to, units(p.from, p.amount), forSwap, feeInRoute),
+    route: routeOf(p.from, p.to, spendUnits(p.from, p.amount), forSwap, feeInRoute),
     recipients: p.recipients.map((r) => ({ to: r.to.trim(), amount: units(p.to, r.amount) })),
   });
 
@@ -1034,7 +1046,7 @@ export async function openLocalPool(
 
   /** Plans a swap: its route pays the relayer where it can (ADR-0049 T2), otherwise a private ETH note does. */
   const planTrade = (params: LocalSwapParams, fee: bigint): TradePlan => {
-    const entered = units(params.from, params.amount);
+    const entered = spendUnits(params.from, params.amount);
     const source = knownFeeIn(params.from, fee);
     if (fee > 0n && bestRoutes.get(routeKey(params.from, params.to, entered))?.pays) {
       const plan = builder.planSwap({
@@ -1234,6 +1246,9 @@ export async function openLocalPool(
     },
     /** Whether the scan is past `block`; it stays some blocks behind the head, so a new transaction shows later. */
     hasScanned: (block: number) => scanner.next > BigInt(block),
+    /** The chain's newest block, which the scan stays behind. */
+    head: async () => Number(await client.getBlockNumber({ cacheTime: 0 })),
+    isClosed: () => closed,
     /** Payments sent to other Moor addresses, newest first. */
     sent: (): LocalSent[] =>
       scanner
@@ -1343,7 +1358,7 @@ export async function openLocalPool(
       relayFee = 0,
     ): Promise<LocalQuote | null> => {
       if (!chain.swap || from === to) return null;
-      const entered = units(from, amount);
+      const entered = spendUnits(from, amount);
       const swapFee = swapFeeOf(entered);
       if (entered - swapFee <= 0n) return null;
       const venue = chain.swap;
@@ -1444,9 +1459,13 @@ export async function openLocalPool(
      * transaction) checks that a separate native note can pay the fee lane, as planSwap does.
      */
     planSend: (token: LocalToken, amount: string, relayFee = 0): LocalPlan =>
-      planned(() => localPlan(planPayment('send', token, units(token, amount), wei(relayFee)))),
+      planned(() =>
+        localPlan(planPayment('send', token, spendUnits(token, amount), wei(relayFee))),
+      ),
     planWithdraw: (token: LocalToken, amount: string, relayFee = 0): LocalPlan =>
-      planned(() => localPlan(planPayment('withdraw', token, units(token, amount), wei(relayFee)))),
+      planned(() =>
+        localPlan(planPayment('withdraw', token, spendUnits(token, amount), wei(relayFee))),
+      ),
     deposit: async (token: LocalToken, amount: string, progress: Progress) => {
       const params = { token: tokenAddress(token), amount: units(token, amount) };
       // Checked before the proof, so an amount the vault cannot take is refused at once.
@@ -1463,7 +1482,7 @@ export async function openLocalPool(
       progress: Progress,
       relay?: LocalRelay | null,
     ): Promise<Done> => {
-      const params = { token: tokenAddress(token), amount: units(token, amount) };
+      const params = { token: tokenAddress(token), amount: spendUnits(token, amount) };
       const fee = firstFee(relay);
       await priceFeeIn(token, fee);
       const { tx: _tx, ...done } = await pay(
@@ -1485,7 +1504,7 @@ export async function openLocalPool(
       progress: Progress,
       relay?: LocalRelay | null,
     ): Promise<Done> => {
-      const params = { token: tokenAddress(token), amount: units(token, amount) };
+      const params = { token: tokenAddress(token), amount: spendUnits(token, amount) };
       const fee = firstFee(relay);
       await priceFeeIn(token, fee);
       const { tx, ...done } = await pay(

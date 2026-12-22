@@ -316,7 +316,7 @@ describe('scanner', () => {
     ).rejects.toThrow(/root/);
   });
 
-  it('does not save a page whose root the pool never had, so a reopened scanner recovers', async () => {
+  it('does not save a page whose root the pool never had, so the next scan recovers', async () => {
     const pool = new FakePool();
     pool.transact([
       [toAlice(), 7n, USDC],
@@ -340,16 +340,18 @@ describe('scanner', () => {
     };
     const first = await Scanner.open({ confirmations: 0n, ...options, source: flaky });
     await expect(first.sync()).rejects.toThrow(ScanIntegrityError);
-    await expect(first.sync()).rejects.toThrow(/reopen/);
 
     const saved = await store.load();
     expect(saved?.nextBlock).toBe(102n);
     expect(saved?.leaves).toHaveLength(5);
 
-    const reopened = await Scanner.open({ confirmations: 0n, ...options, source: flaky });
-    await reopened.sync();
-    expect(reopened.tree.root).toBe(pool.tree.root);
-    expect(reopened.balance(USDC)).toBe(10n);
+    // Nothing of the refused page stays behind, in the tree or in the balance.
+    expect(first.balance(USDC)).toBe(7n);
+    expect(first.next).toBe(102n);
+    const { found } = await first.sync();
+    expect(found.map((n) => n.note.value)).toEqual(expect.arrayContaining([3n]));
+    expect(first.tree.root).toBe(pool.tree.root);
+    expect(first.balance(USDC)).toBe(10n);
     expect((await store.load())?.nextBlock).toBe(103n);
   });
 

@@ -19,8 +19,11 @@ import {
   setPrices,
   setStakedRelayers,
   stableFor,
+  depositable,
+  allText,
   startChain,
   tokensFor,
+  shareText,
   toInput,
   usdOf,
   usdText,
@@ -28,6 +31,7 @@ import {
   type StakedRelayer,
 } from '../src/lib/market';
 import { ROBINHOOD_TOKENS } from '../src/lib/robinhoodTokens';
+import { toUnits } from '../src/lib/units';
 
 const relayer = (address: string, fee: number, staked: bigint): StakedRelayer => ({
   address,
@@ -57,6 +61,41 @@ describe('formatting', () => {
     expect(toInput(10.5, 2)).toBe('10.5');
     expect(toInput(1, 2)).toBe('1');
     expect(toInput(Number.NaN, 2)).toBe('');
+  });
+
+  it('writes all of a private balance so it reads back as the same number', () => {
+    // 0.007349 ETH less the deposit fee: eight places rounded it up past the balance.
+    expect(allText(0.0073379765)).toBe('0.0073379765');
+    for (const wei of [7337976500000000n, 20192030303032080n, 123456789012345678901n, 3n]) {
+      const balance = Number(wei) / 1e18;
+      const text = allText(balance);
+      expect(text).toMatch(/^\d+(\.\d+)?$/);
+      expect(Number(text)).toBe(balance);
+    }
+    expect(allText(14.748466)).toBe('14.748466');
+    expect(allText(0)).toBe('');
+  });
+
+  it('writes a share of a balance without going over it', () => {
+    for (const wei of [
+      7349000000000000n,
+      20192030303032080n,
+      1234567890123456789n,
+      123456789012345678901n,
+      1n,
+    ]) {
+      const text = shareText(Number(wei) / 1e18, 18);
+      expect(toUnits(text, 18)).toBeLessThanOrEqual(wei);
+      expect(text.replace(/^0?\.?0*/, '').replace('.', '').length).toBeLessThanOrEqual(12);
+    }
+    expect(shareText(0.00733797650000001, 18)).toBe('0.0073379765');
+    expect(shareText(1.5, 6)).toBe('1.5');
+  });
+
+  it('keeps gas back when all the native coin is deposited', () => {
+    expect(depositable('ETH', 0.01, 'ETH')).toBeCloseTo(0.0099);
+    expect(depositable('ETH', 0.00005, 'ETH')).toBe(0);
+    expect(depositable('USDG', 5, 'ETH')).toBe(5);
   });
 
   it('floors to the given decimals, never rounding up', () => {

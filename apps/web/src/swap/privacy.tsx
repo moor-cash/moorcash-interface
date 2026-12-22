@@ -161,7 +161,7 @@ const noRelayReason = ({ fallback, native }: Relay) =>
   fallback === 'no-native'
     ? `No ${native} in your private balance for the relayer fee.`
     : fallback === 'no-relayer'
-      ? `No relayer takes ${native} fees here.`
+      ? 'No relayer is available right now.'
       : null;
 
 /** Under the form, when no relayer can send this one: what is wrong and where the way out is. */
@@ -187,8 +187,11 @@ export function walletChoice(relay: Relay, walletShort: string): WalletChoice | 
     reason:
       relay.fallback === 'no-native'
         ? `No private ${relay.native} for the relayer fee`
-        : `No relayer for ${relay.native} fees`,
-    warning: `${reason} Sending it from your wallet links ${walletShort} to this transaction, and anyone can see that link onchain.`,
+        : 'No relayer available',
+    warning:
+      relay.fallback === 'no-relayer'
+        ? `No relayer is available right now, so your own wallet sends this and pays the gas. It goes through as usual, but anyone can see ${walletShort} as the sender.`
+        : `${reason} Sending it from your wallet links ${walletShort} to this transaction, and anyone can see that link onchain.`,
   };
 }
 

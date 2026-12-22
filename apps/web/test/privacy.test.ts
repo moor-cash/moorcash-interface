@@ -43,7 +43,7 @@ describe('fee lines', () => {
 
   it('says why no relayer can send it, and where the wallet option is', () => {
     expect(fallbackNote({ ...base, relay: 'self', fee: 0, fallback: 'no-relayer' })).toBe(
-      'No relayer takes ETH fees here. You can still send it from your wallet in the review.',
+      'No relayer is available right now. You can still send it from your wallet in the review.',
     );
     expect(fallbackNote({ ...base, relay: 'self', fee: 0, fallback: 'no-native' })).toBe(
       'No ETH in your private balance for the relayer fee. Add some, or choose to send it from your wallet in the review.',
@@ -103,9 +103,9 @@ describe('sending from the wallet', () => {
 
   it('blocks with the reason and warns that the wallet gets linked', () => {
     expect(walletChoice({ ...self, fallback: 'no-relayer' }, '0x1234…abcd')).toEqual({
-      reason: 'No relayer for ETH fees',
+      reason: 'No relayer available',
       warning:
-        'No relayer takes ETH fees here. Sending it from your wallet links 0x1234…abcd to this transaction, and anyone can see that link onchain.',
+        'No relayer is available right now, so your own wallet sends this and pays the gas. It goes through as usual, but anyone can see 0x1234…abcd as the sender.',
     });
     expect(walletChoice({ ...self, fallback: 'no-native' }, '0x1234…abcd')?.reason).toBe(
       'No private ETH for the relayer fee',

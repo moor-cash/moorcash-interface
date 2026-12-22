@@ -2,10 +2,10 @@ import { type MouseEvent, type ReactNode } from 'react';
 import {
   amountLength,
   decimalsOf,
-  floorTo,
+  allText,
   fmt,
   shortAmount,
-  toInput,
+  shareText,
   usdText,
   type ChainId,
   type Symbol,
@@ -88,11 +88,11 @@ export function Well({
   const { connected, chain } = useSession();
   const set = (v: string) => onAmount?.(v);
   const usable = Math.min(spendable ?? balance ?? 0, balance ?? 0);
-  // A share of what may be spent: Max takes all of it, the others round down so the amount never exceeds it.
+  // A share of what may be spent: Max takes all of a private balance to the last unit, the rest round down.
   const shareOf = (share: number) =>
-    share === 1 && usable >= (balance ?? 0)
-      ? toInput(balance ?? 0, 8)
-      : toInput(floorTo(usable * share, decimalsOf(token)), decimalsOf(token));
+    share === 1 && held === 'private' && usable >= (balance ?? 0)
+      ? allText(usable)
+      : shareText(usable * share, decimalsOf(token));
 
   // The Buy side has no field to type in, so a click anywhere on it opens the token picker, as its token button does.
   const openPicker = (e: MouseEvent<HTMLDivElement>) => {

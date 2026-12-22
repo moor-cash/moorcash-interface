@@ -333,7 +333,7 @@ describe('IndexedDbStore', () => {
     expect(reopened.balance(daiAsset)).toBe(scanner.balance(daiAsset));
   });
 
-  it('refuses to write over pages another tab saved since it read the store', async () => {
+  it('carries on from pages another tab saved since it read the store', async () => {
     const indexedDB = new IDBFactory();
     const pool = new FakeChain();
     pool.fund(alice, [[1n, usdcAsset]]);
@@ -364,14 +364,36 @@ describe('IndexedDbStore', () => {
     const scannerA = await scanWith(tabA);
     pool.fund(alice, [[3n, usdcAsset]]);
     await scannerA.sync();
-    await expect(scannerB.sync()).rejects.toThrow(StoreConflictError);
+    await expect(
+      tabB.apply({
+        nextBlock: 1n,
+        leaves: [],
+        notes: [],
+        spent: [],
+        sent: [],
+        swaps: [],
+        withdrawals: [],
+        settled: [],
+      }),
+    ).rejects.toThrow(StoreConflictError);
+    const { found } = await scannerB.sync();
+    expect(found.filter((n) => n.note.value > 0n).map((n) => n.note.value)).toEqual([2n, 3n]);
+    expect(scannerB.balance(usdcAsset)).toBe(6n);
+    expect(scannerB.tree.root).toBe(scannerA.tree.root);
+
+    // And back again: tab A follows what tab B saves.
+    pool.fund(alice, [[4n, usdcAsset]]);
+    await scannerB.sync();
+    pool.fund(alice, [[5n, usdcAsset]]);
+    await scannerA.sync();
+    expect(scannerA.balance(usdcAsset)).toBe(15n);
 
     const reopened = await open(indexedDB);
     const state = await reopened.load();
     expect(state?.leaves).toEqual(
       pool.log.flatMap((e) => (e.type === 'commitment' ? [e.commitment] : [])),
     );
-    expect((await scanWith(reopened)).balance(usdcAsset)).toBe(6n);
+    expect((await scanWith(reopened)).balance(usdcAsset)).toBe(15n);
   });
 
   it('refuses a saved scan from a chain that was restarted, and starts clean once it is deleted', async () => {

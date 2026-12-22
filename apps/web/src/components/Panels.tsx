@@ -7,6 +7,7 @@ import {
   ArrowRightUpLinear,
   CheckCircleLinear,
   CheckLinear,
+  ClockCircleBold,
   CloseLinear,
   CopyLinear,
   HandMoneyBold,
@@ -32,12 +33,14 @@ import {
   FEE,
   feePct,
   NETWORK_CHOICES,
+  depositable,
   floorTo,
   nativeNudge,
   poolAction,
   priceOf,
   stableFor,
   fmt,
+  shareText,
   toInput,
   tokensFor,
   paid,
@@ -50,6 +53,7 @@ import {
   type PaidAmount,
   type Symbol,
 } from '../lib/market';
+import { depositedText, scanLags } from '../lib/catchUp';
 import { poolChain } from '../lib/poolChains';
 import { NETWORKS } from '../lib/onchain';
 import { useMask, useSession } from '../lib/session';
@@ -139,13 +143,15 @@ const EMPTY_ROWS = 5;
 function Holdings({
   balances,
   loading = false,
+  emptyRows = EMPTY_ROWS,
 }: {
   balances: Record<Symbol, number>;
   loading?: boolean;
+  emptyRows?: number;
 }) {
   const { chain } = useSession();
   // Every token held, and the first few listed ones even while empty; the rest would only be a column of zeros.
-  const tokens = tokensFor(chain).filter((t, i) => i < EMPTY_ROWS || (balances[t.symbol] ?? 0) > 0);
+  const tokens = tokensFor(chain).filter((t, i) => i < emptyRows || (balances[t.symbol] ?? 0) > 0);
   const mask = useMask();
   // Unknown while any held listed token has no live price, rather than a total that silently leaves it out. Tokens
   // MOOR does not list are never priced (ADR-0047) and are left out; each still shows its own amount below.
@@ -287,7 +293,7 @@ function MoveInForm({ onDone }: { onDone: (message: string) => void }) {
       to: PRIVATE_BALANCE,
       moorFee: paid(moorFee, symbol),
     });
-  const doneText = `${resultAmount(arrives)} ${symbol} is now in your private balance.`;
+  const doneText = depositedText(`${resultAmount(arrives)} ${symbol}`, chain);
   const action = poolAction(usePoolLive(), disabled ? label : 'Review', disabled);
 
   return (
@@ -333,7 +339,9 @@ function MoveInForm({ onDone }: { onDone: (message: string) => void }) {
           type="button"
           className="chip"
           disabled={!available}
-          onClick={() => setAmount(String(available))}
+          onClick={() =>
+            setAmount(shareText(depositable(symbol, available, native), decimalsOf(symbol)))
+          }
         >
           Max
         </button>
@@ -432,7 +440,9 @@ export function WalletPanel({
     walletAddress,
     walletShort,
     balanceStatus,
+    arriving,
   } = useSession();
+  const mask = useMask();
   // A copied receiving address counts as handed out, so the next time the panel opens it shows a fresh one.
   const handedOut = useRef(false);
   const rotate = useRef(newMoorAddress);
@@ -549,23 +559,6 @@ export function WalletPanel({
 
       <section className="wsec">
         <h3>
-          Public wallet
-          <PublicSync />
-        </h3>
-        <Reveal show={balanceStatus === 'loading' || balanceStatus === 'error'}>
-          <p className="wsec__sub">
-            {balanceStatus === 'error'
-              ? `Couldn’t reach ${chainOf(chain).name}.${publicByChain[chain] ? ' Showing the last figures read.' : ' Try again in a moment.'}`
-              : `Reading from ${chainOf(chain).name}…`}
-          </p>
-        </Reveal>
-        {(publicByChain[chain] || balanceStatus === 'loading') && (
-          <Holdings balances={publicBalance} loading={balanceStatus === 'loading'} />
-        )}
-      </section>
-
-      <section className="wsec">
-        <h3>
           Private balance
           {live && unlocked && <LocalSync />}
         </h3>
@@ -575,8 +568,19 @@ export function WalletPanel({
           </p>
         ) : unlocked ? (
           <>
-            <p className="wsec__sub">Not visible onchain. Decrypted here with your signature.</p>
-            <Holdings balances={privateBalance} />
+            <p className="wsec__sub">
+              Not visible onchain. Decrypted here with your signature.
+              {scanLags(chain) && ' New money shows after about a minute.'}
+            </p>
+            <Reveal show={arriving.length > 0}>
+              <p className="wsec__due" role="status">
+                <ClockCircleBold size={16} aria-hidden="true" />
+                {arriving.at(-1)?.amount
+                  ? `${mask(arriving.at(-1)!.amount!)} on its way in. About a minute.`
+                  : 'Your last transaction shows here in about a minute.'}
+              </p>
+            </Reveal>
+            <Holdings balances={privateBalance} emptyRows={2} />
           </>
         ) : (
           <>
@@ -589,6 +593,23 @@ export function WalletPanel({
               Sign to open
             </button>
           </>
+        )}
+      </section>
+
+      <section className="wsec">
+        <h3>
+          Public wallet
+          <PublicSync />
+        </h3>
+        <Reveal show={balanceStatus === 'loading' || balanceStatus === 'error'}>
+          <p className="wsec__sub">
+            {balanceStatus === 'error'
+              ? `Couldn’t reach ${chainOf(chain).name}.${publicByChain[chain] ? ' Showing the last figures read.' : ' Try again in a moment.'}`
+              : `Reading from ${chainOf(chain).name}…`}
+          </p>
+        </Reveal>
+        {(publicByChain[chain] || balanceStatus === 'loading') && (
+          <Holdings balances={publicBalance} loading={balanceStatus === 'loading'} />
         )}
       </section>
 
@@ -625,9 +646,9 @@ function PublicSync() {
   );
 }
 
-/** Scans the local pool again, e.g. to pick up a payment sent from another account. */
+/** Scans the pool again, e.g. to pick up a payment sent from another account. */
 function LocalSync() {
-  const { syncLocal, notify } = useSession();
+  const { syncLocal, notify, arriving, localPool, chain } = useSession();
   const [busy, setBusy] = useState(false);
   const sync = () => {
     setBusy(true);
@@ -636,10 +657,12 @@ function LocalSync() {
         notify(
           found
             ? `Found ${found} new private note${found > 1 ? 's' : ''}`
-            : 'Your private balance is up to date',
+            : arriving.some((a) => !localPool?.hasScanned(a.block))
+              ? 'Not in yet. It takes about a minute.'
+              : 'Your private balance is up to date',
         ),
       )
-      .catch(() => notify('Couldn’t read the local pool. Is the local chain running?', 'error'))
+      .catch(() => notify(`Couldn’t read ${chainOf(chain).name}. Try again in a moment.`, 'error'))
       .finally(() => setBusy(false));
   };
   return (

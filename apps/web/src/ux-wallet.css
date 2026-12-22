@@ -171,6 +171,21 @@
 .wcard__note {
   line-height: 16px;
 }
+/* Money that landed onchain but is not in the balance yet. */
+.wsec__due {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-block: 6px;
+  font-size: var(--fs-ui);
+  line-height: 20px;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.wsec__due svg {
+  flex: none;
+  color: var(--ink-2);
+}
 .wsec {
   gap: 4px;
 }

@@ -16,6 +16,7 @@ import { parseWithdrawalMemos } from './withdrawal-memo';
 import type { OpenWithdrawal } from './withdrawal-memo';
 import { isOwnAddress } from './keys';
 import type { ViewingKeys } from './keys';
+import { StoreConflictError } from './store-idb';
 import type { OwnedNote, ScanUpdate, SentPayment, ShieldedStore, SwapRecord } from './store';
 
 /**
@@ -138,6 +139,9 @@ export class StaleStoreError extends Error {
   override name = 'StaleStoreError';
 }
 
+/** Scans in a row that lose to another tab's save before giving up until the next call. */
+const CONFLICT_TRIES = 3;
+
 /** Milliseconds from a monotonic clock where one exists. */
 const now = (): number => (globalThis.performance ? globalThis.performance.now() : Date.now());
 /** Lets the host run other work (paint, input) before the loop continues. */
@@ -146,20 +150,21 @@ const yieldToHost = (): Promise<void> => new Promise((resolve) => setTimeout(res
 /**
  * Follows one pool: mirrors its note tree, trial-decrypts every output with the account's incoming viewing key
  * (one scalar multiplication each, no view tag), and marks notes spent when their nullifier appears. A wrong or
- * missing event makes the mirror disagree with the pool, so the scanner stops instead of building on it. A page is
- * checked before it is saved, so the store never holds it; reopen the scanner from the store to retry.
+ * missing event makes the mirror disagree with the pool, so that scan fails instead of building on it. A page is
+ * checked before it is saved, so the store never holds a bad one, and the next scan starts over from the store. The
+ * same goes for a store another tab has moved on.
  */
 export class Scanner {
-  readonly tree = new IncrementalMerkleTree();
-  private readonly owned: OwnedNote[] = [];
+  private mirror = new IncrementalMerkleTree();
+  private owned: OwnedNote[] = [];
   private readonly byNullifier = new Map<bigint, OwnedNote>();
-  private readonly sentPayments: SentPayment[] = [];
-  private readonly swapRecords: SwapRecord[] = [];
+  private sentPayments: SentPayment[] = [];
+  private swapRecords: SwapRecord[] = [];
   private nextBlock: bigint;
   /** By one-time address; see openWithdrawals. */
   private readonly open = new Map<Address, OpenWithdrawal>();
   private readonly paid = new Set<Address>();
-  /** Set once a page fails: the in-memory tree and notes may hold that page, the store does not. */
+  /** Set once a page fails: the in-memory tree and notes may hold that page, the store does not. Cleared by a reload. */
   private failed = false;
   /** Whether a scan resumed from the store has been matched against the chain once. */
   private storeChecked = false;
@@ -174,23 +179,40 @@ export class Scanner {
   }
 
   static async open(options: ScannerOptions): Promise<Scanner> {
-    const state = await options.store.load();
-    const scanner = new Scanner(options, state?.nextBlock ?? options.startBlock ?? 0n);
+    const scanner = new Scanner(options, options.startBlock ?? 0n);
+    await scanner.reload();
+    return scanner;
+  }
+
+  /** Takes over what the store holds. The swap at the end is one step, so nobody reads a half-loaded account. */
+  private async reload(): Promise<void> {
+    const state = await this.options.store.load();
+    const mirror = new IncrementalMerkleTree();
     // Rebuilding the tree hashes every saved leaf; hand the thread back every few milliseconds so an open page keeps
     // drawing while a large store loads.
     let slice = now();
     for (const leaf of state?.leaves ?? []) {
-      scanner.tree.insert(leaf);
+      mirror.insert(leaf);
       if (now() - slice > 8) {
         await yieldToHost();
         slice = now();
       }
     }
-    for (const note of state?.notes ?? []) scanner.track({ ...note });
-    for (const payment of state?.sent ?? []) scanner.sentPayments.push({ ...payment });
-    for (const swap of state?.swaps ?? []) scanner.swapRecords.push({ ...swap });
-    for (const w of state?.withdrawals ?? []) scanner.open.set(w.account, w);
-    return scanner;
+    this.mirror = mirror;
+    this.nextBlock = state?.nextBlock ?? this.options.startBlock ?? 0n;
+    this.owned = [];
+    this.byNullifier.clear();
+    for (const note of state?.notes ?? []) this.track({ ...note });
+    this.sentPayments = (state?.sent ?? []).map((payment) => ({ ...payment }));
+    this.swapRecords = (state?.swaps ?? []).map((swap) => ({ ...swap }));
+    this.open.clear();
+    for (const w of state?.withdrawals ?? []) this.open.set(w.account, w);
+    this.failed = false;
+  }
+
+  /** The local copy of the pool's note tree. Read it anew for each use: a reload replaces it. */
+  get tree(): IncrementalMerkleTree {
+    return this.mirror;
   }
 
   get keys(): ViewingKeys {
@@ -208,18 +230,31 @@ export class Scanner {
 
   /**
    * Scans up to `latest - confirmations` (or `toBlock`), one page at a time, saving each page once it checks out. Calls
-   * run one after another: two at once would each put the same page into the tree.
+   * run one after another: two at once would each put the same page into the tree. Notes another tab saved first count
+   * as found here too.
    */
   sync(toBlock?: bigint): Promise<SyncResult> {
-    const run = this.last.then(() => this.scan(toBlock));
+    const run = this.last.then(() => this.scanFromStore(toBlock));
     this.last = run.catch(() => undefined);
     return run;
   }
 
-  private async scan(toBlock?: bigint): Promise<SyncResult> {
-    if (this.failed) {
-      throw new ScanIntegrityError('this scanner stopped on a bad page; reopen it from the store');
+  private async scanFromStore(toBlock?: bigint): Promise<SyncResult> {
+    if (this.failed) await this.reload();
+    const known = new Set(this.owned.map((n) => n.nullifier));
+    for (let attempt = 1; ; attempt++) {
+      try {
+        const result = await this.scan(toBlock);
+        return { ...result, found: this.owned.filter((n) => !known.has(n.nullifier)) };
+      } catch (error) {
+        if (this.failed) await this.reload().catch(() => undefined);
+        // Another tab saved first. Its pages are good, so carry on from them.
+        if (!(error instanceof StoreConflictError) || attempt === CONFLICT_TRIES) throw error;
+      }
     }
+  }
+
+  private async scan(toBlock?: bigint): Promise<SyncResult> {
     const { source, store } = this.options;
     const pageSize = this.options.pageSize ?? 2_000n;
     if (!this.storeChecked) {
