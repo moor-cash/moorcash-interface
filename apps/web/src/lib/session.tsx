@@ -41,7 +41,15 @@ import { poolChain } from './poolChains';
 import { localRelayers, readRelayRouter, registryRelayers } from './registry';
 import { useCustomTokens } from './tokens';
 import type { LocalPool } from '../private/localPool';
-import { factsFor, factsKey, loadFacts, saveFacts, type ActivityFacts } from './activityFacts';
+import {
+  factsFor,
+  factsKey,
+  withTransfers,
+  loadFacts,
+  saveFacts,
+  waitingEntryId,
+  type ActivityFacts,
+} from './activityFacts';
 
 export type NewActivity = Omit<Activity, 'id' | 'when' | 'time' | 'chain'>;
 export type { ActivityFacts };
@@ -157,11 +165,6 @@ type Session = {
    * read again. Memory only, like the rest of the history.
    */
   annotate: (chain: ChainId, id: string, facts: ActivityFacts) => void;
-  /** Changes a history entry later, e.g. when a real transaction confirms. */
-  updateActivity: (
-    id: string,
-    patch: Partial<Pick<Activity, 'status' | 'link' | 'amount'>>,
-  ) => void;
   /** Reads the live wallet balance on the current chain again, after a real trade. */
   refreshBalance: () => void;
   /** The engine for this chain's pool, once opened with the wallet's signature; null on a chain without a pool. */
@@ -346,10 +349,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     };
   }, [unlocked, settings.autoLock, lockNow]);
 
-  const updateActivity = useCallback<Session['updateActivity']>((id, patch) => {
-    setActivity((list) => list.map((a) => (a.id === id ? { ...a, ...patch } : a)));
-  }, []);
-
   const record = useCallback<Session['record']>(
     (entry, id) => {
       setActivity((list) => [
@@ -377,23 +376,45 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setMoves((m) => ({ ...m, [pool.chain]: pool.moves() }));
     const isIn = (a: Arriving) => a.chain === pool.chain && pool.hasScanned(a.block);
     setArriving((l) => (l.some(isIn) ? l.filter((a) => !isIn(a)) : l));
-    // Private sends, payments received and swaps come from the engine's history, which survives a reload with the store.
+    // The engine's history survives a reload with its store, unlike what `record` adds.
     const entry = (
       e: Pick<Activity, 'id' | 'kind' | 'title' | 'amount' | 'pair' | 'sold' | 'from' | 'to'> &
-        Partial<Pick<Activity, 'moorFee'>>,
+        Partial<Pick<Activity, 'moorFee' | 'scope' | 'status' | 'sender' | 'relayed'>>,
       time: number | null,
       block: number,
       hash: string | undefined,
     ): Activity => ({
-      ...e,
-      chain: pool.chain,
       scope: 'private',
       status: 'Completed',
+      ...e,
+      chain: pool.chain,
       // A chain that gives no block time leaves the entry undated, and it shows under Earlier.
       ...(time === null ? {} : { time }),
       block,
       ...(hash && { hash }),
+      ...(hash && factsFor(facts.current.get(factsKey(pool.chain, hash)), { hash, block })),
       ...factsFor(facts.current.get(factsKey(pool.chain, e.id)), { hash, block }),
+    });
+    const transfers = pool.transfers().map((t) => {
+      const deposit = t.kind === 'Deposit';
+      return entry(
+        {
+          id: t.waitingAt ? waitingEntryId(t.waitingAt) : t.id,
+          scope: 'public',
+          kind: t.kind,
+          title: deposit ? 'Into private balance' : `To ${shortHex(t.wallet)}`,
+          amount: `${deposit ? '+' : '−'}${fmt(t.amount)} ${t.token}`,
+          status: t.waitingAt ? 'Pending' : 'Completed',
+          from: deposit ? t.wallet : PRIVATE_BALANCE,
+          to: deposit ? PRIVATE_BALANCE : t.wallet,
+          moorFee: { amount: t.moorFee, symbol: t.token },
+          // The pool takes a deposit from whoever submits it.
+          ...(deposit && { sender: t.wallet, relayed: false }),
+        },
+        t.time,
+        t.block,
+        t.hash,
+      );
     });
     const engine = [
       ...pool.sent().map((p) =>
@@ -446,12 +467,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         ),
       ),
     ].sort((a, b) => (b.time ?? 0) - (a.time ?? 0));
-    // Recorded deposits sit between engine entries in time, so the merged list is ordered again; undated ones sink.
+    // Recorded entries sit between engine entries in time, so the merged list is ordered again; undated ones sink.
     setActivity((list) =>
-      [
-        ...engine,
-        ...list.filter((a) => !(a.chain === pool.chain && /^(sent|recv|swap)-/.test(a.id))),
-      ].sort((a, b) => (b.time ?? 0) - (a.time ?? 0)),
+      [...engine, ...withTransfers(list, transfers, pool.chain)].sort(
+        (a, b) => (b.time ?? 0) - (a.time ?? 0),
+      ),
     );
   }, []);
 
@@ -577,7 +597,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       lock: lockNow,
       record,
       annotate,
-      updateActivity,
       refreshBalance: () => {
         // After a failed read there is no figure on screen to keep, so the wait shows.
         setBalanceStatus((s) => (s === 'error' ? 'loading' : s));
@@ -658,7 +677,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       settings,
       record,
       annotate,
-      updateActivity,
       lockNow,
       localPool,
       localAddress,

@@ -262,7 +262,7 @@ describe('IndexedDbStore', () => {
       };
       req.onerror = () => reject(req.error ?? new Error('IndexedDB request failed'));
     });
-    expect(STORE_SCHEMA_VERSION).toBe(5);
+    expect(STORE_SCHEMA_VERSION).toBe(6);
     const store = await open(indexedDB);
     expect(await store.load()).toBeUndefined();
     expect(await store.loadHolds()).toEqual(new Map());
@@ -306,8 +306,9 @@ describe('IndexedDbStore', () => {
     // The same records under schema version 4, which kept the spent set as bare ids.
     const from = await openAt(indexedDB, store.name);
     const older = new IDBFactory();
-    const to = await openAt(older, store.name, 4, [...from.objectStoreNames]);
-    for (const name of from.objectStoreNames) {
+    const stores = [...from.objectStoreNames].filter((name) => name !== 'transfers');
+    const to = await openAt(older, store.name, 4, stores);
+    for (const name of stores) {
       const read = from.transaction(name).objectStore(name);
       const [ids, records] = await Promise.all([done(read.getAllKeys()), done(read.getAll())]);
       const write = to.transaction(name, 'readwrite').objectStore(name);
@@ -422,6 +423,7 @@ describe('IndexedDbStore', () => {
         spent: [],
         sent: [],
         swaps: [],
+        transfers: [],
         withdrawals: [],
         settled: [],
       }),

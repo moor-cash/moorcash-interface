@@ -103,6 +103,7 @@ export { MemoryStore } from './store';
 export type {
   Holds,
   OwnedNote,
+  PublicTransfer,
   ScanState,
   ScanUpdate,
   SentPayment,

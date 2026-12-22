@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { waitingEntryId } from './activityFacts';
 import { scannedPast } from './catchUp';
 import { useSession, type ActivityFacts, type NewActivity } from './session';
 import { chainOf, paid, relayerOf, type ChainId } from './market';
@@ -84,6 +85,14 @@ export function useLocalAction() {
       if (result.waiting)
         record({ ...sent, ...entry, status: 'Pending' }, waitingEntryId(result.waiting));
       else record({ ...sent, ...entry });
+      // The scan lists a deposit or withdrawal by its transaction, and after a reload that is the only record of it.
+      const { kind, moorFee, relayerFee } = entry;
+      annotate(localPool.chain, result.txHash, {
+        ...sent,
+        kind,
+        ...(moorFee && { moorFee }),
+        ...(relayerFee && { relayerFee }),
+      });
       return;
     }
     const { engine, facts, fallback } = entry;
@@ -128,9 +137,6 @@ export function useLocalAction() {
     proofNote: '',
   };
 }
-
-/** The history entry of a withdrawal that waits at `account`, so finishing it can complete the entry. */
-export const waitingEntryId = (account: string) => `waiting-${account.toLowerCase()}`;
 
 /** The relayer fees an action pays, for its history entry; nothing when the wallet sends it. */
 export const relayerFeeFacts = (relay: Relay, part: RelayerPart): ActivityFacts =>

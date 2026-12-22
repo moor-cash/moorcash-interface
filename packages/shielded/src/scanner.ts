@@ -19,6 +19,7 @@ import type { ViewingKeys } from './keys';
 import { StoreConflictError } from './store-idb';
 import type {
   OwnedNote,
+  PublicTransfer,
   ScanUpdate,
   SentPayment,
   ShieldedStore,
@@ -70,7 +71,13 @@ export type PoolEvent =
       ciphertext: Uint8Array;
     })
   /** The FeeForwarder paid out a one-time address, by a release or a claim. */
-  | (EventPosition & { type: 'settled'; account: Address });
+  | (EventPosition & { type: 'settled'; account: Address })
+  /** A token's vault taking a deposit in, paying out, or keeping a MOOR fee; `address(0)` is the native coin. */
+  | (EventPosition & { type: 'vault'; token: Address; amount: bigint } & VaultMove);
+
+type VaultMove = { move: 'deposited' | 'paid'; account: Address } | { move: 'fee' };
+
+type VaultEvent = Extract<PoolEvent, { type: 'vault' }>;
 
 type SwapEvent = Extract<PoolEvent, { type: 'swap' }>;
 
@@ -93,6 +100,10 @@ interface TransactionScan {
   /** Memos of the outputs this account made for itself: a withdrawal's terms are spread over them. */
   ownMemos: Uint8Array[];
   payments: SentPayment[];
+  /** What the vaults logged after the outputs: a transfer in or out, its fee, then what the relayer was paid. */
+  vault: VaultEvent[];
+  /** One-time addresses paid out while this was the latest transaction. */
+  released: Address[];
   /** This account's notes among the outputs, marked `received` at the end when someone else built the transaction. */
   owned: OwnedNote[];
 }
@@ -102,7 +113,7 @@ export interface PoolEventSource {
   latestBlock(): Promise<bigint>;
   /**
    * The pool's NullifierSpent, SwapExecuted, NoteCommitted and SurplusNoteCommitted events in [fromBlock, toBlock],
-   * with the FeeForwarder's Released and Claimed ones where there is a forwarder.
+   * with the FeeForwarder's Released and Claimed ones where there is a forwarder and what the pool's vaults logged.
    */
   events(fromBlock: bigint, toBlock: bigint): Promise<PoolEvent[]>;
   /** When present, the scanner checks its mirror's root against the pool before saving each page. */
@@ -135,6 +146,7 @@ export interface SyncResult {
   spent: OwnedNote[];
   sent: SentPayment[];
   swaps: SwapRecord[];
+  transfers: PublicTransfer[];
 }
 
 export class ScanIntegrityError extends Error {
@@ -148,6 +160,36 @@ export class StaleStoreError extends Error {
 
 /** Scans in a row that lose to another tab's save before giving up until the next call. */
 const CONFLICT_TRIES = 3;
+
+/**
+ * The deposit or withdrawal in a transaction this account built. The pool settles the main lane first and its MOOR fee
+ * right after, so a payout with no fee behind it is only what a merge or a private send paid its relayer. A withdrawal
+ * too small to be charged a fee looks the same and is left out.
+ */
+function transferOf(txn: TransactionScan): PublicTransfer | undefined {
+  const [main, fee] = txn.vault;
+  if (main === undefined || main.move === 'fee') return undefined;
+  const charged = fee?.move === 'fee' && fee.token === main.token ? fee.amount : 0n;
+  const terms = parseWithdrawalMemos(txn.ownMemos);
+  const passedOn = main.move === 'paid' && terms?.account === main.account;
+  if (main.move === 'paid') {
+    if (charged === 0n || txn.payments.length > 0) return undefined;
+    // A merge can pay its relayer out of the amount, through a one-time address that is for nobody else.
+    if (!passedOn && txn.released.includes(main.account)) return undefined;
+  }
+  return {
+    kind: main.move === 'paid' ? 'withdrawal' : 'deposit',
+    position: txn.firstPosition,
+    token: main.token,
+    amount: main.move === 'paid' ? main.amount + charged : main.amount - charged,
+    fee: charged,
+    account: passedOn ? terms.terms.recipient : main.account,
+    ...(passedOn && { via: main.account }),
+    blockNumber: txn.blockNumber,
+    ...(txn.blockTimestamp !== undefined && { time: txn.blockTimestamp }),
+    ...(txn.transactionHash !== undefined && { transactionHash: txn.transactionHash }),
+  };
+}
 
 /** Milliseconds from a monotonic clock where one exists. */
 const now = (): number => (globalThis.performance ? globalThis.performance.now() : Date.now());
@@ -167,6 +209,7 @@ export class Scanner {
   private readonly byNullifier = new Map<bigint, OwnedNote>();
   private sentPayments: SentPayment[] = [];
   private swapRecords: SwapRecord[] = [];
+  private publicTransfers: PublicTransfer[] = [];
   private nextBlock: bigint;
   /** By one-time address; see openWithdrawals. */
   private readonly open = new Map<Address, OpenWithdrawal>();
@@ -212,6 +255,7 @@ export class Scanner {
     for (const note of state?.notes ?? []) this.track({ ...note });
     this.sentPayments = (state?.sent ?? []).map((payment) => ({ ...payment }));
     this.swapRecords = (state?.swaps ?? []).map((swap) => ({ ...swap }));
+    this.publicTransfers = (state?.transfers ?? []).map((transfer) => ({ ...transfer }));
     this.open.clear();
     for (const w of state?.withdrawals ?? []) this.open.set(w.account, w);
     this.failed = false;
@@ -279,6 +323,7 @@ export class Scanner {
       spent: [],
       sent: [],
       swaps: [],
+      transfers: [],
     };
     while (this.nextBlock <= last) {
       const pageEnd = this.nextBlock + pageSize - 1n < last ? this.nextBlock + pageSize - 1n : last;
@@ -308,8 +353,10 @@ export class Scanner {
       result.spent.push(...update.spent.map((s) => this.byNullifier.get(s.nullifier)!));
       result.sent.push(...update.sent);
       result.swaps.push(...update.swaps);
+      result.transfers.push(...update.transfers);
       this.sentPayments.push(...update.sent);
       this.swapRecords.push(...update.swaps);
+      this.publicTransfers.push(...update.transfers);
       this.nextBlock = pageEnd + 1n;
     }
     return result;
@@ -344,6 +391,11 @@ export class Scanner {
   /** This account's Private Swaps, oldest first. */
   swaps(): SwapRecord[] {
     return this.swapRecords.map((s) => ({ ...s }));
+  }
+
+  /** This account's deposits and withdrawals, oldest first. */
+  transfers(): PublicTransfer[] {
+    return this.publicTransfers.map((t) => ({ ...t }));
   }
 
   /**
@@ -385,6 +437,7 @@ export class Scanner {
     const spent: SpentNote[] = [];
     const sent: SentPayment[] = [];
     const swaps: SwapRecord[] = [];
+    const transfers: PublicTransfer[] = [];
     const opened = new Map<Address, OpenWithdrawal>();
     const settled: Address[] = [];
     let pending: bigint[] = [];
@@ -410,7 +463,12 @@ export class Scanner {
         }
         sent.push(payment);
       }
-      if (txn.swap === undefined || !txn.mine) return;
+      if (!txn.mine) return;
+      if (txn.swap === undefined) {
+        const transfer = transferOf(txn);
+        if (transfer) transfers.push(transfer);
+        return;
+      }
       const { tokenIn, tokenOut, amountIn, amountOut, minOut, swapFee } = txn.swap;
       swaps.push({
         position: txn.firstPosition,
@@ -440,10 +498,18 @@ export class Scanner {
 
     for (const event of ordered) {
       if (event.type === 'settled') {
+        current?.released.push(event.account);
         // Read in log order: a release from before the pool paid the address leaves the withdrawal open.
         if (!this.open.delete(event.account)) continue;
         this.paid.add(event.account);
         if (!opened.delete(event.account)) settled.push(event.account);
+        continue;
+      }
+      if (event.type === 'vault') {
+        // A swap's vaults log before its outputs, while its nullifiers are pending; those are not kept.
+        if (pending.length === 0 && current?.nextOutput === OUTPUTS_PER_TRANSACTION) {
+          current.vault.push(event);
+        }
         continue;
       }
       if (event.type === 'nullifier') {
@@ -520,6 +586,8 @@ export class Scanner {
           kept: 0n,
           ownMemos: [],
           payments: [],
+          vault: [],
+          released: [],
           owned: [],
         };
         pending = [];
@@ -566,6 +634,7 @@ export class Scanner {
       spent,
       sent,
       swaps,
+      transfers,
       withdrawals: [...opened.values()],
       settled,
     };

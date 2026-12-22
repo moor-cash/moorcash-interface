@@ -1,6 +1,6 @@
-import { feeForwarderAbi, poolAbi } from '@moor/contracts';
-import { getAbiItem, hexToBytes } from 'viem';
-import type { Address, PublicClient } from 'viem';
+import { feeForwarderAbi, poolAbi, vaultAbi } from '@moor/contracts';
+import { getAbiItem, getAddress, hexToBytes, zeroAddress } from 'viem';
+import type { Address, Hex, PublicClient } from 'viem';
 
 import { evmChain } from './chain';
 import type { PoolEvent, PoolEventSource } from './scanner';
@@ -12,17 +12,97 @@ const swapExecuted = getAbiItem({ abi: poolAbi, name: 'SwapExecuted' });
 const surplusNoteCommitted = getAbiItem({ abi: poolAbi, name: 'SurplusNoteCommitted' });
 const released = getAbiItem({ abi: feeForwarderAbi, name: 'Released' });
 const claimed = getAbiItem({ abi: feeForwarderAbi, name: 'Claimed' });
+const deposited = getAbiItem({ abi: vaultAbi, name: 'Deposited' });
+const paid = getAbiItem({ abi: vaultAbi, name: 'Paid' });
+const feeAccrued = getAbiItem({ abi: vaultAbi, name: 'FeeAccrued' });
+
+/** Block headers asked for at the same time. */
+const BLOCKS_AT_ONCE = 10;
 
 /**
  * The pool's events over plain JSON-RPC (eth_blockNumber, eth_getLogs, one eth_call for the root check), with the
- * payouts of the chain's FeeForwarder in the same request. Every request has the same shape whoever is scanning: the
- * contracts and a block range, never a key or an address of the account's own.
+ * payouts of the chain's FeeForwarder in the same request. Where the pool logged anything, a second request reads all
+ * of its vaults over the same blocks. Every request has the same shape whoever is scanning: the contracts and a block
+ * range, never a key or an address of the account's own, nor which token it holds.
  */
 export function rpcEventSource(
   client: PublicClient,
   pool: Address,
   forwarder?: Address,
 ): PoolEventSource {
+  const readPool = { address: pool, abi: poolAbi } as const;
+  /** Token by vault. A vault never changes, so only tokens not seen yet are looked up. */
+  const vaults = new Map<Address, Address>();
+  const readVaults = async () => {
+    if (vaults.size === 0) {
+      const native = await client.readContract({ ...readPool, functionName: 'nativeVault' });
+      vaults.set(getAddress(native), zeroAddress);
+    }
+    const known = new Set(vaults.values());
+    const tokens = await client.readContract({ ...readPool, functionName: 'tokens' });
+    await Promise.all(
+      tokens
+        .map((token) => getAddress(token))
+        .filter((token) => !known.has(token))
+        .map(async (token) => {
+          const vault = await client.readContract({
+            ...readPool,
+            functionName: 'vaultOf',
+            args: [token],
+          });
+          if (vault !== zeroAddress) vaults.set(getAddress(vault), token);
+        }),
+    );
+    return [...vaults.keys()];
+  };
+
+  const vaultEvents = async (fromBlock: bigint, toBlock: bigint): Promise<PoolEvent[]> => {
+    const logs = await client.getLogs({
+      address: await readVaults(),
+      events: [deposited, paid, feeAccrued],
+      fromBlock,
+      toBlock,
+      strict: true,
+    });
+    return logs.map((log): PoolEvent => {
+      const event = {
+        type: 'vault' as const,
+        ...positionOf(log),
+        token: vaults.get(getAddress(log.address))!,
+        amount: log.args.amount,
+      };
+      if (log.eventName === 'Deposited') {
+        return { ...event, move: 'deposited', account: log.args.from };
+      }
+      if (log.eventName === 'Paid') return { ...event, move: 'paid', account: log.args.to };
+      return { ...event, move: 'fee' };
+    });
+  };
+
+  /**
+   * Fills in the block times a node leaves out of its logs; Robinhood Chain's sends zero. It asks for every block the
+   * pool logged in, never for the account's own alone, since that would say which transactions are its.
+   */
+  const withTimes = async (events: PoolEvent[]): Promise<PoolEvent[]> => {
+    const undated = new Set(
+      events.filter((e) => e.blockTimestamp === undefined).map((e) => e.blockNumber),
+    );
+    const times = new Map<bigint, bigint>();
+    const blocks = [...undated];
+    for (let i = 0; i < blocks.length; i += BLOCKS_AT_ONCE) {
+      await Promise.all(
+        blocks.slice(i, i + BLOCKS_AT_ONCE).map(async (blockNumber) => {
+          const { timestamp } = await client.getBlock({ blockNumber });
+          times.set(blockNumber, timestamp);
+        }),
+      );
+    }
+    return events.map((e) => {
+      const time = times.get(e.blockNumber);
+      return time === undefined ? e : { ...e, blockTimestamp: time };
+    });
+  };
+
   return {
     latestBlock: () => client.getBlockNumber({ cacheTime: 0 }),
 
@@ -40,13 +120,8 @@ export function rpcEventSource(
         toBlock,
         strict: true,
       });
-      return logs.map((log): PoolEvent => {
-        const position = {
-          blockNumber: log.blockNumber,
-          logIndex: log.logIndex,
-          transactionHash: log.transactionHash,
-          ...(log.blockTimestamp != null && { blockTimestamp: log.blockTimestamp }),
-        };
+      const events = logs.map((log): PoolEvent => {
+        const position = positionOf(log);
         if (log.eventName === 'Released' || log.eventName === 'Claimed') {
           return { type: 'settled', ...position, account: log.args.account };
         }
@@ -85,6 +160,8 @@ export function rpcEventSource(
           ciphertext: hexToBytes(log.args.ciphertext),
         };
       });
+      if (events.length === 0) return events;
+      return withTimes([...events, ...(await vaultEvents(fromBlock, toBlock))]);
     },
 
     isKnownRoot: (root) =>
@@ -96,6 +173,19 @@ export function rpcEventSource(
       }),
   };
 }
+
+const positionOf = (log: {
+  blockNumber: bigint;
+  logIndex: number;
+  transactionHash: Hex;
+  blockTimestamp?: bigint | null | undefined;
+}) => ({
+  blockNumber: log.blockNumber,
+  logIndex: log.logIndex,
+  transactionHash: log.transactionHash,
+  // Zero is how a node says it does not know.
+  ...(log.blockTimestamp && { blockTimestamp: log.blockTimestamp }),
+});
 
 /** Reads the deployment facts a transaction binds; the chain id is the one the pool computed its domain for. */
 export async function readPoolContext(client: PublicClient, pool: Address): Promise<PoolContext> {

@@ -9,6 +9,7 @@ import type { ViewingKeys } from './keys';
 import type {
   Holds,
   OwnedNote,
+  PublicTransfer,
   ScanState,
   ScanUpdate,
   SentPayment,
@@ -33,8 +34,11 @@ import type { OpenWithdrawal } from './withdrawal-memo';
  *
  * Version 5 keeps when each note was made and spent. Notes saved before it have neither time, so the pool is read
  * again from its deployment. Holds stay: they name notes the new scan finds again.
+ *
+ * Version 6 adds this account's deposits and withdrawals, which are read from the pool's vaults, so it reads the pool
+ * again in the same way.
  */
-export const STORE_SCHEMA_VERSION = 5;
+export const STORE_SCHEMA_VERSION = 6;
 
 /** Format byte of every sealed record; a record with another one is refused rather than misread. */
 const RECORD_VERSION = 1;
@@ -55,7 +59,19 @@ const SENT = 'sent';
 const SWAPS = 'swaps';
 const WITHDRAWALS = 'withdrawals';
 const V3_STORES = [META, LEAVES, NOTES, SPENT, SENT, SWAPS];
-const ALL_STORES = [...V3_STORES, WITHDRAWALS];
+const V4_STORES = [...V3_STORES, WITHDRAWALS];
+const TRANSFERS = 'transfers';
+const ALL_STORES = [...V4_STORES, TRANSFERS];
+
+/** Forgets the scan and everything it found, but not the holds. */
+function rescan(db: IDBDatabase, upgrade: IDBTransaction) {
+  upgrade.objectStore(META).delete('scan');
+  for (const name of V4_STORES) {
+    if (name === META) continue;
+    db.deleteObjectStore(name);
+    db.createObjectStore(name);
+  }
+}
 
 const MIGRATIONS: ((db: IDBDatabase, upgrade: IDBTransaction) => void)[] = [
   (db) => {
@@ -81,13 +97,10 @@ const MIGRATIONS: ((db: IDBDatabase, upgrade: IDBTransaction) => void)[] = [
   (db) => {
     db.createObjectStore(WITHDRAWALS);
   },
+  rescan,
   (db, upgrade) => {
-    upgrade.objectStore(META).delete('scan');
-    for (const name of ALL_STORES) {
-      if (name === META) continue;
-      db.deleteObjectStore(name);
-      db.createObjectStore(name);
-    }
+    rescan(db, upgrade);
+    db.createObjectStore(TRANSFERS);
   },
 ];
 
@@ -118,7 +131,7 @@ interface Scan {
  * block instead of reading the pool again from its deployment.
  *
  * What is kept: the pool's leaves (public, the same for everyone, stored as they are), and sealed records for the
- * scan position, this account's notes and when each was spent, its sent payments and the holds of transactions in
+ * scan position, this account's notes and when each was spent, its payments and transfers, and the holds of transactions in
  * flight. Spending keys are never stored: the app derives every key again from the wallet signature
  * each session, and this store needs only the viewing keys.
  *
@@ -179,6 +192,8 @@ export class IndexedDbStore implements ShieldedStore {
       swaps,
       withdrawalIds,
       withdrawals,
+      transferIds,
+      transfers,
     ] = await Promise.all([
       request<unknown>(tx.objectStore(META).get('scan')),
       request(tx.objectStore(LEAVES).getAllKeys()),
@@ -193,6 +208,8 @@ export class IndexedDbStore implements ShieldedStore {
       request(tx.objectStore(SWAPS).getAll()),
       request(tx.objectStore(WITHDRAWALS).getAllKeys()),
       request(tx.objectStore(WITHDRAWALS).getAll()),
+      request(tx.objectStore(TRANSFERS).getAllKeys()),
+      request(tx.objectStore(TRANSFERS).getAll()),
     ]);
     if (scanRecord === undefined) {
       this.scan = undefined;
@@ -250,9 +267,18 @@ export class IndexedDbStore implements ShieldedStore {
       }
       return withdrawal;
     });
+    const publicTransfers = transfers.map((record, i) => {
+      const id = idOf(transferIds[i]);
+      const transfer = decodeTransfer(this.open(TRANSFERS, id, record));
+      if (transferId(this.key, transfer.position) !== id) {
+        throw new StoreError('a transfer record is misplaced');
+      }
+      return transfer;
+    });
     owned.sort((a, b) => a.position - b.position);
     payments.sort((a, b) => a.position - b.position);
     swapRecords.sort((a, b) => a.position - b.position);
+    publicTransfers.sort((a, b) => a.position - b.position);
     // The next page is saved on top of what was read here.
     this.scan = scan;
     return {
@@ -261,6 +287,7 @@ export class IndexedDbStore implements ShieldedStore {
       notes: owned,
       sent: payments,
       swaps: swapRecords,
+      transfers: publicTransfers,
       withdrawals: open,
     };
   }
@@ -303,6 +330,10 @@ export class IndexedDbStore implements ShieldedStore {
     for (const swap of update.swaps) {
       const id = swapId(this.key, swap.position);
       tx.objectStore(SWAPS).put(this.seal(SWAPS, id, json(swap)), id);
+    }
+    for (const transfer of update.transfers) {
+      const id = transferId(this.key, transfer.position);
+      tx.objectStore(TRANSFERS).put(this.seal(TRANSFERS, id, json(transfer)), id);
     }
     for (const account of update.settled) {
       tx.objectStore(WITHDRAWALS).delete(withdrawalId(this.key, account));
@@ -418,6 +449,8 @@ const sentId = (key: Uint8Array, position: number) =>
   keyedId(key, 'sent', bigIntToBytesLE(BigInt(position), 8));
 const swapId = (key: Uint8Array, position: number) =>
   keyedId(key, 'swap', bigIntToBytesLE(BigInt(position), 8));
+const transferId = (key: Uint8Array, position: number) =>
+  keyedId(key, 'transfer', bigIntToBytesLE(BigInt(position), 8));
 const withdrawalId = (key: Uint8Array, account: Address) =>
   keyedId(key, 'withdrawal', fromHex(account));
 
@@ -526,6 +559,22 @@ function decodeWithdrawal(plaintext: Uint8Array): OpenWithdrawal {
     },
     forwarder: v.forwarder as Address,
     paidOut: big(v.paidOut),
+  };
+}
+
+function decodeTransfer(plaintext: Uint8Array): PublicTransfer {
+  const v = parse(plaintext);
+  return {
+    kind: v.kind as PublicTransfer['kind'],
+    position: Number(v.position),
+    token: v.token as Address,
+    amount: big(v.amount),
+    fee: big(v.fee),
+    account: v.account as Address,
+    ...(v.via === undefined ? {} : { via: v.via as Address }),
+    blockNumber: big(v.blockNumber),
+    ...(v.time === undefined ? {} : { time: big(v.time) }),
+    ...txHash(v),
   };
 }
 

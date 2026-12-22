@@ -83,6 +83,29 @@ export interface SwapRecord {
   transactionHash?: Hex;
 }
 
+/**
+ * A deposit or withdrawal this account made, from what the token's vault logged beside the account's own outputs. The
+ * vault's side is public; that it was this account's is not.
+ */
+export interface PublicTransfer {
+  kind: 'deposit' | 'withdrawal';
+  /** Leaf index of the transaction's first output; identifies the transfer. */
+  position: number;
+  /** `address(0)` is the native coin. */
+  token: Address;
+  /** A deposit: what reached the private balance. A withdrawal: what left it, the MOOR fee included. */
+  amount: bigint;
+  /** The MOOR fee, in the same token. */
+  fee: bigint;
+  /** Who paid the deposit in, or where the withdrawal was sent. */
+  account: Address;
+  /** Set when the vault paid a one-time address that passes the withdrawal on to `account` (ADR-0049). */
+  via?: Address;
+  blockNumber: bigint;
+  time?: bigint;
+  transactionHash?: Hex;
+}
+
 export interface ScanState {
   /** First block not yet scanned. */
   nextBlock: bigint;
@@ -91,6 +114,7 @@ export interface ScanState {
   notes: readonly OwnedNote[];
   sent: readonly SentPayment[];
   swaps: readonly SwapRecord[];
+  transfers: readonly PublicTransfer[];
   /** Withdrawals paid to a one-time address and not passed on since. */
   withdrawals: readonly OpenWithdrawal[];
 }
@@ -110,6 +134,7 @@ export interface ScanUpdate {
   spent: readonly SpentNote[];
   sent: readonly SentPayment[];
   swaps: readonly SwapRecord[];
+  transfers: readonly PublicTransfer[];
   withdrawals: readonly OpenWithdrawal[];
   /** One-time addresses of earlier withdrawals that were passed on in the page. */
   settled: readonly Address[];
@@ -138,6 +163,7 @@ export class MemoryStore implements ShieldedStore {
         notes: OwnedNote[];
         sent: SentPayment[];
         swaps: SwapRecord[];
+        transfers: PublicTransfer[];
         withdrawals: OpenWithdrawal[];
       }
     | undefined;
@@ -152,6 +178,7 @@ export class MemoryStore implements ShieldedStore {
         notes: state.notes.map((n) => ({ ...n })),
         sent: state.sent.map((p) => ({ ...p })),
         swaps: state.swaps.map((s) => ({ ...s })),
+        transfers: state.transfers.map((t) => ({ ...t })),
         withdrawals: [...state.withdrawals],
       },
     );
@@ -164,6 +191,7 @@ export class MemoryStore implements ShieldedStore {
       notes: [],
       sent: [],
       swaps: [],
+      transfers: [],
       withdrawals: [],
     });
     state.nextBlock = update.nextBlock;
@@ -171,6 +199,7 @@ export class MemoryStore implements ShieldedStore {
     for (const note of update.notes) state.notes.push({ ...note });
     for (const payment of update.sent) state.sent.push({ ...payment });
     for (const swap of update.swaps) state.swaps.push({ ...swap });
+    for (const transfer of update.transfers) state.transfers.push({ ...transfer });
     state.withdrawals = [
       ...state.withdrawals.filter((w) => !update.settled.includes(w.account)),
       ...update.withdrawals,

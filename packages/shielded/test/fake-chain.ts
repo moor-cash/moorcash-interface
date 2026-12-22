@@ -73,6 +73,21 @@ const assetOf = (token: Address) =>
 /** The deposit label of every note `fund` makes unless told otherwise. */
 export const FUND_LABEL = 0x5eedn;
 
+/** Who sends every transaction on the fake chain: the depositor, or the relayer that gets the fee. */
+export const SUBMITTER: Address = '0x5555555555555555555555555555555555555555';
+
+type SettledExt = {
+  token: Address;
+  recipient: Address;
+  extAmount: bigint;
+  moorFee: bigint;
+  relayerFee: bigint;
+  refund: bigint;
+};
+type VaultLog = { token: Address; amount: bigint } & (
+  { move: 'deposited' | 'paid'; account: Address } | { move: 'fee' }
+);
+
 export class FakeChain implements PoolEventSource {
   readonly log: PoolEvent[] = [];
   readonly tree = new IncrementalMerkleTree();
@@ -145,9 +160,9 @@ export class FakeChain implements PoolEventSource {
       );
       return;
     }
-    const [proof, , ciphertexts] = args as unknown as [
+    const [proof, ext, ciphertexts] = args as unknown as [
       { nullifiers: readonly bigint[]; commitments: readonly bigint[] },
-      unknown,
+      SettledExt,
       readonly `0x${string}`[],
     ];
     this.append(
@@ -155,6 +170,34 @@ export class FakeChain implements PoolEventSource {
       proof.commitments,
       ciphertexts.map((c) => hexToBytes(c)),
     );
+    this.settle(ext);
+  }
+
+  /** What the vaults log after a transaction's outputs, in the order `Pool._settle` moves the funds. */
+  private settle({ token, recipient, extAmount, moorFee, relayerFee, refund }: SettledExt): void {
+    const last = this.log.at(-1)!;
+    let logIndex = last.logIndex;
+    const add = (event: VaultLog) => {
+      if (event.amount === 0n) return;
+      this.log.push({
+        type: 'vault',
+        blockNumber: last.blockNumber,
+        blockTimestamp: FakeChain.timeOf(last.blockNumber),
+        transactionHash: FakeChain.hashOf(last.blockNumber),
+        logIndex: ++logIndex,
+        ...event,
+      });
+    };
+    if (extAmount !== 0n) {
+      add(
+        extAmount < 0n
+          ? { move: 'paid', token, account: recipient, amount: -extAmount }
+          : { move: 'deposited', token, account: SUBMITTER, amount: extAmount },
+      );
+      add({ move: 'fee', token, amount: moorFee });
+    }
+    add({ move: 'paid', token: zeroAddress, account: SUBMITTER, amount: relayerFee });
+    add({ move: 'paid', token: zeroAddress, account: recipient, amount: refund });
   }
 
   private append(

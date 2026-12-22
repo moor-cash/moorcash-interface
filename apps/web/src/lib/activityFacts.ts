@@ -1,7 +1,7 @@
 import type { Activity, ChainId } from './market';
 
 /** Facts learned about an entry after the action ran: its hash, block, fees and who sent it. */
-export type ActivityFacts = Partial<Omit<Activity, 'id' | 'chain' | 'kind' | 'scope'>>;
+export type ActivityFacts = Partial<Omit<Activity, 'id' | 'chain' | 'scope'>>;
 
 /**
  * The relayer that sent an action is known only in the browser that sent it; the chain scan never asks which
@@ -10,11 +10,25 @@ export type ActivityFacts = Partial<Omit<Activity, 'id' | 'chain' | 'kind' | 'sc
 const KEY = 'moor.activity-facts';
 /** Enough for a long history; the oldest facts go first. */
 const LIMIT = 300;
-const KEPT = ['hash', 'block', 'sender', 'relayed', 'moorFee', 'relayerFee', 'gas'] as const;
+const KEPT = [
+  // A payment to a wallet is a withdrawal onchain, whether it was made as one or as a send.
+  'kind',
+  'hash',
+  'block',
+  'sender',
+  'relayed',
+  'moorFee',
+  'relayerFee',
+  'gas',
+] as const;
 
 type Saved = Record<string, ActivityFacts>;
 
+/** Keyed by the entry's id, or by the transaction's hash while the scan has not given it an id. */
 export const factsKey = (chain: ChainId, id: string) => `${chain}:${id}`;
+
+/** The history entry of a withdrawal that waits at `account`, so finishing it can complete the entry. */
+export const waitingEntryId = (account: string) => `waiting-${account.toLowerCase()}`;
 
 const pick = (facts: ActivityFacts): ActivityFacts =>
   Object.fromEntries(KEPT.filter((k) => facts[k] !== undefined).map((k) => [k, facts[k]]));
@@ -52,4 +66,19 @@ export function factsFor(
     return onchain.hash.toLowerCase() === facts.hash.toLowerCase() ? facts : undefined;
   }
   return facts.block === undefined || facts.block === onchain.block ? facts : undefined;
+}
+
+/**
+ * The recorded entries with the scan's deposits and withdrawals put in, and its other entries on `chain` taken out for
+ * the caller to list anew. One recorded a moment ago gives way to the scan's own but lends it its id, so a row or
+ * detail on screen stays the same one.
+ */
+export function withTransfers(list: Activity[], transfers: Activity[], chain: ChainId): Activity[] {
+  const here = list.filter((a) => a.chain === chain);
+  const idOf = (t: Activity) => here.find((a) => a.hash && a.hash === t.hash)?.id ?? t.id;
+  const found = transfers.map((t) => ({ ...t, id: idOf(t) }));
+  const ids = new Set(found.map((t) => t.id));
+  const relisted = (a: Activity) =>
+    a.chain === chain && (/^(sent|recv|swap|move)-/.test(a.id) || ids.has(a.id));
+  return [...found, ...list.filter((a) => !relisted(a))];
 }

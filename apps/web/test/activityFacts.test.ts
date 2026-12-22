@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import { factsFor, factsKey, loadFacts, saveFacts } from '../src/lib/activityFacts';
+import { factsFor, factsKey, loadFacts, saveFacts, withTransfers } from '../src/lib/activityFacts';
+import type { Activity } from '../src/lib/market';
 
 const hash = `0x${'ab'.repeat(32)}`;
 const relayer = '0x9965507D1a55bcC2695C58ba16FB37d819B0A4dc';
@@ -39,5 +40,44 @@ describe('activity facts', () => {
     expect(factsFor(saved, { hash: `0x${'cd'.repeat(32)}`, block: 12 })).toBeUndefined();
     expect(factsFor({ block: 12 }, { hash: undefined, block: 13 })).toBeUndefined();
     expect(factsFor({ block: 12 }, { hash: undefined, block: 12 })).toEqual({ block: 12 });
+  });
+});
+
+describe('deposits and withdrawals found by the scan', () => {
+  const entry = (id: string, more: Partial<Activity> = {}): Activity => ({
+    id,
+    chain: 'robinhood',
+    scope: 'public',
+    kind: 'Deposit',
+    title: 'Into private balance',
+    amount: '+1 ETH',
+    status: 'Completed',
+    ...more,
+  });
+  const ids = (list: Activity[]) => list.map((a) => a.id);
+
+  it('are listed after a reload, when nothing was recorded', () => {
+    const found = [entry('move-5', { hash })];
+    expect(withTransfers([], found, 'robinhood')).toEqual(found);
+  });
+
+  it('take the place of the entry recorded when the action ran, once and under its id', () => {
+    const found = [entry('move-5', { hash, block: 12 })];
+    const once = withTransfers([entry('x1', { hash })], found, 'robinhood');
+    expect(once).toEqual([entry('x1', { hash, block: 12 })]);
+    expect(withTransfers(once, found, 'robinhood')).toEqual(once);
+  });
+
+  it('keep what the scan has not reached and other networks, and drop what it lists anew', () => {
+    const list = [
+      entry('x2', { hash: `0x${'cd'.repeat(32)}` }),
+      entry('swap-9'),
+      entry('move-1', { chain: 'local' }),
+    ];
+    expect(ids(withTransfers(list, [entry('move-5', { hash })], 'robinhood'))).toEqual([
+      'move-5',
+      'x2',
+      'move-1',
+    ]);
   });
 });

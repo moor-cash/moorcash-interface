@@ -170,6 +170,22 @@ export type LocalReceived = {
   block: number;
   hash?: string;
 };
+/** A deposit or withdrawal of this account, from the pool's public vault events. */
+export type LocalTransfer = {
+  id: string;
+  kind: 'Deposit' | 'Withdraw';
+  token: LocalToken;
+  /** What reached the private balance, or what left it with the Moor fee. */
+  amount: number;
+  moorFee: number;
+  /** The wallet that deposited, or the one the withdrawal is for. */
+  wallet: Address;
+  /** The one-time address the money still waits at: see `waitingWithdrawals`. */
+  waitingAt?: Address;
+  time: number | null;
+  block: number;
+  hash?: string;
+};
 /** What a mined transaction cost: its block, and the gas burned in the native coin. */
 export type LocalReceipt = { block: number; gas: number };
 /** One of this account's Private Swaps, from the pool's public SwapExecuted event and its own notes. */
@@ -1321,6 +1337,31 @@ export async function openLocalPool(
             },
           ];
         }),
+    /** This account's deposits and withdrawals, newest first. */
+    transfers: (): LocalTransfer[] => {
+      const waiting = new Set(scanner.openWithdrawals().map((w) => w.account));
+      return scanner
+        .transfers()
+        .reverse()
+        .flatMap((t) => {
+          const token = tokenOf(t.token);
+          if (!token) return [];
+          return [
+            {
+              id: `move-${t.position}`,
+              kind: t.kind === 'deposit' ? 'Deposit' : 'Withdraw',
+              token,
+              amount: fromUnits(t.amount, decimalsOf(token)),
+              moorFee: fromUnits(t.fee, decimalsOf(token)),
+              wallet: t.account,
+              ...(t.via && waiting.has(t.via) && { waitingAt: t.via }),
+              time: seconds(t.time),
+              block: Number(t.blockNumber),
+              ...(t.transactionHash && { hash: t.transactionHash }),
+            },
+          ];
+        });
+    },
     /**
      * What each of this account's transactions did to its private balance, oldest first: what it added less what it
      * spent, per token, so a payment and its change count once and a merge counts as nothing. Null while a note has

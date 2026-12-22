@@ -5,7 +5,7 @@ import { shortHex } from '../lib/address';
 import { copyText } from '../lib/copy';
 import { useSession } from '../lib/session';
 import type { WaitingWithdrawal } from '../private/localPool';
-import { waitingEntryId } from '../lib/localAction';
+import { waitingEntryId } from '../lib/activityFacts';
 import { plainSymbol } from '../lib/tokens';
 import { resultAmount, runErrorText } from './inlineRun';
 
@@ -20,7 +20,7 @@ export function WaitingWithdrawals({
   list: WaitingWithdrawal[];
   refresh: () => Promise<void>;
 }) {
-  const { localPool, notify, updateActivity, refreshBalance } = useSession();
+  const { localPool, notify, annotate, refreshBalance } = useSession();
   const [running, setRunning] = useState<{ id: string; note: string } | null>(null);
   const [failed, setFailed] = useState<{ id: string; text: string } | null>(null);
 
@@ -30,7 +30,7 @@ export function WaitingWithdrawals({
     setRunning({ id: w.id, note: 'Checking' });
     try {
       await localPool.finishWithdrawal(w.id, (note) => setRunning({ id: w.id, note }));
-      updateActivity(waitingEntryId(w.id), { status: 'Completed' });
+      annotate(localPool.chain, waitingEntryId(w.id), { status: 'Completed' });
       refreshBalance();
       notify(
         `${resultAmount(w.amount)} ${plainSymbol(w.token)} reached ${w.own ? 'your wallet' : shortHex(w.recipient)}.`,
