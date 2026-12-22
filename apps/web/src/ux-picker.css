@@ -15,6 +15,16 @@
   --pk-menu-shadow:
     0 0 0 1px var(--hairline), 0 1px 6px rgb(0 0 0 / 0.03), 0 8px 24px rgb(0 0 0 / 0.04);
 }
+/* Names in a soft black and small print in a neutral grey: the page's greenish ink-2 dulls a list this long. */
+.tpick,
+.tnets {
+  --ink: #131313;
+  --ink-2: #6b6b6b;
+}
+[data-theme='dark'] :is(.tpick, .tnets) {
+  --ink: #ffffff;
+  --ink-2: #a6a6a6;
+}
 [data-theme='dark'] :is(.tsel, .tpick, .tnets, .lbox) {
   --pk-hairline: rgb(255 255 255 / 0.12);
   --pk-menu-shadow: 0 0 0 1px var(--hairline-strong), 0 12px 32px rgb(0 0 0 / 0.45);
@@ -527,7 +537,7 @@
   font-size: var(--fs-lg);
   line-height: 24px;
   letter-spacing: -0.012em;
-  font-weight: var(--fw-body);
+  font-weight: 500;
 }
 .tpick .tpick__sub {
   display: flex;
@@ -541,7 +551,7 @@
 }
 .tpick .tpick__addr {
   font-weight: var(--fw-body);
-  color: color-mix(in srgb, var(--ink) 58%, transparent);
+  color: var(--ink-2);
   flex: none;
 }
 .tpick .tpick__sub > span:first-child {
@@ -555,7 +565,7 @@
   font-size: var(--fs-lg);
   line-height: 24px;
   letter-spacing: -0.012em;
-  font-weight: var(--fw-body);
+  font-weight: 500;
 }
 .tpick .tpick__bal > span {
   font-size: var(--fs-ui);
