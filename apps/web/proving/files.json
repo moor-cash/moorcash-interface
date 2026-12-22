@@ -1,0 +1,14 @@
+{
+  "partSize": 20971520,
+  "wasm": {
+    "name": "joinsplit.wasm",
+    "size": 347395,
+    "sha256": "a1f52226e58d1e71fca4b501ce4db95bdae34bf9aebd7a9964385f4f8e9f18e0"
+  },
+  "zkey": {
+    "name": "joinsplit.zkey",
+    "size": 84485435,
+    "sha256": "0ca3ebbfba4c8e3a4071c611d9b08844bbca24b1a11931cb2187e2e2929d1492",
+    "source": "https://github.com/moor-cash/moorcash-ceremony/releases/download/v1-phase2/joinsplit_32_final.zkey"
+  }
+}

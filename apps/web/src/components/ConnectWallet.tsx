@@ -125,9 +125,11 @@ function ConnectBody({ onClose }: { onClose: () => void }) {
   const found = rows.filter((row) => !!row.provider);
   const others = rows.filter((row) => !row.provider && !!(row.id && MARKS[row.id]) && row.site);
   const testWallet = import.meta.env.DEV && !!LOCAL_CHAIN;
-  // With nothing found in this browser the install list is all there is, so it opens straight on it.
+  // With nothing found in this browser the install list is all there is, so it opens straight on it. Wallets announce
+  // themselves just after the first render, so until the user picks a view it follows what has been found.
   const hasFound = found.length > 0 || testWallet;
-  const [view, setView] = useState<'main' | 'other'>(hasFound ? 'main' : 'other');
+  const [chosen, setView] = useState<'main' | 'other' | null>(null);
+  const view = chosen ?? (hasFound ? 'main' : 'other');
   const dir = view === 'other' ? 1 : -1;
   const back = useRef<HTMLButtonElement>(null);
   useEffect(() => {

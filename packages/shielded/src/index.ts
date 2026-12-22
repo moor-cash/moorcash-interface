@@ -59,6 +59,7 @@ export type {
   ProverResponse,
   ProverWorker,
   ProvingArtifacts,
+  SplitFile,
   WorkerProver,
 } from './proof';
 export {

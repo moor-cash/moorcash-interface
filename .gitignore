@@ -12,6 +12,9 @@ playwright-report/
 test-results/
 blob-report/
 
+# Proving files, written by `pnpm proving:files`
+apps/web/public/proving/
+
 # Environment: only the example file is tracked
 .env
 .env.*

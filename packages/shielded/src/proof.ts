@@ -59,10 +59,20 @@ export function snarkjsProver(
 export type ProveStage = 'loading' | 'witness' | 'proving';
 
 /**
- * A circuit file as the proving worker gets it: a URL it fetches, or bytes cached under `key`. Bytes travel once
- * (transferred, not copied); later requests name the key only.
+ * A file served in parts, for hosts that limit file sizes. The worker joins the parts in order and uses the result only
+ * if its size and SHA-256 (lowercase hex) are these.
  */
-export type ArtifactRef = string | { key: string; bytes?: ArrayBuffer };
+export interface SplitFile {
+  parts: string[];
+  size: number;
+  sha256: string;
+}
+
+/**
+ * A circuit file as the proving worker gets it: a URL or a split file it fetches, or bytes cached under `key`. Bytes
+ * travel once (transferred, not copied); later requests name the key only.
+ */
+export type ArtifactRef = string | SplitFile | { key: string; bytes?: ArrayBuffer };
 
 /** Main thread -> proving worker. */
 export interface ProverRequest {
@@ -108,8 +118,8 @@ export interface WorkerProver extends Prover {
  */
 export function workerProver(options: {
   worker: ProverWorker;
-  wasm: string | Uint8Array;
-  zkey: string | Uint8Array;
+  wasm: string | Uint8Array | SplitFile;
+  zkey: string | Uint8Array | SplitFile;
   singleThread?: boolean;
   onProgress?: (stage: ProveStage) => void;
 }): WorkerProver {
@@ -142,9 +152,13 @@ export function workerProver(options: {
     failAll(new Error(`the proving worker failed: ${event.message ?? 'unknown error'}`));
   });
 
-  /** A URL as is; bytes once, as a transferred copy (the caller keeps its own), then by key. */
-  const ref = (name: 'wasm' | 'zkey', file: string | Uint8Array, transfer: Transferable[]) => {
-    if (typeof file === 'string') return file;
+  /** A URL or split file as is; bytes once, as a transferred copy (the caller keeps its own), then by key. */
+  const ref = (
+    name: 'wasm' | 'zkey',
+    file: string | Uint8Array | SplitFile,
+    transfer: Transferable[],
+  ): ArtifactRef => {
+    if (!(file instanceof Uint8Array)) return file;
     if (sent.has(name)) return { key: name };
     sent.add(name);
     const bytes = file.slice().buffer;

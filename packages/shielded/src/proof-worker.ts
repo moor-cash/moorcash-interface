@@ -3,7 +3,7 @@
 /// <reference path="./snarkjs.d.ts" />
 import * as snarkjs from 'snarkjs';
 
-import type { ArtifactRef, ProveStage, ProverRequest, ProverResponse } from './proof';
+import type { ArtifactRef, ProveStage, ProverRequest, ProverResponse, SplitFile } from './proof';
 
 /** The part of a worker's global scope this uses; a test passes a stand-in. */
 export interface ProverScope {
@@ -33,9 +33,40 @@ const snarkjsProve: ProveFn = async (input, wasm, zkey, { singleThread, stage })
   );
 };
 
+async function sha256(bytes: Uint8Array<ArrayBuffer>): Promise<string> {
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+  return Array.from(digest, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function fetchBytes(fetchFile: typeof fetch, url: string, init?: RequestInit) {
+  const res = await fetchFile(url, init);
+  if (!res.ok) throw new Error(`could not fetch ${url} (${res.status})`);
+  return new Uint8Array(await res.arrayBuffer());
+}
+
+/** The joined file, or null when what came back is not it. Parts load one by one, to hold only one extra in memory. */
+async function join(fetchFile: typeof fetch, file: SplitFile, init?: RequestInit) {
+  const bytes = new Uint8Array(file.size);
+  let at = 0;
+  for (const url of file.parts) {
+    const part = await fetchBytes(fetchFile, url, init);
+    if (at + part.length > file.size) return null;
+    bytes.set(part, at);
+    at += part.length;
+  }
+  return at === file.size && (await sha256(bytes)) === file.sha256 ? bytes : null;
+}
+
+/** A wrong file may be a bad copy in the browser's cache, so it is fetched once more past the cache. */
+async function fetchSplit(fetchFile: typeof fetch, file: SplitFile): Promise<Uint8Array> {
+  const bytes = (await join(fetchFile, file)) ?? (await join(fetchFile, file, { cache: 'reload' }));
+  if (!bytes) throw new Error('a proving file did not download correctly');
+  return bytes;
+}
+
 /**
  * Answers ProverRequests one at a time. Circuit files are kept for the worker's lifetime, by URL or by the key the
- * page sent bytes under, so only the first proof pays for fetching the 57 MB proving key. A failed fetch is not
+ * page sent bytes under, so only the first proof pays for fetching the 84 MB proving key. A failed fetch is not
  * kept, so the next request tries again.
  */
 export function serveProver(
@@ -48,18 +79,19 @@ export function serveProver(
   let queue: Promise<void> = Promise.resolve();
 
   const load = (ref: ArtifactRef): Promise<Uint8Array> => {
-    const key = typeof ref === 'string' ? `url:${ref}` : `key:${ref.key}`;
-    if (typeof ref !== 'string' && ref.bytes)
-      files.set(key, Promise.resolve(new Uint8Array(ref.bytes)));
+    const sent = typeof ref !== 'string' && 'key' in ref ? ref : null;
+    const key =
+      typeof ref === 'string'
+        ? `url:${ref}`
+        : 'key' in ref
+          ? `key:${ref.key}`
+          : `sha256:${ref.sha256}`;
+    if (sent?.bytes) files.set(key, Promise.resolve(new Uint8Array(sent.bytes)));
     let file = files.get(key);
     if (!file) {
-      if (typeof ref !== 'string') {
-        return Promise.reject(new Error(`no bytes were sent for ${ref.key}`));
-      }
-      file = fetchFile(ref).then(async (res) => {
-        if (!res.ok) throw new Error(`could not fetch ${ref} (${res.status})`);
-        return new Uint8Array(await res.arrayBuffer());
-      });
+      if (typeof ref === 'string') file = fetchBytes(fetchFile, ref);
+      else if ('key' in ref) return Promise.reject(new Error(`no bytes were sent for ${ref.key}`));
+      else file = fetchSplit(fetchFile, ref);
       file.catch(() => files.delete(key));
       files.set(key, file);
     }

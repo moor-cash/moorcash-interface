@@ -1,6 +1,9 @@
+import type { SplitFile } from '@moor/shielded';
+
 import type { ChainId, Symbol } from './market';
 import { LOCAL_CHAIN, type LocalChain } from './localChain';
 import { NETWORKS } from './onchain';
+import { provingFiles } from './provingFiles';
 import { ROBINHOOD_TOKENS } from './robinhoodTokens';
 import { ROBINHOOD_UNISWAP } from './robinhoodVenues';
 
@@ -53,7 +56,7 @@ export type PoolChain = {
   feeForwarder: `0x${string}` | null;
   swap: SwapVenue | null;
   /** The circuit's witness generator and the ceremony's final proving key. */
-  proving: { wasm: string; zkey: string };
+  proving: { wasm: string | SplitFile; zkey: string | SplitFile };
   /** Blocks the scan stays behind the head, so a reorg cannot undo a page it saved. */
   confirmations: bigint;
   /** Blocks per eth_getLogs request. */
@@ -68,10 +71,10 @@ const address = (v: unknown) =>
 const block = (v: unknown) =>
   typeof v === 'string' && /^\d+$/.test(v.trim()) ? BigInt(v.trim()) : null;
 
-/** Where the ceremony's final key and the matching witness generator are served, without a trailing slash. */
+/** Where the proving files are served, without a trailing slash: a folder of this site or another https host. */
 const provingBase = (() => {
   const v = env.VITE_MOOR_PROVING_URL;
-  return typeof v === 'string' && /^https:\/\/[^\s]+$/.test(v.trim())
+  return typeof v === 'string' && /^(https:\/\/|\/(?![\\/]))\S+$/.test(v.trim())
     ? v.trim().replace(/\/+$/, '')
     : null;
 })();
@@ -104,7 +107,7 @@ function robinhood(): PoolChain | null {
     registry: null,
     feeForwarder: address(env.VITE_MOOR_FEE_FORWARDER_ROBINHOOD),
     swap: { kind: 'uniswap', ...ROBINHOOD_UNISWAP },
-    proving: { wasm: `${provingBase}/joinsplit.wasm`, zkey: `${provingBase}/joinsplit.zkey` },
+    proving: provingFiles(provingBase),
     confirmations: ROBINHOOD_CONFIRMATIONS,
     pageSize: ROBINHOOD_PAGE,
   };

@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 import { describe, expect, it } from 'vitest';
 
 import type { CircuitInput } from '@moor/circuits';
@@ -89,6 +91,66 @@ describe('workerProver', () => {
     expect(sizes).toEqual([10, 10]);
     expect(transfers.map((t) => t.length)).toEqual([2, 0]);
     expect(wasm.byteLength).toBe(4);
+  });
+
+  describe('with files served in parts', () => {
+    const file = new Uint8Array([1, 2, 3, 4, 5]);
+    const split = {
+      parts: ['/z.0', '/z.1'],
+      size: 5,
+      sha256: createHash('sha256').update(file).digest('hex'),
+    };
+    const good: Record<string, Uint8Array<ArrayBuffer>> = {
+      '/z.0': file.slice(0, 3),
+      '/z.1': file.slice(3),
+    };
+
+    /** Proves once with the split file as both circuit files, `serve` answering each request. */
+    const run = (serve: (url: string, reload: boolean) => BodyInit) => {
+      const got: number[][] = [];
+      const asked: string[] = [];
+      const { worker } = pair(
+        (_input, wasm) => {
+          got.push([...wasm]);
+          return Promise.resolve({ proof, publicSignals: [] });
+        },
+        ((url: string, init?: RequestInit) => {
+          const reload = init?.cache === 'reload';
+          asked.push(reload ? `${url} reload` : url);
+          return Promise.resolve(new Response(serve(url, reload)));
+        }) as typeof fetch,
+      );
+      const prover = workerProver({ worker, wasm: split, zkey: split });
+      return { prover, got, asked };
+    };
+
+    it('joins them in order and fetches them once', async () => {
+      const { prover, got, asked } = run((url) => good[url]!);
+      await prover.prove(input);
+      await prover.prove(input);
+      expect(got).toEqual([
+        [1, 2, 3, 4, 5],
+        [1, 2, 3, 4, 5],
+      ]);
+      expect(asked).toEqual(['/z.0', '/z.1']);
+    });
+
+    it('fetches past the cache when a cached part is wrong', async () => {
+      const { prover, got, asked } = run((url, reload) =>
+        url === '/z.1' && !reload ? new Uint8Array([9, 9]) : good[url]!,
+      );
+      await prover.prove(input);
+      expect(got).toEqual([[1, 2, 3, 4, 5]]);
+      expect(asked).toEqual(['/z.0', '/z.1', '/z.0 reload', '/z.1 reload']);
+    });
+
+    it('never proves with a file that is not the expected one', async () => {
+      for (const bad of [new Uint8Array([4, 6]), new Uint8Array(1), new Uint8Array(9), '<html>']) {
+        const { prover, got } = run((url) => (url === '/z.1' ? bad : good[url]!));
+        await expect(prover.prove(input)).rejects.toThrow(/did not download correctly/);
+        expect(got).toEqual([]);
+      }
+    });
   });
 
   it('reports a failed proof as an error and a failed fetch is retried on the next proof', async () => {

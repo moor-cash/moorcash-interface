@@ -17,7 +17,7 @@ interface ImportMetaEnv {
   readonly VITE_MOOR_RELAY_ROUTER_ROBINHOOD?: string;
   readonly VITE_MOOR_SWAP_ADAPTER_ROBINHOOD?: string;
   readonly VITE_MOOR_VAULT_BEACON_ROBINHOOD?: string;
-  /** https origin and path serving joinsplit.wasm and the ceremony's final joinsplit.zkey. */
+  /** The folder serving the parts `pnpm proving:files` writes: a path on this site, or an https URL. */
   readonly VITE_MOOR_PROVING_URL?: string;
   // Dev only, written by `pnpm dev:chain`; a production build never reads them.
   readonly VITE_MOOR_LOCAL_RPC?: string;

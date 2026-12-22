@@ -8,6 +8,7 @@
   "scripts": {
     "dev": "vite",
     "dev:chain": "node scripts/dev-chain.mjs",
+    "proving:files": "node scripts/proving-files.mjs",
     "build": "vite build",
     "preview": "vite preview",
     "lint": "eslint .",

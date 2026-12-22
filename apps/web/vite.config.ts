@@ -1,4 +1,4 @@
-import { createReadStream, statSync } from 'node:fs';
+import { createReadStream, existsSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import tailwindcss from '@tailwindcss/vite';
@@ -6,12 +6,14 @@ import react from '@vitejs/plugin-react';
 import { loadEnv, type Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
 
+import { provingFiles } from './src/lib/provingFiles';
+
 /**
  * Dev only: serves the join-split circuit and its UNSAFE proving key straight from the circuits build folder, so the
  * 57 MB key never lands in the app or its build. Paths come from .env.development.local, which `pnpm dev:chain`
  * writes while the local chain runs.
  */
-function provingFiles(env: Record<string, string>): Plugin {
+function localProvingFiles(env: Record<string, string>): Plugin {
   const files: Record<string, string | undefined> = {
     '/__moor/proving/joinsplit.wasm': env.MOOR_JOINSPLIT_WASM,
     '/__moor/proving/joinsplit.zkey': env.MOOR_JOINSPLIT_ZKEY,
@@ -75,14 +77,38 @@ function preloadFont(): Plugin {
   };
 }
 
+/**
+ * Build only: stops when the app is set to load the proving files from this site and they are not there. The host
+ * answers a missing file with the app's own page, so a deploy without them would only fail at someone's first proof.
+ */
+function requireProvingFiles(base: string | undefined): Plugin {
+  return {
+    name: 'moor-require-proving-files',
+    apply: 'build',
+    buildStart() {
+      if (!base?.startsWith('/')) return;
+      const { wasm, zkey } = provingFiles(base.replace(/\/+$/, ''));
+      for (const { parts, size } of [wasm, zkey]) {
+        const paths = parts.map((part) => `${root}public${part}`);
+        const found = paths.every((p) => existsSync(p));
+        if (!found || paths.reduce((sum, p) => sum + statSync(p).size, 0) !== size)
+          this.error(`Proving files are missing from public${base}. Run \`pnpm proving:files\`.`);
+      }
+    },
+  };
+}
+
+// The env files sit next to this config; reading them from here works whichever folder the server is started in.
+const root = fileURLToPath(new URL('.', import.meta.url));
+
 export default defineConfig(({ mode }) => ({
-  // The env files sit next to this config; reading them from here works whichever folder the server is started in.
   plugins: [
     react(),
     // Utilities for the home sections only (src/home/tailwind.css): no preflight, every class prefixed `tw:`.
     tailwindcss(),
     preloadFont(),
-    provingFiles(loadEnv(mode, fileURLToPath(new URL('.', import.meta.url)), 'MOOR_')),
+    localProvingFiles(loadEnv(mode, root, 'MOOR_')),
+    requireProvingFiles(loadEnv(mode, root, 'VITE_MOOR_PROVING_URL').VITE_MOOR_PROVING_URL),
   ],
   // The app and @moor/shielded must share one viem, so a client made here is the one the engine reads with.
   resolve: { dedupe: ['viem'] },
