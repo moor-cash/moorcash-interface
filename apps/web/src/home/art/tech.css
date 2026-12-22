@@ -51,25 +51,25 @@
   background: var(--art-green);
 }
 
-/* Tree: a note lights at the rim, meets its neighbours level by level, and its path lands on the root */
+/* Tree: a note lights on the left, meets its neighbours level by level, and its path lands on the root */
 .home .art-tree {
   display: block;
-  width: 156px;
-  height: 156px;
+  width: 168px;
+  height: 48px;
   overflow: visible;
 }
 .home .art-tree path {
   fill: none;
   stroke: color-mix(in srgb, var(--ink) 20%, transparent);
-  stroke-width: 0.7;
+  stroke-width: 1;
 }
 .home .art-tree circle {
   fill: color-mix(in srgb, var(--ink) 34%, var(--bg));
 }
 .home .art-tree [data-part='path'] {
   stroke: var(--art-green);
-  stroke-width: 1.8;
-  stroke-linecap: round;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
   stroke-dasharray: 1;
   animation: tree-climb 1.5s cubic-bezier(0.45, 0, 0.2, 1) backwards;
 }
@@ -82,12 +82,6 @@
 .home .art-tree :is([data-part='note'], [data-part='root']) {
   fill: var(--art-green);
 }
-.home .art-tree [data-part='ring'] {
-  fill: none;
-  stroke: var(--art-green);
-  stroke-width: 1;
-  animation: tree-land 0.7s 1.3s cubic-bezier(0.16, 1, 0.3, 1) backwards;
-}
 @keyframes tree-climb {
   from {
     stroke-dashoffset: 1;
@@ -98,13 +92,6 @@
     opacity: 0;
   }
 }
-@keyframes tree-land {
-  from {
-    opacity: 0;
-    transform: scale(0.5);
-  }
-}
-
 /* Rounds: each one lights as the hash passes through it; the full rounds at both ends stay lit until the next hash */
 .home .art-rounds {
   display: flex;
