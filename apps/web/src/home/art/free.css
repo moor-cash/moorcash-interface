@@ -61,27 +61,54 @@
 
 /* ---- Tokens ---- */
 .home .fr-strip {
+  --fade: clamp(56px, 14vw, 240px);
+  display: grid;
+  gap: 4px;
+  overflow: hidden;
+  mask-image: linear-gradient(
+    90deg,
+    transparent,
+    #000 var(--fade),
+    #000 calc(100% - var(--fade)),
+    transparent
+  );
+}
+.home .fr-strip .fr-run {
   display: flex;
-  flex-wrap: wrap;
-  column-gap: 44px;
+  width: max-content;
+  animation: fr-tokens 56s linear infinite;
+}
+.home .fr-strip .fr-run[data-back] {
+  animation-direction: reverse;
+  animation-duration: 66s;
+}
+.home .fr-strip .fr-run > div {
+  display: flex;
+  flex: none;
+}
+/* One copy of four. */
+@keyframes fr-tokens {
+  to {
+    transform: translateX(-25%);
+  }
 }
 .home .fr-strip span {
   display: flex;
   align-items: center;
   gap: 12px;
   height: 60px;
+  padding-right: 44px;
   font-size: 20px;
   font-weight: 500;
   letter-spacing: -0.02em;
   color: var(--ink);
 }
 
-/* A row that runs on phones (home/phone.css) is plain layout here: one copy, standing still. */
-.home .fr-run,
-.home .fr-strip .fr-run > div:first-child {
+/* The networks run on phones only (home/phone.css). Here they are a sentence: one copy, standing still. */
+.home .fr-nets .fr-run {
   display: contents;
 }
-.home .fr-run > :last-child {
+.home .fr-nets .fr-run > :last-child {
   display: none !important;
 }
 .home .fr-nets li i {

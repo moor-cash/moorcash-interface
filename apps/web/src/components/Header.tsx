@@ -271,11 +271,11 @@ export function Header({
           <button
             type="button"
             className="nav__link"
-            data-label="Relayers"
+            data-label="Relayer Agent"
             aria-current={page === 'relayers' ? 'page' : undefined}
             onClick={() => showPage('relayers')}
           >
-            Relayers
+            Relayer Agent
           </button>
           <button
             type="button"

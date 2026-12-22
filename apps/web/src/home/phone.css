@@ -11,32 +11,30 @@
   }
   .home .fr-strip {
     order: -1;
-    display: grid;
-    gap: 4px;
     width: 100%;
     margin: 8px 0 64px;
-    overflow: hidden;
   }
-  .home .fr-run {
-    display: flex;
-    width: max-content;
-    animation: fr-run 46s linear infinite;
+  .home .fr-strip .fr-run {
+    animation-duration: 46s;
   }
-  .home .fr-run[data-back] {
-    animation-direction: reverse;
+  .home .fr-strip .fr-run[data-back] {
     animation-duration: 54s;
   }
-  .home .fr-run > *,
-  .home .fr-strip .fr-run > div:first-child,
-  .home .fr-run > :last-child {
-    display: flex !important;
-    flex: none;
-    flex-wrap: nowrap;
+  .home .fr-nets .fr-run {
+    display: flex;
+    width: max-content;
+    animation: fr-nets 46s linear infinite;
   }
-  @keyframes fr-run {
+  @keyframes fr-nets {
     to {
       transform: translateX(-50%);
     }
+  }
+  .home .fr-nets .fr-run > *,
+  .home .fr-nets .fr-run > :last-child {
+    display: flex !important;
+    flex: none;
+    flex-wrap: nowrap;
   }
   .home .fr-strip span {
     gap: 9px;
@@ -344,8 +342,13 @@
 }
 
 /* With less motion the rows stand still and can be pushed along by hand. */
+@media (prefers-reduced-motion: reduce) {
+  .home .fr-strip {
+    overflow-x: auto;
+  }
+}
 @media (max-width: 1023px) and (prefers-reduced-motion: reduce) {
-  .home :is(.fr-strip, .fr-nets) {
+  .home .fr-nets {
     overflow-x: auto;
   }
 }

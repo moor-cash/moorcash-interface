@@ -55,4 +55,4 @@ Sending from your own wallet always works. No relayer can stop you from using Mo
 
 Anyone can run one, on the same terms as Moor's. Register in the registry on Robinhood Chain with a stake, publish a fee list at `{your url}/fees` over https, and send the transactions you receive through the relay router, which burns part of your stake per transaction. A reference relayer and its API live in their own repository, apart from the app. If you run one, you are responsible for following the law that applies to you.
 
-Register, add stake and manage your listing on the [Relayers page](/relayers/join).
+Register, add stake and manage your listing on the [Relayer Agent page](/relayers/join).

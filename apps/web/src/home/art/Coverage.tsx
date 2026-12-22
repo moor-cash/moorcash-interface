@@ -24,16 +24,17 @@ const TOKENS: LogoName[] = [
 ];
 
 const ROWS = [TOKENS.slice(0, TOKENS.length / 2), TOKENS.slice(TOKENS.length / 2)];
-/** Each row is laid twice, so on a phone it can run without an end; wide screens show it once and still. */
+/** Rows are laid more than once, so they run without an end; the tokens often enough to cross the widest screens. */
 const COPIES = [0, 1];
+const TOKEN_COPIES = [0, 1, 2, 3];
 
-/** The tokens: two rows running opposite ways on a phone, a wall of logos on a wide screen. */
+/** The tokens: two rows running opposite ways, from one edge of the screen to the other. */
 export function TokenStrip() {
   return (
-    <div className="hm-wrap fr-strip" aria-hidden="true">
+    <div className="fr-strip" aria-hidden="true">
       {ROWS.map((row, i) => (
         <div key={i} className="fr-run" data-back={i === 1 || undefined}>
-          {COPIES.map((copy) => (
+          {TOKEN_COPIES.map((copy) => (
             <div key={copy}>
               {row.map((t) => (
                 <span key={t}>

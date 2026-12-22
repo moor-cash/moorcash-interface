@@ -268,7 +268,7 @@ function HomeFooter() {
         </div>
         <div className="home-footer__bar">
           <span>© 2026 Moor</span>
-          <span>Non-custodial. Your keys stay on your device.</span>
+          <span>Only you hold the keys to your private balance.</span>
         </div>
       </div>
     </footer>

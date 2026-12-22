@@ -11,7 +11,11 @@ export function Rounds() {
   return (
     <span className="art-rounds">
       {Array.from({ length: ROUNDS }, (_, r) => (
-        <i key={r} data-full={r < 4 || r >= ROUNDS - 4 || undefined} />
+        <i
+          key={r}
+          data-full={r < 4 || r >= ROUNDS - 4 || undefined}
+          style={{ animationDelay: `${r * 42}ms` }}
+        />
       ))}
     </span>
   );

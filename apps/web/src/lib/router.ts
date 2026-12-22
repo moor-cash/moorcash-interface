@@ -4,7 +4,9 @@
  */
 
 import { startTransition, useEffect, useLayoutEffect, useState, type MouseEvent } from 'react';
+import { flushSync } from 'react-dom';
 
+import { prefersReducedMotion } from './motion';
 import { settleSmoothScroll } from './smoothScroll';
 import { trimTrailingSlashes } from './text';
 
@@ -17,16 +19,66 @@ export function normalizePath(pathname: string): string {
 
 const currentPath = () => normalizePath(window.location.pathname);
 
+/** How a new page comes in: faded by the app, or not at all, on the first load and when the browser animates it. */
+export type Entrance = 'fade' | 'none';
+
+/** The browser's animation between the home page and the app, while it is running. */
+let crossing: ViewTransition | null = null;
+
+const canCross = (from: string, to: string) =>
+  (from === '/') !== (to === '/') &&
+  typeof document.startViewTransition === 'function' &&
+  !prefersReducedMotion();
+
+/**
+ * Goes between the home page and the app as one movement: the swap card glides from its place on one page to its place
+ * on the other while the rest changes around it (index.css, "Crossing").
+ */
+function cross() {
+  const root = document.documentElement;
+  const card = document.querySelector('.hx-card > .box, .swapcol > .box');
+  const box = card?.getBoundingClientRect();
+  // A card that is scrolled away would fly in from off screen; the new one fades in on its own instead.
+  if (box && (box.bottom < 80 || box.top > window.innerHeight - 80))
+    card?.toggleAttribute('data-away', true);
+  root.dataset.crossing = '';
+  const run = document.startViewTransition(async () => {
+    window.dispatchEvent(new Event(NAVIGATE));
+    // A page whose code is still arriving is empty at first. Timers run in here; animation frames do not.
+    for (let i = 0; i < 25 && !document.getElementById('main')?.firstElementChild; i++)
+      await new Promise((r) => setTimeout(r, 16));
+  });
+  crossing = run;
+  run.ready.catch(() => {});
+  const done = () => {
+    if (crossing !== run) return;
+    crossing = null;
+    delete root.dataset.crossing;
+  };
+  run.finished.then(done, done);
+}
+
 /**
  * The current path, normalized; re-renders on every navigation, back and forward included. An in-app navigation
  * renders the new page as a transition, so a heavy page is built in slices and the old one keeps animating instead
  * of freezing on the click. Back and forward render at once, so the browser restores scroll onto the right page.
  */
-export function usePath(): string {
-  const [path, setPath] = useState(currentPath);
+export function useNavigation(): { path: string; entrance: Entrance } {
+  const [at, setAt] = useState<{ path: string; entrance: Entrance }>(() => ({
+    path: currentPath(),
+    entrance: 'none',
+  }));
   useEffect(() => {
-    const now = () => setPath(currentPath());
-    const later = () => startTransition(now);
+    const move = (entrance: Entrance) => {
+      const path = currentPath();
+      setAt((was) => (was.path === path ? was : { path, entrance }));
+    };
+    const now = () => move('fade');
+    const later = () => {
+      // The browser takes its picture of the new page when this returns, so the page has to be there.
+      if (crossing) flushSync(() => move('none'));
+      else startTransition(now);
+    };
     window.addEventListener('popstate', now);
     window.addEventListener(NAVIGATE, later);
     // A navigation between the first render and this effect would otherwise be missed.
@@ -36,7 +88,7 @@ export function usePath(): string {
       window.removeEventListener(NAVIGATE, later);
     };
   }, []);
-  return path;
+  return at;
 }
 
 /** Where the next rendered page should scroll to: its top, a heading id, or nowhere (back and forward). */
@@ -62,9 +114,11 @@ export function navigate(to: string) {
     scrollToHash(hash);
     return;
   }
+  const from = currentPath();
   window.history.pushState(null, '', url.pathname + url.search + url.hash);
   pendingScroll = hash;
-  window.dispatchEvent(new Event(NAVIGATE));
+  if (canCross(from, currentPath())) cross();
+  else window.dispatchEvent(new Event(NAVIGATE));
 }
 
 /**

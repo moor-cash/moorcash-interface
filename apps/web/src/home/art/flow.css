@@ -68,7 +68,9 @@
   position: absolute;
   inset: -1px 0 auto;
   height: 2px;
+  border-radius: 1px;
   background: var(--art-green);
+  transform: scaleX(var(--fill, 0));
   transform-origin: left;
 }
 .home .art-flow h3 {
@@ -86,6 +88,31 @@
   line-height: 24px;
   color: var(--ink-2);
 }
+.home .art-flow dl {
+  margin: 12px 0 0;
+}
+.home .art-flow dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 9px 0;
+  border-top: 1px solid var(--hm-edge);
+  font-size: 14px;
+  line-height: 20px;
+}
+.home .art-flow dt {
+  color: var(--ink-2);
+}
+.home .art-flow dd {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--ink);
+}
 @media (min-width: 1024px) {
   .home .art-flow__body {
     grid-template: minmax(0, 1fr) / minmax(0, 4.4fr) minmax(0, 7.6fr);
@@ -98,39 +125,103 @@
   .home .art-flow ol {
     align-content: center;
   }
+  /* One line runs down through the steps. The step it is in opens; the others wait as titles. */
   .home .art-flow li {
+    --rail: color-mix(in srgb, var(--ink) 14%, transparent);
+    --glide: cubic-bezier(0.16, 1, 0.3, 1);
     grid-area: auto;
+    padding: 0 0 30px 40px;
+    border: 0;
     opacity: 1;
   }
-  .home .art-flow li > :is(h3, p) {
+  .home .art-flow li:last-child {
+    padding-bottom: 0;
+  }
+  .home .art-flow li::before,
+  .home .art-flow li > i {
+    position: absolute;
+    inset: 20px auto -20px 6px;
+    width: 2px;
+    height: auto;
+    border-radius: 1px;
+  }
+  .home .art-flow li:last-child::before,
+  .home .art-flow li:last-child > i {
+    bottom: 0;
+  }
+  .home .art-flow li::before {
+    content: '';
+    background: var(--rail);
+  }
+  /* Closed, the last step has nothing below its mark for the line to run to. */
+  .home .art-flow li:last-child:not([data-active])::before {
     opacity: 0;
-    transform: translateY(8px);
+  }
+  .home .art-flow li > i {
+    transform: scaleY(var(--fill, 0));
+    transform-origin: top;
+  }
+  .home .art-flow li::after {
+    content: '';
+    position: absolute;
+    top: 13px;
+    left: 0;
+    z-index: 1;
+    width: 14px;
+    height: 14px;
+    border: 2px solid color-mix(in srgb, var(--ink) 22%, var(--bg));
+    border-radius: 50%;
+    background: var(--bg);
+    box-shadow: 0 0 0 5px var(--bg);
     transition:
-      opacity 360ms ease,
-      transform 520ms cubic-bezier(0.16, 1, 0.3, 1);
+      border-color 320ms ease,
+      border-width 420ms var(--glide);
   }
-  .home .art-flow li[data-reached] > :is(h3, p) {
+  .home .art-flow li[data-reached]::after {
+    border-color: var(--art-green);
+  }
+  .home .art-flow li[data-reached]:not([data-active])::after {
+    border-width: 7px;
+  }
+  .home .art-flow li[data-active]::after {
+    border-width: 4px;
+  }
+  .home .art-flow h3 {
+    font-size: 28px;
+    line-height: 40px;
+    color: var(--hm-mute);
+    transition: color 320ms ease;
+  }
+  .home .art-flow li[data-active] h3 {
+    color: var(--ink);
+  }
+  .home .art-flow__more {
+    display: grid;
+    grid-template-rows: 0fr;
+    opacity: 0;
+    transition:
+      grid-template-rows 620ms var(--glide),
+      opacity 260ms ease;
+  }
+  .home .art-flow__more > div {
+    min-height: 0;
+    overflow: hidden;
+  }
+  .home .art-flow li[data-active] .art-flow__more {
+    grid-template-rows: 1fr;
     opacity: 1;
-    transform: none;
   }
-}
-
-/* Rounds */
-.home .art-rounds {
-  display: flex;
-  align-items: center;
-  gap: 1px;
-  width: 150px;
-  height: 40px;
-}
-.home .art-rounds i {
-  flex: 1;
-  height: 14px;
-  background: color-mix(in srgb, var(--ink) 30%, transparent);
-}
-.home .art-rounds i[data-full] {
-  height: 40px;
-  background: var(--art-green);
+  .home .art-flow li p {
+    font-size: 17px;
+    line-height: 26px;
+  }
+  .home .art-flow dl {
+    margin-top: 20px;
+  }
+  .home .art-flow dl > div {
+    padding: 12px 0;
+    font-size: 15px;
+  }
 }
 
 @media (max-width: 1023px) {
@@ -245,13 +336,5 @@
   .home .hx-spec__art {
     justify-items: start;
     padding-top: 6px;
-  }
-}
-
-/* Steps wait out of sight for their turn in the scroll; with less motion they all stand from the start. */
-@media (min-width: 1024px) and (prefers-reduced-motion: reduce) {
-  .home .art-flow li > :is(h3, p) {
-    opacity: 1;
-    transform: none;
   }
 }

@@ -6,7 +6,7 @@ import { normalizePath } from '../lib/router';
 
 const ELSEWHERE = [
   { href: '/vote', label: 'Governance' },
-  { href: '/relayers', label: 'Relayers' },
+  { href: '/relayers', label: 'Relayer Agent' },
   { href: '/portfolio', label: 'Portfolio' },
   { href: '/docs/faq', label: 'FAQ' },
 ] as const;

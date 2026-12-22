@@ -1,5 +1,5 @@
-/* Floating coins: the logo alone, softer the smaller it is, drifting on a soft sine. They fade
-   and settle in once after the content, turn sharp on hover, and never sit behind the content. */
+/* Floating coins: the logo alone, softer the smaller it is, rising and sinking on a soft sine. They
+   fade and settle in once after the content, turn sharp and spin when pointed at, and never sit behind the content. */
 .fc-field {
   position: absolute;
   /* Exactly one screen tall, so a tall hero (zoomed in, short window) never pushes the coins below the fold. */
@@ -27,13 +27,9 @@
 .fc__float {
   width: 100%;
   height: 100%;
-  animation: fc-float var(--float) cubic-bezier(0.37, 0, 0.63, 1) infinite alternate;
-}
-.fc__spin {
-  width: 100%;
-  height: 100%;
   rotate: var(--rot);
-  animation: fc-spin var(--spin) cubic-bezier(0.37, 0, 0.63, 1) infinite alternate;
+  /* Each coin joins its own rise and fall partway through, so no two move in step. */
+  animation: fc-float var(--float) cubic-bezier(0.37, 0, 0.63, 1) var(--phase) infinite alternate;
 }
 .fc__coin {
   width: 100%;
@@ -53,6 +49,8 @@
 .fc__soft {
   position: absolute;
   max-width: none;
+  /* The picture is far larger than the coin; only the coin itself answers to the pointer. */
+  pointer-events: none;
 }
 .fc__sharp {
   width: 100%;
@@ -113,18 +111,10 @@
 }
 @keyframes fc-float {
   from {
-    transform: translateY(-7px);
+    translate: 0 calc(var(--lift) * -1);
   }
   to {
-    transform: translateY(7px);
-  }
-}
-@keyframes fc-spin {
-  from {
-    transform: rotate(-10deg);
-  }
-  to {
-    transform: rotate(10deg);
+    translate: 0 var(--lift);
   }
 }
 /* On a phone the hero is shorter than the screen; the coins end with it. */
@@ -144,8 +134,7 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .fc,
-  .fc__float,
-  .fc__spin {
+  .fc__float {
     animation: none;
   }
 }

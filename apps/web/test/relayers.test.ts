@@ -214,7 +214,7 @@ describe('revert copy', () => {
 
   it('turns each registry revert into words', () => {
     expect(t('AlreadyRegistered')).toBe(
-      'This wallet is already registered. Manage it from the Relayers page.',
+      'This wallet is already registered. Manage it from the Relayer Agent page.',
     );
     expect(t('NotRegistered')).toBe("This wallet isn't registered as a relayer.");
     expect(t('InvalidUrl')).toBe(
@@ -335,6 +335,6 @@ describe('relayer routes and entry points', () => {
 
   it('points the Protocol menu at the relayers page', () => {
     const protocol = LINK_GROUPS.find((g) => g.title === 'Protocol');
-    expect(protocol?.links).toContainEqual({ label: 'Relayers', href: '/relayers' });
+    expect(protocol?.links).toContainEqual({ label: 'Relayer Agent', href: '/relayers' });
   });
 });

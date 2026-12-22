@@ -2,6 +2,7 @@ import './coins.css';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 
 import { APP_PATH } from '../content/pages';
+import { prefersReducedMotion } from '../lib/motion';
 import { navigate } from '../lib/router';
 
 type Logo = { symbol: string; color: string; src: string };
@@ -60,8 +61,9 @@ type Item = {
   soft: number;
   opacity: number;
   rotate: number;
+  lift: number;
   floatS: number;
-  spinS: number;
+  phase: number;
   enterS: number;
 };
 
@@ -156,8 +158,9 @@ function layout(w: number, h: number, rects: Rect[]): Item[] {
     soft: softLevel((phone ? 260 : 420) / size, size),
     opacity: phone ? between(0.4, 0.6) : between(0.55, 0.95),
     rotate: Math.round(between(-12, 12)),
-    floatS: between(5, 8),
-    spinS: between(9, 15),
+    lift: phone ? 12 : Math.round(13 + size * 0.07),
+    floatS: between(2.6, 3.8),
+    phase: between(0, 2),
     enterS: 0.2 + Math.abs(x - w / 2) / 1600,
   }));
 }
@@ -207,6 +210,55 @@ function measure(el: HTMLElement, content: HTMLElement | null): Rect[] {
   });
   rects.push({ left: origin.width - 220, top: 0, right: origin.width, bottom: HEADER + 8 });
   return rects;
+}
+
+/** Degrees a second while pointed at, and how fast a coin gathers and loses that speed. */
+const SPIN = 80;
+const GATHER = 4;
+
+/**
+ * Turns the sharp logo for as long as the pointer is on its coin. The blurred picture under it never turns: once the
+ * pointer leaves, the sharp logo slows down as it fades, and goes back upright when it is out of sight.
+ */
+function spinWhilePointed(button: HTMLButtonElement | null) {
+  if (!button) return;
+  let raf = 0;
+  let last = 0;
+  let angle = 0;
+  let speed = 0;
+  let pointed = false;
+
+  const turn = (now: number) => {
+    const sharp = button.querySelector<HTMLElement>('.fc__sharp');
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    speed += ((pointed ? SPIN : 0) - speed) * Math.min(1, dt * GATHER);
+    angle += speed * dt;
+    if (!sharp || (!pointed && speed < 1)) {
+      raf = angle = speed = 0;
+      sharp?.style.removeProperty('rotate');
+      return;
+    }
+    sharp.style.rotate = `${angle.toFixed(2)}deg`;
+    raf = requestAnimationFrame(turn);
+  };
+  const enter = (e: PointerEvent) => {
+    if (e.pointerType === 'touch' || prefersReducedMotion()) return;
+    pointed = true;
+    if (raf) return;
+    last = performance.now();
+    raf = requestAnimationFrame(turn);
+  };
+  const leave = () => {
+    pointed = false;
+  };
+  button.addEventListener('pointerenter', enter);
+  button.addEventListener('pointerleave', leave);
+  return () => {
+    cancelAnimationFrame(raf);
+    button.removeEventListener('pointerenter', enter);
+    button.removeEventListener('pointerleave', leave);
+  };
 }
 
 /**
@@ -272,6 +324,7 @@ export function FloatingCoins({ content }: { content: RefObject<HTMLElement | nu
           <button
             type="button"
             key={c.logo.symbol}
+            ref={spinWhilePointed}
             className={`fc${x > size.w - 180 ? ' fc--label-left' : ''}`}
             data-hidden={hidden.has(c.logo.symbol) || undefined}
             tabIndex={-1}
@@ -283,34 +336,33 @@ export function FloatingCoins({ content }: { content: RefObject<HTMLElement | nu
               ['--o' as string]: c.opacity.toFixed(2),
               ['--rot' as string]: `${c.rotate}deg`,
               ['--float' as string]: `${c.floatS.toFixed(2)}s`,
-              ['--spin' as string]: `${c.spinS.toFixed(2)}s`,
+              ['--phase' as string]: `${(-c.phase * c.floatS).toFixed(2)}s`,
+              ['--lift' as string]: `${c.lift}px`,
               ['--enter' as string]: `${c.enterS.toFixed(2)}s`,
               ['--tone' as string]: c.logo.color,
             }}
           >
             <div className="fc__float">
-              <div className="fc__spin">
-                <div className="fc__coin">
+              <div className="fc__coin">
+                <img
+                  className="fc__soft"
+                  decoding="async"
+                  src={c.logo.src.replace('/logos/', '/logos/soft/').replace('.', `-${c.soft}.`)}
+                  alt=""
+                  style={{ inset: `${-100 * SOFT_PAD}%`, width: `${100 + 200 * SOFT_PAD}%` }}
+                  draggable={false}
+                />
+                {size.w > PHONE && (
                   <img
-                    className="fc__soft"
+                    className="fc__sharp"
                     decoding="async"
-                    src={c.logo.src.replace('/logos/', '/logos/soft/').replace('.', `-${c.soft}.`)}
+                    src={c.logo.src}
                     alt=""
-                    style={{ inset: `${-100 * SOFT_PAD}%`, width: `${100 + 200 * SOFT_PAD}%` }}
+                    width={c.size}
+                    height={c.size}
                     draggable={false}
                   />
-                  {size.w > PHONE && (
-                    <img
-                      className="fc__sharp"
-                      decoding="async"
-                      src={c.logo.src}
-                      alt=""
-                      width={c.size}
-                      height={c.size}
-                      draggable={false}
-                    />
-                  )}
-                </div>
+                )}
               </div>
             </div>
             <span className="fc__label">{c.logo.symbol}</span>

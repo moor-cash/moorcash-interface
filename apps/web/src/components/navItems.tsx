@@ -45,7 +45,7 @@ export const LINK_GROUPS: { title: string; links: { label: string; href: string 
   {
     title: 'Protocol',
     links: [
-      { label: 'Relayers', href: '/relayers' },
+      { label: 'Relayer Agent', href: '/relayers' },
       { label: 'Fees', href: '/docs/fees' },
       { label: 'Governance', href: '/docs/governance' },
       { label: 'Ceremony', href: '/ceremony' },

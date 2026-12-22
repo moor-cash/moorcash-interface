@@ -36,7 +36,7 @@ export function relayerRevertText(
 ): string {
   switch (name) {
     case 'AlreadyRegistered':
-      return 'This wallet is already registered. Manage it from the Relayers page.';
+      return 'This wallet is already registered. Manage it from the Relayer Agent page.';
     case 'NotRegistered':
       return "This wallet isn't registered as a relayer.";
     case 'InvalidUrl':

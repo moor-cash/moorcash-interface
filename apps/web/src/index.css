@@ -403,6 +403,53 @@ body {
   animation-duration: 0.22s;
   animation-timing-function: var(--out);
 }
+/* Crossing between the home page and the app (lib/router.ts): the swap card glides to its new place, the bars hold
+   still, and everything else lifts away while the next page settles in. */
+[data-crossing] .top {
+  view-transition-name: top-bar;
+}
+[data-crossing] .tabbar {
+  view-transition-name: tab-bar;
+}
+[data-crossing] :is(.hx-card, .swapcol) > .box:not([data-away]) {
+  view-transition-name: trade-card;
+}
+[data-crossing]::view-transition {
+  background: var(--bg);
+  pointer-events: none;
+}
+[data-crossing]::view-transition-old(root) {
+  animation: cross-out 0.2s ease-in both;
+}
+[data-crossing]::view-transition-new(root) {
+  animation: cross-in 0.6s 0.16s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+[data-crossing]::view-transition-group(trade-card) {
+  animation-duration: 0.68s;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+/* The two cards differ in height. Each keeps its own scale, and the taller one is trimmed as the frame closes. */
+[data-crossing]::view-transition-image-pair(trade-card) {
+  overflow: clip;
+  overflow-clip-margin: 8px;
+  border-radius: 20px;
+}
+[data-crossing]::view-transition-old(trade-card),
+[data-crossing]::view-transition-new(trade-card) {
+  animation-duration: 0.34s;
+}
+@keyframes cross-out {
+  to {
+    opacity: 0;
+    transform: translateY(-18px);
+  }
+}
+@keyframes cross-in {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+}
 button,
 input,
 select {

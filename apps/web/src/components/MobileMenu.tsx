@@ -25,7 +25,7 @@ export type MenuActions = {
 };
 
 /** Names the tab bar already shows. */
-const IN_TAB_BAR = ['Governance', 'Relayers'];
+const IN_TAB_BAR = ['Governance', 'Relayer Agent'];
 
 /**
  * The sheet behind "More" in the tab bar: the trade actions, the Protocol and Learn links, the legal pages and the

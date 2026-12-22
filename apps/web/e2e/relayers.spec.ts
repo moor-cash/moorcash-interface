@@ -16,7 +16,7 @@ test('the relayer pages keep their layout before launch, list no relayer and fit
   });
 
   await page.goto('/relayers');
-  await expect(page.getByRole('heading', { level: 1, name: 'Relayers' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Relayer Agent' })).toBeVisible();
   await expect(page.getByText(/The relayer registry isn’t deployed yet/)).toBeVisible();
   await expect(page.getByText('No relayers registered yet')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'How it will work' })).toBeVisible();

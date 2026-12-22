@@ -41,7 +41,9 @@ describe('relayer pages before the registry exists', () => {
   it('shows the real layout with a status line, dashes for every figure and no relayer', async () => {
     window.history.replaceState(null, '', '/relayers');
     render(<App />);
-    expect(await screen.findByRole('heading', { level: 1, name: 'Relayers' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Relayer Agent' }),
+    ).toBeInTheDocument();
     expect(
       screen.getByText(/The relayer registry isn’t deployed yet, so private transactions/),
     ).toBeInTheDocument();
@@ -67,7 +69,7 @@ describe('relayer pages before the registry exists', () => {
       'href',
       '/docs/relayers',
     );
-    expect(document.title).toBe('Relayers');
+    expect(document.title).toBe('Relayer Agent');
   });
 
   it('sets the example apart: badged, linked to its own page, counted nowhere', async () => {

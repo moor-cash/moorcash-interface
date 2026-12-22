@@ -18,7 +18,7 @@ const SCREENS: { page: Page; label: string; href: string; Icon: Icon }[] = [
   { page: 'swap', label: 'Trade', href: APP_PATH, Icon: TransferHorizontalBold },
   { page: 'portfolio', label: 'Portfolio', href: PORTFOLIO_PATH, Icon: PieChart2Bold },
   { page: 'vote', label: 'Governance', href: VOTE_PATH, Icon: BankBold },
-  { page: 'relayers', label: 'Relayers', href: RELAYERS_PATH, Icon: LayersMinimalisticBold },
+  { page: 'relayers', label: 'Relayer Agent', href: RELAYERS_PATH, Icon: LayersMinimalisticBold },
 ];
 
 /** The bar under a thumb on phones and small tablets: the four screens, and everything else in a sheet. */

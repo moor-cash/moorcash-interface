@@ -39,7 +39,7 @@ function Head({ mine }: { mine: RelayerAccount | null }) {
   return (
     <header className="vhead">
       <div>
-        <h1 className="vhead__title">Relayers</h1>
+        <h1 className="vhead__title">Relayer Agent</h1>
         <p className="vhead__sub">{SUB}</p>
       </div>
       {mine?.registered ? (

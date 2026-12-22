@@ -1,30 +1,52 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { m, useMotionValueEvent, useScroll, useTransform, type MotionValue } from 'motion/react';
 
+import { Logo } from './frame';
 import { Swarm } from './Swarm';
 
-const STEPS = [
+function Usdc({ children }: { children: ReactNode }) {
+  return (
+    <>
+      <Logo name="usdc" size={18} />
+      {children}
+    </>
+  );
+}
+
+const STEPS: { title: string; body: string; shape: string; facts: [string, ReactNode][] }[] = [
   {
     title: 'Deposit into the shared pool',
     body: 'Your tokens join one pool that everyone uses, so no balance in it points back to a wallet.',
     shape: 'Shared pool',
+    facts: [
+      ['You deposit', <Usdc key="in">1,000.00 USDC</Usdc>],
+      ['Your note, after the 0.15% fee', <Usdc key="note">998.50 USDC</Usdc>],
+    ],
   },
   {
     title: 'Prove it in your browser',
     body: 'Your device builds a zero-knowledge proof that the funds are yours. Your spending key never leaves it.',
     shape: 'Zero-knowledge circuit',
+    facts: [
+      ['Spending key', 'Stays on your device'],
+      ['Proof', '512 bytes'],
+    ],
   },
   {
     title: 'Let a relayer send it',
     body: 'A relayer submits the transaction and pays the gas. The pool contract checks the proof onchain.',
     shape: 'Blocks onchain',
+    facts: [
+      ['Sender onchain', 'The relayer'],
+      ['Your wallet', 'Not in the transaction'],
+    ],
   },
 ];
 
-/** The line over a step, filled by the scroll that belongs to it. */
+/** A step's stretch of the line, filled by the scroll that belongs to it. */
 function Fill({ progress, i }: { progress: MotionValue<number>; i: number }) {
-  const scaleX = useTransform(progress, [i / STEPS.length, (i + 1) / STEPS.length], [0, 1]);
-  return <m.i style={{ scaleX }} />;
+  const fill = useTransform(progress, [i / STEPS.length, (i + 1) / STEPS.length], [0, 1]);
+  return <m.i style={{ ['--fill' as string]: fill }} />;
 }
 
 /**
@@ -52,7 +74,19 @@ export function FlowArt({ children }: { children: ReactNode }) {
               >
                 <Fill progress={scrollYProgress} i={i} />
                 <h3>{s.title}</h3>
-                <p>{s.body}</p>
+                <div className="art-flow__more">
+                  <div>
+                    <p>{s.body}</p>
+                    <dl>
+                      {s.facts.map(([name, value]) => (
+                        <div key={name}>
+                          <dt>{name}</dt>
+                          <dd>{value}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </div>
+                </div>
               </li>
             ))}
           </ol>

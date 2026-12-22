@@ -51,34 +51,107 @@
   background: var(--art-green);
 }
 
-/* Tree: each row halves the one above; light climbs from the note to the root */
-.home .art-halves {
+/* Tree: a note lights at the rim, meets its neighbours level by level, and its path lands on the root */
+.home .art-tree {
   display: block;
-  max-width: 100%;
-  height: auto;
+  width: 156px;
+  height: 156px;
+  overflow: visible;
 }
-.home .art-halves rect {
-  fill: color-mix(in srgb, var(--ink) 9%, transparent);
+.home .art-tree path {
+  fill: none;
+  stroke: color-mix(in srgb, var(--ink) 20%, transparent);
+  stroke-width: 0.7;
 }
-.home .art-halves [data-role='sibling'] {
-  fill: color-mix(in srgb, var(--ink) 38%, transparent);
+.home .art-tree circle {
+  fill: color-mix(in srgb, var(--ink) 34%, var(--bg));
 }
-.home .art-halves [data-role='path'] {
+.home .art-tree [data-part='path'] {
+  stroke: var(--art-green);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  animation: tree-climb 1.5s cubic-bezier(0.45, 0, 0.2, 1) backwards;
+}
+.home .art-tree [data-part='sibling'] {
+  fill: var(--bg);
+  stroke: color-mix(in srgb, var(--ink) 62%, var(--bg));
+  stroke-width: 1.1;
+  animation: tree-in 0.4s ease-out backwards;
+}
+.home .art-tree :is([data-part='note'], [data-part='root']) {
   fill: var(--art-green);
-  animation: halves-climb 4.2s ease-in-out infinite;
 }
-@keyframes halves-climb {
-  0%,
-  38%,
+.home .art-tree [data-part='ring'] {
+  fill: none;
+  stroke: var(--art-green);
+  stroke-width: 1;
+  animation: tree-land 0.7s 1.3s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+@keyframes tree-climb {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+@keyframes tree-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes tree-land {
+  from {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+}
+
+/* Rounds: each one lights as the hash passes through it; the full rounds at both ends stay lit until the next hash */
+.home .art-rounds {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  width: 168px;
+  height: 48px;
+}
+.home .art-rounds i {
+  flex: 1;
+  height: 16px;
+  background: color-mix(in srgb, var(--ink) 26%, transparent);
+  animation: round-pass 4.2s linear infinite;
+}
+.home .art-rounds i[data-full] {
+  height: 44px;
+  background: var(--art-green);
+  animation-name: round-full;
+}
+@keyframes round-pass {
+  0% {
+    background: var(--art-green);
+    transform: scaleY(2.1);
+  }
+  5% {
+    background: var(--art-green);
+    transform: scaleY(1.5);
+  }
+  16%,
   100% {
+    transform: none;
+  }
+}
+@keyframes round-full {
+  0% {
+    opacity: 1;
+    transform: scaleY(1.09);
+  }
+  8% {
+    transform: none;
+  }
+  84% {
     opacity: 1;
   }
-  14% {
-    opacity: 0.25;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .home .art-halves rect {
-    animation: none !important;
+  96%,
+  100% {
+    opacity: 0.3;
+    transform: none;
   }
 }
