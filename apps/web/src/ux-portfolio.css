@@ -1763,6 +1763,75 @@ li.pfd__row {
     line-height: 18px;
     text-align: center;
   }
+  /* Activity drops its columns: what happened and when on the left, how much and where on the right. */
+  .pfd__atools .pfd__filter {
+    flex: 1;
+  }
+  .pfd__atools .pfd__search {
+    width: 100%;
+  }
+  .pfd__table--acts :is(tbody, tr) {
+    display: grid;
+  }
+  .pfd__table--acts {
+    display: block;
+  }
+  .pfd__table--acts thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .pfd__table--acts tbody tr {
+    grid-template: 'type amount' auto 'time net' auto / auto minmax(0, 1fr);
+    gap: 4px 12px;
+    padding: 12px 8px;
+  }
+  .pfd__table--acts tbody tr + tr {
+    border-top: 1px solid var(--hairline);
+  }
+  .pfd__table--acts tbody td {
+    height: auto;
+    padding: 0;
+    align-self: center;
+  }
+  .pfd__table--acts td:nth-child(1) {
+    grid-area: time;
+    /* Under the word, past the icon. */
+    padding-left: 24px;
+    font-size: var(--fs-xs);
+  }
+  .pfd__table--acts td:nth-child(2) {
+    grid-area: type;
+  }
+  .pfd__table--acts tbody td:nth-child(4) {
+    padding-right: 0;
+  }
+  .pfd__table--acts td:nth-child(3) {
+    grid-area: amount;
+    justify-self: end;
+  }
+  .pfd__table--acts td:nth-child(4) {
+    grid-area: net;
+    justify-self: end;
+  }
+  .pfd__amt .hist__amt {
+    justify-items: end;
+    text-align: right;
+  }
+  .pfd__net {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    column-gap: 4px;
+    font-size: var(--fs-xs);
+    line-height: 16px;
+    color: var(--ink-3);
+  }
+  .pfd__net small::after {
+    content: ' ·';
+  }
   /* The network control keeps its mark and chevron; the name is in its menu. */
   .pfd__pill-text {
     display: none;
@@ -1788,6 +1857,12 @@ li.pfd__row {
   }
   .pfd__dock {
     gap: 16px;
+  }
+}
+/* The smallest phones give the token mark's room to the figure beside it. */
+@media (max-width: 340px) {
+  .pfd__amt > :not(.hist__amt) {
+    display: none;
   }
 }
 /* A 375px phone fits the name, three words and the network mark on one row only with everything a little tighter. */
