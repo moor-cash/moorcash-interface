@@ -393,6 +393,7 @@ function PrivateSwapForm() {
     <>
       <Well
         label="Sell"
+        held="private"
         token={from}
         onToken={pick('from')}
         amount={amount}
@@ -419,6 +420,7 @@ function PrivateSwapForm() {
       />
       <Well
         label="Buy"
+        held="private"
         token={to}
         onToken={pick('to')}
         emptyToken={!toPicked}

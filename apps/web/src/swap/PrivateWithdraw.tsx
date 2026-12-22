@@ -168,6 +168,7 @@ export function PrivateWithdraw() {
     <>
       <Well
         label="Withdraw"
+        held="private"
         token={token}
         onToken={(sym) => {
           setToken(sym);

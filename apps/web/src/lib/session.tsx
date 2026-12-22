@@ -37,6 +37,7 @@ import {
 } from './onchain';
 import { poolChain } from './poolChains';
 import { localRelayers, readRelayRouter, registryRelayers } from './registry';
+import { useCustomTokens } from './tokens';
 import type { LocalPool } from '../private/localPool';
 import { factsFor, factsKey, loadFacts, saveFacts, type ActivityFacts } from './activityFacts';
 
@@ -264,7 +265,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return () => p.removeListener?.('chainChanged', onChain);
   }, [account, walletProvider]);
 
-  // The wallet's public balance is read from the chain.
+  // The wallet's public balance is read from the chain, again once a token is added by address.
+  const added = useCustomTokens(chain);
   useEffect(() => {
     if (!account) return;
     if (preloaded.current === `${account}:${chain}`) {
@@ -286,7 +288,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return () => {
       live = false;
     };
-  }, [account, chain, settings.rpc, notify, balanceRead]);
+  }, [account, chain, settings.rpc, notify, balanceRead, added]);
 
   // The wallet can switch or drop accounts on its own; follow it.
   useEffect(() => {

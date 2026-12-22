@@ -80,6 +80,8 @@ type Props = {
    * answers, which on the trade forms is the side being paid with.
    */
   hotkey?: boolean;
+  /** Whose balances lead the list: the wallet's, or the private ones where that is what gets spent. */
+  held?: 'wallet' | 'private';
 };
 
 const HOTKEY = '/';
@@ -151,6 +153,7 @@ const TokenSelectView = memo(function TokenSelectView({
   roll = 6,
   empty = false,
   hotkey = true,
+  held = 'wallet',
 }: Props) {
   const { chain, setChain } = useSession();
   const [open, setOpen] = useState(false);
@@ -274,6 +277,7 @@ const TokenSelectView = memo(function TokenSelectView({
           label={label}
           tokens={tokens}
           note={note}
+          holder={held}
           onPick={pick}
           onClose={close}
           searchRef={search}
@@ -319,6 +323,7 @@ type BodyProps = {
   label: string;
   tokens: Token[] | undefined;
   note: string | undefined;
+  holder: 'wallet' | 'private';
   onPick: (s: Symbol, on: ChainId, found?: CustomToken) => void;
   onClose: () => void;
   searchRef: RefObject<HTMLInputElement | null>;
@@ -366,13 +371,17 @@ const TokenPickerBody = memo(function TokenPickerBody({
   label,
   tokens,
   note,
+  holder,
   onPick,
   onClose,
   searchRef,
   escapeRef,
   keyHint,
 }: BodyProps) {
-  const { chain, settings, connected, publicByChain, allLoading, loadAllChains } = useSession();
+  const { chain, settings, connected, publicByChain, privateByChain, allLoading, loadAllChains } =
+    useSession();
+  const fromWallet = holder === 'wallet';
+  const balances = fromWallet ? publicByChain : privateByChain;
   // On a phone, focusing a field raises the keyboard over the list, so focus only moves there on request.
   const phone = usePhone();
   // The network filter. It only changes what the picker lists; the app switches network when a token is picked.
@@ -437,10 +446,10 @@ const TokenPickerBody = memo(function TokenPickerBody({
 
   // Opening the picker with a wallet reads its balance on every network, so held tokens can lead the list.
   useEffect(() => {
-    if (connected) loadAllChains();
+    if (connected && fromWallet) loadAllChains();
     // Once per opening; loadAllChains is a fresh function each render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [connected]);
+  }, [connected, fromWallet]);
 
   const all = net === 'all';
   const here = net === chain;
@@ -467,7 +476,7 @@ const TokenPickerBody = memo(function TokenPickerBody({
             token,
           }));
     const held = (r: { chain: ChainId; token: Token }) =>
-      connected ? (publicByChain[r.chain]?.[r.token.symbol] ?? 0) : 0;
+      connected ? (balances[r.chain]?.[r.token.symbol] ?? 0) : 0;
     const worth = (r: { chain: ChainId; token: Token }) => usdOf(held(r), r.token.symbol) ?? 0;
     const nets = new Map<Symbol, number>();
     for (const { token } of listed) nets.set(token.symbol, (nets.get(token.symbol) ?? 0) + 1);
@@ -493,7 +502,7 @@ const TokenPickerBody = memo(function TokenPickerBody({
     ];
     // `added` is what tokensFor reads: without it a token just added would be missing from the list.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pasted, q, net, chain, tokens, connected, publicByChain, added, volumes]);
+  }, [pasted, q, net, chain, tokens, connected, balances, added, volumes]);
 
   // A pasted contract address is read on the chosen network, or on all of them, the current one listed first.
   const lookupNets = useMemo<ChainId[]>(
@@ -536,7 +545,7 @@ const TokenPickerBody = memo(function TokenPickerBody({
 
   // While the wallet's balances on every network are still being read, placeholder rows hold the place the held
   // tokens will take, so the list does not jump down under the pointer when they arrive.
-  const readingMine = connected && allLoading && !q && !rows.some((r) => r.mine);
+  const readingMine = connected && fromWallet && allLoading && !q && !rows.some((r) => r.mine);
 
   const hidden = settings.hideBalances;
   // Rows only change with the list itself or the selection, not with the search bar or the network menu above them.
@@ -552,7 +561,7 @@ const TokenPickerBody = memo(function TokenPickerBody({
           {mine ? (
             <>
               <CoinsBold size={16} aria-hidden="true" />
-              Your tokens
+              {fromWallet ? 'Your tokens' : 'Your private balance'}
             </>
           ) : q ? (
             <>
@@ -612,7 +621,7 @@ const TokenPickerBody = memo(function TokenPickerBody({
       );
       return group ? [group, row] : [row];
     });
-  }, [rows, chain, value, exclude, hidden, onPick, searchRef, ranked, ranking, q]);
+  }, [rows, chain, value, exclude, hidden, onPick, searchRef, ranked, ranking, q, fromWallet]);
   const shown = useMemo(() => (allRows ? items : items.slice(0, FIRST_ROWS)), [allRows, items]);
   // A new search starts at its closest match, wherever the list was scrolled to.
   useLayoutEffect(() => {

@@ -37,6 +37,8 @@ type Props = {
   /** Token list and picker note passed to the token picker. */
   tokens?: Token[] | undefined;
   tokenNote?: string | undefined;
+  /** Whose balances the token picker lists first; the wallet's unless the trade spends the private balance. */
+  held?: 'wallet' | 'private';
   /** Passed to the token pill: which way a new token rolls in. */
   roll?: number;
   /** No token chosen yet (the Buy side before a pick). */
@@ -73,6 +75,7 @@ export function Well({
   loading = false,
   tokens,
   tokenNote,
+  held = 'wallet',
   roll,
   emptyToken = false,
   quickPicks,
@@ -183,6 +186,7 @@ export function Well({
           tokens={tokens}
           note={tokenNote}
           empty={emptyToken}
+          held={held}
           {...(roll === undefined ? {} : { roll })}
         />
       </div>

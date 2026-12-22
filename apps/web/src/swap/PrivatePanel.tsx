@@ -502,6 +502,7 @@ export function PrivateSend() {
     <>
       <Well
         label="Send"
+        held="private"
         token={token}
         onToken={setToken}
         amount={amount}
