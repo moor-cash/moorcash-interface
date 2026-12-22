@@ -13,6 +13,7 @@ import {
   poolLive,
   priceOf,
   relayerBand,
+  shownByTwin,
   relayerChoices,
   relayerOf,
   setPrices,
@@ -23,6 +24,7 @@ import {
   toInput,
   usdOf,
   usdText,
+  type ChainId,
   type StakedRelayer,
 } from '../src/lib/market';
 import { ROBINHOOD_TOKENS } from '../src/lib/robinhoodTokens';
@@ -92,6 +94,26 @@ describe('tokens per chain', () => {
       ...ROBINHOOD_TOKENS.map((t) => t.symbol),
     ]);
     expect(tokensFor('bnb').map((t) => t.symbol)).toContain('BNB');
+  });
+});
+
+describe('a chain and its local fork', () => {
+  const fork: ChainId[] = ['robinhood', 'local'];
+
+  it('lists a token both have once, on the current one', () => {
+    expect(shownByTwin('robinhood', 'ETH', 'local', fork)).toBe(true);
+    expect(shownByTwin('local', 'ETH', 'local', fork)).toBe(false);
+    expect(shownByTwin('local', 'ETH', 'robinhood', fork)).toBe(true);
+  });
+
+  it('keeps a token only one of them has, and every other chain', () => {
+    expect(shownByTwin('robinhood', 'USDG', 'local', fork)).toBe(false);
+    expect(shownByTwin('base', 'ETH', 'local', fork)).toBe(false);
+    expect(shownByTwin('robinhood', 'ETH', 'base', fork)).toBe(false);
+  });
+
+  it('changes nothing with no fork', () => {
+    expect(shownByTwin('robinhood', 'ETH', 'local')).toBe(false);
   });
 });
 

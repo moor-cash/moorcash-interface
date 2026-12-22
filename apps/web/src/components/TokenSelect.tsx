@@ -26,6 +26,7 @@ import {
   copiesListed,
   NETWORK_CHOICES,
   shortAmount,
+  shownByTwin,
   tokenInfo,
   tokensFor,
   usdOf,
@@ -40,8 +41,18 @@ import { isAddress, lookupToken, type FoundToken } from '../lib/tokenLookup';
 import { poolChain } from '../lib/poolChains';
 import { useFreshVolumes } from '../lib/tokenVolumes';
 import { addCustomToken, customTokenAt, describeToken, useCustomTokens } from '../lib/tokens';
-import { exitTween, POPOVER, SPRING, tween, useFinePointer, usePhone } from '../lib/motion';
+import {
+  exitTween,
+  POPOVER,
+  prefersReducedMotion,
+  SPRING,
+  tween,
+  useFinePointer,
+  usePhone,
+} from '../lib/motion';
 import { useListFlip } from '../lib/listFlip';
+import { useRowGlow } from '../lib/rowGlow';
+import { groupTokens } from '../lib/tokenGroups';
 import { ownsHotkey, useHotkey } from '../lib/shortcuts';
 import { ChainMark, TokenIcon } from './Logos';
 import { Overlay } from './Overlay';
@@ -302,6 +313,12 @@ type BodyProps = {
 /** About a phone screen of token rows (72px each), with headings counted as rows. */
 const FIRST_ROWS = 12;
 
+/** Network marks shown on a token that is on several. */
+const STACK = 3;
+
+/** Rows that fill the desktop dialog. */
+const LONG_LIST = 4;
+
 const TokenPickerBody = memo(function TokenPickerBody({
   value,
   exclude,
@@ -323,6 +340,8 @@ const TokenPickerBody = memo(function TokenPickerBody({
   const [choosingNet, setChoosingNet] = useState(false);
   const [query, setQuery] = useState('');
   const [netQuery, setNetQuery] = useState('');
+  /** The token whose networks are spread out under its row. */
+  const [openToken, setOpenToken] = useState<Symbol | null>(null);
   const list = useRef<HTMLUListElement>(null);
   const netList = useRef<HTMLUListElement>(null);
   const bar = useRef<HTMLDivElement>(null);
@@ -388,10 +407,9 @@ const TokenPickerBody = memo(function TokenPickerBody({
     const listed: { chain: ChainId; token: Token }[] =
       net === 'all'
         ? [chain, ...NETWORK_CHOICES.map((c) => c.id).filter((id) => id !== chain)].flatMap((id) =>
-            (id === chain && tokens ? tokens : tokensFor(id)).map((token) => ({
-              chain: id,
-              token,
-            })),
+            (id === chain && tokens ? tokens : tokensFor(id))
+              .filter((token) => !shownByTwin(id, token.symbol, chain))
+              .map((token) => ({ chain: id, token })),
           )
         : ((net === chain ? tokens : undefined) ?? tokensFor(net)).map((token) => ({
             chain: net,
@@ -404,11 +422,15 @@ const TokenPickerBody = memo(function TokenPickerBody({
     // Tokens the wallet holds lead the list, largest dollar value first. The rest follow by what they traded in the
     // last day; until that is known, or where it is not, they keep the listed order.
     const traded = (r: { chain: ChainId; token: Token }) =>
-      volumes.by[r.chain]?.[r.token.symbol]?.volume ?? -1;
+      volumes.by[r.chain]?.[r.token.symbol]?.volume;
     const mine = found.filter((r) => held(r) > 0).sort((a, b) => worth(b) - worth(a));
-    const rest = found.filter((r) => held(r) <= 0).sort((a, b) => traded(b) - traded(a));
+    const rest = groupTokens(
+      found.filter((r) => held(r) <= 0),
+      chain,
+      traded,
+    );
     return [
-      ...mine.map((r) => ({ ...r, balance: held(r), mine: true })),
+      ...mine.map((r) => ({ ...r, nets: [r.chain], balance: held(r), mine: true })),
       ...rest.map((r) => ({ ...r, balance: 0, mine: false })),
     ];
     // `added` is what tokensFor reads: without it a token just added would be missing from the list.
@@ -460,16 +482,19 @@ const TokenPickerBody = memo(function TokenPickerBody({
     setNet(id);
     setChoosingNet(false);
     setQuery('');
+    setOpenToken(null);
     if (!phone) window.setTimeout(() => searchRef.current?.focus(), 0);
   };
 
+  // A long list keeps the dialog at full height while a search shortens it, so its edge never jumps.
+  const long = !tokens && tokensFor(all ? chain : net).length > LONG_LIST;
   const quick = useMemo(() => {
     const own = tokens ?? tokensFor(chain);
     return own.length > 1 ? own.slice(0, QUICK_PICKS) : [];
   }, [tokens, chain]);
 
   // "By volume" is only said when every network listed answered.
-  const ranked = rows.every((r) => r.mine || r.token.custom || volumes.by[r.chain]);
+  const ranked = rows.every((r) => r.mine || r.token.custom || r.nets.every((n) => volumes.by[n]));
   const ranking = volumes.pending && !q;
 
   // While the wallet's balances on every network are still being read, placeholder rows hold the place the held
@@ -480,7 +505,7 @@ const TokenPickerBody = memo(function TokenPickerBody({
   // Rows only change with the list itself or the selection, not with the search bar or the network menu above them.
   const items = useMemo(() => {
     const masked = (text: string) => (hidden ? '••••' : text);
-    return rows.flatMap(({ chain: on, token: t, mine, balance }, i) => {
+    return rows.flatMap(({ chain: on, token: t, nets, mine, balance }, i) => {
       const address = t.custom?.address ?? NETWORKS[on]?.tokens[t.symbol]?.address;
       const current = on === chain;
       const selected = current && t.symbol === value;
@@ -498,18 +523,24 @@ const TokenPickerBody = memo(function TokenPickerBody({
         </li>
       ) : null;
       if (ranking && !mine) return group ? [group] : [];
+      const several = nets.length > 1;
+      const key = several ? `all:${t.symbol}` : `${on}:${t.symbol}`;
+      const expanded = several && openToken === t.symbol;
+      const toggle = () => setOpenToken(expanded ? null : t.symbol);
       const row = (
-        <li key={`${on}:${t.symbol}`} data-flip={`${on}:${t.symbol}`}>
+        <li key={key} data-flip={key} data-row="" className={several ? 'tpick__multi' : undefined}>
           <button
             type="button"
             className="tpick__row"
             data-token={`${on}:${t.symbol}`}
             aria-current={selected || undefined}
             disabled={current && t.symbol === exclude}
-            onClick={() => onPick(t.symbol, on)}
+            // A tap takes the token on the current network; where it is only on others, it asks which.
+            aria-expanded={several && !current ? expanded : undefined}
+            onClick={() => (several && !current ? toggle() : onPick(t.symbol, on))}
             onKeyDown={(e) => walkRows(e, list.current, searchRef.current)}
           >
-            <TokenOnChain symbol={t.symbol} size={48} chain={on} />
+            <TokenOnChain symbol={t.symbol} size={40} chain={on} badge={!several} />
             <span className="tpick__text">
               {/* A token's own contract picks its name, so an unlisted one leads with the label that carries its address. */}
               <span className="tpick__sym">
@@ -525,10 +556,14 @@ const TokenPickerBody = memo(function TokenPickerBody({
               </span>
               <span className="tpick__sub">
                 {t.custom ? t.name : t.symbol}
-                {address ? <span className="tpick__addr">{short(address)}</span> : null}
+                {several ? (
+                  <span className="tpick__addr">{nets.length} networks</span>
+                ) : (
+                  address && <span className="tpick__addr">{short(address)}</span>
+                )}
               </span>
             </span>
-            {balance > 0 ? (
+            {several ? null : balance > 0 ? (
               <span className="tpick__bal">
                 {/* A token Moor does not list has no price, so its amount stands alone. */}
                 {!t.custom && <b>{masked(worthText(usdOf(balance, t.symbol)))}</b>}
@@ -538,14 +573,68 @@ const TokenPickerBody = memo(function TokenPickerBody({
               t.category && <span className="tpick__tag">{t.category}</span>
             )}
           </button>
+          {several && (
+            <button
+              type="button"
+              className="tpick__where"
+              aria-label={`${t.symbol} on ${nets.length} networks`}
+              aria-expanded={expanded}
+              onClick={toggle}
+              onKeyDown={(e) => walkRows(e, list.current, searchRef.current)}
+            >
+              <span className="tpick__stack">
+                {nets
+                  .filter((n) => n !== 'local')
+                  .slice(0, STACK)
+                  .map((n) => (
+                    <ChainMark key={n} id={n} size={20} />
+                  ))}
+              </span>
+              <AltArrowDownLinear size={16} aria-hidden="true" />
+            </button>
+          )}
         </li>
       );
-      return group ? [group, row] : [row];
+      const choices = expanded
+        ? nets.map((n) => (
+            <li key={`${n}:${t.symbol}`} data-flip={`${n}:${t.symbol}`} data-row="">
+              <button
+                type="button"
+                className="tpick__row tpick__row--on"
+                data-token={`${n}:${t.symbol}`}
+                aria-current={(n === chain && t.symbol === value) || undefined}
+                disabled={n === chain && t.symbol === exclude}
+                onClick={() => onPick(t.symbol, n)}
+                onKeyDown={(e) => walkRows(e, list.current, searchRef.current)}
+              >
+                <ChainMark id={n} size={24} />
+                <span className="tpick__on">{chainOf(n).name}</span>
+                {NETWORKS[n]?.tokens[t.symbol] && (
+                  <span className="tpick__addr">
+                    {short(NETWORKS[n].tokens[t.symbol]!.address)}
+                  </span>
+                )}
+              </button>
+            </li>
+          ))
+        : [];
+      return group ? [group, row, ...choices] : [row, ...choices];
     });
-  }, [rows, chain, value, exclude, hidden, onPick, searchRef, ranked, ranking]);
+  }, [rows, chain, value, exclude, hidden, onPick, searchRef, ranked, ranking, openToken]);
   const shown = useMemo(() => (allRows ? items : items.slice(0, FIRST_ROWS)), [allRows, items]);
   // A search or a balance arriving moves rows: they glide to their new places and new ones rise in.
   useListFlip(list, shown);
+  const glow = useRef<HTMLLIElement>(null);
+  useRowGlow(list, glow, !pasted);
+  // A token opened near the bottom edge brings its networks into view.
+  useEffect(() => {
+    if (!openToken) return;
+    const rows = list.current?.querySelectorAll<HTMLElement>('.tpick__row--on');
+    rows?.[rows.length - 1]?.scrollIntoView({
+      block: 'nearest',
+      behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+    });
+  }, [openToken]);
 
   return (
     <>
@@ -574,7 +663,10 @@ const TokenPickerBody = memo(function TokenPickerBody({
             spellCheck={false}
             aria-label="Search tokens"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setOpenToken(null);
+            }}
             onKeyDown={(e) => walkRows(e, list.current, e.currentTarget)}
           />
           {keyHint && !query && (
@@ -758,7 +850,8 @@ const TokenPickerBody = memo(function TokenPickerBody({
                 Reading your balances
               </p>
             )}
-            <ul className="tpick__list" ref={list} aria-label={label}>
+            <ul className="tpick__list" ref={list} aria-label={label} data-long={long || undefined}>
+              <li className="tpick__glow" ref={glow} aria-hidden="true" />
               {readingMine && <SkeletonRows count={2} />}
               {shown}
               {ranking && <SkeletonRows count={7} />}

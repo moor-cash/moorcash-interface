@@ -82,15 +82,22 @@ export function TokenPeek({ list }: { list: RefObject<HTMLUListElement | null> }
   const mouse = useFinePointer();
   const peek = useHoveredRow(list);
   const card = useRef<HTMLDivElement>(null);
-  const [top, setTop] = useState(0);
+  /** Where the card sits, and whether it was already up: then it glides to the next row instead of jumping. */
+  const [place, setPlace] = useState({ top: 0, glide: false });
+  const up = useRef(false);
   // Read once the picker is open, so the first card already has its line.
   const { charts, settled } = useDayCharts(mouse);
 
   useLayoutEffect(() => {
-    if (!peek || !card.current) return;
+    if (!peek || !card.current) {
+      up.current = false;
+      return;
+    }
     const height = card.current.offsetHeight;
     const centred = peek.row.top + peek.row.height / 2 - height / 2;
-    setTop(Math.max(EDGE, Math.min(centred, window.innerHeight - height - EDGE)));
+    const top = Math.max(EDGE, Math.min(centred, window.innerHeight - height - EDGE));
+    setPlace({ top: Math.round(top), glide: up.current });
+    up.current = true;
   }, [peek, settled]);
 
   if (!mouse) return null;
@@ -107,7 +114,8 @@ export function TokenPeek({ list }: { list: RefObject<HTMLUListElement | null> }
           ref={card}
           className="peek"
           aria-hidden="true"
-          style={{ left: right, top, width: WIDTH }}
+          data-glide={place.glide || undefined}
+          style={{ left: right, top: 0, translate: `0 ${place.top}px`, width: WIDTH }}
           initial={{ opacity: 0, x: -6 }}
           animate={{
             opacity: 1,

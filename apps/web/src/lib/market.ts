@@ -161,6 +161,21 @@ export const tokensFor = (id: ChainId): Token[] => [
     : []),
 ];
 
+/** Dev only: a local fork of Robinhood Chain has the same tokens at the same addresses. */
+const FORK: ChainId[] = LOCAL_CHAIN?.swap?.kind === 'uniswap' ? ['robinhood', 'local'] : [];
+
+/** Whether a list of every network leaves out this chain's token because `current`, its fork or original, shows it. */
+export const shownByTwin = (
+  id: ChainId,
+  symbol: Symbol,
+  current: ChainId,
+  fork: ChainId[] = FORK,
+) =>
+  id !== current &&
+  fork.includes(id) &&
+  fork.includes(current) &&
+  fork.every((c) => POOL_ASSETS[c].some((s) => s === symbol));
+
 /** The dollar stablecoin a chain's screens start on: USDC where it exists, otherwise USDG. */
 export const stableFor = (id: ChainId): Symbol =>
   POOL_ASSETS[id].includes('USDC') ? 'USDC' : 'USDG';

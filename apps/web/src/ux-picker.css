@@ -74,12 +74,15 @@
 .ovl--modal:has(> .dpanel.tpick) {
   align-items: flex-start;
 }
+.dpanel.tpick:has(.tpick__list[data-long]) {
+  height: min(700px, calc(100dvh - 104px));
+}
 .dpanel.tpick {
   transform-origin: 50% 0;
   width: min(420px, 100%);
   max-height: min(700px, calc(100dvh - 104px));
   margin-top: 56px;
-  padding: 16px 16px 8px;
+  padding: 16px 16px 0;
   border-radius: var(--r-md);
   box-shadow: 0 0 0 1px var(--pk-hairline);
 }
@@ -400,11 +403,98 @@
 .tpick .tpick__list {
   position: relative;
   scrollbar-color: var(--hairline) transparent;
+  padding-bottom: 20px;
+}
+/* Chromium draws the standard thin scrollbar with arrow buttons on Windows; its own part takes over there. */
+@supports selector(::-webkit-scrollbar) {
+  .tpick .tpick__list {
+    scrollbar-width: auto;
+    scrollbar-color: auto;
+  }
+  .tpick .tpick__list::-webkit-scrollbar {
+    width: 6px;
+  }
+  .tpick .tpick__list::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  .tpick .tpick__list::-webkit-scrollbar-thumb {
+    border: 0;
+    border-radius: var(--r-pill);
+    background: transparent;
+  }
+  .tpick .tpick__list:hover::-webkit-scrollbar-thumb {
+    background: var(--hairline-strong);
+  }
+}
+/* Rows dissolve at an edge with more list behind it, instead of being cut through. */
+@property --tpick-top {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@property --tpick-bottom {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 28px;
+}
+@supports (animation-timeline: scroll()) {
+  .tpick .tpick__list {
+    -webkit-mask-image: linear-gradient(
+      transparent,
+      #000 var(--tpick-top),
+      #000 calc(100% - var(--tpick-bottom)),
+      transparent
+    );
+    mask-image: linear-gradient(
+      transparent,
+      #000 var(--tpick-top),
+      #000 calc(100% - var(--tpick-bottom)),
+      transparent
+    );
+    animation:
+      tpick-top linear both,
+      tpick-bottom linear both;
+    animation-timeline: scroll(self);
+    animation-range:
+      0 28px,
+      calc(100% - 28px) 100%;
+  }
+}
+@keyframes tpick-top {
+  to {
+    --tpick-top: 28px;
+  }
+}
+@keyframes tpick-bottom {
+  to {
+    --tpick-bottom: 0px;
+  }
+}
+/* The highlight under the mouse (lib/rowGlow.ts). */
+.tpick__glow {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  border-radius: var(--r-md);
+  background: var(--well);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    translate 160ms var(--ease-out),
+    height 160ms var(--ease-out),
+    opacity 120ms var(--ease-out);
+}
+.tpick__glow[data-on] {
+  opacity: 1;
+}
+.tpick__glow[data-arriving] {
+  transition: none;
 }
 .tpick .tpick__row {
-  min-height: 72px;
+  min-height: 64px;
   padding: 8px;
-  gap: 14px;
+  gap: 12px;
   border-radius: var(--r-md);
   transition:
     transform var(--pk-press),
@@ -412,7 +502,7 @@
 }
 @media (hover: hover) and (pointer: fine) {
   .tpick .tpick__row:hover:not(:disabled) {
-    background: var(--well);
+    background: none;
   }
 }
 .tpick .tpick__row:active:not(:disabled) {
@@ -493,6 +583,65 @@
   font-weight: var(--fw-ui);
   color: var(--ink);
 }
+/* ---- A token on several networks: one row, its networks under it on request ---- */
+.tpick__multi {
+  display: flex;
+  align-items: center;
+}
+.tpick__multi .tpick__row {
+  flex: 1;
+  min-width: 0;
+}
+.tpick__where {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  margin-right: 8px;
+  padding: 0 8px;
+  border-radius: var(--r-sm);
+  color: var(--ink-2);
+  transition:
+    transform var(--pk-press),
+    background-color var(--pk-tint);
+}
+.tpick__where:active {
+  transform: scale(0.96);
+}
+@media (hover: hover) and (pointer: fine) {
+  .tpick__where:hover {
+    background: var(--surface-hover);
+  }
+}
+.tpick__where > svg:last-child {
+  transition: transform var(--d-base) var(--ease-settle);
+}
+.tpick__where[aria-expanded='true'] > svg:last-child {
+  transform: rotate(180deg);
+}
+.tpick__stack {
+  display: flex;
+}
+.tpick__stack > * {
+  border-radius: 6px;
+  box-shadow: 0 0 0 2px var(--box);
+}
+.tpick__stack > * + * {
+  margin-left: -5px;
+}
+.tpick .tpick__row--on {
+  min-height: 48px;
+  padding-left: 60px;
+  font-size: var(--fs-base);
+  line-height: 20px;
+}
+.tpick__on {
+  flex: 1;
+  color: var(--ink);
+}
+
 /* What the token is, outlined so it stays quieter than a balance in the same place. */
 .tpick__tag {
   flex: none;
@@ -542,6 +691,9 @@
   background: var(--box);
   box-shadow: var(--ring-strong), var(--elev-3);
   pointer-events: none;
+}
+.peek[data-glide] {
+  transition: translate 200ms var(--ease-out);
 }
 .peek p {
   margin: 0;
@@ -654,8 +806,8 @@
 .tpick__skel {
   display: flex;
   align-items: center;
-  gap: 14px;
-  min-height: 72px;
+  gap: 12px;
+  min-height: 64px;
   padding: 8px;
   animation: tpick-breathe 1.2s ease-in-out infinite alternate;
 }
@@ -666,8 +818,8 @@
 }
 .tpick__skel .tpick__skelicon {
   flex: none;
-  width: 48px;
-  height: 48px;
+  width: 40px;
+  height: 40px;
 }
 .tpick__skel .tpick__skeltext {
   display: grid;
@@ -742,6 +894,10 @@
   .tpick .tpick__clear,
   .tpick__chip,
   .tpick .tpick__row,
+  .tpick__where,
+  .tpick__where > svg:last-child,
+  .tpick__glow,
+  .peek[data-glide],
   .tnets .tnets__row,
   .lbox .lbox__btn,
   .lbox .lbox__caret,
