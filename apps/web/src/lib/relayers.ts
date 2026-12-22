@@ -310,14 +310,16 @@ export async function readRegistry(config: RegistryConfig, rpcUrl: string): Prom
   ])) as [Address, bigint, bigint, Address, bigint];
   const scanned = scannedOf(count);
   const hasRouter = router !== zeroAddress;
-  const [symbol, decimals] = await readStakeMeta(client, config, token);
-  const second = await readMany(client, config, [
-    ...(hasRouter ? [{ address: router, abi: relayRouterAbi, functionName: 'burnBps' }] : []),
-    ...Array.from({ length: scanned }, (_, i) => ({
-      ...reg,
-      functionName: 'relayerAt',
-      args: [BigInt(i)],
-    })),
+  const [[symbol, decimals], second] = await Promise.all([
+    readStakeMeta(client, config, token),
+    readMany(client, config, [
+      ...(hasRouter ? [{ address: router, abi: relayRouterAbi, functionName: 'burnBps' }] : []),
+      ...Array.from({ length: scanned }, (_, i) => ({
+        ...reg,
+        functionName: 'relayerAt',
+        args: [BigInt(i)],
+      })),
+    ]),
   ]);
   const burnBps = hasRouter ? Number(second[0]) : null;
   const addresses = second.slice(hasRouter ? 1 : 0) as Address[];

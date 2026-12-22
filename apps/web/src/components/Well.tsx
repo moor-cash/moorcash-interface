@@ -193,7 +193,7 @@ export function Well({
               blur={0}
             >
               {loading ? (
-                <span className="skel skel--sm" aria-label="Loading" />
+                <span className="skel skel--sm" role="img" aria-label="Loading" />
               ) : (
                 mask(`${shortAmount(balance)} ${token}`)
               )}

@@ -14,15 +14,23 @@ import { DEMO_ACTIONS, EXAMPLE_NAMES, exampleGov } from '../vote/example';
 import { AddressNames } from '../vote/addressNames';
 import { RiskNote, RulesCard } from '../vote/parts';
 import { draftGov, pendingOf } from '../vote/pending';
-import { ProposalDetail } from '../vote/ProposalDetail';
-import { ListHead, ProposalList, ProposalListLoading, ProposeButton } from '../vote/ProposalList';
+import { DetailLoading, ProposalDetail } from '../vote/ProposalDetail';
+import {
+  ListHead,
+  ProposalList,
+  ProposalListLoading,
+  ProposeButton,
+  SideLoading,
+} from '../vote/ProposalList';
 import { ProposeFlow } from '../vote/ProposeFlow';
 import { useGovernance } from '../vote/useGovernance';
 import '../vote/vote.css';
 
+// The view only fades as a whole; its header, content and side cards rise in their own short cascade
+// (premium/vote.css), so a second rise here would double the travel.
 const viewMotion = {
-  initial: { opacity: 0, y: 6 },
-  animate: { opacity: 1, y: 0, transition: { duration: DURATION.med, ease: EASE_OUT } },
+  initial: { opacity: 0 },
+  animate: { opacity: 1, transition: { duration: DURATION.med, ease: EASE_OUT } },
   exit: { opacity: 0, transition: { duration: 0.1, ease: EASE_OUT } },
 };
 
@@ -161,16 +169,20 @@ export default function VotePage({
     content = <ReadError customRpc={status.customRpc} onRetry={reload} />;
   } else if (status.kind === 'loading') {
     key = 'loading';
-    content = (
-      <>
-        <ListHead />
-        <div className="vpage">
-          <div className="vpage__main">
-            <ProposalListLoading />
+    content =
+      view.view === 'proposal' ? (
+        <DetailLoading />
+      ) : (
+        <>
+          <ListHead />
+          <div className="vpage">
+            <div className="vpage__main">
+              <ProposalListLoading />
+            </div>
+            <SideLoading />
           </div>
-        </div>
-      </>
-    );
+        </>
+      );
   } else if (view.view === 'proposal') {
     const proposal = status.proposals.find((p) => p.id === view.id);
     key = `proposal:${view.id}`;

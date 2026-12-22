@@ -1,0 +1,59 @@
+import { poolAbi, vaultAbi } from '@moor/contracts';
+import { BaseError, encodeErrorResult, type Hex } from 'viem';
+import { describe, expect, it } from 'vitest';
+
+import { depositLimit, poolError } from '../src/private/poolErrors';
+import { runErrorText } from '../src/swap/inlineRun';
+
+/** A node's answer to a call the contracts refuse: the revert data sits on the cause. */
+const refusal = (data: Hex) =>
+  new BaseError(`Execution reverted with reason: custom error ${data}.`, {
+    cause: Object.assign(new Error('execution reverted'), { data }),
+  });
+
+const aboveCap = encodeErrorResult({
+  abi: vaultAbi,
+  errorName: 'DepositAboveCap',
+  args: [4_849_985_333_000_000_000_000n, 100n * 10n ** 18n],
+});
+
+describe('pool errors', () => {
+  it('words a deposit above the cap, which the vault raises rather than the pool', () => {
+    expect(aboveCap.startsWith('0xd60713b9')).toBe(true);
+    expect(poolError(refusal(aboveCap))).toBe(
+      'That is more than one deposit can be. Nothing was sent.',
+    );
+  });
+
+  it('words an error of the pool itself', () => {
+    const data = encodeErrorResult({ abi: poolAbi, errorName: 'UnknownRoot', args: [1n] });
+    expect(poolError(refusal(data))).toMatch(/^The pool moved on/);
+  });
+
+  it('names an error it has no words for, and leaves other failures alone', () => {
+    const data = encodeErrorResult({ abi: vaultAbi, errorName: 'NoSwapPending' });
+    expect(poolError(refusal(data))).toBe('The pool refused it (NoSwapPending). Nothing was sent.');
+    expect(poolError(refusal('0x12345678'))).toBeNull();
+    expect(poolError(new Error('offline'))).toBeNull();
+  });
+
+  it('refuses an amount above the cap by name, and takes one at the cap', () => {
+    const cap = 100n * 10n ** 18n;
+    expect(depositLimit(cap + 1n, cap, 18, 'ETH')).toBe(
+      'One deposit can be up to 100 ETH. Enter a smaller amount.',
+    );
+    expect(depositLimit(cap, cap, 18, 'ETH')).toBeNull();
+    expect(depositLimit(300_000_000_000n, 250_000_000_000n, 6, 'USDC')).toBe(
+      'One deposit can be up to 250,000 USDC. Enter a smaller amount.',
+    );
+  });
+
+  it('never shows raw revert data under the button', () => {
+    expect(runErrorText(refusal(aboveCap))).toBe(
+      'The network refused this transaction. Nothing was sent.',
+    );
+    expect(runErrorText(new Error('The transaction failed onchain.'))).toBe(
+      'The transaction failed onchain.',
+    );
+  });
+});

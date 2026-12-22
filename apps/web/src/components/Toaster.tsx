@@ -3,7 +3,7 @@ import { AnimatePresence, m } from 'motion/react';
 import { CloseLinear } from './icons';
 
 import { chainOf } from '../lib/market';
-import { exitTween, SPRING, tween } from '../lib/motion';
+import { exitTween, SPRING } from '../lib/motion';
 import { useSessionStatus, useToasts, type Toast } from '../lib/session';
 import { Mark } from './Mark';
 import { Swap } from './Presence';
@@ -13,15 +13,15 @@ const LIFE_MS = 5000;
 /** Never more than this many notices at once; a new one pushes the oldest out. */
 const MAX_SHOWN = 3;
 
-// A notice rises 16px from 97% on a spring; the others glide to their new places on the shared layout spring rather
-// than jumping. Leaving is shorter than arriving: the notice shrinks a little as it fades, so it recedes instead of
-// blinking out.
-const enter = { opacity: 0, y: 16, scale: 0.97 };
+// A notice rises 12px from 97% on a long-tailed ease-out; the others glide to their new places on the shared layout
+// spring rather than jumping. Leaving is shorter than arriving: the notice shrinks a little as it fades, so it recedes
+// instead of blinking out. Transform and opacity only, so a notice landing mid-swap never drops a frame.
+const enter = { opacity: 0, y: 12, scale: 0.97 };
 const shown = {
   opacity: 1,
   y: 0,
   scale: 1,
-  transition: { default: SPRING.gentle, opacity: tween(0.2) },
+  transition: { duration: 0.24, ease: [0.16, 1, 0.3, 1] as const },
 };
 const leave = { opacity: 0, y: 6, scale: 0.96, transition: exitTween() };
 const reflow = { layout: SPRING.layout };

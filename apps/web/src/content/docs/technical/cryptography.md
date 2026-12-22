@@ -4,7 +4,7 @@ description: The proof system, hash and encryption Moor uses, and what is still 
 slug: technical/cryptography
 group: Technical
 order: 11
-updated: 2026-12-15
+updated: 2026-12-22
 ---
 
 # Cryptography
@@ -24,11 +24,11 @@ One circuit covers every action and every chain, with one verifying key. That ke
 
 ## The trusted setup ceremony
 
-Groth16 needs a one-time setup for each circuit. The setup has two phases, and it is safe if each phase had at least one participant who was honest and destroyed their secret. Moor's ceremony has not happened yet. It runs once, after the circuit is final.
+Groth16 needs a one-time setup for each circuit. The setup has two phases, and it is safe if each phase had at least one participant who was honest and destroyed their secret. Moor's ceremony finished in December 2026, and its [transcript](https://github.com/moor-cash/moorcash-ceremony/blob/main/TRANSCRIPT.md) lists every contribution.
 
 ## Before real funds
 
-Neither the ceremony nor the independent cryptographic review has happened. Until both are done, treat every privacy and safety property on these pages as a design goal.
+The independent cryptographic review has not happened. Until it is done, treat every privacy and safety property on these pages as a design goal.
 
 ## Limits
 

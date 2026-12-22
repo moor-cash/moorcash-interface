@@ -188,19 +188,48 @@ export function ProposalList({ live }: { live: LiveGov | null }) {
   );
 }
 
-/** Three placeholder rows while Governance is read; they pulse in opacity only. */
+/**
+ * Placeholders shaped like the filter and three proposal rows while Governance is read, so the list lands where its
+ * outline already sat. They pulse in opacity only.
+ */
 export function ProposalListLoading() {
   return (
     <div className="vlist" aria-busy="true" aria-label="Loading proposals">
+      <span className="vghost vghost--filter" aria-hidden="true" />
       <ul className="vrows">
         {[0, 1, 2].map((i) => (
           <li key={i} className="vrow vrow--ghost">
-            <span className="vghost vghost--chip" />
+            <span className="vrow__top">
+              <span className="vghost vghost--chip" />
+              <span className="vghost vghost--when" />
+            </span>
             <span className="vghost vghost--title" />
             <span className="vghost vghost--meta" />
+            <span className="vghost vghost--bar" />
           </li>
         ))}
       </ul>
+    </div>
+  );
+}
+
+/** The side panel's outline while Governance is read: voting power, then the rules. */
+export function SideLoading() {
+  return (
+    <div className="vpage__side" aria-hidden="true">
+      {[3, 5].map((rows, card) => (
+        <div key={card} className="vcard vghostcard">
+          <span className="vghost vghost--head" />
+          <span className="vghostcard__rows">
+            {Array.from({ length: rows }, (_, i) => (
+              <span key={i} className="vghostcard__row">
+                <span className="vghost vghost--key" />
+                <span className="vghost vghost--val" />
+              </span>
+            ))}
+          </span>
+        </div>
+      ))}
     </div>
   );
 }

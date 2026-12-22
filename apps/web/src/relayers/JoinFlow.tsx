@@ -1,6 +1,6 @@
 import { useId, useState } from 'react';
 import { AnimatePresence, m } from 'motion/react';
-import { ArrowLeftLinear, ArrowRightLinear, CheckLinear } from '../components/icons';
+import { ArrowLeftLinear, CheckLinear } from '../components/icons';
 
 import { AutoHeight } from '../components/AutoHeight';
 import { Stepper } from '../components/chain/Stepper';
@@ -66,7 +66,7 @@ function Rules({ live }: { live: LiveRegistry | null }) {
         <p className="vlock__foot">
           Set at deployment. Only a passed Governance vote can change them, after its timelock.{' '}
           <Link className="vlink" href={VOTE_PATH}>
-            See Vote
+            Open Governance
           </Link>
         </p>
       </Card>
@@ -102,7 +102,7 @@ function Rules({ live }: { live: LiveRegistry | null }) {
       <p className="vlock__foot">
         Only a passed Governance vote can change these, after its timelock.{' '}
         <Link className="vlink" href={VOTE_PATH}>
-          See Vote
+          Open Governance
         </Link>
       </p>
     </Card>
@@ -191,8 +191,10 @@ function Form({
       <Reveal show={check.ready}>
         <m.div variants={stepVariants} custom={1} initial="initial" animate="animate">
           <div className="rl-join__register">
-            <label className="vfield" htmlFor={`${id}-amt`}>
-              <span className="vfield__label">Amount</span>
+            <div className="vfield">
+              <label className="vfield__label" htmlFor={`${id}-amt`}>
+                Amount
+              </label>
               <span className="vfield__box" data-bad={hint.block || undefined}>
                 <input
                   id={`${id}-amt`}
@@ -216,7 +218,7 @@ function Form({
               <span className="vfield__hint">
                 In your wallet: {amountText(account.wallet, decimals)} {symbol}
               </span>
-            </label>
+            </div>
             <p className={hint.block ? 'verr' : 'rl-hint'} role={hint.block ? 'alert' : undefined}>
               {hint.text}
             </p>
@@ -274,8 +276,10 @@ function PreviewForm({ probe }: { probe: FeeProbe }) {
   return (
     <Card title="Register" className="rl-join__form">
       <UrlField value={url} onChange={setUrl} check={check} />
-      <label className="vfield" htmlFor={`${id}-amt`}>
-        <span className="vfield__label">Amount</span>
+      <div className="vfield">
+        <label className="vfield__label" htmlFor={`${id}-amt`}>
+          Amount
+        </label>
         <span className="vfield__box">
           <input
             id={`${id}-amt`}
@@ -287,7 +291,7 @@ function PreviewForm({ probe }: { probe: FeeProbe }) {
           />
           <span className="vfield__unit">Stake token</span>
         </span>
-      </label>
+      </div>
       <div className="rl-join__register">
         <Stepper
           steps={[
@@ -380,7 +384,6 @@ export function JoinFlow({
         <p>This wallet is already registered as {hostOf(account.url) ?? account.url}.</p>
         <Link className="vlink" href={`${RELAYERS_PATH}/${account.address}`}>
           Manage it
-          <ArrowRightLinear size={16} aria-hidden="true" />
         </Link>
       </div>
     );

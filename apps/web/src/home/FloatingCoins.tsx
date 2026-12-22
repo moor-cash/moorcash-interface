@@ -29,6 +29,23 @@ const LOGOS: Logo[] = [
   { symbol: 'POL', color: '#8247e5', src: '/logos/matic.webp' },
 ];
 
+/**
+ * Blur radii, as a share of the logo's size, that scripts/soften-logos.mjs draws ahead of time, and the room it leaves
+ * around each logo. The blur is in the picture because Safari on iPhone cuts a CSS blur off square, at the edge of the
+ * box, once anything around it moves.
+ */
+const SOFT_LEVELS = [0.035, 0.075, 0.14, 0.25];
+const SOFT_PAD = 0.75;
+
+/** The drawn blur nearest to the wanted one, by ratio. */
+function softLevel(blur: number, size: number) {
+  const off = (level: number) => Math.abs(Math.log(level / (blur / size)));
+  return SOFT_LEVELS.reduce(
+    (best, level, i) => (off(level) < off(SOFT_LEVELS[best]!) ? i : best),
+    0,
+  );
+}
+
 const HEADER = 72;
 const PHONE = 520;
 
@@ -40,7 +57,7 @@ type Item = {
   fx: number;
   fy: number;
   size: number;
-  blur: number;
+  soft: number;
   opacity: number;
   rotate: number;
   floatS: number;
@@ -59,9 +76,12 @@ function mulberry32(seed: number) {
   };
 }
 
-/** True when a coin at (x, y), grown to its hover size plus a margin, would touch any of the kept-clear boxes. */
-function hits(x: number, y: number, size: number, rects: Rect[]) {
-  const r = (size * 1.2) / 2 + 28;
+/**
+ * True when a coin at (x, y) would touch any of the kept-clear boxes, counting the size it grows to on hover and a
+ * margin. A phone has no hover and little room, so there it counts only the coin, its blur and its drift.
+ */
+function hits(x: number, y: number, size: number, rects: Rect[], phone: boolean) {
+  const r = phone ? size / 2 + 14 : (size * 1.2) / 2 + 28;
   return rects.some((b) => x + r > b.left && x - r < b.right && y + r > b.top && y - r < b.bottom);
 }
 
@@ -77,7 +97,7 @@ function layout(w: number, h: number, rects: Rect[]): Item[] {
   const between = (a: number, b: number) => a + rand() * (b - a);
   // Fewer coins on a narrower window, so a small screen stays calm: all of them from 1600px, down to 8 at 900px.
   const n = phone
-    ? 10
+    ? 8
     : Math.round(8 + (LOGOS.length - 8) * Math.min(1, Math.max(0, (w - 900) / 700)));
   const [small, large] = phone ? [32, 64] : [40, 112];
   const sizes = Array.from({ length: n }, (_, i) =>
@@ -105,8 +125,8 @@ function layout(w: number, h: number, rects: Rect[]): Item[] {
       let pick: { x: number; y: number; score: number } | null = null;
       for (let tries = 0; tries < 600; tries++) {
         const x = between(lo, hi);
-        const y = between(top + size / 2, h - 48 - size / 2);
-        if (hits(x, y, size, rects)) continue;
+        const y = between(top + size / 2, h - (phone ? 0 : 48) - size / 2);
+        if (hits(x, y, size, rects, phone)) continue;
         // Distance to the nearest coin, edge to edge, so a big coin claims more room than a small one.
         const score = placed.length
           ? Math.min(...placed.map((o) => Math.hypot(o.x - x, o.y - y) - (o.size + size) / 2))
@@ -131,10 +151,10 @@ function layout(w: number, h: number, rects: Rect[]): Item[] {
     fx: x / w,
     fy: y / h,
     size,
-    // The reference's rule: smaller coins sit further back, so they blur more.
+    // Smaller coins sit further back, so they blur more.
     // On phones the coins sit behind the text, so they stay soft enough not to fight it.
-    blur: phone ? 260 / size : 420 / size,
-    opacity: phone ? between(0.5, 0.75) : between(0.55, 0.95),
+    soft: softLevel((phone ? 260 : 420) / size, size),
+    opacity: phone ? between(0.4, 0.6) : between(0.55, 0.95),
     rotate: Math.round(between(-12, 12)),
     floatS: between(5, 8),
     spinS: between(9, 15),
@@ -144,14 +164,32 @@ function layout(w: number, h: number, rects: Rect[]): Item[] {
 
 function measure(el: HTMLElement, content: HTMLElement | null): Rect[] {
   const origin = el.getBoundingClientRect();
-  // A phone has no room beside the card, so the coins fill the hero as a soft backdrop instead.
-  if (origin.width <= PHONE) return [];
   const rel = (r: DOMRect): Rect => ({
     left: r.left - origin.left,
     top: r.top - origin.top,
     right: r.right - origin.left,
     bottom: r.bottom - origin.top,
   });
+  // A phone has no room beside the text, so the coins sit softly behind it. The card is kept clear, because its solid
+  // ground would cut them off straight, and so are the wordmark and Connect.
+  if (origin.width <= PHONE) {
+    const corner = { top: 0, bottom: HEADER - 8 };
+    const kept: Rect[] = [
+      { ...corner, left: 0, right: 72 },
+      { ...corner, left: origin.width - 104, right: origin.width },
+    ];
+    const card = content?.children[1];
+    if (content && card instanceof HTMLElement) {
+      // Offsets, unlike the drawn box, are not thrown off by the card still sliding in.
+      const top =
+        content.getBoundingClientRect().top -
+        origin.top +
+        card.offsetTop -
+        (card.offsetParent === content ? 0 : content.offsetTop);
+      kept.push({ left: 0, right: origin.width, top, bottom: top + card.offsetHeight });
+    }
+    return kept;
+  }
   const rects = content ? [...content.children].map((b) => rel(b.getBoundingClientRect())) : [];
   // The "See what it does" scroll hint at the bottom of the hero, with a little room around it.
   const hint = el.closest('section')?.querySelector('.home-scroll');
@@ -172,7 +210,7 @@ function measure(el: HTMLElement, content: HTMLElement | null): Rect[] {
 }
 
 /**
- * The hero's token field, blurred like the reference and kept clear of the content. The layout is seeded and built
+ * The hero's token field, blurred and kept clear of the content. The layout is seeded and built
  * once; a resize scales it and hides any coin that would now touch the content, without remounting a single coin.
  * On phones they become a faint backdrop behind the content.
  */
@@ -200,7 +238,7 @@ export function FloatingCoins({ content }: { content: RefObject<HTMLElement | nu
       }
       setSize((s) => (s.w === w && s.h === h ? s : { w, h }));
       const blocked = built
-        .filter((c) => hits(c.fx * w, c.fy * h, c.size, rects))
+        .filter((c) => hits(c.fx * w, c.fy * h, c.size, rects, w <= PHONE))
         .map((c) => c.logo.symbol);
       setHidden((prev) =>
         prev.size === blocked.length && blocked.every((s) => prev.has(s)) ? prev : new Set(blocked),
@@ -242,7 +280,6 @@ export function FloatingCoins({ content }: { content: RefObject<HTMLElement | nu
               left: x,
               top: c.fy * size.h,
               ['--s' as string]: `${c.size}px`,
-              ['--blur' as string]: `${c.blur.toFixed(1)}px`,
               ['--o' as string]: c.opacity.toFixed(2),
               ['--rot' as string]: `${c.rotate}deg`,
               ['--float' as string]: `${c.floatS.toFixed(2)}s`,
@@ -255,13 +292,24 @@ export function FloatingCoins({ content }: { content: RefObject<HTMLElement | nu
               <div className="fc__spin">
                 <div className="fc__coin">
                   <img
+                    className="fc__soft"
                     decoding="async"
-                    src={c.logo.src}
+                    src={c.logo.src.replace('/logos/', '/logos/soft/').replace('.', `-${c.soft}.`)}
                     alt=""
-                    width={c.size}
-                    height={c.size}
+                    style={{ inset: `${-100 * SOFT_PAD}%`, width: `${100 + 200 * SOFT_PAD}%` }}
                     draggable={false}
                   />
+                  {size.w > PHONE && (
+                    <img
+                      className="fc__sharp"
+                      decoding="async"
+                      src={c.logo.src}
+                      alt=""
+                      width={c.size}
+                      height={c.size}
+                      draggable={false}
+                    />
+                  )}
                 </div>
               </div>
             </div>

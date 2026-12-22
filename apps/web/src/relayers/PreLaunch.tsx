@@ -1,6 +1,5 @@
 import {
   ArrowLeftLinear,
-  ArrowRightLinear,
   FireBold,
   HourglassBold,
   LayersMinimalisticBold,
@@ -34,7 +33,7 @@ const STEPS = [
     title: 'Register a URL and stake the registry’s token.',
   },
   {
-    icon: <IconChip icon={ShuffleLinear} hue="violet" />,
+    icon: <IconChip icon={ShuffleLinear} hue="robin" />,
     title: 'The app picks one at random among the cheapest, weighted by stake.',
   },
   {
@@ -79,7 +78,6 @@ export function NotLiveRelayer({ address }: { address: Address }) {
         <p>This relayer can’t be looked up until the registry is live.</p>
         <Link className="vlink vlink--sm" href={EXAMPLE_PATH}>
           See an example relayer page
-          <ArrowRightLinear size={16} aria-hidden="true" />
         </Link>
       </section>
     </div>

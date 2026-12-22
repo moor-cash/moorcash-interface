@@ -1,0 +1,386 @@
+/* Premium pass: chrome. Loaded last, so rules here refine the shared styles without editing them. */
+
+/* One depth for everything that floats over the page (header menus, preferences, toasts) and a deeper one for the
+   side drawer. Menus carry no outline in light: a tight contact shadow and a wide, faint ambient one give the edge,
+   with no grey halo. On a near-black page a shadow barely reads, so dark adds a lit top edge and the faintest ring. */
+:root,
+[data-theme='light'] {
+  --chrome-float:
+    0 1px 2px rgb(11 13 12 / 0.05), 0 2px 8px -2px rgb(11 13 12 / 0.04),
+    0 18px 40px -14px rgb(11 13 12 / 0.14);
+  --chrome-drawer:
+    0 0 0 1px var(--hairline), 0 2px 8px -2px rgb(11 13 12 / 0.05),
+    0 32px 72px -24px rgb(11 13 12 / 0.22);
+}
+[data-theme='dark'] {
+  --chrome-float:
+    inset 0 1px 0 rgb(255 255 255 / 0.05), 0 0 0 1px var(--hairline-faint),
+    0 2px 6px -2px rgb(0 0 0 / 0.35), 0 20px 44px -12px rgb(0 0 0 / 0.6);
+  --chrome-drawer:
+    inset 0 1px 0 rgb(255 255 255 / 0.045), 0 0 0 1px var(--hairline),
+    0 32px 72px -20px rgb(0 0 0 / 0.7);
+}
+/* Menus, dialogs and the drawer open on this curve: it answers in the first frame and spends the rest of its time
+   settling, so a panel feels placed rather than thrown. The motion panels use the same numbers in JS. */
+:root {
+  --chrome-open: cubic-bezier(0.16, 1, 0.3, 1);
+  --chrome-open-d: 240ms;
+}
+
+/* ---- One radius scale for the chrome ----
+   Frames that float over the page are 16px, the tiles and fields inside them 12px, and the buttons 10px, so every
+   nested corner sits inside its parent's curve instead of fighting it. */
+.nav__drop.bmenu,
+.nav__drop:not(.bmenu),
+.prefs__panel,
+.dpanel,
+.dpanel.cw,
+.drawer__panel,
+.toast:not(.toast--status) {
+  border-radius: 16px;
+}
+.msheet {
+  border-radius: 16px 16px 0 0;
+}
+.bmenu .atile,
+.tmenu .atile,
+.mmenu .atile,
+.nav__drop:not(.bmenu) .nav__item,
+.cw__wallet,
+.wcard__addr,
+.hist__row,
+.prefs__seg {
+  border-radius: 12px;
+}
+.top .pill,
+.prefs__btn,
+.brand__caret,
+.nav__link,
+.drawer__close,
+.cw__icon,
+.hist__tab,
+.hist-net__btn,
+.hist-detail__back,
+.prefs__seg button {
+  border-radius: 10px;
+}
+.wcard {
+  border-radius: 16px;
+}
+@media (max-width: 640px) {
+  .drawer__panel {
+    border-radius: 16px 16px 0 0;
+  }
+}
+
+/* ---- Header ---- */
+/* The frosted layer under a scrolled bar: slightly clearer glass and a deeper blur, so the page shows through as
+   colour rather than as shapes. */
+.top::before {
+  background: color-mix(in srgb, var(--bg) 74%, transparent);
+  -webkit-backdrop-filter: blur(20px) saturate(1.5);
+  backdrop-filter: blur(20px) saturate(1.5);
+}
+/* The address mark's edge follows the ink, so it stays a faint outline in dark instead of vanishing. */
+.wface__avatar {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 10%, transparent);
+}
+/* History and Settings sit in the bar like the wallet beside them: no frame, no fill, a soft tint only under the
+   pointer. Connect stays the one solid button in the bar. */
+.top .pill.top__wide {
+  background: transparent;
+  box-shadow: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .top .pill.top__wide:hover,
+  .top .pill--icon:hover {
+    background: var(--surface-hover);
+    box-shadow: none;
+  }
+}
+.top .pill.top__wide svg,
+.top .pill--icon svg {
+  color: var(--chrome-muted);
+  transition: color var(--chrome-tint);
+}
+@media (hover: hover) and (pointer: fine) {
+  .top .pill.top__wide:hover svg,
+  .top .pill--icon:hover svg {
+    color: var(--ink);
+  }
+}
+
+/* ---- Floating panels ---- */
+.nav__drop:not(.bmenu),
+.nav__drop.bmenu,
+.prefs__panel {
+  box-shadow: var(--chrome-float);
+}
+/* Tiles in the menus answer the pointer with a deeper tint only; the disc holds its size so nothing grows under it. */
+@media (hover: hover) and (pointer: fine) {
+  :is(.bmenu, .tmenu, .mmenu) .atile:hover:not(:disabled) .atile__disc {
+    transform: none;
+  }
+}
+/* The shared tile tints itself with the brand colour, which is black now: in the menus that gave a heavy grey tile with
+   a dark ring, and a solid black or white disc behind every glyph. Here the tiles sit on the calm neutral surface and
+   each glyph is the bare destination icon in its own hue (NAV_GLYPHS), like every other content icon. */
+:is(.bmenu, .tmenu, .mmenu) .atile,
+[data-theme='dark'] :is(.bmenu, .tmenu, .mmenu) .atile {
+  background: var(--surface-soft);
+  box-shadow: none;
+  color: var(--ink);
+}
+:is(.bmenu, .tmenu, .mmenu) .atile::before,
+[data-theme='dark'] :is(.bmenu, .tmenu, .mmenu) .atile::before {
+  background: var(--surface-hover);
+}
+:is(.bmenu, .tmenu, .mmenu) .atile:is([aria-current='true'], [aria-current='page']) {
+  box-shadow: inset 0 0 0 1px var(--hairline);
+}
+:is(.bmenu, .tmenu, .mmenu) .atile__disc {
+  background: none;
+  color: var(--ic-fg, var(--ink-2));
+}
+:is(.bmenu, .tmenu, .mmenu) .atile:focus-visible {
+  outline-color: var(--ink);
+}
+/* The note under the theme switch is the one aside in the panel, so it reads a step quieter than the control. */
+.prefs__note {
+  text-wrap: pretty;
+}
+
+/* ---- Toasts ---- */
+/* The tone already lives in the mark, so the notice drops its edge rail and sits on the shared float depth. */
+.toast {
+  padding-left: 10px;
+  box-shadow: var(--chrome-float);
+}
+.toast:not(.toast--status)::before {
+  content: none;
+}
+.toast--status {
+  padding-left: 14px;
+}
+/* Figures in a notice ("Found 2 new private notes") keep their width as they change. */
+.toast__text {
+  font-variant-numeric: tabular-nums;
+  text-wrap: pretty;
+}
+/* A press that dips, not one that shrinks out from under the finger. */
+.toast button:active {
+  transform: scale(0.96);
+}
+
+/* ---- Side drawer (Wallet, History, Settings) ---- */
+.drawer__panel,
+[data-theme='dark'] .drawer__panel {
+  box-shadow: var(--chrome-drawer);
+}
+/* The panel slides in on the chrome's opening curve, inside the 200 to 250 ms the menus and dialogs use. Only the
+   enter is retimed; the exit keeps its own shorter clock, which the close handler waits on. */
+.drawer__panel,
+.drawer,
+.drawer__body > * {
+  animation-duration: var(--chrome-open-d);
+  animation-timing-function: var(--chrome-open);
+}
+/* The phone sheet and its scrim rise on the same curve and clock. Closing and a swipe keep their own, more specific
+   timings. */
+.msheet,
+.ovl.ovl--sheet {
+  transition-duration: var(--chrome-open-d);
+  transition-timing-function: var(--chrome-open);
+}
+.drawer__body {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--ink) 16%, transparent) transparent;
+}
+.drawer__head h2 {
+  text-wrap: balance;
+}
+
+/* Wallet card: the badge takes a hairline rather than a full rule, and every address and figure is set on even
+   columns, so a balance landing or an address rotating never shifts the row. */
+.wcard__badge {
+  box-shadow: inset 0 0 0 1px var(--hairline);
+}
+.wcard__val,
+.hold__total,
+.hold__amt {
+  font-variant-numeric: tabular-nums;
+}
+/* Addresses arrive already cut in the middle, so a second ellipsis would hide the tail people check against. The
+   address and its buttons keep their own width; the label takes what is left. */
+.wcard__addr {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+}
+.wcard__val:not(.wcard__val--muted) {
+  overflow: visible;
+  text-overflow: clip;
+}
+/* A phone has no room for label, address and two buttons on one line: the label goes on top, and the address and its
+   buttons share the line below, the buttons held to the right edge. */
+@media (max-width: 520px) {
+  .wcard__addr:has(.wcard__acts) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 2px;
+  }
+  .wcard__addr:has(.wcard__acts) .wcard__kind {
+    grid-column: 1 / -1;
+  }
+  .wcard__addr:has(.wcard__acts) .wcard__val {
+    grid-column: 1;
+    text-align: left;
+  }
+  .wcard__acts {
+    grid-column: 2;
+    justify-self: end;
+  }
+}
+
+/* The move-in button spans the panel, so its label stays on one line beside the shield. */
+.split--one,
+.split--one .split__btn {
+  width: 100%;
+}
+.split--one .split__btn {
+  white-space: nowrap;
+}
+
+/* Wallet balances roll in place (RollingNumber). The base rules size every span inside an amount as the small dollar
+   line, so the figure's own columns take the size and colour of the line they sit on. */
+.hold__amt b .roll,
+.hold__amt b .roll span {
+  font-size: inherit;
+  line-height: inherit;
+  color: inherit;
+}
+
+/* History rows: the chevron leans toward the entry it opens, and money columns keep their width as figures change. */
+.hist__chev {
+  transition:
+    translate var(--d-base) var(--ease-out),
+    color var(--d-fast) var(--ease-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  .hist__row:hover .hist__chev {
+    translate: 2px 0;
+    color: var(--ink-2);
+  }
+}
+.hist__side,
+.hist-detail__amt {
+  font-variant-numeric: tabular-nums;
+}
+/* Empty history: one quiet glyph in a light grey circle above the line, the same calm mark every empty state uses. */
+.hist-empty .ic-chip {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: var(--well);
+  color: var(--ink-3);
+}
+.hist-empty .ic-chip > svg {
+  width: 24px;
+  height: 24px;
+}
+
+/* ---- Connect a wallet ---- */
+/* The connected wallet already says so in its status line with a green dot; the extra lime rail on its edge goes. */
+.cw__wallet[aria-current='true']::before {
+  content: none;
+}
+.cw__status {
+  font-variant-numeric: tabular-nums;
+}
+/* A row is one line of name over one line of detail; a long detail trims at the end instead of pushing the row taller
+   and leaving the status stranded across a gap. */
+.cw__name small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---- Footer ---- */
+/* A hairline rather than a full rule, and links that ease into ink instead of switching. */
+.sitefoot {
+  border-top-color: var(--hairline);
+}
+.sitefoot__bar {
+  background: var(--hairline);
+}
+.sitefoot a {
+  transition: color var(--d-fast) var(--ease-out);
+}
+.sitefoot__support svg {
+  transition: translate var(--d-base) var(--ease-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  .sitefoot__support:hover svg {
+    translate: 0 -1px;
+  }
+}
+
+/* The wordmark answers a press like the links beside it. */
+.brand {
+  transition: opacity var(--d-press) var(--ease-out);
+}
+.brand:active {
+  opacity: 0.7;
+}
+
+/* ---- Second pass ---- */
+
+/* Connect: hover deepens the lime fill only. The extra brightness filter on top fought that tint and repainted the
+   button every frame of the fade. */
+@media (hover: hover) and (pointer: fine) {
+  .top .pill--strong:hover {
+    filter: none;
+  }
+}
+
+/* Wallet section headings sit at the drawer title's weight, so the panel reads as one quiet column of labels. */
+.wsec > h3 {
+  font-weight: var(--fw-ui);
+}
+/* The refresh button dips like every other press in the chrome rather than collapsing under the finger. */
+.wsec__sync:active {
+  transform: scale(0.96);
+}
+
+/* Copy to check: the two glyphs cross over in place, each shrinking and blurring out as the other sharpens in, so the
+   swap reads as one mark changing rather than two icons blinking. */
+.copy-chip__icon > * {
+  transition:
+    opacity var(--d-fast) var(--ease-out),
+    transform var(--d-base) var(--ease-out),
+    filter var(--d-base) var(--ease-out);
+}
+.copy-chip__icon > :last-child,
+.copy-chip[data-copied] .copy-chip__icon > :first-child {
+  transform: scale(0.25);
+  filter: blur(4px);
+}
+.copy-chip[data-copied] .copy-chip__icon > :last-child {
+  filter: none;
+}
+
+/* A filter that matches nothing uses the drawer's one empty mark, a step tighter since the tabs sit just above it. */
+.hist > .hist-empty {
+  padding-block: 32px 16px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .msheet,
+  .ovl.ovl--sheet {
+    transition-duration: 1ms;
+  }
+  .hist__chev,
+  .sitefoot__support svg,
+  .top .pill.top__wide svg,
+  .top .pill--icon svg,
+  .copy-chip__icon > * {
+    transition: none;
+  }
+}

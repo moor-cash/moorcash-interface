@@ -19,6 +19,7 @@ import { REGISTRY_FAILED } from '../lib/relayersTx';
 import { toUnits } from '../lib/units';
 import { cleanAmount, plainAmount, unstakeWarnings } from './rules';
 import { DemoNote } from './DemoNote';
+import { Figure } from './Figure';
 import { useDialogKeysWhenFocusLost } from './hooks';
 import { ExampleChip, RelayerChip } from './StatusChip';
 import type { RelayerActions } from './useRelayers';
@@ -124,8 +125,10 @@ export const StakeDialog = memo(function StakeDialog({
               <CloseLinear size={20} aria-hidden="true" />
             </button>
           </header>
-          <label className="vfield" htmlFor={`${id}-amt`}>
-            <span className="vfield__label">Amount</span>
+          <div className="vfield">
+            <label className="vfield__label" htmlFor={`${id}-amt`}>
+              Amount
+            </label>
             <span className="vfield__box" data-bad={tooMuch || undefined}>
               <input
                 ref={field}
@@ -150,7 +153,7 @@ export const StakeDialog = memo(function StakeDialog({
             <span className="vfield__hint">
               {mode === 'stake' ? 'In your wallet' : 'Staked'}: {amountText(max, decimals)} {symbol}
             </span>
-          </label>
+          </div>
           <FadeRow show={showTooMuch}>
             <p className="verr">
               {mode === 'stake'
@@ -162,7 +165,7 @@ export const StakeDialog = memo(function StakeDialog({
             Stake after
             <span className="rl-after__val">
               <strong>
-                {amountText(after, decimals)} {symbol}
+                <Figure value={amountText(after, decimals)} unit={symbol} />
               </strong>
               <RelayerChip status={relayerStatus({ staked: after, pending: 0n }, rules.minStake)} />
             </span>

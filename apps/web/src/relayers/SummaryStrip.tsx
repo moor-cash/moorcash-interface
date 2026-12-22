@@ -14,6 +14,7 @@ import type { Hue } from '../components/IconChip';
 import { Swap } from '../components/Presence';
 import { amountText, bpsText, durationText } from '../lib/format';
 import type { LiveRegistry } from '../lib/relayers';
+import { Figure } from './Figure';
 
 /** A coin with $ on its face: the smallest stake a relayer must put down. */
 const DollarCoin = sized(SolarDollar, DollarCoinMini, DollarMicro);
@@ -21,12 +22,12 @@ const DollarCoin = sized(SolarDollar, DollarCoinMini, DollarMicro);
 type Label =
   'Active relayers' | 'Active stake' | 'Minimum stake' | 'Unstake wait' | 'Burn per relay';
 
-/** Each figure keeps the hue of what it measures: relay blue, stake green, rules violet, waiting amber, burn orange. */
+/** Each figure keeps the hue of what it measures: relay blue, stake green, rules Robinhood green, waiting amber, burn orange. */
 const TILE: Record<Label, { icon: Icon; hue: Hue }> = {
   'Active relayers': { icon: LayersMinimalisticBold, hue: 'blue' },
   // The total stake is a stack of coins; the minimum is the single coin a new relayer has to put down.
   'Active stake': { icon: BankBold, hue: 'green' },
-  'Minimum stake': { icon: DollarCoin, hue: 'violet' },
+  'Minimum stake': { icon: DollarCoin, hue: 'robin' },
   'Unstake wait': { icon: HourglassBold, hue: 'amber' },
   'Burn per relay': { icon: FireBold, hue: 'orange' },
 };
@@ -35,23 +36,35 @@ const LABELS = ['Active relayers', 'Active stake', 'Minimum stake', 'Unstake wai
 function Tile({
   label,
   value,
+  unit,
   sub,
+  roll = false,
   className,
 }: {
   label: Label;
   value: string;
+  /** The token symbol, set smaller and lighter after the figure so the digits carry the weight. */
+  unit?: string;
   sub?: string;
+  /** Digits roll to a new value in place; text values like "7 days" crossfade instead. */
+  roll?: boolean;
   className?: string;
 }) {
   const { icon: Glyph, hue } = TILE[label];
-  // The action tile's shape (label top-left, solid round glyph bottom-right) on the calm surface: a figure, not a button.
+  // Label top-left, figure under it, a bare coloured glyph bottom-right: a figure, not a button.
   return (
     <div className={`rl-tile tint${className ? ` ${className}` : ''}`}>
       <dt>{label}</dt>
       <dd>
-        <Swap k={value} y={3} className="rl-tile__value">
-          {value}
-        </Swap>
+        {roll ? (
+          <span className="rl-tile__value">
+            <Figure value={value} unit={unit} unitClassName="rl-tile__unit" />
+          </span>
+        ) : (
+          <Swap k={value} y={3} className="rl-tile__value">
+            {value}
+          </Swap>
+        )}
         {sub && <span className="rl-tile__sub">{sub}</span>}
         <span className={`rl-tile__disc ic--${hue}`} aria-hidden="true">
           <Glyph size={20} />
@@ -76,9 +89,14 @@ export function SummaryStrip({ live }: { live: LiveRegistry | null }) {
   const active = relayers.filter((r) => r.status === 'active').length;
   return (
     <dl className="rl-summary" data-burn={rules.burnBps !== null || undefined}>
-      <Tile label="Active relayers" value={String(active)} sub={`of ${total} registered`} />
-      <Tile label="Active stake" value={`${amountText(totalActiveStake, decimals)} ${symbol}`} />
-      <Tile label="Minimum stake" value={`${amountText(rules.minStake, decimals)} ${symbol}`} />
+      <Tile label="Active relayers" value={String(active)} sub={`of ${total} registered`} roll />
+      <Tile
+        label="Active stake"
+        value={amountText(totalActiveStake, decimals)}
+        unit={symbol}
+        roll
+      />
+      <Tile label="Minimum stake" value={amountText(rules.minStake, decimals)} unit={symbol} roll />
       <Tile label="Unstake wait" value={durationText(rules.unstakeDelay)} />
       {rules.burnBps !== null && (
         <Tile
@@ -92,16 +110,23 @@ export function SummaryStrip({ live }: { live: LiveRegistry | null }) {
   );
 }
 
-/** Four placeholder tiles while the registry is read. */
+/** Four placeholder tiles while the registry is read, built on the real tile's grid so nothing moves when it lands. */
 export function SummaryGhost() {
   return (
-    <div className="rl-summary" aria-hidden="true">
+    <dl className="rl-summary rl-summary--ghost" aria-hidden="true">
       {[0, 1, 2, 3].map((i) => (
         <div key={i} className="rl-tile tint">
-          <span className="vghost vghost--meta" />
-          <span className="vghost vghost--title" />
+          <dt>
+            <span className="vghost rl-ghost--label" />
+          </dt>
+          <dd>
+            <span className="rl-tile__value">
+              <span className="vghost rl-ghost--figure" />
+            </span>
+            <span className="rl-tile__disc rl-tile__disc--ghost" />
+          </dd>
         </div>
       ))}
-    </div>
+    </dl>
   );
 }

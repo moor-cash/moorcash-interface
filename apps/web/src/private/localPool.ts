@@ -38,14 +38,13 @@ import {
   type RelayerListing,
   type ShieldedKeys,
 } from '@moor/shielded';
-import { poolAbi } from '@moor/contracts';
+import { poolAbi, vaultAbi } from '@moor/contracts';
 import { swapFeeOf } from '@moor/circuits';
 import {
   BaseError,
   createPublicClient,
   createWalletClient,
   custom,
-  decodeErrorResult,
   defineChain,
   erc20Abi,
   getAddress,
@@ -57,6 +56,7 @@ import {
 import type { PoolChain } from '../lib/poolChains';
 import { markBypassing, wentThroughRouter } from '../lib/bypass';
 import { fromUnits, toUnits } from '../lib/units';
+import { depositLimit, POOL_ERRORS, poolError } from './poolErrors';
 
 /**
  * The Moor engine for one deployed pool (poolChains.ts): keys from a wallet signature, a scanner over the pool's
@@ -237,21 +237,6 @@ const TEST_ROUTER_ABI = [
   },
 ] as const;
 
-/** Readable messages for the pool's custom errors; anything else shows its own name. */
-const POOL_ERRORS: Record<string, string> = {
-  NullifierAlreadySpent:
-    'These private funds were already spent. Your balance has been synced, so try again.',
-  UnknownRoot: 'The pool moved on while this was being prepared. Try again.',
-  InvalidProof: 'The pool rejected the proof. Nothing was sent.',
-  DepositCapExceeded: 'That is more than the pool takes in one deposit.',
-  'Too little received':
-    'The price moved below your minimum, so nothing was swapped. Get a fresh quote and try again.',
-  slippage_too_tight:
-    'The relayer wants more room for the price to move. Raise your price protection a little, or send it from your wallet.',
-  swap_reverted:
-    'A swap spending these funds failed with this relayer recently. Send it from your wallet, or try later.',
-};
-
 /** Thrown with the wallet's own 4001 code, so the review sheet shows its usual "you rejected" message. */
 class RejectedError extends Error {
   code = 4001;
@@ -263,27 +248,13 @@ const STAGE_NOTES: Record<ProveStage, string> = {
   proving: 'Proving',
 };
 
-/** The router's own revert string below minOut, which decodeErrorResult cannot name. */
+/** The router's own revert string below minOut, which has no error name to look up. */
 const isTooLittle = (e: unknown) => e instanceof Error && e.message.includes('Too little received');
 
 const isRejection = (e: unknown) =>
   e instanceof BaseError
     ? !!e.walk((x) => (x as { code?: number }).code === 4001)
     : (e as { code?: number })?.code === 4001;
-
-function poolError(e: unknown): string | null {
-  if (!(e instanceof BaseError)) return null;
-  const data = (
-    e.walk((x) => typeof (x as { data?: unknown }).data === 'string') as { data?: Hex } | null
-  )?.data;
-  if (!data) return null;
-  try {
-    const name = decodeErrorResult({ abi: poolAbi, data }).errorName;
-    return POOL_ERRORS[name] ?? `The pool refused it (${name}). Nothing was sent.`;
-  } catch {
-    return null;
-  }
-}
 
 export type LocalPool = Awaited<ReturnType<typeof openLocalPool>>;
 
@@ -436,16 +407,25 @@ export async function openLocalPool(
     if (receipt.status !== 'success') throw new Error(`${what} failed onchain.`);
   };
 
+  const vaultOf = (token: Address) =>
+    client.readContract({
+      address: pool.address,
+      abi: poolAbi,
+      functionName: 'vaultOf',
+      args: [token],
+    });
+  const depositCap = async (token: Address) =>
+    client.readContract({
+      address: await vaultOf(token),
+      abi: vaultAbi,
+      functionName: 'depositCap',
+    });
+
   /** Approval first for a token deposit, then a dry run so a pool refusal shows before the wallet asks, then the send. */
   const submit = async (tx: PreparedTransaction, progress: Progress) => {
     try {
       if (tx.approval) {
-        const vault = await client.readContract({
-          address: tx.to,
-          abi: poolAbi,
-          functionName: 'vaultOf',
-          args: [tx.approval.token],
-        });
+        const vault = await vaultOf(tx.approval.token);
         const token = tokenOf(tx.approval.token) ?? 'token';
         progress(`Approve ${token} in your wallet`);
         const approval = await wallet.writeContract({
@@ -953,10 +933,14 @@ export async function openLocalPool(
           ...relayOf(relayFee),
         }),
       ),
-    deposit: (token: LocalToken, amount: string, progress: Progress) =>
-      selfRun(progress, () =>
-        builder.deposit({ token: tokenAddress(token), amount: units(token, amount) }),
-      ),
+    deposit: async (token: LocalToken, amount: string, progress: Progress) => {
+      const params = { token: tokenAddress(token), amount: units(token, amount) };
+      // Checked before the proof, so an amount the vault cannot take is refused at once.
+      const cap = await depositCap(params.token);
+      const tooMuch = depositLimit(params.amount, cap, decimalsOf(token), token);
+      if (tooMuch) throw new Error(tooMuch);
+      return selfRun(progress, () => builder.deposit(params));
+    },
     send: (
       to: string,
       token: LocalToken,

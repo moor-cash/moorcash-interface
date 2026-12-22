@@ -17,6 +17,7 @@ import './ux-motion-base.css';
 import './ux-layout.css';
 import './ux-run.css';
 import './ux-tiles.css';
+import './premium/index.css';
 import App from './App';
 import { followSystemTheme } from './theme';
 import { startSmoothScroll } from './lib/smoothScroll';

@@ -1,0 +1,114 @@
+/* The two closing sections: what is hidden and what is public, and where to read more. */
+.home .fr-sides {
+  display: grid;
+  gap: 44px;
+  margin-top: 44px;
+}
+.home .fr-sides h3 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0 0 14px;
+  font-size: 17px;
+  font-weight: 540;
+  line-height: 24px;
+  letter-spacing: -0.015em;
+  color: var(--ink);
+}
+.home .fr-sides > :last-child h3 {
+  color: var(--hm-mute);
+}
+.home .fr-sides li {
+  padding: 15px 0;
+  border-top: 1px solid var(--hm-edge);
+  font-size: 22px;
+  font-weight: 500;
+  line-height: 30px;
+  letter-spacing: -0.035em;
+  color: var(--ink);
+}
+.home .fr-sides > :last-child li {
+  color: var(--hm-mute);
+}
+
+/* Reads: the titles stand on the page’s second column */
+.home .hm-wrap ul.fr-reads {
+  margin-top: 40px;
+}
+.home .fr-reads a {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 4px 24px;
+  padding: 22px 0;
+  border-top: 1px solid var(--hm-edge);
+  color: var(--ink);
+  text-decoration: none;
+}
+.home .fr-reads strong {
+  font-size: 40px;
+  font-weight: 500;
+  line-height: 46px;
+  letter-spacing: -0.05em;
+  transition: color 200ms ease;
+}
+.home .fr-reads a > span {
+  grid-row: 2;
+  max-width: 24rem;
+  font-size: 16px;
+  line-height: 24px;
+  color: var(--ink-2);
+}
+.home .fr-reads svg {
+  transition: transform 260ms var(--hm-ease);
+}
+.home .fr-reads a:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .home .fr-reads a:hover strong {
+    color: var(--art-green-ink);
+  }
+  .home .fr-reads a:hover svg {
+    transform: translateX(4px);
+  }
+}
+
+@media (min-width: 1024px) {
+  .home .fr-sides {
+    grid-template-columns: 1fr 1fr;
+    gap: 72px;
+    margin-top: 88px;
+  }
+  .home .fr-sides li {
+    padding: 22px 0;
+    font-size: 32px;
+    line-height: 40px;
+    letter-spacing: -0.045em;
+  }
+  .home .hm-wrap ul.fr-reads {
+    margin-top: 0;
+  }
+  .home .fr-reads li:first-child a {
+    border-top: 0;
+    padding-top: 0;
+  }
+  .home .fr-shelf {
+    display: grid;
+    grid-template-columns: 1fr 2fr;
+  }
+  .home .fr-reads a {
+    grid-template-columns: 1fr minmax(0, 17rem) auto;
+    gap: 32px;
+    padding: 26px 0 30px;
+  }
+  .home .fr-reads a > span {
+    grid-row: auto;
+  }
+  .home .fr-reads strong {
+    font-size: 72px;
+    line-height: 78px;
+  }
+}

@@ -1,3 +1,5 @@
+import { AllNetworksMark } from './AllNetworksMark';
+import { copyText } from '../lib/copy';
 import {
   AltArrowDownLinear,
   AltArrowRightLinear,
@@ -62,6 +64,7 @@ import { IconChip, type Hue } from './IconChip';
 import type { ChipSize } from './chipSize';
 import { NAV_GLYPHS } from './navItems';
 import { Reveal, SlideThumb } from './Presence';
+import { RollingNumber } from './RollingNumber';
 import { localToken, useLocalAction } from '../lib/localAction';
 import { resultAmount } from '../swap/inlineRun';
 import { TestAccounts } from '../dev/DevWallet';
@@ -146,10 +149,6 @@ function Holdings({
   const total = values.some((v) => v === null)
     ? null
     : values.reduce<number>((s, v) => s + (v ?? 0), 0);
-  // Only figures that changed since the panel opened get the bump, so opening the drawer stays still.
-  const [first] = useState(balances);
-  const moved = (s: Symbol) => balances[s] !== first[s];
-  const anyMoved = tokens.some((t) => moved(t.symbol));
   // Held tokens lead and empty ones sink, in the network's own order, so the list never reshuffles by price.
   const ordered = loading
     ? tokens
@@ -159,14 +158,12 @@ function Holdings({
       ];
   return (
     <>
-      {/* Keyed on the value, so each new figure remounts and plays its bump once. */}
+      {/* Figures roll to a new value in place, so a balance that lands while the panel is open reads as a change. */}
       <p className="hold__total">
         {loading ? (
-          <span className="skel skel--lg" aria-label="Loading" />
+          <span className="skel skel--lg" role="img" aria-label="Loading" />
         ) : (
-          <span className={anyMoved ? 'tick' : undefined} key={total?.toFixed(2) ?? 'none'}>
-            {mask(usdText(total))}
-          </span>
+          <RollingNumber value={mask(usdText(total))} />
         )}
       </p>
       <ul className="hold" aria-busy={loading || undefined}>
@@ -185,10 +182,12 @@ function Holdings({
                 </span>
               ) : (
                 <span className="hold__amt">
-                  <b className={moved(t.symbol) ? 'tick' : undefined} key={balances[t.symbol]}>
-                    {mask(fmt(balances[t.symbol]))}
+                  <b>
+                    <RollingNumber value={mask(fmt(balances[t.symbol]))} />
                   </b>
-                  <span>{mask(usdText(usdOf(balances[t.symbol], t.symbol)))}</span>
+                  <span>
+                    <RollingNumber value={mask(usdText(usdOf(balances[t.symbol], t.symbol)))} />
+                  </span>
                 </span>
               )}
             </div>
@@ -669,9 +668,11 @@ function CopyChip({
         aria-label={`Copy ${what}`}
         data-copied={copied || undefined}
         onClick={() => {
-          void navigator.clipboard?.writeText(text);
-          onCopy?.();
-          flash(true);
+          void copyText(text).then((ok) => {
+            if (!ok) return;
+            onCopy?.();
+            flash(true);
+          });
         }}
       >
         <span className="copy-chip__icon" aria-hidden="true">
@@ -832,7 +833,6 @@ function HistoryEmpty({ children, action }: { children: ReactNode; action?: Reac
     <div className="hist-empty">
       <IconChip {...NAV_GLYPHS.history} size={40} />
       <p className="empty">{children}</p>
-      <p className="hist-empty__sub">Your swaps, sends and withdrawals will be listed here.</p>
       {action}
     </div>
   );
@@ -846,18 +846,6 @@ const matchesKind = (a: Activity, k: KindFilter) =>
   k === 'All' || a.kind === k || (k === 'Send' && a.kind === 'Receive');
 
 type NetFilter = ChainId | 'all';
-
-/** "All networks": four chain marks in a 2x2 grid, as the token picker's network filter shows it. */
-function AllNetworksMark({ size }: { size: number }) {
-  const cell = Math.round(size * 0.46);
-  return (
-    <span className="tallnets" style={{ width: size, height: size }} aria-hidden="true">
-      {NETWORK_CHOICES.slice(0, 4).map((c) => (
-        <ChainMark key={c.id} id={c.id} size={cell} />
-      ))}
-    </span>
-  );
-}
 
 function NetworkFilter({
   value,
@@ -996,7 +984,7 @@ function HistoryList({
         </div>
         <NetworkFilter value={net} chains={chains} onChange={onNet} />
       </div>
-      {matching.length === 0 && <p className="hist__none">Nothing here yet.</p>}
+      {matching.length === 0 && <HistoryEmpty>Nothing matches this filter.</HistoryEmpty>}
       {byDay(shown).map(({ label, rows }) => (
         <section key={label} className="hist__group" aria-label={label}>
           <h3 className="hist__day" data-flip={`day:${label}`}>

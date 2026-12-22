@@ -9,7 +9,7 @@ import {
 } from 'react';
 import { AnimatePresence, m, useIsPresent } from 'motion/react';
 
-import { exitTween, SPRING, tween } from '../lib/motion';
+import { exitTween } from '../lib/motion';
 import type { MenuBar } from '../lib/menuBar';
 
 const OPEN_DELAY = 50;
@@ -26,15 +26,16 @@ export type TriggerProps = {
   onKeyDown: (e: KeyboardEvent<HTMLButtonElement>) => void;
 };
 
-// Grows out of its trigger (the transform-origin in chrome.css) on a spring with no overshoot, while the rows inside
-// follow a beat behind (ux-chrome.css). Leaving is a short fade, so the next menu or click never waits on it.
+// Grows out of its trigger (the transform-origin in chrome.css) on a long-tailed ease-out, while the rows inside
+// follow a beat behind (ux-chrome.css). Only transform and opacity move, so the compositor carries it alone. Leaving
+// is a short fade, so the next menu or click never waits on it.
 const DROP = {
   initial: { opacity: 0, y: -6, scale: 0.97 },
   animate: {
     opacity: 1,
     y: 0,
     scale: 1,
-    transition: { default: SPRING.snappy, opacity: tween(0.16) },
+    transition: { duration: 0.22, ease: [0.16, 1, 0.3, 1] as const },
   },
   exit: { opacity: 0, y: -2, scale: 0.985, transition: exitTween(0.12) },
 };

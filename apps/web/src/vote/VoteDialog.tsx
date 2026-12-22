@@ -9,11 +9,11 @@ import { Swap } from '../components/Presence';
 import {
   amountText,
   commentBytes,
-  dateTimeText,
   MAX_COMMENT_BYTES,
   type ProposalData,
   type TokenInfo,
 } from '../lib/governance';
+import { utcDateTimeText } from './time';
 import { SPRING, usePhone } from '../lib/motion';
 import { useTx } from './useTx';
 import { CHECK_HOLD_MS, DEMO_STAGES } from '../components/chain/useTx';
@@ -61,7 +61,13 @@ export const VoteDialog = memo(function VoteDialog({
   const heading = demo ? 'Vote on the example' : `Vote on proposal ${proposal.id}`;
 
   return (
-    <Overlay open={open} onClose={onClose} label={heading} desktop="modal" className="vdlg">
+    <Overlay
+      open={open}
+      onClose={onClose}
+      label={heading}
+      desktop="modal"
+      className="vdlg vdlg--vote"
+    >
       <AutoHeight off={phone}>
         <div className="vdlg__body">
           <header className="vdlg__head">
@@ -156,7 +162,8 @@ export const VoteDialog = memo(function VoteDialog({
                 <ul className="vdlg__notes">
                   <li>Your vote uses all the Moor you have locked right now.</li>
                   <li>
-                    Those tokens stay locked until voting ends on {dateTimeText(proposal.voteEnd)}.
+                    Those tokens stay locked until voting ends on{' '}
+                    {utcDateTimeText(proposal.voteEnd)}.
                   </li>
                   {earlier && (
                     <li>

@@ -42,8 +42,12 @@
 /* Flags beside a status: quiet amber outline, never the solid warning tone. */
 .vchip[data-tone='flag'] {
   background: transparent;
-  color: var(--warn);
+  /* The gold alone is about 3:1 on white at 12px; a third of black brings it past 4.5:1 and keeps it amber. */
+  color: color-mix(in oklab, var(--warn) 68%, #000);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--icon-warn) 40%, transparent);
+}
+[data-theme='dark'] .vchip[data-tone='flag'] {
+  color: var(--warn);
 }
 
 /* Summary strip */
@@ -110,6 +114,65 @@
   letter-spacing: 0;
   color: var(--ink-3);
 }
+.rl-tile__unit {
+  font-size: var(--fs-ui);
+  font-weight: var(--fw-body);
+  letter-spacing: 0;
+  color: var(--ink-3);
+}
+/* The tiles settle in left to right once per visit; the skeleton before them stays still so they don't land twice. */
+.rl-summary:not(.rl-summary--ghost) > .rl-tile {
+  animation: rl-rise 420ms var(--ease-out) backwards;
+  animation-delay: calc(var(--rl-i, 0) * 45ms);
+}
+.rl-summary > .rl-tile:nth-child(2) {
+  --rl-i: 1;
+}
+.rl-summary > .rl-tile:nth-child(3) {
+  --rl-i: 2;
+}
+.rl-summary > .rl-tile:nth-child(4) {
+  --rl-i: 3;
+}
+.rl-summary > .rl-tile:nth-child(5) {
+  --rl-i: 4;
+}
+@keyframes rl-rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+/* Skeleton pieces sized to the real tile's lines, so the figures replace them in place. */
+.rl-ghost--label {
+  width: 56%;
+  height: 12px;
+  margin-block: 3px;
+}
+.rl-ghost--figure {
+  width: 44%;
+  height: 16px;
+  margin-block: 5px;
+}
+/* The disc takes the same sweep as the bars; the keyframes move the sheen, never the disc itself. */
+.rl-tile__disc--ghost {
+  position: relative;
+  overflow: hidden;
+  background: var(--well);
+}
+.rl-tile__disc--ghost::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in oklab, var(--ink) 6%, transparent),
+    transparent
+  );
+  transform: translateX(-100%);
+  animation: vghost 1.4s var(--ease-in-out) infinite;
+}
 
 /* Your relayer, in one line above the list */
 .rl-mine-strip {
@@ -173,10 +236,24 @@
   background: var(--box);
   color: var(--ink-3);
   box-shadow: inset 0 0 0 1px var(--line);
-  transition: box-shadow var(--t) var(--ease);
+  transition:
+    background-color 150ms var(--ease-out),
+    box-shadow 150ms var(--ease-out),
+    color 150ms var(--ease-out);
+}
+/* Hover only warms the fill; the edge stays a hairline until the field takes focus. */
+@media (hover: hover) and (pointer: fine) {
+  .rl-search:hover {
+    background: var(--surface-hover);
+  }
 }
 .rl-search:focus-within {
-  box-shadow: inset 0 0 0 1.5px var(--ink);
+  background: var(--box);
+  box-shadow: inset 0 0 0 1px var(--ink-2);
+  color: var(--ink);
+}
+.rl-search input::placeholder {
+  color: var(--ink-3);
 }
 .rl-search input {
   flex: 1;
@@ -210,15 +287,17 @@
   color: var(--ink);
   white-space: nowrap;
   transition:
-    box-shadow var(--t) var(--ease),
+    background-color 150ms var(--ease-out),
+    box-shadow 150ms var(--ease-out),
     transform var(--press);
 }
 .rl-sortmenu__btn[aria-expanded='true'] {
-  box-shadow: inset 0 0 0 1px var(--ink-3);
+  background: var(--surface-hover);
+  box-shadow: inset 0 0 0 1px var(--hairline-strong);
 }
 @media (hover: hover) and (pointer: fine) {
   .rl-sortmenu__btn:hover {
-    box-shadow: inset 0 0 0 1px var(--ink-3);
+    background: var(--surface-hover);
   }
 }
 .rl-sortmenu__btn:active {
@@ -226,7 +305,7 @@
 }
 .rl-sortmenu__caret {
   color: var(--ink-3);
-  transition: transform var(--d-fast) var(--ease-out);
+  transition: transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .rl-sortmenu__btn[aria-expanded='true'] .rl-sortmenu__caret {
   transform: rotate(180deg);
@@ -296,43 +375,74 @@
   align-items: center;
   gap: 16px;
 }
+/* The header sits on the rows' content edge, with one hairline under it as the table's top. */
 .rl-table__head {
-  padding: 0 16px 8px;
-  font-size: var(--fs-ui);
-  font-weight: var(--fw-ui);
+  padding: 0 16px 10px;
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-body);
+  letter-spacing: 0.01em;
   color: var(--ink-3);
+  box-shadow: inset 0 -1px 0 var(--hairline);
 }
-.rl-rows {
+/* Rows carry no frame of their own: inset hairlines split them and a soft fill marks the one under the pointer. */
+.rl-page .rl-table .rl-rows,
+.rl-page .rl-rows {
   display: grid;
-  gap: 6px;
-  margin: 0;
+  margin: 4px 0 0;
   padding: 0;
   list-style: none;
+}
+.rl-rows > li {
+  position: relative;
+}
+.rl-rows > li + li::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 16px;
+  left: 16px;
+  height: 1px;
+  background: var(--hairline);
+  pointer-events: none;
+  transition: opacity var(--d-fast) var(--ease-out);
 }
 .rl-row {
   min-height: 64px;
   padding: 12px 16px;
-  border-radius: var(--r-md);
-  background: var(--box);
+  border-radius: var(--r-sm);
   color: inherit;
   text-decoration: none;
-  box-shadow: var(--ring);
   transition:
-    box-shadow var(--d-fast) var(--ease-out),
+    background-color var(--d-fast) var(--ease-out),
     transform var(--press);
 }
+/* A full-width row only needs a breath of press; 0.98 would pull its edges in by several pixels. */
 .rl-row:active {
-  transform: scale(0.98);
+  transform: scale(0.99);
+}
+.rl-row:focus-visible {
+  position: relative;
+  z-index: 1;
 }
 @media (hover: hover) and (pointer: fine) {
   .rl-row:hover {
     background: var(--surface-hover);
-    box-shadow: var(--ring-strong);
+  }
+  /* The hairlines either side of a hovered row step back, so the fill reads as one shape. */
+  .rl-rows > li:hover::before,
+  .rl-rows > li:hover + li::before {
+    opacity: 0;
   }
   .rl-row:hover .rl-row__chev {
     transform: translateX(2px);
     color: var(--ink);
   }
+}
+/* The example sits outside the list, so it keeps its own card. */
+.rl-row--example {
+  border-radius: var(--r-md);
+  background: var(--box);
+  box-shadow: inset 0 0 0 1px var(--soft-line, var(--hairline));
 }
 .rl-row__who,
 .rl-row__stake {
@@ -355,31 +465,87 @@
   color: var(--ink-3);
   font-variant-numeric: tabular-nums;
 }
+/* Chips start on the column's left edge, under the Status header, like every other column. */
 .rl-row__status {
   display: flex;
   flex-wrap: wrap;
-  justify-content: flex-end;
+  justify-content: flex-start;
   gap: 6px;
   min-width: 0;
 }
-/* Status sits against the chevron, so the row reads left to right without a hole before it. */
-.rl-table__head > :nth-child(4) {
-  text-align: right;
-}
 .rl-row__chev {
   color: var(--ink-3);
-  transition: transform var(--d-fast) var(--ease-out);
+  transition:
+    transform var(--d-fast) var(--ease-out),
+    color var(--d-fast) var(--ease-out);
 }
 
-/* Share bar: lime on a quiet track; scaleX animates, never width. */
+/* Loading rows on the real list's surface and grid */
+.rl-ghostrow {
+  display: grid;
+  grid-template-columns: var(--rl-cols);
+  align-items: center;
+  gap: 16px;
+  min-height: 64px;
+  padding: 12px 16px;
+}
+.rl-ghostrow__who {
+  display: grid;
+  gap: 8px;
+}
+.rl-ghostrow__stake {
+  width: 64%;
+}
+.rl-ghostrow__bar {
+  width: 64px;
+  height: 6px;
+  border-radius: var(--r-pill);
+}
+.rl-ghost--btn {
+  width: 140px;
+  height: 44px;
+  border-radius: var(--r-sm);
+}
+.rl-ghost--filter {
+  width: 168px;
+  height: 42px;
+  border-radius: var(--r-sm);
+}
+.rl-ghost--search {
+  width: 240px;
+  min-width: 0;
+  height: 42px;
+  border-radius: var(--r-sm);
+}
+.rl-ghost--sort {
+  flex: none;
+  width: 132px;
+  height: 42px;
+  border-radius: var(--r-sm);
+}
+/* One sheen runs down the loading rows, row after row, instead of every bar flashing in unison. */
+.rl-rows--ghost > li:nth-child(2) .vghost::after {
+  animation-delay: 0.08s;
+}
+.rl-rows--ghost > li:nth-child(3) .vghost::after {
+  animation-delay: 0.16s;
+}
+.rl-rows--ghost > li:nth-child(4) .vghost::after {
+  animation-delay: 0.24s;
+}
+.rl-rows--ghost > li:nth-child(5) .vghost::after {
+  animation-delay: 0.32s;
+}
+
+/* Share bar: the brand fill on a visible neutral track, so a small share still reads as part of a whole. scaleX
+   animates, never width. */
 .rl-bar {
   display: block;
   width: 64px;
   height: 6px;
   overflow: hidden;
   border-radius: var(--r-pill);
-  background: var(--well);
-  box-shadow: inset 0 0 0 1px var(--well-line);
+  background: color-mix(in oklab, var(--n-ink-3) 18%, transparent);
 }
 .rl-bar--wide {
   width: 120px;
@@ -398,6 +564,7 @@
   font-size: var(--fs-ui);
   line-height: var(--lh-body);
   color: var(--ink-3);
+  text-wrap: pretty;
 }
 
 /* Detail */
@@ -417,6 +584,7 @@
 .rl-detail__title {
   margin: 0;
   overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 .rl-detail__url {
   display: flex;
@@ -440,6 +608,10 @@
   .rl-detail__url .vaddr__btn {
     margin-block: -10px;
   }
+}
+.rl-fig,
+.rl-detail__meta {
+  font-variant-numeric: tabular-nums;
 }
 .rl-detail__meta {
   display: flex;
@@ -471,8 +643,9 @@
 }
 .rl-fees__table th {
   padding: 0 0 8px;
-  font-size: var(--fs-ui);
-  font-weight: var(--fw-ui);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-body);
+  letter-spacing: 0.01em;
   text-align: left;
   color: var(--ink-3);
 }
@@ -504,11 +677,11 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
 }
+/* A soft fill alone sets each column apart inside its card; a second frame would only add noise. */
 .rl-cancan__col {
   padding: var(--s-4);
-  border-radius: var(--r-md);
+  border-radius: var(--r-sm);
   background: var(--surface-soft);
-  box-shadow: inset 0 0 0 1px var(--tone-edge, var(--hairline));
 }
 .rl-cancan__head {
   margin: 0 0 8px;
@@ -642,6 +815,7 @@
   max-width: 62ch;
   margin: -4px 0 0;
   color: var(--ink-2);
+  text-wrap: pretty;
 }
 .rl-join__form,
 .rl-join__register {
@@ -698,6 +872,18 @@
   border-radius: 50%;
   background: var(--icon-ok);
   color: var(--icon-on);
+  animation: rl-done-mark 520ms var(--ease-out) backwards;
+}
+/* Registering happens once, so it earns the page's one celebratory beat: the mark settles in, then the words. */
+.rl-done > :not(.rl-done__mark) {
+  animation: rl-rise 420ms var(--ease-out) 120ms backwards;
+}
+@keyframes rl-done-mark {
+  from {
+    opacity: 0;
+    transform: scale(0.7);
+    filter: blur(4px);
+  }
 }
 .rl-done .vbtn {
   margin-top: 6px;
@@ -732,11 +918,26 @@
     display: grid;
     width: 100%;
   }
-  .rl-search {
+  .rl-search,
+  .rl-ghost--search {
     flex: 1;
     width: auto;
   }
+  .rl-ghost--filter {
+    width: 100%;
+  }
   .rl-table__head {
+    display: none;
+  }
+  .rl-ghostrow {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .rl-ghostrow__stake {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+  .rl-ghostrow__bar,
+  .rl-ghostrow__end {
     display: none;
   }
   .rl-row,
@@ -941,4 +1142,16 @@ dd.rl-rules__unset {
 }
 .rl-cancan__foot {
   margin-top: 14px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rl-summary:not(.rl-summary--ghost) > .rl-tile,
+  .rl-tile__disc--ghost::after,
+  .rl-done__mark,
+  .rl-done > :not(.rl-done__mark) {
+    animation: none;
+  }
+  .rl-row:active {
+    transform: none;
+  }
 }

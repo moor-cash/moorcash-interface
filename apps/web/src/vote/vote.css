@@ -69,12 +69,13 @@
 /* Cards are neutral lifted surfaces; only a caution takes a hue (see "Colour pairing" in index.css). */
 .vcard {
   padding: var(--pad-card);
-  border-radius: var(--r-lg);
+  border-radius: var(--r-md);
   background: var(--tone-surface);
   box-shadow: var(--tone-ring);
 }
 .vcard__title {
   margin: 0 0 12px;
+  text-wrap: balance;
   font-size: var(--fs-lg);
   font-weight: var(--fw-head);
   letter-spacing: var(--track-tight);
@@ -95,11 +96,13 @@
   font-weight: var(--fw-ui);
   text-decoration: none;
   transition:
+    background-color var(--t) var(--ease),
+    color var(--t) var(--ease),
     box-shadow var(--t) var(--ease),
     transform var(--press);
 }
 .vbtn:active:not(:disabled) {
-  transform: scale(0.98);
+  transform: scale(0.97);
 }
 .vbtn:disabled {
   cursor: not-allowed;
@@ -225,17 +228,20 @@
   background: var(--well);
   color: var(--ink-2);
   box-shadow: var(--ring);
-  transition: box-shadow var(--d-med) var(--ease);
+  transition:
+    background-color var(--d-med) var(--ease),
+    color var(--d-med) var(--ease),
+    box-shadow var(--d-med) var(--ease);
 }
 .vchip[data-tone='active'] {
   background: var(--icon-ok-bg);
   color: var(--ok);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ok) 18%, transparent);
+  box-shadow: none;
 }
 .vchip[data-tone='timelocked'] {
   background: var(--icon-warn-bg);
   color: var(--warn);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 18%, transparent);
+  box-shadow: none;
 }
 /* Ready to execute is the one green chip that asks for something, so it keeps an edge the finished one lacks. */
 .vchip[data-tone='executable'] {
@@ -246,12 +252,12 @@
 .vchip[data-tone='executed'] {
   background: var(--icon-ok-bg);
   color: var(--ok);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ok) 18%, transparent);
+  box-shadow: none;
 }
 .vchip[data-tone='defeated'] {
   background: var(--icon-no-bg);
   color: var(--danger);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger) 18%, transparent);
+  box-shadow: none;
 }
 /* On dark the tone washes are see-through; mixed with the page colour instead, the chip stays solid over the grain. */
 [data-theme='dark']
@@ -273,18 +279,12 @@
   outline-offset: -1px;
 }
 .vchip__dot {
+  position: relative;
   width: 6px;
   height: 6px;
   border-radius: 50%;
   background: var(--icon-ok);
-  animation: vpulse 1.6s var(--ease-in-out) infinite;
 }
-@keyframes vpulse {
-  50% {
-    opacity: 0.35;
-  }
-}
-
 /* Risk note */
 .vrisk {
   display: flex;
@@ -309,47 +309,6 @@
   margin-top: round(nearest, (1lh - var(--mark)) / 2, 1px);
 }
 
-/* Pre-launch */
-.vpre {
-  display: grid;
-  gap: 16px;
-  padding: var(--pad-lg);
-  border-radius: var(--r-xl);
-}
-.vpre__title {
-  margin: 4px 0 0;
-  font-size: var(--fs-2xl);
-  font-weight: var(--fw-head);
-  line-height: var(--lh-tight);
-  letter-spacing: var(--track-display);
-  text-wrap: balance;
-}
-.vpre__lead {
-  margin: 0;
-  font-size: var(--fs-lg);
-  line-height: var(--lh-body);
-  color: var(--ink-2);
-  text-wrap: pretty;
-}
-.vpre__addr {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
-  margin: 0;
-  font-size: var(--fs-ui);
-  color: var(--ink-2);
-}
-.vpre__sub {
-  margin: 12px 0 0;
-  font-size: var(--fs-base);
-  font-weight: var(--fw-ui);
-}
-.vpre__note {
-  margin: 0;
-  font-size: var(--fs-ui);
-  color: var(--ink-2);
-}
 .vsteps {
   display: grid;
   gap: 2px;
@@ -449,6 +408,7 @@
 .vhead__title {
   grid-area: 1 / 1;
   margin: 0;
+  text-wrap: balance;
   font-size: var(--fs-2xl);
   font-weight: var(--fw-head);
   line-height: var(--lh-tight);
@@ -477,7 +437,8 @@
   white-space: nowrap;
   pointer-events: none;
   opacity: 0;
-  transform: translateY(2px);
+  transform: translateY(2px) scale(0.97);
+  transform-origin: bottom right;
   transition:
     opacity var(--d-fast) var(--ease-out),
     transform var(--d-fast) var(--ease-out);
@@ -630,6 +591,7 @@
   text-decoration: none;
   box-shadow: var(--ring);
   transition:
+    background-color var(--d-fast) var(--ease),
     box-shadow var(--d-fast) var(--ease),
     transform var(--press);
 }
@@ -640,7 +602,7 @@
   }
 }
 .vrow:active {
-  transform: scale(0.98);
+  transform: scale(0.99);
 }
 .vrow__top {
   display: flex;
@@ -656,6 +618,7 @@
 }
 .vrow__title {
   overflow: hidden;
+  letter-spacing: var(--track-tight);
   font-size: var(--fs-base);
   font-weight: var(--fw-head);
   white-space: nowrap;
@@ -673,26 +636,81 @@
   height: 12px;
   border-radius: var(--r-xs);
   background: var(--well);
-  animation: vghost 1.2s var(--ease-in-out) infinite alternate;
+  box-shadow: inset 0 0 0 1px var(--well-line);
+  animation: vghost 1.6s var(--ease-in-out) infinite alternate;
+}
+/* One slow wave runs down the stack, row after row, instead of every bar dimming in unison. */
+.vrows > li:nth-child(2) .vghost,
+.vghostcard:nth-child(2) .vghost {
+  animation-delay: 0.16s;
+}
+.vrows > li:nth-child(3) .vghost {
+  animation-delay: 0.32s;
 }
 .vghost--chip {
   width: 72px;
-  height: 22px;
+  height: 24px;
   border-radius: var(--r-pill);
+}
+.vghost--when {
+  width: 84px;
 }
 .vghost--title {
   width: 60%;
   height: 16px;
+  margin-block: 2px;
 }
 .vghost--meta {
   width: 32%;
+}
+.vghost--bar {
+  height: 4px;
+  margin-top: 6px;
+  border-radius: 2px;
+}
+.vghost--filter {
+  width: 196px;
+  height: 42px;
+  margin-bottom: 12px;
+  border-radius: var(--r-sm);
+}
+.vghost--head {
+  width: 46%;
+  height: 18px;
+  margin: 2px 0 16px;
+}
+.vghost--key {
+  width: 38%;
+}
+.vghost--val {
+  width: 22%;
+}
+.vghostcard__rows {
+  display: grid;
+  gap: 12px;
+}
+.vghostcard__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 21px;
+}
+/* On phones the voting power card folds to its title line, so its placeholder does too. */
+@media (max-width: 640px) {
+  .vghostcard:first-child .vghostcard__rows {
+    display: none;
+  }
+  .vghostcard:first-child .vghost--head {
+    margin-bottom: 2px;
+  }
 }
 @keyframes vghost {
   from {
     opacity: 1;
   }
   to {
-    opacity: 0.5;
+    opacity: 0.45;
   }
 }
 
@@ -721,7 +739,7 @@
 
 /* For / Against bar */
 .vbar {
-  display: flex;
+  position: relative;
   overflow: hidden;
   border-radius: var(--r-xs);
   background: var(--well);
@@ -736,10 +754,17 @@
   margin-top: 6px;
   border-radius: 2px;
 }
+.vbar__for,
+.vbar__against {
+  position: absolute;
+  inset: 0;
+  transform-origin: left;
+}
 .vbar__for {
   background: var(--accent);
 }
 .vbar__against {
+  transform-origin: right;
   background: var(--ink);
   opacity: 0.75;
 }
@@ -752,11 +777,18 @@
   background: var(--well);
   box-shadow: var(--ring);
 }
+.vquorum__clip {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+}
 .vquorum__fill {
   position: absolute;
-  inset: 0 auto 0 0;
-  border-radius: inherit;
+  inset: 0;
+  transform-origin: left;
   background: var(--ink-3);
+  transition: background-color var(--d-med) var(--ease);
 }
 /* Full ink Against reads as a light-theme grey leaking in beside the lime; on dark it is a mid grey. */
 [data-theme='dark'] :is(.vbar__against, .vkey--against) {
@@ -827,7 +859,7 @@
   font-variant-numeric: tabular-nums;
 }
 .vlock__caret {
-  transition: transform var(--d-med) var(--ease-out);
+  transition: transform var(--d-med) cubic-bezier(0.16, 1, 0.3, 1);
 }
 .vlock__caret[data-open] {
   transform: rotate(180deg);
@@ -986,6 +1018,26 @@
 .vdlg__done p {
   margin: 0;
   font-weight: var(--fw-ui);
+}
+/* The confirmation mark lands from a blur into focus: a rare, earned moment, so it gets the one flourish. */
+.vdlg__done > .mark {
+  animation: vdone-in var(--d-move) var(--ease-out) backwards;
+}
+.vdlg__done > p {
+  animation: vdone-text 240ms var(--ease-out) 60ms backwards;
+}
+@keyframes vdone-in {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+    filter: blur(4px);
+  }
+}
+@keyframes vdone-text {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
 }
 
 /* Form fields */
@@ -1229,7 +1281,10 @@ fieldset.vfield > legend {
   font-weight: var(--fw-ui);
   background: var(--well);
   box-shadow: var(--ring-strong);
-  transition: box-shadow var(--d-med) var(--ease);
+  transition:
+    background-color var(--d-med) var(--ease),
+    color var(--d-med) var(--ease),
+    box-shadow var(--d-med) var(--ease);
 }
 /* The swap wrapper and the glyph are blocks centred in the circle; inline they sat on the text baseline, off centre. */
 .vstepper__mark > * {
@@ -1492,9 +1547,11 @@ fieldset.vfield > legend {
   margin: 2px;
   border-radius: 50%;
   background: var(--box);
-  box-shadow: inset 0 0 0 1.5px var(--hairline-strong);
+  box-shadow: inset 0 0 0 1px var(--hairline-strong);
   color: var(--bg);
-  transition: box-shadow var(--d-med) var(--ease);
+  transition:
+    background-color var(--d-med) var(--ease),
+    box-shadow var(--d-med) var(--ease);
 }
 .vtime__step[data-state='done'] .vtime__mark {
   background: var(--ink);
@@ -1557,7 +1614,6 @@ fieldset.vfield > legend {
   padding: 2px var(--s-2);
   border-radius: var(--r-pill);
   background: var(--well);
-  box-shadow: var(--ring);
   color: var(--ink);
   font-weight: var(--fw-ui);
 }
@@ -1567,13 +1623,8 @@ fieldset.vfield > legend {
   position: relative;
   overflow-wrap: anywhere;
 }
-.vdesc__text[data-folded]::after {
-  content: '';
-  position: absolute;
-  inset: auto 0 0;
-  height: 96px;
-  background: linear-gradient(transparent, var(--bg));
-  pointer-events: none;
+.vdesc__text[data-folded] {
+  mask-image: linear-gradient(#000 calc(100% - 96px), transparent);
 }
 .vdesc .vlinkbtn {
   margin-top: 12px;
@@ -1800,7 +1851,7 @@ fieldset.vfield > legend {
   gap: 2px;
   min-width: 0;
   padding-left: 12px;
-  border-left: 2px solid var(--hairline);
+  border-left: 1px solid var(--hairline-strong);
 }
 .vcomment__text {
   margin: 0;
@@ -1868,7 +1919,10 @@ fieldset.vfield > legend {
   font-weight: var(--fw-ui);
   background: var(--well);
   box-shadow: var(--ring-strong);
-  transition: box-shadow var(--d-med) var(--ease);
+  transition:
+    background-color var(--d-med) var(--ease),
+    color var(--d-med) var(--ease),
+    box-shadow var(--d-med) var(--ease);
 }
 .vprog__step[data-state='current'] .vprog__dot {
   background: var(--accent);
@@ -1965,7 +2019,7 @@ fieldset.vfield > legend {
 }
 .vneed {
   padding: 14px 16px;
-  border-radius: var(--r-md);
+  border-radius: var(--r-sm);
   background: var(--well);
   font-size: var(--fs-ui);
   line-height: var(--lh-body);
@@ -2019,8 +2073,10 @@ fieldset.vfield > legend {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .vghost,
-  .vchip__dot {
+  .vdlg__done > :is(.mark, p) {
+    animation: none;
+  }
+  .vghost {
     animation: none;
   }
 }
@@ -2115,7 +2171,7 @@ fieldset.vfield > legend {
   gap: var(--s-2);
   margin: 0;
   padding: var(--s-3) var(--s-4);
-  border-radius: var(--r-md);
+  border-radius: var(--r-sm);
   background: var(--surface-soft);
   box-shadow: inset 0 0 0 1px var(--hairline);
   font-size: var(--fs-ui);

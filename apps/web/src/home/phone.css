@@ -1,0 +1,351 @@
+/* The home page on phones and tablets. It is laid out for a thumb: logos run, long lists swipe, and each section fits
+   about one screen. */
+@media (max-width: 1023px) {
+  /* ---- Running rows ---- */
+  .home .fr-products {
+    display: flex;
+    flex-direction: column;
+  }
+  .home .fr-products > * {
+    flex: none;
+  }
+  .home .fr-strip {
+    order: -1;
+    display: grid;
+    gap: 4px;
+    width: 100%;
+    margin: 8px 0 64px;
+    overflow: hidden;
+  }
+  .home .fr-run {
+    display: flex;
+    width: max-content;
+    animation: fr-run 46s linear infinite;
+  }
+  .home .fr-run[data-back] {
+    animation-direction: reverse;
+    animation-duration: 54s;
+  }
+  .home .fr-run > *,
+  .home .fr-strip .fr-run > div:first-child,
+  .home .fr-run > :last-child {
+    display: flex !important;
+    flex: none;
+    flex-wrap: nowrap;
+  }
+  @keyframes fr-run {
+    to {
+      transform: translateX(-50%);
+    }
+  }
+  .home .fr-strip span {
+    gap: 9px;
+    height: 52px;
+    padding-right: 28px;
+    font-size: 17px;
+    line-height: 24px;
+  }
+  .home .fr-nets {
+    margin: 40px calc(50% - 50vw) 0;
+    overflow: hidden;
+    font-size: 30px;
+    line-height: 48px;
+  }
+  .home .fr-nets p {
+    padding-left: calc((100% - var(--wrap)) / 2);
+  }
+  .home .fr-nets ul {
+    column-gap: 0;
+  }
+  .home .fr-nets li {
+    gap: 10px;
+    padding-right: 28px;
+    white-space: nowrap;
+  }
+  .home .fr-nets li i {
+    display: none;
+  }
+  .home .fr-nets svg {
+    width: 30px;
+    height: 30px;
+  }
+
+  .home .fr-poster__points {
+    margin-top: 32px !important;
+  }
+  .home .art-flow__pin {
+    height: calc(100svh - 64px - var(--tabbar));
+  }
+}
+
+@media (max-width: 767px) {
+  .home {
+    --out: 20px;
+    --wrap: calc(100% - 40px);
+  }
+  .home .fr-section {
+    padding-top: 88px;
+  }
+  .home .hx-title,
+  .home .fr-poster h2 {
+    font-size: clamp(34px, 10vw, 42px);
+    line-height: 1.04;
+    letter-spacing: -0.05em;
+  }
+  .home .hx-lede {
+    margin-top: 14px;
+    font-size: 16px;
+    line-height: 24px;
+  }
+
+  /* ---- Hero: one screen between the two bars ---- */
+  .home .home-hero.home-hero--art {
+    min-height: calc(100svh - 64px - var(--tabbar));
+    padding-bottom: 0;
+  }
+  .home .home-hero.home-hero--art .home-hero__inner {
+    gap: 16px;
+    padding: 4px 0;
+  }
+
+  @media (max-height: 700px) {
+    .home .home-hero.home-hero--art .home-hero__inner {
+      gap: 8px;
+      padding: 0;
+    }
+    .home .home-hero.home-hero--art h1 {
+      font-size: 36px;
+      line-height: 1;
+    }
+  }
+
+  /* ---- The three steps ---- */
+  .home .art-flow {
+    height: calc(100svh + 900px);
+  }
+  .home .art-flow__pin {
+    padding: 20px 0 12px;
+  }
+  .home #tech-title {
+    font-size: clamp(27px, 7.6vw, 33px);
+    line-height: 1.1;
+    letter-spacing: -0.045em;
+  }
+  .home .art-flow__body {
+    gap: 12px;
+  }
+  .home .art-flow li {
+    padding: 18px 0 0;
+  }
+  .home .art-swarm {
+    width: calc(100% + 40px);
+    margin: 0 -20px;
+  }
+
+  /* ---- What the proofs are built from: cards to swipe ---- */
+  .home .hx-spec {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 36px;
+    margin-top: 72px;
+  }
+  .home .hx-spec__figure {
+    font-size: 54px;
+  }
+  .home .hx-spec__curve {
+    margin: 12px 0 20px;
+  }
+  .home .hx-spec__list dl {
+    display: flex;
+    gap: 10px;
+    margin: 0 -20px;
+    padding: 0 20px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    scroll-padding: 0 20px;
+    scrollbar-width: none;
+  }
+  .home .hx-spec__list dl::-webkit-scrollbar {
+    display: none;
+  }
+  .home .hx-spec__list dl > div {
+    display: flex;
+    flex: 0 0 min(76vw, 300px);
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    min-height: 252px;
+    padding: 18px;
+    border: 0;
+    border-radius: 16px;
+    background: var(--hm-well);
+    scroll-snap-align: start;
+  }
+  .home .hx-spec__list .hx-spec__art {
+    display: grid;
+    flex: 1;
+    order: 1;
+    place-items: center;
+    padding: 0;
+  }
+  .home .hx-spec__art code {
+    font-size: 17px;
+    line-height: 24px;
+  }
+  .home .hx-spec__list dd:not(.hx-spec__art) {
+    order: 2;
+    margin-top: auto;
+  }
+  .home .hx-spec__list > .hx-link {
+    margin-top: 20px;
+    padding-top: 0;
+    border-top: 0;
+  }
+
+  /* ---- Wallet: the whole phone in view ---- */
+  .home .fr-poster__phone {
+    margin: 28px 0 32px;
+  }
+  .home .fr-poster .art-phone {
+    zoom: 0.86;
+  }
+  .home .fr-poster__points {
+    display: none;
+  }
+  .home .fr-poster ul.fr-stores {
+    margin-top: 20px;
+  }
+
+  /* ---- Send: the explorer slides out from under the send screen ---- */
+  .home .rl {
+    gap: 0;
+    margin-top: 28px;
+  }
+  .home .rl-send {
+    z-index: 1;
+    padding: 20px;
+  }
+  .home .rl-explorer {
+    margin: -16px 10px 0;
+    padding-top: 16px;
+  }
+  .home .rl-explorer header,
+  .home .rl-explorer [data-extra] {
+    display: none;
+  }
+  .home .rl-explorer__title {
+    height: 56px;
+  }
+  .home .rl-explorer dl > div {
+    grid-template-columns: 88px minmax(0, 1fr);
+    min-height: 44px;
+  }
+  .home .rl-explorer footer {
+    padding: 14px 20px;
+    font-size: 14px;
+  }
+  .home .fr-relay {
+    margin-top: 32px;
+  }
+  .home .hm-wrap .fr-relay ul {
+    gap: 0;
+    font-size: 15px;
+    line-height: 22px;
+  }
+  .home .fr-relay li {
+    padding: 12px 0;
+    border-top: 1px solid var(--hm-edge);
+  }
+  .home .fr-relay b {
+    font-size: 16px;
+    line-height: 24px;
+  }
+  .home .fr-relay p {
+    margin-top: 16px;
+  }
+
+  /* ---- The agent: its board, then what it may do ---- */
+  .home .fr-agent {
+    gap: 24px;
+    margin-top: 80px;
+  }
+  .home .fr-agent > div:first-child > p {
+    margin-top: 12px;
+    font-size: 16px;
+    line-height: 24px;
+  }
+  .home .hm-wrap .fr-agent > div:first-child ul,
+  .home .ag__log {
+    display: none;
+  }
+  .home .ag li {
+    gap: 6px 20px;
+    padding: 11px 0;
+  }
+
+  /* ---- Private beside public ---- */
+  .home .fr-sides {
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+    margin-top: 32px;
+  }
+  .home .fr-sides h3 {
+    margin-bottom: 8px;
+  }
+  .home .fr-sides li {
+    padding: 12px 0;
+    font-size: 16px;
+    line-height: 22px;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+
+  /* ---- Reads and footer ---- */
+  .home .fr-section--last {
+    padding-bottom: 24px;
+  }
+  .home .hm-wrap ul.fr-reads {
+    margin-top: 24px;
+  }
+  .home .fr-reads a {
+    gap: 2px 24px;
+    padding: 14px 0;
+  }
+  .home .fr-reads strong {
+    font-size: 22px;
+    line-height: 28px;
+    letter-spacing: -0.03em;
+  }
+  .home .fr-reads a > span {
+    font-size: 15px;
+    line-height: 22px;
+  }
+  .home .fr-reads svg {
+    grid-row: 1 / 3;
+    grid-column: 2;
+  }
+  .home .home-footer {
+    margin-top: 32px;
+    padding-bottom: 24px;
+  }
+  .home .home-footer > .home-wrap {
+    padding-top: 28px;
+  }
+  .home .home-footer__cols {
+    gap: 20px 16px;
+  }
+  /* The tab bar already holds these. */
+  .home .home-footer__cols > nav:first-child {
+    display: none;
+  }
+  .home .home-footer nav a {
+    min-height: 44px;
+  }
+}
+
+/* With less motion the rows stand still and can be pushed along by hand. */
+@media (max-width: 1023px) and (prefers-reduced-motion: reduce) {
+  .home :is(.fr-strip, .fr-nets) {
+    overflow-x: auto;
+  }
+}

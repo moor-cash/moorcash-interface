@@ -69,6 +69,8 @@ export function runErrorText(e: unknown) {
   const text = err?.shortMessage || err?.message || '';
   if (/insufficient funds/i.test(text))
     return 'Your wallet does not have enough for this plus network gas. Nothing was sent.';
+  if (/custom error|0x[0-9a-f]{64}/i.test(text))
+    return 'The network refused this transaction. Nothing was sent.';
   return text ? text.split('\n')[0]! : 'Something went wrong. Nothing was sent.';
 }
 

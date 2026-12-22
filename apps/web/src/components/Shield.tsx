@@ -16,8 +16,3 @@ export function Shield({ kind, size = 16 }: Props) {
   const Glyph = kind === 'private' ? ShieldCheckBold : GlobalBold;
   return <Glyph className={`shield shield--${kind}`} size={size} />;
 }
-
-/** A public balance label: the same globe, without the shield's button and lime-box overrides. */
-export function PublicMark({ size = 16 }: { size?: GlyphSize }) {
-  return <GlobalBold className="ic-glyph ic--public" size={size} />;
-}

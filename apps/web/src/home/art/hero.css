@@ -1,0 +1,30 @@
+/* Plain white under the home page: the app’s paper grain reads as grey behind this much open space. */
+[data-theme='light'] body:has(.home) {
+  background-image: none;
+}
+
+/* The hero's headline and lines in the type of the sections under it. The page stays white and the box is the app's. */
+.home .home-hero.home-hero--art h1 {
+  font-family: var(--font);
+  font-size: clamp(38px, 5vw, 66px);
+  font-weight: 500;
+  line-height: 1.06;
+  letter-spacing: -0.05em;
+}
+.home .home-hero.home-hero--art h1 .hw--accent {
+  font-weight: 500;
+  color: var(--hm-mute);
+}
+.home .home-hero.home-hero--art .home-hero__inner {
+  gap: 28px;
+}
+.home .home-hero.home-hero--art .home-hero__sub,
+.home .home-hero.home-hero--art .home-hero__sub > span {
+  font-size: 15px;
+  line-height: 22px;
+}
+.home .home-hero.home-hero--art .home-hero__sub .home-hero__tag {
+  font-size: 15px;
+  font-weight: 560;
+  color: var(--ink);
+}

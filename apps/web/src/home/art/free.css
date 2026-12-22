@@ -1,0 +1,380 @@
+/* One idea to a screen, on one axis a third of the way across. --out is the distance from the column to the screen's
+   edge. */
+.home {
+  --out: max(80px, (100vw - 1200px) / 2);
+}
+@media (max-width: 1180px) {
+  .home {
+    --out: 40px;
+  }
+}
+@media (max-width: 768px) {
+  .home {
+    --out: 24px;
+  }
+}
+.home .fr-products {
+  position: relative;
+  overflow-x: clip;
+}
+.home .fr-section {
+  position: relative;
+  padding-top: 120px;
+  overflow-x: clip;
+}
+.home .fr-section--last {
+  padding-bottom: 48px;
+}
+
+/* ---- Opener: the globe comes up like a horizon ---- */
+/* The words stay in front of anything that flies over the globe's top edge. */
+.home .fr-products > .hm-wrap:first-child {
+  position: relative;
+  z-index: 1;
+}
+.home .fr-horizon {
+  position: relative;
+  /* Reaches up behind the words, so payments that climb over the globe are never cut. A clip-path would do the same,
+     but it would also stop the globe from blending with the page. */
+  --over: 120px;
+  height: calc(330px + var(--over));
+  margin-top: calc(8px - var(--over));
+  overflow: hidden;
+}
+.home .fr-horizon .art-specks {
+  top: var(--over);
+  height: calc(100% - var(--over));
+}
+.home .fr-horizon .art-globe {
+  /* The globe is zoomed, by the scales in Products.tsx, and its own offsets with it. */
+  top: calc(var(--over) / 0.86);
+  margin-top: -40px;
+}
+.home .fr-horizon::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: calc((100% - var(--over)) * 0.45);
+  background: linear-gradient(transparent, var(--bg));
+  pointer-events: none;
+}
+
+/* ---- Tokens ---- */
+.home .fr-strip {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 44px;
+}
+.home .fr-strip span {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 60px;
+  font-size: 20px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+/* A row that runs on phones (home/phone.css) is plain layout here: one copy, standing still. */
+.home .fr-run,
+.home .fr-strip .fr-run > div:first-child {
+  display: contents;
+}
+.home .fr-run > :last-child {
+  display: none !important;
+}
+.home .fr-nets li i {
+  margin-left: -12px;
+  font-style: normal;
+}
+
+/* ---- Networks: one large sentence ---- */
+.home .fr-nets {
+  color: var(--ink);
+  font-size: 40px;
+  font-weight: 500;
+  line-height: 58px;
+  letter-spacing: -0.04em;
+}
+.home .fr-nets p {
+  margin: 0;
+  color: var(--hm-mute);
+}
+.home .fr-nets ul {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 20px;
+}
+.home .fr-nets li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+/* ---- Wallet: a poster with the phone set into the headline ---- */
+.home .fr-poster {
+  width: var(--wrap);
+  margin: 0 auto;
+}
+.home .fr-poster :is(h2, h3, p) {
+  margin: 0;
+}
+.home .fr-poster h2 {
+  font-size: 44px;
+  font-weight: 500;
+  line-height: 1.02;
+  letter-spacing: -0.05em;
+  color: var(--ink);
+}
+.home .fr-poster h2 span:last-child {
+  color: var(--hm-mute);
+}
+.home .fr-poster h3 {
+  font-size: 22px;
+  font-weight: 500;
+  line-height: 28px;
+  letter-spacing: -0.03em;
+  color: var(--ink);
+  text-wrap: balance;
+}
+.home .fr-poster__about p {
+  margin-top: 10px;
+  font-size: 16px;
+  line-height: 24px;
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+.home .fr-poster ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.home .fr-poster__points li {
+  padding: 13px 0;
+  border-top: 1px solid var(--hm-edge);
+  font-size: 16px;
+  line-height: 24px;
+  color: var(--ink);
+}
+.home .fr-poster ul.fr-stores {
+  display: flex;
+  gap: 28px;
+  margin-top: 28px;
+}
+.home .fr-stores li {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  font-size: 15px;
+  font-weight: 540;
+  line-height: 19px;
+  white-space: nowrap;
+  color: var(--ink);
+}
+.home .fr-stores svg {
+  width: 25px;
+  height: 25px;
+}
+.home .fr-stores small {
+  display: block;
+  font-size: 12px;
+  font-weight: 420;
+  line-height: 16px;
+  color: var(--hm-mute);
+}
+.home .fr-poster__phone {
+  margin: 44px 0;
+}
+.home .fr-poster .art-phone {
+  position: relative;
+  top: 0;
+  left: auto;
+  width: 320px;
+  max-width: 100%;
+  margin: 0 auto;
+}
+
+/* ---- Relayer: what is said under the mockup ---- */
+.home .fr-relay {
+  margin-top: 56px;
+}
+.home .fr-relay ul {
+  display: grid;
+  gap: 18px;
+  font-size: 17px;
+  line-height: 25px;
+  color: var(--ink-2);
+}
+.home .fr-relay li {
+  text-wrap: pretty;
+}
+.home .fr-relay b {
+  display: block;
+  font-weight: 540;
+  color: var(--ink);
+}
+.home .fr-relay p {
+  display: flex;
+  gap: 28px;
+  margin: 32px 0 0;
+}
+
+/* ---- The relayer agent ---- */
+.home .fr-agent {
+  display: grid;
+  gap: 40px;
+  margin-top: 96px;
+}
+.home .fr-agent :is(h3, p) {
+  margin: 0;
+}
+.home .fr-agent h3 {
+  font-size: 34px;
+  font-weight: 500;
+  line-height: 38px;
+  letter-spacing: -0.045em;
+  color: var(--ink);
+}
+.home .fr-agent h3 span {
+  display: block;
+  color: var(--hm-mute);
+}
+.home .fr-agent > div:first-child > p {
+  margin-top: 18px;
+  font-size: 17px;
+  line-height: 25px;
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+.home .fr-agent > div:first-child li {
+  padding: 13px 0;
+  border-top: 1px solid var(--hm-edge);
+  font-size: 16px;
+  line-height: 24px;
+  color: var(--ink);
+}
+.home .hm-wrap .fr-agent > div:first-child ul {
+  margin-top: 28px;
+}
+
+@media (min-width: 1024px) {
+  .home .fr-agent {
+    grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+    gap: 88px;
+    margin-top: 184px;
+  }
+  .home .fr-agent h3 {
+    font-size: min(46px, 3.4vw);
+    line-height: 1.06;
+  }
+  .home .fr-section {
+    padding-top: 220px;
+  }
+  .home :is(.fr-products, .fr-section) .hx-title {
+    max-width: 11ch;
+    font-size: min(80px, 5.8vw);
+    line-height: 1;
+    letter-spacing: -0.055em;
+  }
+  .home .fr-section--last .hx-title {
+    font-size: min(56px, 4.2vw);
+  }
+  .home .fr-section :is(#privacy-title, #relayer-title) {
+    max-width: 15ch;
+  }
+
+  .home .fr-open {
+    display: grid;
+    grid-template-columns: 2fr 1fr;
+    align-items: end;
+    padding-top: 80px;
+  }
+  .home .fr-open .hx-title {
+    max-width: 12ch;
+  }
+  .home .fr-open .hx-lede {
+    margin: 0 0 6px;
+  }
+  .home .fr-horizon {
+    height: calc(720px + var(--over));
+    margin-top: calc(-40px - var(--over));
+  }
+  .home .fr-horizon .art-globe {
+    top: calc(var(--over) / 1.9);
+    margin-top: -50px;
+  }
+
+  .home .fr-nets {
+    margin: 120px 0 0 calc(100% / 3);
+  }
+  .home .fr-strip {
+    margin-top: 72px;
+  }
+
+  .home .fr-poster {
+    position: relative;
+    width: min(1440px, 100vw - 80px);
+    height: 1010px;
+  }
+  .home .fr-poster h2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    font-size: min(104px, 6vw);
+    line-height: 1.1;
+    letter-spacing: -0.06em;
+  }
+  .home .fr-poster h2 span:first-child {
+    grid-column: 1 / -1;
+    text-align: center;
+  }
+  /* Half the phone and a word space keep the last line clear of it. */
+  .home .fr-poster h2 span:nth-child(2) {
+    padding-right: calc(var(--phone) / 2 + 0.3em);
+    text-align: right;
+  }
+  .home .fr-poster h2 span:last-child {
+    padding-left: calc(var(--phone) / 2 + 0.3em);
+  }
+  .home .fr-poster {
+    --phone: 330px;
+  }
+  .home .fr-poster__phone {
+    position: absolute;
+    left: 50%;
+    top: calc(min(104px, 6vw) * 1.1 + 30px);
+    width: var(--phone);
+    margin: 0 0 0 calc(var(--phone) / -2);
+  }
+  .home .fr-poster .art-phone {
+    width: 330px;
+  }
+  .home .fr-poster :is(.fr-poster__about, .fr-poster__points) {
+    position: absolute;
+    top: 560px;
+    width: min(300px, 23vw);
+  }
+  .home .fr-poster__about {
+    right: calc(50% + var(--phone) / 2 + 72px);
+  }
+  .home .fr-poster__points {
+    left: calc(50% + var(--phone) / 2 + 72px);
+  }
+
+  .home .fr-relay {
+    margin: 104px 0 0 calc(100% / 3);
+  }
+  .home .hm-wrap .fr-relay ul {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 32px;
+  }
+}
+
+@media (min-width: 1280px) {
+  .home .fr-poster {
+    --phone: 396px;
+  }
+  .home .fr-poster .art-phone {
+    zoom: 1.2;
+  }
+}

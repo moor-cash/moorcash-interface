@@ -34,10 +34,10 @@ export const NAV_GLYPHS: Record<Tab | Exclude<Page, 'swap'> | HeaderPanel, Glyph
   send: { icon: ArrowRightUpBold, hue: 'blue' },
   withdraw: { icon: UploadMinimalisticBold, hue: 'sky' },
   portfolio: { icon: PieChart2Bold, hue: 'lime' },
-  vote: { icon: BankBold, hue: 'violet' },
+  vote: { icon: BankBold, hue: 'robin' },
   relayers: { icon: LayersMinimalisticBold, hue: 'blue' },
   history: { icon: HistoryBold, hue: 'amber' },
-  settings: { icon: SettingsBold, hue: 'indigo' },
+  settings: { icon: SettingsBold, hue: 'blue' },
 };
 
 /** The logo menu's link columns; the phone menu shows the same groups. */

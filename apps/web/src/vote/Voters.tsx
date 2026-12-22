@@ -3,14 +3,15 @@ import { AnimatePresence, m } from 'motion/react';
 
 import { AutoHeight } from '../components/AutoHeight';
 import { Reveal, SlideThumb, Swap } from '../components/Presence';
+import { RollingNumber } from '../components/RollingNumber';
 import {
   amountText,
   commentsByVoter,
-  dateTimeText,
   type TokenInfo,
   type VoteComment,
   type Voter,
 } from '../lib/governance';
+import { utcDateTimeText } from './time';
 import { rowVariants } from '../lib/motion';
 import { VoterName } from './names';
 
@@ -25,7 +26,7 @@ function CommentItem({ c, current }: { c: VoteComment; current: boolean | null }
       {(c.at !== null || switched) && (
         <p className="vcomment__meta">
           {c.at !== null && (
-            <time dateTime={new Date(c.at * 1000).toISOString()}>{dateTimeText(c.at)}</time>
+            <time dateTime={new Date(c.at * 1000).toISOString()}>{utcDateTimeText(c.at)}</time>
           )}
           {c.at !== null && switched && ' · '}
           {switched && `voted ${c.support ? 'For' : 'Against'} then`}
@@ -115,7 +116,7 @@ export function Voters({
             }}
           >
             {s === 'for' ? 'For' : 'Against'}
-            <span className="vtabs__count">{counts[s]}</span>
+            <RollingNumber className="vtabs__count" value={String(counts[s])} />
             {side === s && <SlideThumb className="vtabs__line" group="voters-tab" />}
           </button>
         ))}

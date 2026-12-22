@@ -5,18 +5,14 @@ import { TIPS } from './tips';
 import { AltArrowDownLinear } from '../components/icons';
 import { AutoHeight } from '../components/AutoHeight';
 import { Reveal, Swap } from '../components/Presence';
-import {
-  amountText,
-  dateText,
-  dateTimeText,
-  type AccountGov,
-  type LiveGov,
-} from '../lib/governance';
+import { amountText, dateText, type AccountGov, type LiveGov } from '../lib/governance';
+import { utcDateTimeText } from './time';
 import { usePhone } from '../lib/motion';
 import { LockHost, type LockAsk, type LockRequest } from './LockDialog';
 import type { GovActions } from './useGovernance';
 import { useNow } from '../components/chain/useNow';
 import { useNotYet } from './useNotYet';
+import { Figure } from './parts';
 
 /**
  * Your voting power: what is locked, what the wallet holds, and what open votes are holding. `live` is null before
@@ -105,9 +101,12 @@ export function LockPanel({
     </div>
   ) : !account ? (
     <div className="vlock__rows" aria-busy="true">
-      <span className="skel" />
-      <span className="skel" />
-      <span className="skel" />
+      {[0, 1, 2].map((i) => (
+        <span key={i} className="vghostcard__row">
+          <span className="vghost vghost--key" />
+          <span className="vghost vghost--val" />
+        </span>
+      ))}
     </div>
   ) : (
     <>
@@ -115,13 +114,19 @@ export function LockPanel({
         <div>
           <dt>Locked</dt>
           <dd>
-            <Swap k={account.locked.toString()}>{amount(account.locked)}</Swap>
+            <Figure
+              value={amountText(account.locked, token?.decimals ?? 18)}
+              unit={token?.symbol}
+            />
           </dd>
         </div>
         <div>
           <dt>In your wallet</dt>
           <dd>
-            <Swap k={account.wallet.toString()}>{amount(account.wallet)}</Swap>
+            <Figure
+              value={amountText(account.wallet, token?.decimals ?? 18)}
+              unit={token?.symbol}
+            />
           </dd>
         </div>
         <div>
@@ -166,7 +171,7 @@ export function LockPanel({
       </div>
       <Reveal show={held}>
         <p className="vlock__caption" id="vlock-held">
-          Unlocks after {dateTimeText(account.unlockAt)}. Votes and proposals keep tokens locked
+          Unlocks after {utcDateTimeText(account.unlockAt)}. Votes and proposals keep tokens locked
           until their vote ends.
         </p>
       </Reveal>
@@ -210,10 +215,19 @@ export function LockPanel({
             Your voting power
           </span>
           <span className="vlock__sum">
-            <Swap k={summary}>{summary}</Swap>
+            {/* Once the balance is known it rolls to each new amount instead of crossfading the whole line. */}
+            <Swap k={account && live ? 'amount' : summary}>
+              {account && live ? (
+                <Figure
+                  value={amountText(account.locked, live.token.decimals)}
+                  unit={live.token.symbol}
+                />
+              ) : (
+                summary
+              )}
+            </Swap>
             <AltArrowDownLinear
               size={16}
-
               className="vlock__caret"
               data-open={open || undefined}
               aria-hidden="true"

@@ -113,8 +113,8 @@ function SignBody({
         <button type="button" className="sigdlg__close" aria-label="Close" onClick={onClose}>
           <CloseLinear size={20} aria-hidden="true" />
         </button>
-        {/* One clean mark: the private shield on a soft lime disc, with a ring that breathes while the wallet asks. */}
-        <span className="sigdlg__seal" data-waiting={failed ? undefined : ''} aria-hidden="true">
+        {/* One clean mark: the private shield on a soft lime disc. The spinner below carries the waiting. */}
+        <span className="sigdlg__seal" aria-hidden="true">
           <ShieldCheckBold size={32} />
         </span>
         <h2 className="sigdlg__title">{SIGN_TITLE}</h2>

@@ -52,7 +52,12 @@ export function PrivateGate({ onConnect }: { onConnect: () => void }) {
   const openSign = useContext(OpenSign);
   const [notice, setNotice] = useState('');
   useEffect(() => {
-    if (openLocal) void import('../private/localPool').then((m) => setNotice(m.KEY_ROOT_NOTICE));
+    if (!openLocal) return;
+    import('../private/localPool').then(
+      (m) => setNotice(m.KEY_ROOT_NOTICE),
+      // The wallet shows the same notice when it asks for the signature.
+      () => undefined,
+    );
   }, [openLocal]);
   return (
     <div className="gate">

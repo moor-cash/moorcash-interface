@@ -1,5 +1,3 @@
-import { ArrowRightLinear } from '../components/icons';
-
 import { Link } from '../components/Link';
 import { Mark } from '../components/Mark';
 import { Card } from '../components/chain/parts';
@@ -14,15 +12,15 @@ export function CanCant() {
           <p className="rl-cancan__head">It can</p>
           <ul>
             <li>
-              <Mark tone="ok" chip={24} />
+              <Mark tone="warn" chip={24} />
               See your IP address and the transaction it sends.
             </li>
             <li>
-              <Mark tone="ok" chip={24} />
+              <Mark tone="warn" chip={24} />
               Refuse to send it, or be offline.
             </li>
             <li>
-              <Mark tone="ok" chip={24} />
+              <Mark tone="warn" chip={24} />
               Log what it sees.
             </li>
           </ul>
@@ -60,7 +58,6 @@ export function Notes({ steps }: { steps: boolean }) {
       <CanCant />
       <Link className="vlink vlink--sm" href="/docs/relayers">
         Read how relayers work
-        <ArrowRightLinear size={16} aria-hidden="true" />
       </Link>
     </div>
   );

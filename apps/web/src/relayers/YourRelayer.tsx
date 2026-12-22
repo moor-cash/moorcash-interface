@@ -6,6 +6,7 @@ import { amountText } from '../lib/format';
 import { relayerStatus, type LiveRegistry, type RelayerAccount } from '../lib/relayers';
 import { REGISTRY_FAILED } from '../lib/relayersTx';
 import { DemoNote } from './DemoNote';
+import { Figure } from './Figure';
 import { StakeDialog } from './StakeDialog';
 import { relayerWarnings } from './rules';
 import { RelayerChip } from './StatusChip';
@@ -66,7 +67,7 @@ export function YourRelayer({
         <div>
           <dt>Wallet</dt>
           <dd>
-            {amountText(account.wallet, decimals)} {symbol}
+            <Figure value={amountText(account.wallet, decimals)} unit={symbol} />
           </dd>
         </div>
       </dl>

@@ -8,11 +8,10 @@
  * spring, which keeps its velocity when the target changes instead of restarting.
  */
 
-import { useEffect, useLayoutEffect, useRef, useSyncExternalStore, type RefObject } from 'react';
+import { useLayoutEffect, useSyncExternalStore, type RefObject } from 'react';
 import {
   animate,
   motionValue,
-  stagger,
   type AnimationPlaybackControls,
   type Transition,
   type Variants,
@@ -20,15 +19,10 @@ import {
 
 /** Strong ease-out: answers at once, then settles. Enters, hovers, presses. Matches --ease-out. */
 export const EASE_OUT = [0.23, 1, 0.32, 1] as const;
-/** Ease-in-out for looping or symmetric motion. Matches --ease-in-out. */
-export const EASE_IN_OUT = [0.77, 0, 0.175, 1] as const;
 /** Bottom-sheet curve: quick start, long soft landing. Matches --ease-drawer. */
 export const EASE_DRAWER = [0.32, 0.72, 0, 1] as const;
 /** Exits: a gentle curve that never snaps at the end. Matches --ease-exit. */
 export const EASE_EXIT = [0.4, 0, 0.2, 1] as const;
-/** Older names, kept so callers stay on the one ease-out curve. */
-export const EASE_FAST = EASE_OUT;
-export const EASE_QUICK = EASE_OUT;
 
 /**
  * A critically damped spring sampled as a CSS linear() curve, for CSS transitions and Web Animations that should
@@ -99,8 +93,6 @@ export const exitTween = (duration: number = DURATION.exit): Transition => ({
   ease: EASE_EXIT,
 });
 
-export const FADE: Transition = { duration: DURATION.fast, ease: EASE_OUT };
-
 /**
  * Popovers, menus and listboxes: rise 6px from 96% size into place on a spring, fade over 180 ms, leave in 140 ms.
  * The scale grows from the transform-origin the popover's CSS gives it, so a menu opens out of its trigger.
@@ -116,25 +108,6 @@ export const POPOVER = {
   exit: { opacity: 0, y: -4, scale: 0.98, transition: exitTween(0.14) },
 };
 
-/** Header dropdowns share the popover motion; the separate name stays for its callers. */
-export const MENU_POPOVER = POPOVER;
-
-/**
- * Scale-in for a popover anchored to its trigger: pass where the trigger sits relative to the panel, as fractions
- * (x: 0 left, 1 right; y: 0 top, 1 bottom). Use when the panel's CSS does not set a transform-origin itself.
- */
-export function popFrom(originX = 0.5, originY = 0) {
-  return {
-    initial: { opacity: 0, scale: 0.95, originX, originY },
-    animate: {
-      opacity: 1,
-      scale: 1,
-      transition: { default: SPRING.snappy, opacity: tween(0.18) },
-    },
-    exit: { opacity: 0, scale: 0.97, transition: exitTween(0.14) },
-  };
-}
-
 /** Content arriving on the page or in a card: rises 8px and fades in, leaves by fading up 4px. */
 export const fadeRise = {
   initial: { opacity: 0, y: 8 },
@@ -142,41 +115,9 @@ export const fadeRise = {
   exit: { opacity: 0, y: -4, transition: exitTween() },
 } satisfies Variants;
 
-/** Dialogs and cards that appear in place: a 97% scale and fade, no travel. */
-export const scaleIn = {
-  initial: { opacity: 0, scale: 0.97 },
-  animate: { opacity: 1, scale: 1, transition: { default: SPRING.soft, opacity: tween(0.2) } },
-  exit: { opacity: 0, scale: 0.98, transition: exitTween() },
-} satisfies Variants;
-
-/** Phone bottom sheets: slide up from below on a spring, leave down on the drawer curve. */
-export const sheetSlide = {
-  initial: { y: '100%' },
-  animate: { y: 0, transition: SPRING.gentle },
-  exit: { y: '100%', transition: { duration: 0.24, ease: EASE_DRAWER } },
-} satisfies Variants;
-
-/** Backdrops behind sheets and dialogs. */
-export const scrimFade = {
-  initial: { opacity: 0 },
-  animate: { opacity: 1, transition: tween(DURATION.med) },
-  exit: { opacity: 0, transition: exitTween() },
-} satisfies Variants;
-
 /** Delay in seconds for the i-th item of a list; capped so a long list never makes the last row wait. */
 export function staggerDelay(i: number, step: number = DURATION.stagger, cap = 10): number {
   return Math.min(Math.max(i, 0), cap) * step;
-}
-
-/**
- * Parent variants that stagger children using the same `initial`/`animate` labels as fadeRise. Put it on the list
- * with initial="initial" animate="animate" and leave those props off the items so they inherit the labels.
- */
-export function staggerList(step: number = DURATION.stagger, delay = 0) {
-  return {
-    initial: {},
-    animate: { transition: { delayChildren: stagger(step, { startDelay: delay }) } },
-  } satisfies Variants;
 }
 
 /** List rows rise 8px and fade in, staggered 30 ms so a list reads top to bottom. Pass the index as `custom`. */
@@ -215,10 +156,16 @@ function mediaStore(query: string) {
 const reduced = mediaStore('(prefers-reduced-motion: reduce)');
 const finePointer = mediaStore('(hover: hover) and (pointer: fine)');
 const phone = mediaStore('(max-width: 640px)');
+const wide = mediaStore('(min-width: 1024px)');
 
 /** True at phone widths, where overlays become bottom sheets. Matches the 640px breakpoint in the CSS. */
 export function usePhone(): boolean {
   return useSyncExternalStore(phone.subscribe, phone.get, () => false);
+}
+
+/** True where the home page sets its sections side by side. */
+export function useWide(): boolean {
+  return useSyncExternalStore(wide.subscribe, wide.get, () => false);
 }
 
 export function prefersReducedMotion(): boolean {
@@ -233,40 +180,6 @@ export function useReducedMotion(): boolean {
 /** True for a mouse or trackpad; false on phones and tablets. */
 export function useFinePointer(): boolean {
   return useSyncExternalStore(finePointer.subscribe, finePointer.get, () => false);
-}
-
-/**
- * Marks each child of the returned element with `data-in` as it scrolls into view, so cards reveal one by one as
- * they arrive rather than as a whole grid that may still be off screen. Touch screens and reduced motion skip the
- * reveal entirely (the CSS only hides children on a fine pointer), so nothing ever looks empty mid-scroll.
- */
-export function useRevealChildren<T extends HTMLElement>() {
-  const ref = useRef<T>(null);
-  useEffect(() => {
-    const root = ref.current;
-    if (!root) return;
-    const items = Array.from(root.children) as HTMLElement[];
-    const showAll = () => items.forEach((el) => el.setAttribute('data-in', ''));
-    if (typeof IntersectionObserver === 'undefined' || !finePointer.get() || reduced.get()) {
-      showAll();
-      return;
-    }
-    root.setAttribute('data-reveal', '');
-    const io = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (!entry.isIntersecting) continue;
-          entry.target.setAttribute('data-in', '');
-          io.unobserve(entry.target);
-        }
-      },
-      // Fires a little before the card is on screen, so it is already fading in as it arrives.
-      { rootMargin: '0px 0px 10% 0px', threshold: 0 },
-    );
-    items.forEach((el) => io.observe(el));
-    return () => io.disconnect();
-  }, []);
-  return ref;
 }
 
 /** Travel time for a size change: short hops settle quickly, tall panels take a little longer, never past 340 ms. */

@@ -1,0 +1,35 @@
+/* Tokens and the few effects Tailwind can't express for the home sections between the hero and "What stays private".
+   Every rule sits under .home, so nothing reaches the app. */
+.home {
+  --hm-card: #ffffff;
+  --hm-well: #f1f1f3;
+  --hm-mute: #686a71;
+  --hm-edge: rgb(11 13 12 / 0.08);
+  --hm-edge-soft: rgb(11 13 12 / 0.05);
+  --hm-ok: #1a7f43;
+  --hm-ok-soft: rgb(29 138 74 / 0.1);
+  --hm-ease: cubic-bezier(0.16, 1, 0.3, 1);
+}
+[data-theme='dark'] .home {
+  --hm-card: #151617;
+  --hm-well: #222326;
+  --hm-mute: #8e9096;
+  --hm-edge: rgb(255 255 255 / 0.08);
+  --hm-edge-soft: rgb(255 255 255 / 0.05);
+  --hm-ok: #4cc27c;
+  --hm-ok-soft: rgb(76 194 124 / 0.12);
+}
+
+/* The page column, centred on a whole pixel like the hero's. */
+.home .hm-wrap {
+  width: var(--wrap);
+  margin-left: round(down, (100% - var(--wrap)) / 2, 1px);
+  margin-right: auto;
+}
+
+/* Lists here are layout, not prose: no markers, no indent. */
+.home .hm-wrap :is(ul, ol) {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}

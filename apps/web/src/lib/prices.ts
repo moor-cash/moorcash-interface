@@ -101,9 +101,3 @@ export function usePricePolling() {
 export function usePrices() {
   return useSyncExternalStore(subscribe, () => feed);
 }
-
-/** Polls and subscribes in one, for a component that both owns the feed and shows its figures. */
-export function usePriceFeed() {
-  usePricePolling();
-  return usePrices();
-}

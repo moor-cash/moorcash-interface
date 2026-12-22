@@ -1,3 +1,4 @@
+import { copyText } from '../../lib/copy';
 import { useEffect, useState, type ReactNode } from 'react';
 import { CopyLinear, SquareArrowRightUpLinear } from '../icons';
 
@@ -23,8 +24,7 @@ export function Addr({ address, chain }: { address: string; chain: ChainId }) {
         className="vaddr__btn"
         aria-label={copied ? 'Copied' : `Copy ${address}`}
         onClick={() => {
-          void navigator.clipboard?.writeText(address);
-          flash('yes', 1400);
+          void copyText(address).then((ok) => ok && flash('yes', 1400));
         }}
       >
         <Swap k={copied ? 'done' : 'copy'} y={0} scale={0.7}>

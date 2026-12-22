@@ -1,13 +1,11 @@
-import { ArrowRightLinear, ShieldWarningBold } from '../components/icons';
+import { ShieldWarningBold } from '../components/icons';
 
-import { Addr } from '../components/chain/parts';
 import { Term } from '../components/InfoTip';
 import { termLabel } from '../components/termLabel';
-import { Link } from '../components/Link';
 import { Mark } from '../components/Mark';
 import { Reveal } from '../components/Presence';
+import { RollingNumber } from '../components/RollingNumber';
 import { bpsText, durationText, STARTING_PARAMETERS, type Parameters } from '../lib/governance';
-import type { PendingGov } from './pending';
 import type { NotYet } from './useNotYet';
 import { TIPS } from './tips';
 
@@ -25,30 +23,6 @@ export function RiskNote({ timelock }: { timelock: number | null }) {
         passed proposal waits {wait} before it runs, so you can withdraw first.
       </p>
     </aside>
-  );
-}
-
-/** Why nothing can be sent yet, in one line above the page. */
-export function PendingLine({ pending }: { pending: PendingGov }) {
-  return (
-    <div className="vstatus" role="status">
-      <Mark tone="info" chip={24} className="vstatus__icon" />
-      <p className="vstatus__text">
-        {pending.config ? (
-          <>
-            Governance is deployed at{' '}
-            <Addr address={pending.config.address} chain={pending.config.chain} />. Voting opens
-            once the Moor token is set in it.
-          </>
-        ) : (
-          'Voting opens once Governance is deployed with the Moor token. Until then nobody, the team included, can upgrade anything.'
-        )}
-      </p>
-      <Link className="vlink vlink--sm vstatus__link" href="/docs/governance">
-        How voting works
-        <ArrowRightLinear size={16} aria-hidden="true" />
-      </Link>
-    </div>
   );
 }
 
@@ -94,6 +68,16 @@ export function RulesCard({
         {fromChain ? 'Read from Governance.' : 'Starting values.'} Only a vote can change them.
       </p>
     </section>
+  );
+}
+
+/** An amount whose digits roll to each new tally, with the unit held still beside it. */
+export function Figure({ value, unit }: { value: string; unit?: string }) {
+  return (
+    <span className="vfig">
+      <RollingNumber value={value} />
+      {unit && <span className="vfig__unit">{unit}</span>}
+    </span>
   );
 }
 

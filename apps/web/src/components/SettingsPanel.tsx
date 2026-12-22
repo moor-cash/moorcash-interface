@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowRightLinear, ContrastBold, MoonBold, SunBold } from './icons';
+import { ContrastBold, MoonBold, SunBold } from './icons';
 import { RELAYERS_PATH } from '../content/pages';
 import { useSession, type Settings } from '../lib/session';
 import {
@@ -173,7 +173,6 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
               )}
               <Link className="set__link" href={RELAYERS_PATH} onClick={onClose}>
                 See all relayers
-                <ArrowRightLinear size={16} aria-hidden="true" />
               </Link>
             </div>
           </Reveal>
@@ -322,7 +321,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
 
 const THEME_ICONS = {
   light: [SunBold, 'amber'],
-  dark: [MoonBold, 'indigo'],
+  dark: [MoonBold, 'blue'],
   system: [ContrastBold, 'pink'],
 } as const;
 

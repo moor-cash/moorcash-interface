@@ -1,0 +1,175 @@
+/* Colour, frames and loops for the home artworks. Every rule sits under .home, so nothing reaches the app. */
+.home {
+  /* Robinhood Chain's green for shapes, and a deeper one that stays readable as text on white. */
+  --art-green: #00c805;
+  --art-green-ink: #007a04;
+  --art-teal: #00b896;
+  --art-orange: #f36a1d;
+  --art-azure: #2f8cff;
+}
+[data-theme='dark'] .home {
+  --art-green-ink: #00c805;
+  --art-teal: #2ce6c0;
+  --art-azure: #6cb0ff;
+}
+
+/* ---- Logos ---- */
+.home .art-logo {
+  display: block;
+  flex: none;
+  border-radius: 50%;
+}
+
+/* ---- Globe: ink dots on the page's own ground ---- */
+.home .art-globe {
+  position: absolute;
+  --globe: 800px;
+  left: 50%;
+  top: 50%;
+  width: var(--globe);
+  height: var(--globe);
+  margin-top: calc(var(--globe) / -2);
+  margin-left: calc(var(--globe) / -2);
+}
+.home .art-globe__ink {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: var(--globe);
+  height: var(--globe);
+  isolation: isolate;
+  background: #fff;
+  /* Just wider than the globe, so its white ground never reaches the words above. */
+  clip-path: circle(41%);
+  mix-blend-mode: multiply;
+}
+.home .art-globe__ink > div canvas {
+  display: block;
+  width: var(--globe);
+  height: var(--globe);
+  opacity: 0;
+  transition: opacity 900ms ease;
+}
+.home .art-globe__ink > div canvas[data-ready] {
+  opacity: 1;
+}
+[data-theme='dark'] .home .art-globe__ink {
+  background: #000;
+  mix-blend-mode: screen;
+}
+[data-theme='dark'] .home .art-globe__ink > div canvas {
+  filter: invert(1);
+}
+/* Shows only on the dots: screened, it leaves white alone and colours what is dark. */
+.home .art-globe__tint {
+  position: absolute;
+  inset: 0;
+  mix-blend-mode: screen;
+}
+[data-theme='dark'] .home .art-globe__tint {
+  mix-blend-mode: multiply;
+}
+.home :is(.art-globe__sky, .art-specks) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* A payment's label: a black plate on a stem, with its amount sealed */
+.home .art-label {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 2;
+  will-change: transform;
+}
+.home .art-label > div {
+  zoom: 1.16;
+}
+.home .art-label__stem {
+  position: absolute;
+  left: -0.75px;
+  bottom: 0;
+  width: 1.5px;
+  height: 30px;
+  background: currentcolor;
+  transform: scaleY(0);
+  transform-origin: bottom;
+  transition: transform 220ms ease;
+}
+.home .art-label p {
+  position: absolute;
+  left: -22px;
+  bottom: 30px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 9px 13px 9px 9px;
+  border-radius: 14px;
+  background: #0b0b0e;
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.14),
+    0 18px 36px -14px rgb(8 14 10 / 0.55);
+  white-space: nowrap;
+  opacity: 0;
+  transform: translateY(10px);
+  transition:
+    opacity 220ms ease,
+    transform 420ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.home .art-label[data-on] .art-label__stem {
+  transform: none;
+}
+.home .art-label[data-on] p {
+  opacity: 1;
+  transform: none;
+  transition-delay: 90ms;
+}
+.home .art-label :is(b, small) {
+  display: block;
+  letter-spacing: -0.01em;
+}
+.home .art-label b {
+  font-size: 14px;
+  font-weight: 580;
+  line-height: 17px;
+  color: #fff;
+}
+.home .art-label small {
+  font-size: 11.5px;
+  line-height: 15px;
+  color: rgb(255 255 255 / 0.62);
+}
+.home .art-label__seal {
+  display: grid;
+  grid-template-columns: repeat(4, 5px);
+  gap: 2px;
+  margin-left: 6px;
+}
+.home .art-label__seal i {
+  height: 5px;
+  border-radius: 1.5px;
+  background: color-mix(in srgb, currentcolor 72%, #fff);
+  animation: label-seal 2s ease-in-out infinite;
+  animation-play-state: paused;
+}
+.home .art-label[data-on] .art-label__seal i {
+  animation-play-state: running;
+}
+@keyframes label-seal {
+  50% {
+    opacity: 0.18;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .home .art-label__seal i {
+    animation: none;
+  }
+}
+@media (min-width: 1024px) {
+  .home .art-label > div {
+    zoom: 0.62;
+  }
+}

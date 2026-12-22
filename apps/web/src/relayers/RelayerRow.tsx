@@ -55,7 +55,7 @@ export function RelayerRow({
           {stake} {token.symbol}
         </span>
         <span className="rl-row__share">
-          {row.share !== null ? `${pct(row.share)}% of active stake` : '–'}
+          {row.share !== null ? `${pct(row.share)}% of active stake` : '—'}
         </span>
       </span>
       <span className="rl-row__bar">{row.share !== null && <ShareBar share={row.share} />}</span>

@@ -4,8 +4,7 @@ import type { Icon } from './icons';
 
 /**
  * Hues by meaning, so one idea keeps one colour everywhere: brand/lime = wallet and portfolio, sky = swap and moving
- * tokens in or out, blue = network, relay and send, violet = governance and randomness, indigo = orders,
- * automation and settings, teal = docs and code, pink = sharing and devices, orange = burn, fees and gas, amber = waiting and
+ * tokens in or out, blue = network, relay and settings, robin = governance and randomness, teal = docs and code, pink = sharing and devices, orange = burn, fees and gas, amber = waiting and
  * warnings, green = privacy, security and success, red = errors.
  */
 export type Hue =
@@ -15,8 +14,7 @@ export type Hue =
   | 'teal'
   | 'sky'
   | 'blue'
-  | 'indigo'
-  | 'violet'
+  | 'robin'
   | 'pink'
   | 'red'
   | 'orange'

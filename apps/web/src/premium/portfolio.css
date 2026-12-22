@@ -1,0 +1,425 @@
+/* Premium pass: portfolio. Loaded last, so rules here refine the shared styles without editing them.
+   Everything that moves here moves by transform, opacity, clip-path or a small blur, and every entrance holds with
+   its card while the card waits below the window (data-pending) and plays at once when it scrolls in (data-late). */
+
+/* ---- Figures: a value that appears settles in instead of popping ----
+   Skeletons give way to the figure with a short rise out of a 2px blur, so the swap reads as one thing sharpening
+   rather than two things trading places. Later changes count on the spring in TweenNumber. */
+.pfd__figure .tween-num,
+.pfd__split-num,
+.pfd__perf-val > .tween-num {
+  display: inline-block;
+  animation: pfd-p-settle var(--d-move) var(--ease-out) both;
+}
+@keyframes pfd-p-settle {
+  from {
+    opacity: 0;
+    filter: blur(2px);
+    transform: translateY(4px);
+  }
+}
+.pfd__split-val,
+.pfd__perf-val {
+  font-variant-numeric: tabular-nums;
+}
+/* Rolling dollar figures (RollMoney): the point and the cents after it step back, as the static figures' did. */
+.pfd__roll .roll__sym[data-c='.'],
+.pfd__roll .roll__sym[data-c='.'] ~ * {
+  color: var(--ink-3);
+}
+/* The allocation bar follows a new share on the same settle curve as the digits beside it. */
+.pfd__fill {
+  transition: transform var(--d-move) var(--ease-settle);
+}
+
+/* ---- Small targets reach a comfortable height ----
+   The range words are 24px tall; an invisible strip above and below lifts the hit area to 40px without touching
+   the neighbours, so a thumb never lands between them. */
+.pfd .pfd__range::after {
+  content: '';
+  position: absolute;
+  inset: -8px 0;
+}
+
+/* ---- Private vs Public bar ----
+   Two parts in the legend keys' colours, private first, opening left to right once, as one sweep, after the card has
+   landed. A tiny private share keeps a 3px sliver so it never vanishes into the public side, and a 2px cut in the
+   card colour keeps the two apart. */
+.pfd .pfd__split-bar--coins {
+  clip-path: inset(0 0 0 0 round var(--r-pill));
+  animation: pfd-p-sweep 640ms var(--ease-out) backwards;
+  animation-delay: calc(var(--sec, 0) * 2 * var(--d-stagger, 30ms) + 180ms);
+}
+.pfd [data-late] .pfd__split-bar--coins {
+  animation-delay: 120ms;
+}
+.pfd [data-pending] .pfd__split-bar--coins {
+  animation-play-state: paused;
+}
+@keyframes pfd-p-sweep {
+  from {
+    clip-path: inset(0 100% 0 0 round var(--r-pill));
+  }
+}
+.pfd__side-seg {
+  flex-basis: 0;
+  height: 100%;
+}
+.pfd__side-seg--private {
+  min-width: 3px;
+  background: var(--accent);
+}
+.pfd__side-seg--public {
+  background: color-mix(in oklab, var(--ink) 26%, var(--bg));
+}
+.pfd__side-seg + .pfd__side-seg {
+  box-shadow: inset 2px 0 0 var(--bg);
+}
+/* The keys are flat swatches, matching the bar. */
+.pfd .pfd__key--private {
+  box-shadow: none;
+}
+/* The side's logos open into the row's free space on hover; where that space runs out (a long figure, a narrow
+   card) they clip at the row's edge instead of running under the figure. Touch screens have no hover to open them,
+   so the mark and logos stay out of the way there. */
+.pfd .pfd__split-legend dt {
+  min-width: 0;
+  overflow: hidden;
+}
+@media (hover: none), (max-width: 600px) {
+  .pfd .pfd__split-legend .pfd__where {
+    display: none;
+  }
+}
+
+/* ---- Recent activity: each row leads with its token logo; no bullet or thread beside it ---- */
+.pfd .pfd__tl-item {
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+}
+.pfd .pfd__tl-item:not(:last-child)::before {
+  content: none;
+}
+
+/* ---- Value chart crosshair ----
+   The picked dot grows out of the line rather than blinking on. It is a plain dot ringed in the page colour, with no
+   halo. The dot and the resting end mark are placed by ValueChart through their own transforms, so only their drawn
+   parts scale here. */
+.vchart__dot::after {
+  transform: scale(0.5);
+  transition: transform var(--d-base) var(--ease-out);
+}
+.vchart .vchart__dot::before {
+  content: none;
+}
+.vchart__plot[data-hover] .vchart__dot::after {
+  transform: none;
+}
+/* The resting end dot shrinks back into the line while the crosshair has the stage, and returns when it lets go. */
+.vchart__end-mark {
+  transition: transform var(--d-base) var(--ease-out);
+}
+.vchart__plot[data-hover] .vchart__end-mark {
+  transform: scale(0.5);
+}
+
+/* ---- Tables: the row wash fades rather than snaps ---- */
+.pfd__table tbody td {
+  transition: background-color var(--d-fast) var(--ease-out);
+}
+
+/* ---- Sorting: one arrow that turns over ---- */
+.pfd__sort {
+  transition:
+    opacity var(--d-fast) var(--ease-out),
+    transform var(--press);
+}
+.pfd__sort:active {
+  transform: scale(0.96);
+}
+.pfd__sort-arrow {
+  display: inline-flex;
+  transition: transform var(--d-move) var(--ease-out);
+}
+.pfd__sort-arrow[data-dir='asc'] {
+  transform: rotate(180deg);
+}
+@media (hover: hover) and (pointer: fine) {
+  .pfd__sort:hover {
+    opacity: 0.72;
+  }
+}
+
+/* ---- Small controls: one press depth, and arrows that lean toward where they go ---- */
+.pfd__sign:active,
+.pfd__more:active {
+  transform: scale(0.96);
+}
+.pfd__more svg {
+  transition: transform var(--d-base) var(--ease-out);
+}
+.pfd__hidden {
+  transition:
+    background-color var(--d-fast) var(--ease-out),
+    transform var(--press);
+}
+.pfd__hidden:active {
+  transform: scale(0.99);
+}
+.pfd__hidden svg {
+  transition: transform var(--d-move) var(--ease-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  .pfd__more:hover svg {
+    transform: translateX(2px);
+  }
+}
+
+/* ---- Empty states: one quiet glyph in a grey circle, then one short line ---- */
+.pfd__nodata,
+.pfd__noact p {
+  text-wrap: pretty;
+}
+.pfd .pfd__nodata {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+}
+.pfd .pfd__noact p {
+  gap: 12px;
+}
+.pfd__empty-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--well);
+  color: var(--ink-3);
+}
+
+/* ---- Frames: one radius family ----
+   Cards are 16px with the page's small tag corner, tiles inside them 12px, the chosen range 8px, so every nested
+   corner runs parallel to the one around it. */
+.pfd .pfd__card,
+.pfd .pfd__dock {
+  border-radius: 16px 16px 16px 6px;
+}
+.pfd .pfd__action {
+  border-radius: 12px 12px 12px 5px;
+}
+.pfd .pfd__banner {
+  border-radius: 16px;
+}
+.pfd .pfd__range-pill {
+  border-radius: 8px 8px 8px 3px;
+}
+
+/* ---- Fewer frames ----
+   Nothing on a card is clickable, so it keeps the same quiet edge under the pointer. The range words stand on the
+   page like the balance switch beside them, and the search field is told apart by its fill alone. */
+.pfd .pfd__card::after {
+  content: none;
+}
+.pfd .pfd__ranges {
+  padding: 4px 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+.pfd .pfd__search {
+  box-shadow: none;
+  transition: box-shadow var(--d-fast) var(--ease-out);
+}
+.pfd .pfd__search:focus-within {
+  box-shadow: inset 0 0 0 1px var(--ink-3);
+}
+/* "View all" is plain text: pulled out by its own padding so the words line up with the card's content. */
+.pfd .pfd__more {
+  margin-left: -12px;
+}
+
+/* ---- The connect banner: a calm card surface with a faint neutral dot grid instead of drawn shapes ----
+   A wash of the black brand colour would read as a disabled grey block, as on the action tiles. */
+.pfd .pfd__banner {
+  background-color: var(--box);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+  background-image: radial-gradient(
+    circle,
+    color-mix(in oklab, var(--ink) 12%, transparent) 1px,
+    transparent 1.2px
+  );
+  background-size: 16px 16px;
+}
+[data-theme='dark'] .pfd .pfd__banner {
+  background-image: radial-gradient(
+    circle,
+    color-mix(in oklab, var(--ink) 10%, transparent) 1px,
+    transparent 1.2px
+  );
+}
+
+/* ---- Hover: a tint that eases in, never a jump and never a grow ---- */
+.pfd .pfd__pill,
+.pfd .pfd__more,
+.pfd .pfd__sign {
+  transition:
+    background-color var(--d-fast) var(--ease-out),
+    transform var(--press);
+}
+.pfd .pfd__filter {
+  transition: background-color var(--d-fast) var(--ease-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  .pfd .pfd__action:hover .pfd__action-disc {
+    transform: none;
+  }
+}
+/* The tab bar scrolls sideways, which would clip a ring drawn outside the tab. */
+.pfd__tab:focus-visible {
+  outline-offset: -2px;
+  border-radius: 6px;
+}
+
+/* ---- Value chart: the end of the line rests as a plain dot; no halo, nothing breathes ---- */
+.vchart .vchart__end-mark::before,
+.vchart .vchart__end-mark::after {
+  content: none;
+  animation: none;
+}
+
+/* ---- Skeletons hold each figure's place until it arrives ---- */
+.pfd__skel-pct {
+  width: 40px;
+  height: 11px;
+}
+.pfd__skel-count {
+  width: 52px;
+  height: 11px;
+}
+.pfd__skel-note {
+  width: 168px;
+  height: 11px;
+}
+.pfd__skel-line {
+  display: flex;
+  align-items: center;
+  height: 16px;
+}
+.pfd__skel-line--lg {
+  height: 20px;
+}
+.pfd__skel-line--lg .skel {
+  width: 96px;
+  height: 12px;
+}
+
+/* ---- Action tiles: calm neutral tags, each glyph in its own hue ----
+   A wash of the black brand colour reads as a disabled grey block, so the tiles take the card surface and edge, the
+   names sit in ink, and each disc carries its action's hue as a faint tint under a glyph in that hue. The tag corner
+   (12px with one 5px corner) is the cards' own shape, one size down. */
+.pfd .pfd__action {
+  background: var(--box);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+  color: var(--ink);
+}
+.pfd .pfd__action::before {
+  background: color-mix(in oklab, var(--ink) 4%, var(--box));
+}
+.pfd__action[data-act='deposit'] {
+  --act-tone: var(--hue-teal);
+}
+.pfd__action[data-act='swap'] {
+  --act-tone: var(--hue-blue);
+}
+.pfd__action[data-act='send'] {
+  --act-tone: var(--hue-robin);
+}
+.pfd__action[data-act='withdraw'] {
+  --act-tone: var(--hue-amber);
+}
+.pfd .pfd__action-disc {
+  background: color-mix(in oklab, var(--act-tone) 12%, var(--box));
+  color: var(--act-tone);
+}
+[data-theme='dark'] .pfd .pfd__action-disc {
+  background: color-mix(in oklab, var(--act-tone) 16%, var(--box));
+}
+.pfd .pfd__action:focus-visible {
+  outline-color: var(--accent);
+}
+
+/* ---- The stuck bar hides what scrolls under the site header ----
+   Once the bar is stuck, its band also fills the strip behind the header's frosted glass, so neither the cards'
+   text nor the bar's colours show through the glass. The band is scaled from its top as the profile row folds, so
+   the cover is lifted far enough (106px) to still reach the top of the window at the smallest fold. */
+.pfd .pfd__head::before {
+  box-shadow: 0 -106px 0 var(--bg);
+}
+
+/* ---- Tokens tab: the balance switch and search sit on one line at the table's right edge, as on Activity ---- */
+.pfd .pfd__thead-tools {
+  justify-content: flex-end;
+}
+@media (min-width: 861px) {
+  .pfd .pfd__thead-tools {
+    flex-wrap: nowrap;
+  }
+  .pfd .pfd__thead-tools .pfd__search {
+    flex: none;
+    width: 280px;
+  }
+}
+
+/* ---- Phones ----
+   The token count reads as a note under the card title, as in Recent activity, rather than stranded on its own
+   line at the far edge. */
+@media (max-width: 600px) {
+  .pfd .pfd__tokens .pfd__card-head p {
+    flex-basis: 100%;
+    margin-left: 18px;
+  }
+}
+/* With price and balance hidden, the token column takes all the room left by value and chain, so names keep to one
+   line and only truncate when they truly run out of space. */
+@media (max-width: 420px) {
+  .pfd .pfd__table:not(.pfd__table--full, .pfd__table--acts) th:first-child {
+    width: 100%;
+  }
+  .pfd .pfd__table:not(.pfd__table--full, .pfd__table--acts) td:first-child {
+    max-width: 0;
+    white-space: nowrap;
+  }
+  .pfd .pfd__table:not(.pfd__table--full, .pfd__table--acts) td:first-child .pfd__coin {
+    max-width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* Figures fade in place; nothing sweeps, draws, grows, leans or turns. */
+  .pfd__figure .tween-num,
+  .pfd__split-num,
+  .pfd__perf-val > .tween-num {
+    animation: pfd-p-fade var(--d-base) var(--ease-out) both;
+  }
+  .pfd .pfd__split-bar--coins {
+    animation: none;
+  }
+  .vchart__dot::after,
+  .vchart__end-mark,
+  .pfd__sort-arrow,
+  .pfd__more svg,
+  .pfd__fill {
+    transition: none;
+  }
+  .vchart__dot::after,
+  .vchart__plot[data-hover] .vchart__end-mark,
+  .pfd__more:hover svg {
+    transform: none;
+  }
+}
+@keyframes pfd-p-fade {
+  from {
+    opacity: 0;
+  }
+}

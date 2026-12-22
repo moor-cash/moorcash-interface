@@ -241,39 +241,11 @@
   }
 }
 
-/* Phone menu trigger, beside the logo */
-.top__menu {
-  display: none;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  border-radius: var(--r-sm);
-  color: var(--ink);
-  transition:
-    background-color var(--d-fast) var(--ease-out),
-    color var(--d-fast) var(--ease-out),
-    transform var(--press);
-}
-.top__menu:active {
-  transform: scale(0.97);
-}
-.top__menu[aria-expanded='true'] {
-  background: var(--surface-hover);
-}
-@media (hover: hover) and (pointer: fine) {
-  .top__menu:hover {
-    background: var(--surface-hover);
-  }
-}
-
 @media (max-width: 860px) {
   .nav,
   .brand__caret,
   .nav__drop {
     display: none;
-  }
-  .top__menu {
-    display: grid;
   }
   .top__start {
     gap: 4px;

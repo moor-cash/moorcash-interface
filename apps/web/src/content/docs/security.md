@@ -4,7 +4,7 @@ description: Where Moor stands before real funds, what protects your money, and 
 slug: security
 group:
 order: 8
-updated: 2026-12-15
+updated: 2026-12-22
 ---
 
 # Security
@@ -13,7 +13,7 @@ updated: 2026-12-15
 
 Moor is in development. Nothing is deployed on a main network yet.
 
-- **The trusted setup ceremony.** Groth16 proofs need a one-time setup for Moor's circuit. The circuit is final, and the setup is a public ceremony anyone can join at [/ceremony](/ceremony). The pool deploys with its result.
+- **The trusted setup ceremony.** Groth16 proofs need a one-time setup for Moor's circuit. That setup was a public [ceremony](/ceremony), which finished in December 2026. The pool deploys with its result.
 - **No independent review yet.** Moor opens on Robinhood Chain before an independent cryptographic review of the circuit, the contracts and the wallet code. The review still happens, after launch. Until then, a flaw nobody has found could lose funds, and nobody can step in. Only put in what you can afford to lose.
 
 The contracts and circuits have their own test suites, which do not replace a review.

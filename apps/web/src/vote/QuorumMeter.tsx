@@ -11,20 +11,23 @@ import { SPRING } from '../lib/motion';
 export function QuorumMeter({ cast, quorum }: { cast: bigint; quorum: bigint }) {
   const scale = quorum > 0n ? (quorum * 5n) / 4n : 1n;
   const top = cast > scale ? cast : scale;
-  const fill = Number((cast * 10_000n) / top) / 100;
+  const fill = Number((cast * 10_000n) / top) / 10_000;
   const tick = Number((quorum * 10_000n) / top) / 100;
   const reached = cast >= quorum;
   const text = reached ? 'Quorum reached' : `${pctText(cast, quorum)}% of the quorum reached`;
   return (
     <div className="vquorum">
       <div className="vquorum__track" aria-hidden="true">
-        <m.span
-          className="vquorum__fill"
-          data-reached={reached || undefined}
-          initial={{ width: '0%' }}
-          animate={{ width: `${fill}%` }}
-          transition={SPRING.soft}
-        />
+        {/* The fill scales on the compositor; the clip keeps the track's rounded ends while the tick hangs past it. */}
+        <span className="vquorum__clip">
+          <m.span
+            className="vquorum__fill"
+            data-reached={reached || undefined}
+            initial={{ scaleX: 0 }}
+            animate={{ scaleX: fill }}
+            transition={SPRING.soft}
+          />
+        </span>
         <span className="vquorum__tick" style={{ left: `${tick}%` }}>
           <span className="vquorum__ticklabel">Quorum</span>
         </span>

@@ -1,0 +1,305 @@
+/* Premium pass: vote. Loaded last, so rules here refine the shared styles without editing them. */
+
+/* ---- Rolling figures (vote/parts.tsx Figure) ---- */
+/* The unit sits a thin space off the digits and never rolls, so only the part that changed moves. */
+.vfig {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.25em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.vresults__pct .vfig {
+  gap: 0;
+}
+.vresults__rows dd {
+  display: inline-flex;
+  align-items: baseline;
+}
+
+/* ---- Arrival ---- */
+/* Each view settles in as a short cascade: header, then the content, then the side panel, card by card. It runs
+   once per view (the view's wrapper remounts on navigation) and only on transform and opacity. The fill is
+   backwards, so nothing holds a transform after it lands and sticky panels and press states stay untouched. */
+@keyframes vote-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+.vote
+  :is(
+    .vhead,
+    .vfilter,
+    .vrows,
+    .vlist > .vrow--example,
+    .vpage__side > *,
+    .vback,
+    .vexbanner,
+    .vdetail__head,
+    .vdetail__aside > *,
+    .vdetail__main > *,
+    .vpropose > *,
+    .vmissing,
+    .verror
+  ) {
+  animation: vote-in var(--d-move) var(--ease-out) backwards;
+}
+.vote :is(.vexbanner, .vfilter) {
+  animation-delay: 40ms;
+}
+.vote :is(.vdetail__head, .vrows) {
+  animation-delay: 70ms;
+}
+.vote .vlist > .vrow--example {
+  animation-delay: 110ms;
+}
+.vote :is(.vpage__side, .vdetail__aside) > :nth-child(1) {
+  animation-delay: 90ms;
+}
+.vote :is(.vpage__side, .vdetail__aside) > :nth-child(2) {
+  animation-delay: 130ms;
+}
+.vote :is(.vpage__side, .vdetail__aside) > :nth-child(n + 3) {
+  animation-delay: 170ms;
+}
+.vote .vdetail__main > :nth-child(1) {
+  animation-delay: 120ms;
+}
+.vote .vdetail__main > :nth-child(2) {
+  animation-delay: 160ms;
+}
+.vote .vdetail__main > :nth-child(n + 3) {
+  animation-delay: 200ms;
+}
+.vote .vpropose > :nth-child(2) {
+  animation-delay: 40ms;
+}
+.vote .vpropose > :nth-child(n + 3) {
+  animation-delay: 80ms;
+}
+
+/* The phone action bar rises from the bottom edge on the drawer curve instead of appearing over the page. */
+@keyframes vote-bar-in {
+  from {
+    transform: translateY(100%);
+  }
+}
+.vbar-sticky {
+  animation: vote-bar-in var(--d-slow) var(--ease-drawer) backwards;
+  animation-delay: 120ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vote
+    :is(
+      .vhead,
+      .vfilter,
+      .vrows,
+      .vlist > .vrow--example,
+      .vpage__side > *,
+      .vback,
+      .vexbanner,
+      .vdetail__head,
+      .vdetail__aside > *,
+      .vdetail__main > *,
+      .vpropose > *,
+      .vmissing,
+      .verror
+    ),
+  .vbar-sticky {
+    animation: none;
+  }
+}
+
+/* ---- Hover parity ---- */
+/* The filter and the dialog's segments only had a hover colour inside a 380px media query, so on a desktop the
+   unselected options gave no sign they were pressable. They take the same faint tint the For/Against halves use. */
+@media (hover: hover) and (pointer: fine) {
+  .vfilter__opt:hover:not([aria-selected='true']),
+  .vseg__opt:hover:not(:disabled):not([aria-checked='true']) {
+    color: var(--ink);
+    background: color-mix(in srgb, var(--ink) 4%, transparent);
+  }
+  .vpick__opt:hover:not(:has(input:checked)) {
+    background: color-mix(in srgb, var(--ink) 4%, transparent);
+  }
+  /* Max shifts its tint like every other quiet control, instead of darkening its edge. */
+  .vfield__max:hover:not(:disabled) {
+    background: var(--surface-hover);
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+}
+.vfield__max {
+  transition:
+    background-color var(--t) var(--ease),
+    box-shadow var(--t) var(--ease),
+    transform var(--press);
+}
+
+/* The collapsed voting power header on phones is one big button; a press dims it the way the voter tabs do. */
+.vlock__toggle {
+  transition: opacity var(--d-fast) var(--ease-out);
+}
+.vlock__toggle:active {
+  opacity: 0.7;
+}
+.vlock__sum .vfig {
+  color: var(--ink);
+}
+
+/* The chosen voter tab's count steps up with its label. */
+.vtabs__count {
+  transition: color var(--d-fast) var(--ease-out);
+}
+.vtabs__tab[aria-selected='true'] .vtabs__count {
+  color: var(--ink-2);
+}
+
+/* ---- Figures in running text ---- */
+/* Ids, dates and "Change 1 of 2" sit in lines that re-render as time passes; fixed-width digits keep them still. */
+.vote
+  :is(.vrow__meta, .vdetail__meta, .vcall__count, .vempty__line, .vlock__foot, .vaction__caption) {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- Vote counted ---- */
+/* The confirmation mark lands from a slight scale instead of from 60%, so it settles rather than pops. */
+@keyframes vote-done-mark {
+  from {
+    opacity: 0;
+    transform: scale(0.85);
+    filter: blur(3px);
+  }
+}
+.vdlg__done > .mark {
+  animation-name: vote-done-mark;
+}
+
+/* ---- Reduced motion ---- */
+/* Arrow nudges and the tooltip's lift are travel, not information: they stop, while colour and opacity still ease. */
+@media (prefers-reduced-motion: reduce) {
+  .vlink svg,
+  .vback svg,
+  .vlock__caret,
+  .vtip[data-tip]::after {
+    transition-property: opacity, color;
+  }
+  .vtip[data-tip]::after {
+    transform: none;
+  }
+  .vdlg__done > .mark {
+    animation: none;
+  }
+  .vrow:active,
+  .vbtn:active,
+  .vfilter__opt:active,
+  .vseg__opt:active,
+  .vpick__opt:active {
+    transform: none;
+  }
+}
+
+/* ---- Proposal outline while loading (ProposalDetail.tsx DetailLoading) ---- */
+.vghost--h1 {
+  width: min(72%, 440px);
+  height: 28px;
+  margin-block: 3px;
+}
+.vdetail__head .vghost--meta {
+  width: min(48%, 280px);
+}
+.vghostcopy {
+  display: grid;
+  gap: 12px;
+}
+.vghost--section {
+  width: 128px;
+  height: 18px;
+  margin-bottom: 4px;
+}
+.vghost--line {
+  height: 12px;
+}
+/* The outline's bars dim in one wave down the page, like the list's. */
+.vdetail__main .vghost {
+  animation-delay: 0.24s;
+}
+
+/* ---- Actions that can't run ---- */
+/*
+ * With the brand now black, a waiting black slab with a dim label still reads as pressable, and a waiting Unlock at
+ * full contrast reads as ready. So on the vote pages and in their dialogs any action that can't run, disabled or
+ * waiting (aria-disabled), looks the same in both themes: no fill, a hairline edge and a quiet label. A running
+ * transaction button is disabled too but is busy, not off, so it keeps its colour.
+ */
+:root
+  body
+  :is(.vote, .vdlg--vote)
+  .vbtn.act:is(.act--accent, .act--quiet, .vbtn--unlock):is(:disabled, .is-notyet):not(.act--run) {
+  background: transparent;
+  color: var(--ink-3);
+  box-shadow: inset 0 0 0 1px var(--hairline-strong);
+  outline: none;
+  filter: none;
+}
+
+/* ---- Picked option in the proposal kind switches ---- */
+/* Each option is its own card, so a white thumb on a white card hid the choice. The picked card takes an ink edge and
+   a faint ink wash, and the other option's label steps back. */
+body .vpropose .vseg__opt:not([data-side]) {
+  color: var(--ink-2);
+}
+body .vpropose .vseg__opt[aria-checked='true']:not([data-side]) {
+  color: var(--ink);
+}
+body .vpropose .vseg__opt > .vseg__thumb {
+  border-radius: inherit;
+  background: color-mix(in oklab, var(--ink) 4%, var(--box));
+  box-shadow: inset 0 0 0 1.5px var(--ink);
+}
+
+/* ---- Caution notes ---- */
+/* The risk note and an unknown call are the only cautions here: a flat amber wash with an amber edge and an amber
+   mark, never a gradient and never the green the shared caution surface now resolves to. */
+:root body:not(:has(.home)) .vote :is(.vrisk, .vcall).tint--amber {
+  --tone: var(--hue-amber);
+  --mark-tone: var(--hue-amber);
+  --shield-tone: var(--hue-amber);
+  --icon-warn: var(--hue-amber);
+  background: color-mix(in oklab, var(--hue-amber) 7%, var(--n-box));
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--hue-amber) 28%, transparent);
+}
+:root body:not(:has(.home)) .vote :is(.vrisk, .vcall).tint--amber :is(.mark, .shield, .mark--warn) {
+  --mark-tone: var(--hue-amber);
+  --shield-tone: var(--hue-amber);
+  --ic-fg: var(--hue-amber);
+}
+
+/* ---- The rules card ---- */
+/* The footnote sat flush under the last row; it gets the same breathing room the card's title has. */
+.vrulecard > .vlock__foot {
+  margin-top: 16px;
+}
+
+/* ---- Proposal results ---- */
+/* The quorum tick's label is 12px, so it takes the secondary ink to stay readable instead of the faint one. */
+.vquorum__ticklabel {
+  color: var(--ink-2);
+}
+.vdlg--vote :is(.vdlg__row, .vdlg__notes, .vdlg__done p, .vfield__hint) {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- Vote and lock dialogs ---- */
+/* Centred, the dialog grew in both directions when the transaction steps appeared, so its top jumped up. It hangs
+   from a fixed top instead and only grows downward, while its height eases in AutoHeight. */
+.ovl--modal:has(> .dpanel.vdlg--vote) {
+  align-items: flex-start;
+}
+.dpanel--modal.vdlg--vote {
+  --vdlg-top: clamp(0px, 12vh - 24px, 96px);
+  margin-top: var(--vdlg-top);
+  max-height: min(640px, calc(100dvh - 48px - var(--vdlg-top)));
+  transform-origin: 50% 0;
+}

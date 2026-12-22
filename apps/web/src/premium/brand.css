@@ -1,0 +1,56 @@
+/* The brand colour moves from lime to black, to match the new logo. Black on light, near-white on dark, so the
+   main buttons, active marks and brand chips keep their contrast in both themes. Status greens and reds are not
+   brand colours and stay as they are. */
+:root {
+  --logo-lime: #0b0c0c;
+  --logo-lime-deep: #000;
+  --accent: #0b0c0c;
+  --accent-ink: #fff;
+  --accent-deep: #000;
+  --accent-edge: 0 0 0 0 transparent;
+  --primary: #0b0c0c;
+  --primary-ink: #fff;
+  /* Icons stay in colour: the old lime glyph hue becomes the app's green, not black. */
+  --hue-lime: #12b366;
+  --hue-lime-bg: rgb(18 179 102 / 0.1);
+  --hue-brand-bg: #0b0c0c;
+  --icon-brand-bg: rgb(11 12 12 / 0.08);
+  --orn-glow: rgb(11 12 12 / 0.06);
+}
+[data-theme='dark'] {
+  --logo-lime: #f4f6f2;
+  --logo-lime-deep: #fff;
+  --accent: #f4f6f2;
+  --accent-ink: #0b0c0c;
+  --accent-deep: #fff;
+  --primary: #f4f6f2;
+  --primary-ink: #0b0c0c;
+  --hue-lime: #3ddc8a;
+  --hue-lime-bg: rgb(61 220 138 / 0.12);
+  --hue-brand-bg: #f4f6f2;
+  --icon-brand-bg: rgb(244 246 242 / 0.12);
+  --orn-glow: rgb(244 246 242 / 0.05);
+}
+::selection {
+  background: rgb(11 12 12 / 0.14);
+  color: var(--ink);
+}
+[data-theme='dark'] ::selection {
+  background: rgb(244 246 242 / 0.22);
+  color: var(--ink);
+}
+/* A wash of black reads as a disabled grey, so the soft trade-card button becomes the solid brand button. */
+.act.act--soft,
+[data-theme='dark'] .act.act--soft {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+@media (hover: hover) and (pointer: fine) {
+  .act.act--soft:hover:not(:disabled),
+  [data-theme='dark'] .act.act--soft:hover:not(:disabled) {
+    background: color-mix(in oklab, var(--accent) 88%, var(--box));
+  }
+}
+[data-theme='dark'] body:not(:has(.home)) {
+  --hue-lime: #3ddc8a;
+}

@@ -1,14 +1,10 @@
 import { useState } from 'react';
 import { AnimatePresence, m } from 'motion/react';
-import {
-  AddLinear,
-  ArrowRightLinear,
-  LayersMinimalisticLinear,
-  MagnifierLinear,
-} from '../components/icons';
+import { AddLinear, LayersMinimalisticLinear, MagnifierLinear } from '../components/icons';
 
 import { Link } from '../components/Link';
-import { Reveal, SlideThumb, Swap } from '../components/Presence';
+import { Reveal, SlideThumb } from '../components/Presence';
+import { RollingNumber } from '../components/RollingNumber';
 import { RELAYERS_PATH } from '../content/pages';
 import { amountText } from '../lib/format';
 import { rowVariants, SPRING, useReducedMotion } from '../lib/motion';
@@ -25,6 +21,7 @@ import {
   type RelayerSort,
 } from '../lib/relayers';
 import { EXAMPLE_REGISTRY, exampleRelayer } from './example';
+import { Figure } from './Figure';
 import { Notes } from './parts';
 import { StatusLine } from './PreLaunch';
 import { RelayerRow } from './RelayerRow';
@@ -70,7 +67,7 @@ function MineStrip({ live, mine }: { live: LiveRegistry; mine: RelayerAccount })
         <strong>{hostOf(mine.url) ?? 'Your relayer'}</strong>
         <RelayerChip status={relayerStatus(mine, live.rules.minStake)} />
         <span>
-          {amountText(mine.staked, decimals)} {symbol} staked
+          <Figure value={amountText(mine.staked, decimals)} unit={symbol} /> staked
         </span>
       </p>
       {unstake !== 'none' && (
@@ -85,7 +82,6 @@ function MineStrip({ live, mine }: { live: LiveRegistry; mine: RelayerAccount })
       )}
       <Link className="vlink vlink--sm" href={`${RELAYERS_PATH}/${mine.address}`}>
         Manage
-        <ArrowRightLinear size={16} aria-hidden="true" />
       </Link>
     </div>
   );
@@ -147,11 +143,7 @@ export function RelayerList({
                 {live && (
                   <>
                     {' '}
-                    <span className="rl-count">
-                      <Swap k={String(counts[f])} y={3}>
-                        {counts[f]}
-                      </Swap>
-                    </span>
+                    <RollingNumber className="rl-count" value={String(counts[f])} />
                   </>
                 )}
               </span>
@@ -195,7 +187,8 @@ export function RelayerList({
               <span />
             </div>
             <ul className="rl-rows">
-              <AnimatePresence initial={false} mode="popLayout">
+              {/* Rows rise in top to bottom once per visit, landing where the loading rows stood. */}
+              <AnimatePresence mode="popLayout">
                 {shown.map((r, i) => (
                   <m.li
                     key={r.address}
@@ -256,25 +249,47 @@ export function RelayerList({
   );
 }
 
-/** Placeholder summary and rows while the registry is read; they pulse in opacity only. */
+/**
+ * The list's own shape while the registry is read: the header and its button, tiles, toolbar, the table header and rows
+ * sit where the real ones land, and the static notes are already below, so the page fills in instead of jumping.
+ * Placeholders pulse in opacity only.
+ */
 export function RelayerListLoading() {
   return (
     <div className="rl-list" aria-busy="true" aria-label="Loading relayers">
-      <header className="vhead">
-        <div>
-          <h1 className="vhead__title">Relayers</h1>
-          <p className="vhead__sub">{SUB}</p>
-        </div>
-      </header>
+      <Head mine={null} />
       <SummaryGhost />
-      <ul className="vrows">
-        {[0, 1, 2, 3, 4].map((i) => (
-          <li key={i} className="vrow vrow--ghost">
-            <span className="vghost vghost--title" />
-            <span className="vghost vghost--meta" />
-          </li>
-        ))}
-      </ul>
+      <div className="rl-toolbar" aria-hidden="true">
+        <span className="vghost rl-ghost--filter" />
+        <span className="rl-toolbar__right">
+          <span className="vghost rl-ghost--search" />
+          <span className="vghost rl-ghost--sort" />
+        </span>
+      </div>
+      <div className="rl-table" aria-hidden="true">
+        <div className="rl-table__head">
+          <span>Relayer</span>
+          <span>Stake</span>
+          <span>Share</span>
+          <span>Status</span>
+          <span />
+        </div>
+        <ul className="rl-rows rl-rows--ghost">
+          {[0, 1, 2, 3, 4].map((i) => (
+            <li key={i} className="rl-ghostrow">
+              <span className="rl-ghostrow__who">
+                <span className="vghost vghost--title" />
+                <span className="vghost vghost--meta" />
+              </span>
+              <span className="vghost rl-ghostrow__stake" />
+              <span className="vghost rl-ghostrow__bar" />
+              <span className="vghost vghost--chip" />
+              <span className="rl-ghostrow__end" />
+            </li>
+          ))}
+        </ul>
+      </div>
+      <Notes steps={false} />
     </div>
   );
 }

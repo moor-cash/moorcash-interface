@@ -1,4 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { copyText } from '../lib/copy';
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
+
+import { RollingNumber } from '../components/RollingNumber';
 
 import {
   CEREMONY_URL,
@@ -27,6 +30,14 @@ type Step =
   | { kind: 'failed'; message: string };
 
 const POLL_MS = 4000;
+
+/**
+ * The ceremony is complete; with no coordinator configured the page shows its result, read from the published
+ * transcript. A configured coordinator still drives the live status and the contribution form.
+ */
+const FINISHED = !CEREMONY_URL;
+const ACCEPTED = { 1: 21, 2: 47 } as const;
+const TRANSCRIPT_URL = 'https://github.com/moor-cash/moorcash-ceremony/blob/main/TRANSCRIPT.md';
 
 /** Runs one contribution in a worker; the randomness never leaves it. */
 function contributeInWorker(key: Uint8Array, name: string, text: string, phase: 1 | 2) {
@@ -143,7 +154,7 @@ export function CeremonyPage() {
   const busy = !['idle', 'done', 'failed'].includes(step.kind);
   // Only what the coordinator reports: no dates or counts until there are real ones.
   const phaseState = (n: 1 | 2) => {
-    if (!CEREMONY_URL) return 'Not open yet';
+    if (FINISHED) return 'Closed';
     if (!status) return loadError ? 'Unknown' : 'Checking…';
     const now = status.phase ?? 2;
     return now > n ? 'Closed' : now === n ? 'Open' : 'Not open yet';
@@ -171,14 +182,18 @@ export function CeremonyPage() {
                   <b>Phase {n}</b>
                   <span>{PHASES[n]}</span>
                 </span>
-                <span className="ceremony__state">{state}</span>
+                {/* Keyed by the state, so a change ("Checking…" to "Open") fades in instead of swapping. */}
+                <span key={state} className="ceremony__state">
+                  {state}
+                </span>
               </li>
             );
           })}
         </ol>
-        {!CEREMONY_URL && (
-          <p className="ceremony__note" role="status">
-            The date will be announced on Moor’s channels.
+        {FINISHED && (
+          <p className="ceremony__note">
+            Both phases are closed. Phase 1 took {ACCEPTED[1]} contributions and phase 2 took{' '}
+            {ACCEPTED[2]}, each sealed with a public drand beacon.
           </p>
         )}
       </section>
@@ -190,22 +205,46 @@ export function CeremonyPage() {
           mixes in their own randomness and throws it away. The key is made in two phases, and as
           long as one person in each phase was honest, nobody can forge a proof.
         </p>
-        <h2>How to take part</h2>
-        <ol className="ceremony__steps tint">
-          <li>
-            Your browser downloads the latest file, about {status?.phase === 1 ? '150' : '85'} MB.
-          </li>
-          <li>It mixes in randomness that never leaves this page.</li>
-          <li>
-            It sends the new file back to be checked. Use a computer if you can; a phone may
-            struggle.
-          </li>
-        </ol>
-        <p>
-          Use a device you trust and close the page when you’re done. Taking part doesn’t review the
-          circuit or the contracts, and it isn’t a promise that funds are safe.
-        </p>
-        <p>You can stay anonymous. If you took part in phase 1, please come back for phase 2.</p>
+        {FINISHED ? (
+          <>
+            <h2>Check the result</h2>
+            <p>
+              Every accepted contribution is listed in the{' '}
+              <a href={TRANSCRIPT_URL} target="_blank" rel="noopener noreferrer">
+                transcript
+              </a>{' '}
+              with its hash. If your contribution was accepted, the hash your browser showed you is
+              there. Anyone can check the final keys with snarkjs, using the commands in the
+              ceremony repository.
+            </p>
+            <p>
+              The ceremony made the proving key. It didn’t review the circuit or the contracts, and
+              it isn’t a promise that funds are safe.
+            </p>
+          </>
+        ) : (
+          <>
+            <h2>How to take part</h2>
+            <ol className="ceremony__steps tint">
+              <li>
+                Your browser downloads the latest file, about {status?.phase === 1 ? '150' : '85'}{' '}
+                MB.
+              </li>
+              <li>It mixes in randomness that never leaves this page.</li>
+              <li>
+                It sends the new file back to be checked. Use a computer if you can; a phone may
+                struggle.
+              </li>
+            </ol>
+            <p>
+              Use a device you trust and close the page when you’re done. Taking part doesn’t review
+              the circuit or the contracts, and it isn’t a promise that funds are safe.
+            </p>
+            <p>
+              You can stay anonymous. If you took part in phase 1, please come back for phase 2.
+            </p>
+          </>
+        )}
       </div>
 
       {CEREMONY_URL && (
@@ -243,14 +282,30 @@ export function CeremonyPage() {
           </form>
 
           <p className="ceremony__progress" role="status" aria-live="polite">
-            {step.kind === 'waiting' &&
-              `You’re in the queue. ${step.ahead} ${step.ahead === 1 ? 'person is' : 'people are'} ahead of you. Keep this page open.`}
-            {step.kind === 'downloading' &&
-              `Downloading the latest file${step.share ? ` (${Math.round(step.share * 100)}%)` : ''}…`}
-            {step.kind === 'contributing' &&
-              'Adding your randomness. Keep this page open until it finishes.'}
-            {step.kind === 'uploading' && 'Sending the new file to be checked…'}
-            {step.kind === 'failed' && step.message}
+            <span key={step.kind} className="ceremony__progress-line">
+              {step.kind === 'waiting' && (
+                <>
+                  You’re in the queue. <RollingNumber value={String(step.ahead)} />{' '}
+                  {step.ahead === 1 ? 'person is' : 'people are'} ahead of you. Keep this page open.
+                </>
+              )}
+              {step.kind === 'downloading' && (
+                <>
+                  Downloading the latest file
+                  {step.share > 0 && (
+                    <>
+                      {' ('}
+                      <RollingNumber value={`${Math.round(step.share * 100)}%`} />)
+                    </>
+                  )}
+                  …
+                </>
+              )}
+              {step.kind === 'contributing' &&
+                'Adding your randomness. Keep this page open until it finishes.'}
+              {step.kind === 'uploading' && 'Sending the new file to be checked…'}
+              {step.kind === 'failed' && step.message}
+            </span>
           </p>
 
           {step.kind === 'done' && (
@@ -263,24 +318,42 @@ export function CeremonyPage() {
               <pre className="ceremony__hash">{groupHash(step.hash)}</pre>
               <button
                 type="button"
-                className="chip"
+                className="chip ceremony__copy"
                 onClick={() => {
-                  void navigator.clipboard.writeText(step.hash).then(() => setCopied(true));
+                  void copyText(step.hash).then(setCopied);
                 }}
               >
-                {copied ? 'Copied' : 'Copy hash'}
+                <span key={copied ? 'copied' : 'copy'}>{copied ? 'Copied' : 'Copy hash'}</span>
               </button>
             </section>
           )}
 
-          <section className="ceremony__list">
-            <h2>Contributions so far{status ? ` (${status.contributions.length})` : ''}</h2>
+          <section className="ceremony__list" aria-busy={!status && !loadError}>
+            <h2>
+              Contributions so far
+              {status && (
+                <>
+                  {' ('}
+                  <RollingNumber value={String(status.contributions.length)} />)
+                </>
+              )}
+            </h2>
             {loadError && <p>{loadError}</p>}
+            {!status && !loadError && (
+              <ol className="ceremony__skeleton" aria-hidden="true">
+                {[0, 1, 2].map((i) => (
+                  <li key={i}>
+                    <span className="skel" />
+                    <span className="skel skel--sm" />
+                  </li>
+                ))}
+              </ol>
+            )}
             {status && status.contributions.length === 0 && <p>None yet. Be the first.</p>}
             {status && status.contributions.length > 0 && (
               <ol>
-                {status.contributions.map((c) => (
-                  <li key={c.index}>
+                {status.contributions.map((c, i) => (
+                  <li key={c.index} style={{ '--i': Math.min(i, 8) } as CSSProperties}>
                     <span className="ceremony__who">
                       #{c.index} {c.name}
                     </span>

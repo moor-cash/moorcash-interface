@@ -21,7 +21,7 @@
 
 /* ---- Header links ---- */
 /* One weight for every state, so a link never changes width; only the ink moves, and it moves instantly. */
-/* Inter sets wider than the measured reference grotesk, so 16px here matches the reference's 18px link widths. */
+/* Inter sets wide, so 16px is enough here. */
 .nav__link {
   font-size: var(--fs-base);
   line-height: 24px;
@@ -92,14 +92,12 @@
 }
 
 /* ---- Icon buttons in the bar: hamburger and "more" ---- */
-.top__menu,
 .prefs__btn {
   border-radius: var(--r-sm);
   transition:
     transform var(--chrome-press),
     opacity var(--chrome-press);
 }
-.top__menu:active,
 .prefs__btn:active {
   transform: scale(0.98);
   opacity: 0.75;
@@ -694,7 +692,6 @@
   .nav__link,
   .brand__caret,
   .brand__caret svg,
-  .top__menu,
   .prefs__btn,
   .top .pill,
   .nav__drop:not(.bmenu) .nav__item,

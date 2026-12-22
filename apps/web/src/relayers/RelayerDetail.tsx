@@ -1,9 +1,5 @@
-import {
-  ArrowLeftLinear,
-  ArrowRightLinear,
-  CopyLinear,
-  ShieldWarningBold,
-} from '../components/icons';
+import { copyText } from '../lib/copy';
+import { ArrowLeftLinear, CopyLinear, ShieldWarningBold } from '../components/icons';
 import { Term } from '../components/InfoTip';
 import { TIPS } from './tips';
 import type { ReactNode } from 'react';
@@ -26,6 +22,7 @@ import {
 import { useSession } from '../lib/session';
 import { EXAMPLE_NOTE, exampleProbe } from './example';
 import { FeeList } from './FeeList';
+import { Figure } from './Figure';
 import { useFeeDoc, useUnstakeState } from './hooks';
 import { ShareBar } from './ShareBar';
 import { ExampleChip, FlagChip, MoorChip, RelayerChip } from './StatusChip';
@@ -51,8 +48,7 @@ function CopyUrl({ url }: { url: string }) {
       className="vaddr__btn"
       aria-label={copied ? 'Copied' : 'Copy URL'}
       onClick={() => {
-        void navigator.clipboard?.writeText(url);
-        flash('yes', 1400);
+        void copyText(url).then((ok) => ok && flash('yes', 1400));
       }}
     >
       <Swap k={copied ? 'done' : 'copy'} y={0} scale={0.7}>
@@ -151,7 +147,6 @@ export function RelayerDetail({
               href={`${RELAYERS_PATH}/${meElsewhere}`}
             >
               Go to your relayer
-              <ArrowRightLinear size={16} aria-hidden="true" />
             </Link>
           )}
         </div>
@@ -172,11 +167,15 @@ export function RelayerDetail({
             <span>Registered #{row.index + 1}</span>
           </p>
         )}
-        {!example && row.status === 'active' && fees.kind === 'ok' && !row.bypassing && (
+        {/* The button waits on the fee list; it opens into place instead of pushing the card down in one jump. */}
+        <Reveal
+          show={!example && row.status === 'active' && fees.kind === 'ok' && !row.bypassing}
+          gap={10}
+        >
           <div className="rl-detail__pin">
             <Pin address={row.address} />
           </div>
-        )}
+        </Reveal>
       </header>
 
       {mine && (
@@ -193,9 +192,9 @@ export function RelayerDetail({
       <Card title="Stake" className="rl-stats">
         <dl className="vlock__rows">
           <div>
-            <dt>Stake</dt>
+            <dt>Staked</dt>
             <dd>
-              {amountText(row.staked, decimals)} {symbol}
+              <Figure value={amountText(row.staked, decimals)} unit={symbol} />
             </dd>
           </div>
           <div>
@@ -208,7 +207,7 @@ export function RelayerDetail({
               {row.share !== null ? (
                 <span className="rl-stats__share">
                   <ShareBar share={row.share} wide />
-                  {pctText(row.staked, live.totalActiveStake)}%
+                  <Figure value={`${pctText(row.staked, live.totalActiveStake)}%`} />
                 </span>
               ) : (
                 'Not active, so never picked'
@@ -240,7 +239,10 @@ export function RelayerDetail({
             <div>
               <dt>Below minimum by</dt>
               <dd>
-                {amountText(live.rules.minStake - row.staked, decimals)} {symbol}
+                <Figure
+                  value={amountText(live.rules.minStake - row.staked, decimals)}
+                  unit={symbol}
+                />
               </dd>
             </div>
           )}
@@ -271,7 +273,6 @@ export function RelayerDetail({
 
       <Link className="vlink vlink--sm" href="/docs/relayers">
         Read how relayers work
-        <ArrowRightLinear size={16} aria-hidden="true" />
       </Link>
     </article>
   );

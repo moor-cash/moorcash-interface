@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { SlideThumb } from './Presence';
 
 import type { Block } from '../content/parse';
@@ -34,21 +34,42 @@ function useCurrent(ids: string[]) {
   return current;
 }
 
+/** Long legal pages list more sections than the rail can show; scroll the rail so the marked one stays in view. */
+function useKeepInView(rail: RefObject<HTMLElement | null>, current: string) {
+  useEffect(() => {
+    const el = rail.current;
+    const link = el?.querySelector<HTMLElement>('a[aria-current]');
+    if (!el || !link || el.scrollHeight <= el.clientHeight) return;
+    const pad = 24;
+    const top = link.offsetTop - pad;
+    const bottom = link.offsetTop + link.offsetHeight + pad - el.clientHeight;
+    const target = top < el.scrollTop ? top : bottom > el.scrollTop ? bottom : null;
+    if (target === null) return;
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    el.scrollTo({ top: target, behavior: still ? 'auto' : 'smooth' });
+  }, [rail, current]);
+}
+
 /**
  * The page's sections as a short list beside the text, with the one being read marked by a sliding bar. Shown only
  * when a page has enough sections to need it.
  */
 export function OnThisPage({ blocks, min = 3 }: { blocks: Block[]; min?: number }) {
-  const [items] = useState(() =>
-    blocks.flatMap((b) =>
-      b.type === 'heading' && b.level === 2 ? [{ id: b.id, text: plain(b.text) }] : [],
-    ),
+  // Derived from the blocks, so moving between two legal pages (same component, new text) lists the new sections.
+  const items = useMemo(
+    () =>
+      blocks.flatMap((b) =>
+        b.type === 'heading' && b.level === 2 ? [{ id: b.id, text: plain(b.text) }] : [],
+      ),
+    [blocks],
   );
-  const [ids] = useState(() => items.map((i) => i.id));
+  const ids = useMemo(() => items.map((i) => i.id), [items]);
   const current = useCurrent(ids);
+  const rail = useRef<HTMLElement>(null);
+  useKeepInView(rail, current);
   if (items.length < min) return null;
   return (
-    <nav className="toc" aria-label="On this page">
+    <nav ref={rail} className="toc" aria-label="On this page">
       <p className="toc__title">On this page</p>
       <ul>
         {items.map((item) => (

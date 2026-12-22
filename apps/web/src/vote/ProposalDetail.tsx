@@ -20,7 +20,7 @@ import { Term } from '../components/InfoTip';
 import { CallCard } from './CallCard';
 import { TIPS } from './tips';
 import { LockHost, type LockRequest } from './LockDialog';
-import { RiskNote } from './parts';
+import { Figure, RiskNote } from './parts';
 import { useTx } from './useTx';
 import { ProposalText } from './ProposalText';
 import { ProposalTitle } from './ProposalList';
@@ -50,7 +50,6 @@ function Results({
   const cast = p.forVotes + p.againstVotes;
   const quorumMet = cast >= p.quorum;
   const majority = p.forVotes > p.againstVotes;
-  const amount = (v: bigint) => `${amountText(v, decimals)} ${symbol}`;
   // While the vote is open a short count is only pending, so it stays an empty ring until voting closes.
   const check = (ok: boolean) =>
     ok ? (
@@ -97,10 +96,10 @@ function Results({
             For
           </dt>
           <dd>
-            <Swap k={p.forVotes.toString()}>
-              {amount(p.forVotes)}{' '}
-              <span className="vresults__pct">{pctText(p.forVotes, cast)}%</span>
-            </Swap>
+            <Figure value={amountText(p.forVotes, decimals)} unit={symbol} />
+            <span className="vresults__pct">
+              <Figure value={pctText(p.forVotes, cast)} unit="%" />
+            </span>
           </dd>
         </div>
         <div>
@@ -109,10 +108,10 @@ function Results({
             Against
           </dt>
           <dd>
-            <Swap k={p.againstVotes.toString()}>
-              {amount(p.againstVotes)}{' '}
-              <span className="vresults__pct">{pctText(p.againstVotes, cast)}%</span>
-            </Swap>
+            <Figure value={amountText(p.againstVotes, decimals)} unit={symbol} />
+            <span className="vresults__pct">
+              <Figure value={pctText(p.againstVotes, cast)} unit="%" />
+            </span>
           </dd>
         </div>
       </dl>
@@ -388,6 +387,51 @@ export function ProposalDetail({
         account={account}
         actions={actions}
       />
+    </article>
+  );
+}
+
+/**
+ * A proposal's outline while Governance is read: the head, the Results and stages cards, and the description, each
+ * where the real one lands, so opening a proposal link never shows the list first and then jumps.
+ */
+export function DetailLoading() {
+  return (
+    <article className="vdetail" aria-busy="true" aria-label="Loading proposal">
+      <Link className="vback" href={VOTE_PATH}>
+        <ArrowLeftLinear size={16} aria-hidden="true" />
+        All proposals
+      </Link>
+      <div className="vdetail__head" aria-hidden="true">
+        <span className="vghost vghost--chip" />
+        <span className="vghost vghost--h1" />
+        <span className="vghost vghost--meta" />
+      </div>
+      <div className="vdetail__grid" aria-hidden="true">
+        <div className="vdetail__aside">
+          {[3, 3].map((rows, card) => (
+            <div key={card} className="vcard vghostcard">
+              <span className="vghost vghost--head" />
+              <span className="vghostcard__rows">
+                {Array.from({ length: rows }, (_, i) => (
+                  <span key={i} className="vghostcard__row">
+                    <span className="vghost vghost--key" />
+                    <span className="vghost vghost--val" />
+                  </span>
+                ))}
+              </span>
+            </div>
+          ))}
+        </div>
+        <div className="vdetail__main">
+          <div className="vghostcopy">
+            <span className="vghost vghost--section" />
+            {[96, 88, 92, 54].map((w) => (
+              <span key={w} className="vghost vghost--line" style={{ width: `${w}%` }} />
+            ))}
+          </div>
+        </div>
+      </div>
     </article>
   );
 }

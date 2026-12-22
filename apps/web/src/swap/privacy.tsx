@@ -1,5 +1,4 @@
 import { useSession, type Settings } from '../lib/session';
-import type { ReviewRow } from '../components/Review';
 import {
   AUTO_RELAYER,
   chainOf,
@@ -17,7 +16,6 @@ import {
   usdOf,
 } from '../lib/market';
 import { useRegistry } from '../lib/registry';
-import { TIPS } from './tips';
 
 /**
  * Who submits one private action, as it applies now; see useRelay. The relayer fee is always in the chain's native
@@ -139,27 +137,6 @@ export const senderNote = (relay: Settings['relay']) =>
     ? ' Your wallet sends it, so it is shown as the sender.'
     : ' A relayer sends it, so your wallet is not shown.';
 
-/** Shown in a review when the notes it spends come from more than one deposit (ADR-0034 C3). */
-export const mixedSourcesRow = (mixes: boolean | undefined): ReviewRow[] =>
-  mixes
-    ? [{ label: 'Deposit history', value: 'More than one deposit', tip: TIPS.mixedDeposits }]
-    : [];
-
-export const relayRow = ({ chain, relay, relayerId, native, auto, fallback }: Relay): ReviewRow =>
-  relay === 'self'
-    ? { label: 'Sent by', value: fallback ? '—' : 'Wallet', tip: TIPS.walletGas }
-    : auto && relayerId === AUTO_RELAYER
-      ? {
-          label: 'Relayer',
-          value: 'Automatic',
-          tip: `${TIPS.relayer} One is picked for each withdrawal when it is sent.`,
-        }
-      : {
-          label: auto ? 'Relayer (picked for you)' : 'Relayer',
-          tip: TIPS.relayer,
-          value: <span className="mono">{relayerOf(chain, relayerId, native)?.address}</span>,
-        };
-
 /**
  * One line for the fees: the Moor fee comes out of the amount, the relayer fee out of the private native balance.
  * They stay separate words because different parties earn them.
@@ -189,16 +166,6 @@ export function feeNote(relay: Relay, { moorRate = 0, pool = false, transactions
       ? ' Each withdrawal gets its own relayer and fee when it is sent.'
       : ' The exact fee is in the review.';
   return `${moor ? `${moor} ` : ''}Relayer fee: ${amount} from your private ${relay.native}.${exact}`;
-}
-
-/** The relayer fee alone, for a label and value row; null when the wallet pays its own gas and no relayer is used. */
-export function relayerFeeValue(relay: Relay) {
-  if (relay.relay === 'self') return null;
-  if (relay.noPool) return '—';
-  const undrawn = relay.auto && !relay.order && relay.feeFrom < relay.fee;
-  return undrawn
-    ? `${fmt(relay.feeFrom, 6)}–${fmt(relay.fee, 6)} ${relay.native}`
-    : `${fmt(relay.fee, 6)} ${relay.native}`;
 }
 
 /** A withdrawal's fee line: the Moor fee comes out of the amount entered, the relayer fee as everywhere else. */

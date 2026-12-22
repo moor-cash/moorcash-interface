@@ -1,0 +1,675 @@
+/* Premium pass: docs. Loaded last, so rules here refine the shared styles without editing them. */
+
+/* Registered so the table edge fade below can interpolate them; unregistered they would flip at the halfway mark. */
+@property --docs-edge-l {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@property --docs-edge-r {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+/* Registered so 68ch resolves once, at the column's body size: the smaller all-caps paragraphs then keep the same
+   right edge as the text around them instead of a measure counted in their own narrower characters. */
+@property --docs-measure {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
+
+/* Disclosures on these pages (the phone menu, its chevron) open on the app's menu curve. */
+.docs,
+.legal,
+.notfound {
+  --docs-open: cubic-bezier(0.16, 1, 0.3, 1);
+  --docs-hover: 150ms;
+}
+
+/* ---- Reading type ---------------------------------------------------------------------------------------------- */
+
+/* Titles sit a touch lighter and tighter than the app's card headings: a reading page can let size carry the weight. */
+.legal__head h1,
+.docs__head h1 {
+  font-weight: var(--fw-head);
+  letter-spacing: -0.024em;
+  text-wrap: balance;
+}
+.docs__head,
+.legal__head {
+  padding-bottom: var(--s-6);
+  margin-bottom: var(--s-10);
+  border-bottom-color: var(--hairline);
+}
+.docs__lede {
+  margin-top: var(--s-4);
+  font-size: 17px;
+  font-weight: var(--fw-body);
+  line-height: 1.55;
+  color: var(--ink-2);
+}
+.legal__date {
+  margin-top: var(--s-2);
+  font-size: var(--fs-sm);
+}
+
+.prose {
+  font-weight: var(--fw-body);
+  font-optical-sizing: auto;
+}
+/* Running text keeps to a comfortable measure; tables and callouts still use the full column. */
+.prose {
+  --docs-measure: 58ch;
+}
+.prose > :is(p, ul, ol):not(.ceremony__steps) {
+  max-width: var(--docs-measure);
+}
+.prose h2 {
+  font-size: 21px;
+  font-weight: var(--fw-head);
+  letter-spacing: -0.016em;
+}
+.prose h3 {
+  font-size: 17px;
+  font-weight: var(--fw-head);
+}
+.prose h4,
+.prose strong {
+  font-weight: var(--fw-head);
+}
+.prose ol {
+  font-variant-numeric: tabular-nums;
+}
+.prose li::marker {
+  color: color-mix(in oklab, var(--ink-3) 80%, transparent);
+}
+.prose a {
+  text-decoration-color: var(--hairline-strong);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.22em;
+  transition: text-decoration-color var(--docs-hover) var(--ease-out);
+}
+.prose a:focus-visible {
+  border-radius: 4px;
+  outline-offset: 3px;
+}
+.prose code {
+  padding: 0.1em 0.38em;
+  border-radius: 6px;
+  font-size: 0.86em;
+  font-weight: var(--fw-body);
+}
+
+/* Tables read as a ledger: no outer frame, a firmer rule under the header and faint rules between rows. The first
+   and last columns line up with the text above them. */
+.md-table {
+  border-radius: 0;
+  box-shadow: none;
+}
+.md-table:focus-visible {
+  border-radius: var(--r-xs);
+  outline-offset: 4px;
+}
+/* A wide table on a phone scrolls sideways; its clipped edge fades so the cut reads as "more this way", and each fade
+   clears once that end is reached. Driven by the table's own scroll, so a table that fits never fades. The focus
+   ring sits outside the box and would be masked away, so a focused table drops the fade. */
+@supports (animation-timeline: scroll()) {
+  .md-table {
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      #000 var(--docs-edge-l),
+      #000 calc(100% - var(--docs-edge-r)),
+      transparent
+    );
+    animation: docs-edge linear both;
+    animation-timeline: scroll(self inline);
+  }
+  .md-table:focus-visible {
+    mask-image: none;
+  }
+}
+@keyframes docs-edge {
+  0% {
+    --docs-edge-l: 0px;
+    --docs-edge-r: 28px;
+  }
+  12% {
+    --docs-edge-l: 28px;
+  }
+  88% {
+    --docs-edge-r: 28px;
+  }
+  100% {
+    --docs-edge-l: 28px;
+    --docs-edge-r: 0px;
+  }
+}
+.md-table table {
+  font-variant-numeric: tabular-nums;
+}
+.md-table th {
+  padding-top: 0;
+  background: none;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-ui);
+  color: var(--ink-3);
+  box-shadow: inset 0 -1px 0 var(--hairline-strong);
+}
+.md-table th:first-child,
+.md-table td:first-child {
+  padding-left: 0;
+}
+.md-table th:last-child,
+.md-table td:last-child {
+  padding-right: 0;
+}
+.md-table tr + tr td {
+  border-top-color: var(--hairline);
+}
+.md-table tbody tr:first-child td {
+  border-top: 0;
+}
+.md-table td {
+  color: var(--ink-2);
+}
+.md-table td:first-child {
+  color: var(--ink);
+}
+
+/* Callouts are flat: a neutral well for a pointer, a faint amber well for a caution, one hairline each and no wash
+   or glow. The mark carries the meaning, so a caution's (!) is amber rather than the brand colour. */
+.prose .md-callout.tint {
+  padding: var(--s-4) var(--s-5) var(--s-4) var(--s-4);
+  border-radius: var(--r-md);
+  background: var(--n-soft);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+}
+.prose .md-callout.tint--amber {
+  background: color-mix(in oklab, var(--hue-amber) 6%, var(--n-box));
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--hue-amber) 26%, transparent);
+}
+/* Amber mixed into near-black reads as brown, so on dark the hue stays in the hairline and the mark. */
+[data-theme='dark'] .prose .md-callout.tint--amber {
+  background: var(--n-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--hue-amber) 24%, transparent);
+}
+.prose .md-callout.tint--amber > .mark.mark--warn {
+  --mark-tone: var(--hue-amber);
+}
+
+/* ---- Sidebar ----------------------------------------------------------------------------------------------------- */
+
+.docs__group h2,
+.toc__title {
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-ui);
+}
+.docs__group a {
+  min-height: 34px;
+  transition:
+    color var(--d-fast) var(--ease-out),
+    transform var(--press);
+}
+/* The current page keeps its neighbours' weight, so its title never rewraps when the marker lands on it. */
+.docs__group a[aria-current='page'] {
+  font-weight: inherit;
+}
+/* The marker takes the selected grey, a step deeper than the hover wash, so the current page reads on white too. */
+.docs__nav .docs__mark {
+  background: var(--act);
+}
+/* Hover is a faint wash under the sliding marker, faded in rather than switched on. */
+.docs__group a::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  border-radius: inherit;
+  background: var(--surface-hover);
+  opacity: 0;
+  transition: opacity var(--docs-hover) var(--ease-out);
+}
+.docs__group a:active {
+  transform: scale(0.985);
+}
+@media (hover: hover) and (pointer: fine) {
+  .docs__group a:not([aria-current]):hover::before {
+    opacity: 1;
+  }
+}
+
+/* ---- On this page ------------------------------------------------------------------------------------------------ */
+
+.toc a {
+  padding-block: 5px;
+  transition: color var(--d-fast) var(--ease-out);
+}
+.toc a[aria-current] {
+  font-weight: inherit;
+}
+/* A whole-pixel bar: 1.5px smears across two device pixels on a standard screen. */
+.toc__mark {
+  top: 5px;
+  bottom: 5px;
+  width: 2px;
+}
+
+/* ---- Previous / next --------------------------------------------------------------------------------------------- */
+
+.docs__pager {
+  margin-top: var(--s-16);
+  padding-top: var(--s-6);
+  border-top-color: var(--hairline);
+}
+/* Inner tiles of the page: 12px corners and one faint hairline; hover only deepens the wash. */
+.docs__step {
+  gap: 6px;
+  padding: var(--s-4) var(--s-5);
+  border-radius: var(--r-sm);
+  box-shadow: var(--ring);
+  font-size: var(--fs-base);
+  font-weight: var(--fw-ui);
+  letter-spacing: -0.005em;
+  transition:
+    background-color var(--docs-hover) var(--ease-out),
+    transform var(--press);
+}
+.docs__step span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: var(--fw-body);
+}
+.docs__step--next span {
+  justify-content: flex-end;
+}
+.docs__step svg {
+  flex: none;
+  color: var(--ink-3);
+  transition:
+    transform var(--d-base) var(--ease-out),
+    color var(--docs-hover) var(--ease-out);
+}
+.docs__step:active {
+  transform: scale(0.985);
+}
+@media (hover: hover) and (pointer: fine) {
+  .docs__step:hover {
+    background: var(--surface-hover);
+    box-shadow: var(--ring);
+  }
+  .docs__step:hover svg {
+    color: var(--ink);
+  }
+  .docs__step--prev:hover svg {
+    transform: translateX(-2px);
+  }
+  .docs__step--next:hover svg {
+    transform: translateX(2px);
+  }
+}
+
+/* ---- Phone menu -------------------------------------------------------------------------------------------------- */
+
+@media (max-width: 860px) {
+  .docs__toggle {
+    border-radius: var(--r-sm);
+    font-size: var(--fs-ui);
+    box-shadow: var(--ring);
+    transition:
+      background-color var(--docs-hover) var(--ease-out),
+      box-shadow var(--docs-hover) var(--ease-out),
+      transform var(--press);
+  }
+  .docs__toggle svg {
+    transition: transform 220ms var(--docs-open);
+  }
+  .docs__toggle:active {
+    transform: scale(0.985);
+  }
+  .docs__toggle[aria-expanded='true'] {
+    box-shadow: var(--ring-strong);
+  }
+  /* The menu opens on the menu curve and closes a beat quicker; its links arrive a step behind the panel, so the
+     list reads as unfolding rather than snapping in with the box. */
+  .docs__nav {
+    border-radius: var(--r-md);
+    box-shadow: var(--ring);
+    transition:
+      height 200ms var(--ease-exit),
+      padding 200ms var(--ease-exit),
+      margin-top 200ms var(--ease-exit),
+      opacity var(--d-exit) var(--ease-exit),
+      visibility 0s linear 200ms;
+  }
+  .docs__nav.is-open {
+    transition:
+      height 240ms var(--docs-open),
+      padding 240ms var(--docs-open),
+      margin-top 240ms var(--docs-open),
+      opacity 200ms var(--docs-open),
+      visibility 0s;
+  }
+  .docs__nav .docs__group {
+    opacity: 0;
+    transform: translateY(-4px);
+    transition:
+      opacity var(--d-exit) var(--ease-exit),
+      transform var(--d-exit) var(--ease-exit);
+  }
+  .docs__nav.is-open .docs__group {
+    opacity: 1;
+    transform: none;
+    transition:
+      opacity 220ms var(--docs-open) 40ms,
+      transform 240ms var(--docs-open) 40ms;
+  }
+  .docs__nav.is-open .docs__group + .docs__group {
+    transition-delay: 80ms;
+  }
+}
+
+/* ---- Legal ------------------------------------------------------------------------------------------------------- */
+
+.legal__top {
+  border-top-color: var(--hairline);
+}
+.legal__toplink {
+  text-decoration-thickness: 1px;
+  transition: text-decoration-color var(--d-fast) var(--ease-out);
+}
+
+/* ---- 404 --------------------------------------------------------------------------------------------------------- */
+
+/* The one page people land on by accident: its lines settle in one after another, once. */
+.notfound > :is(.notfound__code, h1, p, .notfound__links, .notfound__more) {
+  animation: docs-rise 480ms var(--ease-out) backwards;
+}
+.notfound > h1 {
+  animation-delay: 50ms;
+}
+.notfound > h1 + p {
+  animation-delay: 100ms;
+}
+.notfound > .notfound__links {
+  animation-delay: 150ms;
+}
+.notfound > .notfound__more {
+  animation-delay: 200ms;
+}
+.notfound__code {
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-ui);
+  letter-spacing: 0.12em;
+}
+.notfound h1 {
+  font-weight: var(--fw-head);
+  letter-spacing: -0.024em;
+  text-wrap: balance;
+}
+.notfound p {
+  text-wrap: pretty;
+}
+/* The main button keeps the app's 10px button corner; hover deepens the fill a shade instead of brightening it. */
+.notfound__primary {
+  border-radius: 10px;
+  transition:
+    background-color var(--docs-hover) var(--ease-out),
+    transform var(--press);
+}
+.notfound__primary:active {
+  transform: scale(0.97);
+}
+@media (hover: hover) and (pointer: fine) {
+  .notfound__primary:hover {
+    filter: none;
+    background: color-mix(in oklab, var(--accent) 92%, var(--ink));
+  }
+}
+.notfound__secondary svg {
+  transition: transform var(--d-base) var(--ease-out);
+}
+.orn--notfound {
+  --orn-intensity: 0.8;
+}
+.notfound__more {
+  border-top-color: var(--hairline-faint);
+}
+.notfound__more a {
+  border-radius: 10px;
+  font-size: var(--fs-sm);
+  transition:
+    background-color var(--docs-hover) var(--ease-out),
+    transform var(--press);
+}
+@media (hover: hover) and (pointer: fine) {
+  .notfound__more a:hover {
+    background: var(--surface-hover);
+    box-shadow: var(--ring);
+  }
+}
+
+@keyframes docs-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+@keyframes docs-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* ---- Ceremony ---------------------------------------------------------------------------------------------------- */
+
+/* Main frames on this page take the 16px corner. */
+.ceremony__status,
+.prose ol.ceremony__steps {
+  border-radius: var(--r-md);
+}
+/* Flat, with one hairline: the card sits on the reading column, not above it. */
+.ceremony__status {
+  box-shadow: var(--ring);
+}
+/* The steps sit in a calm neutral frame; their numbers are white discs with a hairline, not a coloured fill. */
+.prose ol.ceremony__steps.tint {
+  background: var(--surface-soft);
+  box-shadow: var(--ring);
+}
+.prose ol.ceremony__steps li::before {
+  background: var(--n-box);
+  box-shadow: inset 0 0 0 1px var(--hairline-strong);
+  color: var(--ink-2);
+  font-weight: var(--fw-ui);
+}
+/* A phase's state is keyed by its text, so "Checking…" turning into "Open" fades rather than snapping. */
+.ceremony__state {
+  animation: docs-fade 220ms var(--docs-open) backwards;
+}
+
+.ceremony__status-title,
+.ceremony__done h2,
+.ceremony__list h2 {
+  font-weight: var(--fw-head);
+  font-variant-numeric: tabular-nums;
+}
+.ceremony__field input {
+  border-color: var(--hairline-strong);
+  background: var(--n-box);
+  transition:
+    border-color var(--d-fast) var(--ease-out),
+    box-shadow var(--d-fast) var(--ease-out);
+}
+.ceremony__field input::placeholder {
+  color: var(--ink-3);
+}
+.ceremony__field input:focus {
+  border-color: var(--ink-3);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--ink) 6%, transparent);
+}
+.ceremony__field input:disabled {
+  color: var(--ink-3);
+}
+@media (hover: hover) and (pointer: fine) {
+  .ceremony__field input:not(:focus, :disabled):hover {
+    border-color: color-mix(in oklab, var(--ink) 22%, transparent);
+  }
+}
+.ceremony__progress {
+  font-size: var(--fs-ui);
+  font-variant-numeric: tabular-nums;
+}
+/* Each new step of a contribution fades in over the last; updates within a step (queue place, percent) roll instead. */
+.ceremony__progress-line {
+  animation: docs-fade 220ms var(--docs-open) backwards;
+}
+
+/* The finished contribution is the page's one reward moment: a soft well that settles into place. */
+.ceremony__done {
+  padding: var(--s-5);
+  border: 0;
+  border-radius: var(--r-md);
+  background: var(--surface-soft);
+  box-shadow: var(--ring);
+  animation: docs-settle 420ms var(--ease-out) backwards;
+}
+.ceremony__done p {
+  font-size: var(--fs-ui);
+  color: var(--ink-2);
+}
+@keyframes docs-settle {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.985);
+  }
+}
+.ceremony__hash {
+  font-variant-numeric: tabular-nums;
+  background: var(--well);
+  box-shadow: inset 0 0 0 1px var(--well-line);
+  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  color: var(--ink);
+}
+
+.ceremony__list li {
+  align-items: center;
+  border-top-color: var(--hairline);
+}
+.ceremony__list li:first-child {
+  border-top-color: var(--hairline-strong);
+}
+.ceremony__who {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink);
+}
+/* Copy keeps one width for both labels, takes the button corner, and hovers with a wash like the other controls. */
+.ceremony__copy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 104px;
+  border-radius: 10px;
+  transition:
+    background-color var(--docs-hover) var(--ease-out),
+    transform var(--press);
+}
+.ceremony__copy span {
+  animation: docs-fade 180ms var(--docs-open) backwards;
+}
+.ceremony__copy:active {
+  transform: scale(0.97);
+}
+@media (hover: hover) and (pointer: fine) {
+  .ceremony__copy:hover:not(:disabled) {
+    background: var(--surface-hover);
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+}
+
+/* Rows that arrive from the coordinator settle in top to bottom, once; later polls keep their keys and stay still. */
+.ceremony__list ol:not(.ceremony__skeleton) li {
+  animation: docs-rise-sm 320ms var(--ease-out) calc(var(--i, 0) * 30ms) backwards;
+}
+@keyframes docs-rise-sm {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+.ceremony__list code {
+  flex: none;
+  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  font-size: var(--fs-sm);
+}
+/* Placeholder rows hold the list's height, so the real rows land without moving anything below. */
+.ceremony__skeleton li {
+  min-height: calc(var(--fs-ui) * var(--lh-body) + 20px);
+}
+/* A flat grey bar that breathes, rather than a sweeping highlight. */
+.ceremony__skeleton .skel {
+  width: 112px;
+  height: 12px;
+  background: var(--well);
+  animation: docs-skel 1.1s ease-in-out infinite alternate;
+}
+.ceremony__skeleton li:nth-child(2) .skel {
+  animation-delay: 120ms;
+}
+.ceremony__skeleton li:nth-child(3) .skel {
+  animation-delay: 240ms;
+}
+@keyframes docs-skel {
+  to {
+    opacity: 0.5;
+  }
+}
+.ceremony__skeleton .skel--sm {
+  width: 136px;
+}
+
+/* ---- Reduced motion ---------------------------------------------------------------------------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .notfound > :is(.notfound__code, h1, p, .notfound__links, .notfound__more),
+  .ceremony__done,
+  .ceremony__list ol:not(.ceremony__skeleton) li {
+    animation-name: docs-fade;
+  }
+  .ceremony__skeleton .skel {
+    animation: none;
+  }
+  .docs__toggle svg {
+    transition: none;
+  }
+  .docs__nav .docs__group,
+  .docs__nav.is-open .docs__group {
+    transform: none;
+  }
+  .docs__nav,
+  .docs__nav.is-open {
+    transition-property: opacity, visibility;
+  }
+  .docs__group a,
+  .docs__step,
+  .docs__step svg,
+  .docs__toggle,
+  .notfound__primary,
+  .notfound__more a,
+  .ceremony__copy {
+    transition-property: color, background-color, box-shadow;
+  }
+  .docs__group a:active,
+  .docs__step:active,
+  .docs__toggle:active,
+  .notfound__primary:active,
+  .ceremony__copy:active,
+  .docs__step:hover svg {
+    transform: none;
+  }
+}

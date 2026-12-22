@@ -6,7 +6,6 @@ import { AltArrowDownLinear, HistoryLinear, SettingsLinear } from './icons';
 
 import { Brand } from './Brand';
 import { Link } from './Link';
-import { MobileMenu } from './MobileMenu';
 import { useMenuBar } from '../lib/menuBar';
 import { NavMenu } from './NavMenu';
 import { LINK_GROUPS, NAV_GLYPHS, TABS, type HeaderPanel, type Page, type Tab } from './navItems';
@@ -27,11 +26,8 @@ type Props = {
   onConnect: () => void;
 };
 
-// Pages the Products grid already links; the columns below skip them so nothing is listed twice.
-const PRODUCT_HREFS = new Set(['/vote']);
-
-// Connecting swaps the guest controls for the account ones: the new pills resolve one after another out of a soft
-// blur, and the old group fades out of the way first.
+// Connecting swaps the guest controls for the account ones: the new pills settle in one after another, 40 ms apart,
+// and the old group fades out of the way first. Transform and opacity only, so the bar never repaints mid-swap.
 const groupMotion = {
   initial: 'hidden',
   animate: 'shown',
@@ -39,13 +35,12 @@ const groupMotion = {
   variants: { hidden: {}, shown: { transition: { staggerChildren: 0.04 } } },
 };
 const pillMotion = {
-  hidden: { opacity: 0, scale: 0.94, filter: 'blur(4px)' },
+  hidden: { opacity: 0, scale: 0.95, y: 2 },
   shown: {
     opacity: 1,
     scale: 1,
-    filter: 'blur(0px)',
-    transitionEnd: { filter: 'none' },
-    transition: { default: SPRING.snappy, opacity: tween(0.18), filter: tween(0.2) },
+    y: 0,
+    transition: { default: SPRING.snappy, opacity: tween(0.18) },
   },
 };
 
@@ -161,6 +156,8 @@ export function Header({
       run: () => showPage('vote'),
     },
   ];
+  // The columns below skip what the Products grid already names, so nothing is listed twice.
+  const productTitles = new Set(products.map((p) => p.title));
 
   return (
     <header className="top" data-scrolled={scrolled || undefined}>
@@ -198,6 +195,7 @@ export function Header({
                 label={p.title}
                 sublabel={p.body}
                 icon={NAV_GLYPHS[p.glyph].icon}
+                className={`ic--${NAV_GLYPHS[p.glyph].hue}`}
                 onClick={p.run}
               />
             ))}
@@ -207,7 +205,7 @@ export function Header({
               <div key={group.title}>
                 <p className="bmenu__title">{group.title}</p>
                 {group.links
-                  .filter((l) => !PRODUCT_HREFS.has(l.href))
+                  .filter((l) => !productTitles.has(l.label))
                   .map((l) => (
                     <Link key={l.href} role="menuitem" href={l.href}>
                       {l.label}
@@ -226,14 +224,6 @@ export function Header({
             <Socials size={20} className="socials socials--menu" />
           </div>
         </NavMenu>
-        <MobileMenu
-          connected={connected}
-          page={page}
-          tab={tab}
-          openTab={openTab}
-          showPage={showPage}
-          onPanel={onPanel}
-        />
         <nav className="nav" aria-label="Main">
           <NavMenu
             id="trade"

@@ -1,5 +1,5 @@
 /*
- * Arrival, as on the reference home page: the headline's words rise one after another, then the trade box glides up
+ * Arrival: the headline's words rise one after another, then the trade box glides up
  * from below, then the line under it; the floating coins fade in on their own timing (coins.css). Runs on first load and every time a page is opened, since each page mounts fresh.
  */
 .home-hero__inner > * {
@@ -44,27 +44,7 @@
   }
 }
 
-/* The headline in Bricolage Grotesque; "privately." in the same face, heavier and in the logo's lime. In light
-   the lime is a little deeper so the large type stays readable on the pale page. */
-.home .home-hero h1 {
-  font-family: 'Bricolage Grotesque Variable', var(--font);
-  font-size: clamp(36px, 4.6vw, 58px);
-  font-weight: 640;
-  line-height: 1.02;
-  letter-spacing: -0.035em;
-  font-optical-sizing: auto;
-}
-.home .home-hero h1 .hw--accent {
-  --headline-lime: #79b400;
-  padding-right: 0.06em;
-  font-weight: 800;
-  color: var(--headline-lime);
-}
-[data-theme='dark'] .home .home-hero h1 .hw--accent {
-  --headline-lime: var(--logo-lime);
-}
-
-/* Set higher on the page, as on the reference home page: the headline sits just under the header, the box right under it. */
+/* Set higher on the page: the headline sits just under the header, the box right under it. */
 .home .home-hero {
   align-items: start;
 }

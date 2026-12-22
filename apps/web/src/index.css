@@ -42,7 +42,7 @@
   --disabled-bg: var(--act);
   --disabled-ink: var(--act-ink);
   /* Icon hues: every icon that is not a control takes the hue of what it means, so the same idea wears the same
-     colour on every page (relay = blue, governance = violet, burn = orange, waiting = amber, privacy = green).
+     colour on every page (relay = blue, governance = Robinhood green, burn = orange, waiting = amber, privacy = green).
      Each -bg is the hue at about 12% over white; the hue on its -bg clears 4.5:1. */
   --hue-lime: #4d6b00;
   --hue-lime-bg: #eaede0;
@@ -54,10 +54,8 @@
   --hue-sky-bg: #e2eef6;
   --hue-blue: #1f5fd1;
   --hue-blue-bg: #e4ecf9;
-  --hue-indigo: #3a46c4;
-  --hue-indigo-bg: #e7e9f8;
-  --hue-violet: #5b34cc;
-  --hue-violet-bg: #ebe7f9;
+  --hue-robin: #007a04;
+  --hue-robin-bg: #dff3e0;
   --hue-pink: #b0107f;
   --hue-pink-bg: #f6e2f0;
   --hue-red: #b3392d;
@@ -171,10 +169,8 @@
   --hue-sky-bg: rgb(127 198 242 / 0.13);
   --hue-blue: #93b8fa;
   --hue-blue-bg: rgb(147 184 250 / 0.13);
-  --hue-indigo: #a2abf8;
-  --hue-indigo-bg: rgb(162 171 248 / 0.13);
-  --hue-violet: #b4a2f7;
-  --hue-violet-bg: rgb(180 162 247 / 0.13);
+  --hue-robin: #00c805;
+  --hue-robin-bg: rgb(0 200 5 / 0.13);
   --hue-pink: #f190d0;
   --hue-pink-bg: rgb(241 144 208 / 0.13);
   --hue-red: #f6948a;
@@ -615,13 +611,9 @@ p {
   --ic-fg: var(--hue-blue);
   --ic-bg: var(--hue-blue-bg);
 }
-.ic--indigo {
-  --ic-fg: var(--hue-indigo);
-  --ic-bg: var(--hue-indigo-bg);
-}
-.ic--violet {
-  --ic-fg: var(--hue-violet);
-  --ic-bg: var(--hue-violet-bg);
+.ic--robin {
+  --ic-fg: var(--hue-robin);
+  --ic-bg: var(--hue-robin-bg);
 }
 .ic--pink {
   --ic-fg: var(--hue-pink);
@@ -976,8 +968,6 @@ p {
 .wcard__kind {
   font-size: var(--fs-xs);
   font-weight: var(--fw-ui);
-  letter-spacing: var(--track-caps);
-  text-transform: uppercase;
   color: var(--ink-2);
 }
 .wcard__val {
@@ -1503,8 +1493,6 @@ p {
   font-size: var(--fs-xs);
   font-weight: var(--fw-ui);
   color: var(--ink-2);
-  text-transform: uppercase;
-  letter-spacing: var(--track-caps);
 }
 .hist__main,
 .hist__side {
@@ -2141,6 +2129,8 @@ p {
 }
 .rate__note {
   padding: 2px 18px 4px;
+  /* An address or a hash in the line must not widen the card. */
+  overflow-wrap: anywhere;
   font-size: var(--fs-xs);
   color: var(--ink-2);
 }
@@ -4213,8 +4203,6 @@ p {
   margin: 0 0 var(--s-2) var(--s-3);
   font-size: var(--fs-xs);
   font-weight: var(--fw-head);
-  letter-spacing: var(--track-caps);
-  text-transform: uppercase;
   color: var(--ink-3);
 }
 .docs__group ul {
@@ -4315,8 +4303,6 @@ p {
   padding-left: var(--s-3);
   font-size: var(--fs-xs);
   font-weight: var(--fw-head);
-  letter-spacing: var(--track-caps);
-  text-transform: uppercase;
   color: var(--ink-3);
 }
 .toc ul {
@@ -4385,8 +4371,6 @@ p {
   margin-bottom: var(--s-3);
   font-size: var(--fs-xs);
   font-weight: var(--fw-ui);
-  letter-spacing: var(--track-caps);
-  text-transform: uppercase;
   color: var(--ink-3);
 }
 .docs__lede {
@@ -4845,7 +4829,7 @@ p {
   background: var(--box);
 }
 
-/* ---- Trade card and header, matched to the measured reference (2026-12-16) ---- */
+/* ---- Trade card and header ---- */
 .top {
   height: 72px;
   padding: 0 12px;
@@ -5296,10 +5280,10 @@ p {
 }
 
 /* Colour pairing.
-   The page stays white; boxes carry colour. A tint scope (.tint--violet and friends) mixes one hue into every
+   The page stays white; boxes carry colour. A tint scope (.tint--robin and friends) mixes one hue into every
    surface token below it, so the cards, wells, hovers, hairlines and muted text inside a scope all shift together
    and nothing has to be restyled per page. Pick the scope by meaning, the same map as the icon hues:
-     trade  sky      privacy  green    governance  violet   relayers  blue
+     trade  sky      privacy  green    governance  robin    relayers  blue
      fees   orange   wallet   lime     docs        teal     caution   amber    info  blue
    Hue scopes belong to the home page, where sibling cards each take a different hue. App screens (swap, vote,
    relayers, portfolio, docs, dialogs) keep their boxes neutral so a dense view stays calm: colour lives in icons,
@@ -5350,11 +5334,8 @@ p {
 .tint--blue {
   --tone: var(--hue-blue);
 }
-.tint--indigo {
-  --tone: var(--hue-indigo);
-}
-.tint--violet {
-  --tone: var(--hue-violet);
+.tint--robin {
+  --tone: var(--hue-robin);
 }
 .tint--pink {
   --tone: var(--hue-pink);
@@ -5373,8 +5354,7 @@ p {
   .tint--teal,
   .tint--sky,
   .tint--blue,
-  .tint--indigo,
-  .tint--violet,
+  .tint--robin,
   .tint--pink,
   .tint--orange,
   .tint--amber,
@@ -5388,8 +5368,7 @@ p {
   .tint--teal,
   .tint--sky,
   .tint--blue,
-  .tint--indigo,
-  .tint--violet,
+  .tint--robin,
   .tint--pink,
   .tint--orange,
   .tint--amber,
@@ -5433,8 +5412,7 @@ p {
     .tint--teal,
     .tint--sky,
     .tint--blue,
-    .tint--indigo,
-    .tint--violet,
+    .tint--robin,
     .tint--pink,
     .tint--orange,
     .tint--amber,
@@ -6130,7 +6108,7 @@ body:not(:has(.home))
 }
 
 /*
- * The swap card, laid out like the reference trade box: a solid card in the page colour (so the page grain stops at its
+ * The swap card, a solid card in the page colour (so the page grain stops at its
  * edge), the side you type in outlined, the side you receive filled a shade lighter, and the flip button a soft square
  * whose ring is the card colour, so it looks cut out of both panels.
  */

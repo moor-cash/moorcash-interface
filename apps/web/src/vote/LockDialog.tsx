@@ -88,7 +88,7 @@ export function LockDialog({
       onClose={onClose}
       label={`${verb} ${token.symbol}`}
       desktop="modal"
-      className="vdlg"
+      className="vdlg vdlg--vote"
     >
       <AutoHeight>
         <div className="vdlg__body">
@@ -98,8 +98,10 @@ export function LockDialog({
               <CloseLinear size={20} aria-hidden="true" />
             </button>
           </header>
-          <label className="vfield" htmlFor={`${id}-amt`}>
-            <span className="vfield__label">Amount</span>
+          <div className="vfield">
+            <label className="vfield__label" htmlFor={`${id}-amt`}>
+              Amount
+            </label>
             <span className="vfield__box" data-bad={tooMuch || undefined}>
               <input
                 id={`${id}-amt`}
@@ -124,7 +126,7 @@ export function LockDialog({
               {mode === 'lock' ? 'In your wallet' : 'Locked'}: {amountText(max, token.decimals)}{' '}
               {token.symbol}
             </span>
-          </label>
+          </div>
           <Reveal show={tooMuch}>
             <p className="verr">That is more than you have.</p>
           </Reveal>

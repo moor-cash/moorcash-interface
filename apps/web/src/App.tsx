@@ -21,6 +21,7 @@ import { SettingsPanel } from './components/SettingsPanel';
 import { Header } from './components/Header';
 import { Ornament } from './components/Ornament';
 import { TABS, type Page, type Tab } from './components/navItems';
+import { TabBar } from './components/TabBar';
 import { PriceProtection } from './components/PriceProtection';
 import { Intro } from './components/Intro';
 import { Toaster } from './components/Toaster';
@@ -211,8 +212,12 @@ function Shell() {
   useEffect(() => {
     if (route.kind === 'home') return;
     const preload = () => void loadHomePage();
-    if ('requestIdleCallback' in window) window.requestIdleCallback(preload);
-    else setTimeout(preload, 1500);
+    if ('requestIdleCallback' in window) {
+      const idle = window.requestIdleCallback(preload);
+      return () => window.cancelIdleCallback(idle);
+    }
+    const timer = setTimeout(preload, 1500);
+    return () => clearTimeout(timer);
   }, [route.kind]);
   const onApp = route.kind === 'app';
   // Swap and Portfolio are real paths, so Back, reload and shared links all land on the same screen.
@@ -470,6 +475,14 @@ function Shell() {
                 </RouteEntered>
               </m.div>
             </AnimatePresence>
+
+            <TabBar
+              connected={connected}
+              page={navPage}
+              tab={tab}
+              openTab={openTab}
+              onPanel={setPanel}
+            />
 
             {panel === 'history' && (
               <Priced render={() => <HistoryPanel onClose={() => setPanel(null)} />} />

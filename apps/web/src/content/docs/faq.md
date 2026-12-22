@@ -4,14 +4,14 @@ description: Short answers to the questions people ask most.
 slug: faq
 group:
 order: 10
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 # FAQ
 
 ## Is Moor live?
 
-Not yet. Nothing is deployed on a main network. Moor opens first on Robinhood Chain, for ETH and USDG, once the [trusted setup ceremony](/ceremony) is done. It opens before an independent cryptographic review, so read [Security](/docs/security) first.
+Not yet. Nothing is deployed on a main network. Moor opens first on Robinhood Chain, for ETH and USDG. The [trusted setup ceremony](/ceremony) is done. The pool opens before an independent cryptographic review, so read [Security](/docs/security) first.
 
 ## Which chains will Moor support?
 

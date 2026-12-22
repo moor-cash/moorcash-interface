@@ -2,9 +2,17 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { AnimatePresence, m } from 'motion/react';
 import { AltArrowDownLinear, CheckLinear } from '../components/icons';
 
-import { POPOVER } from '../lib/motion';
+import { DURATION, EASE_EXIT } from '../lib/motion';
 
 type Option<T extends string> = { id: T; label: string };
+
+/** The menu grows out of its trigger on the app's menu curve, and leaves faster than it came. */
+const MENU_EASE = [0.16, 1, 0.3, 1] as const;
+const MENU_MOTION = {
+  initial: { opacity: 0, y: -4, scale: 0.97 },
+  animate: { opacity: 1, y: 0, scale: 1, transition: { duration: DURATION.med, ease: MENU_EASE } },
+  exit: { opacity: 0, y: -2, scale: 0.98, transition: { duration: 0.14, ease: EASE_EXIT } },
+};
 
 /**
  * The list's sort order, in the app's own control language instead of the OS select. Arrow keys move between the
@@ -92,7 +100,7 @@ export function SortMenu<T extends string>({
             role="menu"
             aria-label={label}
             className="rl-sortmenu__panel"
-            {...POPOVER}
+            {...MENU_MOTION}
             onKeyDown={onMenuKey}
           >
             {options.map((o) => (

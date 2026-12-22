@@ -1,0 +1,179 @@
+/* Premium pass: relayers. Loaded last, so rules here refine the shared styles without editing them. */
+
+/* Summary tiles: calm neutral boxes like every other app card. The brand colour is black now, so any brand mix in the
+   fill turned the tiles a heavy grey with a dark ring; the coloured glyph alone says what each figure measures. */
+body:not(:has(.home)) .rl-page .rl-tile {
+  --ink-2: var(--n-ink-2);
+  --ink-3: var(--n-ink-3);
+  --well: var(--n-well);
+  gap: 6px;
+  padding: 14px 14px 12px;
+  background: var(--n-box);
+  box-shadow: inset 0 0 0 1px rgb(11 13 12 / 0.08);
+}
+[data-theme='dark'] body:not(:has(.home)) .rl-page .rl-tile {
+  background: var(--n-box);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.075);
+}
+.rl-page .rl-tile dd {
+  grid-template-columns: minmax(0, 1fr) 20px;
+  row-gap: 4px;
+}
+.rl-page .rl-tile__value {
+  line-height: 24px;
+}
+.rl-page .rl-tile__disc {
+  width: 20px;
+  height: 20px;
+  border-radius: 0;
+  background: none;
+  color: var(--ic-fg);
+}
+.rl-page .rl-tile__disc--ghost {
+  border-radius: 6px;
+  background: var(--rl-ghost-fill);
+}
+/* The shared skeleton fill is the well colour, which all but vanishes on a white page, so the loading list read as
+   empty and then jumped. A light grey keeps every placeholder visible where the real piece will land. */
+.rl-page {
+  --rl-ghost-fill: color-mix(in oklab, var(--n-ink-3) 12%, transparent);
+}
+.rl-page .vghost {
+  background: var(--rl-ghost-fill);
+  box-shadow: none;
+}
+.rl-page .rl-tile__sub {
+  line-height: 16px;
+}
+.rl-page .rl-ghost--figure {
+  height: 16px;
+  margin-block: 4px;
+}
+/* The tiles settle on the menu curve: a short rise and fade, left to right, once per visit. */
+.rl-page .rl-summary:not(.rl-summary--ghost) > .rl-tile {
+  animation: rl-rise 360ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  animation-delay: calc(var(--rl-i, 0) * 40ms);
+}
+
+/* Toolbar: focus firms the hairline and lifts the glyph; nothing else moves. */
+.rl-page .rl-search:focus-within {
+  box-shadow: inset 0 0 0 1px var(--hairline-strong);
+}
+.rl-page .rl-search svg {
+  flex: none;
+  transition: color 150ms var(--ease-out);
+}
+.rl-page .rl-search:focus-within svg {
+  color: var(--ink-2);
+}
+.rl-page .rl-sortmenu__btn:focus-visible {
+  box-shadow: inset 0 0 0 1px var(--hairline-strong);
+}
+.rl-page .rl-sortmenu__opt svg {
+  color: var(--ink);
+}
+
+/* Rows: the hover fill and the hairlines either side change together, on the same short curve. */
+.rl-page .rl-row {
+  transition:
+    background-color 150ms var(--ease-out),
+    transform var(--press);
+}
+.rl-page .rl-rows > li + li::before {
+  transition: opacity 150ms var(--ease-out);
+}
+.rl-page .rl-row:focus-visible {
+  background: var(--surface-hover);
+}
+.rl-page .rl-row__host {
+  line-height: 20px;
+}
+.rl-page .rl-row__addr,
+.rl-page .rl-row__share,
+.rl-page .rl-row__last {
+  font-size: var(--fs-xs);
+  line-height: 16px;
+}
+.rl-page .rl-row__status {
+  align-items: center;
+}
+.rl-page .rl-table__head {
+  padding-bottom: 8px;
+}
+
+/* Can and can't: two columns split by one hairline instead of two boxes inside a card. */
+.rl-page .rl-cancan__cols {
+  gap: 0;
+}
+/* The shared nested-box rule rounds these at 12px; with the box gone, the curve would bend the divider into arcs. */
+.rl-page .rl-cancan__col {
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+.rl-page .rl-cancan__col + .rl-cancan__col {
+  margin-left: 20px;
+  padding-left: 20px;
+  box-shadow: inset 1px 0 0 var(--hairline);
+}
+.rl-page .rl-cancan__head {
+  margin-bottom: 10px;
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-ui);
+  color: var(--ink-3);
+}
+
+/* The example banner is a white box, so its divider is the plain hairline, not an amber one. */
+.rl-page .rl-banner__ctl {
+  border-top-color: var(--hairline);
+}
+
+/* Owner warnings use the app's one caution surface: a flat lime fill with a lime hairline. */
+.rl-page .rl-warn,
+.vdlg .rl-warn {
+  background: color-mix(in oklab, var(--logo-lime) 10%, var(--n-box));
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--logo-lime) 38%, transparent);
+}
+[data-theme='dark'] .rl-page .rl-warn,
+[data-theme='dark'] .vdlg .rl-warn {
+  background: var(--n-box);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--logo-lime) 22%, transparent);
+}
+/* An empty warnings stack takes no grid gap of its own. */
+.rl-warns:empty {
+  display: none;
+}
+
+/* Fee list: the right-hand figures line up on their digits and never wrap mid-amount. */
+.rl-page .rl-fees__table td:last-child {
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  body:not(:has(.home)) .rl-page .rl-tile {
+    padding: 12px;
+  }
+  .rl-page .rl-cancan__col + .rl-cancan__col {
+    margin: 16px 0 0;
+    padding: 16px 0 0;
+    box-shadow: inset 0 1px 0 var(--hairline);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rl-page .rl-summary:not(.rl-summary--ghost) > .rl-tile {
+    animation: none;
+  }
+  .rl-page .rl-row__chev,
+  .rl-page .rl-sortmenu__caret {
+    transition: none;
+  }
+  .rl-page .rl-row:hover .rl-row__chev {
+    transform: none;
+  }
+  .rl-page .rl-sortmenu__btn:active,
+  .rl-page .rl-sortmenu__opt:active {
+    transform: none;
+  }
+}

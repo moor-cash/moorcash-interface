@@ -1,6 +1,5 @@
 import {
   useEffect,
-  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -282,8 +281,8 @@ function nearestIndex(points: Point[], t: number) {
 
 /**
  * Value over time, edge to edge across its box: a thin soft line through the points (lightly averaged where they
- * are dense), a fill that fades to nothing, a dotted grid, round value labels down the right and UTC time labels below. The latest
- * point wears a round dot with a soft halo. Fewer than two points draw only a flat grey line.
+ * are dense), a faint flat fill under it, a dotted grid, round value labels down the right and UTC time labels below. The latest
+ * point wears a round dot ringed in the page colour. Fewer than two points draw only a flat grey line.
  *
  * Motion runs outside React: the first data sweeps in from the left, a new range or scope morphs the old line into
  * the new one on a spring, and the crosshair glides after the pointer on its own frame loop, so moving across the
@@ -310,7 +309,6 @@ export function ValueChart({
   onPick?: (index: number | null) => void;
   className?: string | undefined;
 }) {
-  const id = useId();
   const [box, width] = useWidth(752);
   const enough = points.length >= 2;
 
@@ -342,7 +340,6 @@ export function ValueChart({
       ] as const);
   const target = lineOf(xy);
   const line = pathOf(target);
-  const top = enough ? Math.min(...xy.map(([, py]) => py)) : H / 2;
   const levels =
     valueAxis && enough && showValues && range
       ? valueTicks(lo, hi, H - 2 * PAD).filter((v) => y(v) > 8 && y(v) < H - 8)
@@ -473,7 +470,7 @@ export function ValueChart({
         );
         endRef.current?.firstElementChild?.animate(
           [
-            { opacity: 0, scale: 0 },
+            { opacity: 0, scale: 0.5 },
             { opacity: 1, scale: 1 },
           ],
           { duration: 260, delay: DRAW_IN * 0.7, easing: cssEase('settle'), fill: 'backwards' },
@@ -526,12 +523,26 @@ export function ValueChart({
     hover.current.px = px;
     aim(nearestIndex(points, t0 + (px / (PW || 1)) * span));
   };
+  // Arrows step one point, Home and End jump to either end, Escape lets the crosshair go.
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (!enough || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
-    e.preventDefault();
+    if (!enough) return;
+    if (e.key === 'Escape') {
+      if (hover.current.on) e.preventDefault();
+      release();
+      return;
+    }
+    const last = points.length - 1;
     const h = hover.current;
-    const from = h.on ? h.idx : points.length - 1;
-    const next = Math.min(points.length - 1, Math.max(0, from + (e.key === 'ArrowLeft' ? -1 : 1)));
+    const from = h.on ? h.idx : last;
+    const to: Record<string, number> = {
+      ArrowLeft: from - 1,
+      ArrowRight: from + 1,
+      Home: 0,
+      End: last,
+    };
+    if (!(e.key in to)) return;
+    e.preventDefault();
+    const next = Math.min(last, Math.max(0, to[e.key]!));
     h.px = x(points[next]!.t);
     aim(next);
   };
@@ -557,21 +568,9 @@ export function ValueChart({
       >
         {enough && <span className="vchart__grid" aria-hidden="true" />}
         <svg ref={svgRef} width={W} height={H} viewBox={`0 0 ${W} ${H}`} aria-hidden="true">
-          <defs>
-            <linearGradient
-              id={`${id}-fill`}
-              gradientUnits="userSpaceOnUse"
-              x1="0"
-              y1={top}
-              x2="0"
-              y2={H}
-            >
-              <stop offset="0" stopColor="currentColor" stopOpacity="0.37" />
-              <stop offset="0.3" stopColor="currentColor" stopOpacity="0.18" />
-              <stop offset="1" stopColor="currentColor" stopOpacity="0" />
-            </linearGradient>
-          </defs>
-          {enough && <path ref={areaRef} className="vchart__area" fill={`url(#${id}-fill)`} />}
+          {enough && (
+            <path ref={areaRef} className="vchart__area" fill="currentColor" fillOpacity={0.07} />
+          )}
           <path ref={lineRef} className="vchart__line" />
         </svg>
         <span className="vchart__hover" aria-hidden="true">

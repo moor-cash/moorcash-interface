@@ -71,17 +71,6 @@ function WalletIcon({ row }: { row: Pick<WalletRow, 'id' | 'name' | 'icon'> }) {
   );
 }
 
-/** The connected wallet's mark, the same one its row in the wallet list shows. */
-export function ConnectedWalletMark() {
-  const { walletProvider, walletName } = useSession();
-  const announced = useAnnouncedWallets();
-  const legacy = (window as unknown as { ethereum?: Eip1193 }).ethereum;
-  const row = walletProvider
-    ? walletRows(announced, legacy, walletProvider).find((r) => r.status === 'connected')
-    : undefined;
-  return <WalletIcon row={row ?? { id: null, name: walletName || 'Wallet', icon: null }} />;
-}
-
 /** Where a wallet stands; a row ready to pick also shows a chevron on hover, so the whole row reads as the button. */
 function WalletStatus({
   status,
@@ -239,7 +228,7 @@ function ConnectBody({ onClose }: { onClose: () => void }) {
                     </span>
                     <span className="cw__name">
                       Local test wallet
-                      <small>Dev build, Anvil account A</small>
+                      <small>Dev build, account A</small>
                     </span>
                     <WalletStatus
                       status={testConnected ? 'connected' : 'ready'}

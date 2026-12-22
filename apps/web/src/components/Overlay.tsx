@@ -12,7 +12,7 @@ import { createPortal } from 'react-dom';
 import { AnimatePresence, m, useIsPresent } from 'motion/react';
 
 import { useDialogFocus } from '../lib/hooks';
-import { DURATION, exitTween, SPRING, tween, usePhone } from '../lib/motion';
+import { DURATION, exitTween, usePhone } from '../lib/motion';
 import { useCountOpenOverlay } from '../lib/overlays';
 
 export type OverlayProps = {
@@ -87,33 +87,25 @@ const SheetWarmup = lazy(() => loadSheet().then((m) => ({ default: m.SheetWarmup
 let sheetWarmed = false;
 
 /**
- * A modal rises 10px from 97% while the scrim dims on its own slightly longer clock, so the panel lands before the
- * page behind finishes dimming. A corner panel hangs from the header, so it grows down out of its corner instead.
- * Both leave faster than they came, and the scrim fades with them rather than vanishing in one frame.
+ * A modal rises 8px from 97% while the scrim dims on its own slightly longer clock, so the panel lands sharp before
+ * the page behind finishes dimming. A corner panel hangs from the header, so it grows down out of its corner instead.
+ * Both open on one long-tailed ease-out and move only transform and opacity, so the first frames never stutter on a
+ * filter repaint. Both leave faster than they came, and the scrim fades with them rather than vanishing in one frame.
  */
+const OPEN = { duration: 0.24, ease: [0.16, 1, 0.3, 1] } as const;
 const MODAL = {
-  initial: { opacity: 0, y: 10, scale: 0.97 },
-  animate: {
-    opacity: 1,
-    y: 0,
-    scale: 1,
-    transition: { default: SPRING.gentle, opacity: tween(0.2) },
-  },
+  initial: { opacity: 0, y: 8, scale: 0.97 },
+  animate: { opacity: 1, y: 0, scale: 1, transition: OPEN },
   exit: { opacity: 0, y: 4, scale: 0.985, transition: exitTween(0.14) },
 };
 const CORNER = {
-  initial: { opacity: 0, y: -6, scale: 0.96 },
-  animate: {
-    opacity: 1,
-    y: 0,
-    scale: 1,
-    transition: { default: SPRING.soft, opacity: tween(0.18) },
-  },
-  exit: { opacity: 0, y: -4, scale: 0.98, transition: exitTween(0.14) },
+  initial: { opacity: 0, y: -6, scale: 0.97 },
+  animate: { opacity: 1, y: 0, scale: 1, transition: OPEN },
+  exit: { opacity: 0, y: -4, scale: 0.985, transition: exitTween(0.14) },
 };
 const SCRIM = {
   initial: { opacity: 0 },
-  animate: { opacity: 1, transition: tween(DURATION.move) },
+  animate: { opacity: 1, transition: { ...OPEN, duration: 0.25 } },
   exit: { opacity: 0, transition: exitTween(DURATION.exit) },
 };
 

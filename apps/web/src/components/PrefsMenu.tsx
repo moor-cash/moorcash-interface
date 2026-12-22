@@ -7,16 +7,48 @@ import { focusSoon } from '../lib/hooks';
 import { POPOVER } from '../lib/motion';
 import { useTheme, type ThemePref } from '../theme';
 
+// The shared popover shape on the header menus' long-tailed ease-out, so this panel opens like the ones beside it.
+const PANEL = {
+  ...POPOVER,
+  animate: {
+    ...POPOVER.animate,
+    transition: { duration: 0.22, ease: [0.16, 1, 0.3, 1] as const },
+  },
+};
+
 const THEMES: { id: ThemePref; label: string }[] = [
   { id: 'system', label: 'Auto' },
   { id: 'light', label: 'Light' },
   { id: 'dark', label: 'Dark' },
 ];
 
+/** The theme switch, in the header's menu and in the phone sheet. */
+export function ThemeRow({ id }: { id: string }) {
+  const [theme, setTheme] = useTheme();
+  return (
+    <div className="prefs__row">
+      <span id={id}>Theme</span>
+      <div className="prefs__seg" role="radiogroup" aria-labelledby={id}>
+        {THEMES.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            role="radio"
+            aria-checked={theme === t.id}
+            onClick={() => setTheme(t.id)}
+          >
+            {theme === t.id && <SlideThumb className="prefs__thumb" group={id} />}
+            {t.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /** The "more" menu beside Connect. Theme is the only preference; the line under it says what Moor never collects. */
 export function PrefsMenu() {
   const [open, setOpen] = useState(false);
-  const [theme, setTheme] = useTheme();
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -70,25 +102,9 @@ export function PrefsMenu() {
             className="prefs__panel"
             role="group"
             aria-label="Preferences"
-            {...POPOVER}
+            {...PANEL}
           >
-            <div className="prefs__row">
-              <span id="prefs-theme">Theme</span>
-              <div className="prefs__seg" role="radiogroup" aria-labelledby="prefs-theme">
-                {THEMES.map((t) => (
-                  <button
-                    key={t.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={theme === t.id}
-                    onClick={() => setTheme(t.id)}
-                  >
-                    {theme === t.id && <SlideThumb className="prefs__thumb" group="prefs-theme" />}
-                    {t.label}
-                  </button>
-                ))}
-              </div>
-            </div>
+            <ThemeRow id="prefs-theme" />
             <p className="prefs__note">
               Moor collects no analytics and reads nothing about your device.
             </p>

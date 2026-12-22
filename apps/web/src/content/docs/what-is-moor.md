@@ -4,7 +4,7 @@ description: A private balance next to your normal wallet, run by contracts nobo
 slug: what-is-moor
 group:
 order: 2
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 # What is Moor
@@ -36,4 +36,4 @@ The app offers private features only. There is no public trading mode.
 
 ## Where things stand
 
-Moor is in development. Nothing is deployed on a main network. It opens first on Robinhood Chain once the public [trusted setup ceremony](/ceremony) is done, before an independent cryptographic review. See [Supported chains](/docs/supported-chains) and [Security](/docs/security).
+Moor is in development. Nothing is deployed on a main network. The public [trusted setup ceremony](/ceremony) is done. Moor opens first on Robinhood Chain, before an independent cryptographic review. See [Supported chains](/docs/supported-chains) and [Security](/docs/security).

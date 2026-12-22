@@ -7,9 +7,10 @@
 # 'wasm-unsafe-eval' lets snarkjs compile its WebAssembly to prove and to check ceremony keys; it does not allow eval.
 # worker-src blob: is for snarkjs's own proving threads, which it starts from blob: URLs it builds itself.
 # The style-src hash is the empty string's: it admits only an empty <style> element, which motion's popLayout adds
-# before filling it through CSSOM insertRule (not covered by CSP). Any <style> with text in it stays blocked.
+# before filling it through CSSOM insertRule (not covered by CSP). The second hash is ":root{}", the empty rule cobe
+# (the home page's globe) writes. Any <style> with other text in it stays blocked.
 /*
-  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU='; img-src 'self' data:; font-src 'self'; manifest-src 'self'; connect-src 'self' https:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'; upgrade-insecure-requests
+  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=' 'sha256-h3GYPBFE6Av6zUWOZYeC83lN95g5tnhsj1pyM3woz/c='; img-src 'self' data:; font-src 'self'; manifest-src 'self'; connect-src 'self' https:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'; upgrade-insecure-requests
   Strict-Transport-Security: max-age=63072000; includeSubDomains; preload
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY

@@ -74,7 +74,7 @@
 .home .home-scroll {
   animation:
     rise-soft 700ms cubic-bezier(0.23, 1, 0.32, 1) 420ms both,
-    scroll-nod 2.2s cubic-bezier(0.37, 0, 0.63, 1) 1.2s infinite;
+    scroll-nod 2.2s cubic-bezier(0.37, 0, 0.63, 1) 1.2s 2;
 }
 @keyframes scroll-nod {
   0%,

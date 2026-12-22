@@ -1,3 +1,4 @@
+import { AllNetworksMark } from '../components/AllNetworksMark';
 import {
   useEffect,
   useId,
@@ -14,12 +15,11 @@ import { AnimatePresence, m } from 'motion/react';
 import {
   AltArrowDownLinear,
   ArrowDownLinear,
-  ArrowRightLinear,
   ArrowRightUpBold,
-  ArrowUpLinear,
+  CoinsBold,
   DownloadMinimalisticBold,
   HandMoneyBold,
-  InfoCircleBold,
+  HistoryBold,
   MagnifierLinear,
   RefreshLinear,
   TransferHorizontalBold,
@@ -31,7 +31,6 @@ import {
   CHAINS,
   chainOf,
   COMING_SOON,
-  NETWORK_CHOICES,
   TOKENS,
   ZERO_BALANCES,
   fmt,
@@ -53,7 +52,7 @@ import { ChainMark, TokenIcon } from '../components/Logos';
 import { IconChip, type Hue } from '../components/IconChip';
 import { InfoTip } from '../components/InfoTip';
 import { SlideThumb } from '../components/Presence';
-import { TweenNumber } from '../components/RollingNumber';
+import { RollingNumber, TweenNumber } from '../components/RollingNumber';
 import { NAV_GLYPHS, type Tab } from '../components/navItems';
 import { ValueChart, type Tone } from '../components/ValueChart';
 import {
@@ -164,18 +163,6 @@ function avatarStyle(address: string) {
   };
 }
 
-/** "All networks": four chain marks in a 2x2 grid. */
-function AllNetworksMark({ size }: { size: number }) {
-  const cell = Math.round(size * 0.46);
-  return (
-    <span className="tallnets" style={{ width: size, height: size }} aria-hidden="true">
-      {NETWORK_CHOICES.slice(0, 4).map((c) => (
-        <ChainMark key={c.id} id={c.id} size={cell} />
-      ))}
-    </span>
-  );
-}
-
 function percentText(p: number) {
   const text = `${Math.abs(p * 100).toFixed(2)}%`;
   return text === '0.00%' && p !== 0 ? '<0.01%' : text;
@@ -193,6 +180,9 @@ const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
 /** One cached formatter: the counting total calls it every frame. */
 const USD = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
 const usdFast = (n: number) => USD.format(n);
+/** "+$12.00" or "−$12.00" while a return counts, so the sign flips with the figure if it crosses zero. */
+const signedUsd = (n: number) =>
+  `${n >= 0.005 ? '+' : n <= -0.005 ? '−' : ''}${USD.format(Math.abs(n))}`;
 
 /**
  * The chart point under the pointer. Only the headline subscribes, so moving across the chart re-renders the figure
@@ -277,16 +267,28 @@ function Delta({ tone }: { tone: Tone }) {
   );
 }
 
-/** "$1,234" with ".56" in the quieter ink. */
-function Money({ text, className }: { text: string; className?: string }) {
-  const dot = text.lastIndexOf('.');
-  if (dot < 0 || !/^\.\d+$/.test(text.slice(dot))) return <span className={className}>{text}</span>;
+/**
+ * "$1,234.56" with ".56" in the quieter ink (premium/portfolio.css), whose digits roll to a new price or balance
+ * instead of jumping.
+ */
+function RollMoney({ text, className }: { text: string; className?: string }) {
   return (
-    <span className={className}>
-      {text.slice(0, dot)}
-      <span className="pfd__cents">{text.slice(dot)}</span>
-    </span>
+    <RollingNumber value={text} className={className ? `pfd__roll ${className}` : 'pfd__roll'} />
   );
+}
+
+/**
+ * Where an arrow key, Home or End moves the choice in a row of options: arrows wrap around, and a horizontal row
+ * leaves Up and Down to the page.
+ */
+function nextIndex(key: string, index: number, count: number, vertical = true): number | null {
+  if (key === 'Home') return 0;
+  if (key === 'End') return count - 1;
+  const steps: Record<string, number> = vertical
+    ? { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }
+    : { ArrowRight: 1, ArrowLeft: -1 };
+  const step = steps[key];
+  return step === undefined ? null : (index + step + count) % count;
 }
 
 /** "$200.00 (22.22%)", unsigned: the triangle beside it carries the direction. No change yet reads "$0.00 (–)". */
@@ -299,19 +301,11 @@ const pad = (n: number) => String(n).padStart(2, '0');
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const atOf = (a: Activity) =>
   typeof a.time === 'number' && a.time > 0 ? new Date(a.time * 1000) : null;
-/** "12/17/2026": every activity time is UTC, so one entry reads the same on every device. */
-const utcDay = (d: Date) =>
-  `${pad(d.getUTCMonth() + 1)}/${pad(d.getUTCDate())}/${d.getUTCFullYear()}`;
 const utcClock = (d: Date) =>
   `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())} UTC`;
-/** "Dec 16, 08:45 UTC": the timeline's date and time, the same on every device. */
+/** "Dec 16, 08:45 UTC": every activity time is UTC, so one entry reads the same on every device. */
 const utcStamp = (d: Date) =>
   `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}, ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())} UTC`;
-/** Today's entries read as a time, older ones as a date. */
-const utcWhen = (d: Date, now: Date) =>
-  utcDay(d) === utcDay(now)
-    ? `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())} UTC`
-    : `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}`;
 
 /** The token an amount is in ("+9.9 USDC" is USDC), when it is one the app knows. */
 function symbolOf(amount: string): Symbol | undefined {
@@ -519,10 +513,9 @@ function ScopeSwitch({
   const index = SCOPES.findIndex((s) => s.value === value);
 
   const move = (e: KeyboardEvent) => {
-    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
-    if (!step) return;
+    const next = nextIndex(e.key, index, SCOPES.length);
+    if (next === null) return;
     e.preventDefault();
-    const next = (index + step + SCOPES.length) % SCOPES.length;
     onChange(SCOPES[next]!.value);
     refs.current[next]?.focus();
   };
@@ -554,10 +547,14 @@ function ScopeSwitch({
 function PerfRow({
   name,
   r,
+  loading,
+  hidden,
   mask,
 }: {
   name: string;
   r: Return | null;
+  loading: boolean;
+  hidden: boolean;
   mask: (s: string) => string;
 }) {
   const tone = toneOf(r?.usd ?? null);
@@ -566,11 +563,17 @@ function PerfRow({
     <div>
       <dt>{name}</dt>
       <dd className={`pfd__perf-val pfd__perf-val--${tone}`}>
-        {r === null ? (
+        {loading ? (
+          <span className="skel skel--sm" role="img" aria-label="Loading" />
+        ) : r === null ? (
           <span className="pfd__soft">—</span>
         ) : (
           <>
-            {mask(`${sign}${usd(Math.abs(r.usd))}`)}
+            {hidden ? (
+              mask(`${sign}${usd(Math.abs(r.usd))}`)
+            ) : (
+              <TweenNumber value={r.usd} format={signedUsd} />
+            )}
             {r.pct !== null && <span> ({mask(`${sign}${percentText(r.pct)}`)})</span>}
           </>
         )}
@@ -589,17 +592,6 @@ type PrivState = 'ok' | 'loading' | 'locked' | 'soon';
  * How the balance splits between the private pool and the public wallet: one bar cut at the private share, and
  * both totals under it.
  */
-/** Each coin's own colour, for its segment of the Private vs Public bar. */
-const COIN_TONE: Partial<Record<Symbol, string>> = {
-  ETH: '#627eea',
-  BNB: '#f3ba2f',
-  USDC: '#2775ca',
-  USDT: '#26a17b',
-  DAI: '#f5ac37',
-  WBTC: '#f7931a',
-  USDG: '#7fb800',
-};
-
 function SplitCard({
   id,
   priv,
@@ -627,7 +619,7 @@ function SplitCard({
   const valueOf = (side: Side) => {
     const v = side === 'private' ? priv : pub;
     if (loading || (side === 'private' && privState === 'loading'))
-      return <span className="skel skel--sm" aria-label="Loading" />;
+      return <span className="skel skel--sm" role="img" aria-label="Loading" />;
     if (side === 'private' && privState === 'locked')
       return (
         <button type="button" className="pfd__link" onClick={onOpenPrivate}>
@@ -637,10 +629,14 @@ function SplitCard({
     if (side === 'private' && privState === 'soon')
       return <span className="pfd__soft">{COMING_SOON}</span>;
     if (v === null) return <span className="pfd__soft">—</span>;
-    return hidden ? mask(usd(v)) : <Money text={usd(v)} />;
+    return hidden ? mask(usd(v)) : <RollMoney text={usd(v)} className="pfd__split-num" />;
   };
-  const pctOf = (side: Side) =>
-    share === null ? '—' : mask(percentText(side === 'private' ? share : 1 - share));
+  const pctOf = (side: Side) => {
+    if (loading) return <span className="skel pfd__skel-pct" aria-hidden="true" />;
+    if (share === null) return '—';
+    const text = percentText(side === 'private' ? share : 1 - share);
+    return hidden ? mask(text) : <RollingNumber value={text} />;
+  };
   return (
     <section className="pfd__card pfd__split pfd__sec" style={secIndex(2)} aria-labelledby={id}>
       <header className="pfd__card-head">
@@ -649,20 +645,21 @@ function SplitCard({
           Private vs Public
         </h2>
       </header>
-      {/* One bar, one segment per coin in its own colour, private first, edge to edge with no gaps. */}
+      {/* One bar cut at the private share, each side in its legend key's colour. */}
       <div className="pfd__split-bar pfd__split-bar--coins" aria-hidden="true">
         {!hidden &&
           sum !== null &&
           sum > 0 &&
-          (['private', 'public'] as const).flatMap((side) =>
-            (side === 'private' && privState !== 'ok' ? [] : parts[side]).map((x) => (
+          (['private', 'public'] as const).map((side) => {
+            const v = side === 'private' ? (privState === 'ok' ? priv! : 0) : pub!;
+            return v > 0 ? (
               <span
-                key={`${side}:${x.symbol}`}
-                className="pfd__coin-seg"
-                style={{ flexGrow: x.v, background: COIN_TONE[x.symbol] ?? 'var(--ink-3)' }}
+                key={side}
+                className={`pfd__side-seg pfd__side-seg--${side}`}
+                style={{ flexGrow: v }}
               />
-            )),
-          )}
+            ) : null;
+          })}
       </div>
       <dl className="pfd__split-legend">
         {(['private', 'public'] as const).map((side) => (
@@ -674,6 +671,7 @@ function SplitCard({
                 // An up-down mark that turns into the side's token logos when the row is hovered.
                 <span
                   className="pfd__where"
+                  role="img"
                   aria-label={parts[side].map((x) => x.symbol).join(', ')}
                 >
                   <span className="pfd__where-logos pfd__logos" aria-hidden="true">
@@ -708,24 +706,10 @@ function SplitCard({
   );
 }
 
-/** A lime banner over the sample wallet, with a few loose MOOR shapes cut off at its edges. */
+/** The connect banner over the sample wallet, on a faint dot grid. */
 function DemoBanner({ onConnect }: { onConnect: () => void }) {
   return (
     <div className="pfd__banner">
-      <svg className="pfd__shape pfd__shape--blob-a" viewBox="0 0 120 120" aria-hidden="true">
-        <path d="M62 6c26 2 48 20 51 45 3 26-14 51-40 60-27 9-58-2-68-27C-5 59 8 30 30 15 40 9 50 5 62 6Z" />
-      </svg>
-      <svg className="pfd__shape pfd__shape--blob-b" viewBox="0 0 120 120" aria-hidden="true">
-        <path d="M58 4c30-2 58 22 58 52 0 31-25 58-57 60C28 118 4 96 4 66 4 37 27 6 58 4Z" />
-      </svg>
-      <svg className="pfd__shape pfd__shape--coin" viewBox="0 0 80 80" aria-hidden="true">
-        <circle cx="40" cy="40" r="37" />
-        <circle cx="40" cy="40" r="26" />
-      </svg>
-      <span className="pfd__shape pfd__shape--sq pfd__shape--sq-a" aria-hidden="true" />
-      <span className="pfd__shape pfd__shape--sq pfd__shape--sq-b" aria-hidden="true" />
-      <span className="pfd__shape pfd__shape--sq pfd__shape--sq-c" aria-hidden="true" />
-      <span className="pfd__shape pfd__shape--sq pfd__shape--sq-d" aria-hidden="true" />
       <p className="pfd__banner-text">
         <b>Connect a wallet</b> to view your portfolio
       </p>
@@ -797,7 +781,6 @@ function ViewAll({ children, onClick }: { children: ReactNode; onClick: () => vo
   return (
     <button type="button" className="pfd__more" onClick={onClick}>
       {children}
-      <ArrowRightLinear size={16} aria-hidden="true" />
     </button>
   );
 }
@@ -891,6 +874,9 @@ export function Portfolio({
   const overRef = useRef<HTMLDivElement>(null);
   const dock = useRef<HTMLDivElement>(null);
   const veil = useRef<HTMLDivElement>(null);
+  // The range words and the view tabs, so arrow keys can move focus with the choice.
+  const rangeRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   // Until the first read starts nothing is known, which is still loading rather than an empty wallet.
   const [readStarted, setReadStarted] = useState(allLoading);
   if (allLoading && !readStarted) setReadStarted(true);
@@ -1174,7 +1160,7 @@ export function Portfolio({
   const totalText = total === null ? usdText(null) : usd(total);
 
   let headline: ReactNode;
-  if (loading) headline = <span className="skel skel--lg" aria-label="Loading" />;
+  if (loading) headline = <span className="skel skel--lg" role="img" aria-label="Loading" />;
   else if (privateBlocked)
     headline = !selPrivate ? (
       <span className="pfd__muted">{COMING_SOON}</span>
@@ -1184,7 +1170,7 @@ export function Portfolio({
       </button>
     );
   else if (hidden || total === null) headline = mask(totalText);
-  else headline = <Money text={totalText} />;
+  else headline = <TweenNumber value={total} format={usdFast} />;
 
   // In the sample every action needs a wallet first, so each one opens the connect flow.
   const actions: [string, Icon, () => void][] = [
@@ -1196,6 +1182,9 @@ export function Portfolio({
 
   const tokensEmpty = (
     <p className="pfd__nodata">
+      <span className="pfd__empty-icon" aria-hidden="true">
+        <CoinsBold size={16} />
+      </span>
       {privateBlocked ? 'Your private tokens show here once the balance is open.' : 'No data found'}
     </p>
   );
@@ -1254,8 +1243,9 @@ export function Portfolio({
           .map((side) => ({ side, rows: sideHoldings(side).slice(0, 4) }))
           .filter((g) => g.rows.length > 0);
 
-  const today = new Date(now);
   const recent = flows.slice(0, 5);
+  // Entries can arrive before the balances do; only an empty list still being read waits on a skeleton.
+  const actPending = loading && flows.length === 0;
   const weekCount = flows.filter((a) => (a.time ?? 0) * 1000 >= now - 7 * DAY).length;
   // Rows keep counting across the groups, so the second group's rows follow the first's.
   const firstRow = groups.map((_, gi) =>
@@ -1283,16 +1273,17 @@ export function Portfolio({
               <TokenName t={h.t} chains={h.chains} />
             </td>
             <td>
-              <Money text={usdText(h.price)} />
+              <RollMoney text={usdText(h.price)} />
             </td>
             <td>
               {mask(fmt(h.amt))} <small>{h.t.symbol}</small>
             </td>
-            <td>{hidden ? mask('') : <Money text={usdText(h.v)} />}</td>
+            <td>{hidden ? mask('') : <RollMoney text={usdText(h.v)} />}</td>
             <td>
               {/* The networks this token sits on, as small rounded-square marks. */}
               <span
                 className="pfd__chainsq"
+                role="img"
                 aria-label={h.chains.map((c) => chainOf(c).name).join(', ')}
               >
                 {h.chains.map((c) => (
@@ -1340,13 +1331,28 @@ export function Portfolio({
           valueAxis
           onPick={pick.set}
         />
-        <div className="pfd__ranges" role="radiogroup" aria-label="Time range">
-          {RANGES.map((r) => (
+        <div
+          className="pfd__ranges"
+          role="radiogroup"
+          aria-label="Time range"
+          onKeyDown={(e) => {
+            const next = nextIndex(e.key, RANGES.indexOf(range), RANGES.length);
+            if (next === null) return;
+            e.preventDefault();
+            setRange(RANGES[next]!);
+            rangeRefs.current[next]?.focus();
+          }}
+        >
+          {RANGES.map((r, i) => (
             <button
               key={r}
+              ref={(el) => {
+                rangeRefs.current[i] = el;
+              }}
               type="button"
               role="radio"
               aria-checked={r === range}
+              tabIndex={r === range ? 0 : -1}
               className="pfd__range"
               onClick={() => setRange(r)}
             >
@@ -1405,9 +1411,22 @@ export function Portfolio({
             {scope !== 'all' && <small className="pfd__perf-scope">{scopeName}</small>}
           </header>
           <dl className="pfd__rows">
-            <PerfRow name="Unrealized return" r={returns?.unrealized ?? null} mask={mask} />
-            <PerfRow name="Realized return" r={returns?.realized ?? null} mask={mask} />
-            <PerfRow name="Total return" r={returns?.total ?? null} mask={mask} />
+            {(
+              [
+                ['Unrealized return', returns?.unrealized],
+                ['Realized return', returns?.realized],
+                ['Total return', returns?.total],
+              ] as const
+            ).map(([name, r]) => (
+              <PerfRow
+                key={name}
+                name={name}
+                r={r ?? null}
+                loading={loading}
+                hidden={hidden}
+                mask={mask}
+              />
+            ))}
           </dl>
         </section>
       </div>
@@ -1425,7 +1444,14 @@ export function Portfolio({
             </h2>
             {!activityLocked && (
               <p>
-                {weekCount} {weekCount === 1 ? 'transaction' : 'transactions'} in the last 7 days
+                {actPending ? (
+                  <span className="skel pfd__skel-note" role="img" aria-label="Loading" />
+                ) : (
+                  <>
+                    {weekCount} {weekCount === 1 ? 'transaction' : 'transactions'} in the last 7
+                    days
+                  </>
+                )}
               </p>
             )}
           </header>
@@ -1433,10 +1459,29 @@ export function Portfolio({
             <button type="button" className="pfd__sign" onClick={onOpenPrivate}>
               Sign to read your activity
             </button>
+          ) : actPending ? (
+            <ol className="pfd__tl" aria-hidden="true">
+              {[0, 1, 2].map((i) => (
+                <li key={i} className="pfd__tl-item pfd__tl-item--skel">
+                  <span className="skel pfd__skel-dot" />
+                  <span className="pfd__tl-main">
+                    <span className="pfd__skel-line">
+                      <span className="skel skel--sm" />
+                    </span>
+                    <span className="pfd__skel-line pfd__skel-line--lg">
+                      <span className="skel" />
+                    </span>
+                  </span>
+                  <span className="skel skel--sm" />
+                </li>
+              ))}
+            </ol>
           ) : recent.length === 0 ? (
             <div className="pfd__noact">
               <p>
-                <InfoCircleBold size={20} aria-hidden="true" />
+                <span className="pfd__empty-icon" aria-hidden="true">
+                  <HistoryBold size={16} />
+                </span>
                 No recent activity
               </p>
               <button
@@ -1462,7 +1507,6 @@ export function Portfolio({
                     data-side={a.scope === 'private' ? 'private' : 'public'}
                     style={rowIndex(i)}
                   >
-                    <span className="pfd__tl-dot" aria-hidden="true" />
                     <span className="pfd__tl-icon">
                       <EntryIcon a={a} />
                     </span>
@@ -1506,13 +1550,19 @@ export function Portfolio({
                 {showFigures && !hidden && (
                   <>
                     {' · '}
-                    <Money text={usd(listed)} />
+                    <TweenNumber value={listed} format={usdFast} />
                   </>
                 )}
               </span>
             </h2>
             <p>
-              {held.length} {held.length === 1 ? 'token' : 'tokens'}
+              {loading ? (
+                <span className="skel pfd__skel-count" role="img" aria-label="Loading" />
+              ) : (
+                <>
+                  {held.length} {held.length === 1 ? 'token' : 'tokens'}
+                </>
+              )}
             </p>
           </header>
           <div className="pfd__block">
@@ -1553,9 +1603,11 @@ export function Portfolio({
           {showFigures && (
             <p className="pfd__pnl">
               <Delta tone={tone} />
-              <span>{mask(moveText(change))}</span>
+              <span className="pfd__move" data-tone={tone}>
+                {mask(moveText(change))}
+              </span>
               <span>
-                • {held.length} {held.length === 1 ? 'token' : 'tokens'}
+                · {held.length} {held.length === 1 ? 'token' : 'tokens'}
               </span>
             </p>
           )}
@@ -1590,11 +1642,10 @@ export function Portfolio({
                     className="pfd__sort"
                     onClick={() => setSort((s) => (s === 'desc' ? 'asc' : 'desc'))}
                   >
-                    {sort === 'desc' ? (
-                      <ArrowDownLinear size={16} aria-hidden="true" />
-                    ) : (
-                      <ArrowUpLinear size={16} aria-hidden="true" />
-                    )}
+                    {/* One arrow that turns over, so flipping the order reads as the same control changing. */}
+                    <span className="pfd__sort-arrow" data-dir={sort} aria-hidden="true">
+                      <ArrowDownLinear size={16} />
+                    </span>
                     Value
                   </button>
                 </th>
@@ -1615,7 +1666,7 @@ export function Portfolio({
                           <TokenName t={h.t} chains={h.chains} />
                         </td>
                         <td>
-                          <Money text={usdText(h.price)} />
+                          <RollMoney text={usdText(h.price)} />
                         </td>
                         <td className="pfd__soft">—</td>
                         <td>
@@ -1631,11 +1682,11 @@ export function Portfolio({
                         <td>
                           {mask(fmt(h.amt))} <small>{h.t.symbol}</small>
                         </td>
-                        <td>{hidden ? mask('') : <Money text={usdText(h.v)} />}</td>
+                        <td>{hidden ? mask('') : <RollMoney text={usdText(h.v)} />}</td>
                         <td className="pfd__soft">—</td>
                         <td>
                           <span className="pfd__alloc">
-                            {Math.round(share * 1000) / 10}%
+                            <RollingNumber value={`${Math.round(share * 1000) / 10}%`} />
                             <span className="pfd__bar" aria-hidden="true">
                               <span
                                 className="pfd__fill"
@@ -1655,7 +1706,7 @@ export function Portfolio({
                       <TokenName t={h.t} chains={[]} />
                     </td>
                     <td>
-                      <Money text={usdText(h.price)} />
+                      <RollMoney text={usdText(h.price)} />
                     </td>
                     <td className="pfd__soft">—</td>
                     <td className="pfd__soft">—</td>
@@ -1737,6 +1788,9 @@ export function Portfolio({
         </button>
       ) : actRows.length === 0 ? (
         <p className="pfd__nodata">
+          <span className="pfd__empty-icon" aria-hidden="true">
+            <HistoryBold size={16} />
+          </span>
           {flows.length === 0 ? 'Nothing here yet.' : 'No activity matches these filters.'}
         </p>
       ) : (
@@ -1757,7 +1811,7 @@ export function Portfolio({
                 return (
                   <tr key={a.id} className="pfd__row" style={rowIndex(i)}>
                     <td className="pfd__soft" title={at ? utcClock(at) : undefined}>
-                      {at ? utcWhen(at, today) : (a.when ?? '')}
+                      {at ? utcStamp(at) : (a.when ?? '')}
                     </td>
                     <td>
                       <span className="pfd__kind">
@@ -1828,14 +1882,30 @@ export function Portfolio({
           </div>
         </header>
 
-        <div className="pfd__tabs" role="tablist" aria-label="Portfolio views">
-          {VIEWS.map((v) => (
+        <div
+          className="pfd__tabs"
+          role="tablist"
+          aria-label="Portfolio views"
+          onKeyDown={(e) => {
+            const at = VIEWS.findIndex((v) => v.id === view);
+            const next = nextIndex(e.key, at, VIEWS.length, false);
+            if (next === null) return;
+            e.preventDefault();
+            setView(VIEWS[next]!.id);
+            tabRefs.current[next]?.focus();
+          }}
+        >
+          {VIEWS.map((v, i) => (
             <button
               key={v.id}
+              ref={(el) => {
+                tabRefs.current[i] = el;
+              }}
               type="button"
               role="tab"
               id={`${uid}-tab-${v.id}`}
               aria-selected={view === v.id}
+              tabIndex={view === v.id ? 0 : -1}
               aria-controls={`${uid}-panel`}
               className="pfd__tab"
               onClick={() => setView(v.id)}

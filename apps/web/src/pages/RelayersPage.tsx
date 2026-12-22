@@ -187,7 +187,8 @@ export default function RelayersPage({
     key = 'error';
     content = <ReadError customRpc={state.customRpc} onRetry={reload} />;
   } else if (state.kind === 'loading') {
-    key = 'loading';
+    // The list's skeleton shares the list's key, so the title holds still and the figures fill in under it.
+    key = view.view === 'list' ? 'list' : 'loading';
     content = <RelayerListLoading />;
   } else if (view.view === 'relayer') {
     key = `relayer:${view.address}`;

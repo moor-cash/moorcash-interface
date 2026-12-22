@@ -1,6 +1,7 @@
 import { createReadStream, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
+import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { loadEnv, type Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
@@ -78,6 +79,8 @@ export default defineConfig(({ mode }) => ({
   // The env files sit next to this config; reading them from here works whichever folder the server is started in.
   plugins: [
     react(),
+    // Utilities for the home sections only (src/home/tailwind.css): no preflight, every class prefixed `tw:`.
+    tailwindcss(),
     preloadFont(),
     provingFiles(loadEnv(mode, fileURLToPath(new URL('.', import.meta.url)), 'MOOR_')),
   ],
