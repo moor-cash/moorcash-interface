@@ -1,5 +1,4 @@
 import { useEffect, useSyncExternalStore } from 'react';
-import type { Symbol } from './market';
 import {
   DAY,
   HOUR,
@@ -122,7 +121,7 @@ export function chartUrls(range: Range): string[] {
 /** Each symbol's prices out of the answers, oldest first; a coin with fewer than two prices is left out. */
 export function parseCharts(bodies: ChartBody[]): PriceHistory {
   const out: PriceHistory = {};
-  for (const [symbol, id] of Object.entries(PRICE_IDS) as [Symbol, string][]) {
+  for (const [symbol, id] of Object.entries(PRICE_IDS)) {
     for (const body of bodies) {
       const raw = body.coins?.[id]?.prices;
       if (!Array.isArray(raw)) continue;

@@ -1,4 +1,4 @@
-import { PRIVATE_BALANCE, type Activity, type ChainId, type Symbol } from './market';
+import { isListed, PRIVATE_BALANCE, type Activity, type ChainId, type Symbol } from './market';
 
 /**
  * Portfolio value over time. The page records what it shows: a point every minute while it is open and right after
@@ -316,7 +316,7 @@ export function pricedSeries({
 
 /** "+1,234.5 ETH" or "−0.25 USDC" as recorded on an activity entry. */
 export function parseAmount(text: string): { amount: number; symbol: Symbol } | null {
-  const m = /^[+\-−]?\s*([\d,]*\.?\d+)\s+([A-Z]+)$/.exec(text.trim());
+  const m = /^[+\-−]?\s*([\d,]*\.?\d+)\s+(\S+)$/.exec(text.trim());
   if (!m) return null;
   const amount = Number(m[1]!.replace(/,/g, ''));
   return Number.isFinite(amount) ? { amount, symbol: m[2] as Symbol } : null;
@@ -371,6 +371,18 @@ export function priceAt(
   return near.gap <= gap ? near.price : null;
 }
 
+/**
+ * What a swap moves into (or out of) the counted value: the totals leave unlisted tokens out, so buying one takes the
+ * sold side out of them and selling one brings the bought side in. Null for a swap between two listed tokens.
+ */
+function swapFlow(a: Activity, scope: Scope) {
+  if (a.kind !== 'Swap' || scope === 'public' || a.from !== PRIVATE_BALANCE || !a.sold) return null;
+  const got = parseAmount(a.amount);
+  const sold = parseAmount(a.sold);
+  if (!got || !sold || isListed(got.symbol) === isListed(sold.symbol)) return null;
+  return isListed(got.symbol) ? { sign: 1, ...got } : { sign: -1, ...sold };
+}
+
 /** Dollars moved into the scope (negative when out) by completed entries after `from` and up to `to`. */
 export function netInflow(
   activity: Activity[],
@@ -387,13 +399,12 @@ export function netInflow(
     if (a.status !== 'Completed' || a.time === undefined) continue;
     const t = a.time * 1000;
     if (t <= from || t > to) continue;
-    const sign = flowSign(a, scope, wallet);
-    if (!sign) continue;
     const parsed = parseAmount(a.amount);
-    if (!parsed) continue;
-    const price = nearestPrice(list, parsed.symbol, t).price ?? live(parsed.symbol);
+    const flow = swapFlow(a, scope) ?? (parsed && { sign: flowSign(a, scope, wallet), ...parsed });
+    if (!flow?.sign) continue;
+    const price = nearestPrice(list, flow.symbol, t).price ?? live(flow.symbol);
     if (price === null) continue;
-    sum += sign * parsed.amount * price;
+    sum += flow.sign * flow.amount * price;
   }
   return sum;
 }

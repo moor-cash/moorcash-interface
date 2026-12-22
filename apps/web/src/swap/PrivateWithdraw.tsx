@@ -22,6 +22,7 @@ import { FeeIncrease } from '../components/FeeIncrease';
 import { Term } from '../components/InfoTip';
 import { TIPS } from './tips';
 import { swapRelayFees } from '../lib/split';
+import { TokenWarnings } from './TokenWarnings';
 import { ActionButton, Details, FeeCell, TradeSummary, WalletWarning } from './parts';
 import { resultAmount, useInlineRun } from './inlineRun';
 import { relayerRow, useDepositFirst, useDepositForFees, visibleRow } from './rows';
@@ -62,7 +63,7 @@ export function PrivateWithdraw() {
   const relay = drawn ?? liveRelay;
 
   const value = parseFloat(amount) || 0;
-  const balance = privateBalance[token];
+  const balance = privateBalance[token] ?? 0;
   const typed = to.trim();
   const destProblem = typed ? evmAddressProblem(typed) : null;
   const destValid = !!typed && !destProblem;
@@ -113,7 +114,7 @@ export function PrivateWithdraw() {
     disabled = !(planned.deposit && depositForFees);
   } else if (token === native && value + relayFees > balance + 1e-12)
     label = `Leave ${fmt(relayFees, 6)} ${native} for relayer fees`;
-  else if (relayFees > privateBalance[native] + 1e-12)
+  else if (relayFees > (privateBalance[native] ?? 0) + 1e-12)
     label = `Not enough private ${native} for the relayer fees`;
   else if (!dest) label = 'Add a destination address';
   else if (!destValid) label = 'Check the destination address';
@@ -259,6 +260,7 @@ export function PrivateWithdraw() {
       </Reveal>
 
       {/* No relayer can take it: this changes who shows as the sender, so it stays in view above the button. */}
+      <TokenWarnings tokens={[token]} />
       <WalletWarning text={value > 0 && run.phase === 'idle' ? wallet?.warning : null} />
       <ActionButton
         label={action.label}

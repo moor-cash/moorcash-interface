@@ -1,12 +1,26 @@
 import { LOCAL_CHAIN } from './localChain';
 import { isBypassing } from './bypass';
 import { poolChain } from './poolChains';
+import { customToken, customTokens, type CustomToken } from './tokens';
 
 /** Chains, tokens, live prices and Moor's fees. Every figure here is either fixed by Moor or read live. */
 
-export type Symbol = 'ETH' | 'BNB' | 'USDC' | 'USDT' | 'DAI' | 'WBTC' | 'USDG';
+/** The tokens MOOR lists, with names it checked. */
+export type ListedSymbol = 'ETH' | 'BNB' | 'USDC' | 'USDT' | 'DAI' | 'WBTC' | 'USDG';
 
-export type Token = { symbol: Symbol; name: string; decimals: number };
+/**
+ * A token's key in the app: a listed symbol, or the label of a token added by address or found in the pool
+ * ("AAPL·aF3D", tokens.ts), which no listed symbol can equal.
+ */
+export type Symbol = string;
+
+export type Token = {
+  symbol: Symbol;
+  name: string;
+  decimals: number;
+  /** Set for a token MOOR does not list: anyone can deploy a contract with any name (ADR-0047). */
+  custom?: CustomToken;
+};
 
 /** `decimals` here are display places, not the token's base units. */
 export const TOKENS: Token[] = [
@@ -19,7 +33,27 @@ export const TOKENS: Token[] = [
   { symbol: 'USDG', name: 'Global Dollar', decimals: 2 },
 ];
 
-export const tokenInfo = (s: Symbol): Token => TOKENS.find((t) => t.symbol === s)!;
+const customInfo = (t: CustomToken): Token => ({
+  symbol: t.label,
+  name: t.name,
+  decimals: Math.min(6, t.decimals),
+  custom: t,
+});
+
+export const tokenInfo = (s: Symbol): Token => {
+  const listed = TOKENS.find((t) => t.symbol === s);
+  if (listed) return listed;
+  const custom = customToken(s);
+  return custom ? customInfo(custom) : { symbol: s, name: s, decimals: 6 };
+};
+
+export const isListed = (s: Symbol) => TOKENS.some((t) => t.symbol === s);
+
+/** The token an amount is in ("+9.9 USDC" is USDC), when it is one the app knows. */
+export function symbolOf(amount: string): Symbol | undefined {
+  const tail = /(\S+)\s*$/.exec(amount)?.[1];
+  return tail && (isListed(tail) || customToken(tail)) ? tail : undefined;
+}
 
 export type ChainId = 'base' | 'robinhood' | 'ethereum' | 'arbitrum' | 'optimism' | 'bnb' | 'local';
 
@@ -75,7 +109,7 @@ export const startChain = (local = LOCAL_CHAIN): ChainId => (local ? 'local' : C
  * Pool assets per chain: native USDC only (no USDC.e), no cDAI (new cDAI is paused, 2026-12-09). Robinhood Chain: ETH and Paxos USDG, the only
  * stablecoin Robinhood's docs list (2026-12-09).
  */
-const POOL_ASSETS: Record<ChainId, Symbol[]> = {
+const POOL_ASSETS: Record<ChainId, ListedSymbol[]> = {
   ethereum: ['ETH', 'USDC', 'USDT', 'DAI', 'WBTC'],
   arbitrum: ['ETH', 'USDC', 'USDT', 'DAI', 'WBTC'],
   base: ['ETH', 'USDC', 'USDT', 'DAI'],
@@ -85,7 +119,11 @@ const POOL_ASSETS: Record<ChainId, Symbol[]> = {
   local: LOCAL_CHAIN?.dai ? ['ETH', 'USDC', 'DAI'] : ['ETH', 'USDC'],
 };
 
-export const tokensFor = (id: ChainId) => POOL_ASSETS[id].map(tokenInfo);
+/** The chain's listed tokens, then the ones added by address or found in its pool, where a pool is live. */
+export const tokensFor = (id: ChainId): Token[] => [
+  ...POOL_ASSETS[id].map(tokenInfo),
+  ...(poolChain(id) ? customTokens(id).map(customInfo) : []),
+];
 
 /** The dollar stablecoin a chain's screens start on: USDC where it exists, otherwise USDG. */
 export const stableFor = (id: ChainId): Symbol =>
@@ -124,6 +162,9 @@ export const ZERO_BALANCES: Balances = {
  * so these rates are for display; the builder computes the exact fee.
  */
 export const FEE = { deposit: 0.0015, privateSwap: 0.002, withdraw: 0.0015 };
+
+/** A swap quote's error when no Uniswap pool connects the pair, directly or through WETH (route.ts). */
+export const NO_ROUTE = 'No Uniswap pool trades this pair';
 
 /** Price protection of 1 (100%) means no protection: the swap fills at any price. */
 export const NO_PROTECTION = 1;

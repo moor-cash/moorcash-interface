@@ -32,7 +32,7 @@ More detail: [Wallet keys](/docs/technical/wallet-keys).
 
 ## 2. Deposit
 
-Pick a token and an amount and confirm in your wallet. The Moor fee is 0.15% of the amount, and the rest lands in your private balance. You also pay gas. Each token has a maximum per deposit, fixed when its vault was deployed.
+Pick a token and an amount and confirm in your wallet. The Moor fee is 0.15% of the amount, and the rest lands in your private balance. You also pay gas. ETH and USDG each have a maximum per deposit, fixed when the vaults were deployed; a token you add by address has none.
 
 A deposit is public: anyone can see your wallet address, the token and the amount.
 

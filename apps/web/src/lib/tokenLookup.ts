@@ -10,6 +10,8 @@ export const isAddress = (s: string) => /^0x[0-9a-fA-F]{40}$/.test(s.trim());
 const NAME = '0x06fdde03';
 const SYMBOL = '0x95d89b41';
 const DECIMALS = '0x313ce567';
+/** More than any real token uses; the app cannot size amounts past it. */
+const MAX_DECIMALS = 36;
 
 /** Most tokens return an ABI string; a few old ones return bytes32. */
 function text(hex: string): string {
@@ -42,12 +44,9 @@ export function lookupToken(
           call(DECIMALS),
         ]);
         if (name === '0x' || symbol === '0x') return null;
-        return {
-          address,
-          name: text(name),
-          symbol: text(symbol),
-          decimals: Number(BigInt(decimals)),
-        };
+        const places = Number(BigInt(decimals));
+        if (places > MAX_DECIMALS) return null;
+        return { address, name: text(name), symbol: text(symbol), decimals: places };
       } catch {
         return null;
       }

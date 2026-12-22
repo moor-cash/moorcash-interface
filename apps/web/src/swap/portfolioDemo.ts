@@ -38,7 +38,7 @@ export const DEMO_DAY_CHANGE: Partial<Record<Symbol, number>> = {
   USDG: 0,
 };
 
-const held = (b: Partial<Balances>): Balances => ({ ...ZERO_BALANCES, ...b });
+const held = (b: Balances): Balances => ({ ...ZERO_BALANCES, ...b });
 
 export const DEMO_PUBLIC: Partial<Record<ChainId, Balances>> = {
   robinhood: held({ USDG: 850 }),

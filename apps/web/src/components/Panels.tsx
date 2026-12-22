@@ -44,7 +44,7 @@ import {
   PRIVATE_BALANCE,
   usdOf,
   usdText,
-  TOKENS,
+  symbolOf,
   type Activity,
   type ChainId,
   type PaidAmount,
@@ -59,6 +59,7 @@ import { Review } from './Review';
 import { Term } from './InfoTip';
 import { ChainMark, MetaMaskMark, TokenIcon } from './Logos';
 import { TokenSelect } from './TokenSelect';
+import { TokenWarnings } from '../swap/TokenWarnings';
 import { Shield } from './Shield';
 import { IconChip, type Hue } from './IconChip';
 import type { ChipSize } from './chipSize';
@@ -142,9 +143,10 @@ function Holdings({
   const { chain } = useSession();
   const tokens = tokensFor(chain);
   const mask = useMask();
-  // Unknown while any held token has no live price, rather than a total that silently leaves it out.
+  // Unknown while any held listed token has no live price, rather than a total that silently leaves it out. Tokens
+  // MOOR does not list are never priced (ADR-0047) and are left out; each still shows its own amount below.
   const values = tokens.map((t) =>
-    balances[t.symbol] > 0 ? usdOf(balances[t.symbol], t.symbol) : 0,
+    (balances[t.symbol] ?? 0) > 0 && !t.custom ? usdOf(balances[t.symbol] ?? 0, t.symbol) : 0,
   );
   const total = values.some((v) => v === null)
     ? null
@@ -153,8 +155,8 @@ function Holdings({
   const ordered = loading
     ? tokens
     : [
-        ...tokens.filter((t) => balances[t.symbol] > 0),
-        ...tokens.filter((t) => !(balances[t.symbol] > 0)),
+        ...tokens.filter((t) => (balances[t.symbol] ?? 0) > 0),
+        ...tokens.filter((t) => !((balances[t.symbol] ?? 0) > 0)),
       ];
   return (
     <>
@@ -168,7 +170,10 @@ function Holdings({
       </p>
       <ul className="hold" aria-busy={loading || undefined}>
         {ordered.map((t) => (
-          <li key={t.symbol} data-empty={(!loading && !(balances[t.symbol] > 0)) || undefined}>
+          <li
+            key={t.symbol}
+            data-empty={(!loading && !((balances[t.symbol] ?? 0) > 0)) || undefined}
+          >
             <div className="hold__row">
               <TokenIcon symbol={t.symbol} size={40} />
               <span className="hold__name">
@@ -183,10 +188,12 @@ function Holdings({
               ) : (
                 <span className="hold__amt">
                   <b>
-                    <RollingNumber value={mask(fmt(balances[t.symbol]))} />
+                    <RollingNumber value={mask(fmt(balances[t.symbol] ?? 0))} />
                   </b>
                   <span>
-                    <RollingNumber value={mask(usdText(usdOf(balances[t.symbol], t.symbol)))} />
+                    <RollingNumber
+                      value={mask(usdText(usdOf(balances[t.symbol] ?? 0, t.symbol)))}
+                    />
                   </span>
                 </span>
               )}
@@ -233,7 +240,7 @@ function MoveInForm({ onDone }: { onDone: (message: string) => void }) {
     useSanctions(chain, walletAddress, settings.rpc || undefined),
     'wallet',
   );
-  const available = publicBalance[symbol];
+  const available = publicBalance[symbol] ?? 0;
   const [amount, setAmount] = useState('');
   const [reviewing, setReviewing] = useState(false);
   const local = useLocalAction();
@@ -245,8 +252,8 @@ function MoveInForm({ onDone }: { onDone: (message: string) => void }) {
     depositing: symbol,
     native,
     relay: settings.relay,
-    privateNative: privateBalance[native],
-    walletNative: publicBalance[native],
+    privateNative: privateBalance[native] ?? 0,
+    walletNative: publicBalance[native] ?? 0,
     price: priceOf(native),
   });
 
@@ -360,6 +367,7 @@ function MoveInForm({ onDone }: { onDone: (message: string) => void }) {
           </button>
         </p>
       </Reveal>
+      <TokenWarnings tokens={[symbol]} />
       <p className="move__note">
         Public onchain: your wallet {walletShort}, {symbol} and the amount.
       </p>
@@ -745,12 +753,6 @@ function byDay(items: Activity[]): { label: string; rows: Dated[] }[] {
 
 const sign = (amount: string) =>
   amount.startsWith('+') ? 'in' : /^[−-]/.test(amount) ? 'out' : undefined;
-
-/** The token an amount is in ("+9.9 USDC" is USDC), when it is one the app knows. */
-function symbolOf(amount: string): Symbol | undefined {
-  const tail = /(\S+)\s*$/.exec(amount)?.[1];
-  return TOKENS.find((t) => t.symbol === tail)?.symbol;
-}
 
 /** "USDC → DAI" for a swap, "Deposit USDC" for the rest. */
 function titleOf(a: Activity) {

@@ -9,6 +9,7 @@ import {
   diversifiedOwner,
   diversifierToField,
   dummyNote,
+  encodeSwapPath,
   encodeV3Path,
   PUBLIC_INPUTS,
   depositLabel,
@@ -32,6 +33,7 @@ import type {
   Note,
   SpendInput,
   SwapData,
+  SwapHop,
 } from '@moor/circuits';
 import { poolAbi } from '@moor/contracts';
 import { randomBytes } from '@noble/hashes/utils';
@@ -108,16 +110,22 @@ export interface SwapParams {
    * output-asset notes, which is public. How the app sets it from a quote and slippage is its own choice.
    */
   minOut: bigint;
-  /** The Uniswap v3 route: one pool fee tier per hop, and the tokens between tokenIn and tokenOut, if any. */
-  route: { fees: readonly number[]; via?: readonly Address[] };
+  /**
+   * The route, with the tokens between tokenIn and tokenOut, if any: `hops` names each hop's Uniswap pool (v2, v3 or
+   * hook-less v4, ADR-0047); `fees` alone is an all-v3 route, one fee tier per hop.
+   */
+  route: { fees?: readonly number[]; hops?: readonly SwapHop[]; via?: readonly Address[] };
   /**
    * Option A (ADR-0018 R8): MOOR addresses paid in tokenOut, each exactly the amount entered, at most minOut in all;
    * whatever is not assigned stays in this account's own note. Those that fit are paid in the swap's proof, the rest
    * by private sends right after it (ADR-0030 P4).
    */
   recipients?: readonly Payment[];
-  /** Through a relayer: its fee, from the fee lane in the native coin, with the fee lane's 0.10% (ADR-0030 P6). */
-  relay?: Omit<FeeLaneTerms, 'refund'>;
+  /**
+   * Through a relayer: its fee in the native coin. From the fee lane by default; with `inRoute`, the route itself pays
+   * it out of the input (ADR-0049 T2), so no native-coin note is needed.
+   */
+  relay?: Omit<FeeLaneTerms, 'refund'> & { inRoute?: boolean };
 }
 
 /** How a swap would spend notes and pay its recipients (TransactionBuilder.planSwap). */
@@ -250,6 +258,8 @@ interface Plan {
   mainOutputs: OutputPlan[];
   ext: Omit<ExtData, 'relayer' | 'deadline' | 'ciphertextHashes' | 'swapDataHash'>;
   swap?: SwapTerms;
+  /** The relayer fee when it comes out of the main lane's amount instead of the fee lane (ADR-0049). */
+  feeFromAmount?: bigint;
   /**
    * Proves the labels against this association set (ADR-0034); root 0 (no proof) when omitted. Every input, the fee
    * note included, was chosen with a label the set holds.
@@ -398,7 +408,7 @@ export class TransactionBuilder {
       terms.recipients,
       terms.minOut,
     );
-    if (params.relay !== undefined && params.relay.relayerFee > 0n) {
+    if (params.relay !== undefined && params.relay.relayerFee > 0n && !params.relay.inRoute) {
       // Every note that covers the amount stays out of the fee lane's reach, as swap() leaves its main inputs out.
       this.selectFeeNote(params.relay.relayerFee, covering);
     }
@@ -445,11 +455,12 @@ export class TransactionBuilder {
       ext: {
         recipient: 0n,
         extAmount: -terms.amountIn,
-        relayerFee: params.relay?.relayerFee ?? 0n,
+        relayerFee: params.relay?.inRoute ? 0n : (params.relay?.relayerFee ?? 0n),
         refund: 0n,
         moorFee: terms.swapFee,
         token: addressInt(terms.tokenIn),
       },
+      ...(params.relay?.inRoute ? { feeFromAmount: params.relay.relayerFee } : {}),
       swap: {
         tokenIn: terms.tokenIn,
         tokenOut: terms.tokenOut,
@@ -481,7 +492,10 @@ export class TransactionBuilder {
     const amountIn = params.amount - swapFee;
     if (amountIn <= 0n) throw new RangeError('the amount does not cover the swap fee');
     const via = (params.route.via ?? []).map((t) => getAddress(t));
-    const path = encodeV3Path([routerIn, ...via, routerOut].map(addressInt), params.route.fees);
+    const tokens = [routerIn, ...via, routerOut].map(addressInt);
+    const { hops, fees } = params.route;
+    if (!hops && !fees) throw new RangeError('a swap route needs its hops');
+    const path = hops ? encodeSwapPath(tokens, hops) : encodeV3Path(tokens, fees!);
     return {
       tokenIn,
       tokenOut,
@@ -930,7 +944,7 @@ export class TransactionBuilder {
       nullifiers: witness.nullifiers,
       commitments: witness.commitments,
       spends: [...plan.mainInputs, ...feeSpend],
-      fees: { moorFee: ext.moorFee, relayerFee, refund },
+      fees: { moorFee: ext.moorFee, relayerFee: relayerFee + (plan.feeFromAmount ?? 0n), refund },
       assocRoot,
       ...(plan.swap &&
         swap && {

@@ -4,7 +4,7 @@ import type { ChainId, Symbol } from '../lib/market';
 
 // Token and chain logos are CoinMarketCap's images, stored in /public/logos so the app never calls CoinMarketCap at runtime.
 // Base and Robinhood Chain have no coin on CoinMarketCap: Robinhood uses its web3icons mark, Base its own square below.
-const TOKEN_FILE: Record<Symbol, string> = {
+const TOKEN_FILE: Partial<Record<Symbol, string>> = {
   ETH: 'eth',
   BNB: 'bnb',
   USDC: 'usdc',
@@ -35,7 +35,45 @@ function Img({ file, size }: { file: string; size: number }) {
 }
 
 export function TokenIcon({ symbol, size = 28 }: { symbol: Symbol; size?: number }) {
-  return <Img file={TOKEN_FILE[symbol]} size={size} />;
+  const file = TOKEN_FILE[symbol];
+  return file ? <Img file={file} size={size} /> : <UnlistedMark symbol={symbol} size={size} />;
+}
+
+/**
+ * A token MOOR does not list gets no logo, since its contract can claim any name: a plain disc with its first letter,
+ * so it never looks like a listed coin.
+ */
+function UnlistedMark({ symbol, size }: { symbol: Symbol; size: number }) {
+  return (
+    <svg
+      className="logo logo--round"
+      viewBox="0 0 24 24"
+      width={size}
+      height={size}
+      aria-hidden="true"
+    >
+      <circle
+        cx="12"
+        cy="12"
+        r="11.25"
+        fill="none"
+        stroke="currentColor"
+        strokeOpacity="0.35"
+        strokeWidth="1.5"
+      />
+      <text
+        x="12"
+        y="16"
+        textAnchor="middle"
+        fontSize="11"
+        fontWeight="600"
+        fill="currentColor"
+        fillOpacity="0.7"
+      >
+        {symbol.charAt(0).toUpperCase()}
+      </text>
+    </svg>
+  );
 }
 
 /**

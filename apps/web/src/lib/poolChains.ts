@@ -1,6 +1,7 @@
 import type { ChainId, Symbol } from './market';
 import { LOCAL_CHAIN, type LocalChain } from './localChain';
 import { NETWORKS } from './onchain';
+import { ROBINHOOD_UNISWAP } from './robinhoodVenues';
 
 /**
  * Everything the private engine needs about one deployed Moor pool. A chain is live (its Deposit, Send, Withdraw and
@@ -12,8 +13,21 @@ export type PoolToken = { symbol: Symbol; address: `0x${string}`; decimals: numb
 export type SwapVenue =
   /** The local chain's TEST-ONLY fixed-price router, which quotes through its own `quote`. */
   | { kind: 'test'; router: `0x${string}`; weth: `0x${string}` }
-  /** Uniswap v3 SwapRouter02, quoted through QuoterV2 across the fee tiers. */
-  | { kind: 'uniswap'; router: `0x${string}`; weth: `0x${string}`; quoter: `0x${string}` };
+  /**
+   * The pool's SwapAdapter over Uniswap v2, v3 and hook-less v4 (ADR-0047), quoted on chain through v2's Router02,
+   * v3's QuoterV2 and v4's V4Quoter (route.ts).
+   */
+  | {
+      kind: 'uniswap';
+      weth: `0x${string}`;
+      quoter: `0x${string}`;
+      v2Router: `0x${string}`;
+      v4Quoter: `0x${string}`;
+      /** Launchpad routes (launchpads.ts): Pons V2, reached on its curve or, once graduated, through these two. */
+      universalRouter: `0x${string}`;
+      permit2: `0x${string}`;
+      pons: { factory: `0x${string}`; hook: `0x${string}` };
+    };
 
 export type PoolChain = {
   id: ChainId;
@@ -62,13 +76,6 @@ const ROBINHOOD_CONFIRMATIONS = 600n;
 /** About three hours of blocks per request; the public node answers ranges this wide when few logs match. */
 const ROBINHOOD_PAGE = 100_000n;
 
-/** Uniswap v3 on Robinhood Chain (developers.uniswap.org, checked onchain on 2026-12-15: SwapRouter02's WETH9 is WETH). */
-const ROBINHOOD_UNISWAP = {
-  router: '0xcaf681a66d020601342297493863e78c959e5cb2',
-  quoter: '0x33e885ed0ec9bf04ecfb19341582aadcb4c8a9e7',
-  weth: '0x0Bd7D308f8E1639FAb988df18A8011f41EAcAD73',
-} as const;
-
 function robinhood(): PoolChain | null {
   const pool = address(env.VITE_MOOR_POOL_ROBINHOOD);
   const fromBlock = block(env.VITE_MOOR_POOL_ROBINHOOD_BLOCK);
@@ -97,13 +104,13 @@ function local(chain: LocalChain): PoolChain {
     chainId: chain.chainId,
     rpc: chain.rpc,
     pool: chain.pool,
-    fromBlock: 0n,
+    fromBlock: chain.fromBlock,
     tokens: [
       { symbol: 'USDC', address: chain.usdc, decimals: 6 },
       ...(chain.dai ? [{ symbol: 'DAI' as const, address: chain.dai, decimals: 18 }] : []),
     ],
     registry: chain.registry,
-    swap: chain.swap ? { kind: 'test', ...chain.swap } : null,
+    swap: chain.swap,
     // Served by the dev server from the circuit build, with the UNSAFE test key.
     proving: { wasm: '/__moor/proving/joinsplit.wasm', zkey: '/__moor/proving/joinsplit.zkey' },
     // A local node does not reorg.

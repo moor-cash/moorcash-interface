@@ -34,8 +34,10 @@ import {
   TOKENS,
   ZERO_BALANCES,
   fmt,
+  tokenInfo,
   poolLive,
   priceOf,
+  symbolOf,
   usd,
   usdText,
   type Activity,
@@ -102,8 +104,9 @@ const demoPrice: PriceOf = (s) => DEMO_PRICES[s] ?? null;
 /** Dollar value of a set of balances; null while any held token has no price. */
 function value(b: Balances, price: PriceOf): number | null {
   let sum = 0;
-  for (const k of Object.keys(b) as Symbol[]) {
-    if (!b[k]) continue;
+  for (const k of Object.keys(b)) {
+    // Tokens Moor does not list have no price (the feed is never asked about them, ADR-0047): the total leaves them out.
+    if (!b[k] || tokenInfo(k).custom) continue;
     const p = price(k);
     const v = p === null ? null : b[k] * p;
     if (v === null) return null;
@@ -307,12 +310,6 @@ const utcClock = (d: Date) =>
 const utcStamp = (d: Date) =>
   `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}, ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())} UTC`;
 
-/** The token an amount is in ("+9.9 USDC" is USDC), when it is one the app knows. */
-function symbolOf(amount: string): Symbol | undefined {
-  const tail = /(\S+)\s*$/.exec(amount)?.[1];
-  return TOKENS.find((t) => t.symbol === tail)?.symbol;
-}
-
 const KIND_DONE: Record<Activity['kind'], string> = {
   Deposit: 'Deposited',
   Swap: 'Swapped',
@@ -433,8 +430,9 @@ function TokenName({ t, chains }: { t: Token; chains: ChainId[] }) {
     <span className="pfd__coin">
       <TokenFace t={t} chains={chains} />
       <span className="pfd__name">
-        <b>{t.name}</b>
-        <small>{t.symbol}</small>
+        {/* An unlisted token's name is whatever its contract says, so the label that carries its address leads. */}
+        <b>{t.custom ? t.symbol : t.name}</b>
+        <small>{t.custom ? t.name : t.symbol}</small>
       </span>
     </span>
   );
@@ -1032,7 +1030,17 @@ export function Portfolio({
   const privateBlocked = scope === 'private' && (!selPrivate || !unlocked);
   const showFigures = !loading && !privateBlocked && total !== null;
 
-  const holdings: Holding[] = TOKENS.map((t) => {
+  // Everything Moor lists, then the unlisted tokens this wallet has a balance of on any network.
+  const unlisted = new Set(
+    chains
+      .flatMap((c) => [publicByChain[c.id], privateByChain[c.id]])
+      .flatMap((b) => Object.entries(b ?? {}))
+      .filter(([s, amount]) => amount > 0 && tokenInfo(s).custom)
+      .map(([s]) => s),
+  );
+  const tokens = [...TOKENS, ...[...unlisted].map(tokenInfo)];
+
+  const holdings: Holding[] = tokens.map((t) => {
     const where: ChainId[] = [];
     let amt = 0;
     for (const { c } of sel) {
@@ -1059,17 +1067,18 @@ export function Portfolio({
   const held = holdings.filter((x) => x.amt > 0).sort((a, b) => (b.v ?? 0) - (a.v ?? 0));
   // Per side, whatever the scope switch shows: the split card always compares the two.
   const sideParts = (side: Side) =>
-    TOKENS.map((t) => {
-      let amt = 0;
-      for (const { c } of sel)
-        amt +=
-          side === 'public'
-            ? (publicByChain[c.id]?.[t.symbol] ?? 0)
-            : !unlocked || !poolHere(c.id)
-              ? 0
-              : (privateByChain[c.id]?.[t.symbol] ?? 0);
-      return { symbol: t.symbol, v: usdFor(amt, t.symbol) ?? 0 };
-    })
+    tokens
+      .map((t) => {
+        let amt = 0;
+        for (const { c } of sel)
+          amt +=
+            side === 'public'
+              ? (publicByChain[c.id]?.[t.symbol] ?? 0)
+              : !unlocked || !poolHere(c.id)
+                ? 0
+                : (privateByChain[c.id]?.[t.symbol] ?? 0);
+        return { symbol: t.symbol, v: usdFor(amt, t.symbol) ?? 0 };
+      })
       .filter((x) => x.v > 0)
       .sort((a, b) => b.v - a.v);
   const splitParts = { private: sideParts('private'), public: sideParts('public') };
@@ -1091,7 +1100,10 @@ export function Portfolio({
   const priced =
     pastPrices && live !== null
       ? pricedSeries({
-          held: holdings.map((h) => ({ symbol: h.t.symbol, amount: h.amt, price: h.price })),
+          // The line follows the total, which leaves unlisted tokens out.
+          held: holdings
+            .filter((h) => !h.t.custom)
+            .map((h) => ({ symbol: h.t.symbol, amount: h.amt, price: h.price })),
           prices: pastPrices,
           live,
           list: history.list,
@@ -1208,28 +1220,29 @@ export function Portfolio({
 
   /** What one side holds across the picked networks, largest first. */
   const sideHoldings = (side: Side): Holding[] =>
-    TOKENS.map((t) => {
-      const where: ChainId[] = [];
-      let amt = 0;
-      for (const { c } of sel) {
-        const a =
-          side === 'public'
-            ? (publicByChain[c.id]?.[t.symbol] ?? 0)
-            : unlocked && poolHere(c.id)
-              ? (privateByChain[c.id]?.[t.symbol] ?? 0)
-              : 0;
-        if (a > 0) where.push(c.id);
-        amt += a;
-      }
-      return {
-        t,
-        amt,
-        v: usdFor(amt, t.symbol),
-        price: priceFor(t.symbol),
-        day: null,
-        chains: where,
-      };
-    })
+    tokens
+      .map((t) => {
+        const where: ChainId[] = [];
+        let amt = 0;
+        for (const { c } of sel) {
+          const a =
+            side === 'public'
+              ? (publicByChain[c.id]?.[t.symbol] ?? 0)
+              : unlocked && poolHere(c.id)
+                ? (privateByChain[c.id]?.[t.symbol] ?? 0)
+                : 0;
+          if (a > 0) where.push(c.id);
+          amt += a;
+        }
+        return {
+          t,
+          amt,
+          v: usdFor(amt, t.symbol),
+          price: priceFor(t.symbol),
+          day: null,
+          chains: where,
+        };
+      })
       .filter((h) => h.amt > 0)
       .sort((a, b) => (b.v ?? 0) - (a.v ?? 0));
 

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   FEE,
+  NO_ROUTE,
   chainOf,
   feePct,
   decimalsOf,
@@ -11,6 +12,7 @@ import {
   stableFor,
   toInput,
   tokensFor,
+  tokenInfo,
   usdOf,
   type Symbol,
 } from '../lib/market';
@@ -47,6 +49,7 @@ import { TIPS } from './tips';
 import { minOutFor, splitProblem, swapRelayFees } from '../lib/split';
 import { drawRelay, feeSummary, feeNote, senderNote, useRelay, walletChoice } from './privacy';
 import { Fanout, type Recipient } from './PrivatePanel';
+import { TokenWarnings } from './TokenWarnings';
 import type {
   Done,
   LocalQuote,
@@ -63,7 +66,7 @@ type RetryFrom = (progress: (note: string) => void) => Promise<Done>;
 
 /** Base units of the pool tokens; market.ts decimals are display places. */
 const UNITS: Partial<Record<Symbol, number>> = { ETH: 18, USDC: 6, DAI: 18, USDG: 6 };
-const unitsOf = (s: Symbol) => UNITS[s] ?? 18;
+const unitsOf = (s: Symbol) => UNITS[s] ?? tokenInfo(s).custom?.decimals ?? 18;
 
 /** The router's price for what is typed, read again when the pair or amount changes or the ring runs out. */
 function useLocalQuote(from: Symbol, to: Symbol, amount: string) {
@@ -74,7 +77,7 @@ function useLocalQuote(from: Symbol, to: Symbol, amount: string) {
     key: string;
     pair: string;
     quote: LocalQuote | null;
-    failed: boolean;
+    failed: string | null;
   } | null>(null);
   const pair = `${chain}:${from}>${to}`;
   const key = `${pair}:${amount}:${tick}`;
@@ -86,10 +89,12 @@ function useLocalQuote(from: Symbol, to: Symbol, amount: string) {
       pool
         .quoteSwap(localToken(from), localToken(to), amount)
         .then((quote) => {
-          if (live) setResult({ key, pair, quote, failed: false });
+          if (live) setResult({ key, pair, quote, failed: null });
         })
-        .catch(() => {
-          if (live) setResult({ key, pair, quote: null, failed: true });
+        .catch((e: unknown) => {
+          const noRoute = e instanceof Error && e.message === NO_ROUTE;
+          if (live)
+            setResult({ key, pair, quote: null, failed: noRoute ? NO_ROUTE : 'quote-failed' });
         });
     }, 200);
     return () => {
@@ -107,7 +112,7 @@ function useLocalQuote(from: Symbol, to: Symbol, amount: string) {
     // While the next quote loads, the last one for the same pair stays on screen, faded. Blanking it would empty the
     // Buy side and fold the details away on every keystroke, then open them again a moment later.
     previous: loading && result?.pair === pair ? result.quote : null,
-    failed: !!current?.failed,
+    failed: current?.failed ?? null,
     loading,
     refresh,
   };
@@ -180,17 +185,18 @@ function PrivateSwapForm() {
   // The quote refreshes quietly on a timer while the form is idle; no countdown is drawn beside the amount.
   const idle = run.phase === 'idle';
   useEffect(() => {
-    if (!idle || !toPicked || !(parseFloat(amount) > 0)) return;
-    const id = window.setInterval(refresh, QUOTE_REFRESH_MS);
-    return () => window.clearInterval(id);
-  }, [idle, toPicked, amount, refresh]);
+    // A quote still on its way is left to land: on a slow RPC a refresh would throw it away and start over forever.
+    if (!idle || loading || !toPicked || !(parseFloat(amount) > 0)) return;
+    const id = window.setTimeout(refresh, QUOTE_REFRESH_MS);
+    return () => window.clearTimeout(id);
+  }, [idle, loading, toPicked, amount, refresh]);
   // What the form prices against: the fresh quote, or the last one while the next is on its way. Only a fresh quote
   // can be confirmed; `stale` holds the button until it lands.
   const quote = fresh ?? previous;
   const stale = !fresh && !!previous;
 
   const value = parseFloat(amount) || 0;
-  const balance = privateBalance[from];
+  const balance = privateBalance[from] ?? 0;
   const clearAmounts = () => setRecipients((list) => list.map((r) => ({ ...r, amount: '' })));
   const pick = (side: 'from' | 'to') => (s: Symbol) => {
     if (side === 'from') {
@@ -262,7 +268,7 @@ function PrivateSwapForm() {
     label = `Deposit ${from} first`;
     disabled = !depositFirst;
   } else if (loading && !quote) label = 'Getting a quote…';
-  else if (failed) label = 'Couldn’t reach the test router';
+  else if (failed) label = failed === NO_ROUTE ? NO_ROUTE : 'Couldn’t get a price. Try again';
   else if (!quote) label = 'The fee is more than the amount';
   else if (problem === 'no-address') label = 'Add a Moor address';
   else if (problem === 'bad-address') label = 'Check the Moor addresses';
@@ -278,7 +284,7 @@ function PrivateSwapForm() {
     disabled = !(planned.deposit && depositForFees);
   } else if (from === native && value + relayFees > balance + 1e-12)
     label = `Leave ${fmt(relayFees, 6)} ${native} for relayer fees`;
-  else if (relayFees > privateBalance[native] + 1e-12)
+  else if (relayFees > (privateBalance[native] ?? 0) + 1e-12)
     label = `Not enough private ${native} for the relayer fees`;
   else disabled = false;
   if (unpaid > 0) {
@@ -493,6 +499,11 @@ function PrivateSwapForm() {
                   label: `Moor fee (${feePct(FEE.privateSwap)})`,
                   value: <FeeCell amount={value * FEE.privateSwap} token={from} />,
                 },
+                !!quote.route && {
+                  key: 'route',
+                  label: <Term tip={TIPS.route}>Route</Term>,
+                  value: quote.route,
+                },
                 relayerRow(
                   liveRelay,
                   relayFees,
@@ -524,6 +535,7 @@ function PrivateSwapForm() {
           )}
         </TradeSummary>
       </Reveal>
+      <TokenWarnings tokens={toPicked ? [from, to] : [from]} />
       {/* No relayer can take it: this changes who shows as the sender, so it stays in view above the button. */}
       <WalletWarning text={quote && run.phase === 'idle' ? fromWallet?.warning : null} />
 

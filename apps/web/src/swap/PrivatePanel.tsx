@@ -18,6 +18,7 @@ import { useChainReset } from '../lib/useChainReset';
 import { getAddress } from 'viem';
 import { EVM_ADDRESS_HINT, evmAddressProblem, shortHex } from '../lib/address';
 import { InfoTip, Term } from '../components/InfoTip';
+import { TokenWarnings } from './TokenWarnings';
 import { ActionButton, Details, FeeCell, TradeSummary, WalletWarning } from './parts';
 import { resultAmount, useInlineRun } from './inlineRun';
 import { relayerRow, useDepositFirst, useDepositForFees, visibleRow } from './rows';
@@ -368,7 +369,7 @@ export function PrivateSend() {
   });
 
   const value = parseFloat(amount) || 0;
-  const balance = privateBalance[token];
+  const balance = privateBalance[token] ?? 0;
   // One field: the prefix says where the money goes, a Moor address (private) or a 0x wallet (public).
   const typed = to.trim();
   const kind: 'moor' | 'evm' | null = /^0x/i.test(typed)
@@ -433,7 +434,7 @@ export function PrivateSend() {
   } else if (token === native && value + relayFees > balance + 1e-12) {
     label = `Leave ${fmt(relayFees, 6)} ${native} for relayer fees`;
     disabled = true;
-  } else if (relayFees > privateBalance[native] + 1e-12) {
+  } else if (relayFees > (privateBalance[native] ?? 0) + 1e-12) {
     label = `Not enough private ${native} for the relayer fees`;
     disabled = true;
   } else if (!typed) {
@@ -623,6 +624,7 @@ export function PrivateSend() {
         </TradeSummary>
       </Reveal>
       {/* No relayer can take it: this changes who shows as the sender, so it stays in view above the button. */}
+      <TokenWarnings tokens={[token]} />
       <WalletWarning text={value > 0 && run.phase === 'idle' ? walletWarning : null} />
 
       <ActionButton

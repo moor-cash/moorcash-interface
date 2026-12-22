@@ -20,7 +20,11 @@ const copied = Object.values(contracts) as Abi[];
 
 /** Function and event names in ABIs the app writes inline, such as the Uniswap quoter's. */
 const inline = Object.values(sources).flatMap((code) =>
-  [...code.matchAll(/type: '(?:function|event)',\s*name: '(\w+)'/g)].map((m) => m[1]!),
+  [
+    ...code.matchAll(/type: '(?:function|event)',\s*name: '(\w+)'/g),
+    // The text form parseAbi reads: 'function curve() view returns (address)'.
+    ...code.matchAll(/'(?:function|event) (\w+)\(/g),
+  ].map((m) => m[1]!),
 );
 
 const known = new Set([

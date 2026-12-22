@@ -5,6 +5,7 @@ import { CHAINS, setPrices, ZERO_BALANCES, type Activity } from '../src/lib/mark
 import { recordSnapshot } from '../src/lib/portfolioHistory';
 import { clearPriceHistory } from '../src/lib/priceHistory';
 import { PRICE_IDS } from '../src/lib/prices';
+import { addCustomToken, removeCustomToken } from '../src/lib/tokens';
 
 const session = {
   connected: true,
@@ -86,6 +87,25 @@ describe('portfolio dashboard', () => {
     expect(rows[0]).toHaveTextContent('$2,000.00');
     expect(rows[0]!.querySelector('.pfd__chainsq')).not.toBeNull();
     expect(rows[1]).toHaveTextContent('USD Coin');
+  });
+
+  it('lists a token added by address under its own label, and leaves it out of the total', () => {
+    const pons = addCustomToken('robinhood', {
+      label: 'PONS·39dB',
+      symbol: 'PONS',
+      name: 'Pons',
+      address: '0x39dBED3a2bd333467115dE45665cC57F813C4571',
+      decimals: 18,
+    });
+    session.unlocked = true;
+    for (const c of CHAINS) session.publicByChain[c.id] = { ...ZERO_BALANCES };
+    session.publicByChain.robinhood = { ...ZERO_BALANCES, ETH: 1, [pons.label]: 60.5 };
+    renderPage();
+    const row = screen.getAllByText('PONS·39dB')[0]!.closest('tr')!;
+    expect(row).toHaveTextContent('Pons');
+    expect(row).toHaveTextContent('60.5');
+    expect(screen.getAllByText('$2,000.00').length).toBeGreaterThan(0);
+    removeCustomToken('robinhood', pons.address);
   });
 
   it('shows the full token table with allocation and hidden tokens on the Tokens tab', () => {

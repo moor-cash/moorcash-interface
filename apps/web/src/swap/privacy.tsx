@@ -71,7 +71,7 @@ export function useRelay(transactions = 1): Relay {
   const band = auto ? relayerBand(chain, native) : [];
   const highest = band.at(-1)?.fee ?? relayerFee(chain, native, settings.relayerId);
   const fee = highest * transactions;
-  if (fee > privateBalance[native] + 1e-12)
+  if (fee > (privateBalance[native] ?? 0) + 1e-12)
     return { ...base, relay: 'self', fee: 0, fallback: 'no-native' };
   return { ...base, relay: 'network', fee, feeFrom: band[0]?.fee ?? highest, fallback: null };
 }
@@ -184,13 +184,14 @@ export function feeSummary(
   parts: FeePart[],
   { pending = false, upTo = false, label = 'Fee' } = {},
 ) {
-  const priced = parts.filter((p) => p.amount > 0).map((p) => usdOf(p.amount, p.token));
-  if (priced.length === 0) return pending ? 'Relayer fee pending' : 'No fees';
-  if (priced.some((v) => v === null)) {
-    const [first] = parts.filter((p) => p.amount > 0);
-    return first ? `${label} ${fmt(first.amount, 6)} ${first.token}` : 'No fees';
-  }
-  const total = priced.reduce<number>((s, v) => s + (v ?? 0), 0);
-  const text = total < 0.01 ? '<$0.01' : usd(total);
-  return `${label} ${upTo ? 'up to ' : ''}${text}${pending ? ' + relayer' : ''}`;
+  const due = parts.filter((p) => p.amount > 0);
+  if (due.length === 0) return pending ? 'Relayer fee pending' : 'No fees';
+  // Dollars where there is a price, the token's own amount where there is none, so no part of the fee goes unsaid.
+  const priced = due.flatMap((p) => usdOf(p.amount, p.token) ?? []);
+  const total = priced.reduce((s, v) => s + v, 0);
+  const shares = due
+    .filter((p) => usdOf(p.amount, p.token) === null)
+    .map((p) => `${fmt(p.amount, 6)} ${p.token}`);
+  if (priced.length > 0) shares.unshift(total < 0.01 ? '<$0.01' : usd(total));
+  return `${label} ${upTo ? 'up to ' : ''}${shares.join(' + ')}${pending ? ' + relayer' : ''}`;
 }

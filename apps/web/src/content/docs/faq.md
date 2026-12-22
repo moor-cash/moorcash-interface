@@ -11,7 +11,7 @@ updated: 2026-12-22
 
 ## Is Moor live?
 
-Not yet. Nothing is deployed on a main network. Moor opens first on Robinhood Chain, for ETH and USDG. The [trusted setup ceremony](/ceremony) is done. The pool opens before an independent cryptographic review, so read [Security](/docs/security) first.
+Not yet. Nothing is deployed on a main network. Moor opens first on Robinhood Chain, for ETH, USDG and any token with a Uniswap pool there. The [trusted setup ceremony](/ceremony) is done. The pool opens before an independent cryptographic review, so read [Security](/docs/security) first.
 
 ## Which chains will Moor support?
 
@@ -39,7 +39,7 @@ You lose your private balance too. There is no separate recovery phrase and nobo
 
 ## Can Moor undo a transaction or get my funds back?
 
-No. The contracts offer no way to reverse, freeze or recover anything. A token-holder vote could in principle replace the contracts' code, but that takes at least 21 days from proposal to effect and the current code has no such function.
+No. The contracts offer no way to reverse, freeze or recover anything. A token-holder vote could in principle replace the contracts' code, but that takes at least 12 days from proposal to effect and the current code has no such function.
 
 ## Does Moor see my data?
 

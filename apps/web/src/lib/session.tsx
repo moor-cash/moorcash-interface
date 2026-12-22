@@ -203,10 +203,10 @@ const ZERO: Balances = ZERO_BALANCES;
  * the session in the middle of the opening animation.
  */
 function withBalances(map: ByChain, chain: ChainId, read: Partial<Balances>): ByChain {
-  const next: Balances = { ...ZERO, ...read };
+  const next = { ...ZERO, ...read } as Balances;
   const was = map[chain];
   if (was) {
-    const keys = Object.keys(next) as (keyof Balances)[];
+    const keys = Object.keys(next);
     if (keys.length === Object.keys(was).length && keys.every((k) => was[k] === next[k]))
       return map;
   }

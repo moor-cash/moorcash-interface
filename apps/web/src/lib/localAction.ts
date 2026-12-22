@@ -106,8 +106,8 @@ export const relayerFeeFacts = (relay: Relay, transactions: number): ActivityFac
 export const sentByText = (relayer: string) =>
   `Sent by relayer ${relayer.slice(0, 6)}…${relayer.slice(-4)}`;
 
-export const localToken = (s: string): LocalToken =>
-  s === 'ETH' || s === 'DAI' || s === 'USDG' ? s : 'USDC';
+/** The engine names tokens as the app does: 'ETH', a listed symbol or an added token's label. */
+export const localToken = (s: string): LocalToken => s;
 
 /** The Moor address prefix on a chain: the test prefix on the local chain, `moor` on a main network. */
 export const moorPrefix = (chain: ChainId) => (chain === 'local' ? 'moort1' : 'moor1');

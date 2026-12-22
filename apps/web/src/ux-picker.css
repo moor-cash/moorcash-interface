@@ -487,6 +487,28 @@
   box-shadow: inset 0 0 0 1px var(--hairline-strong);
 }
 
+.tpick .tpick__add {
+  flex: none;
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: var(--r-sm);
+  font-size: var(--fs-ui);
+  font-weight: var(--fw-ui);
+  color: var(--primary-ink);
+  background: var(--primary);
+  white-space: nowrap;
+}
+.tpick .tpick__add:disabled {
+  opacity: 0.45;
+}
+.tpick .tpick__caution {
+  margin: 8px 8px 0;
+  font-size: var(--fs-ui);
+  line-height: 18px;
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+
 /* Placeholder rows while balances load: the same 58px footprint as a token row, flat well-coloured shapes. */
 .tpick__skel {
   display: flex;

@@ -30,6 +30,8 @@ import {
 import { NETWORKS } from '../lib/onchain';
 import { useSession } from '../lib/session';
 import { isAddress, lookupToken, type FoundToken } from '../lib/tokenLookup';
+import { poolChain } from '../lib/poolChains';
+import { addCustomToken, customTokenAt, describeToken, useCustomTokens } from '../lib/tokens';
 import { exitTween, POPOVER, SPRING, tween, useFinePointer, usePhone } from '../lib/motion';
 import { useListFlip } from '../lib/listFlip';
 import { ownsHotkey, useHotkey } from '../lib/shortcuts';
@@ -394,6 +396,8 @@ const TokenPickerBody = memo(function TokenPickerBody({
   const q = listQuery.trim().toLowerCase();
   const pasted = isAddress(listQuery) ? listQuery.trim() : null;
 
+  // Re-lists when a token is added here or found in the pool.
+  const added = useCustomTokens(all ? chain : net);
   const rows = useMemo(() => {
     if (pasted) return [];
     const matches = (t: Token) =>
@@ -423,7 +427,9 @@ const TokenPickerBody = memo(function TokenPickerBody({
       ...mine.map((r) => ({ ...r, balance: held(r), mine: true })),
       ...rest.map((r) => ({ ...r, balance: 0, mine: false })),
     ];
-  }, [pasted, q, net, chain, tokens, connected, publicByChain]);
+    // `added` is what tokensFor reads: without it a token just added would be missing from the list.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pasted, q, net, chain, tokens, connected, publicByChain, added]);
 
   // A pasted contract address is read on the chosen network, or on the current one when every network is shown.
   const lookupNet: ChainId = all ? chain : net;
@@ -439,6 +445,15 @@ const TokenPickerBody = memo(function TokenPickerBody({
       live = false;
     };
   }, [pasted, lookupNet, settings.rpc]);
+  // The address of a token the list already has picks that row, so nothing is added twice.
+  const known: Symbol | undefined = pasted
+    ? (poolChain(lookupNet)?.tokens.find((t) => t.address.toLowerCase() === pasted.toLowerCase())
+        ?.symbol ?? customTokenAt(lookupNet, pasted)?.label)
+    : undefined;
+  // Any ERC-20 can be added where a pool is live, unless a flow offers a fixed list (ADR-0047).
+  const canAdd = !!poolChain(lookupNet) && !(tokens && lookupNet === chain);
+  const add = (token: FoundToken) =>
+    onPick(known ?? addCustomToken(lookupNet, describeToken(token)).label, lookupNet);
   const lookup: Lookup = !pasted
     ? { state: 'idle' }
     : result?.key !== key
@@ -478,7 +493,7 @@ const TokenPickerBody = memo(function TokenPickerBody({
   const items = useMemo(() => {
     const masked = (text: string) => (hidden ? '••••' : text);
     return rows.flatMap(({ chain: on, token: t, mine, balance }, i) => {
-      const address = NETWORKS[on]?.tokens[t.symbol]?.address;
+      const address = t.custom?.address ?? NETWORKS[on]?.tokens[t.symbol]?.address;
       const current = on === chain;
       const selected = current && t.symbol === value;
       // With every network listed, each network's tokens sit under its name, so a symbol on two chains never reads as a duplicate.
@@ -507,9 +522,10 @@ const TokenPickerBody = memo(function TokenPickerBody({
           >
             <TokenOnChain symbol={t.symbol} size={40} chain={on} badge={all} />
             <span className="tpick__text">
-              <span className="tpick__sym">{t.name}</span>
+              {/* A token's own contract picks its name, so an unlisted one leads with the label that carries its address. */}
+              <span className="tpick__sym">{t.custom ? t.symbol : t.name}</span>
               <span className="tpick__sub">
-                {t.symbol}
+                {t.custom ? t.name : t.symbol}
                 {!all && address ? <span className="tpick__addr">{short(address)}</span> : null}
               </span>
             </span>
@@ -674,16 +690,41 @@ const TokenPickerBody = memo(function TokenPickerBody({
                   </p>
                 )}
                 {lookup.state === 'found' && (
-                  <div className="tpick__hit">
-                    <span className="tpick__blank" aria-hidden="true" />
-                    <span className="tpick__text">
-                      <span className="tpick__sym">{lookup.token.name}</span>
-                      <span className="tpick__sub">
-                        {lookup.token.symbol} · {lookupName} · {short(lookup.token.address)}
+                  <>
+                    <div className="tpick__hit">
+                      {known ? (
+                        <TokenOnChain symbol={known} size={40} chain={lookupNet} badge={all} />
+                      ) : (
+                        <span className="tpick__blank" aria-hidden="true" />
+                      )}
+                      <span className="tpick__text">
+                        <span className="tpick__sym">{lookup.token.name}</span>
+                        <span className="tpick__sub">
+                          {lookup.token.symbol}
+                          {!canAdd && ` · ${lookupName}`}
+                          <span className="tpick__addr">{short(lookup.token.address)}</span>
+                        </span>
                       </span>
-                    </span>
-                    <span className="tpick__soon">Swaps soon</span>
-                  </div>
+                      {canAdd ? (
+                        <button
+                          type="button"
+                          className="tpick__add"
+                          disabled={!!known && lookupNet === chain && known === exclude}
+                          onClick={() => add(lookup.token)}
+                        >
+                          {known ? 'Select' : 'Add token'}
+                        </button>
+                      ) : (
+                        <span className="tpick__soon">Swaps soon</span>
+                      )}
+                    </div>
+                    {canAdd && !known && (
+                      <p className="tpick__caution">
+                        Moor doesn’t list this token, and anyone can deploy one with any name. Check
+                        that this is the address you meant on {lookupName}.
+                      </p>
+                    )}
+                  </>
                 )}
               </Swap>
             </AutoHeight>

@@ -25,6 +25,7 @@ import { Well } from '../components/Well';
 import { Reveal } from '../components/Presence';
 import { Term } from '../components/InfoTip';
 import { feeSummary } from './privacy';
+import { TokenWarnings } from './TokenWarnings';
 import { ActionButton, Details, FeeCell, TradeSummary } from './parts';
 import { resultAmount, useInlineRun } from './inlineRun';
 import { visibleRow, walletGasRow } from './rows';
@@ -60,7 +61,7 @@ export function PrivateDeposit() {
     'wallet',
   );
 
-  const available = publicBalance[token];
+  const available = publicBalance[token] ?? 0;
   const value = parseFloat(amount) || 0;
   const moorFee = value * FEE.deposit;
   const arrives = value - moorFee;
@@ -69,8 +70,8 @@ export function PrivateDeposit() {
     depositing: token,
     native,
     relay: settings.relay,
-    privateNative: privateBalance[native],
-    walletNative: publicBalance[native],
+    privateNative: privateBalance[native] ?? 0,
+    walletNative: publicBalance[native] ?? 0,
     price: priceOf(native),
   });
 
@@ -172,6 +173,7 @@ export function PrivateDeposit() {
           </button>
         </p>
       </Reveal>
+      <TokenWarnings tokens={[token]} />
       <ActionButton
         label={action.label}
         disabled={action.disabled}

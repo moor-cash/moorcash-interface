@@ -203,6 +203,29 @@ describe('money moved in or out', () => {
   });
 });
 
+describe('swaps with a token the totals leave out', () => {
+  const list = [snap(T0, 1000)];
+  const swap = (amount: string, sold: string) =>
+    entry({ kind: 'Swap', from: PRIVATE_BALANCE, amount, sold });
+  const moved = (a: Activity, scope: 'all' | 'private' | 'public' = 'all') =>
+    netInflow([a], list, scope, T0, T0 + DAY, WALLET, () => null);
+
+  it('counts buying one as money out, so it does not read as a loss', () => {
+    const buy = swap('+210.3 PONS·39dB', '0.02 ETH');
+    expect(moved(buy)).toBe(-40);
+    expect(moved(buy, 'private')).toBe(-40);
+    expect(moved(buy, 'public')).toBe(0);
+  });
+
+  it('counts selling one as money in', () => {
+    expect(moved(swap('+0.01 ETH', '100 PONS·39dB'))).toBe(20);
+  });
+
+  it('leaves a swap between listed tokens alone', () => {
+    expect(moved(swap('+2000 USDC', '1 ETH'))).toBe(0);
+  });
+});
+
 describe('change over the window', () => {
   const pts = (...v: number[]) => v.map((x, i) => ({ t: T0 + i * 60_000, v: x }));
 
