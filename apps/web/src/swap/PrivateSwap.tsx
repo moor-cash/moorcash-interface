@@ -18,6 +18,7 @@ import { usePoolLive } from '../lib/pool';
 import { useSession } from '../lib/session';
 import { useChainReset } from '../lib/useChainReset';
 import { fromUnits, toUnits } from '../lib/units';
+import { planProblem, type PlanProblem } from '../private/feeNoteShort';
 import {
   localToken,
   moorAddressCheck,
@@ -41,7 +42,7 @@ import {
   WalletWarning,
 } from './parts';
 import { resultAmount, useInlineRun } from './inlineRun';
-import { relayerRow, useDepositFirst, visibleRow } from './rows';
+import { relayerRow, useDepositFirst, useDepositForFees, visibleRow } from './rows';
 import { TIPS } from './tips';
 import { minOutFor, splitProblem, swapRelayFees } from '../lib/split';
 import { drawRelay, feeSummary, feeNote, senderNote, useRelay, walletChoice } from './privacy';
@@ -231,7 +232,7 @@ function PrivateSwapForm() {
   const addressesOk = problem === null;
   const relayFee = liveRelay.relay === 'network' ? liveRelay.fee : 0;
   let plan: LocalSwapPlan | null = null;
-  let planError = '';
+  let planned: PlanProblem | null = null;
   if (
     local.pool &&
     quote &&
@@ -243,13 +244,14 @@ function PrivateSwapForm() {
     try {
       plan = local.pool.planSwap(params, relayFee);
     } catch (e) {
-      planError = e instanceof Error ? e.message : 'Moor could not plan this swap.';
+      planned = planProblem(e, 'Can’t swap this amount');
     }
   }
   // Every transaction pays its relayer: merges first, the swap, then one follow-up send per three extra addresses.
   const transactions = plan ? plan.merges + 1 + plan.followUpSends : 1;
   const relayFees = swapRelayFees(relayFee, transactions);
   const depositFirst = useDepositFirst()(from);
+  const depositForFees = useDepositForFees()(relayFees);
 
   // Sent from the wallet, the label says so: pressing it is the consent to the link shown above it.
   let label = liveRelay.relay === 'network' ? 'Swap privately' : 'Swap from my wallet';
@@ -271,14 +273,10 @@ function PrivateSwapForm() {
     label = 'Keep a little of the output yourself, or add another address';
   else if (minOut > quote.amountOut)
     label = `More than the swap returns (${fmt(quote.out, decimalsOf(to))} ${to})`;
-  else if (planError)
-    // The button carries a short label; a longer reason goes in the note under it, so the button never overflows.
-    label = planError.startsWith('The relayer fee is paid from one separate')
-      ? 'Use a little less ETH'
-      : planError.length > 40
-        ? 'Can’t swap this amount'
-        : planError;
-  else if (from === native && value + relayFees > balance + 1e-12)
+  else if (planned) {
+    label = planned.label;
+    disabled = !(planned.deposit && depositForFees);
+  } else if (from === native && value + relayFees > balance + 1e-12)
     label = `Leave ${fmt(relayFees, 6)} ${native} for relayer fees`;
   else if (relayFees > privateBalance[native] + 1e-12)
     label = `Not enough private ${native} for the relayer fees`;
@@ -290,6 +288,7 @@ function PrivateSwapForm() {
 
   const action = poolAction(live, label, disabled);
   const shortBalance = toPicked && value > balance && unpaid === 0;
+  const needsFeeNote = !!planned?.deposit && unpaid === 0;
   const feeLine = feeNote(liveRelay, { moorRate: FEE.privateSwap });
   const fromWallet = walletChoice(liveRelay, walletShort);
   const extraSends = plan?.followUpSends ?? 0;
@@ -532,9 +531,9 @@ function PrivateSwapForm() {
         label={action.label}
         disabled={action.disabled}
         primary={!action.disabled}
-        busy={stale && !action.disabled && !shortBalance && unpaid === 0}
+        busy={stale && !action.disabled && !shortBalance && !needsFeeNote && unpaid === 0}
         run={run}
-        onClick={shortBalance ? (depositFirst ?? open) : open}
+        onClick={(shortBalance && depositFirst) || (needsFeeNote && depositForFees) || open}
       />
       {local.feeAsk && (
         <FeeIncrease
@@ -546,9 +545,9 @@ function PrivateSwapForm() {
           onCancel={() => local.feeAsk?.answer(false)}
         />
       )}
-      <Reveal show={!!planError && label !== planError} gap={6}>
+      <Reveal show={!!planned?.note && run.phase !== 'running'} gap={6}>
         <p className="rate__note rate__note--warn" role="status">
-          {planError}
+          {planned?.note}
         </p>
       </Reveal>
       <Reveal show={!live && value > 0} gap={6}>

@@ -47,10 +47,9 @@ export function PrivateDeposit() {
   } = useSession();
   const local = useLocalAction();
   // Opened from another tab's "Deposit USDC first": start on the token that ran short.
-  const [token, setToken] = useState<Symbol>(
-    () => (takeDepositPick() as Symbol | null) ?? stableFor(chain),
-  );
-  const [amount, setAmount] = useState('');
+  const [asked] = useState(takeDepositPick);
+  const [token, setToken] = useState<Symbol>((asked?.symbol as Symbol) ?? stableFor(chain));
+  const [amount, setAmount] = useState(asked?.amount ?? '');
   const run = useInlineRun();
   useChainReset((c) => {
     setToken(stableFor(c));

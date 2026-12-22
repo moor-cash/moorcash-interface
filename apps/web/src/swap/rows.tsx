@@ -1,5 +1,14 @@
 import { useContext, type ReactNode } from 'react';
-import type { Symbol } from '../lib/market';
+import {
+  chainOf,
+  decimalsOf,
+  feeTopUp,
+  floorTo,
+  priceOf,
+  toInput,
+  type Symbol,
+} from '../lib/market';
+import { useSession } from '../lib/session';
 import { Term } from '../components/InfoTip';
 import { askDeposit, OpenTab } from './connect';
 import { FeeCell, type DetailRow } from './parts';
@@ -12,13 +21,25 @@ import { TIPS } from './tips';
  */
 export function useDepositFirst() {
   const openTab = useContext(OpenTab);
-  return (token: Symbol) =>
+  return (token: Symbol, amount?: string) =>
     openTab
       ? () => {
-          askDeposit(token);
+          askDeposit(token, amount);
           openTab('deposit');
         }
       : null;
+}
+
+/** Opens Deposit on a small amount of the native coin, for when no private note is left to pay the relayer fee. */
+export function useDepositForFees() {
+  const { chain } = useSession();
+  const depositFirst = useDepositFirst();
+  const native = chainOf(chain).native;
+  return (fee: number) =>
+    depositFirst(
+      native,
+      toInput(floorTo(feeTopUp(fee, priceOf(native)), decimalsOf(native)), decimalsOf(native)),
+    );
 }
 
 /** Public or Private in one word; what an onlooker can read sits behind the (?). */

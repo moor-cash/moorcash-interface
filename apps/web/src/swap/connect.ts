@@ -16,10 +16,10 @@ export const useOpenSign = () => useContext(OpenSign) ?? nothing;
 /** Opens a tab of the trade box; lets a form point to the step that unblocks it ("Deposit USDC first"). */
 export const OpenTab = createContext<((tab: Tab) => void) | null>(null);
 
-// The token a form asked Deposit to start on; read once by the Deposit form when it mounts.
-let depositPick: string | null = null;
-export const askDeposit = (symbol: string) => {
-  depositPick = symbol;
+// The token, and maybe the amount, a form asked Deposit to start on; read once by the Deposit form when it mounts.
+let depositPick: { symbol: string; amount: string } | null = null;
+export const askDeposit = (symbol: string, amount = '') => {
+  depositPick = { symbol, amount };
 };
 export const takeDepositPick = () => {
   const pick = depositPick;

@@ -12,6 +12,7 @@ import {
 } from '../lib/market';
 import { usePoolLive } from '../lib/pool';
 import { useSession, type NewActivity } from '../lib/session';
+import { planProblem, type PlanProblem } from '../private/feeNoteShort';
 import { useChainReset } from '../lib/useChainReset';
 import { sanctionsBlock, useSanctions } from '../lib/sanctions';
 import { getAddress } from 'viem';
@@ -23,7 +24,7 @@ import { TIPS } from './tips';
 import { swapRelayFees } from '../lib/split';
 import { ActionButton, Details, FeeCell, TradeSummary, WalletWarning } from './parts';
 import { resultAmount, useInlineRun } from './inlineRun';
-import { relayerRow, useDepositFirst, visibleRow } from './rows';
+import { relayerRow, useDepositFirst, useDepositForFees, visibleRow } from './rows';
 import { AddressWell } from './PrivatePanel';
 import { Reveal } from '../components/Presence';
 import { Well } from '../components/Well';
@@ -78,16 +79,17 @@ export function PrivateWithdraw() {
   // Planned with its relay terms: merges before it each pay a relayer fee, and the fee needs a separate native note.
   let merges = 0;
   let mixesLabels = false;
-  let planError = '';
+  let planned: PlanProblem | null = null;
   if (local.pool && value > 0 && value <= balance) {
     try {
       ({ merges, mixesLabels } = local.pool.planWithdraw(localToken(token), amount, relayFee));
     } catch (e) {
-      planError = e instanceof Error ? e.message : 'Moor could not plan this withdrawal.';
+      planned = planProblem(e, 'Can’t withdraw this amount');
     }
   }
   const relayFees = swapRelayFees(relayFee, merges + 1);
   const depositFirst = useDepositFirst()(token);
+  const depositForFees = useDepositForFees()(relayFees);
   // Withdrawing the gas coin itself leaves room for the relayer fee, so Max stays withdrawable.
   const maxOut =
     token === native && relayFee > 0 ? Math.max(balance - swapRelayFees(relayFee, 1), 0) : balance;
@@ -106,8 +108,10 @@ export function PrivateWithdraw() {
   else if (value > balance) {
     label = `Deposit ${token} first`;
     disabled = !depositFirst;
-  } else if (planError) label = planError;
-  else if (token === native && value + relayFees > balance + 1e-12)
+  } else if (planned) {
+    label = planned.label;
+    disabled = !(planned.deposit && depositForFees);
+  } else if (token === native && value + relayFees > balance + 1e-12)
     label = `Leave ${fmt(relayFees, 6)} ${native} for relayer fees`;
   else if (relayFees > privateBalance[native] + 1e-12)
     label = `Not enough private ${native} for the relayer fees`;
@@ -261,8 +265,15 @@ export function PrivateWithdraw() {
         disabled={action.disabled}
         primary={!action.disabled}
         run={run}
-        onClick={value > balance && depositFirst ? depositFirst : withdraw}
+        onClick={
+          (value > balance && depositFirst) || (planned?.deposit && depositForFees) || withdraw
+        }
       />
+      <Reveal show={!!planned?.note && run.phase !== 'running'} gap={6}>
+        <p className="rate__note rate__note--warn" role="status">
+          {planned?.note}
+        </p>
+      </Reveal>
       {local.feeAsk && (
         <FeeIncrease
           native={native}

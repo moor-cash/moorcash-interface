@@ -197,6 +197,13 @@ export class InsufficientFundsError extends Error {
  */
 export class FeeNoteError extends InsufficientFundsError {
   override name = 'FeeNoteError';
+  /** What the fee lane has to pay, in base units. */
+  readonly amount: bigint;
+
+  constructor(message: string, amount: bigint) {
+    super(message);
+    this.amount = amount;
+  }
 }
 
 /**
@@ -1028,6 +1035,7 @@ export class TransactionBuilder {
         set
           ? `no single native-coin note from a deposit in this set covers the fee lane's ${amount} wei`
           : `no single native-coin note covers the fee lane's ${amount} wei`,
+        amount,
       );
     }
     return fit[0];

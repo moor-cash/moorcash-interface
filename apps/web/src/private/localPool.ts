@@ -56,6 +56,7 @@ import {
 import type { PoolChain } from '../lib/poolChains';
 import { markBypassing, wentThroughRouter } from '../lib/bypass';
 import { fromUnits, toUnits } from '../lib/units';
+import { FeeNoteShort, smallerAmountHelps } from './feeNoteShort';
 import { depositLimit, POOL_ERRORS, poolError } from './poolErrors';
 
 /**
@@ -355,8 +356,14 @@ export async function openLocalPool(
 
   const readable = (e: unknown) => {
     if (e instanceof FeeNoteError)
-      return new Error(
-        'The relayer fee is paid from one separate private ETH note, and none of yours covers it. Use a little less ETH, or send it from your wallet.',
+      return new FeeNoteShort(
+        smallerAmountHelps(
+          scanner
+            .notes()
+            .filter((n) => n.note.assetId === pool.feeAsset)
+            .map((n) => n.note.value),
+          e.amount,
+        ),
         { cause: e },
       );
     if (e instanceof InsufficientFundsError)

@@ -157,6 +157,10 @@ export function nativeNudge({
   return Math.min(NATIVE_NUDGE_USD / price, walletNative);
 }
 
+/** How much native coin to suggest when a relayer fee has no note to come from: the nudge's amount, or three fees if more. */
+export const feeTopUp = (fee: number, price: number | null) =>
+  Math.max(price ? NATIVE_NUDGE_USD / price : 0, fee * 3);
+
 /** A fee rate as shown everywhere in the app, e.g. 0.0015 as "0.15%". */
 export const feePct = (rate: number) => `${(rate * 100).toFixed(2)}%`;
 

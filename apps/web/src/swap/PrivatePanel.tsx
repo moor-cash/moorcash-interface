@@ -20,7 +20,7 @@ import { EVM_ADDRESS_HINT, evmAddressProblem, shortHex } from '../lib/address';
 import { InfoTip, Term } from '../components/InfoTip';
 import { ActionButton, Details, FeeCell, TradeSummary, WalletWarning } from './parts';
 import { resultAmount, useInlineRun } from './inlineRun';
-import { relayerRow, useDepositFirst, visibleRow } from './rows';
+import { relayerRow, useDepositFirst, useDepositForFees, visibleRow } from './rows';
 import { TIPS } from './tips';
 import { AnimatePresence, m } from 'motion/react';
 import { DURATION, EASE_EXIT, SPRING, exitTween, tween } from '../lib/motion';
@@ -38,6 +38,7 @@ import {
 } from '../lib/localAction';
 import { OpenSign } from './connect';
 import { FeeIncrease } from '../components/FeeIncrease';
+import { planProblem, type PlanProblem } from '../private/feeNoteShort';
 import type { LocalPlan } from '../private/localPool';
 import { swapRelayFees } from '../lib/split';
 import { TokenAmount } from '../components/figures/TokenAmount';
@@ -393,7 +394,7 @@ export function PrivateSend() {
   // Planned as the form changes, with the relay terms: more than two notes means merges first, each with its own
   // relayer fee, and a relayed payment needs a separate private native note for the fee.
   let merge: LocalPlan | null = null;
-  let planError = '';
+  let planned: PlanProblem | null = null;
   if (local.pool && value > 0 && value <= balance) {
     try {
       merge =
@@ -401,12 +402,13 @@ export function PrivateSend() {
           ? local.pool.planWithdraw(localToken(token), amount, relayFee)
           : local.pool.planSend(localToken(token), amount, relayFee);
     } catch (e) {
-      planError = e instanceof Error ? e.message : 'Moor could not plan this send.';
+      planned = planProblem(e, 'Can’t send this amount');
     }
   }
   const transactions = (merge?.merges ?? 0) + 1;
   const relayFees = swapRelayFees(relayFee, transactions);
   const depositFirst = useDepositFirst()(token);
+  const depositForFees = useDepositForFees()(relayFees);
   // Sending the gas coin itself leaves room for the relayer fee, so Max stays sendable.
   const maxSend =
     token === native && relayFee > 0 ? Math.max(balance - swapRelayFees(relayFee, 1), 0) : balance;
@@ -425,9 +427,9 @@ export function PrivateSend() {
   } else if (value > balance) {
     label = `Deposit ${token} first`;
     disabled = !depositFirst;
-  } else if (planError) {
-    label = planError;
-    disabled = true;
+  } else if (planned) {
+    label = planned.label;
+    disabled = !(planned.deposit && depositForFees);
   } else if (token === native && value + relayFees > balance + 1e-12) {
     label = `Leave ${fmt(relayFees, 6)} ${native} for relayer fees`;
     disabled = true;
@@ -628,8 +630,13 @@ export function PrivateSend() {
         disabled={action.disabled}
         primary={!action.disabled}
         run={run}
-        onClick={value > balance && depositFirst ? depositFirst : send}
+        onClick={(value > balance && depositFirst) || (planned?.deposit && depositForFees) || send}
       />
+      <Reveal show={!!planned?.note && run.phase !== 'running'} gap={6}>
+        <p className="rate__note rate__note--warn" role="status">
+          {planned?.note}
+        </p>
+      </Reveal>
       {local.feeAsk && (
         <FeeIncrease
           native={native}
