@@ -109,21 +109,27 @@ function Rules({ live }: { live: LiveRegistry | null }) {
   );
 }
 
+const AGENT_GUIDE_URL =
+  'https://github.com/moor-cash/moorcash-relayer/blob/main/docs/operations.md';
+
 function Before({ burn }: { burn: boolean }) {
   return (
     <Card title="Before you register" className="rl-before">
       <ul className="vdlg__notes">
         <li>
-          Run the relayer software on a server you control. The reference relayer and its API are in
-          their own repository.
+          Install the Relayer Agent on a server you control, following the{' '}
+          <Link className="vlink" href={AGENT_GUIDE_URL}>
+            setup guide
+          </Link>
+          . It runs the relayer, restarts it when it stops, and alerts you when gas money or stake
+          runs low.
         </li>
         <li>
-          Serve your fee list at your URL plus <code>/fees</code> over https. Any site must be able
-          to read it, so send this header:
-          <code className="rl-codeline">Access-Control-Allow-Origin: *</code>
+          Give it a public https address. The agent publishes your fee list there, at{' '}
+          <code>/fees</code>.
         </li>
         <li>
-          Register from the wallet your relayer sends from.
+          Register from the wallet your agent sends from.
           {burn && ' The burn comes out of the stake of whoever sends through the relay router.'}
         </li>
         <li>You’re responsible for following the law that applies to you.</li>
@@ -363,7 +369,7 @@ export function JoinFlow({
     key = 'connect';
     body = (
       <div className="vcard rl-connect">
-        <p>Connect the wallet your relayer sends from. It becomes the registered address.</p>
+        <p>Connect the wallet your agent sends from. It becomes the registered address.</p>
         <button type="button" className="act act--sm act--accent vbtn" onClick={onConnect}>
           Connect wallet
         </button>
@@ -407,11 +413,11 @@ export function JoinFlow({
         All relayers
       </Link>
       {!live && <StatusLine />}
-      <h1 className="vhead__title">Run a relayer</h1>
+      <h1 className="vhead__title">Run a Relayer Agent</h1>
       <p className="rl-join__lead">
-        A relayer sends people’s private transactions, pays the gas and earns the fee each one
-        agrees to. Anyone can run one. Moor runs one too, under the same rules and with no head
-        start.
+        A Relayer Agent sends people’s private transactions, pays the gas and earns the fee each one
+        agrees to. It works unattended, and anyone can run one. Moor runs one too, under the same
+        rules and with no head start.
       </p>
       <Before burn={!!live?.rules.router} />
       <Rules live={live} />

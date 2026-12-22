@@ -55,7 +55,7 @@ describe('relayer pages before the registry exists', () => {
     expect(screen.getByRole('searchbox', { name: 'Search relayers' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Sort relayers: Most stake' })).toBeInTheDocument();
     expect(screen.getByText('No relayers registered yet')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Run a relayer/ })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: /Run an agent/ })).toHaveAttribute(
       'href',
       '/relayers/join',
     );
@@ -97,9 +97,9 @@ describe('relayer pages before the registry exists', () => {
     window.history.replaceState(null, '', '/relayers/join');
     render(<App />);
     expect(
-      await screen.findByRole('heading', { level: 1, name: 'Run a relayer' }),
+      await screen.findByRole('heading', { level: 1, name: 'Run a Relayer Agent' }),
     ).toBeInTheDocument();
-    expect(document.title).toBe('Run a relayer');
+    expect(document.title).toBe('Run a Relayer Agent');
     expect(screen.getByRole('heading', { name: 'Before you register' })).toBeInTheDocument();
     expect(screen.getAllByText('Not set yet')).toHaveLength(3);
     const url = screen.getByRole('textbox', { name: /URL/ });
@@ -266,7 +266,7 @@ describe('relayer list, fed a fixture', () => {
     expect(rows[0]).toHaveAttribute('href', `/relayers/${A}`);
     expect(screen.getByText('75% of active stake')).toBeInTheDocument();
     expect(screen.getByText(/A relayer outside that range isn’t picked first/)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Run a relayer/ })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: /Run an agent/ })).toHaveAttribute(
       'href',
       '/relayers/join',
     );

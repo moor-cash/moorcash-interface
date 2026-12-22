@@ -1024,19 +1024,6 @@
   margin-top: 4px;
   font-size: var(--fs-ui);
 }
-/* A literal header on its own line, so it never breaks mid-token. */
-.rl-codeline {
-  display: block;
-  width: fit-content;
-  max-width: 100%;
-  margin-top: var(--s-2);
-  padding: var(--s-1) var(--s-2);
-  border-radius: var(--r-xs);
-  background: var(--well);
-  box-shadow: var(--ring);
-  overflow-x: auto;
-  white-space: nowrap;
-}
 /* An unset rule reads as a state, not a faded value, so it sits in a chip next to the set ones. */
 .rl-rules__rows div {
   align-items: center;

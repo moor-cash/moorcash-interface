@@ -11,7 +11,7 @@ updated: 2026-12-21
 
 A relayer sends your private transaction to the chain for you and pays its gas. Because the relayer's address appears as the sender, your own wallet stays off the transaction.
 
-Anyone can run a relayer. Moor runs one too, on the same terms as everyone else: it is registered and staked, burns part of its stake on every transaction, and the app picks it by the same random draw as the rest, with no preference. The [list](/relayers) marks it "Run by Moor", so you can choose another one or send from your own wallet.
+Anyone can run a Relayer Agent, the software that relays unattended. Moor runs one too, on the same terms as everyone else: it is registered and staked, burns part of its stake on every transaction, and the app picks it by the same random draw as the rest, with no preference. The [list](/relayers) marks it "Run by Moor", so you can choose another one or send from your own wallet.
 
 ## How the app picks one
 
@@ -55,8 +55,8 @@ If no relayer takes fees on that chain, or the fee can be paid neither from the 
 
 Sending from your own wallet always works. No relayer can stop you from using Moor.
 
-## Running a relayer
+## Running a Relayer Agent
 
-Anyone can run one, on the same terms as Moor's. Register in the registry on Robinhood Chain with a stake, publish a fee list at `{your url}/fees` over https, and send the transactions you receive through the relay router, which burns part of your stake per transaction. A reference relayer and its API live in their own repository, apart from the app. If you run one, you are responsible for following the law that applies to you.
+Anyone can run one, on the same terms as Moor's, and nobody has to approve you. You need a server, a public https address, a wallet with a little gas money, and a stake in the registry on Robinhood Chain. The agent runs the relayer for you: it publishes your fee list at `{your url}/fees`, sends the transactions it receives through the relay router, which burns part of your stake per transaction, and restarts the relayer when it stops. It pauses when something looks wrong and alerts you when gas money or stake runs low. It cannot move your funds. Follow the [setup guide](https://github.com/moor-cash/moorcash-relayer/blob/main/docs/operations.md). If you run one, you are responsible for following the law that applies to you.
 
 Register, add stake and manage your listing on the [Relayer Agent page](/relayers/join).

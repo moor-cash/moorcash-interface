@@ -16,7 +16,7 @@ On a public blockchain, everyone can see what your wallet holds and everyone you
 - **The pool.** On each chain, Moor keeps a shared pool of funds in smart contracts. Inside the pool, balances are notes: encrypted records that only their owner can read.
 - **Proofs.** To spend a note, your browser builds a zero-knowledge proof that you own it and have not spent it before. The contract checks the proof without learning which note it was.
 - **Your keys.** Your private balance is opened by your normal wallet. You sign a message once per chain, and the app turns that signature into your Moor keys. Nothing extra to back up.
-- **Relayers.** A relayer can send your private transactions for you, so your own wallet does not appear as the sender. Anyone can run one; Moor runs one on the same terms as everyone else.
+- **Relayers.** A relayer can send your private transactions for you, so your own wallet does not appear as the sender. Anyone can run a Relayer Agent; Moor runs one on the same terms as everyone else.
 
 ## What you can do
 

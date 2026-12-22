@@ -4,7 +4,7 @@ import { RelayArt } from './art/RelayArt';
 
 const FACTS = [
   ['Your wallet isn’t the sender.', 'A relayer submits the transaction and pays its gas.'],
-  ['Nobody is preferred.', 'Anyone can run a relayer, and the app picks one at random.'],
+  ['Nobody is preferred.', 'Anyone can run a Relayer Agent, and the app picks one at random.'],
   ['You can skip it.', 'Sending from your own wallet always stays an option.'],
 ];
 const DUTIES = [
@@ -15,7 +15,7 @@ const DUTIES = [
 ];
 const LINKS = [
   ['See relayers', '/relayers'],
-  ['Run your own', '/relayers/join'],
+  ['Run a Relayer Agent', '/relayers/join'],
 ] as const;
 
 export function Relayer() {

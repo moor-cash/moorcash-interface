@@ -79,7 +79,7 @@ function titleOf(route: Route): string {
       return route.view === 'relayer'
         ? `Relayer ${shortHex(route.address)}`
         : route.view === 'join'
-          ? 'Run a relayer'
+          ? 'Run a Relayer Agent'
           : route.view === 'example'
             ? 'Example relayer'
             : 'Relayer Agent';

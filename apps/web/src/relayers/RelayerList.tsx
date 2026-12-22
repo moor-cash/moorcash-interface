@@ -33,7 +33,7 @@ import { nowSeconds } from '../components/chain/useNow';
 import { useUnstakeState } from './hooks';
 
 const SUB =
-  'They send private transactions for you. Anyone can run one; Moor runs one on the same terms as everyone else.';
+  'They send private transactions for you. Anyone can run a Relayer Agent; Moor runs one on the same terms as everyone else.';
 
 function Head({ mine }: { mine: RelayerAccount | null }) {
   return (
@@ -50,7 +50,7 @@ function Head({ mine }: { mine: RelayerAccount | null }) {
       ) : (
         <Link className="act act--sm act--accent vbtn" href={`${RELAYERS_PATH}/join`}>
           <AddLinear size={16} aria-hidden="true" />
-          Run a relayer
+          Run an agent
         </Link>
       )}
     </header>
