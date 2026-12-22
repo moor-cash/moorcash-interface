@@ -216,41 +216,12 @@ export const NO_ROUTE = 'No Uniswap pool trades this pair';
 /** Price protection of 1 (100%) means no protection: the swap fills at any price. */
 export const NO_PROTECTION = 1;
 
-/** Below this much of the native coin in the private balance, a deposit of another token suggests adding some. */
-export const NATIVE_NUDGE_USD = 5;
+/** The least native coin worth depositing just to pay relayers. */
+const FEE_TOP_UP_USD = 5;
 
-/**
- * Where relayers can only be paid from a private note of the native coin, a deposit of only tokens would leave every
- * private action sent from the wallet. Returns how much native coin to suggest moving in too, or null when no nudge
- * applies: the fee comes out of the amount (ADR-0049), the wallet sends anyway, the deposit is the native coin, the
- * private side already holds enough, the wallet has none, or the price is unknown.
- */
-export function nativeNudge({
-  depositing,
-  native,
-  relay,
-  feeFromAmount,
-  privateNative,
-  walletNative,
-  price,
-}: {
-  depositing: Symbol;
-  native: Symbol;
-  relay: 'network' | 'self';
-  feeFromAmount: boolean;
-  privateNative: number;
-  walletNative: number;
-  price: number | null;
-}): number | null {
-  if (feeFromAmount || relay === 'self' || depositing === native || !price || walletNative <= 0)
-    return null;
-  if (privateNative * price >= NATIVE_NUDGE_USD) return null;
-  return Math.min(NATIVE_NUDGE_USD / price, walletNative);
-}
-
-/** How much native coin to suggest when a relayer fee has no note to come from: the nudge's amount, or three fees if more. */
+/** How much native coin to suggest when a relayer fee has no note to come from: about five dollars, or three fees if more. */
 export const feeTopUp = (fee: number, price: number | null) =>
-  Math.max(price ? NATIVE_NUDGE_USD / price : 0, fee * 3);
+  Math.max(price ? FEE_TOP_UP_USD / price : 0, fee * 3);
 
 /** A fee rate as shown everywhere in the app, e.g. 0.0015 as "0.15%". */
 export const feePct = (rate: number) => `${(rate * 100).toFixed(2)}%`;

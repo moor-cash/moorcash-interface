@@ -34,14 +34,10 @@ import {
   feePct,
   NETWORK_CHOICES,
   depositable,
-  floorTo,
-  nativeNudge,
   poolAction,
-  priceOf,
   stableFor,
   fmt,
   shareText,
-  toInput,
   tokensFor,
   paid,
   PRIVATE_BALANCE,
@@ -54,7 +50,6 @@ import {
   type Symbol,
 } from '../lib/market';
 import { depositedText, scanLags } from '../lib/catchUp';
-import { poolChain } from '../lib/poolChains';
 import { NETWORKS } from '../lib/onchain';
 import { useMask, useSession } from '../lib/session';
 import { sanctionsBlock, useSanctions } from '../lib/sanctions';
@@ -244,8 +239,7 @@ function MoveInButton({
 
 /** Moves a token from the connected wallet into the private balance. Public onchain; the fee comes out of the amount. */
 function MoveInForm({ onDone }: { onDone: (message: string) => void }) {
-  const { publicBalance, privateBalance, walletShort, walletAddress, chain, settings } =
-    useSession();
+  const { publicBalance, walletShort, walletAddress, chain, settings } = useSession();
   const [symbol, setSymbol] = useState<Symbol>(stableFor(chain));
   const sanctions = sanctionsBlock(
     useSanctions(chain, walletAddress, settings.rpc || undefined),
@@ -259,15 +253,6 @@ function MoveInForm({ onDone }: { onDone: (message: string) => void }) {
   const moorFee = value * FEE.deposit;
   const arrives = value - moorFee;
   const native = chainOf(chain).native;
-  const nudge = nativeNudge({
-    depositing: symbol,
-    native,
-    relay: settings.relay,
-    feeFromAmount: !!poolChain(chain)?.feeForwarder,
-    privateNative: privateBalance[native] ?? 0,
-    walletNative: publicBalance[native] ?? 0,
-    price: priceOf(native),
-  });
 
   let label = 'Move to private';
   let disabled = false;
@@ -365,22 +350,6 @@ function MoveInForm({ onDone }: { onDone: (message: string) => void }) {
           <dd>Estimated in the review</dd>
         </div>
       </dl>
-      <Reveal show={nudge !== null} gap={10}>
-        <p className="move__note move__nudge">
-          Relayer fees are paid in {native} from your private balance. Add a little {native} too, or
-          private actions will have to be sent from your wallet, which shows it as the sender.{' '}
-          <button
-            type="button"
-            className="chip"
-            onClick={() => {
-              setSymbol(native);
-              setAmount(toInput(floorTo(nudge ?? 0, decimalsOf(native)), decimalsOf(native)));
-            }}
-          >
-            Move {fmt(floorTo(nudge ?? 0, decimalsOf(native)), decimalsOf(native))} {native}
-          </button>
-        </p>
-      </Reveal>
       <p className="move__note">
         Public onchain: your wallet {walletShort}, {symbol} and the amount.
       </p>

@@ -1,24 +1,18 @@
 import { useState } from 'react';
 import {
   chainOf,
-  decimalsOf,
   FEE,
   feePct,
   depositable,
-  floorTo,
   fmt,
-  nativeNudge,
   paid,
   poolAction,
-  priceOf,
   PRIVATE_BALANCE,
   stableFor,
-  toInput,
   usdOf,
   type Symbol,
 } from '../lib/market';
 import { depositedText } from '../lib/catchUp';
-import { poolChain } from '../lib/poolChains';
 import { plainSymbol } from '../lib/tokens';
 import { usePoolLive } from '../lib/pool';
 import { useSession, type NewActivity } from '../lib/session';
@@ -27,7 +21,6 @@ import { sanctionsBlock, useSanctions } from '../lib/sanctions';
 import { localToken, useLocalAction } from '../lib/localAction';
 import { Well } from '../components/Well';
 import { Reveal } from '../components/Presence';
-import { Term } from '../components/InfoTip';
 import { feeSummary } from './privacy';
 import { ActionButton, Details, FeeCell, TradeSummary } from './parts';
 import { resultAmount, useInlineRun } from './inlineRun';
@@ -43,7 +36,6 @@ export function PrivateDeposit() {
   const {
     publicBalance,
     publicByChain,
-    privateBalance,
     balanceStatus,
     refreshBalance,
     walletShort,
@@ -74,15 +66,6 @@ export function PrivateDeposit() {
   const moorFee = value * FEE.deposit;
   const arrives = value - moorFee;
   const native = chainOf(chain).native;
-  const nudge = nativeNudge({
-    depositing: token,
-    native,
-    relay: settings.relay,
-    feeFromAmount: !!poolChain(chain)?.feeForwarder,
-    privateNative: privateBalance[native] ?? 0,
-    walletNative: publicBalance[native] ?? 0,
-    price: priceOf(native),
-  });
 
   let label = 'Deposit';
   let disabled = false;
@@ -167,26 +150,6 @@ export function PrivateDeposit() {
             ]}
           />
         </TradeSummary>
-      </Reveal>
-      <Reveal show={nudge !== null} gap={8}>
-        <p className="rate__note tnote">
-          <Term
-            tip={`Relayer fees are paid in ${native} from your private balance. Without it, later private actions are sent from your wallet, which shows it as the sender.`}
-            label={`Why add ${native}?`}
-          >
-            {`Add a little ${native} for relayer fees.`}
-          </Term>{' '}
-          <button
-            type="button"
-            className="chip"
-            onClick={() => {
-              setToken(native);
-              setAmount(toInput(floorTo(nudge ?? 0, decimalsOf(native)), decimalsOf(native)));
-            }}
-          >
-            Deposit {fmt(floorTo(nudge ?? 0, decimalsOf(native)), decimalsOf(native))} {native}
-          </button>
-        </p>
       </Reveal>
       <ActionButton
         label={action.label}

@@ -8,7 +8,6 @@ import {
   feePct,
   floorTo,
   fmt,
-  nativeNudge,
   poolAction,
   poolLive,
   priceOf,
@@ -199,35 +198,6 @@ describe('chain availability', () => {
     expect(startChain({ rpc: '', chainId: 31337 } as Parameters<typeof startChain>[0])).toBe(
       'local',
     );
-  });
-});
-
-describe('native coin nudge on deposit', () => {
-  const base = {
-    depositing: 'USDC' as const,
-    native: 'ETH' as const,
-    relay: 'network' as const,
-    feeFromAmount: false,
-    privateNative: 0,
-    walletNative: 1,
-    price: 2500,
-  };
-
-  it('suggests about five dollars of the native coin', () => {
-    expect(nativeNudge(base)).toBeCloseTo(0.002, 12);
-  });
-
-  it('never suggests more than the wallet holds', () => {
-    expect(nativeNudge({ ...base, walletNative: 0.001 })).toBe(0.001);
-  });
-
-  it('stays quiet when it does not apply', () => {
-    expect(nativeNudge({ ...base, depositing: 'ETH' })).toBeNull();
-    expect(nativeNudge({ ...base, relay: 'self' })).toBeNull();
-    expect(nativeNudge({ ...base, feeFromAmount: true })).toBeNull();
-    expect(nativeNudge({ ...base, privateNative: 0.002 })).toBeNull();
-    expect(nativeNudge({ ...base, walletNative: 0 })).toBeNull();
-    expect(nativeNudge({ ...base, price: null })).toBeNull();
   });
 });
 
