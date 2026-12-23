@@ -3,7 +3,7 @@ import { AnimatePresence, m } from 'motion/react';
 
 import { EASE, useTicker } from '../motion';
 import './agent.css';
-import { clamp, randoms, useCanvas } from './canvas';
+import { clamp, randoms, smooth, useCanvas } from './canvas';
 
 /* The Relayer Agent's two jobs: transactions passing through it, then what it checks about itself each minute. */
 
@@ -54,58 +54,79 @@ const STEPS = [
   ['Sends', 'it and pays the gas'],
   ['Earns', 'the fee it carries'],
 ] as const;
-/** Minutes on the board's clock a transaction takes from one step to the next. */
-const STEP_TIME = 1.5;
-const CROSSING = STEP_TIME * (STEPS.length - 1);
-/** Room for a step's ring at the canvas edge. */
-const NODE = 8;
+/** Seconds a transaction spends in each step: quickest while it is sent, slowing as it settles at the far end. */
+const STAYS = [2.8, 2.8, 1.5, 4.4];
+const CROSSING = STAYS.reduce((sum, s) => sum + s, 0);
+const PER_SECOND = 36;
+const ROWS = 9;
 
-/** Whether a transaction came in that minute. None do while the agent is paused or not answering. */
-const arrives = (minute: number) =>
-  !isHigh(minute) && !isDown(minute) && NOISE[(((minute * 13) % 997) + 997) % 997]! < 0.62;
+const noise = (i: number) => NOISE[((i % 997) + 997) % 997]!;
 
-/** Along the track in steps: a short stop at each one, then on to the next. */
-function along(age: number) {
-  const step = Math.min(Math.floor(age / STEP_TIME), STEPS.length - 1);
-  const moving = clamp((age / STEP_TIME - step - 0.35) / 0.65);
-  return Math.min(step + moving * moving * (3 - 2 * moving), STEPS.length - 1);
+/** The step a transaction is in at `age`, and how far through it. */
+function stage(age: number) {
+  let left = age;
+  let i = 0;
+  while (i < STAYS.length - 1 && left >= STAYS[i]!) left -= STAYS[i++]!;
+  return { i, through: clamp(left / STAYS[i]!) };
 }
 
-/** Transactions crossing the four steps, on the same clock as the checks below. */
-function Track({ minute }: { minute: number }) {
+/**
+ * Transactions crossing the board: they come in scattered, fall into rows once checked, turn green as they are sent and
+ * pack together at the end. A few fail the check and go no further; none come in while the agent is paused.
+ */
+function Stream({ minute }: { minute: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const last = useRef({ minute, at: 0 });
+  const lead = useRef<number | null>(null);
   useCanvas(ref, ({ ctx, w, h, t, still, color }) => {
     if (last.current.minute !== minute) last.current = { minute, at: t };
-    const now = minute + (still ? 0 : clamp(t - last.current.at));
-    const gap = w / STEPS.length;
-    const y = h / 2;
-    const [line, fine] = [color('--hm-edge'), color('--art-green')];
-    ctx.fillStyle = line;
-    ctx.fillRect(NODE, y - 0.5, gap * (STEPS.length - 1), 1);
+    // The board's clock ticks once a second and never quite evenly; following it loosely keeps the stream smooth.
+    const target = minute + (still ? 0 : clamp(t - last.current.at)) - t;
+    lead.current =
+      lead.current === null || still ? target : lead.current + (target - lead.current) * 0.12;
+    const now = t + lead.current;
 
-    const lit = STEPS.map(() => 0);
-    ctx.fillStyle = fine;
-    for (let i = minute; i > minute - CROSSING - 2; i--) {
-      if (!arrives(i)) continue;
-      const age = now - i;
-      const at = along(age);
-      const x = NODE + at * gap;
-      const nearest = Math.round(at);
-      lit[nearest] = Math.max(lit[nearest]!, 1 - Math.abs(at - nearest) * 5);
-      ctx.globalAlpha = clamp(age * 3) * clamp((CROSSING + 0.9 - age) * 2);
+    const [edge, plain, fine, warn] = [
+      color('--hm-edge'),
+      color('--hm-mute'),
+      color('--art-green'),
+      color('--art-orange'),
+    ];
+    const step = w / STEPS.length;
+    ctx.fillStyle = edge;
+    for (let i = 1; i < STEPS.length; i++) ctx.fillRect(Math.round(i * step), 0, 1, h);
+
+    const size = w < 480 ? 2 : 3;
+    const row = (h - size) / (ROWS - 1);
+    const rate = w < 480 ? PER_SECOND / 2 : PER_SECOND;
+    const newest = Math.floor(now * rate);
+    for (let k = newest; k > newest - CROSSING * rate; k--) {
+      const born = k / rate;
+      if (isHigh(Math.floor(born)) || isDown(Math.floor(born))) continue;
+      const age = now - born;
+      const { i, through } = stage(age);
+      const fails = noise(k * 11) < 0.06;
+      if (fails && i > 1) continue;
+
+      const eased = i === 3 ? 1 - (1 - through) ** 1.9 : through;
+      const x = (i + eased) * step;
+      const loose = noise(k * 7) * (h - size);
+      const lane = ((k * 5) % ROWS) * row;
+      const tidy = i === 0 ? 0 : i === 1 ? smooth(through * 2) : 1;
+      const y = loose + (lane - loose) * tidy;
+
+      ctx.globalAlpha =
+        clamp(age * 1.5) *
+        (i < 2 ? 0.8 : 1) *
+        (fails && i === 1 ? 1 - smooth(through * 1.6) : 1) *
+        (i === 3 ? 1 - smooth((through - 0.82) / 0.18) : 1);
+      ctx.fillStyle = i >= 2 ? fine : fails && i === 1 ? warn : plain;
+      const trail = i === 2 ? Math.sin(through * Math.PI) * step * 0.1 : 0;
       ctx.beginPath();
-      ctx.arc(x, y, 3, 0, Math.PI * 2);
+      ctx.roundRect(x - trail, y, size + trail, size, size / 2);
       ctx.fill();
     }
-    lit.forEach((on, i) => {
-      ctx.globalAlpha = 1;
-      ctx.lineWidth = 1.5;
-      ctx.strokeStyle = on > 0 ? fine : line;
-      ctx.beginPath();
-      ctx.arc(NODE + i * gap, y, 6.5, 0, Math.PI * 2);
-      ctx.stroke();
-    });
+    ctx.globalAlpha = 1;
   });
   return <canvas ref={ref} />;
 }
@@ -149,8 +170,8 @@ export function AgentArt() {
         <span>Sends transactions</span>
         <b data-paused={paused || undefined}>{paused ? 'Paused' : 'Relaying'}</b>
       </header>
-      <div className="ag__track">
-        <Track minute={minute} />
+      <div className="ag__stream">
+        <Stream minute={minute} />
         <ol>
           {STEPS.map(([lead, rest]) => (
             <li key={lead}>

@@ -124,67 +124,40 @@
   }
   .home .art-flow ol {
     align-content: center;
+    gap: 8px;
   }
-  /* One line runs down through the steps. The step it is in opens; the others wait as titles. */
+  /* A thin line to each step, filled by the scroll. The step it is in opens; the others wait as titles. */
   .home .art-flow li {
-    --rail: color-mix(in srgb, var(--ink) 14%, transparent);
     --glide: cubic-bezier(0.16, 1, 0.3, 1);
     grid-area: auto;
-    padding: 0 0 30px 40px;
+    padding: 10px 0 10px 32px;
     border: 0;
     opacity: 1;
-  }
-  .home .art-flow li:last-child {
-    padding-bottom: 0;
   }
   .home .art-flow li::before,
   .home .art-flow li > i {
     position: absolute;
-    inset: 20px auto -20px 6px;
+    inset: 0 auto 0 0;
     width: 2px;
     height: auto;
     border-radius: 1px;
   }
-  .home .art-flow li:last-child::before,
-  .home .art-flow li:last-child > i {
-    bottom: 0;
-  }
   .home .art-flow li::before {
     content: '';
-    background: var(--rail);
-  }
-  /* Closed, the last step has nothing below its mark for the line to run to. */
-  .home .art-flow li:last-child:not([data-active])::before {
-    opacity: 0;
+    background: color-mix(in srgb, var(--ink) 11%, transparent);
   }
   .home .art-flow li > i {
+    background: linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--art-green) 20%, transparent),
+      var(--art-green)
+    );
     transform: scaleY(var(--fill, 0));
     transform-origin: top;
+    transition: opacity 420ms ease;
   }
-  .home .art-flow li::after {
-    content: '';
-    position: absolute;
-    top: 13px;
-    left: 0;
-    z-index: 1;
-    width: 14px;
-    height: 14px;
-    border: 2px solid color-mix(in srgb, var(--ink) 22%, var(--bg));
-    border-radius: 50%;
-    background: var(--bg);
-    box-shadow: 0 0 0 5px var(--bg);
-    transition:
-      border-color 320ms ease,
-      border-width 420ms var(--glide);
-  }
-  .home .art-flow li[data-reached]::after {
-    border-color: var(--art-green);
-  }
-  .home .art-flow li[data-reached]:not([data-active])::after {
-    border-width: 7px;
-  }
-  .home .art-flow li[data-active]::after {
-    border-width: 4px;
+  .home .art-flow li:not([data-active]) > i {
+    opacity: 0.4;
   }
   .home .art-flow h3 {
     font-size: 28px;

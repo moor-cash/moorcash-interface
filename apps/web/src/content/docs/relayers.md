@@ -11,7 +11,7 @@ updated: 2026-12-21
 
 A relayer sends your private transaction to the chain for you and pays its gas. Because the relayer's address appears as the sender, your own wallet stays off the transaction.
 
-Anyone can run a Relayer Agent, the software that relays unattended. Moor will run one too, on the same terms as everyone else: it will register and stake, burn part of its stake on every transaction, and be picked by the same random draw as the rest, with no preference. The [list](/relayers) will mark it "Run by Moor", so you can choose another one or send from your own wallet.
+Anyone can run a Relayer Agent, an agent that sends transactions and looks after itself unattended. Moor will run one too, on the same terms as everyone else: it will register and stake, burn part of its stake on every transaction, and be picked by the same random draw as the rest, with no preference. The [list](/relayers) will mark it "Run by Moor", so you can choose another one or send from your own wallet.
 
 ## How the app picks one
 

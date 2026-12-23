@@ -48,8 +48,8 @@ export function Relayer() {
               Relayer Agent <span>sends your transactions</span>
             </h3>
             <p>
-              The software that sends private transactions for people, pays the gas and earns the
-              fee. It also looks after itself, day and night, so nobody has to sit and watch it.
+              An agent that sends private transactions for people, pays the gas and earns the fee.
+              It also looks after itself, day and night, so nobody has to sit and watch it.
             </p>
             <ul>
               {DUTIES.map((d) => (
