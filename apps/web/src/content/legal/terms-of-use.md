@@ -1,6 +1,6 @@
 # Terms of Use
 
-Last Updated: December 22, 2026
+Last Updated: December 23, 2026
 
 ## Introduction
 
@@ -49,14 +49,14 @@ Through the Interface you can:
 - **Deposit** tokens from your own wallet into your private balance.
 - **Receive** to a fresh Moor address whenever you ask for one.
 - **Private Send** to another Moor address, with the recipient and amount hidden. The sender is hidden too when a relayer sends it; sent from your own wallet, that wallet is public.
-- **Private Swap** one token for another inside your private balance, through the Protocol's swap adapter, which trades on Uniswap v2, v3 and v4 pools and, through routes of calls, on other venues such as launchpad bonding curves on that chain. Any ERC-20 token that trades there can be swapped into, deposited, sent and withdrawn; a token without a vault gets one the first time it is deposited or swapped into.
+- **Private Swap** one token for another inside your private balance, through the Protocol's swap adapter, which trades on Uniswap v2, v3 and v4 pools and, through routes of calls, on other venues such as launchpad bonding curves on that chain. Any ERC-20 token that trades there can be swapped into, deposited, sent and withdrawn; a token without a reserve gets one the first time it is deposited or swapped into.
 - **Withdraw** to any wallet, your own included.
 
 The Interface offers private features only. Private Swap comes after Deposit, Private Send and Withdraw in the delivery plan.
 
 ### 2.3 Non-custodial nature
 
-We never hold your funds or your keys. Your funds sit in contracts that have no owner and no admin. Nobody, Moor included, can move, freeze or recover them through the contracts as deployed. A vote of Moor token holders can replace the contracts' code after a 7-day wait (see section 3.1). Some token issuers can freeze addresses, including a Moor vault, and chain operators can delay or block transactions (see section 3.1).
+We never hold your funds or your keys. Your funds sit in contracts that have no owner and no admin. Nobody, Moor included, can move, freeze or recover them through the contracts as deployed. A vote of Moor token holders can replace the contracts' code after a 5-day wait (see section 3.1). Some token issuers can freeze addresses, including a Moor reserve, and chain operators can delay or block transactions (see section 3.1).
 
 We are not a bank, exchange, broker or money transmitter. We do not take deposits, match orders, set prices or move money for anyone.
 
@@ -80,7 +80,7 @@ Moor is not live. No Moor contract is deployed on a main network. The first depl
 | Withdraw to any wallet, your own included | 0.15% of the amount entered |
 | Private Swap                              | 0.20% of the amount entered |
 
-The Moor fee is written into the contracts. Changing it takes a contract upgrade approved by a vote of Moor token holders, which then waits 7 days before it applies. Fees collect in each token's vault, apart from user funds, and anyone can send them on to one fixed fee address. Nobody can redirect them.
+The Moor fee is written into the contracts. Changing it takes a contract upgrade approved by a vote of Moor token holders, which then waits 5 days before it applies. Fees collect in each token's reserve, apart from user funds, and anyone can send them on to one fixed fee address. Nobody can redirect them.
 
 If a relayer sends your transaction, you also pay that relayer's own fee. The relayer sets it and is paid in the chain's native coin, from your private balance or out of the amount you move (section 16.2). Moor takes no share of other relayers' fees. If you send a transaction from your own wallet, you pay network gas. The Interface shows every fee before you confirm. The [Fees](/docs/fees) page has the details.
 
@@ -92,13 +92,13 @@ Using Moor carries real risk. By using the Services you accept these risks:
 
 - **Experimental software.** Moor is new. The circuit, contracts and Interface may contain bugs that lose funds. The trusted setup ceremony is done; the independent cryptographic review has not happened yet.
 - **Circuit and proof risk.** Moor relies on one zero-knowledge circuit and its proofs (Groth16 on BLS12-381). A bug in the circuit, or a flaw in the setup ceremony, could let someone make false proofs and take funds. A bug in the shared circuit or pool could be used against every token on every chain where Moor is deployed.
-- **Contract risk.** The contracts have no admin and no pause. If someone exploits a bug, nobody can stop it in time. A fix needs an upgrade through a token-holder vote and its 7-day wait. Each token's losses are limited to what that token's vault holds.
-- **Governance risk.** The Pool, the Vaults, the swap adapter, the relayer registry and the relay router can be upgraded through the Moor governance contract, after Moor token holders vote for it (0.1% of the supply locked to propose, a 5-day vote, at least 10% of the supply voting, more votes for than against) and a 7-day wait. An upgrade replaces the code that holds your funds. If one holder or a group controls enough tokens to pass a proposal, they could replace that code with code that takes funds once the wait ends. Before the Moor token exists and is set in the governance contract, nobody can upgrade anything. Watch for proposals and withdraw during the wait if you don't accept one.
+- **Contract risk.** The contracts have no admin and no pause. If someone exploits a bug, nobody can stop it in time. A fix needs an upgrade through a token-holder vote and its 5-day wait. Each token's losses are limited to what that token's reserve holds.
+- **Governance risk.** The Pool, the Reserves, the swap adapter, the relayer registry and the relay router can be upgraded through the Moor governance contract, after Moor token holders vote for it (0.1% of the supply locked to propose, a 5-day vote, at least 10% of the supply voting for it, more votes for than against) and a 5-day wait. An upgrade replaces the code that holds your funds. If one holder or a group controls enough tokens to pass a proposal, they could replace that code with code that takes funds once the wait ends. Before the Moor token exists and is set in the governance contract, nobody can upgrade anything. Watch for proposals and withdraw during the wait if you don't accept one.
 - **Cryptographic risk.** Moor relies on Groth16, the Poseidon2 hash and standard encryption. A break in any of them, including one by a future quantum computer, could expose or endanger funds and history. The note encryption is not quantum-safe.
 - **Chain risk.** Each blockchain has operators with their own powers. On Robinhood Chain, the first chain, the operator screens transactions, can block or delay them, and can upgrade the chain itself. The same kind of risk applies to every later chain. Moor works only as well as the chain under it.
-- **Token risk.** Some token issuers can freeze addresses. If an issuer freezes the Moor vault for its token, that token is stuck there. Other tokens are not affected. Tokens bridged by a custodian, such as Binance-Peg tokens on BNB Chain, also depend on that custodian.
+- **Token risk.** Some token issuers can freeze addresses. If an issuer freezes the Moor reserve for its token, that token is stuck there. Other tokens are not affected. Tokens bridged by a custodian, such as Binance-Peg tokens on BNB Chain, also depend on that custodian.
 - **Relayer risk.** Any relayer, ours included, can be offline, refuse your transaction or charge more than you expect, and other relayers can log your IP address. If no relayer takes fees on a chain, or the fee can be paid neither from the token nor from your private native coin, the Interface sends from your own wallet instead and says so before you confirm. Your wallet is then the public sender.
-- **Unlisted tokens.** Anyone can bring any token into the Protocol, and nobody reviews it. We list a few dozen tokens because they trade the most, which is not a recommendation or a promise about any of them; every other token is one you choose at your own risk. Its contract can charge fees on transfers, change or shrink balances, block addresses, stop working or be worthless, and its name and symbol can imitate another token. The Interface labels unlisted tokens with part of their address and marks one that goes by a listed token's name, but it cannot tell an honest token from a dishonest one. Losses from a token stay with that token's vault and its holders.
+- **Unlisted tokens.** Anyone can bring any token into the Protocol, and nobody reviews it. We list a few dozen tokens because they trade the most, which is not a recommendation or a promise about any of them; every other token is one you choose at your own risk. Its contract can charge fees on transfers, change or shrink balances, block addresses, stop working or be worthless, and its name and symbol can imitate another token. The Interface labels unlisted tokens with part of their address and marks one that goes by a listed token's name, but it cannot tell an honest token from a dishonest one. Losses from a token stay with that token's reserve and its holders.
 - **Swap risk.** Private Swaps trade on Uniswap pools and launchpad curves that we do not run. A thin or manipulated market can give a bad price, a launchpad can charge taxes on early buys, cap a buy or stop trading when its token graduates, and a pool with a hook runs its own code during the swap. Your minimum output stops a swap from filling below it, and the price you are quoted can move before the swap runs. A swap through a launchpad or a hooked pool runs a list of calls you accept in the review; it can lose that swap's input but cannot reach other funds in the Protocol.
 - **Key risk.** Your keys come from your wallet's signature. If you lose that wallet, you lose your private balance. If someone gets the signature, they can see and spend your private balance on that chain.
 - **Privacy risk.** Privacy depends on how many people use the pool and how you use it. Each chain has its own pool, and a new pool starts empty. A small pool hides little. Each token's holders form their own crowd, so a token that few people hold through Moor hides you far less than ETH or USDG. Withdrawing soon after depositing, using unusual amounts or reusing addresses can link your activity.
@@ -211,7 +211,7 @@ We try to keep the Interface and its documentation accurate, but they can be inc
 
 ### 8.6 No control over the Protocol
 
-We do not control a Moor deployment, and neither does a relayer. The only way to change one is an upgrade approved by a vote of Moor token holders, which applies 7 days after the vote at the earliest; we hold no vote except through any tokens we own, like any holder. We cannot reverse a transaction, freeze or seize funds, recover a lost balance, block an address or return funds sent by mistake. We cannot do those things on anyone's request either, because the contracts offer no way to do them.
+We do not control a Moor deployment, and neither does a relayer. The only way to change one is an upgrade approved by a vote of Moor token holders, which applies 5 days after the vote at the earliest; we hold no vote except through any tokens we own, like any holder. We cannot reverse a transaction, freeze or seize funds, recover a lost balance, block an address or return funds sent by mistake. We cannot do those things on anyone's request either, because the contracts offer no way to do them.
 
 ## 9.0 Limitation of liability
 

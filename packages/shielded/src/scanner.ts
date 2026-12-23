@@ -72,12 +72,12 @@ export type PoolEvent =
     })
   /** The FeeForwarder paid out a one-time address, by a release or a claim. */
   | (EventPosition & { type: 'settled'; account: Address })
-  /** A token's vault taking a deposit in, paying out, or keeping a MOOR fee; `address(0)` is the native coin. */
-  | (EventPosition & { type: 'vault'; token: Address; amount: bigint } & VaultMove);
+  /** A token's reserve taking a deposit in, paying out, or keeping a MOOR fee; `address(0)` is the native coin. */
+  | (EventPosition & { type: 'reserve'; token: Address; amount: bigint } & ReserveMove);
 
-type VaultMove = { move: 'deposited' | 'paid'; account: Address } | { move: 'fee' };
+type ReserveMove = { move: 'deposited' | 'paid'; account: Address } | { move: 'fee' };
 
-type VaultEvent = Extract<PoolEvent, { type: 'vault' }>;
+type ReserveEvent = Extract<PoolEvent, { type: 'reserve' }>;
 
 type SwapEvent = Extract<PoolEvent, { type: 'swap' }>;
 
@@ -100,8 +100,8 @@ interface TransactionScan {
   /** Memos of the outputs this account made for itself: a withdrawal's terms are spread over them. */
   ownMemos: Uint8Array[];
   payments: SentPayment[];
-  /** What the vaults logged after the outputs: a transfer in or out, its fee, then what the relayer was paid. */
-  vault: VaultEvent[];
+  /** What the reserves logged after the outputs: a transfer in or out, its fee, then what the relayer was paid. */
+  reserve: ReserveEvent[];
   /** One-time addresses paid out while this was the latest transaction. */
   released: Address[];
   /** This account's notes among the outputs, marked `received` at the end when someone else built the transaction. */
@@ -113,7 +113,7 @@ export interface PoolEventSource {
   latestBlock(): Promise<bigint>;
   /**
    * The pool's NullifierSpent, SwapExecuted, NoteCommitted and SurplusNoteCommitted events in [fromBlock, toBlock],
-   * with the FeeForwarder's Released and Claimed ones where there is a forwarder and what the pool's vaults logged.
+   * with the FeeForwarder's Released and Claimed ones where there is a forwarder and what the pool's reserves logged.
    */
   events(fromBlock: bigint, toBlock: bigint): Promise<PoolEvent[]>;
   /** When present, the scanner checks its mirror's root against the pool before saving each page. */
@@ -167,7 +167,7 @@ const CONFLICT_TRIES = 3;
  * too small to be charged a fee looks the same and is left out.
  */
 function transferOf(txn: TransactionScan): PublicTransfer | undefined {
-  const [main, fee] = txn.vault;
+  const [main, fee] = txn.reserve;
   if (main === undefined || main.move === 'fee') return undefined;
   const charged = fee?.move === 'fee' && fee.token === main.token ? fee.amount : 0n;
   const terms = parseWithdrawalMemos(txn.ownMemos);
@@ -505,10 +505,10 @@ export class Scanner {
         if (!opened.delete(event.account)) settled.push(event.account);
         continue;
       }
-      if (event.type === 'vault') {
-        // A swap's vaults log before its outputs, while its nullifiers are pending; those are not kept.
+      if (event.type === 'reserve') {
+        // A swap's reserves log before its outputs, while its nullifiers are pending; those are not kept.
         if (pending.length === 0 && current?.nextOutput === OUTPUTS_PER_TRANSACTION) {
-          current.vault.push(event);
+          current.reserve.push(event);
         }
         continue;
       }
@@ -586,7 +586,7 @@ export class Scanner {
           kept: 0n,
           ownMemos: [],
           payments: [],
-          vault: [],
+          reserve: [],
           released: [],
           owned: [],
         };

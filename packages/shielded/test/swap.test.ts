@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { FEE_OUTPUT_SLOT, MAIN_OUTPUTS, swapDataHash, swapFeeOf } from '@moor/circuits';
 import type { CircuitInput } from '@moor/circuits';
-import { poolAbi } from '@moor/contracts';
+import { moorPoolAbi } from '@moor/contracts';
 
 import {
   FeeNoteError,
@@ -118,7 +118,7 @@ describe('private swap builder', () => {
       `0x${tx.swap!.data.surplusCiphertextHash.toString(16).padStart(64, '0')}`,
     );
 
-    const call = decodeFunctionData({ abi: poolAbi, data: tx.data });
+    const call = decodeFunctionData({ abi: moorPoolAbi, data: tx.data });
     expect(call.functionName).toBe('swap');
 
     // The proof: E leaves the input asset, the output-asset notes hold exactly minOut, in one own note.

@@ -3,7 +3,7 @@ import { erc20Abi, parseEventLogs, type Address, type Hex } from 'viem';
 import {
   amountText,
   dateTimeText,
-  governanceAbi,
+  moorGovernanceAbi,
   MAX_COMMENT_BYTES,
   type GovConfig,
   type TokenInfo,
@@ -87,7 +87,7 @@ const send = (ctx: TxContext, request: TxRequest, onStage: (s: TxStage) => void)
     FAILED,
   );
 
-const gov = (ctx: TxContext) => ({ address: ctx.config.address, abi: governanceAbi });
+const gov = (ctx: TxContext) => ({ address: ctx.config.address, abi: moorGovernanceAbi });
 
 /** Step 1 of locking: lets Governance take exactly `amount` of the token. */
 export const approveLock = (ctx: TxContext, amount: bigint, onStage: (s: TxStage) => void) =>
@@ -150,7 +150,7 @@ export async function propose(
     onStage,
   );
   const [created] = parseEventLogs({
-    abi: governanceAbi,
+    abi: moorGovernanceAbi,
     eventName: 'ProposalCreated',
     logs: receipt.logs,
   });

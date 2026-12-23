@@ -2,7 +2,7 @@ import { erc20Abi, type Address } from 'viem';
 
 import { dateTimeText } from './format';
 import type { Eip1193 } from './onchain';
-import { relayerRegistryAbi, type RegistryConfig, type StakeToken } from './relayers';
+import { moorRelayersAbi, type RegistryConfig, type StakeToken } from './relayers';
 import { sendTx, type TxRequest, type TxStage } from './walletTx';
 
 /**
@@ -73,7 +73,7 @@ const send = (ctx: RelayerTxContext, request: TxRequest, onStage: (s: TxStage) =
     REGISTRY_FAILED,
   );
 
-const reg = (ctx: RelayerTxContext) => ({ address: ctx.config.address, abi: relayerRegistryAbi });
+const reg = (ctx: RelayerTxContext) => ({ address: ctx.config.address, abi: moorRelayersAbi });
 
 /** Lets the registry take exactly `amount` of the stake token; never an unlimited allowance. */
 export const approveStake = (

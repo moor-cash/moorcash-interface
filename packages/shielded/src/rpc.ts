@@ -1,4 +1,4 @@
-import { feeForwarderAbi, poolAbi, vaultAbi } from '@moor/contracts';
+import { moorRelayFeesAbi, moorPoolAbi, moorReserveAbi } from '@moor/contracts';
 import { getAbiItem, getAddress, hexToBytes, zeroAddress } from 'viem';
 import type { Address, Hex, PublicClient } from 'viem';
 
@@ -6,15 +6,15 @@ import { evmChain } from './chain';
 import type { PoolEvent, PoolEventSource } from './scanner';
 import type { PoolContext } from './tx';
 
-const nullifierSpent = getAbiItem({ abi: poolAbi, name: 'NullifierSpent' });
-const noteCommitted = getAbiItem({ abi: poolAbi, name: 'NoteCommitted' });
-const swapExecuted = getAbiItem({ abi: poolAbi, name: 'SwapExecuted' });
-const surplusNoteCommitted = getAbiItem({ abi: poolAbi, name: 'SurplusNoteCommitted' });
-const released = getAbiItem({ abi: feeForwarderAbi, name: 'Released' });
-const claimed = getAbiItem({ abi: feeForwarderAbi, name: 'Claimed' });
-const deposited = getAbiItem({ abi: vaultAbi, name: 'Deposited' });
-const paid = getAbiItem({ abi: vaultAbi, name: 'Paid' });
-const feeAccrued = getAbiItem({ abi: vaultAbi, name: 'FeeAccrued' });
+const nullifierSpent = getAbiItem({ abi: moorPoolAbi, name: 'NullifierSpent' });
+const noteCommitted = getAbiItem({ abi: moorPoolAbi, name: 'NoteCommitted' });
+const swapExecuted = getAbiItem({ abi: moorPoolAbi, name: 'SwapExecuted' });
+const surplusNoteCommitted = getAbiItem({ abi: moorPoolAbi, name: 'SurplusNoteCommitted' });
+const released = getAbiItem({ abi: moorRelayFeesAbi, name: 'Released' });
+const claimed = getAbiItem({ abi: moorRelayFeesAbi, name: 'Claimed' });
+const deposited = getAbiItem({ abi: moorReserveAbi, name: 'Deposited' });
+const paid = getAbiItem({ abi: moorReserveAbi, name: 'Paid' });
+const feeAccrued = getAbiItem({ abi: moorReserveAbi, name: 'FeeAccrued' });
 
 /** Block headers asked for at the same time. */
 const BLOCKS_AT_ONCE = 10;
@@ -22,7 +22,7 @@ const BLOCKS_AT_ONCE = 10;
 /**
  * The pool's events over plain JSON-RPC (eth_blockNumber, eth_getLogs, one eth_call for the root check), with the
  * payouts of the chain's FeeForwarder in the same request. Where the pool logged anything, a second request reads all
- * of its vaults over the same blocks. Every request has the same shape whoever is scanning: the contracts and a block
+ * of its reserves over the same blocks. Every request has the same shape whoever is scanning: the contracts and a block
  * range, never a key or an address of the account's own, nor which token it holds.
  */
 export function rpcEventSource(
@@ -30,35 +30,35 @@ export function rpcEventSource(
   pool: Address,
   forwarder?: Address,
 ): PoolEventSource {
-  const readPool = { address: pool, abi: poolAbi } as const;
-  /** Token by vault. A vault never changes, so only tokens not seen yet are looked up. */
-  const vaults = new Map<Address, Address>();
-  const readVaults = async () => {
-    if (vaults.size === 0) {
-      const native = await client.readContract({ ...readPool, functionName: 'nativeVault' });
-      vaults.set(getAddress(native), zeroAddress);
+  const readPool = { address: pool, abi: moorPoolAbi } as const;
+  /** Token by reserve. A reserve never changes, so only tokens not seen yet are looked up. */
+  const reserves = new Map<Address, Address>();
+  const readReserves = async () => {
+    if (reserves.size === 0) {
+      const native = await client.readContract({ ...readPool, functionName: 'nativeReserve' });
+      reserves.set(getAddress(native), zeroAddress);
     }
-    const known = new Set(vaults.values());
+    const known = new Set(reserves.values());
     const tokens = await client.readContract({ ...readPool, functionName: 'tokens' });
     await Promise.all(
       tokens
         .map((token) => getAddress(token))
         .filter((token) => !known.has(token))
         .map(async (token) => {
-          const vault = await client.readContract({
+          const reserve = await client.readContract({
             ...readPool,
-            functionName: 'vaultOf',
+            functionName: 'reserveOf',
             args: [token],
           });
-          if (vault !== zeroAddress) vaults.set(getAddress(vault), token);
+          if (reserve !== zeroAddress) reserves.set(getAddress(reserve), token);
         }),
     );
-    return [...vaults.keys()];
+    return [...reserves.keys()];
   };
 
-  const vaultEvents = async (fromBlock: bigint, toBlock: bigint): Promise<PoolEvent[]> => {
+  const reserveEvents = async (fromBlock: bigint, toBlock: bigint): Promise<PoolEvent[]> => {
     const logs = await client.getLogs({
-      address: await readVaults(),
+      address: await readReserves(),
       events: [deposited, paid, feeAccrued],
       fromBlock,
       toBlock,
@@ -66,9 +66,9 @@ export function rpcEventSource(
     });
     return logs.map((log): PoolEvent => {
       const event = {
-        type: 'vault' as const,
+        type: 'reserve' as const,
         ...positionOf(log),
-        token: vaults.get(getAddress(log.address))!,
+        token: reserves.get(getAddress(log.address))!,
         amount: log.args.amount,
       };
       if (log.eventName === 'Deposited') {
@@ -161,13 +161,13 @@ export function rpcEventSource(
         };
       });
       if (events.length === 0) return events;
-      return withTimes([...events, ...(await vaultEvents(fromBlock, toBlock))]);
+      return withTimes([...events, ...(await reserveEvents(fromBlock, toBlock))]);
     },
 
     isKnownRoot: (root) =>
       client.readContract({
         address: pool,
-        abi: poolAbi,
+        abi: moorPoolAbi,
         functionName: 'isKnownRoot',
         args: [root],
       }),
@@ -191,7 +191,7 @@ const positionOf = (log: {
 export async function readPoolContext(client: PublicClient, pool: Address): Promise<PoolContext> {
   const read = <N extends 'domain' | 'feeAsset' | 'deploymentChainId' | 'wrappedNative'>(
     functionName: N,
-  ) => client.readContract({ address: pool, abi: poolAbi, functionName });
+  ) => client.readContract({ address: pool, abi: moorPoolAbi, functionName });
   const [domain, feeAsset, chainId, wrappedNative] = await Promise.all([
     read('domain'),
     read('feeAsset'),

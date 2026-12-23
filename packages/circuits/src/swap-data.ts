@@ -8,7 +8,7 @@ import { bigIntToBytesBE, bytesToBigIntBE, MAX_VALUE } from './note';
  * layout open until the circuit and contracts are frozen.
  */
 export interface SwapData {
-  /** Token of the output vault; 0 for the native coin. */
+  /** Token of the output reserve; 0 for the native coin. */
   tokenOut: bigint;
   /** The total of the in-proof output-asset notes (publicAmountOut), also the router's amountOutMinimum. */
   minOut: bigint;

@@ -9,6 +9,7 @@ const STATE_LABEL: Record<ProposalState, string> = {
   executed: 'Executed',
   defeated: 'Defeated',
   expired: 'Expired',
+  superseded: 'Replaced by a newer proposal',
 };
 
 /** The proposal's state; the tone eases between colours and the label crossfades when the state moves on. */

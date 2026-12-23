@@ -4,7 +4,7 @@ import type { ChainId } from './market';
 
 /**
  * Tokens beyond a chain's listed ones (ADR-0047): any ERC-20 the user adds by address, and every token that already
- * has a vault in the pool. Their names come from the token contract itself, which anyone can set to anything, so each
+ * has a reserve in the pool. Their names come from the token contract itself, which anyone can set to anything, so each
  * gets a label that cannot pass for a listed token: its symbol, a middle dot and the first four hex digits of its
  * address ("AAPL·aF3D"). Kept per chain in localStorage; nothing here leaves the browser.
  */

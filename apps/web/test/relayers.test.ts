@@ -7,8 +7,8 @@ import { pctText } from '../src/lib/format';
 import {
   MAX_SCANNED,
   filterRows,
-  relayRouterAbi,
-  relayerRegistryAbi,
+  moorRelayAbi,
+  moorRelayersAbi,
   relayerStatus,
   scannedOf,
   sortRows,
@@ -48,11 +48,11 @@ describe('the copied RelayerRegistry and RelayRouter ABIs', () => {
 
   it('has every registry function the relayer pages call', () => {
     for (const name of REGISTRY_CALLS)
-      expect(inAbi(relayerRegistryAbi, 'function'), name).toContain(name);
+      expect(inAbi(moorRelayersAbi, 'function'), name).toContain(name);
   });
 
   it('returns relayerInfo fields in the order the pages read them', () => {
-    const info = relayerRegistryAbi.find((e) => e.type === 'function' && e.name === 'relayerInfo');
+    const info = moorRelayersAbi.find((e) => e.type === 'function' && e.name === 'relayerInfo');
     const components =
       info && 'outputs' in info
         ? ((info.outputs[0] as { components?: readonly { name: string }[] }).components ?? [])
@@ -67,8 +67,8 @@ describe('the copied RelayerRegistry and RelayRouter ABIs', () => {
   });
 
   it('has the router burn share and the Relayed event the relay log reads', () => {
-    expect(inAbi(relayRouterAbi, 'function')).toContain('burnBps');
-    expect(inAbi(relayRouterAbi, 'event')).toContain('Relayed');
+    expect(inAbi(moorRelayAbi, 'function')).toContain('burnBps');
+    expect(inAbi(moorRelayAbi, 'event')).toContain('Relayed');
   });
 });
 
@@ -240,7 +240,7 @@ describe('revert copy', () => {
   });
 
   it('names every error the registry declares that a relayer can hit', () => {
-    const registryErrors = relayerRegistryAbi
+    const registryErrors = moorRelayersAbi
       .filter((e) => e.type === 'error')
       .map((e) => ('name' in e ? e.name : ''));
     for (const name of [

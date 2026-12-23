@@ -6,8 +6,8 @@ import { rpcEventSource } from '../src/index';
 import type { PoolEvent } from '../src/index';
 import { POOL, USDC } from './fake-chain';
 
-const NATIVE_VAULT = getAddress('0x00000000000000000000000000000000000000e0');
-const USDC_VAULT = getAddress('0x00000000000000000000000000000000000000e1');
+const NATIVE_RESERVE = getAddress('0x00000000000000000000000000000000000000e0');
+const USDC_RESERVE = getAddress('0x00000000000000000000000000000000000000e1');
 const WALLET = getAddress('0x00000000000000000000000000000000000000b0');
 
 type Log = {
@@ -29,7 +29,7 @@ const spent = (blockNumber: bigint, blockTimestamp?: bigint): Log => ({
   logIndex: 0,
   ...(blockTimestamp !== undefined && { blockTimestamp }),
 });
-const vaultLog = (address: Address, eventName: string, args: Record<string, unknown>): Log => ({
+const reserveLog = (address: Address, eventName: string, args: Record<string, unknown>): Log => ({
   address,
   eventName,
   args,
@@ -40,7 +40,7 @@ const vaultLog = (address: Address, eventName: string, args: Record<string, unkn
 /** A node holding `logs`, which notes what it is asked. */
 function node(logs: Log[]) {
   const asked = { logs: [] as unknown[], blocks: [] as bigint[], calls: [] as string[] };
-  const answers: Record<string, unknown> = { nativeVault: NATIVE_VAULT, tokens: [USDC] };
+  const answers: Record<string, unknown> = { nativeReserve: NATIVE_RESERVE, tokens: [USDC] };
   const client = {
     getLogs: ({ address, fromBlock, toBlock }: LogQuery) => {
       asked.logs.push(address);
@@ -58,7 +58,7 @@ function node(logs: Log[]) {
     },
     readContract: ({ functionName }: { functionName: string }) => {
       asked.calls.push(functionName);
-      return Promise.resolve(answers[functionName] ?? USDC_VAULT);
+      return Promise.resolve(answers[functionName] ?? USDC_RESERVE);
     },
   };
   return { source: rpcEventSource(client as unknown as PublicClient, POOL), asked };
@@ -85,26 +85,26 @@ describe('events over RPC', () => {
     expect(asked.blocks).toEqual([]);
   });
 
-  it('read every vault at once, with the token each one holds', async () => {
+  it('read every reserve at once, with the token each one holds', async () => {
     const { source, asked } = node([
       spent(20n),
-      vaultLog(USDC_VAULT, 'Paid', { to: WALLET, amount: 5n }),
-      vaultLog(NATIVE_VAULT, 'Deposited', { from: WALLET, amount: 7n }),
-      vaultLog(NATIVE_VAULT, 'FeeAccrued', { amount: 1n }),
+      reserveLog(USDC_RESERVE, 'Paid', { to: WALLET, amount: 5n }),
+      reserveLog(NATIVE_RESERVE, 'Deposited', { from: WALLET, amount: 7n }),
+      reserveLog(NATIVE_RESERVE, 'FeeAccrued', { amount: 1n }),
     ]);
     const events = await source.events(1n, 100n);
-    expect(events.filter((e) => e.type === 'vault')).toMatchObject([
+    expect(events.filter((e) => e.type === 'reserve')).toMatchObject([
       { move: 'paid', token: USDC, account: WALLET, amount: 5n, blockTimestamp: 1_020n },
       { move: 'deposited', token: zeroAddress, account: WALLET, amount: 7n },
       { move: 'fee', token: zeroAddress, amount: 1n },
     ]);
-    expect(asked.logs.at(-1)).toEqual([NATIVE_VAULT, USDC_VAULT]);
-    // A vault never changes, so it is looked up once.
+    expect(asked.logs.at(-1)).toEqual([NATIVE_RESERVE, USDC_RESERVE]);
+    // A reserve never changes, so it is looked up once.
     await source.events(1n, 100n);
-    expect(asked.calls.filter((c) => c === 'vaultOf')).toHaveLength(1);
+    expect(asked.calls.filter((c) => c === 'reserveOf')).toHaveLength(1);
   });
 
-  it('read no vaults where the pool logged nothing', async () => {
+  it('read no reserves where the pool logged nothing', async () => {
     const { source, asked } = node([spent(200n)]);
     expect(await source.events(1n, 100n)).toEqual([]);
     expect(asked.calls).toEqual([]);

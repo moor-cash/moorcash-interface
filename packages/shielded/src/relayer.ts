@@ -1,9 +1,9 @@
 import {
   feeAccountAbi,
-  feeForwarderAbi,
-  poolAbi,
-  relayRouterAbi,
-  relayerRegistryAbi,
+  moorRelayFeesAbi,
+  moorPoolAbi,
+  moorRelayAbi,
+  moorRelayersAbi,
 } from '@moor/contracts';
 import {
   BaseError,
@@ -550,10 +550,10 @@ function needsRouter(tx: PreparedTransaction): boolean {
 /** The RelayRouter call a relayer sends for `tx`, refusing any fee below the one agreed. */
 export function relayRouterCalldata(tx: PreparedTransaction): Hex {
   const minFee = tx.fees.relayerFee;
-  const { functionName, args } = decodeFunctionData({ abi: poolAbi, data: tx.data });
+  const { functionName, args } = decodeFunctionData({ abi: moorPoolAbi, data: tx.data });
   if (functionName === 'swap') {
     return encodeFunctionData({
-      abi: relayRouterAbi,
+      abi: moorRelayAbi,
       functionName,
       args: [tx.to, ...args, minFee],
     });
@@ -563,11 +563,11 @@ export function relayRouterCalldata(tx: PreparedTransaction): Hex {
   }
   return tx.terms
     ? encodeFunctionData({
-        abi: relayRouterAbi,
+        abi: moorRelayAbi,
         functionName: 'withdraw',
         args: [tx.to, ...args, tx.terms, minFee],
       })
-    : encodeFunctionData({ abi: relayRouterAbi, functionName, args: [tx.to, ...args, minFee] });
+    : encodeFunctionData({ abi: moorRelayAbi, functionName, args: [tx.to, ...args, minFee] });
 }
 
 /**
@@ -585,7 +585,12 @@ export function poolReader(
     async isSpent(nullifiers) {
       const spent = await Promise.all(
         nullifiers.map((n) =>
-          client.readContract({ address: pool, abi: poolAbi, functionName: 'isSpent', args: [n] }),
+          client.readContract({
+            address: pool,
+            abi: moorPoolAbi,
+            functionName: 'isSpent',
+            args: [n],
+          }),
         ),
       );
       return spent.every(Boolean);
@@ -615,11 +620,11 @@ export function poolReader(
 
 /** Errors of every contract a relayed transaction can revert in, each name once. */
 const REVERT_ABI = [
-  ...poolAbi,
-  ...relayRouterAbi,
-  ...feeForwarderAbi,
+  ...moorPoolAbi,
+  ...moorRelayAbi,
+  ...moorRelayFeesAbi,
   ...feeAccountAbi,
-  ...relayerRegistryAbi,
+  ...moorRelayersAbi,
 ].filter((item) => item.type === 'error');
 
 /** Reverts that say something about the relayer asked and nothing about the transaction: the next one may send it. */
@@ -643,7 +648,7 @@ function revertReason(error: unknown): string | undefined {
  * relayer out of the amount adds `terms` (ADR-0049).
  */
 export function relayBody(chainId: number, tx: PreparedTransaction) {
-  const { functionName, args } = decodeFunctionData({ abi: poolAbi, data: tx.data });
+  const { functionName, args } = decodeFunctionData({ abi: moorPoolAbi, data: tx.data });
   if (functionName !== 'transact' && functionName !== 'swap') {
     throw new Error('the calldata is not a Pool.transact or Pool.swap call');
   }

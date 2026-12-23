@@ -84,8 +84,8 @@ export interface SwapRecord {
 }
 
 /**
- * A deposit or withdrawal this account made, from what the token's vault logged beside the account's own outputs. The
- * vault's side is public; that it was this account's is not.
+ * A deposit or withdrawal this account made, from what the token's reserve logged beside the account's own outputs. The
+ * reserve's side is public; that it was this account's is not.
  */
 export interface PublicTransfer {
   kind: 'deposit' | 'withdrawal';
@@ -99,7 +99,7 @@ export interface PublicTransfer {
   fee: bigint;
   /** Who paid the deposit in, or where the withdrawal was sent. */
   account: Address;
-  /** Set when the vault paid a one-time address that passes the withdrawal on to `account` (ADR-0049). */
+  /** Set when the reserve paid a one-time address that passes the withdrawal on to `account` (ADR-0049). */
   via?: Address;
   blockNumber: bigint;
   time?: bigint;

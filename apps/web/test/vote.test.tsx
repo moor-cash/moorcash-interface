@@ -60,7 +60,7 @@ describe('vote page before Governance exists', () => {
       ['To propose', '0.1% of supply locked'],
       ['Quorum', '10% of supply'],
       ['Voting', '5 days'],
-      ['Wait after passing', '7 days'],
+      ['Wait after passing', '5 days'],
       ['Window to run it', '7 days'],
     ] as const) {
       const dt = [...rules.querySelectorAll('dt')].find(
@@ -247,7 +247,7 @@ function fixture() {
     locked: 50n * UNIT,
     wallet: 0n,
     allowance: 0n,
-    unlockAt: proposal.voteEnd,
+    unlockAt: proposal.executableAt,
     receipts: new Map([['7', { support: true, votes: 40n * UNIT }]]),
     earlier: [],
   };
@@ -271,9 +271,9 @@ describe('proposal detail, fed a fixture', () => {
       screen.getByRole('heading', { level: 1, name: 'Fixture proposal title' }),
     ).toBeInTheDocument();
     expect(screen.getByText('Active')).toBeInTheDocument();
-    // 65 of 100 cast: no quorum yet, but more for than against.
-    expect(screen.getByText('65 of 100')).toBeInTheDocument();
-    expect(screen.getByText('65% of the quorum reached')).toBeInTheDocument();
+    // 40 of the 100 votes for it needs: no quorum yet, but more for than against.
+    expect(screen.getByText('40 of 100')).toBeInTheDocument();
+    expect(screen.getByText('40% of the quorum reached')).toBeInTheDocument();
     expect(screen.getByText('Yes')).toBeInTheDocument();
     expect(screen.getByText('Voting · 7 days')).toBeInTheDocument();
     expect(screen.getByText('Timelock · 14 days')).toBeInTheDocument();
@@ -492,10 +492,10 @@ describe('propose flow, fed a fixture', () => {
 
   it('lists each contract as a two-line option a phone can read in full', () => {
     const { live, account } = fixture();
-    const vault = getAddress('0x5000000000000000000000000000000000000005');
+    const reserve = getAddress('0x5000000000000000000000000000000000000005');
     live.targets = [
       ...live.targets,
-      { kind: 'vault', address: vault, label: 'Vault', beacon: true, implementation: null },
+      { kind: 'reserve', address: reserve, label: 'Reserve', beacon: true, implementation: null },
     ];
     render(
       <ProposeFlow
@@ -511,8 +511,8 @@ describe('propose flow, fed a fixture', () => {
     expect(pool).toBeChecked();
     expect(screen.getByText('0x2000…0002 · code 0x3000…0003')).toBeInTheDocument();
     expect(screen.getByText('0x5000…0005 · code unknown')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('radio', { name: /Vault/ }));
-    expect(screen.getByRole('radio', { name: /Vault/ })).toBeChecked();
+    fireEvent.click(screen.getByRole('radio', { name: /Reserve/ }));
+    expect(screen.getByRole('radio', { name: /Reserve/ })).toBeChecked();
     expect(screen.queryByRole('combobox')).toBeNull();
   });
 });

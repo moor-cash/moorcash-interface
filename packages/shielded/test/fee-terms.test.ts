@@ -1,4 +1,4 @@
-import { relayRouterAbi } from '@moor/contracts';
+import { moorRelayAbi } from '@moor/contracts';
 import {
   concatHex,
   decodeFunctionData,
@@ -298,7 +298,7 @@ describe('handing it to a relayer', () => {
     await poolReader(client as never, POOL, ROUTER).simulate!(tx, listing);
     expect(calls[0]).toMatchObject({ account: PAYEE, to: ROUTER });
     const { functionName, args } = decodeFunctionData({
-      abi: relayRouterAbi,
+      abi: moorRelayAbi,
       data: calls[0]!.data,
     });
     expect(functionName).toBe('withdraw');
@@ -319,7 +319,7 @@ describe('handing it to a relayer', () => {
       relay,
     });
     const data = encodeErrorResult({
-      abi: relayRouterAbi,
+      abi: moorRelayAbi,
       errorName: 'FeeBelowMinimum',
       args: [FEE, 1n],
     });

@@ -1,4 +1,4 @@
-import { relayerRegistryAbi, relayRouterAbi } from '@moor/contracts';
+import { moorRelayersAbi, moorRelayAbi } from '@moor/contracts';
 import { erc20Abi, getAddress, zeroAddress, type Address, type PublicClient } from 'viem';
 
 import { isBypassing } from './bypass';
@@ -13,7 +13,7 @@ import { MOOR_REGISTRY } from './registry';
  * read in production. Every relayer, stake and rule these pages show comes from here; nothing is assumed.
  */
 
-export { relayerRegistryAbi, relayRouterAbi };
+export { moorRelayersAbi, moorRelayAbi };
 
 export type RegistryConfig = ChainTarget & {
   chain: ChainId;
@@ -300,7 +300,7 @@ async function readStakeMeta(
 
 export async function readRegistry(config: RegistryConfig, rpcUrl: string): Promise<LiveRegistry> {
   const client = registryClient(config, rpcUrl);
-  const reg = { address: config.address, abi: relayerRegistryAbi };
+  const reg = { address: config.address, abi: moorRelayersAbi };
   const [token, minStake, unstakeDelay, router, count] = (await readMany(client, config, [
     { ...reg, functionName: 'stakeToken' },
     { ...reg, functionName: 'minStake' },
@@ -313,7 +313,7 @@ export async function readRegistry(config: RegistryConfig, rpcUrl: string): Prom
   const [[symbol, decimals], second] = await Promise.all([
     readStakeMeta(client, config, token),
     readMany(client, config, [
-      ...(hasRouter ? [{ address: router, abi: relayRouterAbi, functionName: 'burnBps' }] : []),
+      ...(hasRouter ? [{ address: router, abi: moorRelayAbi, functionName: 'burnBps' }] : []),
       ...Array.from({ length: scanned }, (_, i) => ({
         ...reg,
         functionName: 'relayerAt',
@@ -373,7 +373,7 @@ export async function readRelayerAccount(
   const { config, rules } = live;
   const client = registryClient(config, rpcUrl);
   const [info, wallet, allowance] = (await readMany(client, config, [
-    { address: config.address, abi: relayerRegistryAbi, functionName: 'relayerInfo', args: [me] },
+    { address: config.address, abi: moorRelayersAbi, functionName: 'relayerInfo', args: [me] },
     { address: rules.token.address, abi: erc20Abi, functionName: 'balanceOf', args: [me] },
     {
       address: rules.token.address,
@@ -400,7 +400,7 @@ type LogCache = { scannedTo: bigint; stats: Map<string, RelayStats & { lastBlock
 const logCaches = new Map<string, LogCache>();
 const blockTimes = new Map<bigint, number>();
 
-const relayedEvent = relayRouterAbi.find((e) => e.type === 'event' && e.name === 'Relayed')!;
+const relayedEvent = moorRelayAbi.find((e) => e.type === 'event' && e.name === 'Relayed')!;
 
 /** Counts each relayer's relays through the router since the configured block; a refresh scans only new blocks. */
 async function scanRelays(

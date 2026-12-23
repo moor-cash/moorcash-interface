@@ -1,4 +1,4 @@
-import { poolAbi, vaultAbi } from '@moor/contracts';
+import { moorPoolAbi, moorReserveAbi } from '@moor/contracts';
 import { BaseError, encodeErrorResult, type Hex } from 'viem';
 import { describe, expect, it } from 'vitest';
 
@@ -12,13 +12,13 @@ const refusal = (data: Hex) =>
   });
 
 const aboveCap = encodeErrorResult({
-  abi: vaultAbi,
+  abi: moorReserveAbi,
   errorName: 'DepositAboveCap',
   args: [4_849_985_333_000_000_000_000n, 100n * 10n ** 18n],
 });
 
 describe('pool errors', () => {
-  it('words a deposit above the cap, which the vault raises rather than the pool', () => {
+  it('words a deposit above the cap, which the reserve raises rather than the pool', () => {
     expect(aboveCap.startsWith('0xd60713b9')).toBe(true);
     expect(poolError(refusal(aboveCap))).toBe(
       'That is more than one deposit can be. Nothing was sent.',
@@ -26,12 +26,12 @@ describe('pool errors', () => {
   });
 
   it('words an error of the pool itself', () => {
-    const data = encodeErrorResult({ abi: poolAbi, errorName: 'UnknownRoot', args: [1n] });
+    const data = encodeErrorResult({ abi: moorPoolAbi, errorName: 'UnknownRoot', args: [1n] });
     expect(poolError(refusal(data))).toMatch(/^The pool moved on/);
   });
 
   it('names an error it has no words for, and leaves other failures alone', () => {
-    const data = encodeErrorResult({ abi: vaultAbi, errorName: 'NoSwapPending' });
+    const data = encodeErrorResult({ abi: moorReserveAbi, errorName: 'NoSwapPending' });
     expect(poolError(refusal(data))).toBe('The pool refused it (NoSwapPending). Nothing was sent.');
     expect(poolError(refusal('0x12345678'))).toBeNull();
     expect(poolError(new Error('offline'))).toBeNull();

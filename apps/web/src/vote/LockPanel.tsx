@@ -171,8 +171,8 @@ export function LockPanel({
       </div>
       <Reveal show={held}>
         <p className="vlock__caption" id="vlock-held">
-          Unlocks after {utcDateTimeText(account.unlockAt)}. Votes and proposals keep tokens locked
-          until their vote ends.
+          Unlocks after {utcDateTimeText(account.unlockAt)}. A vote keeps tokens locked until the
+          proposal could run, a proposal until its vote ends.
         </p>
       </Reveal>
       {account.earlier.map((e) => (

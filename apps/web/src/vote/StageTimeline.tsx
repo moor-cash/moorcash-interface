@@ -50,8 +50,8 @@ export function StageTimeline({
   const closes = p.executableAt + live.executionWindow;
   const defeated = state === 'defeated';
   const reason =
-    p.forVotes + p.againstVotes < p.quorum
-      ? `fewer than ${amountText(p.quorum, live.token.decimals)} votes`
+    p.forVotes < p.quorum
+      ? `fewer than ${amountText(p.quorum, live.token.decimals)} votes for`
       : 'not more for than against';
   const tx = p.executedTx ? explorerTx(live.config.chain, p.executedTx) : null;
 
@@ -77,7 +77,9 @@ export function StageTimeline({
                 ? 'Executed'
                 : state === 'expired'
                   ? 'Expired'
-                  : `Closes ${dateText(closes)}`,
+                  : state === 'superseded'
+                    ? 'Replaced by a newer proposal'
+                    : `Closes ${dateText(closes)}`,
             span: [p.executableAt, closes] as [number, number],
             link: tx ? { href: tx, label: 'View transaction' } : null,
           },

@@ -19,7 +19,7 @@ export function RiskNote({ timelock }: { timelock: number | null }) {
     <aside className="vrisk tint--amber" aria-label="Risk">
       <Mark tone="warn" chip={24} icon={ShieldWarningBold} className="vrisk__icon" />
       <p>
-        A passed vote can replace the Pool and Vault code, even with code that takes funds. Each
+        A passed vote can replace the Pool and Reserve code, even with code that takes funds. Each
         passed proposal waits {wait} before it runs, so you can withdraw first.
       </p>
     </aside>

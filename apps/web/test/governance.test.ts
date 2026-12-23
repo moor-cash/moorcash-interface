@@ -11,7 +11,7 @@ import {
   durationText,
   encodeRules,
   encodeUpgrade,
-  governanceAbi,
+  moorGovernanceAbi,
   governedAbi,
   joinDescription,
   latestVotes,
@@ -23,6 +23,9 @@ import {
   share,
   splitDescription,
   stateAt,
+  forVotesOpen,
+  LAST_WORD,
+  supersededBy,
   timeLeft,
   type KnownTarget,
   type Tally,
@@ -38,7 +41,7 @@ const IMPL = getAddress('0x4000000000000000000000000000000000000004');
 const STRANGER = getAddress('0x5000000000000000000000000000000000000005');
 const KNOWN: KnownTarget[] = [
   { kind: 'pool', address: POOL, label: 'Pool', beacon: false },
-  { kind: 'vaults', address: BEACON, label: 'Vaults (all of them)', beacon: true },
+  { kind: 'reserves', address: BEACON, label: 'Reserves (all of them)', beacon: true },
 ];
 const DAY = 86_400;
 const WINDOW = 14 * DAY;
@@ -57,7 +60,7 @@ const tally = (over: Partial<Tally> = {}): Tally => ({
 // ABI. The ABI has no names for enum values, so STATES follows the ProposalState enum there by hand.
 describe('the copied Governance ABI', () => {
   it('has the state() view the stage timeline reads, returning the ProposalState enum', () => {
-    const state = governanceAbi.find((e) => e.type === 'function' && e.name === 'state');
+    const state = moorGovernanceAbi.find((e) => e.type === 'function' && e.name === 'state');
     expect(state && 'outputs' in state ? state.outputs.map((o) => o.type) : []).toEqual(['uint8']);
   });
 });
@@ -79,11 +82,34 @@ describe('proposal state', () => {
   });
 
   it('is defeated without quorum, or without more for than against', () => {
-    expect(stateAt(tally({ forVotes: 99n }), 1_001, WINDOW)).toBe('defeated');
+    expect(stateAt(tally({ forVotes: 99n, againstVotes: 50n }), 1_001, WINDOW)).toBe('defeated');
     expect(stateAt(tally({ forVotes: 60n, againstVotes: 60n }), 1_001, WINDOW)).toBe('defeated');
-    expect(passed(tally({ forVotes: 51n, againstVotes: 49n }))).toBe(true);
-    // Quorum counts both sides together.
-    expect(passed(tally({ forVotes: 70n, againstVotes: 30n }))).toBe(true);
+    expect(passed(tally({ forVotes: 100n, againstVotes: 99n }))).toBe(true);
+    // Only votes for count toward the quorum of 100.
+    expect(passed(tally({ forVotes: 99n, againstVotes: 30n }))).toBe(false);
+  });
+
+  it('takes votes for until 12 hours before the end', () => {
+    const t = tally({ voteEnd: 5 * DAY });
+    expect(forVotesOpen(t, 5 * DAY - LAST_WORD)).toBe(true);
+    expect(forVotesOpen(t, 5 * DAY - LAST_WORD + 1)).toBe(false);
+    const getter = moorGovernanceAbi.find((e) => e.type === 'function' && e.name === 'LAST_WORD');
+    expect(getter).toBeDefined();
+  });
+
+  it('is replaced for good once a newer proposal has called one of its contracts', () => {
+    const at = (id: bigint, executed: boolean, ...targets: Address[]) => ({
+      id,
+      executed,
+      targets,
+    });
+    const older = at(3n, false, POOL, BEACON);
+    expect(supersededBy(older, [older, at(4n, true, STRANGER)])).toBeNull();
+    expect(supersededBy(older, [older, at(4n, false, POOL)])).toBeNull();
+    expect(supersededBy(older, [at(2n, true, POOL), older])).toBeNull();
+    const lower = BEACON.toLowerCase() as Address;
+    expect(supersededBy(older, [at(5n, true, lower), at(4n, true, POOL), older])).toBe(5n);
+    expect(supersededBy(at(3n, true, POOL), [at(4n, true, POOL)])).toBeNull();
   });
 
   it('waits out the timelock, opens the execute window, then expires', () => {
@@ -137,13 +163,15 @@ describe('a later vote replaces the earlier one', () => {
 describe('vote comments', () => {
   // The ABI carries the MAX_COMMENT_LENGTH getter but not its value: Governance.sol in moor-core sets it to 1,000.
   it('matches the contract limit the ABI exposes', () => {
-    const getter = governanceAbi.find(
+    const getter = moorGovernanceAbi.find(
       (e) => e.type === 'function' && e.name === 'MAX_COMMENT_LENGTH',
     );
     expect(getter && 'outputs' in getter ? getter.outputs.map((o) => o.type) : []).toEqual([
       'uint256',
     ]);
-    const tooLong = governanceAbi.find((e) => e.type === 'error' && e.name === 'CommentTooLong');
+    const tooLong = moorGovernanceAbi.find(
+      (e) => e.type === 'error' && e.name === 'CommentTooLong',
+    );
     expect(tooLong && 'inputs' in tooLong ? tooLong.inputs.map((i) => i.type) : []).toEqual([
       'uint256',
     ]);
@@ -264,7 +292,7 @@ describe('calls', () => {
     };
     expect(decodeCall(GOV, encodeRules(rules), ctx)).toEqual({ kind: 'rules', parameters: rules });
     const setToken = encodeFunctionData({
-      abi: governanceAbi,
+      abi: moorGovernanceAbi,
       functionName: 'setToken',
       args: [IMPL],
     });
@@ -292,12 +320,12 @@ describe('rules form', () => {
     expect(parseRule('proposalThresholdBps', '0.01')).toEqual({ value: 1, problem: null });
     expect(parseRule('quorumBps', '0')).toEqual({
       value: null,
-      problem: 'Must be between 0.01 and 100.',
+      problem: 'Must be between 0.01 and 30.',
     });
-    expect(parseRule('votingPeriod', '31').problem).toBe('Must be between 1 and 30.');
-    expect(parseRule('timelockDelay', '1').problem).toBe('Must be between 2 and 90.');
+    expect(parseRule('votingPeriod', '31').problem).toBe('Must be between 5 and 30.');
+    expect(parseRule('timelockDelay', '1').problem).toBe('Must be between 5 and 90.');
     expect(parseRule('timelockDelay', '14')).toEqual({ value: 14 * DAY, problem: null });
-    expect(parseRule('votingPeriod', 'abc').problem).toBe('Must be between 1 and 30.');
+    expect(parseRule('votingPeriod', 'abc').problem).toBe('Must be between 5 and 30.');
   });
 
   it('knows when nothing changes', () => {

@@ -1,4 +1,4 @@
-import { poolAbi, vaultAbi } from '@moor/contracts';
+import { moorPoolAbi, moorReserveAbi } from '@moor/contracts';
 import { BaseError, decodeErrorResult, type Hex } from 'viem';
 
 import { fmt } from '../lib/market';
@@ -19,8 +19,8 @@ export const POOL_ERRORS: Record<string, string> = {
     'A swap spending these funds failed with this relayer recently. Send it from your wallet, or try later.',
 };
 
-/** The pool calls its vaults, and a vault's own errors come back through it unchanged. */
-const ERROR_ABI = [...poolAbi, ...vaultAbi];
+/** The pool calls its reserves, and a reserve's own errors come back through it unchanged. */
+const ERROR_ABI = [...moorPoolAbi, ...moorReserveAbi];
 
 /** What the pool refused, in words; null when the failure is not a contract error. */
 export function poolError(e: unknown): string | null {

@@ -10,7 +10,9 @@ import {
   dateText,
   decodeCall,
   pctText,
-  stateAt,
+  forVotesOpen,
+  shownState,
+  supersededBy,
   type AccountGov,
   type LiveGov,
   type ProposalData,
@@ -48,7 +50,7 @@ function Results({
 }) {
   const { decimals, symbol } = live.token;
   const cast = p.forVotes + p.againstVotes;
-  const quorumMet = cast >= p.quorum;
+  const quorumMet = p.forVotes >= p.quorum;
   const majority = p.forVotes > p.againstVotes;
   // While the vote is open a short count is only pending, so it stays an empty ring until voting closes.
   const check = (ok: boolean) =>
@@ -73,8 +75,8 @@ function Results({
             <Term tip={TIPS.quorum}>Quorum</Term>
           </span>
           <span className="vresults__val">
-            <Swap k={`${cast}/${p.quorum}`}>
-              {amountText(cast, decimals)} of {amountText(p.quorum, decimals)}
+            <Swap k={`${p.forVotes}/${p.quorum}`}>
+              {amountText(p.forVotes, decimals)} of {amountText(p.quorum, decimals)}
             </Swap>
           </span>
         </li>
@@ -115,7 +117,7 @@ function Results({
           </dd>
         </div>
       </dl>
-      <QuorumMeter cast={cast} quorum={p.quorum} />
+      <QuorumMeter votes={p.forVotes} quorum={p.quorum} />
       {children}
     </section>
   );
@@ -182,7 +184,7 @@ export function ProposalDetail({
 }) {
   const now = useNow(15_000);
   const phone = usePhone();
-  const state = stateAt(p, now, live.executionWindow);
+  const state = shownState(live, p, now);
   const receipt = account?.receipts.get(p.id.toString()) ?? null;
   const calls = p.targets.map((t, i) =>
     decodeCall(t, p.calldatas[i] ?? '0x', { governance: live.config.address, known: live.targets }),
@@ -217,6 +219,9 @@ export function ProposalDetail({
       action = {
         label: receipt ? 'Change vote' : 'Vote',
         ...(account && actions ? { run: openVote } : {}),
+        ...(forVotesOpen(p, now)
+          ? {}
+          : { caption: 'Votes for have closed. Votes against are taken until voting ends.' }),
       };
   } else if (state === 'timelocked') {
     action = {
@@ -224,6 +229,11 @@ export function ProposalDetail({
       caption: p.textOnly
         ? 'This passed. It changes nothing onchain.'
         : 'This passed. Until then, read what it changes and withdraw first if you disagree.',
+    };
+  } else if (state === 'superseded') {
+    action = {
+      label: 'Can no longer run',
+      caption: `Proposal ${supersededBy(p, live.proposals)} is newer and has already changed the same contract.`,
     };
   } else if (state === 'executable') {
     action = connected

@@ -12,7 +12,7 @@ import {
   publicSignalsOf,
   signedPublicAmount,
 } from '@moor/circuits';
-import { poolAbi } from '@moor/contracts';
+import { moorPoolAbi } from '@moor/contracts';
 
 import {
   InsufficientFundsError,
@@ -121,7 +121,7 @@ async function builder() {
 }
 
 function decode(data: `0x${string}`) {
-  const { functionName, args } = decodeFunctionData({ abi: poolAbi, data });
+  const { functionName, args } = decodeFunctionData({ abi: moorPoolAbi, data });
   expect(functionName).toBe('transact');
   return args as unknown as [
     {

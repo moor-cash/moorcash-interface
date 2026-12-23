@@ -5,7 +5,7 @@ import { encodeFunctionData, getAddress, zeroAddress, zeroHash } from 'viem';
 import type { Hex } from 'viem';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { poolAbi } from '@moor/contracts';
+import { moorPoolAbi } from '@moor/contracts';
 
 import {
   NATIVE_FEE_KEY,
@@ -57,7 +57,7 @@ function prepared(
     swapDataHash: zeroHash,
   };
   const data = encodeFunctionData({
-    abi: poolAbi,
+    abi: moorPoolAbi,
     functionName: 'transact',
     args: [
       {

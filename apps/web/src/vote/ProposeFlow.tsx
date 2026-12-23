@@ -22,6 +22,7 @@ import {
   RULE_LABEL,
   ruleValue,
   sameRules,
+  stateAt,
   type AccountGov,
   type LiveGov,
   type Parameters,
@@ -35,8 +36,10 @@ import { useTx } from './useTx';
 import { CHECK_HOLD_MS } from '../components/chain/useTx';
 import { proposalThreshold, type CodeCheck, type GovActions } from './useGovernance';
 import { ErrorLine, TxButton, TxSteps } from '../components/chain/parts';
+import { useNow } from '../components/chain/useNow';
 import { NotYetNote } from './parts';
 import { ProposalText } from './ProposalText';
+import { utcDateTimeText } from './time';
 import { useNotYet } from './useNotYet';
 
 const TITLE_MAX = 120;
@@ -381,6 +384,15 @@ export function ProposeFlow({
   const { symbol, decimals, totalSupply } = live.token;
   const locked = account?.locked ?? 0n;
   const met = locked >= threshold && locked > 0n;
+  const now = useNow();
+  // The contract takes one open proposal per account.
+  const openOne = account
+    ? live.proposals.find(
+        (p) =>
+          p.proposer.toLowerCase() === account.address.toLowerCase() &&
+          stateAt(p, now, live.executionWindow) === 'active',
+      )
+    : undefined;
 
   const go = (next: number) => {
     setDir(next > step ? 1 : -1);
@@ -588,7 +600,7 @@ export function ProposeFlow({
                       )}
                     </div>
                   )}
-                  <div className="vneed" data-ok={met || undefined}>
+                  <div className="vneed" data-ok={(met && !openOne) || undefined}>
                     {draft ? (
                       <p>
                         This is how voters would see your proposal. It can’t be sent until voting
@@ -597,6 +609,11 @@ export function ProposeFlow({
                       </p>
                     ) : !connected ? (
                       <p>Connect a wallet to see whether you have enough locked to propose.</p>
+                    ) : openOne ? (
+                      <p>
+                        Your proposal {openOne.id.toString()} is still open for votes. You can make
+                        another after {utcDateTimeText(openOne.voteEnd)}.
+                      </p>
                     ) : met ? (
                       <p>
                         You have {pctText(locked, totalSupply)}% of the supply locked. Proposing
@@ -646,7 +663,7 @@ export function ProposeFlow({
                         phase={submit.phase}
                         idle="Submit proposal"
                         done="Submitted"
-                        disabled={!met || !actions || !changesReady || !describeReady}
+                        disabled={!met || !!openOne || !actions || !changesReady || !describeReady}
                         onClick={() => void send()}
                       />
                     ) : (

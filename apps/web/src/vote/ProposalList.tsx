@@ -9,7 +9,7 @@ import {
   bpsText,
   dateText,
   isOpen,
-  stateAt,
+  shownState,
   type AccountGov,
   type LiveGov,
   type Parameters,
@@ -34,11 +34,12 @@ const FILTERS: { id: Filter; label: string }[] = [
 ];
 
 function When({ p, live, now }: { p: ProposalData; live: LiveGov; now: number }) {
-  const state = stateAt(p, now, live.executionWindow);
+  const state = shownState(live, p, now);
   if (state === 'active') return <Countdown to={p.voteEnd} style="short" />;
   if (state === 'timelocked') return <span>Runs from {dateText(p.executableAt)}</span>;
   if (state === 'executable')
     return <span>Open until {dateText(p.executableAt + live.executionWindow)}</span>;
+  if (state === 'superseded') return <span>Can no longer run</span>;
   const ended = state === 'expired' ? p.executableAt + live.executionWindow : p.voteEnd;
   return <span>Ended {dateText(ended)}</span>;
 }
@@ -122,7 +123,7 @@ export function ProposalList({ live }: { live: LiveGov | null }) {
   const proposals = live?.proposals ?? [];
   const shown = proposals.filter((p) => {
     if (filter === 'all' || !live) return true;
-    const open = isOpen(stateAt(p, now, live.executionWindow));
+    const open = isOpen(shownState(live, p, now));
     return filter === 'active' ? open : !open;
   });
 
@@ -160,7 +161,7 @@ export function ProposalList({ live }: { live: LiveGov | null }) {
                 >
                   <Link className="vrow" href={`${VOTE_PATH}/${p.id}`}>
                     <span className="vrow__top">
-                      <StatusChip state={stateAt(p, now, live.executionWindow)} />
+                      <StatusChip state={shownState(live, p, now)} />
                       <span className="vrow__when">
                         <When p={p} live={live} now={now} />
                       </span>

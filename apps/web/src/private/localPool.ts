@@ -16,7 +16,7 @@ import {
   WithdrawalLog,
   accountImplementationOf,
   deriveShieldedKeys,
-  depositVault,
+  depositReserve,
   encodeAddress,
   evmChain,
   feeAccountAddress,
@@ -52,7 +52,7 @@ import {
   type SpendPlan,
   type SwapPlan,
 } from '@moor/shielded';
-import { feeForwarderAbi, poolAbi, relayRouterAbi, vaultAbi } from '@moor/contracts';
+import { moorRelayFeesAbi, moorPoolAbi, moorRelayAbi, moorReserveAbi } from '@moor/contracts';
 import { swapFeeOf } from '@moor/circuits';
 import {
   BaseError,
@@ -170,7 +170,7 @@ export type LocalReceived = {
   block: number;
   hash?: string;
 };
-/** A deposit or withdrawal of this account, from the pool's public vault events. */
+/** A deposit or withdrawal of this account, from the pool's public reserve events. */
 export type LocalTransfer = {
   id: string;
   kind: 'Deposit' | 'Withdraw';
@@ -440,7 +440,7 @@ export async function openLocalPool(
   const adapterAddress = () =>
     (adapter ??= client.readContract({
       address: pool.address,
-      abi: poolAbi,
+      abi: moorPoolAbi,
       functionName: 'swapRouter',
     }));
   /** The route each pair and amount last quoted best at, so the swap takes the route its quote showed. */
@@ -784,25 +784,29 @@ export async function openLocalPool(
     if (receipt.status !== 'success') throw new Error(`${what} failed onchain.`);
   };
 
-  const vaultOf = (token: Address) =>
+  const reserveOf = (token: Address) =>
     client.readContract({
       address: pool.address,
-      abi: poolAbi,
-      functionName: 'vaultOf',
+      abi: moorPoolAbi,
+      functionName: 'reserveOf',
       args: [token],
     });
-  /** Null for a token with no vault yet: the pool creates one, with no cap of its own, on the first deposit. */
+  /** Null for a token with no reserve yet: the pool creates one, with no cap of its own, on the first deposit. */
   const depositCap = async (token: Address) => {
-    const vault = await vaultOf(token);
-    if (vault === zeroAddress) return null;
-    return client.readContract({ address: vault, abi: vaultAbi, functionName: 'depositCap' });
+    const reserve = await reserveOf(token);
+    if (reserve === zeroAddress) return null;
+    return client.readContract({
+      address: reserve,
+      abi: moorReserveAbi,
+      functionName: 'depositCap',
+    });
   };
 
   /** Approval first for a token deposit, then a dry run so a pool refusal shows before the wallet asks, then the send. */
   const submit = async (tx: PreparedTransaction, progress: Progress) => {
     try {
       if (tx.approval) {
-        const vault = await depositVault(client, tx.to, tx.approval.token);
+        const reserve = await depositReserve(client, tx.to, tx.approval.token);
         const token = tokenOf(tx.approval.token) ?? 'token';
         progress(`Approve ${token} in your wallet`);
         await onThisChain();
@@ -810,7 +814,7 @@ export async function openLocalPool(
           address: tx.approval.token,
           abi: erc20Abi,
           functionName: 'approve',
-          args: [vault, tx.approval.amount],
+          args: [reserve, tx.approval.amount],
         });
         progress('Waiting for the approval');
         await confirm(approval, `The ${token} approval`);
@@ -1247,7 +1251,7 @@ export async function openLocalPool(
     return attempt(owed, progress);
   };
 
-  // Every token that already has a vault here becomes known before the first balance read, so notes of a token
+  // Every token that already has a reserve here becomes known before the first balance read, so notes of a token
   // someone swapped into for this account show up without adding it by hand. A failure only leaves them unnamed.
   await discoverTokens(client, chain, pool.address).catch(() => undefined);
 
@@ -1553,7 +1557,7 @@ export async function openLocalPool(
       ),
     deposit: async (token: LocalToken, amount: string, progress: Progress) => {
       const params = { token: tokenAddress(token), amount: units(token, amount) };
-      // Checked before the proof, so an amount the vault cannot take is refused at once.
+      // Checked before the proof, so an amount the reserve cannot take is refused at once.
       const cap = await depositCap(params.token);
       const tooMuch =
         cap === null ? null : depositLimit(params.amount, cap, decimalsOf(token), token);
@@ -1629,7 +1633,7 @@ export async function openLocalPool(
       const { terms } = found;
       const call = {
         address: found.forwarder,
-        abi: feeForwarderAbi,
+        abi: moorRelayFeesAbi,
         functionName: terms.recipient === account ? 'claim' : 'release',
         args: [terms],
         account,
@@ -1670,7 +1674,7 @@ async function forwarderOf(
   if (!chain.feeForwarder || !chain.swap) return null;
   const address = getAddress(chain.feeForwarder);
   const used = await client
-    .readContract({ address: router, abi: relayRouterAbi, functionName: 'feeForwarder' })
+    .readContract({ address: router, abi: moorRelayAbi, functionName: 'feeForwarder' })
     .catch(() => null);
   if (used !== address) return null;
   return {
@@ -1680,11 +1684,11 @@ async function forwarderOf(
   };
 }
 
-/** Adds every token with a vault in the pool that is neither listed nor added yet, named from its own contract. */
+/** Adds every token with a reserve in the pool that is neither listed nor added yet, named from its own contract. */
 async function discoverTokens(client: PublicClient, chain: PoolChain, poolAddress: Address) {
   const held = await client.readContract({
     address: poolAddress,
-    abi: poolAbi,
+    abi: moorPoolAbi,
     functionName: 'tokens',
   });
   const known = (address: string) =>

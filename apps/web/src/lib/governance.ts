@@ -1,4 +1,4 @@
-import { governanceAbi, poolAbi } from '@moor/contracts';
+import { moorGovernanceAbi, moorPoolAbi } from '@moor/contracts';
 import {
   decodeFunctionData,
   encodeFunctionData,
@@ -25,7 +25,7 @@ import { poolChain } from './poolChains';
  * read in production. Every figure the vote pages show comes from these reads; nothing is assumed.
  */
 
-export { governanceAbi };
+export { moorGovernanceAbi };
 
 /** Proxies and the beacon Governance can upgrade (GovernedUpgradeable, OpenZeppelin's UpgradeableBeacon). */
 export const governedAbi = parseAbi([
@@ -44,7 +44,7 @@ const DAY = 86_400;
 
 // ---------- Deployment ----------
 
-export type TargetKind = 'pool' | 'vaults' | 'vault' | 'registry' | 'router' | 'adapter';
+export type TargetKind = 'pool' | 'reserves' | 'reserve' | 'registry' | 'router' | 'adapter';
 /** A governed contract the app can name. `beacon` targets are upgraded with `upgradeTo`, the rest with `upgradeToAndCall`. */
 export type KnownTarget = { kind: TargetKind; address: Address; label: string; beacon: boolean };
 
@@ -89,15 +89,17 @@ export const STARTING_PARAMETERS: Parameters = {
   proposalThresholdBps: 10,
   quorumBps: 1_000,
   votingPeriod: 5 * DAY,
-  timelockDelay: 7 * DAY,
+  timelockDelay: 5 * DAY,
 };
 export const STARTING_EXECUTION_WINDOW = 7 * DAY;
 export const STARTING_MAX_ACTIONS = 16;
+/** `LAST_WORD`: votes for close this many seconds before the vote does; votes against are taken to the end. */
+export const LAST_WORD = DAY / 2;
 
 export const TARGET_LABEL: Record<TargetKind, string> = {
   pool: 'Pool',
-  vaults: 'Vaults (all of them)',
-  vault: 'Vault',
+  reserves: 'Reserves (all of them)',
+  reserve: 'Reserve',
   registry: 'Relayer registry',
   router: 'Relay router',
   adapter: 'Swap adapter',
@@ -119,7 +121,7 @@ function candidateTargets(chain: ChainId): Omit<KnownTarget, 'label'>[] {
   add('registry', MOOR_REGISTRY);
   add('router', env.VITE_MOOR_RELAY_ROUTER_ROBINHOOD);
   add('adapter', env.VITE_MOOR_SWAP_ADAPTER_ROBINHOOD);
-  add('vaults', env.VITE_MOOR_VAULT_BEACON_ROBINHOOD, true);
+  add('reserves', env.VITE_MOOR_RESERVE_BEACON_ROBINHOOD, true);
   return out;
 }
 
@@ -130,7 +132,15 @@ export const namedTargets = (chain: ChainId): LiveGov['targets'] =>
 // ---------- Pure rules (mirrors of Governance.sol, unit-tested) ----------
 
 export type ProposalState =
-  'none' | 'active' | 'defeated' | 'timelocked' | 'executable' | 'expired' | 'executed';
+  | 'none'
+  | 'active'
+  | 'defeated'
+  | 'timelocked'
+  | 'executable'
+  | 'expired'
+  | 'executed'
+  /** Only here: the contract refuses the execution but its `state` does not say so. */
+  | 'superseded';
 
 /** Governance.ProposalState, in declaration order. */
 export const STATES: readonly ProposalState[] = [
@@ -155,8 +165,12 @@ export type Tally = {
 /** `_share`: `bps` of `supply`, rounded up, so a threshold is never below its share. */
 export const share = (supply: bigint, bps: number) => (supply * BigInt(bps) + BPS - 1n) / BPS;
 
+/** Only votes for count toward the quorum, so a vote against can never be what makes a proposal pass. */
 export const passed = (t: Pick<Tally, 'forVotes' | 'againstVotes' | 'quorum'>) =>
-  t.forVotes > t.againstVotes && t.forVotes + t.againstVotes >= t.quorum;
+  t.forVotes > t.againstVotes && t.forVotes >= t.quorum;
+
+export const forVotesOpen = (t: Pick<Tally, 'voteEnd'>, now: number) =>
+  now <= t.voteEnd - LAST_WORD;
 
 /** `state(id)` at a given second, so the page moves on when a deadline passes between reads. */
 export function stateAt(t: Tally, now: number, executionWindow: number): ProposalState {
@@ -167,6 +181,28 @@ export function stateAt(t: Tally, now: number, executionWindow: number): Proposa
   if (now < t.executableAt) return 'timelocked';
   if (now < t.executableAt + executionWindow) return 'executable';
   return 'expired';
+}
+
+type Run = { id: bigint; executed: boolean; targets: readonly Address[] };
+
+/**
+ * The newest proposal that already ran and called one of this one's contracts. A proposal older than that can never
+ * run, so it cannot undo what the newer one did.
+ */
+export function supersededBy(p: Run, all: readonly Run[]): bigint | null {
+  if (p.executed) return null;
+  const targets = new Set(p.targets.map((t) => t.toLowerCase()));
+  const newer = all.filter(
+    (o) => o.executed && o.id > p.id && o.targets.some((t) => targets.has(t.toLowerCase())),
+  );
+  return newer.length ? newer.reduce((a, b) => (b.id > a.id ? b : a)).id : null;
+}
+
+/** The state a proposal of the live list is shown in. */
+export function shownState(live: LiveGov, p: ProposalData, now: number): ProposalState {
+  const state = stateAt(p, now, live.executionWindow);
+  const waiting = state === 'timelocked' || state === 'executable';
+  return waiting && supersededBy(p, live.proposals) !== null ? 'superseded' : state;
 }
 
 export const isOpen = (s: ProposalState) =>
@@ -275,10 +311,10 @@ export type RuleField = keyof Parameters;
 
 /** Bounds from `_setParameters`, in the units the form shows: percent or days. */
 export const RULE_BOUNDS: Record<RuleField, { min: number; max: number; unit: '%' | 'days' }> = {
-  proposalThresholdBps: { min: 0.01, max: 100, unit: '%' },
-  quorumBps: { min: 0.01, max: 100, unit: '%' },
-  votingPeriod: { min: 1, max: 30, unit: 'days' },
-  timelockDelay: { min: 2, max: 90, unit: 'days' },
+  proposalThresholdBps: { min: 0.01, max: 5, unit: '%' },
+  quorumBps: { min: 0.01, max: 30, unit: '%' },
+  votingPeriod: { min: 5, max: 30, unit: 'days' },
+  timelockDelay: { min: 5, max: 90, unit: 'days' },
 };
 
 export const RULE_LABEL: Record<RuleField, string> = {
@@ -341,7 +377,7 @@ export function decodeCall(
   };
   if (sameAddress(target, ctx.governance)) {
     try {
-      const call = decodeFunctionData({ abi: governanceAbi, data });
+      const call = decodeFunctionData({ abi: moorGovernanceAbi, data });
       if (call.functionName === 'setParameters') {
         const [p] = call.args;
         return {
@@ -391,7 +427,7 @@ export const encodeUpgrade = (target: KnownTarget, implementation: Address, setu
       });
 
 export const encodeRules = (p: Parameters) =>
-  encodeFunctionData({ abi: governanceAbi, functionName: 'setParameters', args: [p] });
+  encodeFunctionData({ abi: moorGovernanceAbi, functionName: 'setParameters', args: [p] });
 
 // ---------- Reads ----------
 
@@ -479,13 +515,15 @@ type LogCache = {
 };
 const caches = new Map<string, LogCache>();
 
-const createdEvent = governanceAbi.find((e) => e.type === 'event' && e.name === 'ProposalCreated')!;
-const voteEvent = governanceAbi.find((e) => e.type === 'event' && e.name === 'VoteCast')!;
-const commentEvent = governanceAbi.find((e) => e.type === 'event' && e.name === 'VoteComment')!;
-const executedEvent = governanceAbi.find(
+const createdEvent = moorGovernanceAbi.find(
+  (e) => e.type === 'event' && e.name === 'ProposalCreated',
+)!;
+const voteEvent = moorGovernanceAbi.find((e) => e.type === 'event' && e.name === 'VoteCast')!;
+const commentEvent = moorGovernanceAbi.find((e) => e.type === 'event' && e.name === 'VoteComment')!;
+const executedEvent = moorGovernanceAbi.find(
   (e) => e.type === 'event' && e.name === 'ProposalExecuted',
 )!;
-const tokenSetEvent = governanceAbi.find((e) => e.type === 'event' && e.name === 'TokenSet')!;
+const tokenSetEvent = moorGovernanceAbi.find((e) => e.type === 'event' && e.name === 'TokenSet')!;
 
 async function scanLogs(client: PublicClient, config: GovConfig): Promise<LogCache> {
   const key = `${config.chain}:${config.address}`;
@@ -604,23 +642,28 @@ const toParameters = (p: RawParameters): Parameters => ({
 
 async function readTargets(client: PublicClient, config: GovConfig): Promise<LiveGov['targets']> {
   const candidates = candidateTargets(config.chain);
-  // Per-token Vault proxies are found through the pool, when the deployment gives each Vault its own proxy.
+  // Per-token Reserve proxies are found through the pool, when the deployment gives each Reserve its own proxy.
   const pool = candidates.find((c) => c.kind === 'pool');
   const tokens =
     config.chain === 'local'
       ? [LOCAL_CHAIN?.usdc, LOCAL_CHAIN?.dai].filter((t): t is `0x${string}` => !!t)
       : (poolChain('robinhood')?.tokens.map((t) => t.address) ?? []);
   if (pool) {
-    const vaults = await Promise.all(
+    const reserves = await Promise.all(
       tokens.map((t) =>
         client
-          .readContract({ address: pool.address, abi: poolAbi, functionName: 'vaultOf', args: [t] })
+          .readContract({
+            address: pool.address,
+            abi: moorPoolAbi,
+            functionName: 'reserveOf',
+            args: [t],
+          })
           .catch(() => null),
       ),
     );
-    vaults.forEach((v) => {
+    reserves.forEach((v) => {
       if (v && v !== zeroAddress)
-        candidates.push({ kind: 'vault', address: getAddress(v), beacon: false });
+        candidates.push({ kind: 'reserve', address: getAddress(v), beacon: false });
     });
   }
   const checked = await Promise.all(
@@ -654,7 +697,7 @@ export async function readImplementation(
 
 export async function readGovernance(config: GovConfig, rpcUrl: string): Promise<GovStatus> {
   const client = govClient(config, rpcUrl);
-  const gov = { address: config.address, abi: governanceAbi };
+  const gov = { address: config.address, abi: moorGovernanceAbi };
   const [token, rawParams, count, window, maxActions] = (await readMany(client, config, [
     { ...gov, functionName: 'token' },
     { ...gov, functionName: 'parameters' },
@@ -728,7 +771,7 @@ export async function readGovernance(config: GovConfig, rpcUrl: string): Promise
 export async function readAccount(live: LiveGov, rpcUrl: string, me: Address): Promise<AccountGov> {
   const { config, token, proposals, earlierTokens } = live;
   const client = govClient(config, rpcUrl);
-  const gov = { address: config.address, abi: governanceAbi };
+  const gov = { address: config.address, abi: moorGovernanceAbi };
   const reads = await readMany(client, config, [
     { ...gov, functionName: 'lockedBalance', args: [token.address, me] },
     { ...gov, functionName: 'unlockAt', args: [me] },

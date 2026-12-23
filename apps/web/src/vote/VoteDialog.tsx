@@ -9,10 +9,13 @@ import { Swap } from '../components/Presence';
 import {
   amountText,
   commentBytes,
+  forVotesOpen,
+  LAST_WORD,
   MAX_COMMENT_BYTES,
   type ProposalData,
   type TokenInfo,
 } from '../lib/governance';
+import { useNow } from '../components/chain/useNow';
 import { utcDateTimeText } from './time';
 import { SPRING, usePhone } from '../lib/motion';
 import { useTx } from './useTx';
@@ -58,6 +61,7 @@ export const VoteDialog = memo(function VoteDialog({
   }, [tx.phase]);
   // A phone sheet already sizes itself to its content; an eased height inside it would only add layout work.
   const phone = usePhone();
+  const forOpen = forVotesOpen(proposal, useNow());
   const heading = demo ? 'Vote on the example' : `Vote on proposal ${proposal.id}`;
 
   return (
@@ -124,7 +128,7 @@ export const VoteDialog = memo(function VoteDialog({
                       aria-checked={choice === support}
                       className="vseg__opt"
                       data-side={support ? 'for' : 'against'}
-                      disabled={tx.busy || tx.phase === 'done'}
+                      disabled={tx.busy || tx.phase === 'done' || (support && !forOpen)}
                       onClick={() => setChoice(support)}
                     >
                       <span className="vseg__label">{support ? 'For' : 'Against'}</span>
@@ -162,8 +166,13 @@ export const VoteDialog = memo(function VoteDialog({
                 <ul className="vdlg__notes">
                   <li>Your vote uses all the Moor you have locked right now.</li>
                   <li>
-                    Those tokens stay locked until voting ends on{' '}
-                    {utcDateTimeText(proposal.voteEnd)}.
+                    {forOpen
+                      ? `Votes for close on ${utcDateTimeText(proposal.voteEnd - LAST_WORD)}, 12 hours before votes against.`
+                      : 'Votes for have closed. Votes against are taken until voting ends.'}
+                  </li>
+                  <li>
+                    Those tokens stay locked until {utcDateTimeText(proposal.executableAt)}, whether
+                    or not the proposal passes.
                   </li>
                   {earlier && (
                     <li>
@@ -185,7 +194,7 @@ export const VoteDialog = memo(function VoteDialog({
                           : 'Vote against'
                   }
                   done={demo ? 'Nothing sent' : 'Vote counted'}
-                  disabled={choice === null || tooLong}
+                  disabled={choice === null || tooLong || (choice && !forOpen)}
                   onClick={() => {
                     if (choice !== null && !tooLong)
                       void tx.run(

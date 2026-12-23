@@ -11,7 +11,7 @@ import {
   outputRho,
   publicSignalsOf,
 } from '@moor/circuits';
-import { poolAbi } from '@moor/contracts';
+import { moorPoolAbi } from '@moor/contracts';
 
 import { encryptNote, evmChain, newPaymentAddress, tokenAssetId } from '../src/index';
 import type {
@@ -84,7 +84,7 @@ type SettledExt = {
   relayerFee: bigint;
   refund: bigint;
 };
-type VaultLog = { token: Address; amount: bigint } & (
+type ReserveLog = { token: Address; amount: bigint } & (
   { move: 'deposited' | 'paid'; account: Address } | { move: 'fee' }
 );
 
@@ -127,7 +127,7 @@ export class FakeChain implements PoolEventSource {
   }
 
   include(tx: PreparedTransaction): void {
-    const { functionName, args } = decodeFunctionData({ abi: poolAbi, data: tx.data });
+    const { functionName, args } = decodeFunctionData({ abi: moorPoolAbi, data: tx.data });
     if (functionName === 'swap') {
       const [proof, ext, swapData, ciphertexts, surplusCiphertext] = args;
       const amountIn = -ext.extAmount;
@@ -173,14 +173,14 @@ export class FakeChain implements PoolEventSource {
     this.settle(ext);
   }
 
-  /** What the vaults log after a transaction's outputs, in the order `Pool._settle` moves the funds. */
+  /** What the reserves log after a transaction's outputs, in the order `Pool._settle` moves the funds. */
   private settle({ token, recipient, extAmount, moorFee, relayerFee, refund }: SettledExt): void {
     const last = this.log.at(-1)!;
     let logIndex = last.logIndex;
-    const add = (event: VaultLog) => {
+    const add = (event: ReserveLog) => {
       if (event.amount === 0n) return;
       this.log.push({
-        type: 'vault',
+        type: 'reserve',
         blockNumber: last.blockNumber,
         blockTimestamp: FakeChain.timeOf(last.blockNumber),
         transactionHash: FakeChain.hashOf(last.blockNumber),

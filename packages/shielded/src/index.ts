@@ -112,7 +112,7 @@ export type {
 } from './store';
 export { IndexedDbStore, STORE_SCHEMA_VERSION, StoreConflictError, StoreError } from './store-idb';
 export type { IndexedDbStoreOptions } from './store-idb';
-export { TransactionRevertedError, depositVault, walletSubmitter } from './submit';
+export { TransactionRevertedError, depositReserve, walletSubmitter } from './submit';
 export {
   FeeNoteError,
   InsufficientFundsError,

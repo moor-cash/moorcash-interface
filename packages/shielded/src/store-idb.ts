@@ -35,7 +35,7 @@ import type { OpenWithdrawal } from './withdrawal-memo';
  * Version 5 keeps when each note was made and spent. Notes saved before it have neither time, so the pool is read
  * again from its deployment. Holds stay: they name notes the new scan finds again.
  *
- * Version 6 adds this account's deposits and withdrawals, which are read from the pool's vaults, so it reads the pool
+ * Version 6 adds this account's deposits and withdrawals, which are read from the pool's reserves, so it reads the pool
  * again in the same way.
  */
 export const STORE_SCHEMA_VERSION = 6;

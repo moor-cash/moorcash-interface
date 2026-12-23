@@ -35,7 +35,7 @@ import type {
   SwapData,
   SwapHop,
 } from '@moor/circuits';
-import { poolAbi } from '@moor/contracts';
+import { moorPoolAbi } from '@moor/contracts';
 import { randomBytes } from '@noble/hashes/utils';
 import { encodeFunctionData, getAddress, hexToBytes, isAddress, zeroAddress } from 'viem';
 import type { Address, Hex } from 'viem';
@@ -175,7 +175,7 @@ export interface PreparedTransaction {
   to: Address;
   data: Hex;
   value: bigint;
-  /** A token deposit pulls from the sender, so the token's vault needs this allowance first. */
+  /** A token deposit pulls from the sender, so the token's reserve needs this allowance first. */
   approval?: { token: Address; amount: bigint };
   extData: ExtData;
   nullifiers: readonly [bigint, bigint, bigint];
@@ -1059,7 +1059,7 @@ export class TransactionBuilder {
     const ciphertextArgs = ciphertexts.map(toHex) as [Hex, Hex, Hex, Hex, Hex];
     const data = swap
       ? encodeFunctionData({
-          abi: poolAbi,
+          abi: moorPoolAbi,
           functionName: 'swap',
           args: [
             txnArg,
@@ -1076,7 +1076,7 @@ export class TransactionBuilder {
           ],
         })
       : encodeFunctionData({
-          abi: poolAbi,
+          abi: moorPoolAbi,
           functionName: 'transact',
           args: [txnArg, extArg, ciphertextArgs],
         });

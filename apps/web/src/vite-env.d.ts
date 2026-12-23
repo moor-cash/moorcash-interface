@@ -16,7 +16,7 @@ interface ImportMetaEnv {
   /** Governed contracts the vote pages name in proposals; each is checked onchain to answer to Governance. */
   readonly VITE_MOOR_RELAY_ROUTER_ROBINHOOD?: string;
   readonly VITE_MOOR_SWAP_ADAPTER_ROBINHOOD?: string;
-  readonly VITE_MOOR_VAULT_BEACON_ROBINHOOD?: string;
+  readonly VITE_MOOR_RESERVE_BEACON_ROBINHOOD?: string;
   /** The folder serving the parts `pnpm proving:files` writes: a path on this site, or an https URL. */
   readonly VITE_MOOR_PROVING_URL?: string;
   // Dev only, written by `pnpm dev:chain`; a production build never reads them.

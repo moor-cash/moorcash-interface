@@ -22,7 +22,7 @@ export interface ExtData {
   moorFee: bigint;
   deadline: bigint;
   /**
-   * The vault the public amount moves. Must be zero when the public amount is 0 (a send inside the pool), so a
+   * The reserve the public amount moves. Must be zero when the public amount is 0 (a send inside the pool), so a
    * relayed send never names its asset in calldata; when the public amount is non-zero, zero means the native coin.
    */
   token: bigint;
