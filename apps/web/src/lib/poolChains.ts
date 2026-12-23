@@ -1,16 +1,17 @@
 import type { SplitFile } from '@moor/shielded';
 
-import type { ChainId, Symbol } from './market';
+import { CHAINS, type ChainId } from './chains';
+import type { Symbol } from './market';
 import { LOCAL_CHAIN, type LocalChain } from './localChain';
 import { NETWORKS } from './onchain';
 import { provingFiles } from './provingFiles';
 import { ROBINHOOD_TOKENS } from './robinhoodTokens';
-import { ROBINHOOD_UNISWAP } from './robinhoodVenues';
+import { UNISWAP } from './uniswapVenues';
 
 /**
  * Everything the private engine needs about one deployed Moor pool. A chain is live (its Deposit, Send, Withdraw and
- * Swap buttons work) exactly when it has one of these: the dev-only local chain from `pnpm dev:chain`, and Robinhood
- * Chain once its pool address, deployment block and the ceremony's proving files are set at build time (ADR-0042).
+ * Swap buttons work) exactly when it has one of these: the dev-only local chain from `pnpm dev:chain`, and every chain
+ * whose pool address and deployment block, with the ceremony's proving files, are set at build time (ADR-0042).
  */
 export type PoolToken = { symbol: Symbol; address: `0x${string}`; decimals: number };
 
@@ -24,6 +25,8 @@ export type SwapVenue =
   | {
       kind: 'uniswap';
       weth: `0x${string}`;
+      /** The wrapped coin's symbol where it is not WETH. */
+      wrapped?: string;
       quoter: `0x${string}`;
       v2Router: `0x${string}`;
       v4Quoter: `0x${string}`;
@@ -32,15 +35,22 @@ export type SwapVenue =
       /** Launchpad routes (launchpads.ts): Pons V2, reached on its curve or, once graduated, through these two. */
       universalRouter: `0x${string}`;
       permit2: `0x${string}`;
-      pons: { factory: `0x${string}`; hook: `0x${string}` };
+      pons?: { factory: `0x${string}`; hook: `0x${string}` };
     };
 
 export type PoolChain = {
   id: ChainId;
   name: string;
+  /** The coin that pays gas and that relayers are paid in: ETH, or BNB on BNB Chain. */
+  native: Symbol;
   chainId: number;
   /** The default RPC; Settings may replace it for the same chain. */
   rpc: string;
+  /**
+   * Where the scan reads the pool's logs while the default RPC is in use, on a chain whose default keeps only recent
+   * blocks. Null reads them from the RPC itself, as a user's own RPC always does.
+   */
+  historyRpc: string | null;
   pool: `0x${string}`;
   /** The pool's deployment block: the scan starts there. */
   fromBlock: bigint;
@@ -59,9 +69,12 @@ export type PoolChain = {
   proving: { wasm: string | SplitFile; zkey: string | SplitFile };
   /** Blocks the scan stays behind the head, so a reorg cannot undo a page it saved. */
   confirmations: bigint;
+  blocksPerSecond: number;
   /** Blocks per eth_getLogs request. */
   pageSize: bigint;
 };
+
+type LiveChainId = Exclude<ChainId, 'local'>;
 
 const env = import.meta.env;
 const address = (v: unknown) =>
@@ -70,6 +83,9 @@ const address = (v: unknown) =>
     : null;
 const block = (v: unknown) =>
   typeof v === 'string' && /^\d+$/.test(v.trim()) ? BigInt(v.trim()) : null;
+
+const httpsUrl = (v: unknown) =>
+  typeof v === 'string' && /^https:\/\/\S+$/.test(v.trim()) ? v.trim() : null;
 
 /** Where the proving files are served, without a trailing slash: a folder of this site or another https host. */
 const provingBase = (() => {
@@ -80,36 +96,68 @@ const provingBase = (() => {
 })();
 
 /**
- * About 9.3 blocks a second (measured on 2026-12-15), so 600 blocks keep the scan about a minute behind the head.
- * Robinhood Chain is an Arbitrum Orbit rollup: its sequencer does not reorg in normal operation, and a minute covers a
- * sequencer hiccup without making new payments slow to show.
+ * How each chain's blocks are read. `blocksPerSecond` was measured on 2026-12-24 (Robinhood Chain on 2026-12-15) and
+ * `pageSize` is what the node read answers every time, not its best. The default RPCs of Ethereum and BNB Chain do not
+ * serve logs back to the pool's deployment, so those two read them elsewhere. No free node does it for BNB Chain at a
+ * usable pace (500 blocks a request, and few requests), so its history RPC comes from the build.
  */
-const ROBINHOOD_CONFIRMATIONS = 600n;
-/** About three hours of blocks per request; the public node answers ranges this wide when few logs match. */
-const ROBINHOOD_PAGE = 100_000n;
+const SCAN: Record<
+  LiveChainId,
+  { blocksPerSecond: number; pageSize: bigint; historyRpc?: string | null }
+> = {
+  robinhood: { blocksPerSecond: 9.3, pageSize: 100_000n },
+  ethereum: {
+    blocksPerSecond: 1 / 12,
+    pageSize: 1_000n,
+    historyRpc: 'https://eth.api.pocket.network',
+  },
+  base: { blocksPerSecond: 5, pageSize: 10_000n },
+  optimism: { blocksPerSecond: 0.5, pageSize: 10_000n },
+  arbitrum: { blocksPerSecond: 4, pageSize: 100_000n },
+  bnb: {
+    blocksPerSecond: 2.2,
+    pageSize: 10_000n,
+    historyRpc: httpsUrl(env.VITE_MOOR_HISTORY_RPC_BNB),
+  },
+};
 
-function robinhood(): PoolChain | null {
-  const pool = address(env.VITE_MOOR_POOL_ROBINHOOD);
-  const fromBlock = block(env.VITE_MOOR_POOL_ROBINHOOD_BLOCK);
+/**
+ * The scan stays about a minute behind the head. A sequencer or validator hiccup can still undo the newest blocks, and
+ * a minute covers one without making new payments slow to show.
+ */
+const CONFIRM_SECONDS = 64;
+
+/** The chain's pool as the build names it, or null: a chain opens by setting its pool address and block (.env.example). */
+function deployed(id: LiveChainId): PoolChain | null {
+  const key = id.toUpperCase();
+  const pool = address(env[`VITE_MOOR_POOL_${key}`]);
+  const fromBlock = block(env[`VITE_MOOR_POOL_${key}_BLOCK`]);
   if (!pool || fromBlock === null || !provingBase) return null;
-  const net = NETWORKS.robinhood;
+  // Without a history RPC a private balance could never be read in full there, so the chain stays closed.
+  if (id === 'bnb' && !SCAN.bnb.historyRpc) return null;
+  const { name, native } = CHAINS.find((c) => c.id === id)!;
+  const { blocksPerSecond, pageSize, historyRpc = null } = SCAN[id];
   return {
-    id: 'robinhood',
-    name: 'Robinhood Chain',
-    chainId: net.chainId,
-    rpc: net.rpc,
+    id,
+    name,
+    native,
+    chainId: NETWORKS[id].chainId,
+    rpc: NETWORKS[id].rpc,
+    historyRpc,
     pool,
     fromBlock,
-    tokens: [
-      { symbol: 'USDG', address: net.tokens.USDG!.address as `0x${string}`, decimals: 6 },
-      ...ROBINHOOD_TOKENS,
-    ],
+    tokens: Object.entries(NETWORKS[id].tokens).map(([symbol, t]) => ({
+      symbol,
+      address: t!.address as `0x${string}`,
+      decimals: t!.decimals,
+    })),
     registry: null,
-    feeForwarder: address(env.VITE_MOOR_FEE_FORWARDER_ROBINHOOD),
-    swap: { kind: 'uniswap', ...ROBINHOOD_UNISWAP },
+    feeForwarder: id === 'robinhood' ? address(env.VITE_MOOR_FEE_FORWARDER_ROBINHOOD) : null,
+    swap: { kind: 'uniswap', ...UNISWAP[id] },
     proving: provingFiles(provingBase),
-    confirmations: ROBINHOOD_CONFIRMATIONS,
-    pageSize: ROBINHOOD_PAGE,
+    confirmations: BigInt(Math.ceil(CONFIRM_SECONDS * blocksPerSecond)),
+    blocksPerSecond,
+    pageSize,
   };
 }
 
@@ -117,8 +165,10 @@ function local(chain: LocalChain): PoolChain {
   return {
     id: 'local',
     name: 'Localhost',
+    native: 'ETH',
     chainId: chain.chainId,
     rpc: chain.rpc,
+    historyRpc: null,
     pool: chain.pool,
     fromBlock: chain.fromBlock,
     tokens: [
@@ -133,16 +183,14 @@ function local(chain: LocalChain): PoolChain {
     proving: { wasm: '/__moor/proving/joinsplit.wasm', zkey: '/__moor/proving/joinsplit.zkey' },
     // A local node does not reorg.
     confirmations: 0n,
+    blocksPerSecond: 1,
     pageSize: 2_000n,
   };
 }
 
-const POOL_CHAINS: Partial<Record<ChainId, PoolChain>> = {
+const POOL_CHAINS: Partial<Record<ChainId, PoolChain | null>> = {
   ...(LOCAL_CHAIN ? { local: local(LOCAL_CHAIN) } : {}),
-  ...(() => {
-    const rh = robinhood();
-    return rh ? { robinhood: rh } : {};
-  })(),
+  ...Object.fromEntries(CHAINS.map(({ id }) => [id, deployed(id as LiveChainId)])),
 };
 
 export const poolChain = (id: ChainId): PoolChain | null => POOL_CHAINS[id] ?? null;

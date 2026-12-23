@@ -7,9 +7,21 @@ interface ImportMetaEnv {
   readonly VITE_MOOR_REGISTRY_BLOCK?: string;
   /** The ceremony coordinator's origin (ADR-0040); unset means the ceremony has not opened. */
   readonly VITE_MOOR_CEREMONY_URL?: string;
-  /** The Robinhood Chain pool and its deployment block (ADR-0042); both unset until it is deployed. */
+  /** Each chain's pool and its deployment block (ADR-0042); a chain opens in the app when both are set. */
   readonly VITE_MOOR_POOL_ROBINHOOD?: string;
   readonly VITE_MOOR_POOL_ROBINHOOD_BLOCK?: string;
+  readonly VITE_MOOR_POOL_ETHEREUM?: string;
+  readonly VITE_MOOR_POOL_ETHEREUM_BLOCK?: string;
+  readonly VITE_MOOR_POOL_BASE?: string;
+  readonly VITE_MOOR_POOL_BASE_BLOCK?: string;
+  readonly VITE_MOOR_POOL_OPTIMISM?: string;
+  readonly VITE_MOOR_POOL_OPTIMISM_BLOCK?: string;
+  readonly VITE_MOOR_POOL_ARBITRUM?: string;
+  readonly VITE_MOOR_POOL_ARBITRUM_BLOCK?: string;
+  readonly VITE_MOOR_POOL_BNB?: string;
+  readonly VITE_MOOR_POOL_BNB_BLOCK?: string;
+  /** The node BNB Chain's history is read from; without one that chain stays closed (poolChains.ts). */
+  readonly VITE_MOOR_HISTORY_RPC_BNB?: string;
   /** Governance on Robinhood Chain and its deployment block (ADR-0046); unset shows the vote pages' pre-launch state. */
   readonly VITE_MOOR_GOVERNANCE_ROBINHOOD?: string;
   readonly VITE_MOOR_GOVERNANCE_ROBINHOOD_BLOCK?: string;

@@ -1,9 +1,12 @@
+import { CHAINS, type Chain, type ChainId } from './chains';
 import { LOCAL_CHAIN } from './localChain';
 import { isBypassing } from './bypass';
 import { NETWORKS } from './onchain';
 import { poolChain } from './poolChains';
 import { ROBINHOOD_TOKENS, type RobinhoodSymbol, type TokenCategory } from './robinhoodTokens';
 import { customToken, customTokens, type CustomToken } from './tokens';
+
+export { CHAINS, type Chain, type ChainId };
 
 /** Chains, tokens, live prices and Moor's fees. Every figure here is either fixed by Moor or read live. */
 
@@ -79,23 +82,6 @@ export function symbolOf(amount: string): Symbol | undefined {
   return tail && (isListed(tail) || customToken(tail)) ? tail : undefined;
 }
 
-export type ChainId = 'base' | 'robinhood' | 'ethereum' | 'arbitrum' | 'optimism' | 'bnb' | 'local';
-
-export type Chain = { id: ChainId; name: string; short: string; native: Symbol; color: string };
-
-/**
- * Moor's six chains (ADR-0031), each its own pool and its own anonymity set; the native coin pays gas there.
- * Robinhood Chain comes first because Moor launches there (ADR-0032 R2, ADR-0042). Naming a chain here is not a claim that Moor runs on it.
- */
-export const CHAINS: Chain[] = [
-  { id: 'robinhood', name: 'Robinhood Chain', short: 'RH', native: 'ETH', color: '#2a2f2c' },
-  { id: 'base', name: 'Base', short: 'BASE', native: 'ETH', color: '#0052ff' },
-  { id: 'ethereum', name: 'Ethereum', short: 'ETH', native: 'ETH', color: '#627eea' },
-  { id: 'arbitrum', name: 'Arbitrum', short: 'ARB', native: 'ETH', color: '#28a0f0' },
-  { id: 'optimism', name: 'Optimism', short: 'OP', native: 'ETH', color: '#ff0420' },
-  { id: 'bnb', name: 'BNB Chain', short: 'BNB', native: 'BNB', color: '#f0b90b' },
-];
-
 /** Dev only (localChain.ts): a local chain with a real pool. Kept out of CHAINS, so portfolio totals and registries skip it. */
 const LOCAL: Chain = {
   id: 'local',
@@ -113,7 +99,7 @@ export const chainOf = (id: ChainId): Chain =>
 
 /**
  * Whether a Moor pool is deployed on a chain, so its final actions (move in, swap, send, withdraw) can go through: the
- * dev-only local test chain, and Robinhood Chain once its pool is configured (poolChains.ts). Every chain still shows
+ * dev-only local test chain, and each chain whose pool the build names (poolChains.ts). Every chain still shows
  * the full Private screens; where this is false their primary button reads COMING_SOON and stays disabled.
  */
 export const poolLive = (id: ChainId, live: (id: ChainId) => boolean = (c) => !!poolChain(c)) =>
@@ -394,12 +380,23 @@ export function allText(n: number) {
   return n > 0 && /^[\d.]+$/.test(text) ? text : toInput(n, 18);
 }
 
-/** What Max leaves in the wallet for the deposit's own gas: about four times what one costs on Robinhood Chain. */
-export const DEPOSIT_GAS_RESERVE = 0.0001;
+/**
+ * What Max leaves in the wallet for the deposit's own gas. Ethereum's price can rise tenfold within a day, so it keeps
+ * more; the others cost a fraction of a cent.
+ */
+export const DEPOSIT_GAS_RESERVE: Record<ChainId, number> = {
+  ethereum: 0.003,
+  bnb: 0.0005,
+  robinhood: 0.0001,
+  base: 0.0001,
+  arbitrum: 0.0001,
+  optimism: 0.0001,
+  local: 0.0001,
+};
 
 /** The most of a wallet balance a deposit can take. */
-export const depositable = (token: Symbol, balance: number, native: Symbol) =>
-  token === native ? Math.max(balance - DEPOSIT_GAS_RESERVE, 0) : balance;
+export const depositable = (chain: ChainId, token: Symbol, balance: number) =>
+  token === chainOf(chain).native ? Math.max(balance - DEPOSIT_GAS_RESERVE[chain], 0) : balance;
 
 // One formatter for all: toLocaleString builds a new one per call, which shows wherever figures update every frame.
 const USD = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });

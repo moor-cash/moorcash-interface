@@ -41,7 +41,7 @@ export const NETWORKS: Record<
   },
   base: {
     chainId: 8453,
-    rpc: 'https://mainnet.base.org',
+    rpc: 'https://base-rpc.publicnode.com',
     explorer: 'https://basescan.org',
     tokens: {
       USDC: { address: '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913', decimals: 6 },

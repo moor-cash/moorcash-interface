@@ -4,7 +4,7 @@ description: The six EVM chains Moor is planned for, the order they come in, and
 slug: supported-chains
 group:
 order: 7
-updated: 2026-12-22
+updated: 2026-12-24
 ---
 
 # Supported chains
@@ -23,13 +23,15 @@ The [trusted setup ceremony](/ceremony) is done. Robinhood Chain opens first, be
 | Chain           | Native coin | Default RPC in the app            |
 | --------------- | ----------- | --------------------------------- |
 | Robinhood Chain | ETH         | `rpc.mainnet.chain.robinhood.com` |
-| Base            | ETH         | `mainnet.base.org`                |
+| Base            | ETH         | `base-rpc.publicnode.com`         |
 | Ethereum        | ETH         | `ethereum-rpc.publicnode.com`     |
 | Arbitrum        | ETH         | `arb1.arbitrum.io`                |
 | Optimism        | ETH         | `mainnet.optimism.io`             |
 | BNB Chain       | BNB         | `bsc-dataseed.bnbchain.org`       |
 
-You can replace any default RPC with your own `https://` node in Settings.
+On Ethereum the default RPC keeps only recent blocks, so the app reads the pool's history from `eth.api.pocket.network`. BNB Chain has the same limit, and the node for it will be named here before that chain opens.
+
+You can replace any default RPC with your own `https://` node in Settings. The app then reads everything on that chain from yours.
 
 ## One pool per chain
 

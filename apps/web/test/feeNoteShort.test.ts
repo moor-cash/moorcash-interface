@@ -19,11 +19,11 @@ describe('a relayer fee with no note to come from', () => {
   });
 
   it('offers a deposit only when nothing else helps', () => {
-    const add = planProblem(new FeeNoteShort(false), 'Can’t swap this amount');
+    const add = planProblem(new FeeNoteShort(false, 'ETH'), 'Can’t swap this amount');
     expect(add.label).toBe('Deposit a little more ETH');
     expect(add.deposit).toBe(true);
-    const less = planProblem(new FeeNoteShort(true), 'Can’t swap this amount');
-    expect(less.label).toBe('Use a little less ETH');
+    const less = planProblem(new FeeNoteShort(true, 'BNB'), 'Can’t swap this amount');
+    expect(less.label).toBe('Use a little less BNB');
     expect(less.deposit).toBe(false);
     expect(add.note).not.toBe(less.note);
   });

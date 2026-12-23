@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import {
-  chainOf,
   FEE,
   feePct,
   depositable,
@@ -65,7 +64,6 @@ export function PrivateDeposit() {
   const value = parseFloat(amount) || 0;
   const moorFee = value * FEE.deposit;
   const arrives = value - moorFee;
-  const native = chainOf(chain).native;
 
   let label = 'Deposit';
   let disabled = false;
@@ -123,7 +121,7 @@ export function PrivateDeposit() {
         }}
         usdValue={usdOf(value, token)}
         balance={available}
-        spendable={depositable(token, available, native)}
+        spendable={depositable(chain, token, available)}
         loading={balanceStatus === 'loading'}
       />
       <Reveal show={value > 0} gap={8}>

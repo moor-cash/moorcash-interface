@@ -11,6 +11,7 @@ import { zeroAddress, type Address, type PublicClient } from 'viem';
  * not found here. Hooked pools and launchpad curves come from launchpads.ts, as calls hops.
  */
 export type UniswapVenue = {
+  /** The wrapped native coin: WETH, or WBNB on BNB Chain. */
   weth: Address;
   /** Uniswap v3 QuoterV2. */
   quoter: Address;
@@ -18,6 +19,8 @@ export type UniswapVenue = {
   v2Router: Address;
   /** Uniswap v4 V4Quoter. */
   v4Quoter: Address;
+  /** What the review calls the wrapped coin; WETH when unset. */
+  wrapped?: string;
 };
 
 export type Route = {
@@ -253,7 +256,7 @@ export async function bestRoute(
           hops: [first.hop, second.hop],
           via: [weth],
           firstOut: first.amountOut,
-          label: `Uniswap ${hopLabel(first.hop)}, then ${hopLabel(second.hop)} through WETH`,
+          label: `Uniswap ${hopLabel(first.hop)}, then ${hopLabel(second.hop)} through ${venue.wrapped ?? 'WETH'}`,
         };
       }
     }

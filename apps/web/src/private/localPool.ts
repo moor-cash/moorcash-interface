@@ -103,7 +103,7 @@ import { depositLimit, POOL_ERRORS, poolError } from './poolErrors';
 export { KEY_ROOT_NOTICE };
 
 export type Progress = (note: string) => void;
-/** 'ETH', a listed token's symbol, or the label of a token added by address (tokens.ts). */
+/** The native coin's symbol, a listed token's, or the label of a token added by address (tokens.ts). */
 export type LocalToken = string;
 export type LocalBalances = Partial<Record<LocalToken, number>>;
 /** `proofs` counts every proof the action needed: merges, the action itself and any follow-up sends. */
@@ -351,7 +351,7 @@ export async function openLocalPool(
   const network = defineChain({
     id: chain.chainId,
     name: chain.name,
-    nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
+    nativeCurrency: { name: chain.native, symbol: chain.native, decimals: 18 },
     rpcUrls: { default: { http: [rpcUrl] } },
   });
   const account = getAddress(owner);
@@ -360,6 +360,14 @@ export async function openLocalPool(
     transport: http(rpcUrl),
     pollingInterval: chain.id === 'local' ? 250 : 1_000,
   });
+  const logClient =
+    chain.historyRpc && rpcUrl === chain.rpc
+      ? createPublicClient({
+          chain: network,
+          // A free node turns away a long first scan now and then, so it waits longer between tries.
+          transport: http(chain.historyRpc, { retryCount: 6, retryDelay: 500 }),
+        })
+      : client;
   // A route quote asks about twenty pools at once, so it goes in a few batched requests, each given time for a node
   // that has to fetch pool state first (a fork, a cold public node).
   const quoteClient = createPublicClient({
@@ -369,7 +377,7 @@ export async function openLocalPool(
   const wallet = createWalletClient({ account, chain: network, transport: custom(provider) });
 
   /** Before every wallet request: the user can change the wallet's network at any time. */
-  const onThisChain = () => matchWalletChain(provider, chain.id, chain.name, 'ETH');
+  const onThisChain = () => matchWalletChain(provider, chain.id, chain.name, chain.native);
 
   await onThisChain();
   const typed = keyRootTypedData(chain.chainId);
@@ -391,7 +399,7 @@ export async function openLocalPool(
     keys,
     pool.domain,
     // The configured forwarder, not this session's router: a payout missed by the scan would look unpaid for good.
-    rpcEventSource(client, pool.address, chain.feeForwarder ?? undefined),
+    rpcEventSource(logClient, pool.address, chain.feeForwarder ?? undefined),
     storeOptions,
     chain,
   );
@@ -423,9 +431,9 @@ export async function openLocalPool(
       .filter((c) => !chain.tokens.some((t) => t.address.toLowerCase() === c.address.toLowerCase()))
       .map((c) => ({ symbol: c.label, address: c.address, decimals: c.decimals })),
   ];
-  const tokens = (): LocalToken[] => ['ETH', ...poolTokens().map((t) => t.symbol)];
+  const tokens = (): LocalToken[] => [chain.native, ...poolTokens().map((t) => t.symbol)];
   const tokenAddress = (token: LocalToken): Address => {
-    if (token === 'ETH') return zeroAddress;
+    if (token === chain.native) return zeroAddress;
     const found = poolTokens().find((t) => t.symbol === token);
     if (!found)
       throw new Error(
@@ -434,7 +442,7 @@ export async function openLocalPool(
     return found.address;
   };
   const decimalsOf = (token: LocalToken) =>
-    token === 'ETH' ? 18 : (poolTokens().find((t) => t.symbol === token)?.decimals ?? 18);
+    token === chain.native ? 18 : (poolTokens().find((t) => t.symbol === token)?.decimals ?? 18);
   /** The pool's swap router, the SwapAdapter, read once: launchpad quotes simulate their path through it. */
   let adapter: Promise<Address> | null = null;
   const adapterAddress = () =>
@@ -481,12 +489,12 @@ export async function openLocalPool(
   const assetMap = () =>
     new Map(
       tokens().map((t) => [
-        t === 'ETH' ? pool.feeAsset : tokenAssetId(pool.chain, tokenAddress(t)),
+        t === chain.native ? pool.feeAsset : tokenAssetId(pool.chain, tokenAddress(t)),
         t,
       ]),
     );
   const assetOf = (token: LocalToken) =>
-    token === 'ETH' ? pool.feeAsset : tokenAssetId(pool.chain, tokenAddress(token));
+    token === chain.native ? pool.feeAsset : tokenAssetId(pool.chain, tokenAddress(token));
   const tokenOf = (address: Address): LocalToken | null =>
     tokens().find((t) => tokenAddress(t).toLowerCase() === address.toLowerCase()) ?? null;
   const units = (token: LocalToken, amount: string) => toUnits(amount, decimalsOf(token));
@@ -523,6 +531,7 @@ export async function openLocalPool(
             .map((n) => n.note.value),
           e.amount,
         ),
+        chain.native,
         { cause: e },
       );
     if (e instanceof InsufficientFundsError)
@@ -566,7 +575,7 @@ export async function openLocalPool(
 
   /** The token's address as the router knows it: WETH stands for the native coin. */
   const routerToken = (token: LocalToken): Address =>
-    token === 'ETH' && chain.swap ? chain.swap.weth : tokenAddress(token);
+    token === chain.native && chain.swap ? chain.swap.weth : tokenAddress(token);
 
   /**
    * The best route between two router-side tokens: Uniswap's plain pools, or a launchpad curve or hooked pool when
@@ -577,10 +586,14 @@ export async function openLocalPool(
     if (venue?.kind !== 'uniswap') return null;
     const typed = (a: Address, b: Address, amount: bigint) =>
       bestRoute(quoteClient, venue, a, b, amount);
+    const { pons } = venue;
+    if (!pons) return typed(tokenIn, tokenOut, amountIn);
     const [plain, launchpad] = await Promise.all([
       typed(tokenIn, tokenOut, amountIn),
       adapterAddress()
-        .then((at) => launchpadRoute(quoteClient, venue, at, tokenIn, tokenOut, amountIn, typed))
+        .then((at) =>
+          launchpadRoute(quoteClient, { ...venue, pons }, at, tokenIn, tokenOut, amountIn, typed),
+        )
         .catch((e: unknown) => {
           if (e instanceof Error && e.message === TOO_LARGE) return 'too-large' as const;
           throw e;
@@ -639,7 +652,8 @@ export async function openLocalPool(
   /** The last sale priced for a relayer fee, by token; `from` is null when the token cannot be sold for it. */
   const sales = new Map<LocalToken, { fee: bigint; at: number; from: FeeFromAmount | null }>();
   const isNative = (token: LocalToken) =>
-    token === 'ETH' || tokenAddress(token).toLowerCase() === forwarder?.wrappedNative.toLowerCase();
+    token === chain.native ||
+    tokenAddress(token).toLowerCase() === forwarder?.wrappedNative.toLowerCase();
 
   /** How `token` can pay `fee` out of its own amount, priced now unless it was a moment ago. */
   const priceFeeIn = async (token: LocalToken, fee: bigint): Promise<FeeFromAmount | null> => {
@@ -1022,7 +1036,7 @@ export async function openLocalPool(
     if (!scanner.notes().some((n) => spends.has(n.nullifier))) return;
     // Said here, since the wallet asking a second time after a minute would otherwise look like a mistake.
     const next = fromWallet ? ', then confirm once more' : '';
-    const stop = countDown(scanDelay(chain.confirmations), (left) => progress(`${left}${next}`));
+    const stop = countDown(scanDelay(chain), (left) => progress(`${left}${next}`));
     try {
       await waitUntilSeen({ scanner, pollMs: seenPollMs, timeoutMs: SEEN_TIMEOUT_MS }, tx);
     } catch (e) {
@@ -1120,14 +1134,14 @@ export async function openLocalPool(
       relayerFee: fee,
     });
     const spentBefore = plan.inRoute ? 0 : plan.merges + 1;
-    const fromChange = params.from === 'ETH' ? Number(plan.change / fee) : 0;
+    const fromChange = params.from === chain.native ? Number(plan.change / fee) : 0;
     const unpaid = plan.followUpSends - (beside - spentBefore + fromChange);
     if (unpaid <= 0) return;
     const source = knownFeeIn(params.to, fee);
     if (!source) {
-      // The ETH the swap brings in can still pay for its own sends.
-      if (params.to === 'ETH') return;
-      throw new FeeNoteShort(false);
+      // The native coin the swap brings in can still pay for its own sends.
+      if (params.to === chain.native) return;
+      throw new FeeNoteShort(false, chain.native);
     }
     const paid = params.recipients.reduce((sum, r) => sum + units(params.to, r.amount), 0n);
     if (params.minOut - paid < feePartOf(fee, source) * BigInt(unpaid))
@@ -1431,7 +1445,7 @@ export async function openLocalPool(
       // The price can move before the last transaction, so a sale is left 2% more than it needs now.
       const reserve = source
         ? (feePartOf(fee, source) * payers * (source.sale ? 102n : 100n)) / 100n
-        : token === 'ETH'
+        : token === chain.native
           ? fee
           : 0n;
       return fromUnits(balance > reserve ? balance - reserve : 0n, decimalsOf(token));

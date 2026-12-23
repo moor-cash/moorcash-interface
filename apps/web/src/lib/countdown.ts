@@ -1,9 +1,8 @@
-/** Robinhood Chain's pace (poolChains.ts), for telling how long the scan needs to reach a new block. */
-const BLOCKS_PER_SECOND = 9.3;
 const STEP_SECONDS = 10;
 
 /** Seconds until a scan that stays `confirmations` blocks behind the head reads a block made now. */
-export const scanDelay = (confirmations: bigint) => Number(confirmations) / BLOCKS_PER_SECOND;
+export const scanDelay = (chain: { confirmations: bigint; blocksPerSecond: number }) =>
+  Number(chain.confirmations) / chain.blocksPerSecond;
 
 /** What is left of a wait, in steps of ten seconds: an estimate, so it never says more than "almost" at the end. */
 export function timeLeft(seconds: number) {

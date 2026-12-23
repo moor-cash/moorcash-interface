@@ -7,9 +7,11 @@ afterEach(() => vi.useRealTimers());
 
 describe('the wait for a new note', () => {
   it('is about a minute on Robinhood Chain and none where the scan reads the head', () => {
-    expect(scanDelay(600n)).toBeCloseTo(64.5, 1);
-    expect(timeLeft(scanDelay(600n))).toBe('About 60 seconds left');
-    expect(timeLeft(scanDelay(0n))).toBe('Almost ready');
+    expect(scanDelay({ confirmations: 600n, blocksPerSecond: 9.3 })).toBeCloseTo(64.5, 1);
+    expect(timeLeft(scanDelay({ confirmations: 600n, blocksPerSecond: 9.3 }))).toBe(
+      'About 60 seconds left',
+    );
+    expect(timeLeft(scanDelay({ confirmations: 0n, blocksPerSecond: 1 }))).toBe('Almost ready');
   });
 
   it('counts down in tens and ends on almost', () => {

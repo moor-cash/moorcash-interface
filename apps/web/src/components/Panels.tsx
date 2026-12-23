@@ -252,7 +252,6 @@ function MoveInForm({ onDone }: { onDone: (message: string) => void }) {
   const value = parseFloat(amount) || 0;
   const moorFee = value * FEE.deposit;
   const arrives = value - moorFee;
-  const native = chainOf(chain).native;
 
   let label = 'Move to private';
   let disabled = false;
@@ -326,7 +325,7 @@ function MoveInForm({ onDone }: { onDone: (message: string) => void }) {
           className="chip"
           disabled={!available}
           onClick={() =>
-            setAmount(shareText(depositable(symbol, available, native), decimalsOf(symbol)))
+            setAmount(shareText(depositable(chain, symbol, available), decimalsOf(symbol)))
           }
         >
           Max

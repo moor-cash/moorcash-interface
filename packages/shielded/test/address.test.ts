@@ -93,7 +93,7 @@ describe('MOOR address', () => {
     expect(() => decodeAddress(encodeRaw('moor', payload))).toThrow(/prefix moor does not match/);
 
     const unknownChain = Uint8Array.from(payload);
-    unknownChain.set([0, 0, 0, 1], 2);
+    unknownChain.set([0, 0, 0, 137], 2);
     expect(() => decodeAddress(encodeRaw('moort', unknownChain))).toThrow(/unsupported chain/);
   });
 
@@ -121,16 +121,21 @@ describe('MOOR address', () => {
     expect(() => decodeAddress(encodeRaw('moort', longer))).toThrow(/length/);
   });
 
-  it('uses the moor prefix on Robinhood Chain and keeps it apart from Base by chain id', () => {
-    const robinhood = evmChain(4663n);
-    const text = encodeAddress(newPaymentAddress(deriveShieldedKeys(m, robinhood)));
-    expect(text.startsWith('moor1')).toBe(true);
-    expect(decodeAddress(text, robinhood).chain.chainId).toBe(4663n);
-    expect(() => decodeAddress(text, evmChain(8453n))).toThrow(/for chain 4663, not 8453/);
-  });
+  it.each([1n, 10n, 56n, 4663n, 42161n])(
+    'uses the moor prefix on chain %s and keeps it apart from Base by chain id',
+    (chainId) => {
+      const chain = evmChain(chainId);
+      const text = encodeAddress(newPaymentAddress(deriveShieldedKeys(m, chain)));
+      expect(text.startsWith('moor1')).toBe(true);
+      expect(decodeAddress(text, chain).chain.chainId).toBe(chainId);
+      expect(() => decodeAddress(text, evmChain(8453n))).toThrow(
+        new RegExp(`for chain ${chainId}, not 8453`),
+      );
+    },
+  );
 
   it('refuses to encode for a chain without a prefix', () => {
-    const address = newPaymentAddress(deriveShieldedKeys(m, evmChain(1n)));
+    const address = newPaymentAddress(deriveShieldedKeys(m, evmChain(137n)));
     expect(() => encodeAddress(address)).toThrow(/no MOOR address prefix/);
   });
 });

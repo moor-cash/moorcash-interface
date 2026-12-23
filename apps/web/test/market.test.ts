@@ -92,9 +92,11 @@ describe('formatting', () => {
   });
 
   it('keeps gas back when all the native coin is deposited', () => {
-    expect(depositable('ETH', 0.01, 'ETH')).toBeCloseTo(0.0099);
-    expect(depositable('ETH', 0.00005, 'ETH')).toBe(0);
-    expect(depositable('USDG', 5, 'ETH')).toBe(5);
+    expect(depositable('robinhood', 'ETH', 0.01)).toBeCloseTo(0.0099);
+    expect(depositable('robinhood', 'ETH', 0.00005)).toBe(0);
+    expect(depositable('robinhood', 'USDG', 5)).toBe(5);
+    expect(depositable('bnb', 'BNB', 0.01)).toBeCloseTo(0.0095);
+    expect(depositable('bnb', 'USDT', 5)).toBe(5);
   });
 
   it('floors to the given decimals, never rounding up', () => {
