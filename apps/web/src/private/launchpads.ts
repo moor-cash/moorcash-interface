@@ -54,6 +54,7 @@ export type Call = {
 export const NONE = maxUint256;
 /** The Universal Router reads this recipient as its caller. */
 const TO_CALLER: Address = '0x0000000000000000000000000000000000000001';
+const BURN: Address = '0x000000000000000000000000000000000000dEaD';
 /** Written where a call's amount goes, then found again to record its offset; the executor overwrites it. */
 export const AMOUNT_MARKER = BigInt(`0x${'a1'.repeat(15)}`);
 /** Holds the input in simulations, so one eth_call can swap and then read what is left. The balance is made up. */
@@ -246,10 +247,7 @@ export function v4Calls(
   );
   // The native coin is sent ahead, so what the pool did not take is left in the router, where anyone could have it.
   // Swept back to the clone, it counts as unspent and the adapter sees it.
-  const sweep = encodeAbiParameters(
-    [{ type: 'address' }, { type: 'address' }, { type: 'uint256' }],
-    [zeroAddress, TO_CALLER, 0n],
-  );
+  const sweep = sweepNative(TO_CALLER);
   const native = payIn === zeroAddress;
   const execute = encodeFunctionData({
     abi: UNIVERSAL_ROUTER_ABI,
@@ -258,7 +256,7 @@ export function v4Calls(
     args: native ? ['0x1004', [input, sweep], maxUint256] : ['0x10', [input], maxUint256],
   });
   const viaRouter = call(venue.universalRouter, execute, true, false, native);
-  if (native) return [unwrap(venue), viaRouter];
+  if (native) return [clearRouter(venue), unwrap(venue), viaRouter];
   const permit = encodeFunctionData({
     abi: PERMIT2_ABI,
     functionName: 'approve',
@@ -280,6 +278,28 @@ export function v4Calls(
     viaRouter,
   ];
 }
+
+const sweepNative = (to: Address) =>
+  encodeAbiParameters(
+    [{ type: 'address' }, { type: 'address' }, { type: 'uint256' }],
+    [zeroAddress, to, 0n],
+  );
+
+/**
+ * Anyone can leave a wei in the Universal Router. The closing sweep would hand it to the clone as unspent input and
+ * the swap would be refused, so whatever is there goes to a burn address before the swap's own coin arrives.
+ */
+const clearRouter = (venue: Pick<LaunchpadVenue, 'universalRouter'>) =>
+  call(
+    venue.universalRouter,
+    encodeFunctionData({
+      abi: UNIVERSAL_ROUTER_ABI,
+      functionName: 'execute',
+      args: ['0x04', [sweepNative(BURN)], maxUint256],
+    }),
+    false,
+    false,
+  );
 
 export const unwrap = (venue: Pick<LaunchpadVenue, 'weth'>) =>
   call(

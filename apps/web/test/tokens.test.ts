@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import type { PublicClient } from 'viem';
+import {
+  decodeAbiParameters,
+  decodeFunctionData,
+  parseAbi,
+  zeroAddress,
+  type Hex,
+  type PublicClient,
+} from 'viem';
 
 import { isListed, tokenInfo, tokensFor } from '../src/lib/market';
 import { ponsCalls } from '../src/private/launchpads';
@@ -197,8 +204,8 @@ describe('launchpad routes', () => {
 
   it('reaches a graduated token through the Universal Router, its amount found inside the nested call', () => {
     const calls = ponsCalls(venue, PONS, { curve, graduated: true, quote: WETH }, true);
-    expect(calls).toHaveLength(2);
-    const router = calls[1]!;
+    expect(calls).toHaveLength(3);
+    const router = calls[2]!;
     expect(router.target).toBe(venue.universalRouter);
     expect(router.valueIsAmount).toBe(true);
     expect(router.amountOffset).not.toBe(NONE);
@@ -209,5 +216,46 @@ describe('launchpad routes', () => {
     expect(BigInt(`0x${word}`)).toBe(BigInt(`0x${'a1'.repeat(15)}`));
     // Selling a graduated token goes through Permit2 first.
     expect(ponsCalls(venue, PONS, { curve, graduated: true, quote: WETH }, false)).toHaveLength(3);
+  });
+
+  it('empties the Universal Router before its own coin arrives, so a wei left there cannot block the swap', () => {
+    const [clear, unwrap, buy] = ponsCalls(
+      venue,
+      PONS,
+      { curve, graduated: true, quote: WETH },
+      true,
+    );
+    const sweeps = (c: typeof clear) => {
+      const { args } = decodeFunctionData({
+        abi: parseAbi([
+          'function execute(bytes commands, bytes[] inputs, uint256 deadline) payable',
+        ]),
+        data: c!.data,
+      });
+      return { commands: args[0], last: args[1].at(-1)! };
+    };
+    const to = (input: Hex) =>
+      decodeAbiParameters([{ type: 'address' }, { type: 'address' }, { type: 'uint256' }], input);
+
+    expect(clear).toMatchObject({
+      target: venue.universalRouter,
+      amountOffset: NONE,
+      valueIsAmount: false,
+      value: 0n,
+    });
+    expect(sweeps(clear).commands).toBe('0x04');
+    expect(to(sweeps(clear).last)).toEqual([
+      zeroAddress,
+      '0x000000000000000000000000000000000000dEaD',
+      0n,
+    ]);
+    expect(unwrap!.target).toBe(WETH);
+    // What the pool leaves of the swap's own coin still comes back to the clone.
+    expect(sweeps(buy).commands).toBe('0x1004');
+    expect(to(sweeps(buy).last)).toEqual([
+      zeroAddress,
+      '0x0000000000000000000000000000000000000001',
+      0n,
+    ]);
   });
 });
