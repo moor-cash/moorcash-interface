@@ -1,5 +1,5 @@
 import * as contracts from '@moor/contracts';
-import { erc20Abi, type Abi } from 'viem';
+import { erc20Abi, multicall3Abi, type Abi } from 'viem';
 import { describe, expect, it } from 'vitest';
 
 import { governedAbi } from '../src/lib/governance';
@@ -31,6 +31,7 @@ const known = new Set([
   ...copied.flatMap((abi) => [...names(abi, 'function'), ...names(abi, 'event')]),
   ...names(erc20Abi, 'function'),
   ...names(erc20Abi, 'event'),
+  ...names(multicall3Abi, 'function'),
   ...names(governedAbi, 'function'),
   ...inline,
 ]);

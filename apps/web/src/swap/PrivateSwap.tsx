@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   FEE,
   NO_ROUTE,
+  TOO_LARGE,
   chainOf,
   feePct,
   decimalsOf,
@@ -103,9 +104,9 @@ function useLocalQuote(from: Symbol, to: Symbol, amount: string, relayFee: numbe
           if (live) setResult({ key, pair, quote, failed: null });
         })
         .catch((e: unknown) => {
-          const noRoute = e instanceof Error && e.message === NO_ROUTE;
+          const known = e instanceof Error && (e.message === NO_ROUTE || e.message === TOO_LARGE);
           if (live)
-            setResult({ key, pair, quote: null, failed: noRoute ? NO_ROUTE : 'quote-failed' });
+            setResult({ key, pair, quote: null, failed: known ? e.message : 'quote-failed' });
         });
     }, 200);
     return () => {
@@ -230,9 +231,7 @@ function PrivateSwapForm() {
   const unitsOf = (s: Symbol) => baseUnits(chain, s);
   const filled = sendOn ? recipients.filter((r) => r.address.trim() || r.amount) : [];
   const toAddresses = filled.reduce((s, r) => s + toUnits(r.amount, unitsOf(to)), 0n);
-  const minOut = quote
-    ? minOutFor(quote.amountOut, settings.slippage, toAddresses, filled.length)
-    : 0n;
+  const minOut = quote ? minOutFor(quote.amountOut, settings.slippage) : 0n;
   const floor = fromUnits(minOut, unitsOf(to));
   const sent = fromUnits(toAddresses, unitsOf(to));
   const params: LocalSwapParams = {
@@ -289,7 +288,7 @@ function PrivateSwapForm() {
     label = `Deposit ${plainSymbol(from)} first`;
     disabled = !depositFirst;
   } else if (loading && !quote) label = 'Getting a quote…';
-  else if (failed) label = failed === NO_ROUTE ? NO_ROUTE : 'Couldn’t get a price. Try again';
+  else if (failed) label = failed === 'quote-failed' ? 'Couldn’t get a price. Try again' : failed;
   else if (!quote) label = 'The fee is more than the amount';
   else if (problem === 'no-address') label = 'Add a Moor address';
   else if (problem === 'bad-address') label = 'Check the Moor addresses';

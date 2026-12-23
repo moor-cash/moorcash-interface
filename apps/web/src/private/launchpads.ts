@@ -1,9 +1,12 @@
 import { encodeSwapPath, type SwapHop } from '@moor/circuits';
 import {
   encodeAbiParameters,
+  decodeErrorResult,
+  decodeFunctionResult,
   encodeFunctionData,
   erc20Abi,
   hexToBytes,
+  multicall3Abi,
   keccak256,
   maxUint160,
   maxUint256,
@@ -16,6 +19,8 @@ import {
   type Hex,
   type PublicClient,
 } from 'viem';
+import { TOO_LARGE } from '../lib/market';
+import { MULTICALL3 } from '../lib/onchain';
 import { hopLabel, type Route } from './route';
 
 /**
@@ -47,9 +52,13 @@ export type Call = {
 };
 
 export const NONE = maxUint256;
+/** The Universal Router reads this recipient as its caller. */
+const TO_CALLER: Address = '0x0000000000000000000000000000000000000001';
 /** Written where a call's amount goes, then found again to record its offset; the executor overwrites it. */
 export const AMOUNT_MARKER = BigInt(`0x${'a1'.repeat(15)}`);
-/** A made-up caller for simulations; its balances exist only inside the eth_call. */
+/** Holds the input in simulations, so one eth_call can swap and then read what is left. The balance is made up. */
+const HOLDER: Address = MULTICALL3;
+/** Where simulated output goes, and who asks. */
 const SIMULATOR: Address = '0x00000000000000000000000000000000000c0ffe';
 /** Graduated Pons V2 pools: fee 0 (the hook takes fees), tick spacing 200. */
 const PONS_POOL = { fee: 0, tickSpacing: 200 } as const;
@@ -76,6 +85,7 @@ const UNIVERSAL_ROUTER_ABI = parseAbi([
 const ADAPTER_ABI = parseAbi([
   'struct ExactInputParams { bytes path; address recipient; uint256 amountIn; uint256 amountOutMinimum; }',
   'function exactInput(ExactInputParams params) payable returns (uint256 amountOut)',
+  'error PartialFill(uint256 expected, uint256 taken)',
 ]);
 export const CALLS_TYPE = [
   {
@@ -234,14 +244,21 @@ export function v4Calls(
     [{ type: 'bytes' }, { type: 'bytes[]' }],
     ['0x060c0f', [swap, settle, take]],
   );
+  // The native coin is sent ahead, so what the pool did not take is left in the router, where anyone could have it.
+  // Swept back to the clone, it counts as unspent and the adapter sees it.
+  const sweep = encodeAbiParameters(
+    [{ type: 'address' }, { type: 'address' }, { type: 'uint256' }],
+    [zeroAddress, TO_CALLER, 0n],
+  );
+  const native = payIn === zeroAddress;
   const execute = encodeFunctionData({
     abi: UNIVERSAL_ROUTER_ABI,
     functionName: 'execute',
     // The deadline is the swap's own: the Pool already refuses a late transaction.
-    args: ['0x10', [input], maxUint256],
+    args: native ? ['0x1004', [input, sweep], maxUint256] : ['0x10', [input], maxUint256],
   });
-  const viaRouter = call(venue.universalRouter, execute, true, false, payIn === zeroAddress);
-  if (payIn === zeroAddress) return [unwrap(venue), viaRouter];
+  const viaRouter = call(venue.universalRouter, execute, true, false, native);
+  if (native) return [unwrap(venue), viaRouter];
   const permit = encodeFunctionData({
     abi: PERMIT2_ABI,
     functionName: 'approve',
@@ -352,47 +369,80 @@ async function tokenSlots(client: PublicClient, token: Address, spender: Address
   return found;
 }
 
-/** What the adapter pays out for `path`, simulated from a made-up caller that holds and approved the input. */
+/**
+ * What the adapter pays out for `path`, simulated from a caller given the input. 'partial' when the route would leave
+ * some of the input unspent: a curve near its end sells what it has left and hands the rest back, and in a Private
+ * Swap that rest has no note to return to.
+ */
 export async function simulatePath(
   client: PublicClient,
   adapter: Address,
   tokenIn: Address,
   amountIn: bigint,
   path: Uint8Array,
-): Promise<bigint | null> {
+): Promise<bigint | 'partial' | null> {
   const slots = await tokenSlots(client, tokenIn, adapter);
   if (!slots) return null;
   const value = pad(toHex(amountIn), { size: 32 });
   try {
+    const swap = encodeFunctionData({
+      abi: ADAPTER_ABI,
+      functionName: 'exactInput',
+      args: [{ path: toHex(path), recipient: SIMULATOR, amountIn, amountOutMinimum: 1n }],
+    });
+    const left = encodeFunctionData({ abi: erc20Abi, functionName: 'balanceOf', args: [HOLDER] });
     const { data } = await client.call({
       account: SIMULATOR,
-      to: adapter,
+      to: HOLDER,
       gas: SIMULATION_GAS,
       data: encodeFunctionData({
-        abi: ADAPTER_ABI,
-        functionName: 'exactInput',
-        args: [{ path: toHex(path), recipient: SIMULATOR, amountIn, amountOutMinimum: 1n }],
+        abi: multicall3Abi,
+        functionName: 'aggregate3',
+        args: [
+          [
+            { target: adapter, allowFailure: true, callData: swap },
+            { target: tokenIn, allowFailure: false, callData: left },
+          ],
+        ],
       }),
       stateOverride: [
         {
           address: tokenIn,
           stateDiff: [
-            { slot: mapSlot(SIMULATOR, slots.balance), value },
-            { slot: nestedSlot(SIMULATOR, adapter, slots.allowance), value },
+            { slot: mapSlot(HOLDER, slots.balance), value },
+            { slot: nestedSlot(HOLDER, adapter, slots.allowance), value },
           ],
         },
       ],
     });
-    return data ? BigInt(data.slice(0, 66)) : null;
+    if (!data) return null;
+    const [swapped, unspent] = decodeFunctionResult({
+      abi: multicall3Abi,
+      functionName: 'aggregate3',
+      data,
+    });
+    if (!swapped?.success) return leftInputBehind(swapped?.returnData) ? 'partial' : null;
+    if (BigInt(unspent!.returnData) !== 0n) return 'partial';
+    return BigInt(swapped.returnData);
   } catch {
     return null;
+  }
+}
+
+function leftInputBehind(reason: Hex | undefined): boolean {
+  try {
+    return (
+      decodeErrorResult({ abi: ADAPTER_ABI, data: reason ?? '0x' }).errorName === 'PartialFill'
+    );
+  } catch {
+    return false;
   }
 }
 
 /**
  * The best launchpad route between two router-side tokens, or null when neither is a Pons V2 token. A Pons token
  * trades against its quote asset directly, and against anything else through the quote asset, using `typed` (the
- * plain Uniswap router quote) for the other leg.
+ * plain Uniswap router quote) for the other leg. Throws TOO_LARGE when the only routes leave input unspent.
  */
 export async function launchpadRoute(
   client: PublicClient,
@@ -425,7 +475,7 @@ export async function launchpadRoute(
       candidates.push({
         hops: [sell, callsHop(ponsCalls(venue, tokenOut, outInfo, true))],
         via: [inInfo.quote],
-        ...(sold ? { firstOut: sold } : {}),
+        ...(typeof sold === 'bigint' ? { firstOut: sold } : {}),
         label: `Sold on ${label(inInfo)}, bought on ${label(outInfo)}`,
       });
     }
@@ -457,6 +507,7 @@ export async function launchpadRoute(
         amountIn,
         encodeSwapPath([tokenIn, inInfo.quote].map(BigInt), [hop]),
       );
+      if (sold === 'partial') throw new Error(TOO_LARGE);
       const second = sold ? await typed(inInfo.quote, tokenOut, sold) : null;
       if (sold && second && second.via.length === 0) {
         candidates.push({
@@ -470,10 +521,13 @@ export async function launchpadRoute(
   }
 
   let best: Route | null = null;
+  let partial = false;
   for (const c of candidates) {
     const path = encodeSwapPath([tokenIn, ...c.via, tokenOut].map(BigInt), c.hops);
     const amountOut = await simulatePath(client, adapter, tokenIn, amountIn, path);
-    if (amountOut && (!best || amountOut > best.amountOut)) best = { amountOut, ...c };
+    if (amountOut === 'partial') partial = true;
+    else if (amountOut && (!best || amountOut > best.amountOut)) best = { amountOut, ...c };
   }
+  if (!best && partial) throw new Error(TOO_LARGE);
   return best;
 }

@@ -1,28 +1,15 @@
-import { NO_PROTECTION } from './market';
-
 /**
  * Splitting a Private Swap's output across Moor addresses (ADR-0030). Amounts are in base units of the token bought.
  * The addresses together take an exact amount; the minimum the swap accepts covers them, and whatever the router
  * returns above that stays in the sender's private balance.
  */
 
-/**
- * The smallest output the swap accepts, from the router's quote and the price protection setting. With no
- * protection the pool still needs a positive minOut, so it is the total for every address entered, follow-ups
- * included, plus one base unit for a single address: ADR-0030 P3 refuses one recipient taking all of minOut, as its
- * amount would then be public. Provisional: ADR-0030 leaves how the app sets minOut to the app.
- */
-export function minOutFor(
-  quoteOut: bigint,
-  slippage: number,
-  toAddresses: bigint,
-  addresses: number,
-): bigint {
-  if (slippage >= NO_PROTECTION) {
-    if (toAddresses === 0n) return 1n;
-    return addresses === 1 ? toAddresses + 1n : toAddresses;
-  }
-  const bps = BigInt(Math.round(slippage * 10_000));
+/** The widest price protection a swap may have. Whoever submits the swap can keep all it brings above the minimum. */
+export const MAX_SLIPPAGE = 0.05;
+
+/** The smallest output the swap accepts, from the router's quote and the price protection setting. */
+export function minOutFor(quoteOut: bigint, slippage: number): bigint {
+  const bps = BigInt(Math.round(Math.min(slippage, MAX_SLIPPAGE) * 10_000));
   const min = (quoteOut * (10_000n - bps)) / 10_000n;
   return min > 0n ? min : 1n;
 }

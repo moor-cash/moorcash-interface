@@ -68,7 +68,7 @@ import {
   type Hex,
   type PublicClient,
 } from 'viem';
-import { NO_ROUTE } from '../lib/market';
+import { NO_ROUTE, TOO_LARGE } from '../lib/market';
 import { matchWalletChain, type Eip1193 } from '../lib/onchain';
 import type { PoolChain, PoolToken } from '../lib/poolChains';
 import type { Move } from '../lib/portfolioHistory';
@@ -579,10 +579,17 @@ export async function openLocalPool(
       bestRoute(quoteClient, venue, a, b, amount);
     const [plain, launchpad] = await Promise.all([
       typed(tokenIn, tokenOut, amountIn),
-      adapterAddress().then((at) =>
-        launchpadRoute(quoteClient, venue, at, tokenIn, tokenOut, amountIn, typed),
-      ),
+      adapterAddress()
+        .then((at) => launchpadRoute(quoteClient, venue, at, tokenIn, tokenOut, amountIn, typed))
+        .catch((e: unknown) => {
+          if (e instanceof Error && e.message === TOO_LARGE) return 'too-large' as const;
+          throw e;
+        }),
     ]);
+    if (launchpad === 'too-large') {
+      if (!plain) throw new Error(TOO_LARGE);
+      return plain;
+    }
     if (!plain || !launchpad) return plain ?? launchpad;
     return launchpad.amountOut > plain.amountOut ? launchpad : plain;
   };

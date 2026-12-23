@@ -213,8 +213,8 @@ export const FEE = { deposit: 0.0015, privateSwap: 0.002, withdraw: 0.0015 };
 /** A swap quote's error when no Uniswap pool connects the pair, directly or through WETH (route.ts). */
 export const NO_ROUTE = 'No Uniswap pool trades this pair';
 
-/** Price protection of 1 (100%) means no protection: the swap fills at any price. */
-export const NO_PROTECTION = 1;
+/** A swap quote's error when the only market for the pair would leave part of the amount unspent. */
+export const TOO_LARGE = 'More than this market can fill';
 
 /** The least native coin worth depositing just to pay relayers. */
 const FEE_TOP_UP_USD = 5;

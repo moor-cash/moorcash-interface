@@ -4,22 +4,21 @@ import { usePopover } from '../lib/hooks';
 import { POPOVER } from '../lib/motion';
 import { Reveal, SlideThumb } from './Presence';
 import { useSession } from '../lib/session';
-import { NO_PROTECTION } from '../lib/market';
+import { MAX_SLIPPAGE } from '../lib/split';
 
-const STEPS = [0.001, 0.003, 0.005, 0.01, 0.02, 0.03, 0.05, NO_PROTECTION];
+const STEPS = [0.001, 0.003, 0.005, 0.01, 0.02, 0.03, MAX_SLIPPAGE];
 const PICKS = [0.001, 0.005, 0.01, 0.03];
 /** The session's starting value; the trigger is highlighted once someone moves away from it. */
 const DEFAULT = 0.005;
 /** Above this the swap can fill at a price most people would not accept. */
 const RISKY = 0.03;
-const label = (v: number) => (v >= NO_PROTECTION ? 'Off' : `${+(v * 100).toFixed(2)}%`);
+const label = (v: number) => `${+(v * 100).toFixed(2)}%`;
 
 /** How far the price may move against a swap before it stops; lives by the tabs, where trades are set up. */
 export function PriceProtection() {
   const { settings, setSettings } = useSession();
   const { open, setOpen, root, trigger } = usePopover();
   const value = settings.slippage;
-  const off = value >= NO_PROTECTION;
   const risky = value > RISKY;
   const index = Math.max(
     0,
@@ -62,9 +61,9 @@ export function PriceProtection() {
               value={index}
               data-choice
               aria-label="Price protection"
-              aria-valuetext={off ? 'Off' : label(value)}
+              aria-valuetext={label(value)}
               style={{ ['--fill' as string]: fill }}
-              onChange={(e) => setSettings({ slippage: STEPS[+e.target.value] ?? NO_PROTECTION })}
+              onChange={(e) => setSettings({ slippage: STEPS[+e.target.value] ?? DEFAULT })}
             />
             <div className="pp__chips" role="group" aria-label="Quick picks">
               {PICKS.map((v) => (
@@ -82,9 +81,7 @@ export function PriceProtection() {
             </div>
             <Reveal show={risky} gap={10}>
               <p className="pp__warn" role="status">
-                {off
-                  ? 'With protection off, the swap can fill at any price.'
-                  : `At ${label(value)} the swap can fill well below the quote.`}
+                At {label(value)} the swap can fill well below the quote.
               </p>
             </Reveal>
           </m.div>

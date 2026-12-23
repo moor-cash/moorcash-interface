@@ -1,25 +1,29 @@
 import { describe, expect, it } from 'vitest';
 
-import { NO_PROTECTION } from '../src/lib/market';
-import { minOutFor, splitProblem, swapRelayFees, type SplitRow } from '../src/lib/split';
+import {
+  MAX_SLIPPAGE,
+  minOutFor,
+  splitProblem,
+  swapRelayFees,
+  type SplitRow,
+} from '../src/lib/split';
 
 const valid = (a: string) => a.startsWith('moort1');
 const row = (address: string, amount: bigint): SplitRow => ({ address, amount });
 
 describe('swap minimum', () => {
   it('takes the price protection off the quote, rounding down', () => {
-    expect(minOutFor(10_000n, 0.005, 0n, 0)).toBe(9_950n);
-    expect(minOutFor(999n, 0.01, 0n, 0)).toBe(989n);
+    expect(minOutFor(10_000n, 0.005)).toBe(9_950n);
+    expect(minOutFor(999n, 0.01)).toBe(989n);
   });
 
   it('never asks for less than one base unit', () => {
-    expect(minOutFor(0n, 0.005, 0n, 0)).toBe(1n);
+    expect(minOutFor(0n, 0.005)).toBe(1n);
   });
 
-  it('without protection, covers the addresses, plus one unit when there is only one', () => {
-    expect(minOutFor(10_000n, NO_PROTECTION, 0n, 0)).toBe(1n);
-    expect(minOutFor(10_000n, NO_PROTECTION, 400n, 1)).toBe(401n);
-    expect(minOutFor(10_000n, NO_PROTECTION, 400n, 2)).toBe(400n);
+  it('never gives away more than the widest protection, whatever it is asked for', () => {
+    expect(minOutFor(10_000n, MAX_SLIPPAGE)).toBe(9_500n);
+    expect(minOutFor(10_000n, 1)).toBe(9_500n);
   });
 });
 

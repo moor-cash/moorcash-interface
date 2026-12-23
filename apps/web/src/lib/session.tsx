@@ -38,6 +38,7 @@ import {
 } from './onchain';
 import { scannedPast, type Arriving } from './catchUp';
 import { poolChain } from './poolChains';
+import { MAX_SLIPPAGE } from './split';
 import { localRelayers, readRelayRouter, registryRelayers } from './registry';
 import { useCustomTokens } from './tokens';
 import type { LocalPool } from '../private/localPool';
@@ -96,6 +97,13 @@ function loadSettings(): Settings {
       !isAddress(saved.relayerId)
     )
       saved.relayerId = AUTO_RELAYER;
+    // Earlier versions could turn price protection off, which was saved as 1.
+    if (!(
+      typeof saved.slippage === 'number' &&
+      saved.slippage > 0 &&
+      saved.slippage <= MAX_SLIPPAGE
+    ))
+      delete saved.slippage;
     return { ...DEFAULT_SETTINGS, ...saved, version: DEFAULT_SETTINGS.version };
   } catch {
     return DEFAULT_SETTINGS;
