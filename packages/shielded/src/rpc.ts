@@ -29,7 +29,7 @@ export function rpcEventSource(
   client: PublicClient,
   pool: Address,
   forwarder?: Address,
-): PoolEventSource {
+): Required<PoolEventSource> {
   const readPool = { address: pool, abi: moorPoolAbi } as const;
   /** Token by reserve. A reserve never changes, so only tokens not seen yet are looked up. */
   const reserves = new Map<Address, Address>();

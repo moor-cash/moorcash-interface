@@ -57,7 +57,9 @@ import { TokenAmount } from '../components/figures/TokenAmount';
  * The signing itself runs in the same dialog every other "sign to open" prompt uses.
  */
 export function PrivateGate({ onConnect }: { onConnect: () => void }) {
-  const { connected, openLocal } = useSession();
+  const { connected, openLocal, opening } = useSession();
+  // Already signed for in this tab: it opens by itself, and pressing only shows how far it is.
+  const waiting = opening === 'silent' ? 'Waiting for the network…' : opening && 'Opening…';
   const openSign = useContext(OpenSign);
   const [notice, setNotice] = useState('');
   useEffect(() => {
@@ -85,7 +87,7 @@ export function PrivateGate({ onConnect }: { onConnect: () => void }) {
         </ul>
       )}
       <ActionButton
-        label={connected ? 'Sign to open' : 'Connect wallet'}
+        label={connected ? waiting || 'Sign to open' : 'Connect wallet'}
         onClick={connected && openSign ? openSign : onConnect}
         primary
       />

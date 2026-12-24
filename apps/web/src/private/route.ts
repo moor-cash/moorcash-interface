@@ -1,6 +1,8 @@
 import type { SwapHop } from '@moor/circuits';
 import { zeroAddress, type Address, type PublicClient } from 'viem';
 
+import { unanswered } from '../lib/keepAsking';
+
 /**
  * Best exact-input route for a Private Swap, quoted only through the chain's own Uniswap contracts over the user's RPC
  * (ADR-0047): never a Uniswap or third-party API, which would learn what the user is about to trade. Every
@@ -133,7 +135,10 @@ export type Leg = { amountOut: bigint; hop: SwapHop };
 
 const lower = (a: Address) => a.toLowerCase();
 
-/** Every pool between `tokenIn` and `tokenOut` the venue can quote for `amountIn`; failed quotes (no pool) drop out. */
+/**
+ * Every pool between `tokenIn` and `tokenOut` the venue can quote for `amountIn`; failed quotes (no pool) drop out. With
+ * no quote at all and some of the questions left unanswered it throws: that says nothing about whether a pool exists.
+ */
 export async function quoteLegs(
   client: PublicClient,
   venue: UniswapVenue,
@@ -142,9 +147,15 @@ export async function quoteLegs(
   amountIn: bigint,
 ): Promise<Leg[]> {
   const quotes: Promise<Leg | null>[] = [];
+  let silence: Error | undefined;
   const settle = (p: Promise<bigint>, hop: SwapHop) =>
     quotes.push(
-      p.then((amountOut) => (amountOut > 0n ? { amountOut, hop } : null)).catch(() => null),
+      p
+        .then((amountOut) => (amountOut > 0n ? { amountOut, hop } : null))
+        .catch((e: unknown) => {
+          if (e instanceof Error && unanswered(e)) silence = e;
+          return null;
+        }),
     );
 
   settle(
@@ -211,7 +222,9 @@ export async function quoteLegs(
       }
     }
   }
-  return (await Promise.all(quotes)).filter((q): q is Leg => q !== null);
+  const legs = (await Promise.all(quotes)).filter((q): q is Leg => q !== null);
+  if (legs.length === 0 && silence) throw silence;
+  return legs;
 }
 
 export const bestLeg = (legs: readonly Leg[]): Leg | null =>

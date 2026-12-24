@@ -51,6 +51,8 @@ export type PoolChain = {
    * blocks. Null reads them from the RPC itself, as a user's own RPC always does.
    */
   historyRpc: string | null;
+  /** Another operator's node with the pool's whole history, for scans the first one does not answer. Null has none. */
+  spareHistoryRpc: string | null;
   pool: `0x${string}`;
   /** The pool's deployment block: the scan starts there. */
   fromBlock: bigint;
@@ -98,22 +100,44 @@ const provingBase = (() => {
 /**
  * How each chain's blocks are read. `blocksPerSecond` was measured on 2026-12-24 (Robinhood Chain on 2026-12-15) and
  * `pageSize` is what the node read answers every time, not its best. The default RPCs of Ethereum and BNB Chain do not
- * serve logs back to the pool's deployment, so those two read them elsewhere. No free node does it for BNB Chain at a
+ * serve logs back to the pool's deployment, so those two read them elsewhere. The spare ones were checked on
+ * 2026-12-24 to serve every pool's first blocks, at most 10,000 of them a request. No free node does it for BNB Chain at a
  * usable pace (500 blocks a request, and few requests), so its history RPC comes from the build.
  */
 const SCAN: Record<
   LiveChainId,
-  { blocksPerSecond: number; pageSize: bigint; historyRpc?: string | null }
+  {
+    blocksPerSecond: number;
+    pageSize: bigint;
+    historyRpc?: string | null;
+    spareHistoryRpc?: string;
+  }
 > = {
-  robinhood: { blocksPerSecond: 9.3, pageSize: 100_000n },
+  robinhood: {
+    blocksPerSecond: 9.3,
+    pageSize: 100_000n,
+    spareHistoryRpc: 'https://robinhood.api.pocket.network',
+  },
   ethereum: {
     blocksPerSecond: 1 / 12,
     pageSize: 1_000n,
     historyRpc: 'https://eth.api.pocket.network',
   },
-  base: { blocksPerSecond: 5, pageSize: 10_000n },
-  optimism: { blocksPerSecond: 0.5, pageSize: 10_000n },
-  arbitrum: { blocksPerSecond: 4, pageSize: 100_000n },
+  base: {
+    blocksPerSecond: 5,
+    pageSize: 10_000n,
+    spareHistoryRpc: 'https://base.api.pocket.network',
+  },
+  optimism: {
+    blocksPerSecond: 0.5,
+    pageSize: 10_000n,
+    spareHistoryRpc: 'https://op.api.pocket.network',
+  },
+  arbitrum: {
+    blocksPerSecond: 4,
+    pageSize: 100_000n,
+    spareHistoryRpc: 'https://arb-one.api.pocket.network',
+  },
   bnb: {
     blocksPerSecond: 2.2,
     pageSize: 10_000n,
@@ -136,7 +160,7 @@ function deployed(id: LiveChainId): PoolChain | null {
   // Without a history RPC a private balance could never be read in full there, so the chain stays closed.
   if (id === 'bnb' && !SCAN.bnb.historyRpc) return null;
   const { name, native } = CHAINS.find((c) => c.id === id)!;
-  const { blocksPerSecond, pageSize, historyRpc = null } = SCAN[id];
+  const { blocksPerSecond, pageSize, historyRpc = null, spareHistoryRpc = null } = SCAN[id];
   return {
     id,
     name,
@@ -144,6 +168,7 @@ function deployed(id: LiveChainId): PoolChain | null {
     chainId: NETWORKS[id].chainId,
     rpc: NETWORKS[id].rpc,
     historyRpc,
+    spareHistoryRpc,
     pool,
     fromBlock,
     tokens: tokensOn(id),
@@ -179,6 +204,7 @@ function local(chain: LocalChain): PoolChain {
     chainId: chain.chainId,
     rpc: chain.rpc,
     historyRpc: null,
+    spareHistoryRpc: null,
     pool: chain.pool,
     fromBlock: chain.fromBlock,
     tokens: tokensOn('local'),

@@ -1,4 +1,5 @@
 import type { LocalPool } from '../private/localPool';
+import { untilAnswered } from './keepAsking';
 import type { ChainId } from './market';
 import { poolChain } from './poolChains';
 
@@ -21,7 +22,7 @@ export const depositedText = (amount: string, chain: ChainId) =>
     : `${amount} is now in your private balance.`;
 
 const RESCAN_MS = 3_000;
-/** Failed scans in a row before giving up: two minutes of an RPC that is down. */
+/** Scans in a row that failed over what they read; a network that does not answer is waited out. */
 const RESCAN_TRIES = 40;
 /** Ten minutes in all: a chain that makes no blocks while nobody uses it would keep the scan waiting for good. */
 const RESCAN_ROUNDS = 200;
@@ -39,7 +40,7 @@ export async function scannedPast(
     await new Promise((resolve) => setTimeout(resolve, RESCAN_MS));
     if (pool.isClosed()) throw new Error('This private balance was closed.');
     try {
-      await sync();
+      await untilAnswered(sync, { wanted: () => !pool.isClosed() });
       failures = 0;
     } catch (e) {
       failures += 1;

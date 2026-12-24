@@ -16,6 +16,7 @@ import {
   usd,
   usdOf,
 } from '../lib/market';
+import { untilAnswered } from '../lib/keepAsking';
 import { poolChain } from '../lib/poolChains';
 import { useRegistry } from '../lib/registry';
 import { plainSymbol } from '../lib/tokens';
@@ -125,7 +126,10 @@ export function useFeePricing(relayFee: number, ...tokens: Symbol[]): boolean {
       setPriced({ pool: localPool, key });
       again = window.setTimeout(() => setTick((t) => t + 1), FEE_REPRICE_MS);
     };
-    localPool.priceRelayFee(Number(fee), ...of).then(settle, settle);
+    untilAnswered(() => localPool.priceRelayFee(Number(fee), ...of), { wanted: () => live }).then(
+      settle,
+      settle,
+    );
     return () => {
       live = false;
       window.clearTimeout(again);

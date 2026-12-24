@@ -6,22 +6,19 @@ import {
   encodeFunctionData,
   erc20Abi,
   hexToBytes,
-  HttpRequestError,
-  InternalRpcError,
   keccak256,
-  LimitExceededRpcError,
   maxUint160,
   maxUint256,
   maxUint48,
   pad,
   parseAbi,
-  TimeoutError,
   toHex,
   zeroAddress,
   type Address,
   type Hex,
   type PublicClient,
 } from 'viem';
+import { unanswered } from '../lib/keepAsking';
 import { TOO_LARGE } from '../lib/market';
 import { hopLabel, type Route } from './route';
 
@@ -354,16 +351,7 @@ const nestedSlot = (owner: Address, spender: Address, index: bigint) =>
  * route, and must not be shown as if it did.
  */
 function unlessUnanswered(e: unknown): null {
-  const unanswered =
-    e instanceof BaseError &&
-    e.walk(
-      (cause) =>
-        cause instanceof HttpRequestError ||
-        cause instanceof TimeoutError ||
-        cause instanceof LimitExceededRpcError ||
-        (cause instanceof InternalRpcError && !/revert/i.test(cause.details)),
-    );
-  if (unanswered) throw e;
+  if (unanswered(e)) throw e;
   return null;
 }
 

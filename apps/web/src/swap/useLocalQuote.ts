@@ -8,6 +8,7 @@ import {
   type ChainId,
   type Symbol,
 } from '../lib/market';
+import { untilAnswered } from '../lib/keepAsking';
 import { localToken, useLocalAction } from '../lib/localAction';
 import { NETWORKS } from '../lib/onchain';
 import { useSession } from '../lib/session';
@@ -34,6 +35,7 @@ export function useLocalQuote(from: Symbol, to: Symbol, amount: string, relayFee
     quote: LocalQuote | null;
     failed: string | null;
   } | null>(null);
+  const [silent, setSilent] = useState('');
   const pair = `${chain}:${from}>${to}`;
   const key = `${pair}:${amount}:${relayFee}:${tick}`;
   const value = parseFloat(amount) || 0;
@@ -41,8 +43,10 @@ export function useLocalQuote(from: Symbol, to: Symbol, amount: string, relayFee
     if (!pool || !value) return;
     let live = true;
     const timer = window.setTimeout(() => {
-      pool
-        .quoteSwap(localToken(from), localToken(to), amount, relayFee)
+      untilAnswered(() => pool.quoteSwap(localToken(from), localToken(to), amount, relayFee), {
+        wanted: () => live,
+        onMiss: () => live && setSilent(key),
+      })
         .then((quote) => {
           if (live) setResult({ key, pair, quote, failed: null });
         })
@@ -69,6 +73,8 @@ export function useLocalQuote(from: Symbol, to: Symbol, amount: string, relayFee
     previous: loading && result?.pair === pair ? result.quote : null,
     failed: current?.failed ?? null,
     loading,
+    /** No node answers; the price is asked for again until one does. */
+    silent: loading && silent === key,
     refresh,
   };
 }

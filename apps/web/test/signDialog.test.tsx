@@ -12,6 +12,7 @@ const session = {
   walletName: 'MetaMask',
   allActivity: [],
   chain: 'local',
+  opening: null as 'reading' | 'silent' | null,
 };
 
 vi.mock('../src/lib/session', () => ({ useSession: () => session }));
@@ -65,6 +66,7 @@ const press = () =>
 beforeEach(() => {
   session.connected = true;
   session.unlocked = false;
+  session.opening = null;
   session.openLocal.mockReset();
 });
 
@@ -80,6 +82,17 @@ describe('sign dialog', () => {
     expect(screen.getByRole('button', { name: 'Sign to read your activity' })).toBeInTheDocument();
     await settle(() => answer().resolve());
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('says it waits for the network, not the wallet, once signed and nothing answers', () => {
+    walletRequest();
+    session.opening = 'silent';
+    renderWith();
+    press();
+    const dialog = screen.getByRole('dialog', { name: 'Open your private balance' });
+    expect(dialog).toHaveTextContent('Waiting for the network');
+    expect(dialog).not.toHaveTextContent('Confirm in your wallet');
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('shows one line and Try again when the signature is rejected', async () => {

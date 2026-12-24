@@ -79,3 +79,50 @@ export function firstAnswer<T>(asks: (() => Promise<T>)[], patience = PATIENCE_M
     askNext();
   });
 }
+
+/** What the app says while it asks and nobody answers. */
+export const silentLine = (network: string) =>
+  `Can’t reach ${network} right now. Moor keeps trying.`;
+
+/** The app stopped waiting before any node answered. */
+export class NoAnswerError extends Error {}
+
+/** Named as viem names them, so that telling them apart does not pull viem into the first page load. */
+const SILENCE = new Set(['HttpRequestError', 'TimeoutError', 'LimitExceededRpcError']);
+
+/**
+ * Whether a call failed for want of an answer: no connection, no reply in time, or a node too busy to serve it. A
+ * refusal by the chain, such as a revert, is an answer, and asking again would only repeat it.
+ */
+export function unanswered(e: unknown): boolean {
+  for (let error = e; error instanceof Error; error = error.cause) {
+    if (error instanceof NoAnswerError || SILENCE.has(error.name)) return true;
+    // Some nodes put a call that reverted or ran out of gas under the code for their own failures.
+    if (error.name === 'InternalRpcError' && !/revert|out of gas/i.test(error.message)) return true;
+  }
+  return false;
+}
+
+/** `ask` with a refusal by the chain handed over as its answer, so that only silence counts as a miss. */
+export const orRefusal =
+  <T>(ask: () => Promise<T>) =>
+  () =>
+    ask().then(
+      (value) => () => value,
+      (error: unknown) => {
+        if (unanswered(error)) throw error;
+        return () => {
+          throw error;
+        };
+      },
+    );
+
+/** Asks until the chain answers, through any loss of connection; what it refuses is thrown on at once. */
+export async function untilAnswered<T>(
+  ask: () => Promise<T>,
+  options: { wanted: () => boolean; onMiss?: () => void },
+): Promise<T> {
+  const settle = await keepAsking(orRefusal(ask), options);
+  if (!settle) throw new NoAnswerError('No node answered.');
+  return settle();
+}

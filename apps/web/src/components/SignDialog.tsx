@@ -29,7 +29,7 @@ export function SignProvider({
   onConnect: () => void;
   children: ReactNode;
 }) {
-  const { connected, openLocal } = useSession();
+  const { connected, openLocal, opening } = useSession();
   // The session object changes on every balance read; read through a ref, OpenSign stays one function for good and
   // the buttons that use it do not re-render with the figures.
   const latest = useRef({ connected, openLocal, onConnect });
@@ -91,7 +91,18 @@ export function SignProvider({
     <OpenSign.Provider value={start}>
       {children}
       <Overlay open={open} onClose={close} label={SIGN_TITLE} desktop="modal" className="sigdlg">
-        <SignBody error={error} onRetry={sign} onClose={close} />
+        <SignBody
+          error={error}
+          waiting={
+            opening === 'silent'
+              ? 'Waiting for the network'
+              : opening === 'reading'
+                ? 'Reading your private balance'
+                : 'Confirm in your wallet'
+          }
+          onRetry={sign}
+          onClose={close}
+        />
       </Overlay>
     </OpenSign.Provider>
   );
@@ -99,10 +110,12 @@ export function SignProvider({
 
 function SignBody({
   error,
+  waiting,
   onRetry,
   onClose,
 }: {
   error: string;
+  waiting: string;
   onRetry: () => void;
   onClose: () => void;
 }) {
@@ -122,7 +135,7 @@ function SignBody({
           alt=""
         />
         <h2 className="sigdlg__title">{SIGN_TITLE}</h2>
-        <Swap k={failed ? 'failed' : 'waiting'} as="div" className="sigdlg__status" y={4}>
+        <Swap k={failed ? 'failed' : waiting} as="div" className="sigdlg__status" y={4}>
           {failed ? (
             <p className="sigdlg__err" role="alert">
               {error}
@@ -130,7 +143,7 @@ function SignBody({
           ) : (
             <p className="sigdlg__wait" role="status">
               <span className="spin spin--sm" aria-hidden="true" />
-              Confirm in your wallet
+              {waiting}
             </p>
           )}
         </Swap>

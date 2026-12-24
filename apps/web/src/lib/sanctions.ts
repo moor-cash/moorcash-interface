@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 
+import { firstAnswer, keepAsking } from './keepAsking';
 import type { ChainId } from './market';
-import { NETWORKS, rpc } from './onchain';
+import { NETWORKS, nodesOf, rpc } from './onchain';
 
 /**
  * Chainalysis Sanctions Oracle per chain (ADR-0036, ADR-0037): the app refuses a deposit from a wallet it lists and a
@@ -23,7 +24,7 @@ const IS_SANCTIONED = '0xdf592f7d';
 
 /**
  * 'none': this chain has no oracle, nothing is checked. 'checking': the call is out. 'clear' and 'listed': the
- * oracle's answer. 'failed': the call did not answer, so the app does not go ahead.
+ * oracle's answer. 'failed': no node answers, so the app does not go ahead; it is asked again until one does.
  */
 export type SanctionsStatus = 'none' | 'checking' | 'clear' | 'listed' | 'failed';
 
@@ -39,12 +40,13 @@ export function isSanctioned(chain: ChainId, address: string, rpcUrl?: string): 
   let answer = cache.get(key);
   if (!answer) {
     const data = IS_SANCTIONED + address.slice(2).toLowerCase().padStart(64, '0');
-    answer = rpc(rpcUrl || NETWORKS[chain].rpc, 'eth_call', [{ to: oracle, data }, 'latest']).then(
-      (word) => {
-        if (!/^0x[0-9a-fA-F]{64}$/.test(word)) throw new Error('Malformed oracle answer');
-        return BigInt(word) !== 0n;
-      },
-    );
+    const ask = async (node: string) => {
+      const word = await rpc(node, 'eth_call', [{ to: oracle, data }, 'latest']);
+      if (!/^0x[0-9a-fA-F]{64}$/.test(word)) throw new Error('Malformed oracle answer');
+      return BigInt(word) !== 0n;
+    };
+    const nodes = nodesOf(chain, rpcUrl || NETWORKS[chain].rpc);
+    answer = firstAnswer(nodes.map((node) => () => ask(node)));
     // A failed call is not remembered, so the next render can try again.
     answer.catch(() => cache.delete(key));
     cache.set(key, answer);
@@ -65,10 +67,12 @@ export function useSanctions(chain: ChainId, address: string, rpcUrl?: string): 
   useEffect(() => {
     if (!checked) return;
     let live = true;
-    isSanctioned(chain, address, rpcUrl).then(
-      (listed) => live && setStatus({ key, value: listed ? 'listed' : 'clear' }),
-      () => live && setStatus({ key, value: 'failed' }),
-    );
+    void keepAsking(() => isSanctioned(chain, address, rpcUrl), {
+      wanted: () => live,
+      onMiss: () => live && setStatus({ key, value: 'failed' }),
+    }).then((listed) => {
+      if (live && listed !== null) setStatus({ key, value: listed ? 'listed' : 'clear' });
+    });
     return () => {
       live = false;
     };
@@ -91,7 +95,7 @@ export function sanctionsBlock(
     case 'checking':
       return who === 'wallet' ? 'Checking this wallet…' : 'Checking the address…';
     case 'failed':
-      return "Couldn't check the sanctions list. Try again";
+      return "Couldn't check the sanctions list. Trying again…";
     default:
       return null;
   }

@@ -69,7 +69,10 @@ import {
 } from 'viem';
 import { EARN_VAULTS } from '../lib/earnVaults';
 import { NO_ROUTE, TOO_LARGE } from '../lib/market';
-import { matchWalletChain, type Eip1193 } from '../lib/onchain';
+import { NoAnswerError, silentLine, unanswered, untilAnswered } from '../lib/keepAsking';
+import { landed } from '../lib/landed';
+import { nodes, patiently } from '../lib/nodes';
+import { matchWalletChain, nodesOf, type Eip1193 } from '../lib/onchain';
 import type { PoolChain, PoolToken } from '../lib/poolChains';
 import type { Move } from '../lib/portfolioHistory';
 import { addCustomToken, customTokenAt, customTokens, readToken } from '../lib/tokens';
@@ -95,6 +98,7 @@ import { rememberChecked, signedBefore } from './keyRootCheck';
 import { keyRootChainOf } from './keyRootChain';
 import { loadKeyRoot, saveKeyRoot } from './keyRootSession';
 import { mainAddressOf } from './mainAddress';
+import { inPages, steadySource } from './scanSource';
 
 /**
  * The Moor engine for one deployed pool (poolChains.ts): keys from a wallet signature, a scanner over the pool's
@@ -297,6 +301,9 @@ export type LocalRelay = {
  */
 const TEST_FEE = 3000;
 
+/** Blocks per request the spare history nodes serve; they refuse more. */
+const SPARE_PAGE = 10_000n;
+
 /** How long to wait for a transaction to be deep enough for the scanner to see it, about a minute on Robinhood Chain. */
 const SEEN_TIMEOUT_MS = 300_000;
 
@@ -341,6 +348,14 @@ const isRejection = (e: unknown) =>
 
 export type LocalPool = Awaited<ReturnType<typeof openLocalPool>>;
 
+/** Past the signature: the pool is being read, or no node answers and it is asked for again. */
+export type OpeningStep = 'reading' | 'silent';
+type Opening = {
+  /** False once nobody waits for this pool any more, which ends the asking. */
+  wanted?: () => boolean;
+  onStep?: (step: OpeningStep) => void;
+};
+
 /**
  * Asks the wallet for the key-root signature (twice on the first sign-in on this device: the engine checks the wallet
  * signs the same way each time, or the keys could not be recovered later), derives this chain's keys and scans the
@@ -354,6 +369,7 @@ export async function openLocalPool(
   rpcUrl: string = chain.rpc,
   /** The registry's relay router for this chain; a relayer that sends around it is not offered again. */
   relayRouter: string | null = null,
+  { wanted = () => true, onStep = () => undefined }: Opening = {},
 ) {
   const network = defineChain({
     id: chain.chainId,
@@ -362,24 +378,37 @@ export async function openLocalPool(
     rpcUrls: { default: { http: [rpcUrl] } },
   });
   const account = getAddress(owner);
+  let closed = false;
+  let opened = false;
+  let onSilent = () => onStep('silent');
+  const asked = nodesOf(chain.id, rpcUrl);
   const client = createPublicClient({
     chain: network,
-    transport: http(rpcUrl),
+    transport: nodes(asked),
     pollingInterval: chain.id === 'local' ? 250 : 1_000,
   });
-  const logClient =
-    chain.historyRpc && rpcUrl === chain.rpc
-      ? createPublicClient({
-          chain: network,
-          // A free node turns away a long first scan now and then, so it waits longer between tries.
-          transport: http(chain.historyRpc, { retryCount: 6, retryDelay: 500 }),
-        })
-      : client;
+  /** Reads an action cannot go on without: a lost connection makes them wait, not fail. */
+  const patient = createPublicClient({
+    chain: network,
+    transport: patiently(nodes(asked), {
+      wanted: () => !closed && (opened || wanted()),
+      onMiss: () => onSilent(),
+    }),
+  });
+  const byDefault = rpcUrl === chain.rpc;
+  const logClient = createPublicClient({
+    chain: network,
+    transport:
+      chain.historyRpc && byDefault
+        ? // A free node turns away a long first scan now and then, so it waits longer between tries.
+          http(chain.historyRpc, { retryCount: 6, retryDelay: 500 })
+        : http(rpcUrl),
+  });
   // A route quote asks about twenty pools at once, so it goes in a few batched requests, each given time for a node
   // that has to fetch pool state first (a fork, a cold public node).
   const quoteClient = createPublicClient({
     chain: network,
-    transport: http(rpcUrl, { batch: { batchSize: 8 }, timeout: 30_000 }),
+    transport: nodes(asked, { batch: { batchSize: 8 }, timeout: 30_000 }),
   });
   const wallet = createWalletClient({ account, chain: network, transport: custom(provider) });
 
@@ -415,21 +444,32 @@ export async function openLocalPool(
     return fresh;
   }
 
-  const pool = await readPoolContext(client, chain.pool);
+  onStep('reading');
+  const pool = await readPoolContext(patient, chain.pool);
   const router = relayRouter ? getAddress(relayRouter) : undefined;
-  const forwarder = router ? await forwarderOf(client, router, chain) : null;
+  const forwarder = router ? await forwarderOf(patient, router, chain) : null;
   const storeOptions = { keys, pool: pool.address };
-  const { store, scanner } = await openScan(
-    keys,
-    pool.domain,
-    // The configured forwarder, not this session's router: a payout missed by the scan would look unpaid for good.
-    rpcEventSource(logClient, pool.address, chain.feeForwarder ?? undefined),
-    storeOptions,
-    chain,
+  // The configured forwarder, not this session's router: a payout missed by the scan would look unpaid for good.
+  const eventsFrom = (node: PublicClient) =>
+    rpcEventSource(node, pool.address, chain.feeForwarder ?? undefined);
+  const spare = byDefault ? chain.spareHistoryRpc : null;
+  const source = steadySource(
+    eventsFrom(logClient),
+    spare === null
+      ? null
+      : inPages(
+          eventsFrom(createPublicClient({ chain: network, transport: http(spare) })),
+          SPARE_PAGE,
+        ),
+    () => onStep('reading'),
+  );
+  // Pages read before the connection went are saved, so each try goes on from there.
+  const { store, scanner } = await untilAnswered(
+    () => openScan(keys, pool.domain, source, storeOptions, chain, source.onSpare),
+    { wanted, onMiss: () => onSilent() },
   );
   const withdrawals = await WithdrawalLog.open(storeOptions);
   const seenPollMs = chain.id === 'local' ? 250 : 2_000;
-  let closed = false;
 
   // The worker keeps the proving key after its first proof; the progress line follows the step it is on.
   let onStage: (stage: ProveStage) => void = () => {};
@@ -470,11 +510,13 @@ export async function openLocalPool(
   /** The pool's swap router, the SwapAdapter, read once: launchpad quotes simulate their path through it. */
   let adapter: Promise<Address> | null = null;
   const adapterAddress = () =>
-    (adapter ??= client.readContract({
-      address: pool.address,
-      abi: moorPoolAbi,
-      functionName: 'swapRouter',
-    }));
+    (adapter ??= client
+      .readContract({ address: pool.address, abi: moorPoolAbi, functionName: 'swapRouter' })
+      .catch((e: unknown) => {
+        // A failed read must not stand as the answer for the rest of the visit.
+        adapter = null;
+        throw e;
+      }));
   /** The route each pair and amount last quoted best at, so the swap takes the route its quote showed. */
   const bestRoutes = new Map<string, Route & { amountIn: bigint; pays: RouteFee | null }>();
   const routeKey = (from: LocalToken, to: LocalToken, entered: bigint) =>
@@ -568,6 +610,8 @@ export async function openLocalPool(
     if (e instanceof InvalidAddressError)
       return new Error("That Moor address isn't valid on this network.", { cause: e });
     if (e instanceof RelayError) return new Error(relayMessage(e), { cause: e });
+    if (unanswered(e))
+      return new Error(`Can’t reach ${chain.name} right now. Nothing was sent.`, { cause: e });
     if (e instanceof RangeError)
       return new Error(`Moor can't build that: ${e.message}.`, { cause: e });
     return new Error(
@@ -832,13 +876,28 @@ export async function openLocalPool(
     }
   };
 
-  const confirm = async (hash: Hex, what: string) => {
-    const receipt = await client.waitForTransactionReceipt({ hash });
+  const receiptOf = (hash: Hex, progress: Progress, onReplaced?: () => void) =>
+    landed(client, hash, {
+      wanted: () => !closed,
+      onSlow: () => progress(`Still waiting for ${chain.name} to confirm it`),
+      ...(onReplaced && {
+        onReplaced: ({ reason }) => {
+          if (reason !== 'repriced') onReplaced();
+        },
+      }),
+    });
+  const confirm = async (hash: Hex, what: string, progress: Progress) => {
+    const receipt = await receiptOf(hash, progress).catch((e: unknown) => {
+      throw new Error(
+        `${what} hasn’t gone through yet. Check it in your wallet before you try again.`,
+        { cause: e },
+      );
+    });
     if (receipt.status !== 'success') throw new Error(`${what} failed onchain.`);
   };
 
   const reserveOf = (token: Address) =>
-    client.readContract({
+    patient.readContract({
       address: pool.address,
       abi: moorPoolAbi,
       functionName: 'reserveOf',
@@ -848,7 +907,7 @@ export async function openLocalPool(
   const depositCap = async (token: Address) => {
     const reserve = await reserveOf(token);
     if (reserve === zeroAddress) return null;
-    return client.readContract({
+    return patient.readContract({
       address: reserve,
       abi: moorReserveAbi,
       functionName: 'depositCap',
@@ -859,7 +918,7 @@ export async function openLocalPool(
   const submit = async (tx: PreparedTransaction, progress: Progress) => {
     try {
       if (tx.approval) {
-        const reserve = await depositReserve(client, tx.to, tx.approval.token);
+        const reserve = await depositReserve(patient, tx.to, tx.approval.token);
         const token = tokenOf(tx.approval.token) ?? 'token';
         progress(`Approve ${token} in your wallet`);
         await onThisChain();
@@ -870,10 +929,10 @@ export async function openLocalPool(
           args: [reserve, tx.approval.amount],
         });
         progress('Waiting for the approval');
-        await confirm(approval, `The ${token} approval`);
+        await confirm(approval, `The ${token} approval`, progress);
       }
       const call = { to: tx.to, data: tx.data, value: tx.value };
-      await client.call({ account, ...call });
+      await patient.call({ account, ...call });
       // A deposit spends the wallet's own coin, up to all of it, so its gas limit stays the wallet's to set.
       const gas = tx.value === 0n ? await gasWithRoom(client, account, call) : undefined;
       progress('Confirm in your wallet');
@@ -883,12 +942,7 @@ export async function openLocalPool(
       let replaced = false;
       let status: 'success' | 'reverted';
       try {
-        const receipt = await client.waitForTransactionReceipt({
-          hash,
-          onReplaced: (r) => {
-            replaced = r.reason !== 'repriced';
-          },
-        });
+        const receipt = await receiptOf(hash, progress, () => (replaced = true));
         status = receipt.status;
       } catch (e) {
         throw new UnconfirmedError(e);
@@ -1019,7 +1073,7 @@ export async function openLocalPool(
     const relayClient = new RelayClient({
       relayers,
       chainId: chain.chainId,
-      pool: poolReader(client, pool.address, router),
+      pool: poolReader(patient, pool.address, router),
       allowHttp: true,
       confirmFeeIncrease: (inc: FeeIncrease) =>
         relay.confirmFeeIncrease({
@@ -1060,17 +1114,32 @@ export async function openLocalPool(
     }
   };
 
+  /** Runs a step of an action, saying so once if the network goes quiet under it. */
+  const throughSilence = async <T>(progress: Progress, act: () => Promise<T>): Promise<T> => {
+    let said = false;
+    onSilent = () => {
+      if (!said) progress(silentLine(chain.name));
+      said = true;
+    };
+    try {
+      return await act();
+    } finally {
+      onSilent = () => undefined;
+    }
+  };
+
   const runOne = (
     progress: Progress,
     build: (relay?: FeeLaneTerms) => Promise<PreparedTransaction>,
     relay?: LocalRelay | null,
-  ) => {
-    // Only a null relay means the user chose to send from the wallet; an empty order must not fall back to it.
-    if (!relay) return selfRun(progress, build);
-    if (relay.order.length === 0)
-      throw new Error('No relayer can send this now. Nothing was sent.');
-    return relayedRun(progress, build, relay);
-  };
+  ) =>
+    throughSilence(progress, () => {
+      // Only a null relay means the user chose to send from the wallet; an empty order must not fall back to it.
+      if (!relay) return selfRun(progress, build);
+      if (relay.order.length === 0)
+        throw new Error('No relayer can send this now. Nothing was sent.');
+      return relayedRun(progress, build, relay);
+    });
 
   /** Waits until the note a merge made can be spent. The scanner stays behind the head, so it is not there at once. */
   const settled = async (progress: Progress, tx: PreparedTransaction, fromWallet: boolean) => {
@@ -1300,7 +1369,10 @@ export async function openLocalPool(
 
     const retry = async (progressNow: Progress): Promise<Done> => {
       progressNow('Checking who is already paid');
-      await scanner.sync();
+      await untilAnswered(() => scanner.sync(), {
+        wanted: () => !closed,
+        onMiss: () => progressNow(silentLine(chain.name)),
+      });
       const pending = notPaidYet();
       if (inFlight && mayStillLand(inFlight))
         throw new FollowUpsUnpaidError(done, pending.length, retry, true);
@@ -1314,7 +1386,9 @@ export async function openLocalPool(
 
   // Every token that already has a reserve here becomes known before the first balance read, so notes of a token
   // someone swapped into for this account show up without adding it by hand. A failure only leaves them unnamed.
-  await discoverTokens(client, chain, pool.address).catch(() => undefined);
+  await discoverTokens(patient, chain, pool.address).catch(() => undefined);
+  opened = true;
+  onSilent = () => undefined;
 
   return {
     account,
@@ -1700,7 +1774,7 @@ export async function openLocalPool(
         account,
       } as const;
       try {
-        await client.simulateContract(call);
+        await throughSilence(progress, () => patient.simulateContract(call));
       } catch (e) {
         throw new Error(
           'This can’t be finished from your wallet right now. The money is still there: try again later, or send the details to the recipient.',
@@ -1713,7 +1787,7 @@ export async function openLocalPool(
         throw isRejection(e) ? new RejectedError('Rejected in the wallet.') : e;
       });
       progress('Waiting for the network');
-      await confirm(hash, 'The withdrawal');
+      await confirm(hash, 'The withdrawal', progress);
       return hash;
     },
     /** Stops the proving worker and closes the stores; the keys go with this object. */
@@ -1773,6 +1847,7 @@ async function openScan(
   source: PoolEventSource,
   storeOptions: IndexedDbStoreOptions,
   chain: PoolChain,
+  onSpare: () => boolean,
 ) {
   const attempt = async () => {
     const store = await IndexedDbStore.open(storeOptions);
@@ -1799,6 +1874,8 @@ async function openScan(
     // Another tab saved first: its pages are good, read them again.
     if (e instanceof StoreConflictError) return attempt();
     if (!(e instanceof StoreError || e instanceof StaleStoreError)) throw e;
+    // Only the main node's word is enough to throw a scan away: the spare one may just be some blocks behind.
+    if (e instanceof StaleStoreError && onSpare()) throw new NoAnswerError(e.message, { cause: e });
     await IndexedDbStore.delete(storeOptions);
     return attempt();
   }

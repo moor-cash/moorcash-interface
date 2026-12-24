@@ -128,6 +128,7 @@ function PrivateSwapForm() {
     previous,
     failed,
     loading,
+    silent,
     refresh,
   } = useLocalQuote(from, to, toPicked ? amount : '', relayFee);
   // The quote refreshes quietly on a timer while the form is idle; no countdown is drawn beside the amount.
@@ -212,6 +213,7 @@ function PrivateSwapForm() {
   const depositFirst = useDepositFirst()(from);
   const depositForFees = useDepositForFees()(relayFees);
 
+  const askAgain = failed === 'quote-failed' ? refresh : null;
   let label = liveRelay.relay === 'network' ? 'Swap privately' : 'Swap';
   let disabled = true;
   if (!toPicked) label = 'Select a token';
@@ -219,8 +221,11 @@ function PrivateSwapForm() {
   else if (value > balance) {
     label = `Deposit ${plainSymbol(from)} first`;
     disabled = !depositFirst;
-  } else if (loading && !quote) label = 'Getting a quote…';
-  else if (failed) label = failed === 'quote-failed' ? 'Couldn’t get a price. Try again' : failed;
+  } else if (loading && !quote) label = silent ? 'Waiting for the network…' : 'Getting a quote…';
+  else if (askAgain) {
+    label = 'Couldn’t get a price. Try again';
+    disabled = false;
+  } else if (failed) label = failed;
   else if (!quote) label = 'The fee is more than the amount';
   else if (problem === 'no-address') label = 'Add a Moor address';
   else if (problem === 'bad-address') label = 'Check the Moor addresses';
@@ -510,7 +515,9 @@ function PrivateSwapForm() {
         primary={!action.disabled}
         busy={stale && !action.disabled && !shortBalance && !needsFeeNote && unpaid === 0}
         run={run}
-        onClick={(shortBalance && depositFirst) || (needsFeeNote && depositForFees) || open}
+        onClick={
+          (shortBalance && depositFirst) || (needsFeeNote && depositForFees) || askAgain || open
+        }
       />
       {local.feeAsk && (
         <FeeIncrease

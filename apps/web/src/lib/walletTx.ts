@@ -9,6 +9,7 @@ import {
 } from 'viem';
 
 import { chainClient, type ChainTarget } from './chainClient';
+import { landed } from './landed';
 import { chainOf } from './market';
 import { isUserRejection, matchWalletChain, WalletNetworkError, type Eip1193 } from './onchain';
 
@@ -90,7 +91,11 @@ export async function sendTx(
       chain: client.chain,
     } as never);
     onStage('sending');
-    const receipt = await client.waitForTransactionReceipt({ hash });
+    const receipt = await landed(client, hash, { wanted: () => true }).catch(() => {
+      throw new TxError(
+        'Sent from your wallet, but not confirmed yet. Check it there before you try again.',
+      );
+    });
     if (receipt.status !== 'success') throw new TxError(fallback);
     return receipt;
   } catch (e) {

@@ -173,6 +173,18 @@ describe('an Earn form', () => {
     expect(pool.swap).not.toHaveBeenCalled();
   });
 
+  it('gets the price by itself once a lost connection is back', async () => {
+    const lost = Object.assign(new Error('gone'), { name: 'HttpRequestError' });
+    pool.quoteSwap.mockRejectedValueOnce(lost);
+    render(form('withdraw'));
+    fireEvent.click(screen.getByRole('button', { name: 'Max' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Review' }));
+    await screen.findByRole('button', { name: 'Waiting for the network…' });
+    // The browser says the connection is back, and nobody presses anything.
+    window.dispatchEvent(new Event('online'));
+    await confirmButton('Confirm withdrawal');
+  });
+
   it('goes back to the vault when the private balance locks', () => {
     const { rerender } = render(form('withdraw'));
     expect(onBack).not.toHaveBeenCalled();

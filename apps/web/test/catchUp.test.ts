@@ -45,6 +45,16 @@ describe('scannedPast', () => {
     expect(s.sync).toHaveBeenCalledTimes(21);
   });
 
+  it('waits out a lost connection however long it lasts', async () => {
+    const s = scan();
+    const lost = Object.assign(new Error('gone'), { name: 'HttpRequestError' });
+    for (let i = 0; i < 100; i++) s.sync.mockRejectedValueOnce(lost);
+    const done = scannedPast(s.pool, s.sync, 5);
+    await vi.advanceTimersByTimeAsync(20 * 60_000);
+    await done;
+    expect(s.sync).toHaveBeenCalledTimes(101);
+  });
+
   it('gives up after ten minutes on a chain that makes no blocks', async () => {
     const s = scan({ step: 0 });
     const ended = expect(scannedPast(s.pool, s.sync, 5)).rejects.toThrow('did not move');

@@ -50,6 +50,7 @@ import {
   type Symbol,
 } from '../lib/market';
 import { depositedText, scanLags } from '../lib/catchUp';
+import { silentLine, unanswered, untilAnswered } from '../lib/keepAsking';
 import { NETWORKS } from '../lib/onchain';
 import { useMask, useSession } from '../lib/session';
 import { sanctionsBlock, useSanctions } from '../lib/sanctions';
@@ -541,7 +542,7 @@ export function WalletPanel({
         <Reveal show={balanceStatus === 'loading' || balanceStatus === 'error'}>
           <p className="wsec__sub">
             {balanceStatus === 'error'
-              ? `Can’t reach ${chainOf(chain).name} right now. Moor keeps trying.${publicByChain[chain] ? ' These are the last figures read.' : ''}`
+              ? `${silentLine(chainOf(chain).name)}${publicByChain[chain] ? ' These are the last figures read.' : ''}`
               : `Reading from ${chainOf(chain).name}…`}
           </p>
         </Reveal>
@@ -587,9 +588,23 @@ function PublicSync() {
 function LocalSync() {
   const { syncLocal, notify, arriving, localPool, chain } = useSession();
   const [busy, setBusy] = useState(false);
+  const shown = useRef(true);
+  useEffect(() => {
+    shown.current = true;
+    return () => {
+      shown.current = false;
+    };
+  }, []);
   const sync = () => {
     setBusy(true);
-    syncLocal()
+    let said = false;
+    untilAnswered(syncLocal, {
+      wanted: () => shown.current,
+      onMiss: () => {
+        if (!said) notify(silentLine(chainOf(chain).name));
+        said = true;
+      },
+    })
       .then((found) =>
         notify(
           found
@@ -599,7 +614,10 @@ function LocalSync() {
               : 'Your private balance is up to date',
         ),
       )
-      .catch(() => notify(`Couldn’t read ${chainOf(chain).name}. Try again in a moment.`, 'error'))
+      .catch((e: unknown) => {
+        if (!unanswered(e))
+          notify(`Couldn’t read ${chainOf(chain).name}. Try again in a moment.`, 'error');
+      })
       .finally(() => setBusy(false));
   };
   return (

@@ -21,7 +21,7 @@ import {
   type Balances,
   type ChainId,
 } from './market';
-import { keepAsking } from './keepAsking';
+import { keepAsking, unanswered, untilAnswered } from './keepAsking';
 import type { Move } from './portfolioHistory';
 import { shortHex } from './address';
 import {
@@ -45,7 +45,7 @@ import { clearKeyRoot, hasKeyRoot, keepKeyRootFor } from '../private/keyRootSess
 import { MAX_SLIPPAGE } from './split';
 import { localRelayers, readRelayRouter, registryRelayers } from './registry';
 import { useCustomTokens } from './tokens';
-import type { LocalPool } from '../private/localPool';
+import type { LocalPool, OpeningStep } from '../private/localPool';
 import {
   factsFor,
   factsKey,
@@ -185,6 +185,8 @@ type Session = {
   localPool: LocalPool | null;
   /** Asks the wallet for the key-root signature and opens the private balance; absent on a chain without a pool. */
   openLocal?: () => Promise<void>;
+  /** How far opening this chain's private balance is, once the wallet has signed; null while nothing is opening. */
+  opening?: OpeningStep | null;
   /** Scans this chain's pool again and shows what it found; returns the number of new notes. */
   syncLocal: () => Promise<number>;
   /** This account's transactions that landed but are not in the private balance yet. */
@@ -279,9 +281,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   // A pool still opening when the app locks must not come back after it: each lock starts a new epoch.
   const epoch = useRef(0);
   // One open per chain at a time, whoever asks: the sign dialog, a reload or a switch of chain.
-  const inFlight = useRef<Partial<Record<ChainId, Promise<void>>>>({});
+  const inFlight = useRef<Record<string, Promise<void>>>({});
   // Chains already open, known the moment they are: `pools` only says so after the next render.
   const opened = useRef(new Set<ChainId>());
+  const [opening, setOpening] = useState<Partial<Record<ChainId, OpeningStep | null>>>({});
   const [arriving, setArriving] = useState<readonly Arriving[]>([]);
   // Read once: the relayer of an action sent in this browser outlives a reload (activityFacts.ts).
   const [savedFacts] = useState(loadFacts);
@@ -556,20 +559,30 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const owner = account;
       if (!p || !owner || !poolChain(first)) throw new Error('Connect a wallet first.');
       const started = epoch.current;
+      const wanted = () => epoch.current === started && now.current.rpc === settings.rpc;
       const { openLocalPool } = await import('../private/localPool');
       const openOne = (id: ChainId) => {
-        const running = inFlight.current[id];
+        const place = `${id} ${settings.rpc}`;
+        const running = inFlight.current[place];
         if (running) return running;
+        const onStep = (step: OpeningStep | null) =>
+          setOpening((all) => (all[id] === step ? all : { ...all, [id]: step }));
         const run = (async () => {
           const target = poolChain(id)!;
           const [rpcUrl, relayRouter] = await Promise.all([
             rpcFor(id, settings.rpc || undefined),
             // Unreadable means no check this session, never a refused relayer.
-            readRelayRouter(id).catch(() => null),
+            untilAnswered(() => readRelayRouter(id), {
+              wanted,
+              onMiss: () => onStep('silent'),
+            }).catch(() => null),
           ]);
           const relayers = id === 'local' ? localRelayers : registryRelayers;
-          const pool = await openLocalPool(target, p, owner, relayers, rpcUrl, relayRouter);
-          if (epoch.current !== started) {
+          const pool = await openLocalPool(target, p, owner, relayers, rpcUrl, relayRouter, {
+            wanted,
+            onStep,
+          });
+          if (!wanted()) {
             pool.close();
             return;
           }
@@ -603,11 +616,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
             // Withdraw reads them again when it opens.
             .catch(() => undefined);
         })().finally(() => {
-          if (inFlight.current[id] === run) delete inFlight.current[id];
+          onStep(null);
+          if (inFlight.current[place] === run) delete inFlight.current[place];
           // The engine seals the root once the wallet signs; a lock that came first must win.
           if (epoch.current !== started) clearKeyRoot();
         });
-        inFlight.current[id] = run;
+        inFlight.current[place] = run;
         return run;
       };
       // The chain on screen first: it asks for the signature if the tab holds no sealed root.
@@ -795,6 +809,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         showLocal(localPool);
         return found;
       },
+      opening: opening[chain] ?? null,
       arriving: arriving.filter((a) => a.chain === chain),
       expectArrival: (a) => setArriving((l) => [...l, a]),
     }),
@@ -823,6 +838,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       localPool,
       addresses,
       openPools,
+      opening,
       showLocal,
       arriving,
     ],
@@ -835,12 +851,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     const target = poolChain(chain);
     if (!openLocal || !account || here || !target) return;
     if (!hasKeyRoot(keyRootChainOf(target).chainId, account)) return;
-    const id = `${chain}:${account.toLowerCase()}`;
+    const id = `${chain}:${account.toLowerCase()}:${settings.rpc}`;
     if (reopened.current === id) return;
     reopened.current = id;
-    // A failed reopen leaves the usual sign-to-open gate.
-    openLocal().catch(clearKeyRoot);
-  }, [openLocal, account, chain, here]);
+    openLocal().catch((e: unknown) => {
+      // A failed reopen leaves the usual sign-to-open gate. One that only lost its connection keeps the sealed root,
+      // so opening again needs no signature; a TypeError is the engine's own file not loading.
+      if (!unanswered(e) && !(e instanceof TypeError)) clearKeyRoot();
+    });
+  }, [openLocal, account, chain, here, settings.rpc]);
 
   const status = useMemo<SessionStatus>(
     () => ({

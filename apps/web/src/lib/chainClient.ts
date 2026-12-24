@@ -1,12 +1,13 @@
-import { createPublicClient, defineChain, http, type Address, type PublicClient } from 'viem';
+import { createPublicClient, defineChain, type Address, type PublicClient } from 'viem';
 
 import { chainOf, type ChainId } from './market';
-import { MULTICALL3, NETWORKS } from './onchain';
+import { nodes } from './nodes';
+import { MULTICALL3, NETWORKS, nodesOf } from './onchain';
 
 /** Where a contract lives and whether its chain has Multicall3 (every public chain Moor serves; local Anvil has none). */
 export type ChainTarget = { chain: ChainId; multicall: boolean };
 
-/** A viem client for one of Moor's chains over the given RPC. */
+/** A viem client for one of Moor's chains over the given RPC, with the chain's spare node behind its default one. */
 export function chainClient(target: ChainTarget, rpcUrl: string): PublicClient {
   const net = NETWORKS[target.chain];
   const chain = defineChain({
@@ -16,7 +17,7 @@ export function chainClient(target: ChainTarget, rpcUrl: string): PublicClient {
     rpcUrls: { default: { http: [rpcUrl] } },
     ...(target.multicall ? { contracts: { multicall3: { address: MULTICALL3 } } } : {}),
   });
-  return createPublicClient({ chain, transport: http(rpcUrl) });
+  return createPublicClient({ chain, transport: nodes(nodesOf(target.chain, rpcUrl)) });
 }
 
 export type Read = {

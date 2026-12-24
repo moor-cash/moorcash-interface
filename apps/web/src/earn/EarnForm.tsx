@@ -157,6 +157,7 @@ export function EarnForm({
     previous,
     failed,
     loading,
+    silent,
     refresh,
   } = useLocalQuote(from, to, over ? '' : sold, relayFee);
   const idle = run.phase === 'idle';
@@ -220,7 +221,7 @@ export function EarnForm({
   let label = depositing ? 'Confirm deposit' : 'Confirm withdrawal';
   let disabled = true;
   if (over) label = depositing ? `Not enough private ${paidIn}` : 'More than you deposited';
-  else if (loading && !quote) label = 'Getting a quote…';
+  else if (loading && !quote) label = silent ? 'Waiting for the network…' : 'Getting a quote…';
   else if (retry) {
     label = 'Couldn’t read the vault. Try again';
     disabled = false;

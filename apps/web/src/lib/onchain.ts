@@ -17,7 +17,7 @@ export const NETWORKS: Record<
   {
     chainId: number;
     rpc: string;
-    /** Another operator's node, asked for the public balance too when `rpc` refuses or stays silent. */
+    /** Another operator's node, asked too when `rpc` refuses or stays silent. */
     spareRpc?: string;
     explorer: string;
     tokens: Partial<Record<Symbol, { address: string; decimals: number }>>;
@@ -157,6 +157,12 @@ export async function rpc(url: string, method: string, params: unknown[]) {
   return body.result;
 }
 
+/** The nodes to ask on a chain: its default with the spare one behind it, or only the node the user chose in Settings. */
+export function nodesOf(chain: ChainId, url: string): string[] {
+  const { rpc: main, spareRpc } = NETWORKS[chain];
+  return url === main && spareRpc ? [url, spareRpc] : [url];
+}
+
 const rpcChains = new Map<string, Promise<number>>();
 
 /** The chain id a custom RPC reports, asked once per URL; a failed ask is retried next time. */
@@ -245,10 +251,9 @@ export async function readBalances(
   if (chain === 'local') return readLocalBalances(url, native, address, tokens);
   const ask = (node: string) =>
     rpc(node, 'eth_call', [{ to: MULTICALL3, data: encodeAggregate3(calls) }, 'latest']);
-  // Only where the app's own default was asked: a node the user chose is never swapped for a public one.
-  const spare = url === net.rpc ? net.spareRpc : undefined;
-  const nodes = spare ? [url, spare] : [url];
-  const results = decodeAggregate3(await firstAnswer(nodes.map((node) => () => ask(node))));
+  const results = decodeAggregate3(
+    await firstAnswer(nodesOf(chain, url).map((node) => () => ask(node))),
+  );
   if (!results[0]) throw new Error('Native balance read failed');
   const out: Partial<Record<Symbol, number>> = { [native]: toAmount(results[0], 18) };
   // A token whose call failed is left out; one broken token must not block the rest.
