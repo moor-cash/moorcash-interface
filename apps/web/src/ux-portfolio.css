@@ -284,6 +284,7 @@
   gap: 12px 24px;
 }
 .pfd__figure {
+  flex: 1 1 auto;
   min-width: 0;
 }
 .pfd__pair {
@@ -424,6 +425,15 @@
 .pfd__figure .pfd__total {
   height: 40px;
   contain: size layout style;
+}
+/* Without a chart nothing counts frame by frame, and a size-contained box would add no width: a loading total or the
+   sign button would get a zero-wide box and wrap a word per line. */
+.pfd__figure--still .pfd__total {
+  height: auto;
+  contain: none;
+}
+.pfd__sign {
+  white-space: nowrap;
 }
 .pfd__figure .pfd__total .pfd__cents {
   color: inherit;

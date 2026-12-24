@@ -840,6 +840,21 @@ function movesOf(
 }
 
 /** Everything the wallet holds across Moor's networks, private and public, with its value over time. */
+/** Private activity is read on the device, so until the wallet signs there is nothing to list yet. */
+function SignToRead({ onSign }: { onSign: () => void }) {
+  return (
+    <div className="pfd__nodata">
+      <span className="pfd__empty-icon" aria-hidden="true">
+        <HistoryBold size={16} />
+      </span>
+      Your private activity is read on this device after you sign.
+      <button type="button" className="pfd__sign" onClick={onSign}>
+        Sign to read your activity
+      </button>
+    </div>
+  );
+}
+
 export function Portfolio({
   onOpenPrivate,
   onConnect,
@@ -1387,7 +1402,7 @@ export function Portfolio({
               mask={mask}
             />
           ) : (
-            <div className="pfd__figure">
+            <div className="pfd__figure pfd__figure--still">
               <p className="pfd__total">{headline}</p>
             </div>
           )}
@@ -1528,9 +1543,7 @@ export function Portfolio({
             )}
           </header>
           {activityLocked ? (
-            <button type="button" className="pfd__sign" onClick={onOpenPrivate}>
-              Sign to read your activity
-            </button>
+            <SignToRead onSign={onOpenPrivate} />
           ) : actPending ? (
             <ol className="pfd__tl" aria-hidden="true">
               {[0, 1, 2].map((i) => (
@@ -1868,9 +1881,7 @@ export function Portfolio({
         </label>
       </div>
       {activityLocked ? (
-        <button type="button" className="pfd__sign" onClick={onOpenPrivate}>
-          Sign to read your activity
-        </button>
+        <SignToRead onSign={onOpenPrivate} />
       ) : actRows.length === 0 ? (
         <p className="pfd__nodata">
           <span className="pfd__empty-icon" aria-hidden="true">
