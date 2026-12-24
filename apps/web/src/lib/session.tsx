@@ -48,6 +48,7 @@ import type { LocalPool } from '../private/localPool';
 import {
   factsFor,
   factsKey,
+  withRecorded,
   withTransfers,
   loadFacts,
   saveFacts,
@@ -414,15 +415,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const record = useCallback<Session['record']>(
     (entry, id) => {
-      setActivity((list) => [
-        {
+      setActivity((list) =>
+        withRecorded(list, {
           ...entry,
           chain,
           id: id ?? `x${Date.now()}-${list.length}`,
           time: Date.now() / 1000,
-        },
-        ...list,
-      ]);
+        }),
+      );
     },
     [chain],
   );

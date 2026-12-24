@@ -1,6 +1,13 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import { factsFor, factsKey, loadFacts, saveFacts, withTransfers } from '../src/lib/activityFacts';
+import {
+  factsFor,
+  factsKey,
+  loadFacts,
+  saveFacts,
+  withRecorded,
+  withTransfers,
+} from '../src/lib/activityFacts';
 import type { Activity } from '../src/lib/market';
 
 const hash = `0x${'ab'.repeat(32)}`;
@@ -79,5 +86,14 @@ describe('deposits and withdrawals found by the scan', () => {
       'x2',
       'move-1',
     ]);
+  });
+
+  it('show once when the scan lists a withdrawal before the action is recorded', () => {
+    const scanned = entry('move-5', { hash, block: 12 });
+    const list = withRecorded([scanned], entry('x1', { hash }));
+    expect(list).toEqual([{ ...scanned, id: 'x1' }]);
+    expect(withTransfers(list, [scanned], 'robinhood')).toEqual(list);
+    const other = entry('x2', { hash: `0x${'cd'.repeat(32)}` });
+    expect(ids(withRecorded(list, other))).toEqual(['x2', 'x1']);
   });
 });

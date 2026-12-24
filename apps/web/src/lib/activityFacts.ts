@@ -82,3 +82,15 @@ export function withTransfers(list: Activity[], transfers: Activity[], chain: Ch
     a.chain === chain && (/^(sent|recv|swap|move)-/.test(a.id) || ids.has(a.id));
   return [...found, ...list.filter((a) => !relisted(a))];
 }
+
+/**
+ * The list with an action that just ran put on top. When the scan was quicker and lists the same transaction already,
+ * its row stays and only takes the id, so one action never shows twice.
+ */
+export function withRecorded(list: Activity[], entry: Activity): Activity[] {
+  const known = list.findIndex(
+    (a) => !!a.hash && a.hash === entry.hash && a.chain === entry.chain && a.kind === entry.kind,
+  );
+  if (known < 0) return [entry, ...list];
+  return list.map((a, i) => (i === known ? { ...a, id: entry.id } : a));
+}
