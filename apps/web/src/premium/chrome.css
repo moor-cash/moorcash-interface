@@ -74,12 +74,14 @@
 }
 
 /* ---- Header ---- */
-/* The frosted layer under a scrolled bar: slightly clearer glass and a deeper blur, so the page shows through as
-   colour rather than as shapes. */
+/* The layer under a scrolled bar is solid, in the page's own colour and grain. Frosted glass let bright art scrolling
+   under it (the globe's dots) blur into a grey smear across the bar. */
 .top::before {
-  background: color-mix(in srgb, var(--bg) 74%, transparent);
-  -webkit-backdrop-filter: blur(20px) saturate(1.5);
-  backdrop-filter: blur(20px) saturate(1.5);
+  background:
+    var(--grain) 0 0 / 180px 180px,
+    var(--bg);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 /* The address mark's edge follows the ink, so it stays a faint outline in dark instead of vanishing. */
 .wface__avatar {

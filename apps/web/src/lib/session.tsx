@@ -37,6 +37,7 @@ import {
   type Eip1193,
 } from './onchain';
 import { scannedPast, type Arriving } from './catchUp';
+import { forgetWallet, lastWalletAccount, rememberWallet } from './lastWallet';
 import { poolChain } from './poolChains';
 import { MAX_SLIPPAGE } from './split';
 import { localRelayers, readRelayRouter, registryRelayers } from './registry';
@@ -268,6 +269,24 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
   // A dropped pool stops its proving worker and closes its store; the keys go with it.
   useEffect(() => () => localPool?.close(), [localPool]);
+
+  const pickedByHand = useRef(false);
+  // A reload picks up the wallet that connected last, if it still allows this site; it never opens a prompt.
+  useEffect(() => {
+    let live = true;
+    void lastWalletAccount().then((last) => {
+      // A connection the user started while this looked stays theirs.
+      if (!live || !last || pickedByHand.current) return;
+      setProvider(last.provider ?? null);
+      setBalanceStatus('loading');
+      setAccount((a) => a ?? last.account);
+      setWalletProvider((w) => w ?? last.wallet);
+      setWalletName((n) => n || last.name);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
 
   const notify = useCallback((text: string, tone: Toast['tone'] = 'ok') => {
     const id = Date.now() + Math.random();
@@ -575,6 +594,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           setConnectError(NO_WALLET);
           return;
         }
+        pickedByHand.current = true;
         setConnecting(true);
         requestAccount(p)
           .then((a) => {
@@ -589,11 +609,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
             setAccount(a);
             setWalletProvider(p);
             setWalletName(name ?? walletLabel(p));
+            rememberWallet(name ?? walletLabel(p));
           })
           .catch(() => setConnectError("Your wallet didn't connect. Open it and try again."))
           .finally(() => setConnecting(false));
       },
       disconnect: () => {
+        forgetWallet();
         lockNow();
         setProvider(null);
         setWalletProvider(null);

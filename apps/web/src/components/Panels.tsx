@@ -458,7 +458,7 @@ export function WalletPanel({
           <span className="wcard__kind">
             {unlocked ? (
               <Term
-                tip={`Your private balance of ${walletShort} on ${chainOf(chain).name}. A new address appears after each copy. They all reach the same balance.`}
+                tip={`The private balance of ${walletShort} on this network. A new address appears after each copy. They all reach the same balance.`}
                 label="About Moor addresses"
               >
                 Moor address

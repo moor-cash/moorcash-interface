@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { AutoHeight } from './AutoHeight';
-import { CloseLinear, ShieldCheckBold } from './icons';
+import { CloseLinear } from './icons';
 import { Overlay } from './Overlay';
 import { FadeRow, Swap } from './Presence';
 import { isUserRejection } from '../lib/onchain';
@@ -113,10 +113,14 @@ function SignBody({
         <button type="button" className="sigdlg__close" aria-label="Close" onClick={onClose}>
           <CloseLinear size={20} aria-hidden="true" />
         </button>
-        {/* One clean mark: the private shield on a soft lime disc. The spinner below carries the waiting. */}
-        <span className="sigdlg__seal" aria-hidden="true">
-          <ShieldCheckBold size={32} />
-        </span>
+        {/* The Moor app icon, the same tile as the tab and home-screen icon. The spinner below carries the waiting. */}
+        <img
+          className="sigdlg__seal"
+          src="/brand/moor-app-icon.svg"
+          width={64}
+          height={64}
+          alt=""
+        />
         <h2 className="sigdlg__title">{SIGN_TITLE}</h2>
         <Swap k={failed ? 'failed' : 'waiting'} as="div" className="sigdlg__status" y={4}>
           {failed ? (
@@ -131,7 +135,8 @@ function SignBody({
           )}
         </Swap>
         <p className="sigdlg__note">
-          Your wallet asks you to sign the Moor message twice. No gas, and nothing moves.
+          Your wallet asks you to sign the Moor message, twice the first time on this device. No
+          gas, and nothing moves.
         </p>
         <FadeRow show={failed} className="sigdlg__retry">
           <button type="button" className="act act--primary" onClick={onRetry}>

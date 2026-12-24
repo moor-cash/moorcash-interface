@@ -50,12 +50,18 @@
   top: calc(var(--over) / 0.86);
   margin-top: -40px;
 }
+/* The globe sinks into the page at its foot. The cover is the page itself, colour and grain, faded in by a mask: a
+   plain colour would hide the grain and leave a flat, darker band with an edge where it ends. */
 .home .fr-horizon::after {
   content: '';
   position: absolute;
   inset: auto 0 0;
   height: calc((100% - var(--over)) * 0.45);
-  background: linear-gradient(transparent, var(--bg));
+  background:
+    var(--grain) 0 0 / 180px 180px,
+    var(--bg);
+  -webkit-mask-image: linear-gradient(transparent, #000);
+  mask-image: linear-gradient(transparent, #000);
   pointer-events: none;
 }
 

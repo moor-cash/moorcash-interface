@@ -8,7 +8,6 @@ import {
   FEE,
   feePct,
   poolAction,
-  chainOf,
   paid,
   PRIVATE_BALANCE,
 } from '../lib/market';
@@ -58,7 +57,7 @@ import { TokenAmount } from '../components/figures/TokenAmount';
  * The signing itself runs in the same dialog every other "sign to open" prompt uses.
  */
 export function PrivateGate({ onConnect }: { onConnect: () => void }) {
-  const { connected, openLocal, chain } = useSession();
+  const { connected, openLocal } = useSession();
   const openSign = useContext(OpenSign);
   const [notice, setNotice] = useState('');
   useEffect(() => {
@@ -77,8 +76,8 @@ export function PrivateGate({ onConnect }: { onConnect: () => void }) {
       </h2>
       <p className="gate__text">
         {connected
-          ? 'Your wallet asks you to sign the Moor message twice. The second signature checks that it signs the same way every time, so your keys can always be rebuilt. No gas, nothing moves.'
-          : `Connect your wallet, then sign to open your private balance on ${chainOf(chain).name}.`}
+          ? 'Your wallet asks you to sign the Moor message. The first time on this device it asks twice, to check that it signs the same way every time, so your keys can always be rebuilt. No gas, nothing moves.'
+          : 'Connect your wallet, then sign to open your private balance.'}
       </p>
       {notice && (
         <ul className="gate__facts">

@@ -89,6 +89,7 @@ import { countDown, scanDelay } from '../lib/countdown';
 import { fromUnits, toUnits } from '../lib/units';
 import { FeeNoteShort, smallerAmountHelps } from './feeNoteShort';
 import { depositLimit, POOL_ERRORS, poolError } from './poolErrors';
+import { rememberChecked, signedBefore } from './keyRootCheck';
 
 /**
  * The Moor engine for one deployed pool (poolChains.ts): keys from a wallet signature, a scanner over the pool's
@@ -336,8 +337,9 @@ const isRejection = (e: unknown) =>
 export type LocalPool = Awaited<ReturnType<typeof openLocalPool>>;
 
 /**
- * Asks the wallet for the key-root signature twice (the engine checks the wallet signs the same way each time, or the
- * keys could not be recovered later), derives this chain's keys and scans the pool once.
+ * Asks the wallet for the key-root signature (twice on the first sign-in on this device: the engine checks the wallet
+ * signs the same way each time, or the keys could not be recovered later), derives this chain's keys and scans the
+ * pool once.
  */
 export async function openLocalPool(
   chain: PoolChain,
@@ -383,12 +385,16 @@ export async function openLocalPool(
   const typed = keyRootTypedData(chain.chainId);
   let signatures: [Hex, Hex];
   try {
-    signatures = [await wallet.signTypedData(typed), await wallet.signTypedData(typed)];
+    const first = await wallet.signTypedData(typed);
+    // A signature that already passed the twice-over check on this device is that same one again.
+    const again = signedBefore(chain.chainId, account, first);
+    signatures = [first, again ? first : await wallet.signTypedData(typed)];
   } catch (e) {
     if (isRejection(e)) throw new RejectedError('You rejected the signature in your wallet.');
     throw e;
   }
   await verifyKeyRootSignatures({ address: account, chainId: chain.chainId, signatures });
+  rememberChecked(chain.chainId, account, signatures[0]);
   const keys = deriveShieldedKeys(keyRootFromSignature(signatures[0]), evmChain(chain.chainId));
 
   const pool = await readPoolContext(client, chain.pool);

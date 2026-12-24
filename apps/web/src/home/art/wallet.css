@@ -268,16 +268,19 @@
     background-color 400ms ease,
     color 300ms ease;
 }
+/* Proving: one solid green, with a thin line along the foot for the progress. A fill sweeping over a second, darker
+   green read as a stain on the button. */
 .home .ph-pay::before {
   content: '';
   position: absolute;
-  inset: 0;
-  background: #008004;
+  inset: auto 0 0;
+  height: 3px;
+  background: rgb(255 255 255 / 0.6);
   transform: scaleX(0);
   transform-origin: left;
 }
 .home .ph-pay[data-step='1'] {
-  background: #12301a;
+  background: #008004;
   color: #fff;
 }
 .home .ph-pay[data-step='1']::before {

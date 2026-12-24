@@ -14,7 +14,7 @@ Moor has no separate seed phrase. Your keys come from your normal wallet.
 ## How the keys are made
 
 1. When you unlock, the app asks your wallet to sign a message called "Moor account key". In the wallet it reads "Moor account key v1". It is not a transaction and costs nothing.
-2. The app asks for the signature twice and checks that both match. A wallet that signs the same message differently each time cannot be used, because the keys would change.
+2. The first time on a device, the app asks for the signature twice and checks that both match. A wallet that signs the same message differently each time cannot be used, because the keys would change. The app then keeps a domain-separated hash of that signature in the browser (never the signature or a key), so later sign-ins ask once: a signature that matches the hash is the same one again, and one that does not brings back the second request and the full check.
 3. The app turns the signature into the keys that can see and spend your private balance.
 
 Each chain has its own message and its own keys, so you sign once per chain and each chain has its own Moor addresses. On a given chain, the same wallet always gives the same keys, so you can unlock from any browser.

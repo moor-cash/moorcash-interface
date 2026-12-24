@@ -57,7 +57,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
   const source =
     chain === 'local'
       ? 'Relayers registered on the local test chain.'
-      : 'Relayers staked in the Moor registry on Robinhood Chain.';
+      : 'Relayers staked in the Moor registry.';
   const none =
     chain !== 'local' && !MOOR_REGISTRY
       ? 'The relayer registry is not deployed yet, so no relayer can send for you.'

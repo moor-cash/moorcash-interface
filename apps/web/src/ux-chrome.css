@@ -554,9 +554,11 @@
   position: absolute;
   inset: 0;
   z-index: -1;
-  background: color-mix(in srgb, var(--bg) 78%, transparent);
-  -webkit-backdrop-filter: blur(16px) saturate(1.4);
-  backdrop-filter: blur(16px) saturate(1.4);
+  /* Solid, in the page's own colour and grain: see-through, bright art scrolling under the bar (the globe's dots) blurred
+     into a grey smear. */
+  background:
+    var(--grain) 0 0 / 180px 180px,
+    var(--bg);
   box-shadow: inset 0 -1px 0 var(--hairline);
   opacity: 0;
   pointer-events: none;

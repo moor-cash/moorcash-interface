@@ -103,14 +103,10 @@
 /* The dialog's mark: a soft lime disc holding the green check shield. It stays still; the spinner under the title
    carries the waiting, so the dialog has one moving thing, not two. */
 .sigdlg__seal {
-  display: grid;
-  place-items: center;
+  display: block;
   width: 64px;
   height: 64px;
   margin: 4px auto 0;
-  border-radius: 50%;
-  background: color-mix(in oklab, var(--accent) 22%, var(--box));
-}
-[data-theme='dark'] .sigdlg__seal {
-  background: color-mix(in oklab, var(--accent) 12%, var(--box));
+  /* The tile is white; a soft shadow lifts it off a white card in the light theme. */
+  filter: drop-shadow(0 4px 10px rgb(0 0 0 / 0.16));
 }
