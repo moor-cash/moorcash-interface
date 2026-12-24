@@ -3,9 +3,10 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  width: 100%;
+  /* Its hover fill reaches past the content, which lines up with the card below. */
+  width: calc(100% + 16px);
   min-height: 60px;
-  margin-top: 8px;
+  margin: 8px -8px 0;
   padding: 8px;
   border-radius: 12px;
   text-align: left;

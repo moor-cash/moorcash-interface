@@ -298,6 +298,11 @@
   gap: 16px;
   align-items: start;
 }
+.pfd__aside {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
 .pfd__split,
 .pfd__perf,
 .pfd__recent,
@@ -322,8 +327,8 @@
   line-height: 18px;
   color: var(--ink-3);
 }
-/* The narrow activity card puts its note under the title, in line with the words rather than the tag. */
-.pfd__recent .pfd__card-head p {
+/* The narrow column's cards put their note under the title, in line with the words rather than the tag. */
+.pfd__aside .pfd__card-head p {
   flex-basis: 100%;
   margin-left: 18px;
 }
@@ -1737,7 +1742,7 @@ li.pfd__row {
   transition: color var(--d-base) var(--ease-out);
 }
 
-/* ---- Narrower: activity above the tokens, then one column for everything ---- */
+/* ---- Narrower: one column, Earn and activity under the tokens ---- */
 @media (max-width: 1080px) {
   .pfd__lower {
     grid-template-columns: minmax(0, 1fr);

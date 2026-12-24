@@ -842,7 +842,6 @@ function movesOf(
   return all;
 }
 
-/** Everything the wallet holds across Moor's networks, private and public, with its value over time. */
 /** Private activity is read on the device, so until the wallet signs there is nothing to list yet. */
 function SignToRead({ onSign }: { onSign: () => void }) {
   return (
@@ -858,6 +857,7 @@ function SignToRead({ onSign }: { onSign: () => void }) {
   );
 }
 
+/** Everything the wallet holds across Moor's networks, private and public, with its value over time. */
 export function Portfolio({
   onOpenPrivate,
   onConnect,
@@ -1473,19 +1473,6 @@ export function Portfolio({
         ))}
       </nav>
 
-      {vaults.map((vault) => (
-        <EarnSection
-          key={vault.symbol}
-          id={`${uid}-earn-${vault.symbol}`}
-          vault={vault}
-          shares={demo || !unlocked ? 0 : (privateByChain[vault.chain]?.[vault.symbol] ?? 0)}
-          moves={demo ? null : (session.privateMoves[vault.chain] ?? null)}
-          locked={demo || !unlocked || !privateByChain[vault.chain]}
-          mask={mask}
-          style={secIndex(2)}
-        />
-      ))}
-
       <div className="pfd__pair">
         <SplitCard
           id={`${uid}-split`}
@@ -1538,107 +1525,122 @@ export function Portfolio({
       </div>
 
       <div className="pfd__lower">
-        <section
-          className="pfd__card pfd__recent pfd__sec"
-          style={secIndex(4)}
-          aria-labelledby={`${uid}-recent`}
-        >
-          <header className="pfd__card-head">
-            <h2 id={`${uid}-recent`}>
-              <SecMark />
-              Recent activity
-            </h2>
-            {!activityLocked && (
-              <p>
-                {actPending ? (
-                  <span className="skel pfd__skel-note" role="img" aria-label="Loading" />
-                ) : (
-                  <>
-                    {weekCount} {weekCount === 1 ? 'transaction' : 'transactions'} in the last 7
-                    days
-                  </>
-                )}
-              </p>
-            )}
-          </header>
-          {activityLocked ? (
-            <SignToRead onSign={onOpenPrivate} />
-          ) : actPending ? (
-            <ol className="pfd__tl" aria-hidden="true">
-              {[0, 1, 2].map((i) => (
-                <li key={i} className="pfd__tl-item pfd__tl-item--skel">
-                  <span className="skel pfd__skel-dot" />
-                  <span className="pfd__tl-main">
-                    <span className="pfd__skel-line">
-                      <span className="skel skel--sm" />
-                    </span>
-                    <span className="pfd__skel-line pfd__skel-line--lg">
-                      <span className="skel" />
-                    </span>
-                  </span>
-                  <span className="skel skel--sm" />
-                </li>
-              ))}
-            </ol>
-          ) : recent.length === 0 ? (
-            <div className="pfd__noact">
-              <p>
-                <span className="pfd__empty-icon" aria-hidden="true">
-                  <HistoryBold size={16} />
-                </span>
-                No recent activity
-              </p>
-              <button
-                type="button"
-                className="pfd__link"
-                onClick={() => {
-                  setNet('all');
-                  loadAllChains();
-                }}
-              >
-                See activity on all networks
-                <RefreshLinear size={16} aria-hidden="true" />
-              </button>
-            </div>
-          ) : (
-            <ol className="pfd__tl">
-              {recent.map((a, i) => {
-                const at = atOf(a);
-                return (
-                  <li
-                    key={a.id}
-                    className="pfd__tl-item pfd__row"
-                    data-side={a.scope === 'private' ? 'private' : 'public'}
-                    style={rowIndex(i)}
-                  >
-                    <span className="pfd__tl-icon">
-                      <EntryIcon a={a} />
-                    </span>
+        <div className="pfd__aside">
+          {vaults.map((vault) => (
+            <EarnSection
+              key={vault.symbol}
+              id={`${uid}-earn-${vault.symbol}`}
+              vault={vault}
+              shares={demo || !unlocked ? 0 : (privateByChain[vault.chain]?.[vault.symbol] ?? 0)}
+              moves={demo ? null : (session.privateMoves[vault.chain] ?? null)}
+              locked={demo || !unlocked || !privateByChain[vault.chain]}
+              mask={mask}
+              style={secIndex(4)}
+            />
+          ))}
+
+          <section
+            className="pfd__card pfd__recent pfd__sec"
+            style={secIndex(4)}
+            aria-labelledby={`${uid}-recent`}
+          >
+            <header className="pfd__card-head">
+              <h2 id={`${uid}-recent`}>
+                <SecMark />
+                Recent activity
+              </h2>
+              {!activityLocked && (
+                <p>
+                  {actPending ? (
+                    <span className="skel pfd__skel-note" role="img" aria-label="Loading" />
+                  ) : (
+                    <>
+                      {weekCount} {weekCount === 1 ? 'transaction' : 'transactions'} in the last 7
+                      days
+                    </>
+                  )}
+                </p>
+              )}
+            </header>
+            {activityLocked ? (
+              <SignToRead onSign={onOpenPrivate} />
+            ) : actPending ? (
+              <ol className="pfd__tl" aria-hidden="true">
+                {[0, 1, 2].map((i) => (
+                  <li key={i} className="pfd__tl-item pfd__tl-item--skel">
+                    <span className="skel pfd__skel-dot" />
                     <span className="pfd__tl-main">
-                      <small>
-                        {KIND_DONE[a.kind]}
-                        {a.chain !== 'local' && ` · ${chainOf(a.chain).name}`}
-                      </small>
-                      <b data-sign={signOf(a.amount)}>{mask(shortAmount(a.amount))}</b>
+                      <span className="pfd__skel-line">
+                        <span className="skel skel--sm" />
+                      </span>
+                      <span className="pfd__skel-line pfd__skel-line--lg">
+                        <span className="skel" />
+                      </span>
                     </span>
-                    {at && (
-                      <time
-                        className="pfd__tl-when"
-                        dateTime={at.toISOString()}
-                        title={utcClock(at)}
-                      >
-                        {utcStamp(at)}
-                      </time>
-                    )}
+                    <span className="skel skel--sm" />
                   </li>
-                );
-              })}
-            </ol>
-          )}
-          {flows.length > 0 && (
-            <ViewAll onClick={() => setView('activity')}>View all activity</ViewAll>
-          )}
-        </section>
+                ))}
+              </ol>
+            ) : recent.length === 0 ? (
+              <div className="pfd__noact">
+                <p>
+                  <span className="pfd__empty-icon" aria-hidden="true">
+                    <HistoryBold size={16} />
+                  </span>
+                  No recent activity
+                </p>
+                <button
+                  type="button"
+                  className="pfd__link"
+                  onClick={() => {
+                    setNet('all');
+                    loadAllChains();
+                  }}
+                >
+                  See activity on all networks
+                  <RefreshLinear size={16} aria-hidden="true" />
+                </button>
+              </div>
+            ) : (
+              <ol className="pfd__tl">
+                {recent.map((a, i) => {
+                  const at = atOf(a);
+                  return (
+                    <li
+                      key={a.id}
+                      className="pfd__tl-item pfd__row"
+                      data-side={a.scope === 'private' ? 'private' : 'public'}
+                      style={rowIndex(i)}
+                    >
+                      <span className="pfd__tl-icon">
+                        <EntryIcon a={a} />
+                      </span>
+                      <span className="pfd__tl-main">
+                        <small>
+                          {KIND_DONE[a.kind]}
+                          {a.chain !== 'local' && ` · ${chainOf(a.chain).name}`}
+                        </small>
+                        <b data-sign={signOf(a.amount)}>{mask(shortAmount(a.amount))}</b>
+                      </span>
+                      {at && (
+                        <time
+                          className="pfd__tl-when"
+                          dateTime={at.toISOString()}
+                          title={utcClock(at)}
+                        >
+                          {utcStamp(at)}
+                        </time>
+                      )}
+                    </li>
+                  );
+                })}
+              </ol>
+            )}
+            {flows.length > 0 && (
+              <ViewAll onClick={() => setView('activity')}>View all activity</ViewAll>
+            )}
+          </section>
+        </div>
 
         <section
           ref={tokensRef}
