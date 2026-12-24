@@ -404,7 +404,6 @@ export function WalletPanel({
     privateBalance,
     chain,
     moorAddress,
-    newMoorAddress,
     walletName,
     walletAddress,
     walletShort,
@@ -412,18 +411,6 @@ export function WalletPanel({
     arriving,
   } = useSession();
   const mask = useMask();
-  // A copied receiving address counts as handed out, so the next time the panel opens it shows a fresh one.
-  const handedOut = useRef(false);
-  const rotate = useRef(newMoorAddress);
-  useEffect(() => {
-    rotate.current = newMoorAddress;
-  });
-  useEffect(
-    () => () => {
-      if (handedOut.current) rotate.current();
-    },
-    [],
-  );
   const live = usePoolLive();
   const openSign = useOpenSign();
   const [moving, setMoving] = useState<Direction | null>(startWith);
@@ -458,7 +445,7 @@ export function WalletPanel({
           <span className="wcard__kind">
             {unlocked ? (
               <Term
-                tip={`The private balance of ${walletShort} on this network. A new address appears after each copy. They all reach the same balance.`}
+                tip={`The private balance of ${walletShort} on this network. This address stays the same, so you can share it once and reuse it.`}
                 label="About Moor addresses"
               >
                 Moor address
@@ -473,22 +460,7 @@ export function WalletPanel({
                 {shortMoor(moorAddress)}
               </span>
               <span className="wcard__acts">
-                <button
-                  type="button"
-                  className="chip"
-                  aria-label="New Moor address"
-                  title="New address for the next sender"
-                  onClick={newMoorAddress}
-                >
-                  New
-                </button>
-                <CopyChip
-                  what="Moor address"
-                  text={moorAddress}
-                  onCopy={() => {
-                    handedOut.current = true;
-                  }}
-                />
+                <CopyChip what="Moor address" text={moorAddress} />
               </span>
             </>
           ) : live ? (

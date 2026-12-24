@@ -221,9 +221,13 @@
   overflow: visible;
   text-overflow: clip;
 }
-/* A phone has no room for label, address and two buttons on one line: the label goes on top, and the address and its
-   buttons share the line below, the buttons held to the right edge. */
-@media (max-width: 520px) {
+/* A narrow card has no room for label, address and its button on one line: the label goes on top, and the address and its
+   buttons share the line below, the buttons held to the right edge. The card's own width decides, since a desktop
+   panel or a larger text size can be as tight as a phone. */
+.wcard {
+  container: wcard / inline-size;
+}
+@container wcard (max-width: 300px) {
   .wcard__addr:has(.wcard__acts) {
     grid-template-columns: minmax(0, 1fr) auto;
     row-gap: 2px;

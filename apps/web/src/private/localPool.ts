@@ -25,7 +25,6 @@ import {
   keyRootFromSignature,
   keyRootTypedData,
   moorFeeOf,
-  newPaymentAddress,
   payFollowUps,
   poolReader,
   readPoolContext,
@@ -91,6 +90,7 @@ import { FeeNoteShort, smallerAmountHelps } from './feeNoteShort';
 import { depositLimit, POOL_ERRORS, poolError } from './poolErrors';
 import { rememberChecked, signedBefore } from './keyRootCheck';
 import { loadKeyRoot, saveKeyRoot } from './keyRootSession';
+import { mainAddressOf } from './mainAddress';
 
 /**
  * The Moor engine for one deployed pool (poolChains.ts): keys from a wallet signature, a scanner over the pool's
@@ -525,7 +525,7 @@ export async function openLocalPool(
   };
   const seconds = (time: bigint | undefined) => (time === undefined ? null : Number(time));
 
-  const freshAddress = () => encodeAddress(newPaymentAddress(keys));
+  const mainAddress = mainAddressOf(keys);
 
   /** Whether a transaction that has not been scanned yet still holds notes of `token`, or of any token. */
   const settling = (token?: LocalToken) => {
@@ -1294,7 +1294,7 @@ export async function openLocalPool(
     feeFromAmount: forwarder !== null,
     /** Where quotes come from: Uniswap's own contracts, or the local chain's TEST-ONLY router. */
     venue: chain.swap?.kind ?? null,
-    freshAddress,
+    mainAddress,
     balances: (): LocalBalances =>
       Object.fromEntries(
         tokens().map((t) => [t, fromUnits(scanner.balance(assetOf(t)), decimalsOf(t))]),

@@ -156,9 +156,8 @@ type Session = {
   activity: Activity[];
   /** History of every network, newest first, for views that filter it themselves. */
   allActivity: Activity[];
-  /** The receiving address currently shown; it rotates after each copy, and on request. Empty while locked. */
+  /** The wallet's one Moor receiving address on this chain. Empty while locked. */
   moorAddress: string;
-  newMoorAddress: () => void;
   settings: Settings;
   setSettings: (patch: Partial<Settings>) => void;
   /**
@@ -597,9 +596,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       activity: allActivity.filter((a) => a.chain === chain),
       allActivity,
       moorAddress: here ? localAddress : '',
-      newMoorAddress: () => {
-        if (here) setLocalAddress(localPool.freshAddress());
-      },
       settings,
       setSettings: (patch) => setAll((s) => ({ ...s, ...patch })),
       connect: (provider, name) => {
@@ -665,7 +661,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
               const relayers = chain === 'local' ? localRelayers : registryRelayers;
               const pool = await openLocalPool(target, p, account, relayers, rpcUrl, relayRouter);
               setLocalPool(pool);
-              setLocalAddress(pool.freshAddress());
+              setLocalAddress(pool.mainAddress);
               showLocal(pool);
               // Opened within a minute of a deposit, the scan stops short of it: read on until this moment is in.
               void pool
