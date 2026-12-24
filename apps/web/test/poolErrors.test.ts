@@ -1,5 +1,5 @@
 import { moorPoolAbi, moorReserveAbi } from '@moor/contracts';
-import { BaseError, encodeErrorResult, type Hex } from 'viem';
+import { BaseError, encodeErrorResult, InternalRpcError, RpcRequestError, type Hex } from 'viem';
 import { describe, expect, it } from 'vitest';
 
 import { depositLimit, poolError } from '../src/private/poolErrors';
@@ -55,5 +55,20 @@ describe('pool errors', () => {
     expect(runErrorText(new Error('The transaction failed onchain.'))).toBe(
       'The transaction failed onchain.',
     );
+  });
+
+  it('says so when the wallet could not reach the network, and does not claim nothing was sent', () => {
+    const limited = new RpcRequestError({
+      body: {},
+      error: { code: 429, message: 'Rate Limit Hit' },
+      url: 'https://node.example',
+    });
+    const text = runErrorText(new BaseError('RPC Request failed.', { cause: limited }));
+    expect(text).toMatch(/^Can’t reach the network right now/);
+    expect(text).not.toMatch(/Nothing was sent/);
+    // The app's own words, which know that nothing left yet, stay as they are.
+    const own = new Error('Can’t reach Base right now. Nothing was sent.', { cause: limited });
+    expect(runErrorText(own)).toBe('Can’t reach Base right now. Nothing was sent.');
+    expect(runErrorText(new InternalRpcError(new Error('-32603')))).not.toMatch(/reach/);
   });
 });
