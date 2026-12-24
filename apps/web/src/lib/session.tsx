@@ -19,10 +19,9 @@ import {
   PRIVATE_BALANCE,
   type Activity,
   type Balances,
-  type Chain,
   type ChainId,
 } from './market';
-import { orAgain } from './orAgain';
+import { keepAsking } from './keepAsking';
 import type { Move } from './portfolioHistory';
 import { shortHex } from './address';
 import {
@@ -143,6 +142,8 @@ type Session = {
   /** Reads live public balances on all chains. */
   loadAllChains: () => void;
   allLoading: boolean;
+  /** Networks that have not answered loadAllChains yet; each leaves the list when it does. */
+  silentChains: ChainId[];
   /** The private balance is open: the wallet signed the Moor message and the pool was scanned. */
   unlocked: boolean;
   /** Every balance, address and history entry below belongs to this chain's pool. */
@@ -220,9 +221,8 @@ type ToastStack = { toasts: Toast[]; dismissToast: (id: number) => void };
 const ToastCtx = createContext<ToastStack | null>(null);
 
 const ZERO: Balances = ZERO_BALANCES;
-const NAMES = new Intl.ListFormat('en');
-/** How long a balance read is tried again before the wallet says it failed. */
-const RETRY_FOR = 8_000;
+/** How long a balance read may take before the wallet says the network can't be reached. It is still asked after. */
+const SLOW_AFTER = 8_000;
 
 /**
  * Puts one network's fresh balances into the map, keeping the old map when nothing changed. Balance reads repeat
@@ -267,6 +267,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [walletChain, setWalletChain] = useState<number | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [allLoading, setAllLoading] = useState(false);
+  const [silentChains, setSilent] = useState<ChainId[]>([]);
+  // Counts the readings of every network, so a newer one ends the tries of the one before.
+  const reading = useRef(0);
   const [balanceRead, setBalanceRead] = useState(0);
   // Keys and notes of each chain's pool, all opened from one signature (ADR-0055); memory only, dropped on lock,
   // disconnect or an account change.
@@ -350,23 +353,18 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     let live = true;
     const read = () =>
       readBalances(chain, chainOf(chain).native, account, settings.rpc || undefined);
-    // Nodes that hang take several seconds a try; past the limit the user hears about it and can refresh.
-    const until = Date.now() + RETRY_FOR;
-    orAgain(read(), read, () => live && Date.now() < until)
-      .then((b) => {
-        if (!live) return;
-        setPublic((m) => withBalances(m, chain, b));
-        setBalanceStatus('live');
-      })
-      .catch(() => {
-        if (!live) return;
-        setBalanceStatus('error');
-        notify(`Could not read your balance on ${chainOf(chain).name}.`, 'error');
-      });
+    const slow = setTimeout(() => setBalanceStatus('error'), SLOW_AFTER);
+    void keepAsking(read, { wanted: () => live }).then((b) => {
+      if (!b || !live) return;
+      clearTimeout(slow);
+      setPublic((m) => withBalances(m, chain, b));
+      setBalanceStatus('live');
+    });
     return () => {
       live = false;
+      clearTimeout(slow);
     };
-  }, [account, chain, settings.rpc, notify, balanceRead, added]);
+  }, [account, chain, settings.rpc, balanceRead, added]);
 
   // The wallet can switch or drop accounts on its own; follow it.
   useEffect(() => {
@@ -654,25 +652,40 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       privateByChain,
       privateMoves,
       allLoading,
+      silentChains,
       loadAllChains: () => {
         if (!account) return;
-        const current = () => now.current.account === account && now.current.rpc === settings.rpc;
-        const read = (c: Chain) =>
-          readBalances(c.id, c.native, account, settings.rpc || undefined).then((b) => {
-            if (current()) setPublic((m) => withBalances(m, c.id, b));
-          });
+        const round = ++reading.current;
+        const current = () =>
+          reading.current === round &&
+          now.current.account === account &&
+          now.current.rpc === settings.rpc;
         setAllLoading(true);
-        const asked = CHAINS.map(read);
-        void Promise.allSettled(asked).then(() => setAllLoading(false));
-        void Promise.allSettled(
-          CHAINS.map((c, i) => orAgain(asked[i]!, () => read(c), current)),
-        ).then((results) => {
-          const silent = CHAINS.filter((_, i) => results[i]!.status === 'rejected');
-          if (silent.length && current())
-            notify(
-              `${NAMES.format(silent.map((c) => c.name))} did not answer. Reload the page to see ${silent.length > 1 ? 'them' : 'it'}.`,
-              'error',
-            );
+        setSilent([]);
+        // The page waits for each network's first try only; one that missed it fills in when it answers.
+        const firstTries = CHAINS.map(
+          (c) =>
+            new Promise<void>((tried) => {
+              void keepAsking(
+                () => readBalances(c.id, c.native, account, settings.rpc || undefined),
+                {
+                  wanted: current,
+                  onMiss: () => {
+                    if (current()) setSilent((l) => (l.includes(c.id) ? l : [...l, c.id]));
+                    tried();
+                  },
+                },
+              ).then((b) => {
+                if (b && current()) {
+                  setPublic((m) => withBalances(m, c.id, b));
+                  setSilent((l) => (l.includes(c.id) ? l.filter((id) => id !== c.id) : l));
+                }
+                tried();
+              });
+            }),
+        );
+        void Promise.all(firstTries).then(() => {
+          if (reading.current === round) setAllLoading(false);
         });
       },
       unlocked: here,
@@ -791,6 +804,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       walletChain,
       notify,
       allLoading,
+      silentChains,
       balanceStatus,
       connectError,
       connecting,

@@ -59,7 +59,7 @@ import { shortHex } from '../lib/address';
 import { ChainMark, TokenIcon } from '../components/Logos';
 import { IconChip, type Hue } from '../components/IconChip';
 import { InfoTip } from '../components/InfoTip';
-import { SlideThumb } from '../components/Presence';
+import { Reveal, SlideThumb } from '../components/Presence';
 import { RollingNumber, TweenNumber } from '../components/RollingNumber';
 import { NAV_GLYPHS, type Tab } from '../components/navItems';
 import { Pager } from '../components/Pager';
@@ -106,6 +106,7 @@ import {
   demoSeries,
 } from './portfolioDemo';
 import { TokenBar } from './TokenBar';
+import { pageOf, type PageAt } from '../lib/pages';
 import '../ux-portfolio.css';
 
 type PriceOf = (s: Symbol) => number | null;
@@ -595,6 +596,18 @@ function PerfRow({
 type Side = 'private' | 'public';
 const SIDE_NAME: Record<Side, string> = { private: 'Private', public: 'Public' };
 
+const NAMES = new Intl.ListFormat('en');
+
+/** What the page says while networks do not answer. All of them at once is the connection rather than the networks. */
+function silentText(silent: ChainId[]) {
+  if (silent.length === CHAINS.length)
+    return 'No network is answering. Check your connection, VPN or proxy. Moor keeps trying.';
+  const names = NAMES.format(silent.map((id) => chainOf(id).name));
+  return silent.length > 1
+    ? `Still waiting for ${names}. Their figures may be missing until they answer.`
+    : `Still waiting for ${names}. Its figures may be missing until it answers.`;
+}
+
 /** Why the private side has no figure: still loading, waiting for a signature, or no pool on these networks. */
 type PrivState = 'ok' | 'loading' | 'locked' | 'soon';
 
@@ -852,8 +865,9 @@ type Holding = {
 
 type SortDir = 'desc' | 'asc';
 
-/** Rows on one page of the Activity tab. */
+/** Rows on one page of the Activity tab, and of the Tokens tab. */
 const ACT_PAGE = 25;
+const TOKEN_PAGE = 20;
 /** Rows of Recent activity on the overview. */
 const RECENT_ROWS = 10;
 /** Tokens the overview lists on each side. */
@@ -948,8 +962,8 @@ export function Portfolio({
   const [actQuery, setActQuery] = useState('');
   const [actKind, setActKind] = useState<ActKind>('all');
   const [actSpan, setActSpan] = useState<ActSpan>('all');
-  const [actAt, setActAt] = useState({ key: '', page: 1 });
-  const [showHidden, setShowHidden] = useState(false);
+  const [actAt, setActAt] = useState<PageAt>({ key: '', page: 1 });
+  const [tokenAt, setTokenAt] = useState<PageAt>({ key: '', page: 1 });
   // The chart point under the pointer, if any; the headline shows that moment while it is set.
   const [pick] = useState(createPick);
   // The window ends now, and moves every minute even while nothing new is recorded.
@@ -960,15 +974,13 @@ export function Portfolio({
   const bar = useRef<HTMLDivElement>(null);
   const tokensRef = useRef<HTMLElement>(null);
   const overRef = useRef<HTMLDivElement>(null);
-  const actTop = useRef<HTMLDivElement>(null);
+  // The Tokens or the Activity list, whichever is open.
+  const listTop = useRef<HTMLDivElement>(null);
   const dock = useRef<HTMLDivElement>(null);
   const veil = useRef<HTMLDivElement>(null);
   // The range words and the view tabs, so arrow keys can move focus with the choice.
   const rangeRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
-  // Until the first read starts nothing is known, which is still loading rather than an empty wallet.
-  const [readStarted, setReadStarted] = useState(allLoading);
-  if (allLoading && !readStarted) setReadStarted(true);
 
   // Snapshots are kept per wallet and per set of networks, so the local test chain never mixes with real ones.
   const book = chains.map((c) => c.id).join('+');
@@ -981,12 +993,14 @@ export function Portfolio({
   const priceRange = since && range === 'All' ? coveringRange(clock - since) : range;
   const pastPrices = useWithInterest(usePriceHistory(priceRange, !demo));
 
-  // The wallet is read on every network once when the page opens.
+  // The wallet is read on every network when the page opens, and again when the wallet moves to another account.
   useEffect(() => {
     if (connected) loadAllChains();
-  }, [connected]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [connected, walletAddress]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const loading = allLoading || (!readStarted && !chains.some((c) => publicByChain[c.id]));
+  // While no network has answered nothing is known, which is still loading rather than an empty wallet.
+  const loading = allLoading || !chains.some((c) => publicByChain[c.id]);
+  const silent = demo ? [] : session.silentChains;
   const anyPrivate = chains.some((c) => poolHere(c.id));
 
   // Each network's figures. A network not read yet (or unreachable) has no figure instead of a zero.
@@ -1189,8 +1203,6 @@ export function Portfolio({
       .filter((x) => x.v > 0)
       .sort((a, b) => b.v - a.v);
   const splitParts = { private: sideParts('private'), public: sideParts('public') };
-  // A vault nobody lent to is not a token anyone hid.
-  const empty = holdings.filter((x) => x.amt === 0 && !x.t.earn);
   const onNet = (x: { chain: ChainId }) => net === 'all' || x.chain === net;
   const lending = EARN_VAULTS.filter(onNet).map((vault) => ({
     vault,
@@ -1753,13 +1765,17 @@ export function Portfolio({
   const found = held
     .filter((h) => !q || h.t.name.toLowerCase().includes(q) || h.t.symbol.toLowerCase().includes(q))
     .sort((a, b) => (sort === 'desc' ? 1 : -1) * ((b.v ?? 0) - (a.v ?? 0)));
-  const foundEmpty = empty.filter(
-    (h) => !q || h.t.name.toLowerCase().includes(q) || h.t.symbol.toLowerCase().includes(q),
-  );
+  const tokenKey = `${net}|${scope}|${sort}|${q}`;
+  const tokenPage = pageOf(found, TOKEN_PAGE, tokenAt, tokenKey);
   const dayTone = (d: number | null) => toneOf(d);
+  const toListTop = () =>
+    listTop.current?.scrollIntoView({
+      block: 'start',
+      behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+    });
 
   const tokensView = (
-    <div className="pfd__tview">
+    <div className="pfd__tview" ref={listTop}>
       <header className="pfd__thead">
         <div>
           <p className="pfd__total">{headline}</p>
@@ -1820,7 +1836,7 @@ export function Portfolio({
               {loading
                 ? skeletonRows(8)
                 : !privateBlocked &&
-                  found.map((h, i) => {
+                  tokenPage.rows.map((h, i) => {
                     const share = listed && h.v !== null ? Math.min(1, h.v / listed) : 0;
                     const dt = dayTone(h.day);
                     return (
@@ -1861,41 +1877,25 @@ export function Portfolio({
                       </tr>
                     );
                   })}
-              {!loading &&
-                showHidden &&
-                foundEmpty.map((h, i) => (
-                  <tr key={h.t.symbol} className="pfd__zero pfd__row" style={rowIndex(i)}>
-                    <td>
-                      <TokenName t={h.t} chains={[]} />
-                    </td>
-                    <td>
-                      <RollMoney text={usdText(h.price)} />
-                    </td>
-                    <td className="pfd__soft">—</td>
-                    <td className="pfd__soft">—</td>
-                    <td>
-                      0 <small>{h.t.symbol}</small>
-                    </td>
-                    <td>{usd(0)}</td>
-                    <td className="pfd__soft">—</td>
-                    <td className="pfd__soft">0%</td>
-                  </tr>
-                ))}
             </tbody>
           </table>
           {!loading && (privateBlocked || held.length === 0) && tokensEmpty}
+          {!loading && !privateBlocked && held.length > 0 && found.length === 0 && (
+            <p className="pfd__nodata">No token matches this search.</p>
+          )}
         </div>
       </div>
-      {!loading && !privateBlocked && foundEmpty.length > 0 && (
-        <button
-          type="button"
-          className="pfd__hidden"
-          aria-expanded={showHidden}
-          onClick={() => setShowHidden((v) => !v)}
-        >
-          Hidden tokens ({foundEmpty.length})
-          <AltArrowDownLinear size={20} aria-hidden="true" />
-        </button>
+      {!loading && !privateBlocked && found.length > 0 && (
+        <Pager
+          page={tokenPage.page}
+          pages={tokenPage.pages}
+          label="Token pages"
+          note={tokenPage.note}
+          onPage={(page) => {
+            setTokenAt({ key: tokenKey, page });
+            toListTop();
+          }}
+        />
       )}
     </div>
   );
@@ -1909,21 +1909,11 @@ export function Portfolio({
     return !aq || `${titleOf(a)} ${a.amount} ${chainOf(a.chain).name}`.toLowerCase().includes(aq);
   });
 
-  // A new filter starts again from the first page.
   const actKey = `${net}|${actKind}|${actSpan}|${aq}`;
-  const actPages = Math.max(1, Math.ceil(actRows.length / ACT_PAGE));
-  const actPage = actAt.key === actKey ? Math.min(actAt.page, actPages) : 1;
-  const actFrom = (actPage - 1) * ACT_PAGE;
-  const turnTo = (page: number) => {
-    setActAt({ key: actKey, page });
-    actTop.current?.scrollIntoView({
-      block: 'start',
-      behavior: prefersReducedMotion() ? 'auto' : 'smooth',
-    });
-  };
+  const actPage = pageOf(actRows, ACT_PAGE, actAt, actKey);
 
   const activityView = (
-    <div className="pfd__aview" ref={actTop}>
+    <div className="pfd__aview" ref={listTop}>
       <div className="pfd__atools">
         <label className="pfd__filter">
           <span className="sr-only">Type</span>
@@ -1979,7 +1969,7 @@ export function Portfolio({
               </tr>
             </thead>
             <tbody>
-              {actRows.slice(actFrom, actFrom + ACT_PAGE).map((a, i) => {
+              {actPage.rows.map((a, i) => {
                 const at = atOf(a);
                 const Glyph = KIND_GLYPH[a.kind].icon;
                 return (
@@ -2017,13 +2007,16 @@ export function Portfolio({
           </table>
         </div>
       )}
-      {!activityLocked && actPages > 1 && (
+      {!activityLocked && actRows.length > 0 && (
         <Pager
-          page={actPage}
-          pages={actPages}
+          page={actPage.page}
+          pages={actPage.pages}
           label="Activity pages"
-          note={`${actFrom + 1}–${Math.min(actFrom + ACT_PAGE, actRows.length)} of ${actRows.length}`}
-          onPage={turnTo}
+          note={actPage.note}
+          onPage={(page) => {
+            setActAt({ key: actKey, page });
+            toListTop();
+          }}
         />
       )}
     </div>
@@ -2118,6 +2111,12 @@ export function Portfolio({
           ))}
         </div>
       </div>
+
+      <Reveal show={silent.length > 0}>
+        <p className="pfd__silent" role="status">
+          {silentText(silent)}
+        </p>
+      </Reveal>
 
       <m.div
         key={view}

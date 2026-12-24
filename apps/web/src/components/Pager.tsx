@@ -15,6 +15,7 @@ export function Pager({
   note: string;
   onPage: (page: number) => void;
 }) {
+  if (pages === 1) return <p className="pager pager__note">{note}</p>;
   return (
     <nav className="pager" aria-label={label}>
       <span className="pager__note" aria-live="polite">

@@ -1,4 +1,5 @@
 import { EARN_VAULTS } from './earnVaults';
+import { firstAnswer } from './keepAsking';
 import type { ChainId, Symbol } from './market';
 import { LOCAL_CHAIN } from './localChain';
 import { ROBINHOOD_TOKEN_MAP } from './robinhoodTokens';
@@ -16,7 +17,7 @@ export const NETWORKS: Record<
   {
     chainId: number;
     rpc: string;
-    /** Another operator's node, asked for the public balance when `rpc` refuses or stays silent. */
+    /** Another operator's node, asked for the public balance too when `rpc` refuses or stays silent. */
     spareRpc?: string;
     explorer: string;
     tokens: Partial<Record<Symbol, { address: string; decimals: number }>>;
@@ -37,6 +38,7 @@ export const NETWORKS: Record<
   arbitrum: {
     chainId: 42161,
     rpc: 'https://arb1.arbitrum.io/rpc',
+    spareRpc: 'https://arbitrum-one-rpc.publicnode.com',
     explorer: 'https://arbiscan.io',
     tokens: {
       USDC: { address: '0xaf88d065e77c8cC2239327C5EDb3A432268e5831', decimals: 6 },
@@ -59,6 +61,7 @@ export const NETWORKS: Record<
   optimism: {
     chainId: 10,
     rpc: 'https://mainnet.optimism.io',
+    spareRpc: 'https://optimism-rpc.publicnode.com',
     explorer: 'https://optimistic.etherscan.io',
     tokens: {
       USDC: { address: '0x0b2C639c533813f4Aa9D7837CAf62653d097Ff85', decimals: 6 },
@@ -70,6 +73,7 @@ export const NETWORKS: Record<
   robinhood: {
     chainId: 4663,
     rpc: 'https://rpc.mainnet.chain.robinhood.com',
+    spareRpc: 'https://robinhood-rpc.publicnode.com',
     explorer: 'https://robin.etherscan.io',
     tokens: {
       USDG,
@@ -79,6 +83,7 @@ export const NETWORKS: Record<
   bnb: {
     chainId: 56,
     rpc: 'https://bsc-dataseed.bnbchain.org',
+    spareRpc: 'https://bsc-rpc.publicnode.com',
     explorer: 'https://bscscan.com',
     tokens: {
       USDC: { address: '0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d', decimals: 18 },
@@ -135,10 +140,6 @@ export async function requestAccount(p: Eip1193) {
 
 /** A public RPC that hangs would otherwise leave the loading screen up for good. */
 const RPC_TIMEOUT_MS = 6000;
-
-const raise = (e: unknown): never => {
-  throw e;
-};
 
 /** The node answered, and its answer was an error: a call that reverted, mostly. */
 export class RpcError extends Error {}
@@ -246,7 +247,8 @@ export async function readBalances(
     rpc(node, 'eth_call', [{ to: MULTICALL3, data: encodeAggregate3(calls) }, 'latest']);
   // Only where the app's own default was asked: a node the user chose is never swapped for a public one.
   const spare = url === net.rpc ? net.spareRpc : undefined;
-  const results = decodeAggregate3(await ask(url).catch((e) => (spare ? ask(spare) : raise(e))));
+  const nodes = spare ? [url, spare] : [url];
+  const results = decodeAggregate3(await firstAnswer(nodes.map((node) => () => ask(node))));
   if (!results[0]) throw new Error('Native balance read failed');
   const out: Partial<Record<Symbol, number>> = { [native]: toAmount(results[0], 18) };
   // A token whose call failed is left out; one broken token must not block the rest.

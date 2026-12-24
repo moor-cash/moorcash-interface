@@ -210,17 +210,6 @@
 .pfd__more svg {
   transition: transform var(--d-base) var(--ease-out);
 }
-.pfd__hidden {
-  transition:
-    background-color var(--d-fast) var(--ease-out),
-    transform var(--press);
-}
-.pfd__hidden:active {
-  transform: scale(0.99);
-}
-.pfd__hidden svg {
-  transition: transform var(--d-move) var(--ease-out);
-}
 @media (hover: hover) and (pointer: fine) {
   .pfd__more:hover svg {
     transform: translateX(2px);
@@ -420,6 +409,15 @@
   box-shadow: 0 -106px 0 var(--bg);
 }
 
+/* ---- Networks that have not answered yet ---- */
+.pfd__silent {
+  padding-top: 16px;
+  font-size: var(--fs-ui);
+  line-height: 20px;
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+
 /* ---- Tokens tab: the balance switch and search sit on one line at the table's right edge, as on Activity ---- */
 .pfd .pfd__thead-tools {
   justify-content: flex-end;
@@ -441,6 +439,61 @@
   .pfd .pfd__tokens .pfd__card-head p {
     flex-basis: 100%;
     margin-left: 18px;
+  }
+  /* The Tokens tab drops the columns a phone would have to scroll to: the token on the left, its value over how much
+     of it on the right. */
+  .pfd .pfd__thead-tools,
+  .pfd .pfd__thead-tools .pfd__search {
+    width: 100%;
+  }
+  .pfd .pfd__thead-tools {
+    justify-content: flex-start;
+  }
+  .pfd .pfd__thead-tools .pfd__scope-opt {
+    padding: 0 12px;
+    font-size: var(--fs-ui);
+  }
+  .pfd .pfd__table--full,
+  .pfd .pfd__table--full :is(thead, tbody) {
+    display: block;
+    width: 100%;
+    margin: 0;
+  }
+  .pfd .pfd__table--full tr {
+    display: grid;
+    grid-template: 'token value' auto 'token amount' auto / minmax(0, 1fr) auto;
+    align-items: center;
+    /* No row gap: the figures keep the line heights of the names beside them, so both share their baselines. */
+    gap: 0 12px;
+    padding: 12px 8px;
+  }
+  .pfd .pfd__table--full :is(th, td) {
+    display: none;
+    height: auto;
+    padding: 0;
+    background: none;
+  }
+  .pfd .pfd__table--full :is(th, td):nth-child(1) {
+    display: block;
+    grid-area: token;
+    padding-left: 0;
+    box-shadow: none;
+  }
+  .pfd .pfd__table--full :is(th, td):nth-child(6) {
+    display: block;
+    grid-area: value;
+    box-shadow: none;
+  }
+  .pfd .pfd__table--full td:nth-child(5) {
+    display: block;
+    grid-area: amount;
+    font-size: var(--fs-xs);
+    font-weight: 400;
+    line-height: 16px;
+    color: var(--ink-3);
+  }
+  .pfd .pfd__table--full td:nth-child(5) small {
+    font-size: inherit;
   }
 }
 /* With price and balance hidden, the token column takes all the room left by value and chain, so names keep to one

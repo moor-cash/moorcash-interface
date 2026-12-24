@@ -987,9 +987,6 @@
   color: var(--ink-3);
   font-size: var(--fs-ui);
 }
-.pfd__zero td {
-  color: var(--ink-3);
-}
 .pfd__coin {
   display: inline-flex;
   align-items: center;
@@ -1302,35 +1299,13 @@
   font: inherit;
   color: var(--ink);
 }
-.pfd__hidden {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  height: 54px;
-  padding: 0 16px;
-  border-radius: var(--r-sm);
-  font-size: var(--fs-base);
-  line-height: 22px;
-  color: var(--ink-3);
-}
-.pfd__hidden svg {
-  transition: transform var(--d-fast) var(--ease-out);
-}
-.pfd__hidden[aria-expanded='true'] svg {
-  transform: rotate(180deg);
-}
-@media (hover: hover) and (pointer: fine) {
-  .pfd__hidden:hover {
-    background: var(--well);
-  }
-}
-
 /* ---- Activity tab: two filters and a search over a table of every entry, a page at a time ---- */
 .pfd__aview {
   display: grid;
   gap: 32px;
-  /* Turning a page scrolls back to the filters, clear of the site header and the bar stuck under it. */
+}
+/* Turning a page scrolls back to the filters, clear of the site header and the bar stuck under it. */
+:is(.pfd__tview, .pfd__aview) {
   scroll-margin-top: 160px;
 }
 
@@ -1943,7 +1918,6 @@ li.pfd__row {
     transform: none;
   }
   .pfd__fill,
-  .pfd__hidden svg,
   .pfd__action-glyph,
   .pfd__action-disc,
   .pfd__split-seg,

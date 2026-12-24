@@ -1,7 +1,14 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { CHAINS, setPrices, ZERO_BALANCES, type Activity } from '../src/lib/market';
+import {
+  CHAINS,
+  setPrices,
+  TOKENS,
+  ZERO_BALANCES,
+  type Activity,
+  type ChainId,
+} from '../src/lib/market';
 import { recordSnapshot, type Move } from '../src/lib/portfolioHistory';
 import { clearPriceHistory } from '../src/lib/priceHistory';
 import { PRICE_IDS } from '../src/lib/prices';
@@ -16,6 +23,7 @@ const session = {
   privateMoves: {} as Record<string, Move[] | null>,
   loadAllChains: vi.fn(),
   allLoading: false,
+  silentChains: [] as ChainId[],
   settings: { hideBalances: false },
   walletAddress: '0x00000000000000000000000000000000000000a1',
   walletShort: '0x0000…00a1',
@@ -40,6 +48,7 @@ beforeEach(() => {
   session.connected = true;
   session.unlocked = false;
   session.allLoading = false;
+  session.silentChains = [];
   session.publicByChain = {};
   session.privateByChain = {};
   session.privateMoves = {};
@@ -57,6 +66,31 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+});
+
+describe('networks that do not answer', () => {
+  it('names the ones still missing and shows the figures of the rest', () => {
+    session.publicByChain = { base: { ...ZERO_BALANCES, ETH: 1 } };
+    session.silentChains = ['ethereum', 'arbitrum'];
+    renderPage();
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Still waiting for Ethereum and Arbitrum. Their figures may be missing until they answer.',
+    );
+    expect(screen.getByRole('table')).not.toHaveAttribute('aria-busy', 'true');
+  });
+
+  it('keeps loading, and points at the connection, while none has answered', () => {
+    session.silentChains = CHAINS.map((c) => c.id);
+    renderPage();
+    expect(screen.getByRole('status')).toHaveTextContent('Check your connection, VPN or proxy.');
+    expect(screen.getByRole('table')).toHaveAttribute('aria-busy', 'true');
+  });
+
+  it('says nothing when all of them answered', () => {
+    session.publicByChain = { base: { ...ZERO_BALANCES, ETH: 1 } };
+    renderPage();
+    expect(screen.queryByText(/Still waiting|No network/)).toBeNull();
+  });
 });
 
 describe('portfolio dashboard', () => {
@@ -111,7 +145,7 @@ describe('portfolio dashboard', () => {
     removeCustomToken('robinhood', pons.address);
   });
 
-  it('shows the full token table with allocation and hidden tokens on the Tokens tab', () => {
+  it('shows the held tokens with their allocation on the Tokens tab, and no others', () => {
     session.publicByChain = { base: { ...ZERO_BALANCES, ETH: 1, USDC: 500 } };
     renderPage();
     fireEvent.click(screen.getByRole('tab', { name: 'Tokens' }));
@@ -122,10 +156,11 @@ describe('portfolio dashboard', () => {
       target: { value: 'usd' },
     });
     expect(within(table).getAllByRole('row')).toHaveLength(2);
-    const hidden = screen.getByRole('button', { name: /^Hidden tokens/ });
-    fireEvent.click(hidden);
-    expect(hidden).toHaveAttribute('aria-expanded', 'true');
-    expect(within(table).getByText('Tether USD')).toBeInTheDocument();
+    expect(screen.queryByText('Tether USD')).toBeNull();
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search tokens' }), {
+      target: { value: 'tether' },
+    });
+    expect(screen.getByText('No token matches this search.')).toBeInTheDocument();
   });
 
   it('shows no change until two values are recorded', () => {
@@ -257,6 +292,33 @@ describe('portfolio dashboard', () => {
     const chart = () =>
       screen.getByRole('img', { name: 'Public value over the past day' }).closest('.vchart');
     expect(chart()).toHaveClass('vchart--up');
+  });
+
+  it('lists 20 tokens to a page on the Tokens tab, largest first', () => {
+    const listed = TOKENS.filter((t) => !t.earn);
+    setPrices(Object.fromEntries(listed.map((t) => [t.symbol, 1])));
+    session.publicByChain = {
+      base: {
+        ...ZERO_BALANCES,
+        ...Object.fromEntries(listed.map((t, i) => [t.symbol, listed.length - i])),
+      },
+    };
+    Element.prototype.scrollIntoView = vi.fn();
+    renderPage();
+    fireEvent.click(screen.getByRole('tab', { name: 'Tokens' }));
+    const rows = () => within(screen.getByRole('table')).getAllByRole('row').slice(1);
+    const pager = within(screen.getByRole('navigation', { name: 'Token pages' }));
+    expect(rows()).toHaveLength(20);
+    expect(rows()[0]).toHaveTextContent(listed[0]!.name);
+    expect(pager.getByText(`1–20 of ${listed.length}`)).toBeInTheDocument();
+    fireEvent.click(pager.getByRole('button', { name: 'Page 2' }));
+    expect(rows()).toHaveLength(listed.length - 20);
+    expect(rows()[0]).toHaveTextContent(listed[20]!.name);
+
+    // Turning the order around starts again from the first page.
+    fireEvent.click(screen.getByRole('button', { name: 'Value' }));
+    expect(pager.getByText(`1–20 of ${listed.length}`)).toBeInTheDocument();
+    expect(rows()[0]).toHaveTextContent(listed.at(-1)!.name);
   });
 
   it('lists the five largest tokens of a side and leaves the rest to the Tokens tab', () => {

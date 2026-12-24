@@ -541,7 +541,7 @@ export function WalletPanel({
         <Reveal show={balanceStatus === 'loading' || balanceStatus === 'error'}>
           <p className="wsec__sub">
             {balanceStatus === 'error'
-              ? `Couldn’t reach ${chainOf(chain).name}.${publicByChain[chain] ? ' Showing the last figures read.' : ' Try again in a moment.'}`
+              ? `Can’t reach ${chainOf(chain).name} right now. Moor keeps trying.${publicByChain[chain] ? ' These are the last figures read.' : ''}`
               : `Reading from ${chainOf(chain).name}…`}
           </p>
         </Reveal>
