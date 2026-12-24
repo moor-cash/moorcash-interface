@@ -65,7 +65,6 @@ import { NAV_GLYPHS, type Tab } from '../components/navItems';
 import { Pager } from '../components/Pager';
 import { ValueChart, type Tone } from '../components/ValueChart';
 import {
-  DAY,
   MINUTE,
   RANGES,
   RANGE_SPAN,
@@ -857,6 +856,8 @@ type SortDir = 'desc' | 'asc';
 const ACT_PAGE = 25;
 /** Rows of Recent activity on the overview. */
 const RECENT_ROWS = 10;
+/** Tokens the overview lists on each side. */
+const SIDE_ROWS = 5;
 
 /** The moves behind the private balance the filter shows; null when any network in it cannot say. */
 function movesOf(
@@ -1385,13 +1386,15 @@ export function Portfolio({
       ? []
       : sides
           .filter((side) => side === 'public' || (selPrivate && unlocked))
-          .map((side) => ({ side, rows: sideHoldings(side).slice(0, 4) }))
+          .map((side) => {
+            const all = sideHoldings(side);
+            return { side, rows: all.slice(0, SIDE_ROWS), count: all.length };
+          })
           .filter((g) => g.rows.length > 0);
 
   const recent = flows.slice(0, RECENT_ROWS);
   // Entries can arrive before the balances do; only an empty list still being read waits on a skeleton.
   const actPending = loading && flows.length === 0;
-  const weekCount = flows.filter((a) => (a.time ?? 0) * 1000 >= now - 7 * DAY).length;
   // Rows keep counting across the groups, so the second group's rows follow the first's.
   const firstRow = groups.map((_, gi) =>
     groups.slice(0, gi).reduce((n, g) => n + g.rows.length, 0),
@@ -1399,7 +1402,7 @@ export function Portfolio({
   const tokenGroups = loading ? (
     <tbody>{skeletonRows(5)}</tbody>
   ) : (
-    groups.map(({ side, rows }, gi) => (
+    groups.map(({ side, rows, count }, gi) => (
       <tbody key={side} aria-label={`${SIDE_NAME[side]} tokens`}>
         <tr className="pfd__group">
           <th scope="rowgroup" colSpan={5}>
@@ -1407,7 +1410,9 @@ export function Portfolio({
               <span className={`pfd__key pfd__key--${side}`} aria-hidden="true" />
               {SIDE_NAME[side]}
               <small>
-                {rows.length} {rows.length === 1 ? 'token' : 'tokens'}
+                {count > rows.length
+                  ? `Top ${rows.length} of ${count}`
+                  : `${count} ${count === 1 ? 'token' : 'tokens'}`}
               </small>
             </span>
           </th>
@@ -1606,11 +1611,10 @@ export function Portfolio({
                 <p>
                   {actPending ? (
                     <span className="skel pfd__skel-note" role="img" aria-label="Loading" />
+                  ) : flows.length > recent.length ? (
+                    `Latest ${recent.length} of ${flows.length}`
                   ) : (
-                    <>
-                      {weekCount} {weekCount === 1 ? 'transaction' : 'transactions'} in the last 7
-                      days
-                    </>
+                    `${flows.length} ${flows.length === 1 ? 'transaction' : 'transactions'}`
                   )}
                 </p>
               )}

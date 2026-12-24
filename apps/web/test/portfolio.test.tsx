@@ -144,7 +144,7 @@ describe('portfolio dashboard', () => {
     expect(tokens).toHaveTextContent('No data found');
     expect(within(tokens).getByRole('button', { name: 'View all tokens' })).toBeInTheDocument();
     const recent = screen.getByRole('region', { name: 'Recent activity' });
-    expect(recent).toHaveTextContent('0 transactions in the last 7 days');
+    expect(recent).toHaveTextContent('0 transactions');
     expect(recent).toHaveTextContent('No recent activity');
     fireEvent.click(within(recent).getByRole('button', { name: 'See activity on all networks' }));
     expect(session.loadAllChains).toHaveBeenCalled();
@@ -259,6 +259,23 @@ describe('portfolio dashboard', () => {
     expect(chart()).toHaveClass('vchart--up');
   });
 
+  it('lists the five largest tokens of a side and leaves the rest to the Tokens tab', () => {
+    setPrices({ ETH: 2000, USDC: 1, USDT: 1, DAI: 1, USDG: 1, BNB: 1 });
+    const held = { ETH: 1, USDC: 60, USDT: 50, DAI: 40, USDG: 30, BNB: 20 };
+    session.publicByChain = { base: { ...ZERO_BALANCES, ...held } };
+    renderPage();
+    const region = screen.getByRole('region', { name: /^Tokens/ });
+    const rows = within(
+      within(region).getByRole('rowgroup', { name: 'Public tokens' }),
+    ).getAllByRole('row');
+    expect(rows[0]).toHaveTextContent('Top 5 of 6');
+    expect(rows).toHaveLength(6);
+    expect(region).not.toHaveTextContent('BNB');
+
+    fireEvent.click(within(region).getByRole('button', { name: 'View all tokens' }));
+    expect(within(screen.getByRole('table')).getAllByRole('row')).toHaveLength(7);
+  });
+
   it('gives each side its own bar, in the colours of its tokens, and names the one pointed at', () => {
     for (const c of CHAINS) session.publicByChain[c.id] = { ...ZERO_BALANCES };
     session.publicByChain.base = { ...ZERO_BALANCES, ETH: 1, USDC: 500 };
@@ -317,7 +334,7 @@ describe('portfolio dashboard', () => {
     ];
     renderPage();
     const recent = screen.getByRole('region', { name: 'Recent activity' });
-    expect(recent).toHaveTextContent(/\d+ transactions? in the last 7 days/);
+    expect(recent).toHaveTextContent('1 transaction');
     expect(recent).toHaveTextContent('Deposited');
     expect(recent).toHaveTextContent('1.5 ETH');
     fireEvent.click(within(recent).getByRole('button', { name: 'View all activity' }));
@@ -344,6 +361,7 @@ describe('portfolio dashboard', () => {
     renderPage();
     const recent = screen.getByRole('region', { name: 'Recent activity' });
     expect(within(recent).getAllByRole('listitem')).toHaveLength(10);
+    expect(recent).toHaveTextContent('Latest 10 of 60');
 
     fireEvent.click(within(recent).getByRole('button', { name: 'View all activity' }));
     const rows = () => within(screen.getByRole('table')).getAllByRole('row').length - 1;
