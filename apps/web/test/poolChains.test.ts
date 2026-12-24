@@ -32,6 +32,27 @@ describe('pool chains', () => {
     expect((await builtWith(pools('ROBINHOOD'))).open).toEqual(['robinhood']);
   });
 
+  it('knows the asset of every Earn vault on a chain, a local fork included', async () => {
+    const fork = {
+      VITE_MOOR_POOL_LOCAL: POOL,
+      VITE_MOOR_USDC_LOCAL: '0xb4f34879c2c3db50934e5069ce01fd5ece3aa051',
+      VITE_MOOR_WETH_LOCAL: POOL,
+      VITE_MOOR_QUOTER_LOCAL: POOL,
+      VITE_MOOR_V2_ROUTER_LOCAL: POOL,
+      VITE_MOOR_V4_QUOTER_LOCAL: POOL,
+    };
+    for (const env of [pools('ROBINHOOD'), fork]) {
+      const { poolChain } = await builtWith(env);
+      const { EARN_VAULTS } = await import('../src/lib/earnVaults');
+      expect(EARN_VAULTS).not.toHaveLength(0);
+      for (const { chain, asset, assetAddress, symbol } of EARN_VAULTS) {
+        const tokens = poolChain(chain)?.tokens ?? [];
+        expect(tokens.find((t) => t.symbol === asset)?.address).toBe(assetAddress);
+        expect(tokens.map((t) => t.symbol)).toContain(symbol);
+      }
+    }
+  });
+
   it('keeps a chain closed without its deployment block', async () => {
     expect((await builtWith({ VITE_MOOR_POOL_BASE: POOL })).open).toEqual([]);
   });

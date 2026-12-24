@@ -71,14 +71,6 @@
   color: var(--danger);
   text-wrap: pretty;
 }
-.sigdlg__note {
-  max-width: 34ch;
-  margin: 0;
-  font-size: var(--fs-ui);
-  line-height: var(--lh-body);
-  color: var(--ink-2);
-  text-wrap: pretty;
-}
 .sigdlg__retry {
   justify-self: stretch;
   margin-top: 8px;

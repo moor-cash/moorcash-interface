@@ -239,6 +239,16 @@
   margin-left: -12px;
 }
 
+/* ---- One line of text, one baseline ----
+   An inline box that starts with an icon lends the icon's bottom edge as its baseline, which drops its words a pixel or
+   two below the plain text in the next cell. Lined up by their tops, all of them center the same way. */
+.pfd
+  .pfd__table
+  :is(th, td)
+  > :is(.pfd__coin, .pfd__sort, .pfd__chg, .pfd__kind, .pfd__amt, .pfd__net, .pfd__alloc) {
+  vertical-align: top;
+}
+
 /* ---- The connect banner: a calm card surface with a faint neutral dot grid instead of drawn shapes ----
    A wash of the black brand colour would read as a disabled grey block, as on the action tiles. */
 .pfd .pfd__banner {
@@ -383,14 +393,17 @@
 /* With price and balance hidden, the token column takes all the room left by value and chain, so names keep to one
    line and only truncate when they truly run out of space. */
 @media (max-width: 420px) {
-  .pfd .pfd__table:not(.pfd__table--full, .pfd__table--acts) th:first-child {
+  .pfd .pfd__table:not(.pfd__table--full, .pfd__table--acts, .pfd__table--earn) th:first-child {
     width: 100%;
   }
-  .pfd .pfd__table:not(.pfd__table--full, .pfd__table--acts) td:first-child {
+  .pfd .pfd__table:not(.pfd__table--full, .pfd__table--acts, .pfd__table--earn) td:first-child {
     max-width: 0;
     white-space: nowrap;
   }
-  .pfd .pfd__table:not(.pfd__table--full, .pfd__table--acts) td:first-child .pfd__coin {
+  .pfd
+    .pfd__table:not(.pfd__table--full, .pfd__table--acts, .pfd__table--earn)
+    td:first-child
+    .pfd__coin {
     max-width: 100%;
   }
 }

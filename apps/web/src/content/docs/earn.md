@@ -13,7 +13,7 @@ Earn puts USDG from your private balance into a Morpho vault on Robinhood Chain,
 
 ## How it works
 
-1. Open Portfolio, press USDG under Earn, then Deposit. You can pay with USDG or ETH; ETH is swapped to USDG on Uniswap in the same transaction.
+1. Open Portfolio, go to Earn and press Deposit next to USDG. You can pay with USDG or ETH; ETH is swapped to USDG on Uniswap in the same transaction.
 2. The vault gives its own share token for the deposit. Your private balance holds those shares as a note, like any other token.
 3. Each share is worth a little more USDG as borrowers pay. There is nothing to claim.
 4. Withdraw any part whenever you like, as long as the vault has the cash. It returns to your private balance as USDG.
@@ -24,7 +24,9 @@ Depositing and withdrawing are both Private Swaps, so they use the same contract
 
 Earn offers one vault: Steakhouse USDG, at `0xBeEff033F34C046626B8D0A041844C5d1A5409dd`. Steakhouse Financial picks the markets it lends to. When Moor checked it on December 24, 2026, the vault charged no fee of its own.
 
-The rate shown is what the vault's share price did over the last 7 days, as a yearly figure. It covers the past and promises nothing about the future. Exposure lists what borrowers put up for their loans, and Liquidity is about what the vault can pay out right now. Your browser reads all of it from the chain through your RPC. Some apps add rewards for their own customers on top of a vault's rate. Those rewards are not part of the figure here and you do not receive them through Moor.
+Portfolio also lists two more Steakhouse vaults: Steakhouse Prime USDC on Base and Steakhouse Prime USDT on Ethereum. They take no deposits through Moor yet, and the rates and totals shown for them are from 24 December 2026.
+
+The rate shown for USDG is what the vault's share price did over the last 7 days, as a yearly figure. It covers the past and promises nothing about the future. Exposure lists what borrowers put up for their loans, and Liquidity is about what the vault can pay out right now. Your browser reads all of it from the chain through your RPC. Until the first reading arrives, Portfolio lists the USDG vault with its rate and total from 24 December 2026 too. Some apps add rewards for their own customers on top of a vault's rate. Those rewards are not part of the figure here and you do not receive them through Moor.
 
 ## Fees
 

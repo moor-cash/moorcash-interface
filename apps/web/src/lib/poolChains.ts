@@ -6,7 +6,6 @@ import type { Symbol } from './market';
 import { LOCAL_CHAIN, type LocalChain } from './localChain';
 import { NETWORKS } from './onchain';
 import { provingFiles } from './provingFiles';
-import { ROBINHOOD_TOKENS } from './robinhoodTokens';
 import { UNISWAP } from './uniswapVenues';
 
 /**
@@ -147,18 +146,7 @@ function deployed(id: LiveChainId): PoolChain | null {
     historyRpc,
     pool,
     fromBlock,
-    tokens: [
-      ...Object.entries(NETWORKS[id].tokens).map(([symbol, t]) => ({
-        symbol,
-        address: t!.address as `0x${string}`,
-        decimals: t!.decimals,
-      })),
-      ...EARN_VAULTS.filter((v) => v.chain === id).map(({ symbol, address, decimals }) => ({
-        symbol,
-        address,
-        decimals,
-      })),
-    ],
+    tokens: tokensOn(id),
     registry: null,
     feeForwarder: id === 'robinhood' ? address(env.VITE_MOOR_FEE_FORWARDER_ROBINHOOD) : null,
     swap: { kind: 'uniswap', ...UNISWAP[id] },
@@ -168,6 +156,20 @@ function deployed(id: LiveChainId): PoolChain | null {
     pageSize,
   };
 }
+
+/** What a private balance can hold on a chain: its listed tokens and the shares of its lending vaults. */
+const tokensOn = (id: ChainId) => [
+  ...Object.entries(NETWORKS[id].tokens).map(([symbol, t]) => ({
+    symbol,
+    address: t!.address as `0x${string}`,
+    decimals: t!.decimals,
+  })),
+  ...EARN_VAULTS.filter((v) => v.chain === id).map(({ symbol, address, decimals }) => ({
+    symbol,
+    address,
+    decimals,
+  })),
+];
 
 function local(chain: LocalChain): PoolChain {
   return {
@@ -179,11 +181,7 @@ function local(chain: LocalChain): PoolChain {
     historyRpc: null,
     pool: chain.pool,
     fromBlock: chain.fromBlock,
-    tokens: [
-      { symbol: 'USDC', address: chain.usdc, decimals: 6 },
-      ...(chain.dai ? [{ symbol: 'DAI' as const, address: chain.dai, decimals: 18 }] : []),
-      ...(chain.swap?.kind === 'uniswap' ? ROBINHOOD_TOKENS : []),
-    ],
+    tokens: tokensOn('local'),
     registry: chain.registry,
     feeForwarder: chain.feeForwarder,
     swap: chain.swap,
@@ -192,7 +190,7 @@ function local(chain: LocalChain): PoolChain {
     // A local node does not reorg.
     confirmations: 0n,
     blocksPerSecond: 1,
-    pageSize: 2_000n,
+    pageSize: 100_000n,
   };
 }
 

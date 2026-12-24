@@ -1654,8 +1654,9 @@
   padding: 12px 12px 12px 20px;
   border-radius: 20px 20px 20px 8px;
   background: var(--bg);
+  /* It floats over cards of nearly its own colour, so its edge is brighter than theirs. */
   box-shadow:
-    inset 0 0 0 0.8px var(--hairline),
+    inset 0 0 0 1px color-mix(in oklab, var(--ink) 36%, transparent),
     var(--pop-shadow);
   font-size: var(--fs-base);
   line-height: 22px;
@@ -1913,11 +1914,11 @@ li.pfd__row {
     gap: 2px;
   }
   /* The overview table keeps token, value and P/L; price and balance live on the Tokens tab. */
-  .pfd__table:not(.pfd__table--full, .pfd__table--acts)
+  .pfd__table:not(.pfd__table--full, .pfd__table--acts, .pfd__table--earn)
     :is(th, td):is(:nth-child(2), :nth-child(3)) {
     display: none;
   }
-  .pfd__table:not(.pfd__table--full, .pfd__table--acts) td:first-child {
+  .pfd__table:not(.pfd__table--full, .pfd__table--acts, .pfd__table--earn) td:first-child {
     white-space: normal;
   }
 }

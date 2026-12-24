@@ -83,21 +83,16 @@
 /* Columns roll on the spring, the rightmost first and each one 16 ms after its neighbour, so a change ripples
    across the figure instead of every digit snapping together. */
 .roll__strip {
-  inset: 0.1em 0 auto;
+  inset: 2px 0 auto;
   transition: transform var(--d-move) var(--ease-settle);
   transition-delay: calc(var(--i, 0) * 16ms);
 }
 /* The clip reaches a hair past the line and fades there, so a digit rolling out softens away instead of being
-   cut by a hard edge. The fade sits outside the glyphs, so a digit at rest is never dimmed. */
+   cut by a hard edge. The fade sits outside the glyphs, so a digit is never dimmed where it lands. Whole pixels
+   put it exactly where the resting glyph takes over. */
 .roll__clip {
-  inset: -0.1em 0;
-  mask-image: linear-gradient(
-    to bottom,
-    transparent,
-    #000 0.1em,
-    #000 calc(100% - 0.1em),
-    transparent
-  );
+  inset: -2px 0;
+  mask-image: linear-gradient(to bottom, transparent, #000 2px, #000 calc(100% - 2px), transparent);
 }
 .roll [data-enter] {
   animation: roll-rise var(--d-base) var(--ease-settle) both;

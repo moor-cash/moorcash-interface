@@ -10,18 +10,22 @@
   position: relative;
   display: inline-block;
 }
-/* Every glyph is drawn from its data attribute; in a digit column it only holds the column's width and baseline. */
+/* Every glyph is drawn from its data attribute. A digit gives way to its strip only while the figure rolls. */
 .roll__col::before,
 .roll__sym::before {
   content: attr(data-c);
 }
-.roll__col::before {
+.roll[data-rolling] .roll__col::before {
   visibility: hidden;
 }
 .roll__clip {
   position: absolute;
   inset: 0;
   overflow: hidden;
+  visibility: hidden;
+}
+.roll[data-rolling] .roll__clip {
+  visibility: visible;
 }
 /* Ten stacked lines, 0 to 9; each step of --d moves the strip up one line, which is a tenth of its height. */
 .roll__strip {

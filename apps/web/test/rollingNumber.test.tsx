@@ -1,4 +1,4 @@
-import { render } from '@testing-library/react';
+import { act, render } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { RollingNumber } from '../src/components/RollingNumber';
@@ -10,6 +10,7 @@ const stripDigits = (root: HTMLElement) =>
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 describe('RollingNumber', () => {
@@ -35,6 +36,22 @@ describe('RollingNumber', () => {
       el.getAttribute('data-c'),
     );
     expect(entered).toEqual(['1']);
+  });
+
+  it('goes back to ordinary text once the digits have landed', () => {
+    vi.useFakeTimers();
+    const { container, rerender } = render(<RollingNumber value="9.99" />);
+    const root = container.firstElementChild as HTMLElement;
+    expect(root).not.toHaveAttribute('data-rolling');
+    rerender(<RollingNumber value="9.98" />);
+    expect(root).toHaveAttribute('data-rolling');
+    // A change on the way starts the wait again, so no strip is cut off mid-roll.
+    act(() => void vi.advanceTimersByTime(300));
+    rerender(<RollingNumber value="9.97" />);
+    act(() => void vi.advanceTimersByTime(300));
+    expect(root).toHaveAttribute('data-rolling');
+    act(() => void vi.advanceTimersByTime(300));
+    expect(root).not.toHaveAttribute('data-rolling');
   });
 
   it('renders plain text when the system asks for reduced motion', () => {

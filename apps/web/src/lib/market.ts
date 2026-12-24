@@ -136,7 +136,9 @@ const POOL_ASSETS: Record<ChainId, ListedSymbol[]> = {
     'USDC',
     ...(LOCAL_CHAIN?.dai ? (['DAI'] as const) : []),
     // A dev chain that forks Robinhood Chain has its tokens too.
-    ...(LOCAL_CHAIN?.swap?.kind === 'uniswap' ? ROBINHOOD_TOKENS.map((t) => t.symbol) : []),
+    ...(LOCAL_CHAIN?.swap?.kind === 'uniswap'
+      ? (['USDG', ...ROBINHOOD_TOKENS.map((t) => t.symbol)] as const)
+      : []),
   ],
 };
 

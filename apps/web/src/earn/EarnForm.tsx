@@ -197,12 +197,15 @@ export function EarnForm({
   }
   const pick = poolAction(live, pickLabel, !pickRun);
 
+  const retry = failed === 'quote-failed' ? refresh : null;
   let label = depositing ? 'Confirm deposit' : 'Confirm withdrawal';
   let disabled = true;
   if (over) label = depositing ? `Not enough private ${paidIn}` : 'More than you deposited';
   else if (loading && !quote) label = 'Getting a quote…';
-  else if (failed)
-    label = failed === 'quote-failed' ? 'Couldn’t read the vault. Try again' : failed;
+  else if (retry) {
+    label = 'Couldn’t read the vault. Try again';
+    disabled = false;
+  } else if (failed) label = failed;
   else if (!quote) label = 'The fee is more than the amount';
   else if (pricing) label = 'Getting the relayer fee…';
   else if (planned) {
@@ -435,7 +438,7 @@ export function EarnForm({
           primary={!disabled}
           busy={stale && !disabled}
           run={run}
-          onClick={(planned?.deposit && depositForFees) || confirm}
+          onClick={retry || (planned?.deposit && depositForFees) || confirm}
         />
         {local.feeAsk && (
           <FeeIncrease

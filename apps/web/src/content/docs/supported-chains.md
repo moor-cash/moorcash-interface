@@ -31,6 +31,8 @@ The [trusted setup ceremony](/ceremony) is done. Robinhood Chain opens first, be
 
 On Ethereum the default RPC keeps only recent blocks, so the app reads the pool's history from `eth.api.pocket.network`. BNB Chain has the same limit, and the node for it will be named here before that chain opens.
 
+If the default RPC for Base or Ethereum does not answer, the app reads your public balance there from `mainnet.base.org` or `eth.api.pocket.network` instead.
+
 You can replace any default RPC with your own `https://` node in Settings. The app then reads everything on that chain from yours.
 
 ## One pool per chain

@@ -19,8 +19,10 @@ import {
   PRIVATE_BALANCE,
   type Activity,
   type Balances,
+  type Chain,
   type ChainId,
 } from './market';
+import { orAgain } from './orAgain';
 import type { Move } from './portfolioHistory';
 import { shortHex } from './address';
 import {
@@ -218,6 +220,9 @@ type ToastStack = { toasts: Toast[]; dismissToast: (id: number) => void };
 const ToastCtx = createContext<ToastStack | null>(null);
 
 const ZERO: Balances = ZERO_BALANCES;
+const NAMES = new Intl.ListFormat('en');
+/** How long a balance read is tried again before the wallet says it failed. */
+const RETRY_FOR = 8_000;
 
 /**
  * Puts one network's fresh balances into the map, keeping the old map when nothing changed. Balance reads repeat
@@ -254,6 +259,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [privateMoves, setMoves] = useState<Session['privateMoves']>({});
   const [allActivity, setActivity] = useState<Activity[]>([]);
   const [settings, setAll] = useState<Settings>(loadSettings);
+  // For reads that outlast a change of account or node: they belong to the ones they were asked for.
+  const now = useRef({ account, rpc: settings.rpc });
+  useEffect(() => {
+    now.current = { account, rpc: settings.rpc };
+  }, [account, settings.rpc]);
   const [walletChain, setWalletChain] = useState<number | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [allLoading, setAllLoading] = useState(false);
@@ -338,7 +348,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       return;
     }
     let live = true;
-    readBalances(chain, chainOf(chain).native, account, settings.rpc || undefined)
+    const read = () =>
+      readBalances(chain, chainOf(chain).native, account, settings.rpc || undefined);
+    // Nodes that hang take several seconds a try; past the limit the user hears about it and can refresh.
+    const until = Date.now() + RETRY_FOR;
+    orAgain(read(), read, () => live && Date.now() < until)
       .then((b) => {
         if (!live) return;
         setPublic((m) => withBalances(m, chain, b));
@@ -642,19 +656,21 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       allLoading,
       loadAllChains: () => {
         if (!account) return;
+        const current = () => now.current.account === account && now.current.rpc === settings.rpc;
+        const read = (c: Chain) =>
+          readBalances(c.id, c.native, account, settings.rpc || undefined).then((b) => {
+            if (current()) setPublic((m) => withBalances(m, c.id, b));
+          });
         setAllLoading(true);
+        const asked = CHAINS.map(read);
+        void Promise.allSettled(asked).then(() => setAllLoading(false));
         void Promise.allSettled(
-          CHAINS.map((c) =>
-            readBalances(c.id, c.native, account, settings.rpc || undefined).then((b) =>
-              setPublic((m) => withBalances(m, c.id, b)),
-            ),
-          ),
+          CHAINS.map((c, i) => orAgain(asked[i]!, () => read(c), current)),
         ).then((results) => {
-          setAllLoading(false);
-          const failed = results.filter((r) => r.status === 'rejected').length;
-          if (failed)
+          const silent = CHAINS.filter((_, i) => results[i]!.status === 'rejected');
+          if (silent.length && current())
             notify(
-              `${failed} network${failed > 1 ? 's' : ''} could not be read. Those show no figure.`,
+              `${NAMES.format(silent.map((c) => c.name))} did not answer. Reload the page to see ${silent.length > 1 ? 'them' : 'it'}.`,
               'error',
             );
         });

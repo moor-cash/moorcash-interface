@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type ComponentProps,
   type CSSProperties,
   type KeyboardEvent,
   type ReactNode,
@@ -47,8 +48,10 @@ import {
   type Token,
 } from '../lib/market';
 import { useWithInterest } from '../lib/earn';
-import { EARN_VAULTS } from '../lib/earnVaults';
-import { EarnSection } from '../earn/EarnSection';
+import { EARN_NEXT, EARN_VAULTS } from '../lib/earnVaults';
+import { settleSmoothScroll } from '../lib/smoothScroll';
+import { EarnEntry } from '../earn/EarnEntry';
+import { EarnView } from '../earn/EarnView';
 import { useMask, useSession } from '../lib/session';
 import { usePopover } from '../lib/hooks';
 import { POPOVER, prefersReducedMotion, SPRING, tween } from '../lib/motion';
@@ -150,11 +153,12 @@ const RANGE_NAME: Record<Range, string> = {
   All: 'all recorded time',
 };
 
-type View = 'overview' | 'tokens' | 'activity';
+type View = 'overview' | 'tokens' | 'activity' | 'earn';
 const VIEWS: { id: View; label: string }[] = [
   { id: 'overview', label: 'Overview' },
   { id: 'tokens', label: 'Tokens' },
   { id: 'activity', label: 'Activity' },
+  { id: 'earn', label: 'Earn' },
 ];
 
 type NetFilter = ChainId | 'all';
@@ -736,6 +740,29 @@ const CHART_TIP = (
 );
 
 /**
+ * The chart in the colour of its change: over the whole range, or up to the point under the pointer. It renders again
+ * only when that colour turns, not on every point.
+ */
+function PickedChart({
+  pick,
+  toneAt,
+  tone,
+  ...chart
+}: Omit<ComponentProps<typeof ValueChart>, 'onPick'> & {
+  pick: PickStore;
+  toneAt: (index: number) => Tone;
+}) {
+  const read = () => {
+    const at = pick.get();
+    return at === null || at >= chart.points.length ? tone : toneAt(at);
+  };
+  const shown = useSyncExternalStore(pick.subscribe, read, read);
+  // The pick outlives the chart, which goes with its view and may leave from under the pointer.
+  useEffect(() => () => pick.set(null), [pick]);
+  return <ValueChart {...chart} tone={shown} onPick={pick.set} />;
+}
+
+/**
  * The overview's total and change. While a chart point is picked the total counts to that moment's value and the
  * change runs up to it; the range words give way to the moment's time.
  */
@@ -902,6 +929,11 @@ export function Portfolio({
     setSwitched(true);
     setViewState(next);
   };
+  /** From a link inside a view: that link goes away with its view, so the focus moves to the new view's tab. */
+  const openView = (next: View) => {
+    setView(next);
+    tabRefs.current[VIEWS.findIndex((v) => v.id === next)]?.focus({ preventScroll: true });
+  };
   const [scope, setScope] = useState<Scope>('all');
   const [range, setRange] = useState<Range>('1D');
   const [net, setNet] = useState<NetFilter>('all');
@@ -1029,6 +1061,17 @@ export function Portfolio({
     // The sentinel is a different element with and without a wallet, so look again when that changes.
   }, [demo]);
 
+  // A view opened from further down the page starts at its own top, not under the bar.
+  useLayoutEffect(() => {
+    const el = sentinel.current;
+    const host = bar.current;
+    if (!switched || !el || !host) return;
+    const past = (parseFloat(getComputedStyle(host).top) || 0) - el.getBoundingClientRect().top;
+    if (past <= 0) return;
+    settleSmoothScroll();
+    window.scrollBy({ top: -past, behavior: 'instant' });
+  }, [view, switched]);
+
   // The sample's connect bar fades and rises in over the first DOCK_RUN px of scroll after the token
   // list enters the screen, and backs out the same way. Never at the very top, even on a tall screen.
   useEffect(() => {
@@ -1142,8 +1185,13 @@ export function Portfolio({
   const splitParts = { private: sideParts('private'), public: sideParts('public') };
   // A vault nobody lent to is not a token anyone hid.
   const empty = holdings.filter((x) => x.amt === 0 && !x.t.earn);
-  // Earn belongs to the private side, so it goes when only the public one is shown.
-  const vaults = scope === 'public' ? [] : EARN_VAULTS.filter((v) => selIds.has(v.chain));
+  const onNet = (x: { chain: ChainId }) => net === 'all' || x.chain === net;
+  const lending = EARN_VAULTS.filter(onNet).map((vault) => ({
+    vault,
+    shares: demo || !unlocked ? 0 : (privateByChain[vault.chain]?.[vault.symbol] ?? 0),
+    moves: demo ? null : (session.privateMoves[vault.chain] ?? null),
+    locked: demo || !unlocked || !privateByChain[vault.chain],
+  }));
   const listed = held.reduce((s, x) => s + (x.v ?? 0), 0);
 
   const now = demo ? clock : Math.max(history.now, clock);
@@ -1414,7 +1462,9 @@ export function Portfolio({
           )}
           <ScopeSwitch value={scope} onChange={setScope} group={`${uid}-scope`} />
         </div>
-        <ValueChart
+        <PickedChart
+          pick={pick}
+          toneAt={(at) => toneOf(changeOf(series.slice(0, at + 1), inflow, paidIn)?.usd ?? null)}
           className="pfd__chart"
           points={showFigures ? series : []}
           tone={showFigures ? tone : 'flat'}
@@ -1422,7 +1472,6 @@ export function Portfolio({
           format={(v) => mask(usd(v))}
           showValues={!hidden}
           valueAxis
-          onPick={pick.set}
         />
         <div
           className="pfd__ranges"
@@ -1526,18 +1575,17 @@ export function Portfolio({
 
       <div className="pfd__lower">
         <div className="pfd__aside">
-          {vaults.map((vault) => (
-            <EarnSection
-              key={vault.symbol}
-              id={`${uid}-earn-${vault.symbol}`}
-              vault={vault}
-              shares={demo || !unlocked ? 0 : (privateByChain[vault.chain]?.[vault.symbol] ?? 0)}
-              moves={demo ? null : (session.privateMoves[vault.chain] ?? null)}
-              locked={demo || !unlocked || !privateByChain[vault.chain]}
+          {/* Earn belongs to the private side, so it goes when only the public one is shown. */}
+          {scope !== 'public' && (
+            <EarnEntry
+              id={`${uid}-earn`}
+              holdings={lending}
+              next={EARN_NEXT.filter(onNet)}
               mask={mask}
+              onOpen={() => openView('earn')}
               style={secIndex(4)}
             />
-          ))}
+          )}
 
           <section
             className="pfd__card pfd__recent pfd__sec"
@@ -1637,7 +1685,7 @@ export function Portfolio({
               </ol>
             )}
             {flows.length > 0 && (
-              <ViewAll onClick={() => setView('activity')}>View all activity</ViewAll>
+              <ViewAll onClick={() => openView('activity')}>View all activity</ViewAll>
             )}
           </section>
         </div>
@@ -1686,7 +1734,7 @@ export function Portfolio({
             </table>
             {!loading && (privateBlocked || held.length === 0) && tokensEmpty}
           </div>
-          <ViewAll onClick={() => setView('tokens')}>View all tokens</ViewAll>
+          <ViewAll onClick={() => openView('tokens')}>View all tokens</ViewAll>
         </section>
       </div>
     </div>
@@ -1972,6 +2020,25 @@ export function Portfolio({
     </div>
   );
 
+  const earnView = (
+    <EarnView
+      holdings={lending}
+      next={EARN_NEXT.filter(onNet)}
+      network={net === 'all' ? null : chainOf(net).name}
+      connected={!demo}
+      mask={mask}
+      onConnect={onConnect}
+      onSign={onOpenPrivate}
+      onAllNetworks={() => setNet('all')}
+    />
+  );
+  const panels: Record<View, ReactNode> = {
+    overview,
+    tokens: tokensView,
+    activity: activityView,
+    earn: earnView,
+  };
+
   const address = walletShort || (walletAddress ? shortHex(walletAddress) : 'Wallet');
 
   return (
@@ -2052,7 +2119,7 @@ export function Portfolio({
         animate={{ opacity: 1, y: 0 }}
         transition={{ default: SPRING.gentle, opacity: tween(0.24) }}
       >
-        {view === 'overview' ? overview : view === 'tokens' ? tokensView : activityView}
+        {panels[view]}
       </m.div>
 
       {demo && <div ref={veil} className="pfd__veil" aria-hidden="true" />}

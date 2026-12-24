@@ -1,12 +1,19 @@
 /* Portfolio's Earn card. */
+.earn-rows {
+  display: grid;
+  margin: 8px 0;
+  padding: 0;
+  list-style: none;
+}
 .earn-row {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 12px;
   /* Its hover fill reaches past the content, which lines up with the card below. */
   width: calc(100% + 16px);
-  min-height: 60px;
-  margin: 8px -8px 0;
+  min-height: 56px;
+  margin: 0 -8px;
   padding: 8px;
   border-radius: 12px;
   text-align: left;
@@ -17,46 +24,178 @@
 .earn-row:active {
   transform: scale(0.99);
 }
+.earn-row__pay {
+  display: grid;
+  flex: none;
+  justify-items: end;
+  line-height: 20px;
+  font-weight: var(--fw-ui);
+  font-variant-numeric: tabular-nums;
+}
+.earn-row__pay small {
+  font-size: var(--fs-ui);
+  font-weight: var(--fw-body);
+  color: var(--ink-3);
+}
 @media (hover: hover) and (pointer: fine) {
   .earn-row:hover {
     background: var(--surface-hover);
   }
 }
-.earn-row__mark {
+
+/* Coins laid over each other, the first on top; each is cut out of the one behind it by a ring of the page. */
+.earn-coins {
+  display: flex;
   flex: none;
-  width: 36px;
-  height: 36px;
 }
-.earn-row__name,
-.earn-row__worth {
+.earn-coins__one {
+  position: relative;
   display: grid;
-  line-height: 20px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--bg);
+  background: var(--bg);
 }
-.earn-row__name {
+.earn-coins__one:nth-child(1) {
+  z-index: 2;
+}
+.earn-coins__one:nth-child(2) {
+  z-index: 1;
+}
+.earn-coins__one + .earn-coins__one {
+  margin-left: -10px;
+}
+
+/* ---- The Earn view of Portfolio ---- */
+.earn-intro {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  min-height: 64px;
+}
+.earn-intro .earn-coins__one + .earn-coins__one {
+  margin-left: -12px;
+}
+.earn-intro__text {
   flex: 1;
   min-width: 0;
+}
+/* Broken at its hyphen, the word would end a line on a dash. */
+.earn-intro__keep {
+  white-space: nowrap;
+}
+.earn-intro h2 {
+  margin: 0;
+  font-size: var(--fs-xl);
+  line-height: 28px;
   font-weight: var(--fw-ui);
+  text-wrap: balance;
 }
-.earn-row__name .earnd__apy,
-.earn-row__worth > :last-child {
+.earn-intro p {
+  max-width: 62ch;
+  margin: 4px 0 0;
   font-size: var(--fs-ui);
+  line-height: 20px;
+  color: var(--ink-3);
+  text-wrap: pretty;
 }
-.earn-row__worth {
-  text-align: right;
+.pfd__table--earn :is(th, td):nth-child(2) {
+  text-align: left;
 }
-.earn-row__worth > :last-child {
-  color: var(--ink-2);
+.pfd__table--earn td:last-child {
+  padding-right: 20px;
 }
-.earn-row__go {
-  display: grid;
-  place-items: center;
+.earn-list__in {
+  display: none;
+}
+.earn-list__go {
   height: 36px;
+  min-width: 88px;
   padding: 0 16px;
-  border-radius: var(--r-pill);
+  border-radius: var(--r-sm);
   background: var(--primary);
   color: var(--primary-ink);
   font-size: var(--fs-ui);
   font-weight: var(--fw-ui);
+  transition: transform var(--press);
+}
+.earn-list__go[data-quiet] {
+  background: var(--well);
+  color: var(--ink);
+}
+@media (hover: hover) and (pointer: fine) {
+  /* The row under it turns the same grey, so the button needs an edge there. */
+  tr:hover .earn-list__go[data-quiet] {
+    box-shadow: inset 0 0 0 1px var(--hairline);
+  }
+}
+.earn-list__go:active {
+  transform: scale(0.97);
+}
+/* The coin's name says enough before the vault's does; the total goes next. */
+@media (max-width: 900px) {
+  .pfd__table--earn :is(th, td):nth-child(2):not([colspan]) {
+    display: none;
+  }
+}
+@media (max-width: 720px) {
+  .pfd__table--earn :is(th, td):nth-child(4):not([colspan]) {
+    display: none;
+  }
+}
+@media (max-width: 600px) {
+  .earn-intro {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 16px;
+    padding-top: 12px;
+  }
+  .earn-intro__text {
+    flex: none;
+  }
+  /* The rows name their figures well enough at this width: a rate in green, what is in under it, the way in. */
+  .pfd__table--earn :is(th, td):nth-child(5):not([colspan]) {
+    display: none;
+  }
+  .pfd__table.pfd__table--earn :is(th, td) {
+    padding-inline: 6px;
+  }
+  .pfd__table.pfd__table--earn :is(th, td):first-child {
+    padding-left: 8px;
+  }
+  .pfd__table.pfd__table--earn td:last-child {
+    padding-right: 8px;
+  }
+  /* The coin takes what the figures leave, and its network's name gives way first. */
+  .pfd__table--earn tr:not(.pfd__group) > :first-child {
+    width: 100%;
+    max-width: 0;
+  }
+  .pfd__table--earn .pfd__coin {
+    display: flex;
+  }
+  .pfd__table--earn .pfd__name {
+    min-width: 0;
+  }
+  .pfd__table--earn .pfd__name > * {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .pfd__table--earn .earn-list__in {
+    display: block;
+    font-size: var(--fs-xs);
+    line-height: 16px;
+    font-weight: var(--fw-body);
+    color: var(--ink-3);
+  }
+  .earn-list__go {
+    position: relative;
+    min-width: 0;
+  }
+  .earn-list__go::after {
+    content: '';
+    position: absolute;
+    inset: -4px 0;
+  }
 }
 
 /* What a deposit pays, wherever it is named. */

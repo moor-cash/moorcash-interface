@@ -4,6 +4,8 @@ import { LOCAL_CHAIN } from './localChain';
 import { ROBINHOOD_TOKEN_MAP } from './robinhoodTokens';
 import { customTokens } from './tokens';
 
+const USDG = { address: '0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168', decimals: 6 };
+
 /**
  * Chain IDs, public RPCs and token contracts, checked against issuer docs, explorers and on-chain calls
  * on 2026-12-09. Robinhood Chain lists only Paxos USDG as a stablecoin. Only tokens Moor lists are here: the
@@ -14,6 +16,8 @@ export const NETWORKS: Record<
   {
     chainId: number;
     rpc: string;
+    /** Another operator's node, asked for the public balance when `rpc` refuses or stays silent. */
+    spareRpc?: string;
     explorer: string;
     tokens: Partial<Record<Symbol, { address: string; decimals: number }>>;
   }
@@ -21,6 +25,7 @@ export const NETWORKS: Record<
   ethereum: {
     chainId: 1,
     rpc: 'https://ethereum-rpc.publicnode.com',
+    spareRpc: 'https://eth.api.pocket.network',
     explorer: 'https://etherscan.io',
     tokens: {
       USDC: { address: '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48', decimals: 6 },
@@ -43,6 +48,7 @@ export const NETWORKS: Record<
   base: {
     chainId: 8453,
     rpc: 'https://base-rpc.publicnode.com',
+    spareRpc: 'https://mainnet.base.org',
     explorer: 'https://basescan.org',
     tokens: {
       USDC: { address: '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913', decimals: 6 },
@@ -66,7 +72,7 @@ export const NETWORKS: Record<
     rpc: 'https://rpc.mainnet.chain.robinhood.com',
     explorer: 'https://robin.etherscan.io',
     tokens: {
-      USDG: { address: '0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168', decimals: 6 },
+      USDG,
       ...ROBINHOOD_TOKEN_MAP,
     },
   },
@@ -89,7 +95,7 @@ export const NETWORKS: Record<
       ? {
           USDC: { address: LOCAL_CHAIN.usdc, decimals: 6 },
           ...(LOCAL_CHAIN.dai ? { DAI: { address: LOCAL_CHAIN.dai, decimals: 18 } } : {}),
-          ...(LOCAL_CHAIN.swap?.kind === 'uniswap' ? ROBINHOOD_TOKEN_MAP : {}),
+          ...(LOCAL_CHAIN.swap?.kind === 'uniswap' ? { USDG, ...ROBINHOOD_TOKEN_MAP } : {}),
         }
       : {},
   },
@@ -129,6 +135,10 @@ export async function requestAccount(p: Eip1193) {
 
 /** A public RPC that hangs would otherwise leave the loading screen up for good. */
 const RPC_TIMEOUT_MS = 6000;
+
+const raise = (e: unknown): never => {
+  throw e;
+};
 
 /** The node answered, and its answer was an error: a call that reverted, mostly. */
 export class RpcError extends Error {}
@@ -232,9 +242,11 @@ export async function readBalances(
     ...vaults.map((v) => ({ target: v.address, data: SEL_BALANCE_OF + owner })),
   ];
   if (chain === 'local') return readLocalBalances(url, native, address, tokens);
-  const results = decodeAggregate3(
-    await rpc(url, 'eth_call', [{ to: MULTICALL3, data: encodeAggregate3(calls) }, 'latest']),
-  );
+  const ask = (node: string) =>
+    rpc(node, 'eth_call', [{ to: MULTICALL3, data: encodeAggregate3(calls) }, 'latest']);
+  // Only where the app's own default was asked: a node the user chose is never swapped for a public one.
+  const spare = url === net.rpc ? net.spareRpc : undefined;
+  const results = decodeAggregate3(await ask(url).catch((e) => (spare ? ask(spare) : raise(e))));
   if (!results[0]) throw new Error('Native balance read failed');
   const out: Partial<Record<Symbol, number>> = { [native]: toAmount(results[0], 18) };
   // A token whose call failed is left out; one broken token must not block the rest.

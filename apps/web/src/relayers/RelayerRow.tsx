@@ -48,7 +48,9 @@ export function RelayerRow({
           {example && <ExampleChip />}
           {name}
         </span>
-        <span className="rl-row__addr">{shortHex(row.address)}</span>
+        <span className="rl-row__addr">
+          <code>{shortHex(row.address)}</code>
+        </span>
       </span>
       <span className="rl-row__stake">
         <span className="rl-row__amount">

@@ -1,3 +1,5 @@
+import { rateOver, type VaultFacts } from '../lib/earn';
+import type { EarnNext } from '../lib/earnVaults';
 import { usdOf, type Symbol } from '../lib/market';
 
 /** A rate as a yearly percentage, "3.24%"; a dash while unknown. */
@@ -16,6 +18,15 @@ const COMPACT = new Intl.NumberFormat('en-US', {
 export function bigUsd(amount: number | null | undefined, symbol: Symbol): string {
   const value = amount === null || amount === undefined ? null : usdOf(amount, symbol);
   return value === null ? '—' : COMPACT.format(value);
+}
+
+/** A vault's rate and size for a list, which never waits: those on record stand in until the vault is read. */
+export function listed({ asset, onRecord }: EarnNext, facts: VaultFacts | null = null) {
+  const total = facts && usdOf(facts.totalAssets, asset);
+  return {
+    rate: rateText((facts && rateOver(facts, 7)) ?? onRecord.rate),
+    total: COMPACT.format(total ?? onRecord.total),
+  };
 }
 
 /** A stretch of days in the unit people would say it in: "5 days", "6 weeks", "4 months". */

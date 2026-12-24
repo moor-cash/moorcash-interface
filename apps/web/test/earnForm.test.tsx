@@ -119,6 +119,16 @@ describe('a withdrawal from Earn', () => {
 });
 
 describe('an Earn form', () => {
+  it('asks again when the vault could not be read and its button is pressed', async () => {
+    pool.quoteSwap.mockRejectedValueOnce(new Error('rate limited'));
+    render(form('withdraw'));
+    fireEvent.click(screen.getByRole('button', { name: 'Max' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Review' }));
+    fireEvent.click(await confirmButton('Couldn’t read the vault. Try again'));
+    await confirmButton('Confirm withdrawal');
+    expect(pool.swap).not.toHaveBeenCalled();
+  });
+
   it('goes back to the vault when the private balance locks', () => {
     const { rerender } = render(form('withdraw'));
     expect(onBack).not.toHaveBeenCalled();

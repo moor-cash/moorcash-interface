@@ -270,6 +270,10 @@ export function useWithInterest(history: PriceHistory | null): PriceHistory | nu
   return useMemo(() => history && withInterest(history, known), [history, known]);
 }
 
+/** The latest figures of every vault read so far, by its share token. */
+export const useAllVaultFacts = (): ReadonlyMap<string, VaultFacts> =>
+  useSyncExternalStore(subscribe, () => facts);
+
 /** The vault's latest figures; null until the first read lands. */
 export const useVaultFacts = (vault: Pick<EarnVault, 'symbol'>): VaultFacts | null =>
   useSyncExternalStore(subscribe, () => facts.get(vault.symbol) ?? null);

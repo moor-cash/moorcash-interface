@@ -34,9 +34,14 @@
   color: var(--ink-2);
 }
 .rl-pre__addr code,
-.rl-row__addr,
+.rl-row__addr code,
 .rl-detail__url code {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+/* Its line takes its height and baseline from the interface font, as the share beside it does. */
+.rl-row__addr code {
+  font-size: inherit;
+  line-height: 1;
 }
 
 /* Flags beside a status: quiet amber outline, never the solid warning tone. */

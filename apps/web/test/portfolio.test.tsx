@@ -67,13 +67,13 @@ describe('portfolio dashboard', () => {
     expect(within(table).getAllByRole('row')).toHaveLength(4);
   });
 
-  it('shows the address, the network filter and the three views', () => {
+  it('shows the address, the network filter and the four views', () => {
     renderPage();
     expect(screen.getByRole('heading', { level: 1, name: 'Portfolio' })).toBeInTheDocument();
     expect(screen.getByText('0x0000…00a1')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Network: All networks' })).toBeInTheDocument();
     const tabs = screen.getAllByRole('tab');
-    expect(tabs.map((t) => t.textContent)).toEqual(['Overview', 'Tokens', 'Activity']);
+    expect(tabs.map((t) => t.textContent)).toEqual(['Overview', 'Tokens', 'Activity', 'Earn']);
     expect(tabs[0]).toHaveAttribute('aria-selected', 'true');
   });
 
@@ -359,6 +359,19 @@ describe('portfolio before a wallet is connected', () => {
     expect(props.onConnect).toHaveBeenCalledTimes(3);
     expect(props.onTab).not.toHaveBeenCalled();
     expect(session.loadAllChains).not.toHaveBeenCalled();
+  });
+
+  it('moves the focus to the tab of the view a link inside the overview opens', () => {
+    renderPage();
+    for (const [link, tab] of [
+      ['View all Earn', 'Earn'],
+      ['View all tokens', 'Tokens'],
+      ['View all activity', 'Activity'],
+    ] as const) {
+      fireEvent.click(screen.getByRole('button', { name: link }));
+      expect(screen.getByRole('tab', { name: tab })).toHaveFocus();
+      fireEvent.click(screen.getByRole('tab', { name: 'Overview' }));
+    }
   });
 
   it('lays out a labelled sample wallet with tokens, returns and activity', () => {

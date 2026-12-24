@@ -3,6 +3,8 @@ import { animate, motionValue } from 'motion/react';
 import { prefersReducedMotion, SPRING, useReducedMotion } from '../lib/motion';
 
 const DIGIT = /\d/;
+/** The longest roll: --d-move, and the last column's delay on top. */
+const ROLL_MS = 280 + 8 * 16 + 40;
 
 type Cell = { key: string; char: string; digit: boolean; place: number };
 
@@ -25,21 +27,36 @@ function cellsOf(value: string): Cell[] {
  * A formatted figure whose digits roll to their new value when it changes, on the spring curve, rightmost column
  * first so the change ripples across the figure (ux-motion-base.css). Digits that keep their place stay still; a
  * digit that appears rises into its slot. The roll runs entirely in CSS transforms, so a figure updating every
- * second costs one render per change and nothing per frame. Glyphs are drawn from data attributes, so the element's
+ * second costs two renders per change and nothing per frame. Glyphs are drawn from data attributes, so the element's
  * text is just the value, read once by screen readers through the hidden copy. Under reduced motion it renders as
  * plain text.
+ *
+ * The rolling strips show only while a digit moves. At rest every glyph is ordinary text on the line's own baseline:
+ * a strip parked on a digit lands on fractions of a pixel, and each digit would round to a different height.
  */
 export function RollingNumber({ value, className }: { value: string; className?: string }) {
   const reduced = useReducedMotion();
   // The previous value decides which columns are new; it updates in render, so there is no extra commit per change.
   const [seen, setSeen] = useState({ cur: value, prev: value });
-  if (seen.cur !== value) setSeen({ cur: value, prev: seen.cur });
+  const [rolling, setRolling] = useState(false);
+  if (seen.cur !== value) {
+    setSeen({ cur: value, prev: seen.cur });
+    setRolling(true);
+  }
+  useEffect(() => {
+    if (!rolling) return;
+    const done = window.setTimeout(() => setRolling(false), ROLL_MS);
+    return () => window.clearTimeout(done);
+  }, [rolling, value]);
 
   if (reduced) return <span className={className}>{value}</span>;
 
   const before = new Set(cellsOf(seen.prev).map((c) => c.key));
   return (
-    <span className={className ? `roll ${className}` : 'roll'}>
+    <span
+      className={className ? `roll ${className}` : 'roll'}
+      data-rolling={rolling ? '' : undefined}
+    >
       <span className="sr-only">{value}</span>
       <span className="roll__row" aria-hidden="true">
         {cellsOf(value).map((c) => (
