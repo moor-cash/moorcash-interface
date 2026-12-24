@@ -38,7 +38,7 @@ import {
 } from './onchain';
 import { scannedPast, type Arriving } from './catchUp';
 import { forgetWallet, lastWalletAccount, rememberWallet } from './lastWallet';
-import { poolChain } from './poolChains';
+import { poolChain, poolChainIds } from './poolChains';
 import { keyRootChainOf } from '../private/keyRootChain';
 import { clearKeyRoot, hasKeyRoot, keepKeyRootFor } from '../private/keyRootSession';
 import { MAX_SLIPPAGE } from './split';
@@ -255,22 +255,36 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [allLoading, setAllLoading] = useState(false);
   const [balanceRead, setBalanceRead] = useState(0);
-  // Keys and notes of one chain's pool; memory only, dropped on lock, disconnect or an account change.
-  const [localPool, setLocalPool] = useState<LocalPool | null>(null);
-  const [localAddress, setLocalAddress] = useState('');
+  // Keys and notes of each chain's pool, all opened from one signature (ADR-0055); memory only, dropped on lock,
+  // disconnect or an account change.
+  const [pools, setPools] = useState<Partial<Record<ChainId, LocalPool>>>({});
+  const [addresses, setAddresses] = useState<Partial<Record<ChainId, string>>>({});
+  const poolsNow = useRef(pools);
+  // A pool still opening when the app locks must not come back after it: each lock starts a new epoch.
+  const epoch = useRef(0);
+  // One open per chain at a time, whoever asks: the sign dialog, a reload or a switch of chain.
+  const inFlight = useRef<Partial<Record<ChainId, Promise<void>>>>({});
   const [arriving, setArriving] = useState<readonly Arriving[]>([]);
   // Read once: the relayer of an action sent in this browser outlives a reload (activityFacts.ts).
   const [savedFacts] = useState(loadFacts);
   const facts = useRef(savedFacts);
   const lockNow = useCallback(() => {
     clearKeyRoot();
-    setLocalPool(null);
+    epoch.current++;
+    inFlight.current = {};
+    setPools({});
+    setAddresses({});
     setPrivate({});
     setMoves({});
     setArriving([]);
   }, []);
   // A dropped pool stops its proving worker and closes its store; the keys go with it.
-  useEffect(() => () => localPool?.close(), [localPool]);
+  useEffect(() => {
+    const kept = Object.values(pools);
+    for (const p of Object.values(poolsNow.current)) if (!kept.includes(p)) p.close();
+    poolsNow.current = pools;
+  }, [pools]);
+  useEffect(() => () => Object.values(poolsNow.current).forEach((p) => p.close()), []);
 
   const pickedByHand = useRef(false);
   // A reload picks up the wallet that connected last, if it still allows this site; it never opens a prompt.
@@ -358,10 +372,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     }
   }, [settings]);
 
-  const unlocked =
-    !!localPool && !!account && localPool.account.toLowerCase() === account.toLowerCase();
-  // Open for the chain on screen; a pool opened on another chain stays out of sight here.
-  const here = unlocked && localPool.chain === chain;
+  const owns = (p: LocalPool) => !!account && p.account.toLowerCase() === account.toLowerCase();
+  const unlocked = Object.values(pools).some(owns);
+  // The pool of the chain on screen; another chain's pool stays out of sight here.
+  const localPool = pools[chain] ?? null;
+  const here = !!localPool && owns(localPool);
 
   // Locks the private balance after a quiet spell, so an unattended screen stops showing it.
   useEffect(() => {
@@ -517,6 +532,78 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     );
   }, []);
 
+  const openPools = useCallback(
+    async (first: ChainId) => {
+      const p = injected();
+      const owner = account;
+      if (!p || !owner || !poolChain(first)) throw new Error('Connect a wallet first.');
+      const started = epoch.current;
+      const { openLocalPool } = await import('../private/localPool');
+      const openOne = (id: ChainId) => {
+        const running = inFlight.current[id];
+        if (running) return running;
+        const run = (async () => {
+          const target = poolChain(id)!;
+          const [rpcUrl, relayRouter] = await Promise.all([
+            rpcFor(id, settings.rpc || undefined),
+            // Unreadable means no check this session, never a refused relayer.
+            readRelayRouter(id).catch(() => null),
+          ]);
+          const relayers = id === 'local' ? localRelayers : registryRelayers;
+          const pool = await openLocalPool(target, p, owner, relayers, rpcUrl, relayRouter);
+          if (epoch.current !== started) {
+            pool.close();
+            return;
+          }
+          setPools((m) => ({ ...m, [id]: pool }));
+          setAddresses((m) => ({ ...m, [id]: pool.mainAddress }));
+          showLocal(pool);
+          // Opened within a minute of a deposit, the scan stops short of it: read on until this moment is in.
+          void pool
+            .head()
+            .then((head) =>
+              scannedPast(
+                pool,
+                async () => {
+                  const found = await pool.sync();
+                  if (found > 0 || pool.hasScanned(head)) showLocal(pool);
+                  return found;
+                },
+                head,
+              ),
+            )
+            .catch(() => undefined);
+          void pool
+            .waitingWithdrawals()
+            .then((list) => {
+              if (list.length > 0)
+                notify(
+                  `A withdrawal on ${chainOf(id).name} hasn’t reached its wallet. Open Withdraw to finish it.`,
+                );
+            })
+            // Withdraw reads them again when it opens.
+            .catch(() => undefined);
+        })().finally(() => {
+          if (inFlight.current[id] === run) delete inFlight.current[id];
+        });
+        inFlight.current[id] = run;
+        return run;
+      };
+      // The chain on screen first: it asks for the signature if the tab holds no sealed root.
+      if (!poolsNow.current[first]) await openOne(first);
+      // The rest open from that root in the background. Only chains signed by the same message, and only while the
+      // root is sealed in the tab, so this never asks the wallet again.
+      const home = keyRootChainOf(poolChain(first)!).chainId;
+      if (!hasKeyRoot(home, owner)) return;
+      for (const id of poolChainIds) {
+        if (id === first || poolsNow.current[id] || keyRootChainOf(poolChain(id)!).chainId !== home)
+          continue;
+        void openOne(id).catch(() => undefined);
+      }
+    },
+    [account, settings.rpc, showLocal, notify],
+  );
+
   const value = useMemo<Session>(
     () => ({
       connected: !!account,
@@ -596,7 +683,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       privateBalance: privateByChain[chain] ?? ZERO,
       activity: allActivity.filter((a) => a.chain === chain),
       allActivity,
-      moorAddress: here ? localAddress : '',
+      moorAddress: here ? (addresses[chain] ?? '') : '',
       settings,
       setSettings: (patch) => setAll((s) => ({ ...s, ...patch })),
       connect: (provider, name) => {
@@ -649,45 +736,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       // The engine is loaded on demand, only on a chain with a deployed pool.
       ...(poolChain(chain)
         ? {
-            openLocal: async () => {
-              const p = injected();
-              const target = poolChain(chain);
-              if (!target || !p || !account) throw new Error('Connect a wallet first.');
-              const [{ openLocalPool }, rpcUrl, relayRouter] = await Promise.all([
-                import('../private/localPool'),
-                rpcFor(chain, settings.rpc || undefined),
-                // Unreadable means no check this session, never a refused relayer.
-                readRelayRouter(chain).catch(() => null),
-              ]);
-              const relayers = chain === 'local' ? localRelayers : registryRelayers;
-              const pool = await openLocalPool(target, p, account, relayers, rpcUrl, relayRouter);
-              setLocalPool(pool);
-              setLocalAddress(pool.mainAddress);
-              showLocal(pool);
-              // Opened within a minute of a deposit, the scan stops short of it: read on until this moment is in.
-              void pool
-                .head()
-                .then((head) =>
-                  scannedPast(
-                    pool,
-                    async () => {
-                      const found = await pool.sync();
-                      if (found > 0 || pool.hasScanned(head)) showLocal(pool);
-                      return found;
-                    },
-                    head,
-                  ),
-                )
-                .catch(() => undefined);
-              void pool
-                .waitingWithdrawals()
-                .then((list) => {
-                  if (list.length > 0)
-                    notify('A withdrawal hasn’t reached its wallet. Open Withdraw to finish it.');
-                })
-                // Withdraw reads them again when it opens.
-                .catch(() => undefined);
-            },
+            openLocal: () => openPools(chain),
           }
         : {}),
       syncLocal: async () => {
@@ -721,7 +770,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       annotate,
       lockNow,
       localPool,
-      localAddress,
+      addresses,
+      openPools,
       showLocal,
       arriving,
     ],

@@ -194,3 +194,6 @@ const POOL_CHAINS: Partial<Record<ChainId, PoolChain | null>> = {
 };
 
 export const poolChain = (id: ChainId): PoolChain | null => POOL_CHAINS[id] ?? null;
+
+/** Every chain this build has a pool for. */
+export const poolChainIds = (Object.keys(POOL_CHAINS) as ChainId[]).filter((id) => POOL_CHAINS[id]);
