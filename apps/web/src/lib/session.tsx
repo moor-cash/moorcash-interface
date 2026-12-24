@@ -39,6 +39,7 @@ import {
 import { scannedPast, type Arriving } from './catchUp';
 import { forgetWallet, lastWalletAccount, rememberWallet } from './lastWallet';
 import { poolChain } from './poolChains';
+import { clearKeyRoot, hasKeyRoot, keepKeyRootFor } from '../private/keyRootSession';
 import { MAX_SLIPPAGE } from './split';
 import { localRelayers, readRelayRouter, registryRelayers } from './registry';
 import { useCustomTokens } from './tokens';
@@ -262,6 +263,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [savedFacts] = useState(loadFacts);
   const facts = useRef(savedFacts);
   const lockNow = useCallback(() => {
+    clearKeyRoot();
     setLocalPool(null);
     setPrivate({});
     setMoves({});
@@ -337,6 +339,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     if (!p?.on || !account) return;
     const onAccounts = (...args: unknown[]) => {
       const next = (args[0] as string[] | undefined)?.[0];
+      // Some wallets repeat the same account when the page subscribes; only a real change locks.
+      if (next && next.toLowerCase() === account.toLowerCase()) return;
       lockNow();
       setPublic({});
       if (next) setAccount(next);
@@ -361,12 +365,23 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   // Locks the private balance after a quiet spell, so an unattended screen stops showing it.
   useEffect(() => {
-    if (!unlocked || !settings.autoLock) return;
+    if (!unlocked) return;
+    if (!settings.autoLock) {
+      keepKeyRootFor(null);
+      return;
+    }
     const ms = settings.autoLock * 60_000;
+    // The sealed root a reload opens from lapses with the same quiet spell.
+    keepKeyRootFor(ms);
+    let kept = Date.now();
     let timer = window.setTimeout(lockNow, ms);
     const reset = () => {
       window.clearTimeout(timer);
       timer = window.setTimeout(lockNow, ms);
+      if (Date.now() - kept > 30_000) {
+        kept = Date.now();
+        keepKeyRootFor(ms);
+      }
     };
     const events = ['pointerdown', 'keydown'] as const;
     events.forEach((e) => window.addEventListener(e, reset));
@@ -714,6 +729,20 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       arriving,
     ],
   );
+
+  // A reload of a tab whose private balance was open opens it again from the sealed root, with no wallet prompt.
+  const reopened = useRef('');
+  const { openLocal } = value;
+  useEffect(() => {
+    const target = poolChain(chain);
+    if (!openLocal || !account || unlocked || !target || !hasKeyRoot(target.chainId, account))
+      return;
+    const id = `${chain}:${account.toLowerCase()}`;
+    if (reopened.current === id) return;
+    reopened.current = id;
+    // A failed reopen leaves the usual sign-to-open gate.
+    openLocal().catch(clearKeyRoot);
+  }, [openLocal, account, chain, unlocked]);
 
   const status = useMemo<SessionStatus>(
     () => ({

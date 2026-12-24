@@ -90,6 +90,7 @@ import { fromUnits, toUnits } from '../lib/units';
 import { FeeNoteShort, smallerAmountHelps } from './feeNoteShort';
 import { depositLimit, POOL_ERRORS, poolError } from './poolErrors';
 import { rememberChecked, signedBefore } from './keyRootCheck';
+import { loadKeyRoot, saveKeyRoot } from './keyRootSession';
 
 /**
  * The Moor engine for one deployed pool (poolChains.ts): keys from a wallet signature, a scanner over the pool's
@@ -381,21 +382,29 @@ export async function openLocalPool(
   /** Before every wallet request: the user can change the wallet's network at any time. */
   const onThisChain = () => matchWalletChain(provider, chain.id, chain.name, chain.native);
 
-  await onThisChain();
-  const typed = keyRootTypedData(chain.chainId);
-  let signatures: [Hex, Hex];
-  try {
-    const first = await wallet.signTypedData(typed);
-    // A signature that already passed the twice-over check on this device is that same one again.
-    const again = signedBefore(chain.chainId, account, first);
-    signatures = [first, again ? first : await wallet.signTypedData(typed)];
-  } catch (e) {
-    if (isRejection(e)) throw new RejectedError('You rejected the signature in your wallet.');
-    throw e;
+  // A reload of this tab opens from the sealed root kept at the last sign-in, without asking the wallet again.
+  const root = (await loadKeyRoot(chain.chainId, account)) ?? (await signForKeyRoot());
+  const keys = deriveShieldedKeys(root, evmChain(chain.chainId));
+
+  async function signForKeyRoot(): Promise<Uint8Array> {
+    await onThisChain();
+    const typed = keyRootTypedData(chain.chainId);
+    let signatures: [Hex, Hex];
+    try {
+      const first = await wallet.signTypedData(typed);
+      // A signature that already passed the twice-over check on this device is that same one again.
+      const again = signedBefore(chain.chainId, account, first);
+      signatures = [first, again ? first : await wallet.signTypedData(typed)];
+    } catch (e) {
+      if (isRejection(e)) throw new RejectedError('You rejected the signature in your wallet.');
+      throw e;
+    }
+    await verifyKeyRootSignatures({ address: account, chainId: chain.chainId, signatures });
+    rememberChecked(chain.chainId, account, signatures[0]);
+    const fresh = keyRootFromSignature(signatures[0]);
+    await saveKeyRoot(chain.chainId, account, fresh);
+    return fresh;
   }
-  await verifyKeyRootSignatures({ address: account, chainId: chain.chainId, signatures });
-  rememberChecked(chain.chainId, account, signatures[0]);
-  const keys = deriveShieldedKeys(keyRootFromSignature(signatures[0]), evmChain(chain.chainId));
 
   const pool = await readPoolContext(client, chain.pool);
   const router = relayRouter ? getAddress(relayRouter) : undefined;

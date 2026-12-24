@@ -1,6 +1,6 @@
 # Privacy Policy
 
-Last Updated: December 23, 2026
+Last Updated: December 24, 2026
 
 ## Introduction
 
@@ -30,13 +30,14 @@ We collect nothing automatically. The Interface does not send your wallet addres
 
 The Interface does keep some information in your own browser so it works after a reload. It stays on your device and never reaches us:
 
-| What                                                                                                                                         | Where                | Why                                                                    |
-| -------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- | ---------------------------------------------------------------------- |
-| Your settings: price protection, who sends private transactions, a pinned relayer, a custom RPC address, hidden balances, the auto-lock time | `localStorage`       | So your choices survive a reload                                       |
-| Light or dark theme, and whether you have seen the intro                                                                                     | `localStorage`       | Display only                                                           |
-| Your private balance cache: the notes you own, the parts of the pool's record the Interface has read, what you have sent and swapped         | IndexedDB, encrypted | So the Interface does not have to read the whole chain again each time |
-| Tokens you added by address, and tokens found in the pool: each one's address, symbol, name and decimals                                     | `localStorage`       | So those tokens stay in your lists after a reload                      |
-| Trading volume of the listed tokens, the same for everyone                                                                                   | `localStorage`       | So the token list opens in order without asking again                  |
+| What                                                                                                                                         | Where                | Why                                                                                                   |
+| -------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- | ----------------------------------------------------------------------------------------------------- |
+| Your settings: price protection, who sends private transactions, a pinned relayer, a custom RPC address, hidden balances, the auto-lock time | `localStorage`       | So your choices survive a reload                                                                      |
+| Light or dark theme, and whether you have seen the intro                                                                                     | `localStorage`       | Display only                                                                                          |
+| Your private balance cache: the notes you own, the parts of the pool's record the Interface has read, what you have sent and swapped         | IndexedDB, encrypted | So the Interface does not have to read the whole chain again each time                                |
+| While your private balance is open: its key root, sealed under a browser key that cannot be exported                                         | `sessionStorage`     | So a reload of the tab opens it without a new signature; deleted when the tab closes or the app locks |
+| Tokens you added by address, and tokens found in the pool: each one's address, symbol, name and decimals                                     | `localStorage`       | So those tokens stay in your lists after a reload                                                     |
+| Trading volume of the listed tokens, the same for everyone                                                                                   | `localStorage`       | So the token list opens in order without asking again                                                 |
 
 The private balance cache is encrypted with a key derived from your viewing keys. Someone who copies the database file without your keys sees only ciphertext.
 

@@ -21,8 +21,9 @@ Each chain has its own message and its own keys, so you sign once per chain and 
 
 ## Where the keys live
 
-- In the page's memory only. They are never written to storage and never sent anywhere.
-- They are dropped when you lock the app, close the tab, or when auto-lock runs, after 15 minutes by default.
+- In the page's memory while your private balance is open. They are never sent anywhere.
+- So a reload does not ask for the signature again, the tab keeps the key root sealed with AES-GCM under a browser key that cannot be exported. The sealed copy sits in `sessionStorage`, which the browser deletes when the tab closes. Copied to another device it cannot be opened.
+- The keys and the sealed copy are dropped when you lock the app, disconnect, switch account, close the tab, or when auto-lock runs, after 15 minutes by default. With auto-lock off, the sealed copy lasts until the tab closes.
 - The local cache of your notes is encrypted with a key derived from your viewing keys. Someone who copies the database without your keys sees only ciphertext.
 
 ## What follows

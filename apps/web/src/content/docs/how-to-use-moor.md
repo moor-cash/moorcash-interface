@@ -21,7 +21,7 @@ updated: 2026-12-21
 
 Connect your wallet. To open your private balance, the wallet asks you to sign a message called "Moor account key". In the wallet it reads "Moor account key v1". This is not a transaction and costs nothing.
 
-The first time on a device, the app asks your wallet to sign it twice, to check that the wallet gives the same signature each time. After that it asks once. Each chain has its own message and its own keys, so you sign once per chain. The same wallet always gives the same keys on a chain, so you can unlock from any browser.
+The first time on a device, the app asks your wallet to sign it twice, to check that the wallet gives the same signature each time. After that it asks once. Reloading the same tab opens your private balance again without asking, until you lock, disconnect, close the tab or auto-lock runs. Each chain has its own message and its own keys, so you sign once per chain. The same wallet always gives the same keys on a chain, so you can unlock from any browser.
 
 Two things follow from this:
 

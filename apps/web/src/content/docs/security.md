@@ -35,7 +35,7 @@ More detail: [Contracts](/docs/technical/contracts).
 
 ## Your keys
 
-- Your Moor keys come from your wallet's signature of the "Moor account key" message. They stay in the page's memory and are never stored or sent.
+- Your Moor keys come from your wallet's signature of the "Moor account key" message. They stay in the page's memory and are never sent. Until the tab closes or the app locks, the tab also keeps a sealed copy so a reload opens without signing again; it cannot be opened on another device.
 - **Only sign that message in the Moor app.** Anyone who has the signature can see and spend your private balance on that chain. A site that asks for it is trying to steal from you.
 - If you lose your wallet, you lose your private balance. There is no other recovery.
 - Auto-lock drops the keys from memory after 15 minutes by default. Lock by hand on a shared computer.
