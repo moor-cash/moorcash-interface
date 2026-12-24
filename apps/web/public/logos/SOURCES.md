@@ -89,17 +89,3 @@ Every token the app lists wears CoinGecko's image, 192 px WebP. ETH is the excep
 | usdg.webp    | USDG    | https://coin-images.coingecko.com/coins/images/51281/large/GDN_USDG_Token_200x200.png        |
 | usdt.webp    | USDT    | https://coin-images.coingecko.com/coins/images/325/large/Tether.png                          |
 | wbtc.webp    | WBTC    | https://coin-images.coingecko.com/coins/images/7598/large/WBTCLOGO.png                       |
-
-## Lending (`lending/`, added 2026-12-24)
-
-Served as the SVG files below, unchanged, after checking that they hold no scripts or outside links. The tokens are the
-collateral of the Earn vault on Robinhood Chain and are matched by address, never by name.
-
-| File           | What it marks                                          | Source URL                                             |
-| -------------- | ------------------------------------------------------ | ------------------------------------------------------ |
-| usde.svg       | USDe (0x5d3a1Ff2b6BAb83b63cd9AD0787074081a52ef34)      | https://cdn.morpho.org/assets/logos/usde.svg           |
-| syrupusdg.svg  | syrupUSDG (0x40858070814a57FdF33a613ae84fE0a8b4a874f7) | https://cdn.morpho.org/assets/logos/syrupusdg.svg      |
-| mglo.svg       | mGLO (0xFEd493F38c1aAcb4EA4e6A11F8b9287849EE0096)      | https://cdn.morpho.org/assets/logos/mglo.svg           |
-| spusdg.svg     | spUSDG (0xde770c84FE66E063336b31737cFE9790f18c4087)    | https://cdn.morpho.org/assets/logos/spusdg.svg         |
-| morpho.svg     | Morpho                                                 | https://cdn.morpho.org/assets/logos/morpho.svg         |
-| steakhouse.svg | Steakhouse Financial, the vault's curator              | https://cdn.morpho.org/v2/assets/images/steakhouse.svg |

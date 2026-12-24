@@ -416,7 +416,7 @@ body:not([data-home]) .act.act--soft {
   box-shadow: none;
 }
 
-/* Portfolio lower row: tokens take the wide left column; Earn sits over recent activity on the right. */
+/* Portfolio lower row: tokens take the wide left column, recent activity sits on the right. */
 @media (min-width: 1081px) {
   .pfd .pfd__lower {
     grid-template-columns: minmax(0, 1fr) 360px;
@@ -425,7 +425,7 @@ body:not([data-home]) .act.act--soft {
 .pfd .pfd__lower > .pfd__tokens {
   order: 1;
 }
-.pfd .pfd__lower > .pfd__aside {
+.pfd .pfd__lower > .pfd__recent {
   order: 2;
 }
 

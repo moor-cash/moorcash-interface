@@ -298,11 +298,6 @@
   gap: 16px;
   align-items: start;
 }
-.pfd__aside {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 16px;
-}
 .pfd__split,
 .pfd__perf,
 .pfd__recent,
@@ -327,8 +322,8 @@
   line-height: 18px;
   color: var(--ink-3);
 }
-/* The narrow column's cards put their note under the title, in line with the words rather than the tag. */
-.pfd__aside .pfd__card-head p {
+/* The narrow activity card puts its note under the title, in line with the words rather than the tag. */
+.pfd__recent .pfd__card-head p {
   flex-basis: 100%;
   margin-left: 18px;
 }
@@ -1718,7 +1713,7 @@ li.pfd__row {
   transition: color var(--d-base) var(--ease-out);
 }
 
-/* ---- Narrower: one column, Earn and activity under the tokens ---- */
+/* ---- Narrower: one column, activity under the tokens ---- */
 @media (max-width: 1080px) {
   .pfd__lower {
     grid-template-columns: minmax(0, 1fr);
@@ -1889,11 +1884,11 @@ li.pfd__row {
     gap: 2px;
   }
   /* The overview table keeps token, value and P/L; price and balance live on the Tokens tab. */
-  .pfd__table:not(.pfd__table--full, .pfd__table--acts, .pfd__table--earn)
+  .pfd__table:not(.pfd__table--full, .pfd__table--acts)
     :is(th, td):is(:nth-child(2), :nth-child(3)) {
     display: none;
   }
-  .pfd__table:not(.pfd__table--full, .pfd__table--acts, .pfd__table--earn) td:first-child {
+  .pfd__table:not(.pfd__table--full, .pfd__table--acts) td:first-child {
     white-space: normal;
   }
 }

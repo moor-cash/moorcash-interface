@@ -499,17 +499,14 @@
 /* With price and balance hidden, the token column takes all the room left by value and chain, so names keep to one
    line and only truncate when they truly run out of space. */
 @media (max-width: 420px) {
-  .pfd .pfd__table:not(.pfd__table--full, .pfd__table--acts, .pfd__table--earn) th:first-child {
+  .pfd .pfd__table:not(.pfd__table--full, .pfd__table--acts) th:first-child {
     width: 100%;
   }
-  .pfd .pfd__table:not(.pfd__table--full, .pfd__table--acts, .pfd__table--earn) td:first-child {
+  .pfd .pfd__table:not(.pfd__table--full, .pfd__table--acts) td:first-child {
     max-width: 0;
     white-space: nowrap;
   }
-  .pfd
-    .pfd__table:not(.pfd__table--full, .pfd__table--acts, .pfd__table--earn)
-    td:first-child
-    .pfd__coin {
+  .pfd .pfd__table:not(.pfd__table--full, .pfd__table--acts) td:first-child .pfd__coin {
     max-width: 100%;
   }
 }

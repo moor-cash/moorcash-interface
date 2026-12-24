@@ -320,8 +320,8 @@ export function callsHop(calls: Call[]): SwapHop {
 
 /**
  * Storage slots that hold a token's balance and allowance mappings, found by probing: plain contracts keep them near
- * slot 0 (Morpho's vaults at 12 and 13), OpenZeppelin's upgradeable v4 contracts at 51 and 52 (Robinhood Chain's WETH), and OpenZeppelin v5's at
- * its ERC-7201 namespace and the slot after (the tokenized stocks, AAPL among them).
+ * slot 0, OpenZeppelin's upgradeable v4 contracts at 51 and 52 (Robinhood Chain's WETH), and OpenZeppelin v5's at its
+ * ERC-7201 namespace and the slot after (the tokenized stocks, AAPL among them).
  */
 const slotCache = new Map<string, { balance: bigint; allowance: bigint }>();
 const OZ_ERC20_NAMESPACE = 0x52c63247e1f47db19d5ce0460030c497f067ca4cebf71ba98eeadabe20bace00n;

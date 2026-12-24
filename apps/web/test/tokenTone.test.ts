@@ -1,13 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { EARN_VAULTS } from '../src/lib/earnVaults';
 import { segmentsOf, tokenTone } from '../src/lib/tokenTone';
 
 describe('token colours', () => {
-  it('gives a vault share the colour of what it lends', () => {
-    expect(tokenTone(EARN_VAULTS[0]!.symbol)).toBe(tokenTone(EARN_VAULTS[0]!.asset));
-  });
-
   it('gives a token Moor does not list the colour of its disc, the same each time', () => {
     expect(tokenTone('WOOF·aF3D')).toMatch(/^var\(--hue-\w+\)$/);
     expect(tokenTone('WOOF·aF3D')).toBe(tokenTone('WOOF·01b2'));

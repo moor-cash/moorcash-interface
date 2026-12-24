@@ -1,7 +1,6 @@
 import type { SplitFile } from '@moor/shielded';
 
 import { CHAINS, type ChainId } from './chains';
-import { EARN_VAULTS } from './earnVaults';
 import type { Symbol } from './market';
 import { LOCAL_CHAIN, type LocalChain } from './localChain';
 import { NETWORKS } from './onchain';
@@ -182,19 +181,13 @@ function deployed(id: LiveChainId): PoolChain | null {
   };
 }
 
-/** What a private balance can hold on a chain: its listed tokens and the shares of its lending vaults. */
-const tokensOn = (id: ChainId) => [
-  ...Object.entries(NETWORKS[id].tokens).map(([symbol, t]) => ({
+/** The chain's listed tokens, as its pool knows them. */
+const tokensOn = (id: ChainId) =>
+  Object.entries(NETWORKS[id].tokens).map(([symbol, t]) => ({
     symbol,
     address: t!.address as `0x${string}`,
     decimals: t!.decimals,
-  })),
-  ...EARN_VAULTS.filter((v) => v.chain === id).map(({ symbol, address, decimals }) => ({
-    symbol,
-    address,
-    decimals,
-  })),
-];
+  }));
 
 function local(chain: LocalChain): PoolChain {
   return {

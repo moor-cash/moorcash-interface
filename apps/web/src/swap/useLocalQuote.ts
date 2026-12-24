@@ -1,13 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import {
-  NO_ROUTE,
-  TOO_LARGE,
-  VAULT_FULL,
-  VAULT_SHORT,
-  tokenInfo,
-  type ChainId,
-  type Symbol,
-} from '../lib/market';
+import { NO_ROUTE, TOO_LARGE, tokenInfo, type ChainId, type Symbol } from '../lib/market';
 import { untilAnswered } from '../lib/keepAsking';
 import { localToken, useLocalAction } from '../lib/localAction';
 import { NETWORKS } from '../lib/onchain';
@@ -18,7 +10,7 @@ import type { LocalQuote } from '../private/localPool';
 export const QUOTE_REFRESH_MS = 60_000;
 
 /** Reasons a quote gives that the button can say as they are. */
-const KNOWN = new Set<string>([NO_ROUTE, TOO_LARGE, VAULT_FULL, VAULT_SHORT]);
+const KNOWN = new Set<string>([NO_ROUTE, TOO_LARGE]);
 
 /** A token's base-unit decimals on a chain; market.ts decimals are display places. Native coins have 18. */
 export const baseUnits = (chain: ChainId, s: Symbol) =>

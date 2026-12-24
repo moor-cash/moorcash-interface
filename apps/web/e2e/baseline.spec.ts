@@ -10,7 +10,6 @@ const PAGES: { path: string; tab?: string; shows: string }[] = [
   { path: '/portfolio', shows: '.pfd__pnl' },
   { path: '/portfolio', tab: 'Tokens', shows: '.pfd__table--full .pfd__row' },
   { path: '/portfolio', tab: 'Activity', shows: '.pfd__table--acts .pfd__row' },
-  { path: '/portfolio', tab: 'Earn', shows: '.pfd__table--earn .pfd__row' },
   { path: '/swap', shows: '#panel' },
   { path: '/vote', shows: '.vhead__title' },
   { path: '/relayers', shows: '.vhead__title' },

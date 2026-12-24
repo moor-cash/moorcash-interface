@@ -102,13 +102,13 @@ describe('portfolio dashboard', () => {
     expect(within(table).getAllByRole('row')).toHaveLength(4);
   });
 
-  it('shows the address, the network filter and the four views', () => {
+  it('shows the address, the network filter and the three views', () => {
     renderPage();
     expect(screen.getByRole('heading', { level: 1, name: 'Portfolio' })).toBeInTheDocument();
     expect(screen.getByText('0x0000…00a1')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Network: All networks' })).toBeInTheDocument();
     const tabs = screen.getAllByRole('tab');
-    expect(tabs.map((t) => t.textContent)).toEqual(['Overview', 'Tokens', 'Activity', 'Earn']);
+    expect(tabs.map((t) => t.textContent)).toEqual(['Overview', 'Tokens', 'Activity']);
     expect(tabs[0]).toHaveAttribute('aria-selected', 'true');
   });
 
@@ -295,12 +295,11 @@ describe('portfolio dashboard', () => {
   });
 
   it('lists 20 tokens to a page on the Tokens tab, largest first', () => {
-    const listed = TOKENS.filter((t) => !t.earn);
-    setPrices(Object.fromEntries(listed.map((t) => [t.symbol, 1])));
+    setPrices(Object.fromEntries(TOKENS.map((t) => [t.symbol, 1])));
     session.publicByChain = {
       base: {
         ...ZERO_BALANCES,
-        ...Object.fromEntries(listed.map((t, i) => [t.symbol, listed.length - i])),
+        ...Object.fromEntries(TOKENS.map((t, i) => [t.symbol, TOKENS.length - i])),
       },
     };
     Element.prototype.scrollIntoView = vi.fn();
@@ -309,16 +308,16 @@ describe('portfolio dashboard', () => {
     const rows = () => within(screen.getByRole('table')).getAllByRole('row').slice(1);
     const pager = within(screen.getByRole('navigation', { name: 'Token pages' }));
     expect(rows()).toHaveLength(20);
-    expect(rows()[0]).toHaveTextContent(listed[0]!.name);
-    expect(pager.getByText(`1–20 of ${listed.length}`)).toBeInTheDocument();
+    expect(rows()[0]).toHaveTextContent(TOKENS[0]!.name);
+    expect(pager.getByText(`1–20 of ${TOKENS.length}`)).toBeInTheDocument();
     fireEvent.click(pager.getByRole('button', { name: 'Page 2' }));
-    expect(rows()).toHaveLength(listed.length - 20);
-    expect(rows()[0]).toHaveTextContent(listed[20]!.name);
+    expect(rows()).toHaveLength(TOKENS.length - 20);
+    expect(rows()[0]).toHaveTextContent(TOKENS[20]!.name);
 
     // Turning the order around starts again from the first page.
     fireEvent.click(screen.getByRole('button', { name: 'Value' }));
-    expect(pager.getByText(`1–20 of ${listed.length}`)).toBeInTheDocument();
-    expect(rows()[0]).toHaveTextContent(listed.at(-1)!.name);
+    expect(pager.getByText(`1–20 of ${TOKENS.length}`)).toBeInTheDocument();
+    expect(rows()[0]).toHaveTextContent(TOKENS.at(-1)!.name);
   });
 
   it('lists the five largest tokens of a side and leaves the rest to the Tokens tab', () => {
@@ -504,7 +503,6 @@ describe('portfolio before a wallet is connected', () => {
   it('moves the focus to the tab of the view a link inside the overview opens', () => {
     renderPage();
     for (const [link, tab] of [
-      ['View all Earn', 'Earn'],
       ['View all tokens', 'Tokens'],
       ['View all activity', 'Activity'],
     ] as const) {

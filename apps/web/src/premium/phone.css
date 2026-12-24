@@ -110,7 +110,7 @@
 /* The overview table keeps token, value and chain until all five columns fit. */
 @media (max-width: 560px) {
   .pfd
-    .pfd__table:not(.pfd__table--full, .pfd__table--acts, .pfd__table--earn)
+    .pfd__table:not(.pfd__table--full, .pfd__table--acts)
     :is(th, td):is(:nth-child(2), :nth-child(3)) {
     display: none;
   }

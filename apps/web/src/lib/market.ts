@@ -1,7 +1,6 @@
 import { CHAINS, type Chain, type ChainId } from './chains';
 import { LOCAL_CHAIN } from './localChain';
 import { isBypassing } from './bypass';
-import { EARN_VAULTS, earnVaultOf } from './earnVaults';
 import { NETWORKS } from './onchain';
 import { poolChain } from './poolChains';
 import { ROBINHOOD_TOKENS, type RobinhoodSymbol, type TokenCategory } from './robinhoodTokens';
@@ -26,8 +25,6 @@ export type Token = {
   name: string;
   decimals: number;
   category?: TokenCategory;
-  /** A lending vault's share token (earnVaults.ts). */
-  earn?: boolean;
   /** Set for a token MOOR does not list: anyone can deploy a contract with any name (ADR-0047). */
   custom?: CustomToken;
 };
@@ -48,8 +45,6 @@ export const TOKENS: Token[] = [
     // Bitcoin's own eight places; the 18 of the others would only be noise.
     decimals: decimals === 8 ? 8 : 6,
   })),
-  // Held through the Earn page and shown in Portfolio, but no token list offers them.
-  ...EARN_VAULTS.map(({ symbol, name }) => ({ symbol, name, decimals: 6, earn: true })),
 ];
 
 const customInfo = (t: CustomToken): Token => ({
@@ -190,20 +185,7 @@ export const setPrices = (next: Partial<Record<Symbol, number>>) => {
   Object.assign(PRICE, next);
 };
 
-/** What one share of each lending vault is worth in the vault's asset, once read from the chain (earn.ts). */
-const SHARE_PRICE: Partial<Record<Symbol, number>> = {};
-
-export const setSharePrice = (s: Symbol, price: number) => {
-  SHARE_PRICE[s] = price;
-};
-
-export const priceOf = (s: Symbol): number | null => {
-  const vault = earnVaultOf(s);
-  if (!vault) return PRICE[s] ?? null;
-  const asset = PRICE[vault.asset];
-  const share = SHARE_PRICE[s];
-  return asset === undefined || share === undefined ? null : asset * share;
-};
+export const priceOf = (s: Symbol): number | null => PRICE[s] ?? null;
 
 /** Dollar value of an amount, or null while its price is unknown. */
 export const usdOf = (amount: number, s: Symbol): number | null => {
@@ -227,12 +209,6 @@ export const NO_ROUTE = 'No Uniswap pool trades this pair';
 
 /** A swap quote's error when the only market for the pair would leave part of the amount unspent. */
 export const TOO_LARGE = 'More than this market can fill';
-
-/** A quote's error when a lending vault has lent out too much to pay a withdrawal of this size now (earnRoute.ts). */
-export const VAULT_SHORT = 'More than the vault can pay right now';
-
-/** A quote's error when a lending vault takes no deposit of this size now (earnRoute.ts). */
-export const VAULT_FULL = 'The vault can’t take this deposit now';
 
 /** The least native coin worth depositing just to pay relayers. */
 const FEE_TOP_UP_USD = 5;

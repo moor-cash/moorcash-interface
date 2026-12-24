@@ -67,7 +67,6 @@ import {
   type Hex,
   type PublicClient,
 } from 'viem';
-import { EARN_VAULTS } from '../lib/earnVaults';
 import { NO_ROUTE, TOO_LARGE } from '../lib/market';
 import { NoAnswerError, silentLine, unanswered, untilAnswered } from '../lib/keepAsking';
 import { landed } from '../lib/landed';
@@ -76,7 +75,6 @@ import { matchWalletChain, nodesOf, type Eip1193 } from '../lib/onchain';
 import type { PoolChain, PoolToken } from '../lib/poolChains';
 import type { Move } from '../lib/portfolioHistory';
 import { addCustomToken, customTokenAt, customTokens, readToken } from '../lib/tokens';
-import { earnRoute } from './earnRoute';
 import { gasWithRoom } from './gasLimit';
 import { launchpadRoute } from './launchpads';
 import {
@@ -654,21 +652,6 @@ export async function openLocalPool(
     if (venue?.kind !== 'uniswap') return null;
     const typed = (a: Address, b: Address, amount: bigint) =>
       bestRoute(quoteClient, venue, a, b, amount);
-    const vault = EARN_VAULTS.find(
-      (v) =>
-        v.chain === chain.id &&
-        [tokenIn, tokenOut].some((t) => t.toLowerCase() === v.address.toLowerCase()),
-    );
-    if (vault)
-      return earnRoute(
-        quoteClient,
-        await adapterAddress(),
-        vault,
-        tokenIn,
-        tokenOut,
-        amountIn,
-        typed,
-      );
     const { pons } = venue;
     if (!pons) return typed(tokenIn, tokenOut, amountIn);
     const [plain, launchpad] = await Promise.all([

@@ -1,4 +1,3 @@
-import { earnVaultOf } from './earnVaults';
 import type { ListedSymbol, Symbol } from './market';
 import { plainSymbol } from './tokens';
 
@@ -41,11 +40,9 @@ export function markTone(symbol: Symbol) {
   return `var(--hue-${MARK_HUES[seed % MARK_HUES.length]!})`;
 }
 
-/** The colour that stands for a token: its logo's, or its disc's. A vault's share takes that of what it lends. */
-export function tokenTone(symbol: Symbol): string {
-  const shown = earnVaultOf(symbol)?.asset ?? symbol;
-  return (TONES as Partial<Record<Symbol, string>>)[shown] ?? markTone(shown);
-}
+/** The colour that stands for a token: its logo's, or its disc's. */
+export const tokenTone = (symbol: Symbol): string =>
+  (TONES as Partial<Record<Symbol, string>>)[symbol] ?? markTone(symbol);
 
 /** `symbol` is missing on the stretch that gathers the smallest tokens. */
 export type Segment = { key: string; symbol?: Symbol; v: number; tone: string };
