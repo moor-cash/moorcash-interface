@@ -68,9 +68,6 @@
     height: 30px;
   }
 
-  .home .fr-poster__points {
-    margin-top: 32px !important;
-  }
   .home .art-flow__pin {
     height: calc(100svh - 64px - var(--tabbar));
   }
@@ -84,8 +81,7 @@
   .home .fr-section {
     padding-top: 88px;
   }
-  .home .hx-title,
-  .home .fr-poster h2 {
+  .home .hx-title {
     font-size: clamp(34px, 10vw, 42px);
     line-height: 1.04;
     letter-spacing: -0.05em;
@@ -198,20 +194,6 @@
     margin-top: 20px;
     padding-top: 0;
     border-top: 0;
-  }
-
-  /* ---- Wallet: the whole phone in view ---- */
-  .home .fr-poster__phone {
-    margin: 28px 0 32px;
-  }
-  .home .fr-poster .art-phone {
-    zoom: 0.86;
-  }
-  .home .fr-poster__points {
-    display: none;
-  }
-  .home .fr-poster ul.fr-stores {
-    margin-top: 20px;
   }
 
   /* ---- Send: the explorer slides out from under the send screen ---- */

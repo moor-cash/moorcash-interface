@@ -2,7 +2,6 @@ import '../home/home.css';
 import '../home/tailwind.css';
 import '../home/sections.css';
 import '../home/art/art.css';
-import '../home/art/wallet.css';
 import '../home/art/closing.css';
 import '../home/art/layout.css';
 import '../home/art/free.css';
@@ -26,7 +25,6 @@ import { FlipButton } from '../swap/parts';
 import { Products } from '../home/Products';
 import { Relayer } from '../home/Relayer';
 import { Technology } from '../home/Technology';
-import { Wallet } from '../home/Wallet';
 // Last, so it can restyle what the sections above bring with them.
 import '../home/phone.css';
 
@@ -298,7 +296,6 @@ export default function HomePage() {
       <Hero />
       <Products />
       <Technology />
-      <Wallet />
       <Relayer />
       <Privacy />
       <Explore />

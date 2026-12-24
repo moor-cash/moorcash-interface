@@ -145,89 +145,6 @@
   gap: 12px;
 }
 
-/* ---- Wallet: a poster with the phone set into the headline ---- */
-.home .fr-poster {
-  width: var(--wrap);
-  margin: 0 auto;
-}
-.home .fr-poster :is(h2, h3, p) {
-  margin: 0;
-}
-.home .fr-poster h2 {
-  font-size: 44px;
-  font-weight: 500;
-  line-height: 1.02;
-  letter-spacing: -0.05em;
-  color: var(--ink);
-}
-.home .fr-poster h2 span:last-child {
-  color: var(--hm-mute);
-}
-.home .fr-poster h3 {
-  font-size: 22px;
-  font-weight: 500;
-  line-height: 28px;
-  letter-spacing: -0.03em;
-  color: var(--ink);
-  text-wrap: balance;
-}
-.home .fr-poster__about p {
-  margin-top: 10px;
-  font-size: 16px;
-  line-height: 24px;
-  color: var(--ink-2);
-  text-wrap: pretty;
-}
-.home .fr-poster ul {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-.home .fr-poster__points li {
-  padding: 13px 0;
-  border-top: 1px solid var(--hm-edge);
-  font-size: 16px;
-  line-height: 24px;
-  color: var(--ink);
-}
-.home .fr-poster ul.fr-stores {
-  display: flex;
-  gap: 28px;
-  margin-top: 28px;
-}
-.home .fr-stores li {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  font-size: 15px;
-  font-weight: 540;
-  line-height: 19px;
-  white-space: nowrap;
-  color: var(--ink);
-}
-.home .fr-stores svg {
-  width: 25px;
-  height: 25px;
-}
-.home .fr-stores small {
-  display: block;
-  font-size: 12px;
-  font-weight: 420;
-  line-height: 16px;
-  color: var(--hm-mute);
-}
-.home .fr-poster__phone {
-  margin: 44px 0;
-}
-.home .fr-poster .art-phone {
-  position: relative;
-  top: 0;
-  left: auto;
-  width: 320px;
-  max-width: 100%;
-  margin: 0 auto;
-}
-
 /* ---- Relayer: what is said under the mockup ---- */
 .home .fr-relay {
   margin-top: 56px;
@@ -345,69 +262,11 @@
     margin-top: 72px;
   }
 
-  .home .fr-poster {
-    position: relative;
-    width: min(1440px, 100vw - 80px);
-    height: 1010px;
-  }
-  .home .fr-poster h2 {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    font-size: min(104px, 6vw);
-    line-height: 1.1;
-    letter-spacing: -0.06em;
-  }
-  .home .fr-poster h2 span:first-child {
-    grid-column: 1 / -1;
-    text-align: center;
-  }
-  /* Half the phone and a word space keep the last line clear of it. */
-  .home .fr-poster h2 span:nth-child(2) {
-    padding-right: calc(var(--phone) / 2 + 0.3em);
-    text-align: right;
-  }
-  .home .fr-poster h2 span:last-child {
-    padding-left: calc(var(--phone) / 2 + 0.3em);
-  }
-  .home .fr-poster {
-    --phone: 330px;
-  }
-  .home .fr-poster__phone {
-    position: absolute;
-    left: 50%;
-    top: calc(min(104px, 6vw) * 1.1 + 30px);
-    width: var(--phone);
-    margin: 0 0 0 calc(var(--phone) / -2);
-  }
-  .home .fr-poster .art-phone {
-    width: 330px;
-  }
-  .home .fr-poster :is(.fr-poster__about, .fr-poster__points) {
-    position: absolute;
-    top: 560px;
-    width: min(300px, 23vw);
-  }
-  .home .fr-poster__about {
-    right: calc(50% + var(--phone) / 2 + 72px);
-  }
-  .home .fr-poster__points {
-    left: calc(50% + var(--phone) / 2 + 72px);
-  }
-
   .home .fr-relay {
     margin: 104px 0 0 calc(100% / 3);
   }
   .home .hm-wrap .fr-relay ul {
     grid-template-columns: repeat(3, 1fr);
     gap: 32px;
-  }
-}
-
-@media (min-width: 1280px) {
-  .home .fr-poster {
-    --phone: 396px;
-  }
-  .home .fr-poster .art-phone {
-    zoom: 1.2;
   }
 }

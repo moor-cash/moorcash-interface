@@ -36,14 +36,6 @@ The X, Discord and GitHub marks in `src/components/Socials.tsx` come from [Simpl
 released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The marks remain trademarks of their
 owners.
 
-## Phone frame
-
-- Author: Magic UI
-- Source: [Magic UI](https://github.com/magicuidesign/magicui), the `iphone` component
-- License: [MIT](https://github.com/magicuidesign/magicui/blob/main/LICENSE.md)
-- Use: the outline of the phone in the home page's wallet section (`src/components/ui/iphone.tsx`), with new colours and
-  live content on its screen.
-
 ## Uniswap Interface motion values
 
 - Author: Uniswap Labs

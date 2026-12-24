@@ -8,7 +8,6 @@
 @import 'tailwindcss/utilities.css' layer(utilities) prefix(tw) important source(none);
 
 @source './';
-@source '../components/ui';
 
 @theme inline {
   --color-*: initial;
