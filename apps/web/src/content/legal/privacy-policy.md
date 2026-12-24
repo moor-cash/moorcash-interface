@@ -13,7 +13,7 @@ Moor is live on Robinhood Chain. The other chains are not open yet. This policy 
 ## Summary
 
 - The Interface runs in your browser and keeps what it needs on your device. The only server we plan to run is one relayer, which has not started yet. Once it does, it will see the IP address and timing of the requests it serves and keep no logs of them.
-- We have no accounts, no sign-up, no email list, no analytics, no advertising and no cookies.
+- We have no accounts, no sign-up, no email list, no analytics in the app, no advertising and no cookies.
 - Your browser also talks directly to services we do not run: blockchain nodes, a price feed, a trading volume feed, other relayers and the web host that serves the files. Each of them can see your IP address.
 - Anything you do on a blockchain is public and permanent. Moor hides some links between transactions, not all of them.
 - Because we hold no personal data, there is nothing for us to sell, share, hand over or delete.
@@ -26,7 +26,7 @@ The Services have no forms, no sign-up and no contact address that sends informa
 
 ### 1.2 Information collected automatically
 
-We collect nothing automatically. The Interface does not send your wallet address, balances, keys or transaction history to us. The one server we run is a relayer, and it receives only what section 1.3 describes, when the Interface picks it to send a transaction for you.
+We collect nothing automatically. The Interface does not send your wallet address, balances, keys or transaction history to us. The one server we plan to run is a relayer, and it will receive only what section 1.3 describes, when the Interface picks it to send a transaction for you.
 
 The Interface does keep some information in your own browser so it works after a reload. It stays on your device and never reaches us:
 
@@ -38,10 +38,14 @@ The Interface does keep some information in your own browser so it works after a
 | While your private balance is open: its key root, sealed under a browser key that cannot be exported                                         | `sessionStorage`     | So a reload of the tab opens it without a new signature; deleted when the tab closes or the app locks |
 | Tokens you added by address, and tokens found in the pool: each one's address, symbol, name and decimals                                     | `localStorage`       | So those tokens stay in your lists after a reload                                                     |
 | Trading volume of the listed tokens, the same for everyone                                                                                   | `localStorage`       | So the token list opens in order without asking again                                                 |
+| For transactions sent from this device: the hash, block and fees, and who sent it                                                            | `localStorage`       | So History still shows them after a reload                                                            |
+| The name of the wallet that connected last, and for each wallet address that signed in, a tag of its signature that cannot rebuild any key   | `localStorage`       | So a reload reconnects, and a later sign-in asks for one signature instead of two                     |
+| Which notices you have read or closed                                                                                                        | `localStorage`       | So they do not come back                                                                              |
+| Public addresses of relayers that skipped their stake burn                                                                                   | `localStorage`       | So the Interface stops offering them                                                                  |
 
 The private balance cache is encrypted with a key derived from your viewing keys. Someone who copies the database file without your keys sees only ciphertext.
 
-The web host that serves the Interface can see your IP address and which files your browser asked for, like any web server. We have not chosen a host yet. We will name it here, with a link to its privacy policy, before the Interface is published.
+The web host that serves the Interface can see your IP address and which files your browser asked for, like any web server. The host is Cloudflare ([privacy policy](https://www.cloudflare.com/privacypolicy/)). It shows us traffic totals counted on its own servers, such as the number of requests per country. Nothing is added to the page for that.
 
 ### 1.3 Information seen by third-party services
 
@@ -87,7 +91,7 @@ The Interface encrypts your local balance cache and keeps your keys out of stora
 
 ### 2.4 Analytics and improvements
 
-We use no analytics. We learn what to improve from public GitHub issues and from people who choose to tell us.
+There are no analytics in the Interface. Beyond the traffic totals from our web host (section 1.2), we learn what to improve from public GitHub issues and from people who choose to tell us.
 
 ### 2.5 Communications
 
@@ -149,7 +153,7 @@ You can delete everything the Interface stores by clearing the Moor app's site d
 
 - **Keys:** in memory only, until you lock, close the tab or auto-lock runs.
 - **Settings and the encrypted balance cache:** on your device until you clear them.
-- **Web host logs:** kept by the host under its own policy. We will state the period here once a host is chosen.
+- **Web host logs:** kept by Cloudflare under its own policy.
 - **Our relayer:** nothing. It keeps no logs of the requests it serves.
 - **Third-party services:** kept by each service under its own policy.
 - **Blockchain data:** permanent. Nobody can delete it.
