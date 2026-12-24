@@ -384,8 +384,7 @@
   border-radius: 28px;
   box-shadow:
     inset 0 0 0 1px var(--hairline),
-    0 1px 2px rgb(11 13 12 / 0.04),
-    0 24px 48px -32px rgb(11 13 12 / 0.22);
+    0 1px 2px rgb(11 13 12 / 0.04);
 }
 /* On dark a drop shadow only smudges the page around the card; the hairline and top light define it. */
 [data-theme='dark'] .swapcol #panel {

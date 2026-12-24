@@ -8,7 +8,7 @@
 }
 .home .art-phone__body {
   border-radius: 56px;
-  box-shadow: 0 70px 110px -40px rgb(8 14 10 / 0.55);
+  box-shadow: none;
 }
 .home .ph {
   --ph-line: #1e211f;
@@ -390,7 +390,7 @@
   padding: 24px 18px 20px;
   border-radius: 26px 26px 0 0;
   background: #1a1d1b;
-  box-shadow: 0 -30px 70px 10px rgb(0 0 0 / 0.75);
+  box-shadow: none;
   text-align: center;
 }
 .home .ph-sheet p {

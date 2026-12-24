@@ -926,9 +926,7 @@ p {
   width: min(420px, 100%);
   height: 100%;
   background: var(--box);
-  box-shadow:
-    -1px 0 0 var(--line),
-    -24px 0 48px -24px rgb(0 0 0 / 0.35);
+  box-shadow: -1px 0 0 var(--line);
   animation: slide var(--d-slow) var(--ease-drawer);
 }
 .drawer__head {
@@ -2505,9 +2503,7 @@ p {
   padding: 20px;
   border-radius: var(--r-xl);
   background: var(--box);
-  box-shadow:
-    inset 0 0 0 1px var(--line),
-    0 30px 60px -30px rgb(0 0 0 / 0.5);
+  box-shadow: inset 0 0 0 1px var(--line);
   animation: sheet-in var(--d-base) var(--ease-out);
 }
 /* The review's content: its own grid, so the panel can ease its height as the review turns into the done step. */
@@ -6341,9 +6337,7 @@ body:not([data-home])
   padding: 20px;
   border-radius: var(--r-xl);
   background: var(--box);
-  box-shadow:
-    inset 0 0 0 1px var(--line),
-    0 30px 60px -30px rgb(0 0 0 / 0.5);
+  box-shadow: inset 0 0 0 1px var(--line);
 }
 .sheet__trail h3 {
   margin: 0 0 14px;

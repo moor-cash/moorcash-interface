@@ -109,9 +109,7 @@
   padding: 9px 13px 9px 9px;
   border-radius: 14px;
   background: #0b0b0e;
-  box-shadow:
-    0 0 0 1px rgb(255 255 255 / 0.14),
-    0 18px 36px -14px rgb(8 14 10 / 0.55);
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.14);
   white-space: nowrap;
   opacity: 0;
   transform: translateY(10px);

@@ -92,9 +92,7 @@
   box-shadow: 0 0 0 1px var(--pk-hairline);
 }
 [data-theme='dark'] .dpanel.tpick {
-  box-shadow:
-    0 0 0 1px var(--pk-hairline),
-    0 16px 40px rgb(0 0 0 / 0.4);
+  box-shadow: 0 0 0 1px var(--pk-hairline);
 }
 /* A plain dim with no blur: re-blurring the page behind every frame of the open reads as slow. */
 .ovl--modal:has(> .dpanel.tpick) > .ovl__scrim {
