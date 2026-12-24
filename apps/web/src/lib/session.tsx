@@ -264,6 +264,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const epoch = useRef(0);
   // One open per chain at a time, whoever asks: the sign dialog, a reload or a switch of chain.
   const inFlight = useRef<Partial<Record<ChainId, Promise<void>>>>({});
+  // Chains already open, known the moment they are: `pools` only says so after the next render.
+  const opened = useRef(new Set<ChainId>());
   const [arriving, setArriving] = useState<readonly Arriving[]>([]);
   // Read once: the relayer of an action sent in this browser outlives a reload (activityFacts.ts).
   const [savedFacts] = useState(loadFacts);
@@ -272,6 +274,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     clearKeyRoot();
     epoch.current++;
     inFlight.current = {};
+    opened.current = new Set();
     setPools({});
     setAddresses({});
     setPrivate({});
@@ -555,6 +558,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
             pool.close();
             return;
           }
+          opened.current.add(id);
           setPools((m) => ({ ...m, [id]: pool }));
           setAddresses((m) => ({ ...m, [id]: pool.mainAddress }));
           showLocal(pool);
@@ -585,18 +589,24 @@ export function SessionProvider({ children }: { children: ReactNode }) {
             .catch(() => undefined);
         })().finally(() => {
           if (inFlight.current[id] === run) delete inFlight.current[id];
+          // The engine seals the root once the wallet signs; a lock that came first must win.
+          if (epoch.current !== started) clearKeyRoot();
         });
         inFlight.current[id] = run;
         return run;
       };
       // The chain on screen first: it asks for the signature if the tab holds no sealed root.
-      if (!poolsNow.current[first]) await openOne(first);
+      if (!opened.current.has(first)) await openOne(first);
       // The rest open from that root in the background. Only chains signed by the same message, and only while the
       // root is sealed in the tab, so this never asks the wallet again.
       const home = keyRootChainOf(poolChain(first)!).chainId;
       if (!hasKeyRoot(home, owner)) return;
       for (const id of poolChainIds) {
-        if (id === first || poolsNow.current[id] || keyRootChainOf(poolChain(id)!).chainId !== home)
+        if (
+          id === first ||
+          opened.current.has(id) ||
+          keyRootChainOf(poolChain(id)!).chainId !== home
+        )
           continue;
         void openOne(id).catch(() => undefined);
       }

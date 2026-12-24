@@ -1,9 +1,18 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { useEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as PoolChains from '../src/lib/poolChains';
 
 const owner = '0x00000000000000000000000000000000000000aa';
-const state = vi.hoisted(() => ({ sealed: false, signs: 0, opened: [] as string[] }));
+const state = vi.hoisted(() => ({
+  sealed: false,
+  signs: 0,
+  opened: [] as string[],
+  // Holds the engine back until released, as a wallet prompt the user has not answered does.
+  hold: null as Promise<void> | null,
+  // Runs as soon as a pool has opened, before React has rendered it.
+  onOpened: null as (() => void) | null,
+}));
 
 vi.mock('../src/lib/poolChains', async (importOriginal) => {
   const real = await importOriginal<typeof PoolChains>();
@@ -34,13 +43,14 @@ vi.mock('../src/private/keyRootSession', () => ({
 
 vi.mock('../src/private/localPool', () => ({
   // Stands in for the engine: the first open with nothing sealed is the one wallet signature.
-  openLocalPool: (chain: { id: string }, _p: unknown, account: string) => {
+  openLocalPool: async (chain: { id: string }, _p: unknown, account: string) => {
+    if (state.hold) await state.hold;
     if (!state.sealed) {
       state.signs++;
       state.sealed = true;
     }
     state.opened.push(chain.id);
-    return Promise.resolve({
+    return {
       chain: chain.id,
       account,
       mainAddress: `moor1${chain.id}`,
@@ -52,11 +62,14 @@ vi.mock('../src/private/localPool', () => ({
       swaps: () => [],
       hasScanned: () => true,
       isClosed: () => false,
-      head: () => Promise.resolve(0),
+      head: () => {
+        state.onOpened?.();
+        return Promise.resolve(0);
+      },
       sync: () => Promise.resolve(0),
       waitingWithdrawals: () => Promise.resolve([]),
       close: vi.fn(),
-    });
+    };
   },
 }));
 
@@ -78,8 +91,13 @@ const wallet = {
 
 import { SessionProvider, useSession } from '../src/lib/session';
 
+let openAgain: (() => Promise<void>) | undefined;
+
 function Probe() {
   const s = useSession();
+  useEffect(() => {
+    openAgain = s.openLocal;
+  });
   return (
     <div>
       <span data-testid="connected">{String(s.connected)}</span>
@@ -95,7 +113,7 @@ function Probe() {
 }
 
 beforeEach(() => {
-  Object.assign(state, { sealed: false, signs: 0, opened: [] });
+  Object.assign(state, { sealed: false, signs: 0, opened: [], hold: null, onOpened: null });
   (window as unknown as { ethereum: unknown }).ethereum = wallet;
   vi.stubGlobal(
     'fetch',
@@ -133,5 +151,47 @@ describe('one signature, every chain', () => {
     act(() => screen.getByRole('button', { name: 'Lock' }).click());
     expect(screen.getByTestId('chains').textContent).toBe('');
     expect(state.sealed).toBe(false);
+  });
+
+  it('does not open a chain twice when asked again before the first open is on screen', async () => {
+    render(
+      <SessionProvider>
+        <Probe />
+      </SessionProvider>,
+    );
+    await waitFor(() => expect(screen.getByTestId('connected').textContent).toBe('true'));
+    state.onOpened = () => {
+      state.onOpened = null;
+      // Past the first open's own cleanup, still ahead of the render that shows it.
+      void (async () => {
+        for (let i = 0; i < 10; i++) await Promise.resolve();
+        await openAgain?.();
+      })();
+    };
+    fireEvent.click(screen.getByRole('button', { name: 'Open' }));
+    await waitFor(() => expect(screen.getByTestId('chains').textContent).toBe('base,robinhood'));
+    expect([...state.opened].sort()).toEqual(['base', 'robinhood']);
+  });
+
+  it('keeps nothing when the app locks while the wallet is still being asked', async () => {
+    let release = () => {};
+    state.hold = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    render(
+      <SessionProvider>
+        <Probe />
+      </SessionProvider>,
+    );
+    await waitFor(() => expect(screen.getByTestId('connected').textContent).toBe('true'));
+    fireEvent.click(screen.getByRole('button', { name: 'Open' }));
+    // Let the open reach the engine before the lock.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    act(() => screen.getByRole('button', { name: 'Lock' }).click());
+    release();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(state.signs).toBe(1);
+    expect(state.sealed).toBe(false);
+    expect(screen.getByTestId('chains').textContent).toBe('');
   });
 });
