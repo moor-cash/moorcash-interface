@@ -4,12 +4,12 @@ description: Unlock, deposit, receive, send, swap and withdraw, one step at a ti
 slug: how-to-use-moor
 group:
 order: 3
-updated: 2026-12-21
+updated: 2026-12-24
 ---
 
 # How to use Moor
 
-> Moor is not live yet. These steps describe the app as it is built today. Do not send real funds to anything that claims to be Moor before an announcement at https://github.com/moor-cash.
+> Moor is live on Robinhood Chain, at https://moor.cash. The other chains are not open yet. No independent cryptographic review has been done yet, so a flaw nobody has found could lose funds. Do not put in more than you can afford to lose.
 
 ## What you need
 

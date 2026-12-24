@@ -8,11 +8,11 @@ This Privacy Policy explains what happens to information about you when you use 
 
 The Moor smart contracts that run on public blockchains (the "Protocol") are not part of the Services. Once deployed, nobody runs them, us included, so this policy does not cover them. It does explain what the Protocol makes public, because that matters to your privacy.
 
-Moor is not live yet. No Moor contract is deployed on a main network. This policy describes the Interface as it is built today, and we will update it before anything changes.
+Moor is live on Robinhood Chain. The other chains are not open yet. This policy describes the Interface as it is built today, and we will update it before anything changes.
 
 ## Summary
 
-- The Interface runs in your browser and keeps what it needs on your device. The only server we run is one relayer: it sees the IP address and timing of the requests it serves and keeps no logs of them.
+- The Interface runs in your browser and keeps what it needs on your device. The only server we plan to run is one relayer, which has not started yet. Once it does, it will see the IP address and timing of the requests it serves and keep no logs of them.
 - We have no accounts, no sign-up, no email list, no analytics, no advertising and no cookies.
 - Your browser also talks directly to services we do not run: blockchain nodes, a price feed, a trading volume feed, other relayers and the web host that serves the files. Each of them can see your IP address.
 - Anything you do on a blockchain is public and permanent. Moor hides some links between transactions, not all of them.
@@ -51,7 +51,7 @@ The Interface contacts other parties to do its job. Apart from our own relayer, 
 - **Your wallet.** Your browser wallet (MetaMask, Rabby, Coinbase Wallet or another extension) is separate software with its own policy. When you deposit, or send a private transaction yourself, your wallet sends it through whatever node it is set up to use.
 - **The price feed.** About every 30 seconds the Interface asks DefiLlama (`coins.llama.fi`) for token prices in USD. The request names only the tokens Moor lists, never your address and never a token you added. When you open the token list with a mouse, it also asks for the last day of prices of that same whole list, to draw the small charts. DefiLlama sees your IP address.
 - **The trading volume feed.** When you open the token list, the Interface asks GeckoTerminal (`api.geckoterminal.com`) how much each listed token traded in the last 24 hours and how much its pools hold. It asks for the whole list, never for what you hold, search for or pick, and keeps the answer in your browser so it asks at most every five minutes. GeckoTerminal sees your IP address.
-- **Relayers.** Relayers send private transactions to the chain for you. Anyone can run one, and we run one on the same terms as the rest: the Interface picks it by the same random draw and gives it no preference. The Interface asks each listed relayer for its fee list, a request that is the same for every visitor. When you use a relayer, it receives your finished proof and the transaction data, and it sees your IP address. It never receives your keys. Our relayer sees the IP address and timing of each request it serves and keeps no logs of them. The relayer list marks it "Run by Moor"; to avoid it, pin another relayer or send from your own wallet in Settings.
+- **Relayers.** Relayers send private transactions to the chain for you. Anyone can run one. No relayer is running yet, so for now your own wallet sends them. We plan to run one on the same terms as the rest: the Interface will pick it by the same random draw and give it no preference. The Interface asks each listed relayer for its fee list, a request that is the same for every visitor. When you use a relayer, it receives your finished proof and the transaction data, and it sees your IP address. It never receives your keys. Our relayer will see the IP address and timing of each request it serves and keep no logs of them. The relayer list will mark it "Run by Moor"; to avoid it, pin another relayer or send from your own wallet in Settings.
 - **Block explorers.** If you open a transaction link, your browser goes to that chain's explorer. We do not open these for you.
 
 We use no analytics service, no advertising pixel, no session recording and no chat or support widget. Fonts and icons are bundled with the Interface and served with it, so no font or icon service is contacted.
@@ -101,7 +101,7 @@ Nobody from Moor will ever ask you for your wallet's recovery phrase, your priva
 
 ### 2.7 Legal bases for processing (EEA, UK and Switzerland)
 
-We keep no personal data on our servers. Our relayer handles your IP address only while it sends a transaction you asked for, and keeps no record of it. The items stored in your browser are kept on your own device, only because the Interface cannot work without them, and you can delete them at any time. Where a third party such as an RPC node, relayer, price feed or web host processes your data, it does so as a separate controller under its own policy.
+We keep no personal data on our servers. Our relayer, once it runs, handles your IP address only while it sends a transaction you asked for, and keeps no record of it. The items stored in your browser are kept on your own device, only because the Interface cannot work without them, and you can delete them at any time. Where a third party such as an RPC node, relayer, price feed or web host processes your data, it does so as a separate controller under its own policy.
 
 ## 3.0 How we share your information
 

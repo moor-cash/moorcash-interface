@@ -9,14 +9,14 @@ updated: 2026-12-24
 
 # Supported chains
 
-Moor is planned for six EVM chains. None of them is supported yet: a chain counts as supported only after Moor's tests pass on it.
+Moor is planned for six EVM chains. Robinhood Chain is open. The other five are not yet: a chain counts as supported only after Moor's tests pass on it.
 
 ## Order
 
 1. **Robinhood Chain.** The first network, with no test-network stage first: Deposit, Private Send, Withdraw and Private Swap, for ETH, USDG and any ERC-20 token with a Uniswap v2, v3 or v4 pool there. The app lists ETH, USDG and the most traded tokens there: Bitcoin as cbBTC, Robinhood's stock and fund tokens such as NVDA, AAPL and SPY, and two of the chain's own, PONS and CASHCAT. Any other token is added by pasting its address, and Moor has not checked it.
 2. **Base, Ethereum, Arbitrum, Optimism and BNB Chain.** Later, each with its own pool.
 
-The [trusted setup ceremony](/ceremony) is done. Robinhood Chain opens first, before the independent cryptographic review. See [Security](/docs/security).
+The [trusted setup ceremony](/ceremony) is done. Robinhood Chain opened first, before the independent cryptographic review. See [Security](/docs/security).
 
 ## The chains
 

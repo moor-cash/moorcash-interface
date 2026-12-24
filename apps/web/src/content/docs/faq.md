@@ -4,18 +4,18 @@ description: Short answers to the questions people ask most.
 slug: faq
 group:
 order: 10
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # FAQ
 
 ## Is Moor live?
 
-Not yet. Nothing is deployed on a main network. Moor opens first on Robinhood Chain, for ETH, USDG and any token with a Uniswap pool there. The [trusted setup ceremony](/ceremony) is done. The pool opens before an independent cryptographic review, so read [Security](/docs/security) first.
+Yes, on Robinhood Chain, for ETH, USDG and any token with a Uniswap pool there. The other chains are not open yet. The [trusted setup ceremony](/ceremony) is done. An independent cryptographic review has not been done yet, so read [Security](/docs/security) first.
 
 ## Which chains will Moor support?
 
-Robinhood Chain first, then Base, Ethereum, Arbitrum, Optimism and BNB Chain. No chain counts as supported until its tests pass. See [Supported chains](/docs/supported-chains).
+Robinhood Chain is open. Base, Ethereum, Arbitrum, Optimism and BNB Chain come next. No chain counts as supported until its tests pass. See [Supported chains](/docs/supported-chains).
 
 ## Does Moor hold my money?
 

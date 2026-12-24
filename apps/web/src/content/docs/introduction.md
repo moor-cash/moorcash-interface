@@ -4,14 +4,14 @@ description: What these docs cover and where to start.
 slug: introduction
 group:
 order: 1
-updated: 2026-12-15
+updated: 2026-12-24
 ---
 
 # Introduction
 
 Moor is open-source privacy software for EVM blockchains. It gives you a private balance next to your normal wallet. You deposit tokens from your wallet, and inside Moor you can send them to other Moor users and swap them without your wallet showing up as the sender. When you want them back in a normal wallet, you withdraw.
 
-> Moor is not live yet. No Moor contract is deployed on a main network. Do not send real funds to anything that claims to be Moor before an announcement at https://github.com/moor-cash.
+> Moor is live on Robinhood Chain, at https://moor.cash. The other chains are not open yet. No independent cryptographic review has been done yet, so a flaw nobody has found could lose funds. Do not put in more than you can afford to lose.
 
 ## What these docs cover
 

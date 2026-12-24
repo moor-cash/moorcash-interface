@@ -69,7 +69,7 @@ Nobody from Moor will ever ask for your recovery phrase, your private keys or yo
 
 ### 2.5 Development status
 
-Moor is not live. No Moor contract is deployed on a main network. The first deployment is planned on Robinhood Chain, then Base, Ethereum, Arbitrum, Optimism and BNB Chain. No chain counts as supported until its tests pass. Moor opens on Robinhood Chain after the trusted setup ceremony and before any independent cryptographic review, with no limit on deposit size; you use it at your own risk. Do not send real funds to anything that claims to be Moor before an announcement at https://github.com/moor-cash.
+Moor is live on Robinhood Chain. Base, Ethereum, Arbitrum, Optimism and BNB Chain are planned and not open yet. No chain counts as supported until its tests pass. Moor opened on Robinhood Chain after the trusted setup ceremony and before any independent cryptographic review, with no limit on deposit size; you use it at your own risk. Do not send real funds to anything that claims to be Moor on another chain before an announcement at https://github.com/moor-cash.
 
 ### 2.6 Fees
 
@@ -173,7 +173,7 @@ The text, design and graphics of the Interface belong to the Moor contributors u
 
 ### 6.1 Privacy Policy
 
-Our [Privacy Policy](/privacy-policy) explains what happens to information about you. In short, the only server we run is one relayer, and it keeps no logs of the requests it serves.
+Our [Privacy Policy](/privacy-policy) explains what happens to information about you. In short, the only server we plan to run is one relayer, and it will keep no logs of the requests it serves.
 
 ### 6.2 Blockchain transparency
 
@@ -343,9 +343,9 @@ The Moor contributors help where they can through public issues at https://githu
 
 ### 16.1 Who runs relayers
 
-Relayers send private transactions to the chain for you, so your own wallet does not appear as the sender. Anyone can run one. We run one on the same terms as every other relayer: it is registered and staked, burns part of its stake on every transaction, and the Interface picks it by the same random draw, with no preference. Every other relayer is an independent operator, not our agent or partner.
+Relayers send private transactions to the chain for you, so your own wallet does not appear as the sender. Anyone can run one. No relayer is running yet; until one is, your own wallet sends your private transactions (section 16.5). We plan to run one on the same terms as every other relayer: it will be registered and staked, burn part of its stake on every transaction, and the Interface will pick it by the same random draw, with no preference. Every other relayer is an independent operator, not our agent or partner.
 
-Using our relayer is optional. The relayer list marks it "Run by Moor". You can pin another relayer in Settings or send from your own wallet (section 16.5).
+Using our relayer is optional. The relayer list will mark it "Run by Moor". You can pin another relayer in Settings or send from your own wallet (section 16.5).
 
 ### 16.2 Relayer fees
 
@@ -368,7 +368,7 @@ You can always send private transactions from your own wallet instead. You then 
 BY USING THE SERVICES, YOU CONFIRM THAT YOU HAVE READ, UNDERSTOOD AND AGREE TO THESE TERMS. YOU ALSO CONFIRM THAT:
 
 - you meet the eligibility requirements in section 1;
-- you understand that Moor is not live yet and is experimental software;
+- you understand that Moor is experimental software and has had no independent cryptographic review;
 - you understand the risks in section 3 and accept them;
 - you alone are responsible for your wallet, your keys and your transactions;
 - you understand that nobody, Moor included, can reverse a transaction or recover lost funds.
