@@ -494,15 +494,15 @@ section.box {
 .vchart .vchart__y {
   width: 52px;
 }
-.pfd .pfd__pnl > .pfd__move[data-tone='up'] {
+.pfd .pfd__pnl .pfd__move[data-tone='up'] {
   color: var(--ok);
 }
-.pfd .pfd__pnl > .pfd__move[data-tone='down'] {
+.pfd .pfd__pnl .pfd__move[data-tone='down'] {
   color: var(--danger);
 }
 
-/* Private vs Public: the bar is made of each coin's own colour, segments joined with no gap; small overlapping logos
-   of the tokens held sit beside each side's name. */
+/* Private vs Public: the bar is made of each coin's own colour; small overlapping logos of the tokens held sit beside
+   each side's name. */
 .pfd .pfd__split-bar--coins {
   display: flex;
   gap: 0;
@@ -511,9 +511,7 @@ section.box {
 }
 .pfd__coin-seg {
   flex-basis: 0;
-  min-width: 2px;
-  height: 100%;
-  border-radius: 0;
+  min-width: 3px;
 }
 .pfd__logos {
   display: inline-flex;

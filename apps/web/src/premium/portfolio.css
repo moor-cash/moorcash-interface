@@ -42,9 +42,8 @@
 }
 
 /* ---- Private vs Public bar ----
-   Two parts in the legend keys' colours, private first, opening left to right once, as one sweep, after the card has
-   landed. A tiny private share keeps a 3px sliver so it never vanishes into the public side, and a 2px cut in the
-   card colour keeps the two apart. */
+   Two parts made of their tokens' colours, private first, opening left to right once, as one sweep, after the card has
+   landed. A tiny share keeps a 3px sliver so it never vanishes. The colours meet edge to edge, with no cut between them. */
 .pfd .pfd__split-bar--coins {
   clip-path: inset(0 0 0 0 round var(--r-pill));
   animation: pfd-p-sweep 640ms var(--ease-out) backwards;
@@ -62,18 +61,25 @@
   }
 }
 .pfd__side-seg {
+  display: flex;
   flex-basis: 0;
-  height: 100%;
 }
-.pfd__side-seg--private {
-  min-width: 3px;
-  background: var(--accent);
+
+/* ---- Money moved in or out, beside the change ---- */
+.pfd__moved {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 8px;
 }
-.pfd__side-seg--public {
-  background: color-mix(in oklab, var(--ink) 26%, var(--bg));
+.pfd__moved[data-off] {
+  visibility: hidden;
 }
-.pfd__side-seg + .pfd__side-seg {
-  box-shadow: inset 2px 0 0 var(--bg);
+@media (max-width: 720px) {
+  .pfd__moved {
+    flex-basis: 100%;
+    margin-left: 0;
+  }
 }
 /* The keys are flat swatches, matching the bar. */
 .pfd .pfd__key--private {

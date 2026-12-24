@@ -6,6 +6,7 @@ import { recordSnapshot, type Move } from '../src/lib/portfolioHistory';
 import { clearPriceHistory } from '../src/lib/priceHistory';
 import { PRICE_IDS } from '../src/lib/prices';
 import { addCustomToken, removeCustomToken } from '../src/lib/tokens';
+import { tokenTone } from '../src/lib/tokenTone';
 
 const session = {
   connected: true,
@@ -32,6 +33,13 @@ function renderPage() {
   const props = { onOpenPrivate: vi.fn(), onConnect: vi.fn(), onTab: vi.fn(), onMoveIn: vi.fn() };
   render(<Portfolio {...props} />);
   return props;
+}
+
+/** A colour the way the browser writes it back. */
+function rgbOf(colour: string) {
+  const probe = document.createElement('i');
+  probe.style.background = colour;
+  return probe.style.background;
 }
 
 beforeEach(() => {
@@ -227,6 +235,47 @@ describe('portfolio dashboard', () => {
     expect(screen.getByRole('img', { name: 'Public value over the past day' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('radio', { name: '1W' }));
     expect(screen.getByText('this week')).toBeInTheDocument();
+  });
+
+  it('draws a rising line green even where the holdings lost, and says what moved in', () => {
+    const book = CHAINS.map((c) => c.id).join('+');
+    const t = Date.now() - 3_600_000;
+    recordSnapshot(session.walletAddress, book, { t, v: { public: 900 }, p: { ETH: 1800 } });
+    const receive: Activity = {
+      id: 'r1',
+      chain: 'base',
+      scope: 'public',
+      kind: 'Receive',
+      title: '',
+      amount: '+0.5 ETH',
+      status: 'Completed',
+      time: Math.floor((t + 60_000) / 1000),
+      to: '0xfriend',
+    };
+    session.allActivity = [receive];
+    session.publicByChain = Object.fromEntries(CHAINS.map((c) => [c.id, { ...ZERO_BALANCES }]));
+    session.publicByChain.base = { ...ZERO_BALANCES, ETH: 1 };
+    setPrices({ ETH: 1700, USDC: 1 });
+    renderPage();
+    fireEvent.click(screen.getByRole('radio', { name: 'Public' }));
+    // $900 became $1,700, of which $900 came in: the line rose, the holdings are down $100.
+    expect(screen.getByText('$100.00 (11.11%)')).toHaveAttribute('data-tone', 'down');
+    expect(screen.getByText('moved in')).toHaveTextContent(/^\$900\.00\s*moved in$/);
+    const chart = () =>
+      screen.getByRole('img', { name: 'Public value over the past day' }).closest('.vchart');
+    expect(chart()).toHaveClass('vchart--up');
+  });
+
+  it('paints the Private vs Public bar in the colours of the tokens held', () => {
+    session.unlocked = true;
+    for (const c of CHAINS) session.publicByChain[c.id] = { ...ZERO_BALANCES };
+    session.publicByChain.base = { ...ZERO_BALANCES, ETH: 1, USDC: 500 };
+    renderPage();
+    const split = screen.getByRole('region', { name: 'Private vs Public' });
+    const bar = [...split.querySelectorAll<HTMLElement>('.pfd__coin-seg')];
+    expect(bar.map((x) => x.style.background)).toEqual(
+      ['ETH', 'USDC'].map((x) => rgbOf(tokenTone(x))),
+    );
   });
 
   it('asks to sign for the private balance', () => {

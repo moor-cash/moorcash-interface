@@ -2,6 +2,7 @@ import NetworkRobinhood from '@web3icons/react/icons/networks/NetworkRobinhood';
 import { earnVaultOf } from '../lib/earnVaults';
 import { isListed, type ChainId, type Symbol } from '../lib/market';
 import { plainSymbol } from '../lib/tokens';
+import { markTone } from '../lib/tokenTone';
 
 // Listed tokens wear CoinGecko's images and networks CoinMarketCap's, all stored in /public/logos, so the app never calls
 // either at runtime. Base and Robinhood Chain have no coin of their own: Robinhood uses its web3icons mark, Base its own
@@ -35,21 +36,16 @@ export function TokenIcon({ symbol, size = 28 }: { symbol: Symbol; size?: number
   return file ? <Img file={file} size={size} /> : <UnlistedMark symbol={symbol} size={size} />;
 }
 
-const MARK_HUES = ['sky', 'teal', 'orange', 'green', 'pink', 'blue'];
-
 /**
  * A token MOOR does not list gets no logo, since its contract can claim any name: a pale disc with the start of its
  * symbol, in a colour that stays the same for that symbol.
  */
 export function UnlistedMark({ symbol, size }: { symbol: Symbol; size: number }) {
-  const name = plainSymbol(symbol);
-  const text = name.slice(0, 3).toUpperCase();
-  const seed = [...name].reduce((sum, c) => sum * 31 + c.charCodeAt(0), 7) % 997;
-  const hue = MARK_HUES[seed % MARK_HUES.length];
+  const text = plainSymbol(symbol).slice(0, 3).toUpperCase();
   return (
     <svg
       className="logo logo--round logo--unlisted"
-      style={{ color: `var(--hue-${hue})` }}
+      style={{ color: markTone(symbol) }}
       viewBox="0 0 40 40"
       width={size}
       height={size}

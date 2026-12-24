@@ -95,6 +95,7 @@ import {
 } from '../lib/portfolioHistory';
 import { PRICE_SPAN, usePriceHistory } from '../lib/priceHistory';
 import { returnsOf, type Return } from '../lib/returns';
+import { segmentsOf } from '../lib/tokenTone';
 import {
   DEMO_DAY_CHANGE,
   DEMO_NAME,
@@ -599,8 +600,8 @@ const SIDE_NAME: Record<Side, string> = { private: 'Private', public: 'Public' }
 type PrivState = 'ok' | 'loading' | 'locked' | 'soon';
 
 /**
- * How the balance splits between the private pool and the public wallet: one bar cut at the private share, and
- * both totals under it.
+ * How the balance splits between the private pool and the public wallet: one bar in the colours of the tokens held,
+ * cut at the private share, and both totals under it.
  */
 function SplitCard({
   id,
@@ -626,6 +627,7 @@ function SplitCard({
 }) {
   const sum = priv !== null && pub !== null ? priv + pub : null;
   const share = privState === 'ok' && sum ? priv! / sum : null;
+  const segments = { private: segmentsOf(parts.private), public: segmentsOf(parts.public) };
   const valueOf = (side: Side) => {
     const v = side === 'private' ? priv : pub;
     if (loading || (side === 'private' && privState === 'loading'))
@@ -655,7 +657,6 @@ function SplitCard({
           Private vs Public
         </h2>
       </header>
-      {/* One bar cut at the private share, each side in its legend key's colour. */}
       <div className="pfd__split-bar pfd__split-bar--coins" aria-hidden="true">
         {!hidden &&
           sum !== null &&
@@ -663,11 +664,15 @@ function SplitCard({
           (['private', 'public'] as const).map((side) => {
             const v = side === 'private' ? (privState === 'ok' ? priv! : 0) : pub!;
             return v > 0 ? (
-              <span
-                key={side}
-                className={`pfd__side-seg pfd__side-seg--${side}`}
-                style={{ flexGrow: v }}
-              />
+              <span key={side} className="pfd__side-seg" style={{ flexGrow: v }}>
+                {segments[side].map((x) => (
+                  <span
+                    key={x.key}
+                    className="pfd__coin-seg"
+                    style={{ flexGrow: x.v, background: x.tone }}
+                  />
+                ))}
+              </span>
             ) : null;
           })}
       </div>
@@ -675,7 +680,12 @@ function SplitCard({
         {(['private', 'public'] as const).map((side) => (
           <div key={side}>
             <dt>
-              <span className={`pfd__key pfd__key--${side}`} aria-hidden="true" />
+              {/* The colour that side leads with in the bar. */}
+              <span
+                className={`pfd__key pfd__key--${side}`}
+                style={{ background: hidden ? undefined : segments[side][0]?.tone }}
+                aria-hidden="true"
+              />
               {SIDE_NAME[side]}
               {(side === 'public' || privState === 'ok') && parts[side].length > 0 && (
                 // An up-down mark that turns into the side's token logos when the row is hovered.
@@ -734,14 +744,14 @@ function DemoBanner({ onConnect }: { onConnect: () => void }) {
 const CHART_TIP = (
   <InfoTip label="How is the chart counted?">
     Value of your holdings at each moment&apos;s price. Where this browser saw your balance change,
-    the line follows what it recorded then. Money moved in or out is left out of the change, so a
-    deposit never reads as a gain.
+    the line follows what it recorded then. It is green when that value went up and red when it went
+    down. Money moved in or out is counted on its own, so a deposit never reads as a gain.
   </InfoTip>
 );
 
 /**
- * The chart in the colour of its change: over the whole range, or up to the point under the pointer. It renders again
- * only when that colour turns, not on every point.
+ * The chart in the colour of its own rise or fall: over the whole range, or up to the point under the pointer. It
+ * renders again only when that colour turns, not on every point.
  */
 function PickedChart({
   pick,
@@ -790,6 +800,8 @@ function Figure({
   const at = useSyncExternalStore(pick.subscribe, pick.get, pick.get);
   const picked = at === null ? null : (series[at] ?? null);
   const shown = picked && at !== null ? changeOf(series.slice(0, at + 1), inflow, paidIn) : change;
+  const moved = shown?.moved ?? 0;
+  const way = toneOf(moved);
   return (
     <div className="pfd__figure">
       <p className="pfd__total">
@@ -807,6 +819,17 @@ function Figure({
         </span>
         <span>{picked ? utcTime(picked.t) : rangeText}</span>
         {CHART_TIP}
+        {/* Why the line rose or fell when the change beside it did not. It keeps its place while the pointer is on a
+            moment before the money moved, so nothing under it shifts. */}
+        {toneOf(change?.moved ?? 0) !== 'flat' || way !== 'flat' ? (
+          <span className="pfd__moved" data-off={way === 'flat' || undefined}>
+            <Delta tone={way} />
+            <span className="pfd__move" data-tone={way}>
+              {mask(usd(Math.abs(moved)))}
+            </span>
+            {moved < 0 ? 'moved out' : 'moved in'}
+          </span>
+        ) : null}
       </p>
     </div>
   );
@@ -1464,10 +1487,10 @@ export function Portfolio({
         </div>
         <PickedChart
           pick={pick}
-          toneAt={(at) => toneOf(changeOf(series.slice(0, at + 1), inflow, paidIn)?.usd ?? null)}
+          toneAt={(at) => toneOf(series[at]!.v - series[0]!.v)}
           className="pfd__chart"
           points={showFigures ? series : []}
-          tone={showFigures ? tone : 'flat'}
+          tone={showFigures ? toneOf(change?.change ?? null) : 'flat'}
           label={`${scopeName} value over ${RANGE_NAME[range]}`}
           format={(v) => mask(usd(v))}
           showValues={!hidden}
