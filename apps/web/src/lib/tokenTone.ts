@@ -47,7 +47,8 @@ export function tokenTone(symbol: Symbol): string {
   return (TONES as Partial<Record<Symbol, string>>)[shown] ?? markTone(shown);
 }
 
-export type Segment = { key: string; v: number; tone: string };
+/** `symbol` is missing on the stretch that gathers the smallest tokens. */
+export type Segment = { key: string; symbol?: Symbol; v: number; tone: string };
 
 const SHOWN = 6;
 
@@ -55,7 +56,7 @@ const SHOWN = 6;
 export function segmentsOf(parts: { symbol: Symbol; v: number }[]): Segment[] {
   const rest = parts.slice(SHOWN).reduce((sum, x) => sum + x.v, 0);
   return [
-    ...parts.slice(0, SHOWN).map((x) => ({ key: x.symbol, v: x.v, tone: tokenTone(x.symbol) })),
+    ...parts.slice(0, SHOWN).map((x) => ({ key: x.symbol, ...x, tone: tokenTone(x.symbol) })),
     ...(rest > 0 ? [{ key: 'rest', v: rest, tone: 'var(--ink-3)' }] : []),
   ];
 }

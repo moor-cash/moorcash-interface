@@ -192,8 +192,8 @@ export function InlineError({ text }: { text: string }) {
 }
 
 /**
- * Above the main button when no relayer can send the action: pressing the button, whose label says "from my wallet",
- * is the consent to the link this line describes.
+ * Above the main button when no relayer can send the action. The button only names the action, so this line is what
+ * tells the user, before they press it, that their wallet will show as the sender.
  */
 export function WalletWarning({ text }: { text: string | null | undefined }) {
   return (

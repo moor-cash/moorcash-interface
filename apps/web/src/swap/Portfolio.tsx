@@ -95,7 +95,6 @@ import {
 } from '../lib/portfolioHistory';
 import { PRICE_SPAN, usePriceHistory } from '../lib/priceHistory';
 import { returnsOf, type Return } from '../lib/returns';
-import { segmentsOf } from '../lib/tokenTone';
 import {
   DEMO_DAY_CHANGE,
   DEMO_NAME,
@@ -107,6 +106,7 @@ import {
   demoReturns,
   demoSeries,
 } from './portfolioDemo';
+import { TokenBar } from './TokenBar';
 import '../ux-portfolio.css';
 
 type PriceOf = (s: Symbol) => number | null;
@@ -600,8 +600,8 @@ const SIDE_NAME: Record<Side, string> = { private: 'Private', public: 'Public' }
 type PrivState = 'ok' | 'loading' | 'locked' | 'soon';
 
 /**
- * How the balance splits between the private pool and the public wallet: one bar in the colours of the tokens held,
- * cut at the private share, and both totals under it.
+ * How the balance splits between the private pool and the public wallet: each side's total and share, under a bar of
+ * the tokens it is made of.
  */
 function SplitCard({
   id,
@@ -622,12 +622,11 @@ function SplitCard({
   hidden: boolean;
   mask: (s: string) => string;
   onOpenPrivate: () => void;
-  /** Each side's tokens by value, largest first: the bar's coloured segments and the small logos beside each side. */
+  /** Each side's tokens by value, largest first, for its bar and the small logos beside its name. */
   parts: Record<Side, { symbol: Symbol; v: number }[]>;
 }) {
   const sum = priv !== null && pub !== null ? priv + pub : null;
   const share = privState === 'ok' && sum ? priv! / sum : null;
-  const segments = { private: segmentsOf(parts.private), public: segmentsOf(parts.public) };
   const valueOf = (side: Side) => {
     const v = side === 'private' ? priv : pub;
     if (loading || (side === 'private' && privState === 'loading'))
@@ -657,71 +656,54 @@ function SplitCard({
           Private vs Public
         </h2>
       </header>
-      <div className="pfd__split-bar pfd__split-bar--coins" aria-hidden="true">
-        {!hidden &&
-          sum !== null &&
-          sum > 0 &&
-          (['private', 'public'] as const).map((side) => {
-            const v = side === 'private' ? (privState === 'ok' ? priv! : 0) : pub!;
-            return v > 0 ? (
-              <span key={side} className="pfd__side-seg" style={{ flexGrow: v }}>
-                {segments[side].map((x) => (
+      {(['private', 'public'] as const).map((side) => (
+        <div key={side} className="pfd__side">
+          <TokenBar
+            name={SIDE_NAME[side]}
+            parts={hidden || (side === 'private' && privState !== 'ok') ? [] : parts[side]}
+            money={usd}
+            percent={percentText}
+          />
+          <dl className="pfd__split-legend">
+            <div>
+              <dt>
+                {SIDE_NAME[side]}
+                {(side === 'public' || privState === 'ok') && parts[side].length > 0 && (
+                  // An up-down mark that turns into the side's token logos when the row is hovered.
                   <span
-                    key={x.key}
-                    className="pfd__coin-seg"
-                    style={{ flexGrow: x.v, background: x.tone }}
-                  />
-                ))}
-              </span>
-            ) : null;
-          })}
-      </div>
-      <dl className="pfd__split-legend">
-        {(['private', 'public'] as const).map((side) => (
-          <div key={side}>
-            <dt>
-              {/* The colour that side leads with in the bar. */}
-              <span
-                className={`pfd__key pfd__key--${side}`}
-                style={{ background: hidden ? undefined : segments[side][0]?.tone }}
-                aria-hidden="true"
-              />
-              {SIDE_NAME[side]}
-              {(side === 'public' || privState === 'ok') && parts[side].length > 0 && (
-                // An up-down mark that turns into the side's token logos when the row is hovered.
-                <span
-                  className="pfd__where"
-                  role="img"
-                  aria-label={parts[side].map((x) => x.symbol).join(', ')}
-                >
-                  <span className="pfd__where-logos pfd__logos" aria-hidden="true">
-                    {parts[side].slice(0, 5).map((x, i) => (
-                      <span
-                        key={x.symbol}
-                        className="pfd__logo"
-                        style={{ '--i': i } as CSSProperties}
-                      >
-                        <TokenIcon symbol={x.symbol} size={16} />
-                      </span>
-                    ))}
-                  </span>
-                  <svg
-                    className="pfd__where-mark"
-                    viewBox="0 0 12 12"
-                    width={12}
-                    height={12}
-                    aria-hidden="true"
+                    className="pfd__where"
+                    role="img"
+                    aria-label={parts[side].map((x) => x.symbol).join(', ')}
                   >
-                    <path d="M3.5 4.5 6 2l2.5 2.5M3.5 7.5 6 10l2.5-2.5" />
-                  </svg>
-                </span>
-              )}
-            </dt>
-            <dd className="pfd__split-val">{valueOf(side)}</dd>
-            <dd className="pfd__split-pct">{pctOf(side)}</dd>
-          </div>
-        ))}
-      </dl>
+                    <span className="pfd__where-logos pfd__logos" aria-hidden="true">
+                      {parts[side].slice(0, 5).map((x, i) => (
+                        <span
+                          key={x.symbol}
+                          className="pfd__logo"
+                          style={{ '--i': i } as CSSProperties}
+                        >
+                          <TokenIcon symbol={x.symbol} size={16} />
+                        </span>
+                      ))}
+                    </span>
+                    <svg
+                      className="pfd__where-mark"
+                      viewBox="0 0 12 12"
+                      width={12}
+                      height={12}
+                      aria-hidden="true"
+                    >
+                      <path d="M3.5 4.5 6 2l2.5 2.5M3.5 7.5 6 10l2.5-2.5" />
+                    </svg>
+                  </span>
+                )}
+              </dt>
+              <dd className="pfd__split-val">{valueOf(side)}</dd>
+              <dd className="pfd__split-pct">{pctOf(side)}</dd>
+            </div>
+          </dl>
+        </div>
+      ))}
     </section>
   );
 }

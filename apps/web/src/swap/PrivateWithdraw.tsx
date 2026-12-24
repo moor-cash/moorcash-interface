@@ -116,7 +116,7 @@ export function PrivateWithdraw() {
     .filter(Boolean)
     .join(' ');
 
-  let label = relay.relay === 'network' ? 'Withdraw privately' : 'Withdraw from my wallet';
+  let label = relay.relay === 'network' ? 'Withdraw privately' : 'Withdraw';
   let disabled = true;
   if (!value) label = 'Enter an amount';
   else if (value > balance) {

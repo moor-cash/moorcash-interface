@@ -427,11 +427,7 @@ export function PrivateSend() {
   const fromWallet = relay.relay !== 'network';
   const walletWarning = walletChoice(relay, walletShort)?.warning;
 
-  let label = fromWallet
-    ? 'Send from my wallet'
-    : kind === 'evm'
-      ? 'Send to wallet'
-      : 'Send privately';
+  let label = fromWallet ? 'Send' : kind === 'evm' ? 'Send to wallet' : 'Send privately';
   let disabled = false;
   if (!value) {
     label = 'Enter an amount';

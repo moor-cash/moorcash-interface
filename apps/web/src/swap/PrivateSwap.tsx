@@ -212,8 +212,7 @@ function PrivateSwapForm() {
   const depositFirst = useDepositFirst()(from);
   const depositForFees = useDepositForFees()(relayFees);
 
-  // Sent from the wallet, the label says so: pressing it is the consent to the link shown above it.
-  let label = liveRelay.relay === 'network' ? 'Swap privately' : 'Swap from my wallet';
+  let label = liveRelay.relay === 'network' ? 'Swap privately' : 'Swap';
   let disabled = true;
   if (!toPicked) label = 'Select a token';
   else if (!value) label = 'Enter an amount';

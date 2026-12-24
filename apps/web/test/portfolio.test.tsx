@@ -35,13 +35,6 @@ function renderPage() {
   return props;
 }
 
-/** A colour the way the browser writes it back. */
-function rgbOf(colour: string) {
-  const probe = document.createElement('i');
-  probe.style.background = colour;
-  return probe.style.background;
-}
-
 beforeEach(() => {
   setPrices({ ETH: 2000, USDC: 1 });
   session.connected = true;
@@ -266,16 +259,34 @@ describe('portfolio dashboard', () => {
     expect(chart()).toHaveClass('vchart--up');
   });
 
-  it('paints the Private vs Public bar in the colours of the tokens held', () => {
-    session.unlocked = true;
+  it('gives each side its own bar, in the colours of its tokens, and names the one pointed at', () => {
     for (const c of CHAINS) session.publicByChain[c.id] = { ...ZERO_BALANCES };
     session.publicByChain.base = { ...ZERO_BALANCES, ETH: 1, USDC: 500 };
     renderPage();
-    const split = screen.getByRole('region', { name: 'Private vs Public' });
-    const bar = [...split.querySelectorAll<HTMLElement>('.pfd__coin-seg')];
-    expect(bar.map((x) => x.style.background)).toEqual(
-      ['ETH', 'USDC'].map((x) => rgbOf(tokenTone(x))),
+    const bar = screen.getByRole('img', { name: /^Public by token/ });
+    expect(bar).toHaveAccessibleName(
+      'Public by token: ETH $2,000.00, 80.00%; USDC $500.00, 20.00%',
     );
+    const segments = [...bar.querySelectorAll<HTMLElement>('.pfd__coin-seg')];
+    expect(segments.map((x) => x.style.getPropertyValue('--tone'))).toEqual(
+      ['ETH', 'USDC'].map((x) => tokenTone(x)),
+    );
+    // Not signed in to the private balance, so that side has nothing to show yet.
+    expect(screen.queryByRole('img', { name: /^Private by token/ })).toBeNull();
+
+    segments.forEach((x, i) => {
+      x.getBoundingClientRect = () => ({ right: [80, 100][i]! }) as DOMRect;
+    });
+    const line = bar.parentElement!.querySelector('.pfd__tbar-read')!;
+    expect(line).toBeEmptyDOMElement();
+    fireEvent.pointerMove(bar, { clientX: 90 });
+    expect(line).toHaveTextContent('USDC$500.0020.00%');
+    expect(line).toHaveAttribute('data-on');
+    fireEvent.pointerMove(bar, { clientX: 10 });
+    expect(line).toHaveTextContent('ETH$2,000.0080.00%');
+    // A tap elsewhere puts it away, for a finger that cannot leave the bar.
+    fireEvent.pointerDown(document.body);
+    expect(line).not.toHaveAttribute('data-on');
   });
 
   it('asks to sign for the private balance', () => {
