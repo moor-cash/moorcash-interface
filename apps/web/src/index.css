@@ -779,6 +779,8 @@ p {
   z-index: 1;
   overflow: visible;
   fill: var(--ink);
+  /* A soft shadow under the mark, so it sits above the bar like a solid. */
+  filter: drop-shadow(0 1.5px 1.5px rgb(0 0 0 / 0.35));
 }
 .top__end {
   display: flex;
