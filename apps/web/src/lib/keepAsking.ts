@@ -90,6 +90,18 @@ export class NoAnswerError extends Error {}
 /** Named as viem names them, so that telling them apart does not pull viem into the first page load. */
 const SILENCE = new Set(['HttpRequestError', 'TimeoutError', 'LimitExceededRpcError']);
 
+/** Some nodes put a call that reverted or ran out of gas under the code or the status for their own failures. */
+const REFUSED = /revert|out of gas/i;
+const TOO_MANY = /rate limit|too many requests|request limit/i;
+
+/** HTTP statuses of a node that turned the caller away or broke down, whatever error it wrote in the reply. */
+const notServed = (status = 200) =>
+  status === 403 || status === 408 || status === 429 || status >= 500;
+
+/** A node that serves nobody or not this caller says so in a reply, which viem hands on as if the chain had spoken. */
+const turnedAway = ({ message, code, status }: Error & { code?: number; status?: number }) =>
+  code === 429 || notServed(status) || TOO_MANY.test(message);
+
 /**
  * Whether a call failed for want of an answer: no connection, no reply in time, or a node too busy to serve it. A
  * refusal by the chain, such as a revert, is an answer, and asking again would only repeat it.
@@ -97,8 +109,9 @@ const SILENCE = new Set(['HttpRequestError', 'TimeoutError', 'LimitExceededRpcEr
 export function unanswered(e: unknown): boolean {
   for (let error = e; error instanceof Error; error = error.cause) {
     if (error instanceof NoAnswerError || SILENCE.has(error.name)) return true;
-    // Some nodes put a call that reverted or ran out of gas under the code for their own failures.
-    if (error.name === 'InternalRpcError' && !/revert|out of gas/i.test(error.message)) return true;
+    if (REFUSED.test(error.message)) continue;
+    if (error.name === 'InternalRpcError') return true;
+    if (error.name === 'RpcRequestError' && turnedAway(error)) return true;
   }
   return false;
 }

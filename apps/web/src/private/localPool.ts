@@ -740,6 +740,12 @@ export async function openLocalPool(
     sales.set(token, { fee, at: Date.now(), from });
     return from;
   };
+  /** The same for an action on its way, which waits out a lost connection. */
+  const feeForAction = (token: LocalToken, fee: bigint) =>
+    untilAnswered(() => priceFeeIn(token, fee), {
+      wanted: () => !closed,
+      onMiss: () => onSilent(),
+    });
   /** The same from the last price, for planning without a wait; another fee is scaled to. */
   const knownFeeIn = (token: LocalToken, fee: bigint): FeeFromAmount | null => {
     if (!forwarder || fee === 0n) return null;
@@ -839,7 +845,7 @@ export async function openLocalPool(
   ): Promise<{ relay?: FeeLaneTerms }> => {
     if (!terms) return {};
     if (from === 'note') return { relay: terms };
-    const fromAmount = await priceFeeIn(token, terms.relayerFee);
+    const fromAmount = await feeForAction(token, terms.relayerFee);
     if (!fromAmount)
       throw new NotPossibleError(`No pool sells ${token} for the relayer fee right now.`);
     return { relay: { ...terms, fromAmount } };
@@ -1637,7 +1643,9 @@ export async function openLocalPool(
       onStep?: (step: SwapStep) => void,
     ): Promise<Done> => {
       const fee = firstFee(relay);
-      await Promise.all([priceFeeIn(params.from, fee), priceFeeIn(params.to, fee)]);
+      await throughSilence(progress, () =>
+        Promise.all([feeForAction(params.from, fee), feeForAction(params.to, fee)]),
+      );
       // Read before the first proof, so a swap without its quote's route is refused at once.
       const swap = swapParams(params, true);
       const { tx, ...done } = await pay(
@@ -1691,7 +1699,7 @@ export async function openLocalPool(
     ): Promise<Done> => {
       const params = { token: tokenAddress(token), amount: spendUnits(token, amount) };
       const fee = firstFee(relay);
-      await priceFeeIn(token, fee);
+      await throughSilence(progress, () => feeForAction(token, fee));
       const { tx: _tx, ...done } = await pay(
         progress,
         () => planPayment('send', token, params.amount, fee),
@@ -1713,7 +1721,7 @@ export async function openLocalPool(
     ): Promise<Done> => {
       const params = { token: tokenAddress(token), amount: spendUnits(token, amount) };
       const fee = firstFee(relay);
-      await priceFeeIn(token, fee);
+      await throughSilence(progress, () => feeForAction(token, fee));
       const { tx, ...done } = await pay(
         progress,
         () => planPayment('withdraw', token, params.amount, fee),

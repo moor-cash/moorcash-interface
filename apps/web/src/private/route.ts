@@ -136,8 +136,8 @@ export type Leg = { amountOut: bigint; hop: SwapHop };
 const lower = (a: Address) => a.toLowerCase();
 
 /**
- * Every pool between `tokenIn` and `tokenOut` the venue can quote for `amountIn`; failed quotes (no pool) drop out. With
- * no quote at all and some of the questions left unanswered it throws: that says nothing about whether a pool exists.
+ * Every pool between `tokenIn` and `tokenOut` the venue can quote for `amountIn`; quotes the chain refuses (no pool) drop
+ * out. A question left unanswered throws: the pool nobody told of may be the only one, or the one with the best price.
  */
 export async function quoteLegs(
   client: PublicClient,
@@ -147,13 +147,12 @@ export async function quoteLegs(
   amountIn: bigint,
 ): Promise<Leg[]> {
   const quotes: Promise<Leg | null>[] = [];
-  let silence: Error | undefined;
   const settle = (p: Promise<bigint>, hop: SwapHop) =>
     quotes.push(
       p
         .then((amountOut) => (amountOut > 0n ? { amountOut, hop } : null))
         .catch((e: unknown) => {
-          if (e instanceof Error && unanswered(e)) silence = e;
+          if (unanswered(e)) throw e;
           return null;
         }),
     );
@@ -222,9 +221,7 @@ export async function quoteLegs(
       }
     }
   }
-  const legs = (await Promise.all(quotes)).filter((q): q is Leg => q !== null);
-  if (legs.length === 0 && silence) throw silence;
-  return legs;
+  return (await Promise.all(quotes)).filter((q): q is Leg => q !== null);
 }
 
 export const bestLeg = (legs: readonly Leg[]): Leg | null =>

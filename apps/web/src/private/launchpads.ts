@@ -149,8 +149,8 @@ export async function ponsToken(
       client.readContract({ address: curve, abi: PONS_CURVE_ABI, functionName: 'pairToken' }),
     ]);
     return { curve, graduated, quote: pair === zeroAddress ? venue.weth : pair };
-  } catch {
-    return null;
+  } catch (e) {
+    return unlessUnanswered(e);
   }
 }
 
