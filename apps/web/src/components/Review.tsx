@@ -291,12 +291,12 @@ export function Review({
                   Send from my wallet
                 </button>
               )}
-              <Reveal show={step === 'rejected'} gap={16}>
+              <Reveal show={step === 'rejected'}>
                 <p className="sheet__err" role="alert">
                   You rejected the request in your wallet. Nothing was sent.
                 </p>
               </Reveal>
-              <Reveal show={step === 'failed'} gap={16}>
+              <Reveal show={step === 'failed'}>
                 <p className="sheet__err" role="alert">
                   {error}
                 </p>

@@ -183,7 +183,7 @@ export function ActionButton({
 /** One short line under the main button when the action did not go through. */
 export function InlineError({ text }: { text: string }) {
   return (
-    <Reveal show={!!text} gap={6}>
+    <Reveal show={!!text}>
       <p className="rate__note rate__note--warn" role="alert">
         {text}
       </p>
@@ -197,7 +197,7 @@ export function InlineError({ text }: { text: string }) {
  */
 export function WalletWarning({ text }: { text: string | null | undefined }) {
   return (
-    <Reveal show={!!text} gap={6}>
+    <Reveal show={!!text}>
       <p className="rate__note rate__note--link" role="note">
         {text}
       </p>

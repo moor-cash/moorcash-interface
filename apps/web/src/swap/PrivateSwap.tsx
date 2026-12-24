@@ -419,7 +419,7 @@ function PrivateSwapForm() {
       />
 
       {/* The review folded into one line: rate and total fee, with every figure and what is public a press away. */}
-      <Reveal show={toPicked && value > 0 && (loading || !!quote)} gap={6}>
+      <Reveal show={toPicked && value > 0 && (loading || !!quote)}>
         <TradeSummary
           loading={!quote}
           stale={stale}
@@ -523,12 +523,12 @@ function PrivateSwapForm() {
           onCancel={() => local.feeAsk?.answer(false)}
         />
       )}
-      <Reveal show={!!planned?.note && !pricing && run.phase !== 'running'} gap={6}>
+      <Reveal show={!!planned?.note && !pricing && run.phase !== 'running'}>
         <p className="rate__note rate__note--warn" role="status">
           {planned?.note}
         </p>
       </Reveal>
-      <Reveal show={!live && value > 0} gap={6}>
+      <Reveal show={!live && value > 0}>
         <p className="rate__note">{feeLine}</p>
       </Reveal>
     </>

@@ -4,17 +4,20 @@ import {
   useLayoutEffect,
   useRef,
   useState,
-  type CSSProperties,
   type ReactNode,
+  type RefObject,
 } from 'react';
 import { AnimatePresence, m, PresenceContext, usePresence } from 'motion/react';
 import {
   cssEase,
   DURATION,
   exitTween,
+  HoldSize,
   prefersReducedMotion,
+  SLIDE_VIEW,
   tween,
   useFollowSize,
+  useHoldSize,
 } from '../lib/motion';
 
 /**
@@ -68,6 +71,7 @@ export function Swap({
   const M = as === 'div' ? m.div : m.span;
   const dir: Dir = { x, y, scale, exit, blur: blur ?? (as === 'span' ? 2 : 0) };
   const settle = Math.max(enter, 0.18);
+  useHoldSize();
   return (
     <AnimatePresence mode="popLayout" initial={initial} custom={dir}>
       <M
@@ -110,6 +114,36 @@ const swapVariants = {
     transition: exitTween(exit),
   }),
 };
+
+/**
+ * Views that take turns in one frame, a dialog's steps or a menu and what it opens: the next slides in from the side it
+ * lies on (`dir` is 1 onward, -1 back) while the one left behind fades under it. AutoHeight around them eases the frame.
+ */
+export function SlideViews({
+  k,
+  dir,
+  children,
+}: {
+  k: string | number;
+  dir: number;
+  children: ReactNode;
+}) {
+  useHoldSize();
+  return (
+    <AnimatePresence mode="popLayout" initial={false} custom={dir}>
+      <m.div
+        key={k}
+        custom={dir}
+        variants={SLIDE_VIEW}
+        initial="initial"
+        animate="animate"
+        exit="exit"
+      >
+        <PresenceBoundary>{children}</PresenceBoundary>
+      </m.div>
+    </AnimatePresence>
+  );
+}
 
 type Phase = 'still' | 'enter' | 'shown' | 'leave';
 
@@ -161,19 +195,16 @@ export function Reveal({
   children,
   className,
   as = 'div',
-  gap = 0,
 }: {
   show: boolean;
   children: ReactNode;
   className?: string | undefined;
   as?: 'div' | 'li';
-  /** The parent's row gap, pulled back while the block is closed so the gap grows with it instead of jumping. */
-  gap?: number;
 }) {
   return (
     <AnimatePresence initial={false}>
       {show && (
-        <RevealBlock className={className} as={as} gap={gap}>
+        <RevealBlock className={className} as={as}>
           {children}
         </RevealBlock>
       )}
@@ -181,24 +212,52 @@ export function Reveal({
   );
 }
 
+const inFlow = (el: Element) => {
+  const { display, position } = getComputedStyle(el);
+  return display !== 'none' && position !== 'absolute' && position !== 'fixed';
+};
+
+/** The space a parent that stacks its children puts between this one and the rest. */
+function gapAround(el: Element) {
+  const parent = el.parentElement;
+  if (!parent) return 0;
+  const { display, flexDirection, rowGap } = getComputedStyle(parent);
+  const stacks =
+    display.endsWith('grid') || (display.endsWith('flex') && /^col/.test(flexDirection));
+  if (!stacks || ![...parent.children].some((c) => c !== el && inFlow(c))) return 0;
+  return parseFloat(rowGap) || 0;
+}
+
 function RevealBlock({
   children,
   className,
   as,
-  gap,
 }: {
   children: ReactNode;
   className: string | undefined;
   as: 'div' | 'li';
-  gap: number;
 }) {
   const phase = usePhase(REVEAL_ENTER_MS, REVEAL_EXIT_MS);
-  const Tag = as;
+  const block = useRef<HTMLElement>(null);
+  const placed = useRef(false);
+  // The parent's gap comes with the block all at once, so it is pulled back while closed and opens with the height.
+  useLayoutEffect(() => {
+    const el = block.current;
+    if (!el || (phase !== 'enter' && phase !== 'leave')) return;
+    // Reading a style gives every rendered element its first one. This block's has to be the closed state with the
+    // gap already in it, so it sits the reading out.
+    const first = phase === 'enter' && !placed.current;
+    placed.current = true;
+    if (first) el.style.display = 'none';
+    el.style.setProperty('--reveal-gap', `${-gapAround(el)}px`);
+    if (first) el.style.display = '';
+  }, [phase]);
+  const Tag = as as 'div';
   return (
     <Tag
+      ref={block as RefObject<HTMLDivElement>}
       className={className ? `reveal ${className}` : 'reveal'}
       data-phase={phase}
-      style={gap ? ({ '--reveal-gap': `${-gap}px` } as CSSProperties) : undefined}
     >
       <div className="reveal__in">{children}</div>
     </Tag>
@@ -289,7 +348,7 @@ function PopBlock({
 export function AutoWidth({ children, className }: { children: ReactNode; className?: string }) {
   const outer = useRef<HTMLSpanElement>(null);
   const inner = useRef<HTMLSpanElement>(null);
-  useFollowSize(outer, inner, 'width');
+  const hold = useFollowSize(outer, inner, 'width');
   return (
     <span
       ref={outer}
@@ -297,7 +356,7 @@ export function AutoWidth({ children, className }: { children: ReactNode; classN
       style={{ display: 'inline-flex', position: 'relative' }}
     >
       <span ref={inner} className="autow__inner">
-        {children}
+        <HoldSize.Provider value={hold}>{children}</HoldSize.Provider>
       </span>
     </span>
   );

@@ -156,7 +156,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
                       <dd>{auto ? bandFees : `${fmt(relayer.fee, 6)} ${native}`}</dd>
                     </div>
                   </dl>
-                  <Reveal show={auto} gap={8}>
+                  <Reveal show={auto}>
                     <p className="set__sub">
                       Picks a staked relayer at random for each transaction, among those within 20%
                       of the lowest fee. More stake means more likely. If it fails and the next one
@@ -228,15 +228,15 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
             </Swap>
           </button>
         </div>
-        <Reveal show={!rpcValid} gap={10}>
+        <Reveal show={!rpcValid}>
           <p className="set__err">Use a full https:// address.</p>
         </Reveal>
-        <Reveal show={rpcValid && !!rpcCheck.error} gap={10}>
+        <Reveal show={rpcValid && !!rpcCheck.error}>
           <p className="set__err" role="alert">
             {rpcCheck.error}
           </p>
         </Reveal>
-        <Reveal show={rpcValid && !rpcCheck.error && !!settings.rpc} gap={10}>
+        <Reveal show={rpcValid && !rpcCheck.error && !!settings.rpc}>
           <p className="set__sub">
             Using {settings.rpc}
             {rpcServes ? ` for ${rpcServes}. Other networks use their public RPC.` : '.'}{' '}

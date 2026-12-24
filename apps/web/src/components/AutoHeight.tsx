@@ -1,5 +1,5 @@
 import { useRef, type ReactNode } from 'react';
-import { useFollowSize } from '../lib/motion';
+import { HoldSize, useFollowSize } from '../lib/motion';
 
 /**
  * Follows its content's height on a spring instead of jumping, so switching tabs or opening an option grows the
@@ -18,13 +18,14 @@ export function AutoHeight({
 }) {
   const outer = useRef<HTMLDivElement>(null);
   const inner = useRef<HTMLDivElement>(null);
-  useFollowSize(outer, inner, 'height', off);
+  const hold = useFollowSize(outer, inner, 'height', off);
 
   if (off) return children;
   return (
-    <div ref={outer} className={className}>
+    // Views on their way out are laid over the next one, and only a box they are placed in can clip them.
+    <div ref={outer} className={className} style={{ position: 'relative' }}>
       <div ref={inner} className="autoh__inner">
-        {children}
+        <HoldSize.Provider value={hold}>{children}</HoldSize.Provider>
       </div>
     </div>
   );

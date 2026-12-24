@@ -933,7 +933,11 @@
   width: min(440px, 100%);
 }
 .dpanel.vdlg {
-  overflow-y: auto;
+  overflow: hidden auto;
+}
+/* The scrollbar of a low window lies over the padding, as in the wallet dialog. */
+.dpanel.vdlg .vdlg__body {
+  width: 440px;
 }
 .vdlg__body {
   display: grid;

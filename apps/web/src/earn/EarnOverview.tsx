@@ -6,7 +6,7 @@ import { ChainMark, TokenIcon } from '../components/Logos';
 import { Reveal, SlideThumb } from '../components/Presence';
 import { interestOf, rateOver, type VaultFacts } from '../lib/earn';
 import type { EarnVault } from '../lib/earnVaults';
-import { chainOf, FEE, feePct, fmt, poolAction, usdOf, usdText } from '../lib/market';
+import { chainOf, FEE, feePct, fmt, poolAction, usd, usdOf, usdText } from '../lib/market';
 import { usePoolLive } from '../lib/pool';
 import { useMask, useSession } from '../lib/session';
 import { OpenConnect, useOpenSign } from '../swap/connect';
@@ -107,7 +107,7 @@ function Details({ vault, facts }: { vault: EarnVault; facts: VaultFacts | null 
       <div className="earnd__fold">
         <MoreToggle open={open} controls={id} onToggle={() => setOpen((v) => !v)} />
         <div id={id}>
-          <Reveal show={open} gap={12}>
+          <Reveal show={open}>
             <Rows
               items={[
                 {
@@ -202,6 +202,9 @@ export function EarnOverview({
   const moves = privateMoves[vault.chain] ?? null;
   const interest = facts && moves && interestOf(vault, moves, facts);
   const money = (n: number | null) => (n === null ? '—' : mask(usdText(usdOf(n, vault.asset))));
+  const rate = facts && rateOver(facts, 7);
+  const yearlyUsd = worth === null || rate === null ? null : usdOf(worth * rate, vault.asset);
+  const yearly = yearlyUsd === null ? '—' : mask(`+${usd(yearlyUsd)}`);
   const first = poolAction(live, gate?.label ?? 'Deposit', gate?.busy);
   const start = gate?.run ?? onDeposit;
 
@@ -255,13 +258,6 @@ export function EarnOverview({
             items={[
               { key: 'worth', label: 'Deposited', value: money(worth) },
               {
-                key: 'rate',
-                label: 'Rate',
-                value: (
-                  <span className="earnd__apy">{rateText(facts && rateOver(facts, 7))} APY</span>
-                ),
-              },
-              {
                 key: 'earned',
                 label: 'Lifetime earnings',
                 value: (
@@ -269,6 +265,45 @@ export function EarnOverview({
                     {interest === null
                       ? '—'
                       : mask(`${fmt(interest, interest < 1 ? 4 : 2)} ${vault.asset}`)}
+                  </span>
+                ),
+              },
+              {
+                key: 'rate',
+                label: 'Rate',
+                value: <span className="earnd__apy">{rateText(rate)} APY</span>,
+              },
+              {
+                key: 'yearly',
+                label: 'Projected earnings',
+                value: (
+                  <>
+                    <span className="earnd__gain">{yearly}</span> /year
+                  </>
+                ),
+              },
+              {
+                key: 'total',
+                label: 'Vault size',
+                value: bigUsd(facts?.totalAssets, vault.asset),
+              },
+              {
+                key: 'vault',
+                label: 'Vault',
+                value: (
+                  <span className="earnd__net">
+                    <LendingMark name={vault.curatorLogo} size={16} />
+                    {vault.name}
+                  </span>
+                ),
+              },
+              {
+                key: 'network',
+                label: 'Network',
+                value: (
+                  <span className="earnd__net">
+                    <ChainMark id={vault.chain} size={16} />
+                    {chainOf(vault.chain).name}
                   </span>
                 ),
               },

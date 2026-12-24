@@ -235,7 +235,7 @@ export function PrivateWithdraw() {
         hintTone={destProblem ? 'error' : undefined}
       />
 
-      <Reveal show={value > 0} gap={6}>
+      <Reveal show={value > 0}>
         <TradeSummary
           lead={
             <>
@@ -288,7 +288,7 @@ export function PrivateWithdraw() {
           (value > balance && depositFirst) || (planned?.deposit && depositForFees) || withdraw
         }
       />
-      <Reveal show={!!planned?.note && !pricing && run.phase !== 'running'} gap={6}>
+      <Reveal show={!!planned?.note && !pricing && run.phase !== 'running'}>
         <p className="rate__note rate__note--warn" role="status">
           {planned?.note}
         </p>
@@ -303,7 +303,7 @@ export function PrivateWithdraw() {
           onCancel={() => local.feeAsk?.answer(false)}
         />
       )}
-      <Reveal show={!live && value > 0} gap={6}>
+      <Reveal show={!live && value > 0}>
         <p className="rate__note">{feeLine}</p>
       </Reveal>
     </>

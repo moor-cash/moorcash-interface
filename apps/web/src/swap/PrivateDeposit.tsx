@@ -124,7 +124,7 @@ export function PrivateDeposit() {
         spendable={depositable(chain, token, available)}
         loading={balanceStatus === 'loading'}
       />
-      <Reveal show={value > 0} gap={8}>
+      <Reveal show={value > 0}>
         <TradeSummary
           lead={
             <>

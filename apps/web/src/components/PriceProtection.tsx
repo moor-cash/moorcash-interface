@@ -79,7 +79,7 @@ export function PriceProtection() {
                 </button>
               ))}
             </div>
-            <Reveal show={risky} gap={10}>
+            <Reveal show={risky}>
               <p className="pp__warn" role="status">
                 At {label(value)} the swap can fill well below the quote.
               </p>

@@ -168,10 +168,7 @@ export function RelayerDetail({
           </p>
         )}
         {/* The button waits on the fee list; it opens into place instead of pushing the card down in one jump. */}
-        <Reveal
-          show={!example && row.status === 'active' && fees.kind === 'ok' && !row.bypassing}
-          gap={10}
-        >
+        <Reveal show={!example && row.status === 'active' && fees.kind === 'ok' && !row.bypassing}>
           <div className="rl-detail__pin">
             <Pin address={row.address} />
           </div>

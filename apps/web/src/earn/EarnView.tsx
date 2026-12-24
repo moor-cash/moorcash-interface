@@ -190,7 +190,8 @@ function VaultRow({
   const inside = !locked && shares > 0;
   const value = worth === null ? '—' : mask(usdText(usdOf(worth, vault.asset)));
   return (
-    <tr className="pfd__row">
+    // The whole line opens the vault. Its button, which names that for the keyboard, only lets the press through.
+    <tr className="pfd__row pfd__row--press" onClick={onOpen} onPointerEnter={reach}>
       <td>
         <EarnCoin asset={vault.asset} chain={vault.chain} />
       </td>
@@ -207,10 +208,9 @@ function VaultRow({
           type="button"
           className="earn-list__go"
           data-quiet={quiet || undefined}
+          data-plain={inside || undefined}
           aria-haspopup="dialog"
           aria-label={`${inside ? 'Manage' : 'Deposit'} ${vault.asset}`}
-          onClick={onOpen}
-          onPointerEnter={reach}
           onFocus={reach}
         >
           {inside ? 'Manage' : 'Deposit'}

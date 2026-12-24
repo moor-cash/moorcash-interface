@@ -8,9 +8,9 @@ import {
   WalletBold,
 } from './icons';
 import { Link } from './Link';
-import { exitTween, SLIDE_VIEW, SPRING, tween } from '../lib/motion';
+import { exitTween, SPRING, tween } from '../lib/motion';
 import { AutoHeight } from './AutoHeight';
-import { Reveal, Swap } from './Presence';
+import { Reveal, SlideViews, Swap } from './Presence';
 import { Overlay } from './Overlay';
 import { WalletMark } from './WalletMark';
 import { WalletWait } from './WalletWait';
@@ -169,18 +169,9 @@ function ConnectBody({ onClose, onPick }: { onClose: () => void; onPick: (pick: 
       </header>
 
       <AutoHeight className="cw__frame">
-        <AnimatePresence mode="popLayout" initial={false} custom={dir}>
+        <SlideViews k={view} dir={dir}>
           {view === 'main' ? (
-            <m.ul
-              key="main"
-              className="cw__wallets"
-              aria-label="Wallets in this browser"
-              custom={dir}
-              variants={SLIDE_VIEW}
-              initial="initial"
-              animate="animate"
-              exit="exit"
-            >
+            <ul className="cw__wallets" aria-label="Wallets in this browser">
               {testWallet && (
                 <li>
                   <button
@@ -237,16 +228,9 @@ function ConnectBody({ onClose, onPick }: { onClose: () => void; onPick: (pick: 
                   </button>
                 </li>
               )}
-            </m.ul>
+            </ul>
           ) : (
-            <m.div
-              key="other"
-              custom={dir}
-              variants={SLIDE_VIEW}
-              initial="initial"
-              animate="animate"
-              exit="exit"
-            >
+            <>
               {!hasFound && (
                 <p className="cw__lead">
                   <b>No wallet found in this browser.</b> Install one below to continue.
@@ -273,9 +257,9 @@ function ConnectBody({ onClose, onPick }: { onClose: () => void; onPick: (pick: 
                   </li>
                 ))}
               </ul>
-            </m.div>
+            </>
           )}
-        </AnimatePresence>
+        </SlideViews>
       </AutoHeight>
 
       <Reveal show={!!(connectError || testError)}>

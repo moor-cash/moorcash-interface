@@ -457,7 +457,8 @@
 .dpanel--modal {
   display: flex;
   flex-direction: column;
-  width: min(420px, 100%);
+  --w: 420px;
+  width: min(var(--w), 100%);
   max-height: min(640px, 80vh);
   transform-origin: center;
 }
@@ -465,7 +466,8 @@
   position: fixed;
   top: 72px;
   right: 12px;
-  width: 368px;
+  --w: 368px;
+  width: var(--w);
   max-width: calc(100vw - 24px);
   max-height: calc(100dvh - 88px);
   overflow-y: auto;
@@ -1005,6 +1007,14 @@
   display: grid;
   gap: 12px;
   padding: 16px;
+}
+/* In a low window a dialog can be taller than the screen. Its scrollbar then lies over the side padding: taking its own
+   room, it would push everything sideways whenever one view needs it and the next does not. */
+.dpanel.cw {
+  overflow: hidden auto;
+}
+.dpanel.cw > * {
+  width: calc(var(--w) - 32px);
 }
 .msheet.cw {
   gap: 12px;

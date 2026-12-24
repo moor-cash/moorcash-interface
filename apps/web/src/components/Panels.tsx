@@ -480,14 +480,14 @@ export function WalletPanel({
       </section>
 
       <MoveInButton open={moving !== null} onOpen={setMoving} disabled={live && !unlocked} />
-      <Reveal show={live && !unlocked} gap={24}>
+      <Reveal show={live && !unlocked}>
         <p className="wsec__sub">Sign to open your private balance first.</p>
       </Reveal>
       {/* Without a pool the form still shows, so the deposit can be filled in; its button reads Coming soon. */}
-      <Reveal show={!!moving && (unlocked || !live)} gap={24}>
+      <Reveal show={!!moving && (unlocked || !live)}>
         <MoveInForm onDone={finish} />
       </Reveal>
-      <Reveal show={!!done && !moving} gap={24}>
+      <Reveal show={!!done && !moving}>
         <p className="moved" role="status">
           <CheckCircleLinear className="moved__icon" size={24} />
           {done}

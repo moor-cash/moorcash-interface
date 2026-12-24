@@ -122,10 +122,24 @@
   background: var(--well);
   color: var(--ink);
 }
+/* On a line that already opens on a press, the word alone says what is behind it. */
+.earn-list__go[data-plain] {
+  min-width: 0;
+  padding: 0;
+  background: none;
+  color: var(--ink);
+}
+.pfd__row--press {
+  cursor: pointer;
+}
 @media (hover: hover) and (pointer: fine) {
   /* The row under it turns the same grey, so the button needs an edge there. */
   tr:hover .earn-list__go[data-quiet] {
     box-shadow: inset 0 0 0 1px var(--hairline);
+  }
+  tr:hover .earn-list__go[data-plain] {
+    text-decoration: underline;
+    text-underline-offset: 4px;
   }
 }
 .earn-list__go:active {
@@ -218,8 +232,13 @@
   max-height: calc(100dvh - 48px);
   overflow: hidden auto;
 }
+/* The scrollbar of a low window lies over the padding, as in the wallet dialog. */
+.dpanel.earnd .earnd__frame {
+  width: 440px;
+}
 .earnd__view {
   display: grid;
+  align-content: start;
   gap: 16px;
   padding: 16px 20px 20px;
 }
@@ -764,6 +783,15 @@
   gap: 8px;
   color: var(--ink-2);
   font-variant-numeric: tabular-nums;
+}
+/* ---- The result ---- */
+.earnd__sum--done {
+  gap: 8px;
+  padding: 8px 0 16px;
+}
+.earnd__done {
+  margin-bottom: 8px;
+  color: var(--ok);
 }
 /* The sender's note keeps its distance from the button under it. */
 .earnd__go {

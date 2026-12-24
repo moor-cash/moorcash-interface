@@ -7,7 +7,8 @@ import {
   SquareArrowRightUpLinear,
 } from '../components/icons';
 import type { EarnVault } from '../lib/earnVaults';
-import { explorerAddress } from '../lib/format';
+import { explorerAddress, explorerTx } from '../lib/format';
+import type { ChainId } from '../lib/market';
 import { useFocusIn } from './useFocusIn';
 
 /** The dialog's top row: Back where there is a view to return to, a title, Close. */
@@ -89,20 +90,32 @@ export function MoreToggle({
   );
 }
 
-export function VaultLink({ vault }: { vault: EarnVault }) {
-  const short = `${vault.address.slice(0, 6)}…${vault.address.slice(-4)}`;
-  const href = explorerAddress(vault.chain, vault.address);
-  if (!href) return short;
+const shortened = (hex: string) => `${hex.slice(0, 6)}…${hex.slice(-4)}`;
+
+/** An address or a transaction by its ends, opening on the explorer where its network has one. */
+function OnExplorer({ hex, href, name }: { hex: string; href: string | null; name: string }) {
+  if (!href) return shortened(hex);
   return (
     <a
       className="earnd__link"
       href={href}
       target="_blank"
       rel="noopener noreferrer"
-      aria-label={`${vault.name} contract ${short} (opens in a new tab)`}
+      aria-label={`${name} ${shortened(hex)} (opens in a new tab)`}
     >
-      {short}
+      {shortened(hex)}
       <SquareArrowRightUpLinear size={16} aria-hidden="true" />
     </a>
   );
+}
+
+export function VaultLink({ vault }: { vault: EarnVault }) {
+  const { address, chain, name } = vault;
+  return (
+    <OnExplorer hex={address} href={explorerAddress(chain, address)} name={`${name} contract`} />
+  );
+}
+
+export function TxLink({ chain, hash }: { chain: ChainId; hash: string }) {
+  return <OnExplorer hex={hash} href={explorerTx(chain, hash)} name="Transaction" />;
 }

@@ -1,11 +1,10 @@
 import { useCallback, useRef, useState, type RefObject } from 'react';
-import { AnimatePresence, m } from 'motion/react';
 
 import { AutoHeight } from '../components/AutoHeight';
 import { Overlay } from '../components/Overlay';
+import { SlideViews } from '../components/Presence';
 import { useVaultFacts } from '../lib/earn';
 import type { EarnVault } from '../lib/earnVaults';
-import { SLIDE_VIEW } from '../lib/motion';
 import { EarnForm } from './EarnForm';
 import { EarnOverview } from './EarnOverview';
 import { HowItWorks } from './HowItWorks';
@@ -83,44 +82,35 @@ function Views({
 
   return (
     <AutoHeight className="earnd__frame">
-      <AnimatePresence mode="popLayout" initial={false} custom={dir}>
-        <m.div
-          key={view}
-          custom={dir}
-          variants={SLIDE_VIEW}
-          initial="initial"
-          animate="animate"
-          exit="exit"
-        >
-          {view === 'overview' ? (
-            <EarnOverview
-              vault={vault}
-              facts={facts}
-              onDeposit={() => go(hasRead() ? 'deposit' : 'how')}
-              onWithdraw={() => go('withdraw')}
-              onClose={onClose}
-            />
-          ) : view === 'how' ? (
-            <HowItWorks
-              onBack={home}
-              onContinue={() => {
-                markRead();
-                go('deposit');
-              }}
-              onClose={onClose}
-            />
-          ) : (
-            <EarnForm
-              vault={vault}
-              facts={facts}
-              mode={view}
-              busyRef={busy}
-              onBack={home}
-              onClose={onClose}
-            />
-          )}
-        </m.div>
-      </AnimatePresence>
+      <SlideViews k={view} dir={dir}>
+        {view === 'overview' ? (
+          <EarnOverview
+            vault={vault}
+            facts={facts}
+            onDeposit={() => go(hasRead() ? 'deposit' : 'how')}
+            onWithdraw={() => go('withdraw')}
+            onClose={onClose}
+          />
+        ) : view === 'how' ? (
+          <HowItWorks
+            onBack={home}
+            onContinue={() => {
+              markRead();
+              go('deposit');
+            }}
+            onClose={onClose}
+          />
+        ) : (
+          <EarnForm
+            vault={vault}
+            facts={facts}
+            mode={view}
+            busyRef={busy}
+            onBack={home}
+            onClose={onClose}
+          />
+        )}
+      </SlideViews>
     </AutoHeight>
   );
 }

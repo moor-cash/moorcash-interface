@@ -8,7 +8,15 @@
  * spring, which keeps its velocity when the target changes instead of restarting.
  */
 
-import { useLayoutEffect, useSyncExternalStore, type RefObject } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useLayoutEffect,
+  useRef,
+  useSyncExternalStore,
+  type RefObject,
+} from 'react';
 import {
   animate,
   motionValue,
@@ -185,12 +193,19 @@ export function useFinePointer(): boolean {
 /** Travel time for a size change: short hops settle quickly, tall panels take a little longer, never past 340 ms. */
 const sizeDuration = (distance: number) => Math.min(0.22 + distance / 2400, 0.34);
 
+/** A block inside that eases its own height. One on its way out with a popped view no longer counts. */
+const EASING =
+  ':is(.reveal[data-phase="enter"], .reveal[data-phase="leave"], [data-sizing="height"])' +
+  ':not([data-motion-pop-id] *)';
+
 /**
  * Makes `outer` follow the natural size of `inner` on one axis with a spring, so a card grows and shrinks instead of
  * jumping. The size lives in a motion value that writes the style directly, so no frame of it re-renders React, and
  * a change that lands mid-flight retargets the running spring with its current velocity instead of restarting it.
  * Height clips only while it moves, so focus rings are never cut at rest; once settled the inline size is cleared
  * and the box follows its content natively again.
+ *
+ * Returns what to hand down as HoldSize.
  */
 export function useFollowSize(
   outer: RefObject<HTMLElement | null>,
@@ -198,14 +213,18 @@ export function useFollowSize(
   axis: 'width' | 'height',
   off = false,
 ) {
+  const follow = useRef<((next: number) => void) | null>(null);
   useLayoutEffect(() => {
     const box = outer.current;
     const el = inner.current;
     if (off || !box || !el || typeof ResizeObserver === 'undefined') return;
     const size = motionValue(0);
-    const unsubscribe = size.on('change', (v) => {
-      box.style[axis] = `${v}px`;
-    });
+    let step = 0;
+    let bound = (v: number) => v;
+    const write = (v: number) => {
+      box.style[axis] = `${step ? bound(Math.round(v / step) * step) : v}px`;
+    };
+    const unsubscribe = size.on('change', write);
     let last = -1;
     let run: AnimationPlaybackControls | null = null;
     const settle = () => {
@@ -215,30 +234,29 @@ export function useFollowSize(
       if (axis === 'height') box.style.overflow = '';
       delete box.dataset.sizing;
     };
-    const ro = new ResizeObserver(([entry]) => {
-      const measured = entry?.borderBoxSize[0];
-      const next = measured
-        ? axis === 'width'
-          ? measured.inlineSize
-          : measured.blockSize
-        : axis === 'width'
-          ? el.offsetWidth
-          : el.offsetHeight;
+    const to = (next: number) => {
       const prev = last;
       last = next;
-      if (prev < 0 || prev === next) return;
+      if (prev < 0 || Math.abs(next - prev) < 1) return;
       if (prefersReducedMotion()) return settle();
       // A Reveal or a nested follower inside is already easing its own height; following it frame by frame is the
-      // smooth path, and a second spring on top would be retargeted every frame and trail behind it.
-      if (
-        axis === 'height' &&
-        el.querySelector('.reveal[data-phase="enter"], .reveal[data-phase="leave"], [data-sizing]')
-      )
-        return settle();
+      // smooth path, and a second spring on top would be retargeted every frame and trail behind it. One that starts
+      // mid-move only bends the move: letting go of the box there would drop it to its final height at once.
+      if (axis === 'height' && !run && el.querySelector(EASING)) return;
       const from = run ? size.get() : prev;
-      if (!run) size.jump(prev);
-      if (axis === 'height') box.style.overflow = 'clip';
-      box.dataset.sizing = '';
+      if (axis === 'height') {
+        // Between whole pixels each line of text rounds its own way and the lines shiver against each other. A dialog
+        // centred on the screen moves by half of every change, so there it takes two at a time.
+        step = box.closest('.ovl--modal, .sheet') ? 2 : 1;
+        bound = next > from ? (v) => Math.min(v, next) : (v) => Math.max(v, next);
+        box.style.overflow = 'clip';
+      }
+      if (!run) {
+        size.jump(prev);
+        // A jump to the value it already holds tells nobody, and the box would show its new size for a frame.
+        write(prev);
+      }
+      box.dataset.sizing = axis;
       const current = animate(size, next, {
         type: 'spring',
         bounce: 0,
@@ -249,15 +267,44 @@ export function useFollowSize(
       void current.finished.then(() => {
         if (run === current) settle();
       });
+    };
+    follow.current = to;
+    const ro = new ResizeObserver(([entry]) => {
+      const measured = entry?.borderBoxSize[0];
+      if (!measured) to(naturalSize(el, axis));
+      else to(axis === 'width' ? measured.inlineSize : measured.blockSize);
     });
     ro.observe(el);
     return () => {
       ro.disconnect();
+      follow.current = null;
       settle();
       unsubscribe();
     };
   }, [outer, inner, axis, off]);
+
+  return useCallback(() => {
+    const el = inner.current;
+    if (el?.querySelector('[data-motion-pop-id]')) follow.current?.(naturalSize(el, axis));
+  }, [inner, axis]);
 }
+
+/** From the nearest box that follows its content's size: makes it start a move now, from the size it had. */
+export const HoldSize = createContext<(() => void) | null>(null);
+
+/**
+ * For whatever lets a view leave through AnimatePresence's popLayout. That puts the leaving view back where it stood by
+ * how far the commit moved it, so the frame around it must hold its old size by then: a dialog centred on its new size
+ * would throw the view by half the difference. The frame's own observer speaks only once the next one is laid out.
+ */
+export function useHoldSize() {
+  const hold = useContext(HoldSize);
+  useLayoutEffect(() => hold?.());
+}
+
+/** To the fraction the observer reports, and free of any scale on the way in, unlike a bounding box. */
+const naturalSize = (el: HTMLElement, axis: 'width' | 'height') =>
+  parseFloat(getComputedStyle(el)[axis]) || 0;
 
 /**
  * Views that take turns inside one dialog: the next slides 16px the way you are going (`custom` is 1 onward, -1 back)

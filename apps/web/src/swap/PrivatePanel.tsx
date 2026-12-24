@@ -218,7 +218,7 @@ export function AddressWell({
           </button>
         )}
       </div>
-      <Reveal show={!!hint} gap={4}>
+      <Reveal show={!!hint}>
         <Hint id={`${id}-hint`} text={hint} reserve={hints} tone={hintTone} />
       </Reveal>
     </div>
@@ -288,7 +288,7 @@ export function Fanout({
           wallet, so the transfer does not show who paid whom.
         </InfoTip>
       </div>
-      <Reveal show={on} gap={10}>
+      <Reveal show={on}>
         <div className="fanout__body">
           <AnimatePresence initial={false}>
             {recipients.map((r, i) => (
@@ -587,7 +587,7 @@ export function PrivateSend() {
         }
       />
 
-      <Reveal show={value > 0} gap={6}>
+      <Reveal show={value > 0}>
         <TradeSummary
           lead={
             <>
@@ -648,7 +648,7 @@ export function PrivateSend() {
         run={run}
         onClick={(value > balance && depositFirst) || (planned?.deposit && depositForFees) || send}
       />
-      <Reveal show={!!planned?.note && !pricing && run.phase !== 'running'} gap={6}>
+      <Reveal show={!!planned?.note && !pricing && run.phase !== 'running'}>
         <p className="rate__note rate__note--warn" role="status">
           {planned?.note}
         </p>

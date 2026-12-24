@@ -1,11 +1,11 @@
+import { m } from 'motion/react';
 import { useId, useState } from 'react';
-import { AnimatePresence, m } from 'motion/react';
 import { AddLinear, ArrowLeftLinear, TrashBinMinimalisticBold } from '../components/icons';
 import { getAddress, type Address, type Hex } from 'viem';
 
 import { AutoHeight } from '../components/AutoHeight';
 import { Link } from '../components/Link';
-import { PresenceBoundary, Reveal, SlideThumb, Swap } from '../components/Presence';
+import { Reveal, SlideThumb, SlideViews, Swap } from '../components/Presence';
 import { VOTE_PATH } from '../content/pages';
 import { EVM_ADDRESS_HINT, evmAddressProblem, shortHex } from '../lib/address';
 import {
@@ -28,7 +28,7 @@ import {
   type Parameters,
   type RuleField,
 } from '../lib/governance';
-import { SPRING, stepVariants } from '../lib/motion';
+import { SPRING } from '../lib/motion';
 import { navigate } from '../lib/router';
 import { CallCard } from './CallCard';
 import { LockHost, type LockRequest } from './LockDialog';
@@ -427,265 +427,250 @@ export function ProposeFlow({
       <h1 className="vhead__title">New proposal</h1>
       <Stepper step={step} />
       <AutoHeight>
-        <AnimatePresence mode="popLayout" initial={false} custom={dir}>
-          <m.div
-            key={step}
-            custom={dir}
-            variants={stepVariants}
-            initial="initial"
-            animate="animate"
-            exit="exit"
-          >
-            <PresenceBoundary>
-              {step === 0 && (
-                <div className="vpropose__step">
-                  <div className="vseg vseg--two" role="radiogroup" aria-label="Proposal type">
-                    {(['calls', 'text'] as const).map((k) => (
-                      <button
-                        key={k}
-                        type="button"
-                        role="radio"
-                        aria-checked={mode === k}
-                        className="vseg__opt"
-                        onClick={() => setMode(k)}
-                      >
-                        {mode === k && <SlideThumb className="vseg__thumb" group="propose-mode" />}
-                        <span className="vseg__label">{MODE_LABEL[k]}</span>
-                      </button>
-                    ))}
-                  </div>
-                  <AutoHeight>
-                    <Swap k={mode} as="div" y={4}>
-                      {textOnly ? (
-                        <p className="vfield__hint">
-                          Holders vote on your title and text. No contract is called.
-                        </p>
-                      ) : (
-                        <div className="vpropose__calls">
-                          <ul className="vchanges">
-                            {changes.map((c, i) => (
-                              <ChangeEditor
-                                key={c.id}
-                                change={c}
-                                index={i}
-                                live={live}
-                                codeCheck={codeCheck}
-                                onChange={(p) => patch(c.id, p)}
-                                onRemove={
-                                  changes.length > 1
-                                    ? () => setChanges((l) => l.filter((x) => x.id !== c.id))
-                                    : null
-                                }
-                              />
-                            ))}
-                          </ul>
-                          <button
-                            type="button"
-                            className="act act--sm act--quiet vbtn"
-                            disabled={atLimit}
-                            onClick={() =>
-                              setChanges((l) => [...l, freshChange((l.at(-1)?.id ?? 0) + 1, live)])
-                            }
-                          >
-                            <AddLinear size={16} aria-hidden="true" />
-                            <Swap k={String(atLimit)}>
-                              {atLimit
-                                ? `${live.maxActions} changes is the limit`
-                                : 'Add another change'}
-                            </Swap>
-                          </button>
-                        </div>
-                      )}
-                    </Swap>
-                  </AutoHeight>
-                  <div className="vpropose__nav">
-                    <Reveal show={!changesReady} className="vpropose__why">
-                      <p id={`${id}-why-not`}>Finish the change above to go on.</p>
-                    </Reveal>
-                    <button
-                      type="button"
-                      className="act act--sm act--accent vbtn"
-                      disabled={!changesReady}
-                      aria-describedby={changesReady ? undefined : `${id}-why-not`}
-                      onClick={() => go(1)}
-                    >
-                      Next
-                    </button>
-                  </div>
-                </div>
-              )}
-              {step === 1 && (
-                <div className="vpropose__step vform">
-                  <label className="vfield" htmlFor={`${id}-title`}>
-                    <span className="vfield__label">
-                      Title
-                      <span
-                        className="vfield__count"
-                        data-over={title.trim().length > TITLE_MAX || undefined}
-                      >
-                        {title.trim().length}/{TITLE_MAX}
-                      </span>
-                    </span>
-                    <span className="vfield__box">
-                      <input
-                        id={`${id}-title`}
-                        value={title}
-                        maxLength={TITLE_MAX + 20}
-                        onChange={(e) => setTitle(e.target.value.replace(/\n/g, ' '))}
-                      />
-                    </span>
-                  </label>
-                  <label className="vfield" htmlFor={`${id}-why`}>
-                    <span className="vfield__label">{textOnly ? 'Text' : 'Why'}</span>
-                    <textarea
-                      id={`${id}-why`}
-                      className="vfield__area"
-                      rows={8}
-                      placeholder={
-                        textOnly
-                          ? 'What should holders agree on, and why?'
-                          : 'What does this change, why, and where can people check the new code?'
-                      }
-                      value={why}
-                      onChange={(e) => setWhy(e.target.value)}
-                    />
-                  </label>
-                  <div className="vpropose__nav">
-                    <button
-                      type="button"
-                      className="act act--sm act--quiet vbtn"
-                      onClick={() => go(0)}
-                    >
-                      Back
-                    </button>
-                    <button
-                      type="button"
-                      className="act act--sm act--accent vbtn"
-                      disabled={!describeReady}
-                      onClick={() => go(2)}
-                    >
-                      Review
-                    </button>
-                  </div>
-                </div>
-              )}
-              {step === 2 && (
-                <div className="vpropose__step">
-                  <h2 className="vsection__title">{title.trim()}</h2>
-                  <ProposalText text={why} />
+        <SlideViews k={step} dir={dir}>
+          {step === 0 && (
+            <div className="vpropose__step">
+              <div className="vseg vseg--two" role="radiogroup" aria-label="Proposal type">
+                {(['calls', 'text'] as const).map((k) => (
+                  <button
+                    key={k}
+                    type="button"
+                    role="radio"
+                    aria-checked={mode === k}
+                    className="vseg__opt"
+                    onClick={() => setMode(k)}
+                  >
+                    {mode === k && <SlideThumb className="vseg__thumb" group="propose-mode" />}
+                    <span className="vseg__label">{MODE_LABEL[k]}</span>
+                  </button>
+                ))}
+              </div>
+              <AutoHeight>
+                <Swap k={mode} as="div" y={4}>
                   {textOnly ? (
-                    <section className="vcard vnochange" aria-label="What this changes">
-                      <p className="vcard__title">No onchain changes</p>
-                      <p className="vdesc__empty">
-                        Passing it records the result. Nothing onchain changes, and no one is bound
-                        to act on it.
-                      </p>
-                    </section>
+                    <p className="vfield__hint">
+                      Holders vote on your title and text. No contract is called.
+                    </p>
                   ) : (
-                    <div className="vcalls">
-                      {encoded.map(
-                        (e, i) =>
-                          e && (
-                            <CallCard
-                              key={i}
-                              index={i}
-                              total={encoded.length}
-                              live={live}
-                              call={decodeCall(e.target, e.data, {
-                                governance: live.config.address,
-                                known: live.targets,
-                              })}
-                            />
-                          ),
-                      )}
+                    <div className="vpropose__calls">
+                      <ul className="vchanges">
+                        {changes.map((c, i) => (
+                          <ChangeEditor
+                            key={c.id}
+                            change={c}
+                            index={i}
+                            live={live}
+                            codeCheck={codeCheck}
+                            onChange={(p) => patch(c.id, p)}
+                            onRemove={
+                              changes.length > 1
+                                ? () => setChanges((l) => l.filter((x) => x.id !== c.id))
+                                : null
+                            }
+                          />
+                        ))}
+                      </ul>
+                      <button
+                        type="button"
+                        className="act act--sm act--quiet vbtn"
+                        disabled={atLimit}
+                        onClick={() =>
+                          setChanges((l) => [...l, freshChange((l.at(-1)?.id ?? 0) + 1, live)])
+                        }
+                      >
+                        <AddLinear size={16} aria-hidden="true" />
+                        <Swap k={String(atLimit)}>
+                          {atLimit
+                            ? `${live.maxActions} changes is the limit`
+                            : 'Add another change'}
+                        </Swap>
+                      </button>
                     </div>
                   )}
-                  <div className="vneed" data-ok={(met && !openOne) || undefined}>
-                    {draft ? (
-                      <p>
-                        This is how voters would see your proposal. It can’t be sent until voting
-                        opens; then anyone with {bpsText(live.parameters.proposalThresholdBps)}% of
-                        the supply locked can submit it.
-                      </p>
-                    ) : !connected ? (
-                      <p>Connect a wallet to see whether you have enough locked to propose.</p>
-                    ) : openOne ? (
-                      <p>
-                        Your proposal {openOne.id.toString()} is still open for votes. You can make
-                        another after {utcDateTimeText(openOne.voteEnd)}.
-                      </p>
-                    ) : met ? (
-                      <p>
-                        You have {pctText(locked, totalSupply)}% of the supply locked. Proposing
-                        needs {bpsText(live.parameters.proposalThresholdBps)}%.
-                      </p>
-                    ) : (
-                      <p>
-                        You need {amountText(threshold - locked, decimals)} more {symbol} locked to
-                        propose.{' '}
-                        <button
-                          type="button"
-                          className="vlinkbtn"
-                          disabled={!actions || !account}
-                          onClick={() => {
-                            setLockReq({ mode: 'lock', n: (lockReq?.n ?? 0) + 1 });
-                            setLockOpen(true);
-                          }}
-                        >
-                          Lock more
-                        </button>
-                      </p>
-                    )}
-                  </div>
-                  <p className="vdlg__note">
-                    Your locked tokens stay locked until this vote ends,{' '}
-                    {durationText(live.parameters.votingPeriod)} after you submit.
+                </Swap>
+              </AutoHeight>
+              <div className="vpropose__nav">
+                <Reveal show={!changesReady} className="vpropose__why">
+                  <p id={`${id}-why-not`}>Finish the change above to go on.</p>
+                </Reveal>
+                <button
+                  type="button"
+                  className="act act--sm act--accent vbtn"
+                  disabled={!changesReady}
+                  aria-describedby={changesReady ? undefined : `${id}-why-not`}
+                  onClick={() => go(1)}
+                >
+                  Next
+                </button>
+              </div>
+            </div>
+          )}
+          {step === 1 && (
+            <div className="vpropose__step vform">
+              <label className="vfield" htmlFor={`${id}-title`}>
+                <span className="vfield__label">
+                  Title
+                  <span
+                    className="vfield__count"
+                    data-over={title.trim().length > TITLE_MAX || undefined}
+                  >
+                    {title.trim().length}/{TITLE_MAX}
+                  </span>
+                </span>
+                <span className="vfield__box">
+                  <input
+                    id={`${id}-title`}
+                    value={title}
+                    maxLength={TITLE_MAX + 20}
+                    onChange={(e) => setTitle(e.target.value.replace(/\n/g, ' '))}
+                  />
+                </span>
+              </label>
+              <label className="vfield" htmlFor={`${id}-why`}>
+                <span className="vfield__label">{textOnly ? 'Text' : 'Why'}</span>
+                <textarea
+                  id={`${id}-why`}
+                  className="vfield__area"
+                  rows={8}
+                  placeholder={
+                    textOnly
+                      ? 'What should holders agree on, and why?'
+                      : 'What does this change, why, and where can people check the new code?'
+                  }
+                  value={why}
+                  onChange={(e) => setWhy(e.target.value)}
+                />
+              </label>
+              <div className="vpropose__nav">
+                <button type="button" className="act act--sm act--quiet vbtn" onClick={() => go(0)}>
+                  Back
+                </button>
+                <button
+                  type="button"
+                  className="act act--sm act--accent vbtn"
+                  disabled={!describeReady}
+                  onClick={() => go(2)}
+                >
+                  Review
+                </button>
+              </div>
+            </div>
+          )}
+          {step === 2 && (
+            <div className="vpropose__step">
+              <h2 className="vsection__title">{title.trim()}</h2>
+              <ProposalText text={why} />
+              {textOnly ? (
+                <section className="vcard vnochange" aria-label="What this changes">
+                  <p className="vcard__title">No onchain changes</p>
+                  <p className="vdesc__empty">
+                    Passing it records the result. Nothing onchain changes, and no one is bound to
+                    act on it.
                   </p>
-                  <div className="vpropose__nav">
-                    <button
-                      type="button"
-                      className="act act--sm act--quiet vbtn"
-                      disabled={submit.busy}
-                      onClick={() => go(1)}
-                    >
-                      Back
-                    </button>
-                    {draft ? (
-                      <button
-                        type="button"
-                        className="act act--sm act--accent vbtn is-notyet"
-                        {...notYet.button}
-                      >
-                        Submit proposal
-                      </button>
-                    ) : connected ? (
-                      <TxButton
-                        phase={submit.phase}
-                        idle="Submit proposal"
-                        done="Submitted"
-                        disabled={!met || !!openOne || !actions || !changesReady || !describeReady}
-                        onClick={() => void send()}
-                      />
-                    ) : (
-                      <button
-                        type="button"
-                        className="act act--sm act--accent vbtn"
-                        onClick={onConnect}
-                      >
-                        Connect a wallet
-                      </button>
-                    )}
-                  </div>
-                  <ErrorLine text={submit.error} />
-                  <TxSteps txs={[submit]} />
-                  <NotYetNote notYet={notYet}>
-                    Nothing was sent. Proposals open once the Moor token is set in Governance.
-                  </NotYetNote>
+                </section>
+              ) : (
+                <div className="vcalls">
+                  {encoded.map(
+                    (e, i) =>
+                      e && (
+                        <CallCard
+                          key={i}
+                          index={i}
+                          total={encoded.length}
+                          live={live}
+                          call={decodeCall(e.target, e.data, {
+                            governance: live.config.address,
+                            known: live.targets,
+                          })}
+                        />
+                      ),
+                  )}
                 </div>
               )}
-            </PresenceBoundary>
-          </m.div>
-        </AnimatePresence>
+              <div className="vneed" data-ok={(met && !openOne) || undefined}>
+                {draft ? (
+                  <p>
+                    This is how voters would see your proposal. It can’t be sent until voting opens;
+                    then anyone with {bpsText(live.parameters.proposalThresholdBps)}% of the supply
+                    locked can submit it.
+                  </p>
+                ) : !connected ? (
+                  <p>Connect a wallet to see whether you have enough locked to propose.</p>
+                ) : openOne ? (
+                  <p>
+                    Your proposal {openOne.id.toString()} is still open for votes. You can make
+                    another after {utcDateTimeText(openOne.voteEnd)}.
+                  </p>
+                ) : met ? (
+                  <p>
+                    You have {pctText(locked, totalSupply)}% of the supply locked. Proposing needs{' '}
+                    {bpsText(live.parameters.proposalThresholdBps)}%.
+                  </p>
+                ) : (
+                  <p>
+                    You need {amountText(threshold - locked, decimals)} more {symbol} locked to
+                    propose.{' '}
+                    <button
+                      type="button"
+                      className="vlinkbtn"
+                      disabled={!actions || !account}
+                      onClick={() => {
+                        setLockReq({ mode: 'lock', n: (lockReq?.n ?? 0) + 1 });
+                        setLockOpen(true);
+                      }}
+                    >
+                      Lock more
+                    </button>
+                  </p>
+                )}
+              </div>
+              <p className="vdlg__note">
+                Your locked tokens stay locked until this vote ends,{' '}
+                {durationText(live.parameters.votingPeriod)} after you submit.
+              </p>
+              <div className="vpropose__nav">
+                <button
+                  type="button"
+                  className="act act--sm act--quiet vbtn"
+                  disabled={submit.busy}
+                  onClick={() => go(1)}
+                >
+                  Back
+                </button>
+                {draft ? (
+                  <button
+                    type="button"
+                    className="act act--sm act--accent vbtn is-notyet"
+                    {...notYet.button}
+                  >
+                    Submit proposal
+                  </button>
+                ) : connected ? (
+                  <TxButton
+                    phase={submit.phase}
+                    idle="Submit proposal"
+                    done="Submitted"
+                    disabled={!met || !!openOne || !actions || !changesReady || !describeReady}
+                    onClick={() => void send()}
+                  />
+                ) : (
+                  <button
+                    type="button"
+                    className="act act--sm act--accent vbtn"
+                    onClick={onConnect}
+                  >
+                    Connect a wallet
+                  </button>
+                )}
+              </div>
+              <ErrorLine text={submit.error} />
+              <TxSteps txs={[submit]} />
+              <NotYetNote notYet={notYet}>
+                Nothing was sent. Proposals open once the Moor token is set in Governance.
+              </NotYetNote>
+            </div>
+          )}
+        </SlideViews>
       </AutoHeight>
       <LockHost
         request={lockReq}

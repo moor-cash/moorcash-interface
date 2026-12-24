@@ -209,6 +209,12 @@ describe('the Earn view', () => {
 });
 
 describe('the Earn dialog', () => {
+  it('opens from anywhere on the vault’s line, once per press', async () => {
+    show(100);
+    fireEvent.click(screen.getByText('Steakhouse USDG'));
+    expect(await screen.findByRole('dialog', { name: 'Earn with USDG' })).toBeInTheDocument();
+  });
+
   it('describes the vault from its figures and sends a visitor to connect first', async () => {
     show(0, true);
     const dialog = await open();
@@ -255,6 +261,8 @@ describe('the Earn dialog', () => {
       'true',
     );
     expect(dialog).toHaveTextContent('Deposited$102.00');
+    expect(dialog).toHaveTextContent('Projected earnings+$3.18 /year');
+    expect(dialog).toHaveTextContent('VaultSteakhouse USDG');
     fireEvent.click(within(dialog).getByRole('tab', { name: 'Details' }));
     expect(dialog).toHaveTextContent('Current APY');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Withdraw' }));

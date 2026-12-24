@@ -23,6 +23,8 @@ export type RunOptions = {
   fromWallet?: boolean;
   /** Runs once it went through; the place to clear the form. */
   onDone?: () => void;
+  /** The form shows the result itself, so the toast is only for when the form is gone. */
+  showsResult?: boolean;
   /** The line under the button when it fails, in place of the general wallet and node wording. */
   errorText?: (e: unknown) => string;
 };
@@ -164,7 +166,15 @@ export function useInlineRun(): InlineRun {
   }, [clear]);
 
   const start = useCallback(
-    (task: RunTask, { fromWallet = false, onDone, errorText = runErrorText }: RunOptions = {}) => {
+    (
+      task: RunTask,
+      {
+        fromWallet = false,
+        onDone,
+        showsResult = false,
+        errorText = runErrorText,
+      }: RunOptions = {},
+    ) => {
       if (running.current) return;
       running.current = true;
       window.clearTimeout(timer.current);
@@ -185,7 +195,7 @@ export function useInlineRun(): InlineRun {
           setOutcome('done');
           setPhase('done');
           haptic('success');
-          notify(text);
+          if (!showsResult || gone.current) notify(text);
           onDone?.();
           timer.current = window.setTimeout(() => setPhase('idle'), DONE_MS);
         })

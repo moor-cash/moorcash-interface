@@ -44,7 +44,7 @@ export function WaitingWithdrawals({
   };
 
   return (
-    <Reveal show={list.length > 0} gap={4}>
+    <Reveal show={list.length > 0}>
       {list.map((w) => (
         <section key={w.id} className="waiting" aria-label="Withdrawal to finish">
           <h3 className="waiting__title">

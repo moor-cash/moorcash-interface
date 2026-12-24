@@ -118,6 +118,50 @@ describe('a withdrawal from Earn', () => {
   });
 });
 
+describe('what an Earn form shows once it is through', () => {
+  const finish = async (mode: 'deposit' | 'withdraw', title: string) => {
+    fireEvent.click(screen.getByRole('button', { name: 'Max' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Review' }));
+    fireEvent.click(
+      await confirmButton(mode === 'deposit' ? 'Confirm deposit' : 'Confirm withdrawal'),
+    );
+    return screen.findByRole('heading', { name: title }, { timeout: 5000 });
+  };
+  const row = (label: string) => screen.getByText(label).closest('div')!.lastElementChild;
+
+  it('sums a deposit up: what went in, what is there now, and its transaction', async () => {
+    session.privateBalance = { USDG: 100, steakUSDG: 50 };
+    pool.quoteSwap.mockResolvedValue({ out: 99.8, amountOut: 10n, route: vault.name });
+    pool.swap.mockResolvedValue({
+      txHash: HASH,
+      relayer: '0x9965507D1a55bcC2695C58ba16FB37d819B0A4dc',
+    });
+    render(form('deposit'));
+    expect(await finish('deposit', 'Deposit complete')).toBeInTheDocument();
+    expect(screen.getByText(/^100 USDG now earns interest$/)).toBeInTheDocument();
+    expect(row('Your deposit')).toHaveTextContent('$149.80');
+    expect(row('Sent by')).toHaveTextContent('Relayer 0x9965…A4dc');
+    expect(screen.getByRole('link', { name: /^Transaction 0xabab…abab/ })).toHaveAttribute(
+      'href',
+      expect.stringContaining(HASH),
+    );
+    expect(session.notify).toHaveBeenCalledWith('Deposited 100 USDG to Earn.');
+    expect(onBack).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'View deposit' }));
+    expect(onBack).toHaveBeenCalled();
+  });
+
+  it('sums a withdrawal up with what arrived, and says when nothing is left', async () => {
+    pool.swaps.mockReturnValue([{ id: 'mine', hash: HASH, amountOut: 0.995 }]);
+    render(form('withdraw'));
+    expect(await finish('withdraw', 'Withdrawal complete')).toBeInTheDocument();
+    expect(screen.getByText(/^0.995 USDG is in your private balance$/)).toBeInTheDocument();
+    expect(row('Still deposited')).toHaveTextContent('$0.00');
+    expect(row('Sent by')).toHaveTextContent('Your wallet');
+    expect(screen.getByRole('button', { name: 'View vault' })).toBeInTheDocument();
+  });
+});
+
 describe('an Earn form', () => {
   it('asks again when the vault could not be read and its button is pressed', async () => {
     pool.quoteSwap.mockRejectedValueOnce(new Error('rate limited'));

@@ -1,10 +1,10 @@
-import { useEffect, useId, useState, type ReactNode, type RefObject } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react';
 
 import { FeeIncrease } from '../components/FeeIncrease';
 import { AltArrowDownLinear } from '../components/icons';
 import { Term } from '../components/InfoTip';
 import { TokenIcon } from '../components/Logos';
-import { Reveal } from '../components/Presence';
+import { Reveal, SlideViews } from '../components/Presence';
 import { daysToEarn, rateOver, type VaultFacts } from '../lib/earn';
 import type { EarnVault } from '../lib/earnVaults';
 import { localToken, relayerFeeFacts, useLocalAction } from '../lib/localAction';
@@ -28,6 +28,7 @@ import {
   usdText,
   type Symbol,
 } from '../lib/market';
+import { usePhone } from '../lib/motion';
 import { usePoolLive } from '../lib/pool';
 import { useMask, useSession } from '../lib/session';
 import { minOutFor, swapRelayFees } from '../lib/split';
@@ -40,11 +41,15 @@ import { drawRelay, relayerPart, useFeePricing, useRelay, walletChoice } from '.
 import { relayerRow, useDepositFirst, useDepositForFees } from '../swap/rows';
 import { TIPS } from '../swap/tips';
 import { baseUnits, QUOTE_REFRESH_MS, useLocalQuote } from '../swap/useLocalQuote';
+import { EarnResult, type Receipt } from './EarnResult';
 import { Head, MoreToggle, Rows, VaultLink } from './pieces';
 import { bigUsd, daysText, rateText } from './text';
 import { useFocusIn } from './useFocusIn';
 
 export type EarnMode = 'deposit' | 'withdraw';
+
+const STEPS = ['amount', 'review', 'done'] as const;
+type Step = (typeof STEPS)[number];
 
 /** What someone will receive: rounded down, with every place of a small amount, so a fee never vanishes in it. */
 const exactly = (n: number) => fmt(floorTo(n, n < 100 ? 6 : 2), 6);
@@ -58,8 +63,8 @@ const SHARES: [string, number][] = [
 
 /**
  * Puts money from the private balance into the vault or takes it back, each a Private Swap whose route is the vault's
- * own call: first the amount, then a look at what it costs and brings. A withdrawal is typed in the vault's asset, the
- * figure people think in, and turned into shares here.
+ * own call: first the amount, then a look at what it costs and brings, and once it is through, what came of it. A
+ * withdrawal is typed in the vault's asset, the figure people think in, and turned into shares here.
  */
 export function EarnForm({
   vault,
@@ -74,7 +79,7 @@ export function EarnForm({
   mode: EarnMode;
   /** Set while a transaction is on its way, so the dialog knows not to close by accident. */
   busyRef: RefObject<boolean>;
-  /** Back to the vault: from the amount, and once the money has moved. */
+  /** Back to the vault: from the amount, and from the result. */
   onBack: () => void;
   onClose: () => void;
 }) {
@@ -85,8 +90,21 @@ export function EarnForm({
   const live = usePoolLive();
   const native = chainOf(chain).native;
   const depositing = mode === 'deposit';
-  const [review, setReview] = useState(false);
+  const [{ step, dir }, setStep] = useState<{ step: Step; dir: number }>({
+    step: 'amount',
+    dir: 1,
+  });
+  const go = (next: Step) =>
+    setStep((now) => ({
+      step: next,
+      dir: STEPS.indexOf(next) >= STEPS.indexOf(now.step) ? 1 : -1,
+    }));
+  const [receipt, setReceipt] = useState<Receipt | null>(null);
   const [more, setMore] = useState(false);
+  // Once confirmed, the sender's note closes and the steps open in its room. The view keeps the height it had, or the
+  // dialog would shrink only to grow again.
+  const reviewed = useRef<HTMLDivElement>(null);
+  const [held, setHeld] = useState(0);
   // Opens on what they have: the coin, where the private balance holds none of the vault's own asset.
   const [paidIn, setPaidIn] = useState<Symbol>(() =>
     !privateBalance[vault.asset] && privateBalance[native] ? native : vault.asset,
@@ -99,6 +117,7 @@ export function EarnForm({
     setAll(false);
   };
   const run = useInlineRun();
+  const phone = usePhone();
   const running = run.phase === 'running';
   useEffect(() => {
     busyRef.current = running;
@@ -181,7 +200,7 @@ export function EarnForm({
 
   // The amount view asks only whether the amount can be used; prices and fees are the review's.
   let pickLabel = 'Review';
-  let pickRun: (() => void) | null = () => setReview(true);
+  let pickRun: (() => void) | null = () => go('review');
   if (depositing && (balance === 0 || over)) {
     pickLabel = `Add ${paidIn} to your private balance`;
     pickRun = depositFirst || null;
@@ -220,7 +239,7 @@ export function EarnForm({
   const rate = facts && rateOver(facts, 7);
   // What the vault will hold for this deposit: the quote once there is one, until then the amount itself. The amount
   // view never shows a figure of the amount before.
-  const priced = review ? quote : fresh;
+  const priced = step === 'amount' ? fresh : quote;
   const landing =
     priced && sharePrice !== null ? priced.out * sharePrice : paidIn === vault.asset ? value : null;
   const landingUsd = landing === null ? usdOf(value, paidIn) : usdOf(landing, vault.asset);
@@ -231,12 +250,16 @@ export function EarnForm({
   const feeShare = sentUsd && relayerUsd !== null ? FEE.privateSwap + relayerUsd / sentUsd : null;
   const payback = rate && feeShare !== null ? daysToEarn(feeShare * 2, rate) : null;
   const moorFee = { amount: value * FEE.privateSwap, token: shown };
+  const after = depositing ? deposited + (landing ?? 0) : all ? 0 : Math.max(deposited - value, 0);
 
   const confirm = () => {
     if (!fresh || !plan) return;
+    setHeld(reviewed.current?.offsetHeight ?? 0);
     const drawn = drawRelay(relay);
     const total = transactions;
     const verb = depositing ? 'Deposit' : 'Withdraw';
+    const fee = relayerPart(drawn, total);
+    let through: Receipt | null = null;
     run.start(
       async (progress) => {
         let group = '';
@@ -245,26 +268,48 @@ export function EarnForm({
         };
         const note = (text: string) => progress(group ? `${group}: ${text}` : text);
         let hash = '';
+        let relayer: string | null = null;
         const swap = async (pool: LocalPool) => {
           const done = await pool.swap(params, note, local.relayFor(drawn), onStep);
           hash = done.txHash;
+          relayer = done.relayer;
           return done;
         };
         await local.run(swap, {
           engine: (pool) => pool.swaps()[0]?.id,
           facts: {
             moorFee: feePaid(Number(sold) * FEE.privateSwap, from),
-            ...relayerFeeFacts(drawn, relayerPart(drawn, total)),
+            ...relayerFeeFacts(drawn, fee),
           },
         });
-        if (depositing) return `Deposited ${resultAmount(value)} ${paidIn} to Earn.`;
         // The scan reaches a withdrawal about a minute later; until then the quote is the best figure there is.
         const mine = local.pool?.swaps().find((s) => s.hash === hash);
+        through = {
+          deposit: depositing,
+          amount: depositing ? value : (mine?.amountOut ?? fresh.out),
+          token: shown,
+          left: after,
+          rate: rateText(rate),
+          yearly,
+          moorFee,
+          relayerFee: drawn.relay === 'network' ? fee : null,
+          relayer,
+          hash,
+        };
+        if (depositing) return `Deposited ${resultAmount(value)} ${paidIn} to Earn.`;
         return mine
           ? `Withdrew ${shortAmount(mine.amountOut)} ${vault.asset} from Earn.`
           : `Withdrew about ${shortAmount(fresh.out)} ${vault.asset} from Earn.`;
       },
-      { onDone: onBack },
+      {
+        // On a phone the toast would lie over the figures it announces.
+        showsResult: phone,
+        onDone: () => {
+          setReceipt(through);
+          typeAmount('');
+          go('done');
+        },
+      },
     );
   };
 
@@ -282,44 +327,42 @@ export function EarnForm({
     setAll(!depositing && share === 1);
   };
 
-  if (!review)
-    return (
-      <AmountView
-        title={depositing ? 'Deposit to Earn' : 'Withdraw from Earn'}
-        shown={shown}
-        amount={amount}
-        value={value}
-        onAmount={typeAmount}
-        onShare={takeShare}
-        problem={
-          short ? `The vault can pay ${bigUsd(liquidity, vault.asset)} now. Try less, or wait.` : ''
-        }
-        source={
-          <Source
-            tokens={depositing ? [vault.asset, native] : [vault.asset]}
-            value={shown}
-            note={(s) =>
-              depositing
-                ? `${mask(shortAmount(privateBalance[s] ?? 0))} ${s} in your private balance`
-                : `${mask(shortAmount(deposited))} ${s} deposited`
-            }
-            onPick={(s) => {
-              setPaidIn(s);
-              typeAmount('');
-            }}
-          />
-        }
-        rate={`${rateText(rate)} APY`}
-        yearly={depositing && value > 0 && !over ? yearly : null}
-        action={{ ...pick, run: pickRun ?? (() => undefined) }}
-        onBack={onBack}
-        onClose={onClose}
-      />
-    );
+  const pickAmount = (
+    <AmountView
+      title={depositing ? 'Deposit to Earn' : 'Withdraw from Earn'}
+      shown={shown}
+      amount={amount}
+      value={value}
+      onAmount={typeAmount}
+      onShare={takeShare}
+      problem={
+        short ? `The vault can pay ${bigUsd(liquidity, vault.asset)} now. Try less, or wait.` : ''
+      }
+      source={
+        <Source
+          tokens={depositing ? [vault.asset, native] : [vault.asset]}
+          value={shown}
+          note={(s) =>
+            depositing
+              ? `${mask(shortAmount(privateBalance[s] ?? 0))} ${s} in your private balance`
+              : `${mask(shortAmount(deposited))} ${s} deposited`
+          }
+          onPick={(s) => {
+            setPaidIn(s);
+            typeAmount('');
+          }}
+        />
+      }
+      rate={`${rateText(rate)} APY`}
+      yearly={depositing && value > 0 && !over ? yearly : null}
+      action={{ ...pick, run: pickRun ?? (() => undefined) }}
+      onBack={onBack}
+      onClose={onClose}
+    />
+  );
 
-  const after = depositing ? deposited + (landing ?? 0) : all ? 0 : Math.max(deposited - value, 0);
-  return (
-    <div className="earnd__view">
+  const review = (
+    <div ref={reviewed} className="earnd__view" style={held ? { minHeight: held } : undefined}>
       <Head
         title={depositing ? 'Confirm deposit' : 'Confirm withdrawal'}
         onBack={
@@ -327,7 +370,8 @@ export function EarnForm({
             ? undefined
             : () => {
                 run.reset();
-                setReview(false);
+                setHeld(0);
+                go('amount');
               }
         }
         onClose={onClose}
@@ -401,9 +445,16 @@ export function EarnForm({
               },
           ]}
         />
-        <MoreToggle open={more} controls={`${uid}-more`} onToggle={() => setMore((v) => !v)} />
+        <MoreToggle
+          open={more}
+          controls={`${uid}-more`}
+          onToggle={() => {
+            setMore((v) => !v);
+            setHeld(0);
+          }}
+        />
         <div id={`${uid}-more`}>
-          <Reveal show={more} gap={12}>
+          <Reveal show={more}>
             <Rows
               items={[
                 { key: 'vault', label: 'Vault', value: <VaultLink vault={vault} /> },
@@ -450,13 +501,25 @@ export function EarnForm({
             onCancel={() => local.feeAsk?.answer(false)}
           />
         )}
-        <Reveal show={!!planned?.note && !pricing && !running} gap={6}>
+        <Reveal show={!!planned?.note && !pricing && !running}>
           <p className="rate__note rate__note--warn" role="status">
             {planned?.note}
           </p>
         </Reveal>
       </div>
     </div>
+  );
+
+  return (
+    <SlideViews k={step} dir={dir}>
+      {step === 'done' && receipt ? (
+        <EarnResult vault={vault} receipt={receipt} onVault={onBack} onClose={onClose} />
+      ) : step === 'amount' ? (
+        pickAmount
+      ) : (
+        review
+      )}
+    </SlideViews>
   );
 }
 
@@ -608,7 +671,7 @@ function Source({
         {face(value)}
         <AltArrowDownLinear className="earnd__chev" size={20} aria-hidden="true" />
       </button>
-      <Reveal show={open} gap={0}>
+      <Reveal show={open}>
         {tokens
           .filter((s) => s !== value)
           .map((s) => (
