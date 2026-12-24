@@ -76,7 +76,7 @@ export function PrivateGate({ onConnect }: { onConnect: () => void }) {
       </h2>
       <p className="gate__text">
         {connected
-          ? 'Your wallet asks you to sign the Moor message. The first time on this device it asks twice, to check that it signs the same way every time, so your keys can always be rebuilt. No gas, nothing moves.'
+          ? 'Your wallet asks you to sign the Moor message once, and it opens your private balance on every network. The first time on this device it asks twice, to check that it signs the same way every time, so your keys can always be rebuilt. No gas, nothing moves.'
           : 'Connect your wallet, then sign to open your private balance.'}
       </p>
       {notice && (

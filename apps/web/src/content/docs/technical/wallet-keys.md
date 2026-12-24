@@ -17,7 +17,7 @@ Moor has no separate seed phrase. Your keys come from your normal wallet.
 2. The first time on a device, the app asks for the signature twice and checks that both match. A wallet that signs the same message differently each time cannot be used, because the keys would change. The app then keeps a domain-separated hash of that signature in the browser (never the signature or a key), so later sign-ins ask once: a signature that matches the hash is the same one again, and one that does not brings back the second request and the full check.
 3. The app turns the signature into the keys that can see and spend your private balance.
 
-Each chain has its own message and its own keys, so you sign once per chain and each chain has its own Moor addresses. On a given chain, the same wallet always gives the same keys, so you can unlock from any browser.
+One message opens every chain: the app always asks for the Robinhood Chain message, and the keys of each chain come from that one signature with the chain mixed in, so keys on two chains have nothing in common. A wallet on another network may be asked to switch to Robinhood Chain for the signature. Each chain has one Moor address per wallet, the same in every browser. The same wallet always gives the same keys, so you can unlock from any browser.
 
 ## Where the keys live
 
@@ -29,5 +29,5 @@ Each chain has its own message and its own keys, so you sign once per chain and 
 ## What follows
 
 - **Losing your wallet means losing your private balance.** Back up your wallet properly. There is no other recovery.
-- **The signature is as powerful as the keys.** Anyone who gets it can see and spend your private balance on that chain. Only sign it in the Moor app. A phishing site that asks for it is trying to steal from you.
+- **The signature is as powerful as the keys.** Anyone who gets it can see and spend your private balance on every chain. Only sign it in the Moor app. A phishing site that asks for it is trying to steal from you.
 - **Nobody from Moor will ever ask for it.** Not for support, not for any other reason.

@@ -39,6 +39,7 @@ import {
 import { scannedPast, type Arriving } from './catchUp';
 import { forgetWallet, lastWalletAccount, rememberWallet } from './lastWallet';
 import { poolChain } from './poolChains';
+import { keyRootChainOf } from '../private/keyRootChain';
 import { clearKeyRoot, hasKeyRoot, keepKeyRootFor } from '../private/keyRootSession';
 import { MAX_SLIPPAGE } from './split';
 import { localRelayers, readRelayRouter, registryRelayers } from './registry';
@@ -726,19 +727,19 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     ],
   );
 
-  // A reload of a tab whose private balance was open opens it again from the sealed root, with no wallet prompt.
+  // A reload, or a switch to another chain with a Pool, opens the private balance from the sealed root with no prompt.
   const reopened = useRef('');
   const { openLocal } = value;
   useEffect(() => {
     const target = poolChain(chain);
-    if (!openLocal || !account || unlocked || !target || !hasKeyRoot(target.chainId, account))
-      return;
+    if (!openLocal || !account || here || !target) return;
+    if (!hasKeyRoot(keyRootChainOf(target).chainId, account)) return;
     const id = `${chain}:${account.toLowerCase()}`;
     if (reopened.current === id) return;
     reopened.current = id;
     // A failed reopen leaves the usual sign-to-open gate.
     openLocal().catch(clearKeyRoot);
-  }, [openLocal, account, chain, unlocked]);
+  }, [openLocal, account, chain, here]);
 
   const status = useMemo<SessionStatus>(
     () => ({

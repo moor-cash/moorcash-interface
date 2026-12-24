@@ -89,6 +89,7 @@ import { fromUnits, toUnits } from '../lib/units';
 import { FeeNoteShort, smallerAmountHelps } from './feeNoteShort';
 import { depositLimit, POOL_ERRORS, poolError } from './poolErrors';
 import { rememberChecked, signedBefore } from './keyRootCheck';
+import { keyRootChainOf } from './keyRootChain';
 import { loadKeyRoot, saveKeyRoot } from './keyRootSession';
 import { mainAddressOf } from './mainAddress';
 
@@ -382,27 +383,32 @@ export async function openLocalPool(
   /** Before every wallet request: the user can change the wallet's network at any time. */
   const onThisChain = () => matchWalletChain(provider, chain.id, chain.name, chain.native);
 
-  // A reload of this tab opens from the sealed root kept at the last sign-in, without asking the wallet again.
-  const root = (await loadKeyRoot(chain.chainId, account)) ?? (await signForKeyRoot());
+  // One signature opens every chain (ADR-0055 K1): the root comes from the home chain's message and derives this
+  // chain's keys. A reload of this tab, or another chain, opens from the sealed root without asking the wallet again.
+  const home = keyRootChainOf(chain);
+  const root = (await loadKeyRoot(home.chainId, account)) ?? (await signForKeyRoot());
   const keys = deriveShieldedKeys(root, evmChain(chain.chainId));
 
   async function signForKeyRoot(): Promise<Uint8Array> {
-    await onThisChain();
-    const typed = keyRootTypedData(chain.chainId);
+    // Some wallets sign typed data only for the network they are on, so the signature is asked on the home chain.
+    await matchWalletChain(provider, home.id, home.name, home.native);
+    const typed = keyRootTypedData(home.chainId);
     let signatures: [Hex, Hex];
     try {
       const first = await wallet.signTypedData(typed);
       // A signature that already passed the twice-over check on this device is that same one again.
-      const again = signedBefore(chain.chainId, account, first);
+      const again = signedBefore(home.chainId, account, first);
       signatures = [first, again ? first : await wallet.signTypedData(typed)];
     } catch (e) {
       if (isRejection(e)) throw new RejectedError('You rejected the signature in your wallet.');
       throw e;
     }
-    await verifyKeyRootSignatures({ address: account, chainId: chain.chainId, signatures });
-    rememberChecked(chain.chainId, account, signatures[0]);
+    await verifyKeyRootSignatures({ address: account, chainId: home.chainId, signatures });
+    rememberChecked(home.chainId, account, signatures[0]);
     const fresh = keyRootFromSignature(signatures[0]);
-    await saveKeyRoot(chain.chainId, account, fresh);
+    await saveKeyRoot(home.chainId, account, fresh);
+    // Back to the network on screen; every later wallet request checks it again, so a refusal here is not fatal.
+    if (home.id !== chain.id) await onThisChain().catch(() => undefined);
     return fresh;
   }
 

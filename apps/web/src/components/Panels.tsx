@@ -445,7 +445,7 @@ export function WalletPanel({
           <span className="wcard__kind">
             {unlocked ? (
               <Term
-                tip={`The private balance of ${walletShort} on this network. This address stays the same, so you can share it once and reuse it.`}
+                tip={`Your Moor address on this network, for the private balance of ${walletShort}. It stays the same, so you can share it once and reuse it.`}
                 label="About Moor addresses"
               >
                 Moor address

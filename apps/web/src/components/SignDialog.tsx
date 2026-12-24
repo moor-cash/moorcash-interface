@@ -135,8 +135,9 @@ function SignBody({
           )}
         </Swap>
         <p className="sigdlg__note">
-          Your wallet asks you to sign the Moor message, twice the first time on this device. No
-          gas, and nothing moves.
+          Your wallet asks you to sign the Moor message, twice the first time on this device. It
+          opens your private balance on every network, so only sign it here. No gas, and nothing
+          moves.
         </p>
         <FadeRow show={failed} className="sigdlg__retry">
           <button type="button" className="act act--primary" onClick={onRetry}>
