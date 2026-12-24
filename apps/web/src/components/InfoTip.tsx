@@ -74,7 +74,9 @@ export function InfoTip({ children, label, tone = 'info', className, face }: Pro
     const trigger = triggerRef.current;
     const bubble = bubbleRef.current;
     if (!trigger || !bubble) return;
-    setPos(place(trigger.getBoundingClientRect(), bubble.getBoundingClientRect()));
+    // Its laid-out size: the rect of a bubble still growing into place is a little too small.
+    const size = { width: bubble.offsetWidth, height: bubble.offsetHeight };
+    setPos(place(trigger.getBoundingClientRect(), size));
   }, []);
 
   // Measured before paint, so the bubble never shows a frame at its old spot.

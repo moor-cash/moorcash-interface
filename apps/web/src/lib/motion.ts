@@ -258,3 +258,13 @@ export function useFollowSize(
     };
   }, [outer, inner, axis, off]);
 }
+
+/**
+ * Views that take turns inside one dialog: the next slides 16px the way you are going (`custom` is 1 onward, -1 back)
+ * on a spring; the one left behind moves half as far, faster.
+ */
+export const SLIDE_VIEW = {
+  initial: (dir: number) => ({ opacity: 0, x: 16 * dir }),
+  animate: { opacity: 1, x: 0, transition: { default: SPRING.soft, opacity: tween(0.2) } },
+  exit: (dir: number) => ({ opacity: 0, x: -8 * dir, transition: exitTween(0.12) }),
+};

@@ -8,11 +8,12 @@ import {
   WalletBold,
 } from './icons';
 import { Link } from './Link';
-import { exitTween, SPRING, tween } from '../lib/motion';
+import { exitTween, SLIDE_VIEW, SPRING, tween } from '../lib/motion';
 import { AutoHeight } from './AutoHeight';
 import { Reveal, Swap } from './Presence';
 import { Overlay } from './Overlay';
 import { WalletMark } from './WalletMark';
+import { WalletWait } from './WalletWait';
 import { MARKS } from './walletMarks';
 import { LOCAL_CHAIN } from '../lib/localChain';
 import type { Eip1193 } from '../lib/onchain';
@@ -21,15 +22,13 @@ import { useAnnouncedWallets, walletRows } from '../lib/wallets';
 
 const STATUS_TEXT = { connected: 'Connected', ready: 'Detected', install: 'Install' } as const;
 
-const TEST_KEY = 'local-test';
-
 /** Where a wallet stands; a row ready to pick also shows a chevron on hover, so the whole row reads as the button. */
 function WalletStatus({
   status,
-  waiting,
+  waiting = null,
 }: {
   status: keyof typeof STATUS_TEXT;
-  waiting: string | null;
+  waiting?: string | null;
 }) {
   return (
     <>
@@ -44,32 +43,58 @@ function WalletStatus({
   );
 }
 
+type Pick = { wallet: Parameters<typeof WalletMark>[0]['row']; provider: Eip1193 };
+
 /**
  * The Connect Wallet dialog: a panel under the header on larger screens, a bottom sheet on phones. Wallets found in
- * this browser come first; it closes itself once the picked wallet connects.
+ * this browser come first. Picking one hands over to a dialog in the middle of the page that waits for that wallet,
+ * says so if it refuses, and closes itself once it connects.
  */
 export function ConnectWallet({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { connect, connected, connecting, connectError, walletProvider } = useSession();
+  const [picked, setPicked] = useState<Pick | null>(null);
+  const ask = ({ wallet, provider }: Pick) => {
+    setPicked({ wallet, provider });
+    connect(provider, wallet.name);
+  };
+  const close = () => {
+    setPicked(null);
+    onClose();
+  };
+  const done = !!picked && !connecting && connected && walletProvider === picked.provider;
+  const latest = useRef(close);
+  useEffect(() => {
+    latest.current = close;
+  });
+  useEffect(() => {
+    if (done) latest.current();
+  }, [done]);
+
   return (
-    <Overlay open={open} onClose={onClose} label="Connect a wallet" desktop="panel" className="cw">
-      <ConnectBody onClose={onClose} />
-    </Overlay>
+    <>
+      <Overlay
+        open={open && !picked}
+        onClose={close}
+        label="Connect a wallet"
+        desktop="panel"
+        className="cw"
+      >
+        <ConnectBody onClose={close} onPick={ask} />
+      </Overlay>
+      <WalletWait
+        open={open && !!picked}
+        wallet={picked?.wallet ?? null}
+        error={connecting || done ? '' : connectError || 'Your wallet did not share an account.'}
+        onRetry={() => picked && ask(picked)}
+        onOther={() => setPicked(null)}
+        onClose={close}
+      />
+    </>
   );
 }
 
-// The two lists slide sideways: Other wallets comes in from the right, Back returns from the left.
-// The two views slide 16px toward the way you are going on a spring; the one left behind moves half as far, faster.
-const viewMotion = {
-  initial: (dir: number) => ({ opacity: 0, x: 16 * dir }),
-  animate: { opacity: 1, x: 0, transition: { default: SPRING.soft, opacity: tween(0.2) } },
-  exit: (dir: number) => ({ opacity: 0, x: -8 * dir, transition: exitTween(0.12) }),
-};
-
-function ConnectBody({ onClose }: { onClose: () => void }) {
-  const { connect, connected, connecting, connectError, walletProvider } = useSession();
-  const closeRef = useRef(onClose);
-  useEffect(() => {
-    closeRef.current = onClose;
-  });
+function ConnectBody({ onClose, onPick }: { onClose: () => void; onPick: (pick: Pick) => void }) {
+  const { connected, connectError, walletProvider } = useSession();
 
   const announced = useAnnouncedWallets();
   const legacy = (window as unknown as { ethereum?: Eip1193 }).ethereum;
@@ -88,22 +113,8 @@ function ConnectBody({ onClose }: { onClose: () => void }) {
     if (view === 'other' && hasFound) back.current?.focus();
   }, [view, hasFound]);
 
-  // The last wallet picked here. While its request is open the rows wait; once it connects the dialog closes.
-  const [picked, setPicked] = useState<{ key: string; provider: Eip1193 } | null>(null);
   const [loadingTest, setLoadingTest] = useState(false);
   const [testError, setTestError] = useState('');
-  const busy = connecting || loadingTest;
-  const waiting = (key: string) =>
-    busy && (picked?.key === key || (loadingTest && key === TEST_KEY));
-  useEffect(() => {
-    if (!connecting && connected && picked && walletProvider === picked.provider)
-      closeRef.current();
-  }, [picked, connecting, connected, walletProvider]);
-
-  const pick = (key: string, provider: Eip1193, name?: string) => {
-    setPicked({ key, provider });
-    connect(provider, name);
-  };
 
   const pickTestWallet = async () => {
     if (!LOCAL_CHAIN) return;
@@ -111,7 +122,10 @@ function ConnectBody({ onClose }: { onClose: () => void }) {
     setTestError('');
     try {
       const { createTestWallet } = await import('../dev/testWallet');
-      pick(TEST_KEY, createTestWallet(LOCAL_CHAIN));
+      onPick({
+        wallet: { id: null, name: 'Local test wallet', icon: null },
+        provider: createTestWallet(LOCAL_CHAIN),
+      });
     } catch {
       // Seen when the dev server restarts under an open page: the chunk is gone until a reload.
       setTestError('The test wallet didn’t load. Reload the page and try again.');
@@ -162,7 +176,7 @@ function ConnectBody({ onClose }: { onClose: () => void }) {
               className="cw__wallets"
               aria-label="Wallets in this browser"
               custom={dir}
-              variants={viewMotion}
+              variants={SLIDE_VIEW}
               initial="initial"
               animate="animate"
               exit="exit"
@@ -173,8 +187,8 @@ function ConnectBody({ onClose }: { onClose: () => void }) {
                     type="button"
                     className="cw__wallet"
                     aria-current={testConnected || undefined}
-                    data-waiting={waiting(TEST_KEY) || undefined}
-                    disabled={busy}
+                    data-waiting={loadingTest || undefined}
+                    disabled={loadingTest}
                     onClick={() => void pickTestWallet()}
                   >
                     <span className="cw__letter" aria-hidden="true">
@@ -186,7 +200,7 @@ function ConnectBody({ onClose }: { onClose: () => void }) {
                     </span>
                     <WalletStatus
                       status={testConnected ? 'connected' : 'ready'}
-                      waiting={waiting(TEST_KEY) ? 'Opening…' : null}
+                      waiting={loadingTest ? 'Opening…' : null}
                     />
                   </button>
                 </li>
@@ -197,19 +211,14 @@ function ConnectBody({ onClose }: { onClose: () => void }) {
                     type="button"
                     className="cw__wallet"
                     aria-current={row.status === 'connected' || undefined}
-                    data-waiting={waiting(row.key) || undefined}
-                    disabled={busy}
                     onClick={() => {
                       if (row.status === 'connected') onClose();
-                      else if (row.provider) pick(row.key, row.provider, row.name);
+                      else if (row.provider) onPick({ wallet: row, provider: row.provider });
                     }}
                   >
                     <WalletMark row={row} />
                     <span className="cw__name">{row.name}</span>
-                    <WalletStatus
-                      status={row.status}
-                      waiting={waiting(row.key) ? 'Check your wallet' : null}
-                    />
+                    <WalletStatus status={row.status} />
                   </button>
                 </li>
               ))}
@@ -233,7 +242,7 @@ function ConnectBody({ onClose }: { onClose: () => void }) {
             <m.div
               key="other"
               custom={dir}
-              variants={viewMotion}
+              variants={SLIDE_VIEW}
               initial="initial"
               animate="animate"
               exit="exit"
