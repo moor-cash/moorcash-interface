@@ -1,6 +1,7 @@
 import type { SplitFile } from '@moor/shielded';
 
 import { CHAINS, type ChainId } from './chains';
+import { EARN_VAULTS } from './earnVaults';
 import type { Symbol } from './market';
 import { LOCAL_CHAIN, type LocalChain } from './localChain';
 import { NETWORKS } from './onchain';
@@ -146,11 +147,18 @@ function deployed(id: LiveChainId): PoolChain | null {
     historyRpc,
     pool,
     fromBlock,
-    tokens: Object.entries(NETWORKS[id].tokens).map(([symbol, t]) => ({
-      symbol,
-      address: t!.address as `0x${string}`,
-      decimals: t!.decimals,
-    })),
+    tokens: [
+      ...Object.entries(NETWORKS[id].tokens).map(([symbol, t]) => ({
+        symbol,
+        address: t!.address as `0x${string}`,
+        decimals: t!.decimals,
+      })),
+      ...EARN_VAULTS.filter((v) => v.chain === id).map(({ symbol, address, decimals }) => ({
+        symbol,
+        address,
+        decimals,
+      })),
+    ],
     registry: null,
     feeForwarder: id === 'robinhood' ? address(env.VITE_MOOR_FEE_FORWARDER_ROBINHOOD) : null,
     swap: { kind: 'uniswap', ...UNISWAP[id] },

@@ -46,6 +46,8 @@ import {
   type Symbol,
   type Token,
 } from '../lib/market';
+import { EARN_VAULTS } from '../lib/earnVaults';
+import { EarnSection } from '../earn/EarnSection';
 import { useMask, useSession } from '../lib/session';
 import { usePopover } from '../lib/hooks';
 import { POPOVER, prefersReducedMotion, SPRING, tween } from '../lib/motion';
@@ -1137,7 +1139,10 @@ export function Portfolio({
       .filter((x) => x.v > 0)
       .sort((a, b) => b.v - a.v);
   const splitParts = { private: sideParts('private'), public: sideParts('public') };
-  const empty = holdings.filter((x) => x.amt === 0);
+  // A vault nobody lent to is not a token anyone hid.
+  const empty = holdings.filter((x) => x.amt === 0 && !x.t.earn);
+  // Earn belongs to the private side, so it goes when only the public one is shown.
+  const vaults = scope === 'public' ? [] : EARN_VAULTS.filter((v) => selIds.has(v.chain));
   const listed = held.reduce((s, x) => s + (x.v ?? 0), 0);
 
   const now = demo ? clock : Math.max(history.now, clock);
@@ -1466,6 +1471,19 @@ export function Portfolio({
           </button>
         ))}
       </nav>
+
+      {vaults.map((vault) => (
+        <EarnSection
+          key={vault.symbol}
+          id={`${uid}-earn-${vault.symbol}`}
+          vault={vault}
+          shares={demo || !unlocked ? 0 : (privateByChain[vault.chain]?.[vault.symbol] ?? 0)}
+          moves={demo ? null : (session.privateMoves[vault.chain] ?? null)}
+          locked={demo || !unlocked}
+          mask={mask}
+          style={secIndex(2)}
+        />
+      ))}
 
       <div className="pfd__pair">
         <SplitCard

@@ -35,6 +35,7 @@ import { Pop, PresenceBoundary, Reveal, SlideThumb } from './components/Presence
 import { OpenConnect, OpenSign, OpenTab } from './swap/connect';
 import { SignProvider } from './components/SignDialog';
 import { DURATION, EASE_OUT } from './lib/motion';
+import { useEarnPolling } from './lib/earn';
 import { usePricePolling, usePrices } from './lib/prices';
 import { navigate, useNavigation, useNavigationScroll } from './lib/router';
 import {
@@ -193,7 +194,7 @@ export default function App() {
 
 function Shell() {
   // Status only: balance reads, history and notices re-render the parts that show them, not this shell.
-  const { connected, unlocked, connectError, switchingTo, chain } = useSessionStatus();
+  const { connected, unlocked, connectError, switchingTo, chain, rpc } = useSessionStatus();
   const { path, entrance } = useNavigation();
   const route = resolveRoute(path);
   const [chainTitle, setChainTitle] = useState<{ path: string; title: string } | null>(null);
@@ -266,6 +267,7 @@ function Shell() {
     if (next) setTab(next.id);
   });
   usePricePolling();
+  useEarnPolling(onApp, page === 'portfolio', rpc);
 
   // Arrow keys move between tabs, as in any tab bar; the panel follows the focused tab.
   const onTabKey = (e: KeyboardEvent) => {

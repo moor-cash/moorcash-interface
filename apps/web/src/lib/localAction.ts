@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { waitingEntryId } from './activityFacts';
 import { scannedPast } from './catchUp';
 import { useSession, type ActivityFacts, type NewActivity } from './session';
@@ -40,6 +40,9 @@ export function useLocalAction() {
   } = useSession();
   const [done, setDone] = useState<Done | null>(null);
   const [feeAsk, setFeeAsk] = useState<FeeAsk | null>(null);
+  // Where the question goes unanswered because its form is gone, the answer is no: nobody agreed to pay more.
+  const unanswered = useRef<((yes: boolean) => void) | null>(null);
+  useEffect(() => () => unanswered.current?.(false), []);
   /** `entry` null records nothing; the engine's history still shows what it can read of the action. */
   const run = async (
     act: (pool: LocalPool) => Promise<Done>,
@@ -116,9 +119,11 @@ export function useLocalAction() {
       order: order.map((r) => ({ address: r.id })),
       confirmFeeIncrease: (increase) =>
         new Promise<boolean>((resolve) => {
+          unanswered.current = resolve;
           setFeeAsk({
             ...increase,
             answer: (yes) => {
+              unanswered.current = null;
               setFeeAsk(null);
               resolve(yes);
             },

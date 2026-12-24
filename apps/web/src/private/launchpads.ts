@@ -1,18 +1,21 @@
 import { encodeSwapPath, type SwapHop } from '@moor/circuits';
 import {
+  BaseError,
   encodeAbiParameters,
   decodeErrorResult,
-  decodeFunctionResult,
   encodeFunctionData,
   erc20Abi,
   hexToBytes,
-  multicall3Abi,
+  HttpRequestError,
+  InternalRpcError,
   keccak256,
+  LimitExceededRpcError,
   maxUint160,
   maxUint256,
   maxUint48,
   pad,
   parseAbi,
+  TimeoutError,
   toHex,
   zeroAddress,
   type Address,
@@ -20,7 +23,6 @@ import {
   type PublicClient,
 } from 'viem';
 import { TOO_LARGE } from '../lib/market';
-import { MULTICALL3 } from '../lib/onchain';
 import { hopLabel, type Route } from './route';
 
 /**
@@ -57,9 +59,7 @@ const TO_CALLER: Address = '0x0000000000000000000000000000000000000001';
 const BURN: Address = '0x000000000000000000000000000000000000dEaD';
 /** Written where a call's amount goes, then found again to record its offset; the executor overwrites it. */
 export const AMOUNT_MARKER = BigInt(`0x${'a1'.repeat(15)}`);
-/** Holds the input in simulations, so one eth_call can swap and then read what is left. The balance is made up. */
-const HOLDER: Address = MULTICALL3;
-/** Where simulated output goes, and who asks. */
+/** Who asks in a simulation, with a made-up balance of the input, and where its output goes. */
 const SIMULATOR: Address = '0x00000000000000000000000000000000000c0ffe';
 /** Graduated Pons V2 pools: fee 0 (the hook takes fees), tick spacing 200. */
 const PONS_POOL = { fee: 0, tickSpacing: 200 } as const;
@@ -323,13 +323,13 @@ export function callsHop(calls: Call[]): SwapHop {
 
 /**
  * Storage slots that hold a token's balance and allowance mappings, found by probing: plain contracts keep them near
- * slot 0, OpenZeppelin's upgradeable v4 contracts at 51 and 52 (Robinhood Chain's WETH), and OpenZeppelin v5's at
+ * slot 0 (Morpho's vaults at 12 and 13), OpenZeppelin's upgradeable v4 contracts at 51 and 52 (Robinhood Chain's WETH), and OpenZeppelin v5's at
  * its ERC-7201 namespace and the slot after (the tokenized stocks, AAPL among them).
  */
-const slotCache = new Map<string, { balance: bigint; allowance: bigint } | null>();
+const slotCache = new Map<string, { balance: bigint; allowance: bigint }>();
 const OZ_ERC20_NAMESPACE = 0x52c63247e1f47db19d5ce0460030c497f067ca4cebf71ba98eeadabe20bace00n;
 const SLOT_CANDIDATES = [
-  ...Array.from({ length: 12 }, (_, i) => BigInt(i)),
+  ...Array.from({ length: 16 }, (_, i) => BigInt(i)),
   51n,
   52n,
   101n,
@@ -349,50 +349,73 @@ const nestedSlot = (owner: Address, spender: Address, index: bigint) =>
     ),
   );
 
+/**
+ * Null for a call the chain refused. One the node never answered, or failed at itself, is thrown on: it says nothing about the token or the
+ * route, and must not be shown as if it did.
+ */
+function unlessUnanswered(e: unknown): null {
+  const unanswered =
+    e instanceof BaseError &&
+    e.walk(
+      (cause) =>
+        cause instanceof HttpRequestError ||
+        cause instanceof TimeoutError ||
+        cause instanceof LimitExceededRpcError ||
+        (cause instanceof InternalRpcError && !/revert/i.test(cause.details)),
+    );
+  if (unanswered) throw e;
+  return null;
+}
+
+/** A number no real balance is likely to be; the nth candidate slot is made to hold this much plus n. */
+const PROBE = 0x1234567890n;
+
+/** Which slot a read came from, when every candidate was made to hold its own number. */
+const slotRead = (read: bigint) => SLOT_CANDIDATES[Number(read - PROBE)] ?? null;
+
+/** Where the token keeps balances and allowances, found in one round of reads and kept; null when it is neither. */
 async function tokenSlots(client: PublicClient, token: Address, spender: Address) {
   const key = lower(token);
-  if (slotCache.has(key)) return slotCache.get(key)!;
-  const probe = 0x1234567890n;
-  const value = pad(toHex(probe), { size: 32 });
-  let found: { balance: bigint; allowance: bigint } | null = null;
-  for (const i of SLOT_CANDIDATES) {
-    if (found) break;
-    const balance = await client
+  const known = slotCache.get(key);
+  if (known) return known;
+  const filled = (slotOf: (index: bigint) => Hex) => [
+    {
+      address: token,
+      stateDiff: SLOT_CANDIDATES.map((slot, n) => ({
+        slot: slotOf(slot),
+        value: pad(toHex(PROBE + BigInt(n)), { size: 32 }),
+      })),
+    },
+  ];
+  const contract = { address: token, abi: erc20Abi } as const;
+  const [balance, allowance] = await Promise.all([
+    client
       .readContract({
-        address: token,
-        abi: erc20Abi,
+        ...contract,
         functionName: 'balanceOf',
         args: [SIMULATOR],
-        stateOverride: [{ address: token, stateDiff: [{ slot: mapSlot(SIMULATOR, i), value }] }],
+        stateOverride: filled((i) => mapSlot(SIMULATOR, i)),
       })
-      .catch(() => 0n);
-    if (balance !== probe) continue;
-    for (const j of [i + 1n, ...SLOT_CANDIDATES]) {
-      const allowance = await client
-        .readContract({
-          address: token,
-          abi: erc20Abi,
-          functionName: 'allowance',
-          args: [SIMULATOR, spender],
-          stateOverride: [
-            { address: token, stateDiff: [{ slot: nestedSlot(SIMULATOR, spender, j), value }] },
-          ],
-        })
-        .catch(() => 0n);
-      if (allowance === probe) {
-        found = { balance: i, allowance: j };
-        break;
-      }
-    }
-  }
+      .then(slotRead, unlessUnanswered),
+    client
+      .readContract({
+        ...contract,
+        functionName: 'allowance',
+        args: [SIMULATOR, spender],
+        stateOverride: filled((i) => nestedSlot(SIMULATOR, spender, i)),
+      })
+      .then(slotRead, unlessUnanswered),
+  ]);
+  if (balance === null || allowance === null) return null;
+  const found = { balance, allowance };
   slotCache.set(key, found);
   return found;
 }
 
 /**
  * What the adapter pays out for `path`, simulated from a caller given the input. 'partial' when the route would leave
- * some of the input unspent: a curve near its end sells what it has left and hands the rest back, and in a Private
- * Swap that rest has no note to return to.
+ * some of the input unspent, which the adapter refuses: a curve near its end sells what it has left and hands the rest
+ * back, and in a Private Swap that rest has no note to return to. Throws when the node gives no answer.
  */
 export async function simulatePath(
   client: PublicClient,
@@ -405,48 +428,36 @@ export async function simulatePath(
   if (!slots) return null;
   const value = pad(toHex(amountIn), { size: 32 });
   try {
-    const swap = encodeFunctionData({
-      abi: ADAPTER_ABI,
-      functionName: 'exactInput',
-      args: [{ path: toHex(path), recipient: SIMULATOR, amountIn, amountOutMinimum: 1n }],
-    });
-    const left = encodeFunctionData({ abi: erc20Abi, functionName: 'balanceOf', args: [HOLDER] });
     const { data } = await client.call({
       account: SIMULATOR,
-      to: HOLDER,
+      to: adapter,
       gas: SIMULATION_GAS,
       data: encodeFunctionData({
-        abi: multicall3Abi,
-        functionName: 'aggregate3',
-        args: [
-          [
-            { target: adapter, allowFailure: true, callData: swap },
-            { target: tokenIn, allowFailure: false, callData: left },
-          ],
-        ],
+        abi: ADAPTER_ABI,
+        functionName: 'exactInput',
+        args: [{ path: toHex(path), recipient: SIMULATOR, amountIn, amountOutMinimum: 1n }],
       }),
       stateOverride: [
         {
           address: tokenIn,
           stateDiff: [
-            { slot: mapSlot(HOLDER, slots.balance), value },
-            { slot: nestedSlot(HOLDER, adapter, slots.allowance), value },
+            { slot: mapSlot(SIMULATOR, slots.balance), value },
+            { slot: nestedSlot(SIMULATOR, adapter, slots.allowance), value },
           ],
         },
       ],
     });
-    if (!data) return null;
-    const [swapped, unspent] = decodeFunctionResult({
-      abi: multicall3Abi,
-      functionName: 'aggregate3',
-      data,
-    });
-    if (!swapped?.success) return leftInputBehind(swapped?.returnData) ? 'partial' : null;
-    if (BigInt(unspent!.returnData) !== 0n) return 'partial';
-    return BigInt(swapped.returnData);
-  } catch {
-    return null;
+    return data ? BigInt(data) : null;
+  } catch (e) {
+    return leftInputBehind(revertData(e)) ? 'partial' : unlessUnanswered(e);
   }
+}
+
+/** What the call reverted with: a node puts it on the innermost error, as it is or one level down. */
+function revertData(e: unknown): Hex | undefined {
+  if (!(e instanceof BaseError)) return undefined;
+  const { data } = e.walk() as { data?: Hex | { data?: Hex } };
+  return typeof data === 'object' ? data.data : data;
 }
 
 function leftInputBehind(reason: Hex | undefined): boolean {

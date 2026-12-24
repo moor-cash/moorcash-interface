@@ -132,7 +132,17 @@ export function useInlineRun(): InlineRun {
     drained.current.splice(0).forEach((resolve) => resolve());
     clearSteps();
   }, [clearSteps]);
-  useEffect(() => () => window.clearTimeout(pump.current), []);
+  // A form can go while its transaction is still on the way (a closed dialog, another tab). The list goes with it, but
+  // the run must not wait for steps nobody sees, or its result would never reach the toast.
+  useEffect(
+    () => () => {
+      window.clearTimeout(pump.current);
+      pump.current = undefined;
+      queue.current = [];
+      drained.current.splice(0).forEach((resolve) => resolve());
+    },
+    [],
+  );
   const [outcome, setOutcome] = useState<StepsState>('running');
   const [result, setResult] = useState('');
   const [error, setError] = useState('');

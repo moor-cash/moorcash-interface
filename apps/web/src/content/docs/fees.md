@@ -4,7 +4,7 @@ description: The three kinds of cost in Moor, who receives each one, and how the
 slug: fees
 group:
 order: 5
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Fees
@@ -13,13 +13,14 @@ There are three kinds of cost in Moor: the Moor fee, the relayer fee and network
 
 ## Moor fee
 
-| Action                                    | Moor fee |
-| ----------------------------------------- | -------- |
-| Deposit                                   | 0.15%    |
-| Receive                                   | None     |
-| Private Send to a Moor address            | None     |
-| Withdraw to any wallet, your own included | 0.15%    |
-| Private Swap                              | 0.20%    |
+| Action                                    | Moor fee       |
+| ----------------------------------------- | -------------- |
+| Deposit                                   | 0.15%          |
+| Receive                                   | None           |
+| Private Send to a Moor address            | None           |
+| Withdraw to any wallet, your own included | 0.15%          |
+| Private Swap                              | 0.20%          |
+| Earn, depositing and withdrawing          | 0.20% each way |
 
 - The fee is worked out on the amount you enter and comes out of it. Deposit 100 USDC and 99.85 USDC lands in your private balance; withdraw 100 USDC and the recipient gets 99.85.
 - It is rounded to the nearest smallest unit of the token, with an exact half rounded up.

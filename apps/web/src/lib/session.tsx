@@ -206,6 +206,8 @@ export type SessionStatus = Pick<
   | 'connectError'
 > & {
   hideBalances: boolean;
+  /** The user's own RPC, or empty for the network's. */
+  rpc: string;
 };
 
 const StatusCtx = createContext<SessionStatus | null>(null);
@@ -811,6 +813,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       switchingTo: value.switchingTo,
       connectError: value.connectError,
       hideBalances: value.settings.hideBalances,
+      rpc: value.settings.rpc,
     }),
     [
       value.connected,
@@ -821,6 +824,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       value.switchingTo,
       value.connectError,
       value.settings.hideBalances,
+      value.settings.rpc,
     ],
   );
 

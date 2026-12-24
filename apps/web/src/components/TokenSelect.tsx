@@ -37,6 +37,7 @@ import {
   type Symbol,
   type Token,
 } from '../lib/market';
+import { EARN_VAULTS, earnVaultOf } from '../lib/earnVaults';
 import { NETWORKS } from '../lib/onchain';
 import { useSession } from '../lib/session';
 import { isAddress } from '../lib/tokenLookup';
@@ -475,6 +476,11 @@ const TokenPickerBody = memo(function TokenPickerBody({
             chain: net,
             token,
           }));
+    // Shares of a lending vault are listed only where some are held, so they can always be withdrawn or swapped back.
+    if (!tokens && !fromWallet)
+      for (const v of EARN_VAULTS)
+        if ((net === 'all' || net === v.chain) && (balances[v.chain]?.[v.symbol] ?? 0) > 0)
+          listed.push({ chain: v.chain, token: tokenInfo(v.symbol) });
     const held = (r: { chain: ChainId; token: Token }) =>
       connected ? (balances[r.chain]?.[r.token.symbol] ?? 0) : 0;
     const worth = (r: { chain: ChainId; token: Token }) => usdOf(held(r), r.token.symbol) ?? 0;
@@ -502,7 +508,7 @@ const TokenPickerBody = memo(function TokenPickerBody({
     ];
     // `added` is what tokensFor reads: without it a token just added would be missing from the list.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pasted, q, net, chain, tokens, connected, balances, added, volumes]);
+  }, [pasted, q, net, chain, tokens, connected, fromWallet, balances, added, volumes]);
 
   // A pasted contract address is read on the chosen network, or on all of them, the current one listed first.
   const lookupNets = useMemo<ChainId[]>(
@@ -552,7 +558,10 @@ const TokenPickerBody = memo(function TokenPickerBody({
   const items = useMemo(() => {
     const masked = (text: string) => (hidden ? '••••' : text);
     return rows.flatMap(({ chain: on, token: t, name, mine, balance }, i) => {
-      const address = t.custom?.address ?? NETWORKS[on]?.tokens[t.symbol]?.address;
+      const address =
+        t.custom?.address ??
+        NETWORKS[on]?.tokens[t.symbol]?.address ??
+        earnVaultOf(t.symbol)?.address;
       const current = on === chain;
       const selected = current && t.symbol === value;
       const first = i === 0 || rows[i - 1]?.mine !== mine;

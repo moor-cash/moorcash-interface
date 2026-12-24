@@ -42,7 +42,7 @@ export const EXAMPLE_REGISTRY: LiveRegistry = {
       decimals: 18,
     },
     minStake: 10_000n * UNIT,
-    unstakeDelay: 7 * DAY,
+    unstakeDelay: 4 * DAY,
     router: null,
     burnBps: null,
   },

@@ -37,6 +37,9 @@ function publish(next: PriceFeed) {
   listeners.forEach((l) => l());
 }
 
+/** Repaints dollar figures after a price that does not come from the feed, such as a vault's share price. */
+export const repriced = () => publish({ ...feed });
+
 let inflight: Promise<void> | null = null;
 
 /** Fetches once; on failure keeps the last good prices, if any arrived. */

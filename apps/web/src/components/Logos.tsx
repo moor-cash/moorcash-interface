@@ -1,4 +1,5 @@
 import NetworkRobinhood from '@web3icons/react/icons/networks/NetworkRobinhood';
+import { earnVaultOf } from '../lib/earnVaults';
 import { isListed, type ChainId, type Symbol } from '../lib/market';
 import { plainSymbol } from '../lib/tokens';
 
@@ -28,8 +29,9 @@ function Img({ file, size }: { file: string; size: number }) {
   );
 }
 
+/** A lending vault's share token shows the logo of what it lends. */
 export function TokenIcon({ symbol, size = 28 }: { symbol: Symbol; size?: number }) {
-  const file = tokenFile(symbol);
+  const file = tokenFile(earnVaultOf(symbol)?.asset ?? symbol);
   return file ? <Img file={file} size={size} /> : <UnlistedMark symbol={symbol} size={size} />;
 }
 

@@ -67,11 +67,14 @@ import {
   type Hex,
   type PublicClient,
 } from 'viem';
+import { EARN_VAULTS } from '../lib/earnVaults';
 import { NO_ROUTE, TOO_LARGE } from '../lib/market';
 import { matchWalletChain, type Eip1193 } from '../lib/onchain';
 import type { PoolChain, PoolToken } from '../lib/poolChains';
 import type { Move } from '../lib/portfolioHistory';
 import { addCustomToken, customTokenAt, customTokens, readToken } from '../lib/tokens';
+import { earnRoute } from './earnRoute';
+import { gasWithRoom } from './gasLimit';
 import { launchpadRoute } from './launchpads';
 import {
   feeSaleOf,
@@ -607,6 +610,21 @@ export async function openLocalPool(
     if (venue?.kind !== 'uniswap') return null;
     const typed = (a: Address, b: Address, amount: bigint) =>
       bestRoute(quoteClient, venue, a, b, amount);
+    const vault = EARN_VAULTS.find(
+      (v) =>
+        v.chain === chain.id &&
+        [tokenIn, tokenOut].some((t) => t.toLowerCase() === v.address.toLowerCase()),
+    );
+    if (vault)
+      return earnRoute(
+        quoteClient,
+        await adapterAddress(),
+        vault,
+        tokenIn,
+        tokenOut,
+        amountIn,
+        typed,
+      );
     const { pons } = venue;
     if (!pons) return typed(tokenIn, tokenOut, amountIn);
     const [plain, launchpad] = await Promise.all([
@@ -854,10 +872,13 @@ export async function openLocalPool(
         progress('Waiting for the approval');
         await confirm(approval, `The ${token} approval`);
       }
-      await client.call({ account, to: tx.to, data: tx.data, value: tx.value });
+      const call = { to: tx.to, data: tx.data, value: tx.value };
+      await client.call({ account, ...call });
+      // A deposit spends the wallet's own coin, up to all of it, so its gas limit stays the wallet's to set.
+      const gas = tx.value === 0n ? await gasWithRoom(client, account, call) : undefined;
       progress('Confirm in your wallet');
       await onThisChain();
-      const hash = await wallet.sendTransaction({ to: tx.to, data: tx.data, value: tx.value });
+      const hash = await wallet.sendTransaction({ ...call, ...(gas && { gas }) });
       progress('Waiting for the network');
       let replaced = false;
       let status: 'success' | 'reverted';

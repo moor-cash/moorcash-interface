@@ -1,8 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   FEE,
-  NO_ROUTE,
-  TOO_LARGE,
   chainOf,
   feePct,
   decimalsOf,
@@ -13,9 +11,7 @@ import {
   stableFor,
   toInput,
   tokensFor,
-  tokenInfo,
   usdOf,
-  type ChainId,
   type Symbol,
 } from '../lib/market';
 import { plainSymbol } from '../lib/tokens';
@@ -49,6 +45,7 @@ import {
 import { resultAmount, useInlineRun } from './inlineRun';
 import { relayerRow, useDepositFirst, useDepositForFees, visibleRow } from './rows';
 import { TIPS } from './tips';
+import { baseUnits, QUOTE_REFRESH_MS, useLocalQuote } from './useLocalQuote';
 import { minOutFor, splitProblem, swapRelayFees } from '../lib/split';
 import {
   drawRelay,
@@ -61,74 +58,10 @@ import {
   walletChoice,
 } from './privacy';
 import { Fanout, type Recipient } from './PrivatePanel';
-import type {
-  Done,
-  LocalQuote,
-  LocalSwapParams,
-  LocalSwapPlan,
-  SwapStep,
-} from '../private/localPool';
+import type { Done, LocalSwapParams, LocalSwapPlan, SwapStep } from '../private/localPool';
 import { TokenAmount } from '../components/figures/TokenAmount';
-import { NETWORKS } from '../lib/onchain';
-
-/** How often an idle quote refreshes, matching the old countdown's minute. */
-const QUOTE_REFRESH_MS = 60_000;
 
 type RetryFrom = (progress: (note: string) => void) => Promise<Done>;
-
-/** A token's base-unit decimals on a chain; market.ts decimals are display places. Native coins have 18. */
-const baseUnits = (chain: ChainId, s: Symbol) =>
-  NETWORKS[chain].tokens[s]?.decimals ?? tokenInfo(s).custom?.decimals ?? 18;
-
-/** The router's price for what is typed, read again when the pair or amount changes or the ring runs out. */
-function useLocalQuote(from: Symbol, to: Symbol, amount: string, relayFee: number) {
-  const { pool } = useLocalAction();
-  const { chain } = useSession();
-  const [tick, setTick] = useState(0);
-  const [result, setResult] = useState<{
-    key: string;
-    pair: string;
-    quote: LocalQuote | null;
-    failed: string | null;
-  } | null>(null);
-  const pair = `${chain}:${from}>${to}`;
-  const key = `${pair}:${amount}:${relayFee}:${tick}`;
-  const value = parseFloat(amount) || 0;
-  useEffect(() => {
-    if (!pool || !value) return;
-    let live = true;
-    const timer = window.setTimeout(() => {
-      pool
-        .quoteSwap(localToken(from), localToken(to), amount, relayFee)
-        .then((quote) => {
-          if (live) setResult({ key, pair, quote, failed: null });
-        })
-        .catch((e: unknown) => {
-          const known = e instanceof Error && (e.message === NO_ROUTE || e.message === TOO_LARGE);
-          if (live)
-            setResult({ key, pair, quote: null, failed: known ? e.message : 'quote-failed' });
-        });
-    }, 200);
-    return () => {
-      live = false;
-      window.clearTimeout(timer);
-    };
-  }, [pool, from, to, amount, relayFee, value, key, pair]);
-  const current = result?.key === key ? result : null;
-  // No pool, no router: nothing is on its way, so the Buy side stays empty instead of spinning.
-  const loading = !!pool && value > 0 && !current;
-  // Stable, so the refresh ring's timer is not restarted by every keystroke's render.
-  const refresh = useCallback(() => setTick((t) => t + 1), []);
-  return {
-    quote: current?.quote ?? null,
-    // While the next quote loads, the last one for the same pair stays on screen, faded. Blanking it would empty the
-    // Buy side and fold the details away on every keystroke, then open them again a moment later.
-    previous: loading && result?.pair === pair ? result.quote : null,
-    failed: current?.failed ?? null,
-    loading,
-    refresh,
-  };
-}
 
 /**
  * Private Swap against the pool: the quote comes from the router the pool swaps through (on the dev-only local chain,

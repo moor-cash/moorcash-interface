@@ -9,6 +9,7 @@ import {
   type PriceHistory,
   type Range,
 } from './portfolioHistory';
+import { EARN_VAULTS } from './earnVaults';
 import { PRICE_IDS } from './prices';
 
 /**
@@ -136,6 +137,8 @@ export function parseCharts(bodies: ChartBody[]): PriceHistory {
       if (path.length >= 2) out[symbol] = path;
     }
   }
+  // A vault's share follows its asset; the interest on top is too small to see on a price line.
+  for (const { symbol, asset } of EARN_VAULTS) if (out[asset]) out[symbol] = out[asset];
   return out;
 }
 

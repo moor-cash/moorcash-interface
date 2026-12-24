@@ -1,6 +1,6 @@
 # Terms of Use
 
-Last Updated: December 23, 2026
+Last Updated: December 24, 2026
 
 ## Introduction
 
@@ -50,6 +50,7 @@ Through the Interface you can:
 - **Receive** to a fresh Moor address whenever you ask for one.
 - **Private Send** to another Moor address, with the recipient and amount hidden. The sender is hidden too when a relayer sends it; sent from your own wallet, that wallet is public.
 - **Private Swap** one token for another inside your private balance, through the Protocol's swap adapter, which trades on Uniswap v2, v3 and v4 pools and, through routes of calls, on other venues such as launchpad bonding curves on that chain. Any ERC-20 token that trades there can be swapped into, deposited, sent and withdrawn; a token without a reserve gets one the first time it is deposited or swapped into.
+- **Earn** interest on your private balance, where the chain has a vault. A deposit to Earn is a Private Swap into the share token of a lending vault on Morpho, and a withdrawal from Earn is the swap out of it.
 - **Withdraw** to any wallet, your own included.
 
 The Interface offers private features only. Private Swap comes after Deposit, Private Send and Withdraw in the delivery plan.
@@ -100,10 +101,11 @@ Using Moor carries real risk. By using the Services you accept these risks:
 - **Relayer risk.** Any relayer, ours included, can be offline, refuse your transaction or charge more than you expect, and other relayers can log your IP address. If no relayer takes fees on a chain, or the fee can be paid neither from the token nor from your private native coin, the Interface sends from your own wallet instead and says so before you confirm. Your wallet is then the public sender.
 - **Unlisted tokens.** Anyone can bring any token into the Protocol, and nobody reviews it. We list a few dozen tokens because they trade the most, which is not a recommendation or a promise about any of them; every other token is one you choose at your own risk. Its contract can charge fees on transfers, change or shrink balances, block addresses, stop working or be worthless, and its name and symbol can imitate another token. The Interface labels unlisted tokens with part of their address and marks one that goes by a listed token's name, but it cannot tell an honest token from a dishonest one. Losses from a token stay with that token's reserve and its holders.
 - **Swap risk.** Private Swaps trade on Uniswap pools and launchpad curves that we do not run. A thin or manipulated market can give a bad price, a launchpad can charge taxes on early buys, cap a buy or stop trading when its token graduates, and a pool with a hook runs its own code during the swap. Your minimum output stops a swap from filling below it, and the price you are quoted can move before the swap runs. A swap through a launchpad or a hooked pool runs a list of calls you accept in the review; it can lose that swap's input but cannot reach other funds in the Protocol.
+- **Lending risk.** The vaults in Earn are run by others. Borrowers may not repay, collateral can lose value faster than it is sold, and every depositor in the vault shares a loss. A vault can be short of cash, so taking your money back may have to wait. Rates change and can fall to zero, and the rate shown is a past one. We do not promise any return.
 - **Key risk.** Your keys come from your wallet's signature. If you lose that wallet, you lose your private balance. If someone gets the signature, they can see and spend your private balance on that chain.
 - **Privacy risk.** Privacy depends on how many people use the pool and how you use it. Each chain has its own pool, and a new pool starts empty. A small pool hides little. Each token's holders form their own crowd, so a token that few people hold through Moor hides you far less than ETH or USDG. Withdrawing soon after depositing, using unusual amounts or reusing addresses can link your activity.
 - **Irreversibility.** Blockchain transactions cannot be undone. Funds sent to a wrong address are gone.
-- **Third parties.** RPC nodes, the price feed, your wallet software and Uniswap are run by others. They can fail, go offline or censor you.
+- **Third parties.** RPC nodes, the price feed, your wallet software, Uniswap, Morpho and the vaults on it are run by others. They can fail, go offline or censor you.
 - **Regulatory risk.** Laws on privacy tools differ by place and can change in ways that affect whether you can use Moor.
 - **Tax risk.** You are responsible for your own tax reporting.
 
@@ -181,7 +183,7 @@ Blockchains are public and permanent. Deposits, withdrawals, swap amounts and th
 
 ### 7.1 Third-party services
 
-The Interface relies on services we do not run: your wallet, RPC nodes, the DefiLlama price feed, the GeckoTerminal volume feed, relayers other than ours, Uniswap and the web host. We are not responsible for them. Their own terms govern your use of them.
+The Interface relies on services we do not run: your wallet, RPC nodes, the DefiLlama price feed, the GeckoTerminal volume feed, relayers other than ours, Uniswap, Morpho and the web host. We are not responsible for them. Their own terms govern your use of them.
 
 ### 7.2 Third-party links
 
