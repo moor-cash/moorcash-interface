@@ -9,7 +9,7 @@ import {
 } from 'viem';
 
 import type { EarnVault } from '../lib/earnVaults';
-import { VAULT_SHORT } from '../lib/market';
+import { VAULT_FULL, VAULT_SHORT } from '../lib/market';
 import { MULTICALL3 } from '../lib/onchain';
 import {
   AMOUNT_MARKER,
@@ -91,7 +91,8 @@ const same = (a: Address, b: Address) => a.toLowerCase() === b.toLowerCase();
 /**
  * The route into or out of a vault, priced by running the whole path in a simulation. In: from the vault's asset, or
  * from any token one Uniswap pool trades for it (`typed`). Out: to the asset only. Null when there is no such route;
- * throws VAULT_SHORT when the vault holds the money but has lent out too much of it to pay now.
+ * throws VAULT_SHORT when the vault holds the money but has lent out too much of it to pay now, and VAULT_FULL when it
+ * turns a deposit away.
  */
 export async function earnRoute(
   client: PublicClient,
@@ -129,22 +130,20 @@ export async function earnRoute(
   const lend = callsHop(lendCalls(vault));
   if (same(tokenIn, vault.assetAddress)) {
     const amountOut = await run([], [lend]);
-    return typeof amountOut === 'bigint'
-      ? { amountOut, hops: [lend], via: [], label: vault.name }
-      : null;
+    if (typeof amountOut !== 'bigint') throw new Error(VAULT_FULL);
+    return { amountOut, hops: [lend], via: [], label: vault.name };
   }
   const buy = await typed(tokenIn, vault.assetAddress, amountIn);
   if (!buy || buy.via.length > 0) return null;
   const via = [vault.assetAddress];
   const hops = [buy.hops[0]!, lend];
   const amountOut = await run(via, hops);
-  return typeof amountOut === 'bigint'
-    ? {
-        amountOut,
-        hops,
-        via,
-        firstOut: buy.amountOut,
-        label: `${buy.label}, then ${vault.name}`,
-      }
-    : null;
+  if (typeof amountOut !== 'bigint') throw new Error(VAULT_FULL);
+  return {
+    amountOut,
+    hops,
+    via,
+    firstOut: buy.amountOut,
+    label: `${buy.label}, then ${vault.name}`,
+  };
 }

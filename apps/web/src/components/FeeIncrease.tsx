@@ -38,11 +38,17 @@ export function FeeIncrease({ native, previousFee, newFee, relayer, onContinue, 
 
   return createPortal(
     <div
-      className="sheet"
+      className="sheet sheet--ask"
       role="presentation"
       data-leaving={leaving || undefined}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) leave();
+      }}
+      // Asked from inside another dialog, the key would reach that one before the document.
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape') return;
+        e.stopPropagation();
+        leave();
       }}
     >
       <div

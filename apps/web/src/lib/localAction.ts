@@ -42,7 +42,14 @@ export function useLocalAction() {
   const [feeAsk, setFeeAsk] = useState<FeeAsk | null>(null);
   // Where the question goes unanswered because its form is gone, the answer is no: nobody agreed to pay more.
   const unanswered = useRef<((yes: boolean) => void) | null>(null);
-  useEffect(() => () => unanswered.current?.(false), []);
+  const gone = useRef(false);
+  useEffect(() => {
+    gone.current = false;
+    return () => {
+      gone.current = true;
+      unanswered.current?.(false);
+    };
+  }, []);
   /** `entry` null records nothing; the engine's history still shows what it can read of the action. */
   const run = async (
     act: (pool: LocalPool) => Promise<Done>,
@@ -119,6 +126,7 @@ export function useLocalAction() {
       order: order.map((r) => ({ address: r.id })),
       confirmFeeIncrease: (increase) =>
         new Promise<boolean>((resolve) => {
+          if (gone.current) return resolve(false);
           unanswered.current = resolve;
           setFeeAsk({
             ...increase,

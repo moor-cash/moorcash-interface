@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VaultFacts } from '../src/lib/earn';
 import { EARN_VAULTS } from '../src/lib/earnVaults';
 import { setPrices } from '../src/lib/market';
+import type { Move } from '../src/lib/portfolioHistory';
 
 const vault = EARN_VAULTS[0]!;
 const DAY = 86_400;
@@ -53,14 +54,14 @@ const { OpenConnect } = await import('../src/swap/connect');
 await import('../src/earn/EarnDialog');
 
 const connect = vi.fn();
-const show = (shares = 0, locked = false) =>
+const show = (shares = 0, locked = false, moves: Move[] | null = []) =>
   render(
     <OpenConnect.Provider value={connect}>
       <EarnSection
         id="earn"
         vault={vault}
         shares={shares}
-        moves={[]}
+        moves={moves}
         locked={locked}
         mask={(s) => s}
       />
@@ -96,6 +97,17 @@ describe('Earn in Portfolio', () => {
     const card = screen.getByRole('region', { name: 'Earn · $102.00' });
     expect(card).toHaveTextContent('102 USDG');
     expect(card).toHaveTextContent('Lifetime earnings');
+  });
+
+  it('keeps what was earned after everything is out, and says nothing it has not read', () => {
+    const { unmount } = show(0, false, [
+      { symbol: vault.symbol, t: 0, amount: 100, swap: true },
+      { symbol: vault.symbol, t: 100 * DAY * 1000, amount: -100, swap: true },
+    ]);
+    expect(screen.getByText(/^Lifetime earnings/)).toHaveTextContent('Lifetime earnings $2.00');
+    unmount();
+    show(0, false, null);
+    expect(screen.getByText(/^Lifetime earnings/)).toHaveTextContent('Lifetime earnings —');
   });
 });
 

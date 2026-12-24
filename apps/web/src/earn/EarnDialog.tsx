@@ -79,7 +79,7 @@ function Views({
       })),
     [],
   );
-  const home = () => go('overview');
+  const home = useCallback(() => go('overview'), [go]);
 
   return (
     <AutoHeight className="earnd__frame">

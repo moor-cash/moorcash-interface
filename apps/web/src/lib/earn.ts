@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import { parseAbi, type PublicClient } from 'viem';
 
 import { chainClient, readMany } from './chainClient';
@@ -8,7 +8,7 @@ import { poolLive, setSharePrice } from './market';
 import { repriced } from './prices';
 import { rpcFor } from './onchain';
 import { poolChain } from './poolChains';
-import type { Move } from './portfolioHistory';
+import type { Move, PriceHistory } from './portfolioHistory';
 import { fromUnits } from './units';
 
 /**
@@ -45,6 +45,8 @@ const DAY = 86_400;
 const YEAR = 365 * DAY;
 const REFRESH_MS = 60_000;
 const LENDING_MS = 5 * REFRESH_MS;
+/** Past prices are read at fixed ages, so an open tab reads them again before those ages drift. */
+const PAST_MS = 4 * 60 * REFRESH_MS;
 /** Ages, in days, the past share price is read at. */
 const AGES = [150, 90, 60, 30, 14, 7, 1];
 /** Seconds of deposits and withdrawals read at each age, and how much more is read when that holds none. */
@@ -168,11 +170,35 @@ async function readPast(client: PublicClient, vault: EarnVault): Promise<SharePo
   return points.filter((p) => p !== null);
 }
 
-const facts = new Map<string, VaultFacts>();
+/**
+ * Past prices of the vaults' shares: the asset's, times what a share was worth then. Without past readings today's worth
+ * stands for every point, so the line shows no interest rather than a wrong one.
+ */
+export function withInterest(
+  history: PriceHistory,
+  known: ReadonlyMap<string, VaultFacts>,
+): PriceHistory {
+  const out = { ...history };
+  for (const { symbol, asset } of EARN_VAULTS) {
+    const path = history[asset];
+    const vault = known.get(symbol);
+    if (!path || !vault) continue;
+    const points = [...(vault.past ?? []), vault.now];
+    out[symbol] = path.map(({ t, v }) => ({
+      t,
+      v: v * (sharePriceAt(points, t / 1000) ?? vault.now.price),
+    }));
+  }
+  return out;
+}
+
+/** Replaced whole on every change, so a reader can tell by identity that something is new. */
+let facts: ReadonlyMap<string, VaultFacts> = new Map();
+const pastReadAt = new Map<string, number>();
 const listeners = new Set<() => void>();
 
 function publish(vault: EarnVault, next: VaultFacts) {
-  facts.set(vault.symbol, next);
+  facts = new Map(facts).set(vault.symbol, next);
   setSharePrice(vault.symbol, next.now.price);
   repriced();
   listeners.forEach((l) => l());
@@ -182,7 +208,7 @@ const VAULTS_READ = EARN_VAULTS.filter((v) => poolLive(v.chain));
 
 /**
  * Reads every offered vault now and once a minute while the page is visible; mount once, near the root. Past prices are
- * read once and the vault's loans every five minutes, both only where `history` asks for them. A failed read keeps the
+ * read every few hours and the vault's loans every five minutes, both only where `history` asks for them. A failed read keeps the
  * last figures.
  */
 export function useEarnPolling(on: boolean, history: boolean, rpc: string) {
@@ -204,7 +230,13 @@ export function useEarnPolling(on: boolean, history: boolean, rpc: string) {
         if (live && latest) publish(vault, { ...latest, ...more });
       };
       await Promise.allSettled([
-        past || readPast(client, vault).then((read) => read.length > 0 && add({ past: read })),
+        past && Date.now() - (pastReadAt.get(vault.symbol) ?? 0) < PAST_MS
+          ? null
+          : readPast(client, vault).then((read) => {
+              if (read.length === 0) return;
+              pastReadAt.set(vault.symbol, Date.now());
+              add({ past: read });
+            }),
         lending && Date.now() - lending.at < LENDING_MS
           ? null
           : readLending(client, vault).then((read) => add({ lending: read })),
@@ -231,6 +263,12 @@ const subscribe = (l: () => void) => {
     listeners.delete(l);
   };
 };
+
+/** Past prices with each vault's interest in them; null stays null. */
+export function useWithInterest(history: PriceHistory | null): PriceHistory | null {
+  const known = useSyncExternalStore(subscribe, () => facts);
+  return useMemo(() => history && withInterest(history, known), [history, known]);
+}
 
 /** The vault's latest figures; null until the first read lands. */
 export const useVaultFacts = (vault: Pick<EarnVault, 'symbol'>): VaultFacts | null =>

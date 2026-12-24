@@ -7,6 +7,7 @@ import {
   priceFromFlows,
   rateOver,
   sharePriceAt,
+  withInterest,
   yearlyRate,
   type VaultFacts,
 } from '../src/lib/earn';
@@ -139,6 +140,22 @@ describe('the vault calls', () => {
         word(BigInt(zeroAddress)) + word(BigInt(zeroAddress)) + word(BigInt(zeroAddress)),
       );
     }
+  });
+});
+
+describe('past prices of a vault share', () => {
+  const path = [30 * DAY, 0].map((ago) => ({ t: (NOW - ago) * 1000, v: 1 }));
+  const interest = (known: VaultFacts) =>
+    withInterest({ USDG: path }, new Map([[vault.symbol, known]]))[vault.symbol]!.map((p) => p.v);
+
+  it('carry the interest paid since', () => {
+    const [then, now] = interest(facts);
+    expect(then).toBeCloseTo(1.015, 9);
+    expect(now).toBe(1.02);
+  });
+
+  it('stay flat while the past is unread, so no gain is made up', () => {
+    expect(interest({ ...facts, past: null })).toEqual([1.02, 1.02]);
   });
 });
 

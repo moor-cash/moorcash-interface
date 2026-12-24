@@ -46,6 +46,7 @@ import {
   type Symbol,
   type Token,
 } from '../lib/market';
+import { useWithInterest } from '../lib/earn';
 import { EARN_VAULTS } from '../lib/earnVaults';
 import { EarnSection } from '../earn/EarnSection';
 import { useMask, useSession } from '../lib/session';
@@ -940,7 +941,7 @@ export function Portfolio({
   const moves = scope === 'private' && !demo ? movesOf(chains, net, session.privateMoves) : null;
   const since = moves && firstMove(moves);
   const priceRange = since && range === 'All' ? coveringRange(clock - since) : range;
-  const pastPrices = usePriceHistory(priceRange, !demo);
+  const pastPrices = useWithInterest(usePriceHistory(priceRange, !demo));
 
   // The wallet is read on every network once when the page opens.
   useEffect(() => {
@@ -1479,7 +1480,7 @@ export function Portfolio({
           vault={vault}
           shares={demo || !unlocked ? 0 : (privateByChain[vault.chain]?.[vault.symbol] ?? 0)}
           moves={demo ? null : (session.privateMoves[vault.chain] ?? null)}
-          locked={demo || !unlocked}
+          locked={demo || !unlocked || !privateByChain[vault.chain]}
           mask={mask}
           style={secIndex(2)}
         />

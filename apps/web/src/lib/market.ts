@@ -229,6 +229,9 @@ export const TOO_LARGE = 'More than this market can fill';
 /** A quote's error when a lending vault has lent out too much to pay a withdrawal of this size now (earnRoute.ts). */
 export const VAULT_SHORT = 'More than the vault can pay right now';
 
+/** A quote's error when a lending vault takes no deposit of this size now (earnRoute.ts). */
+export const VAULT_FULL = 'The vault can’t take this deposit now';
+
 /** The least native coin worth depositing just to pay relayers. */
 const FEE_TOP_UP_USD = 5;
 

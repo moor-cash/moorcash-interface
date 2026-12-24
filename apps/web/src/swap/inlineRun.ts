@@ -134,15 +134,17 @@ export function useInlineRun(): InlineRun {
   }, [clearSteps]);
   // A form can go while its transaction is still on the way (a closed dialog, another tab). The list goes with it, but
   // the run must not wait for steps nobody sees, or its result would never reach the toast.
-  useEffect(
-    () => () => {
+  const gone = useRef(false);
+  useEffect(() => {
+    gone.current = false;
+    return () => {
+      gone.current = true;
       window.clearTimeout(pump.current);
       pump.current = undefined;
       queue.current = [];
       drained.current.splice(0).forEach((resolve) => resolve());
-    },
-    [],
-  );
+    };
+  }, []);
   const [outcome, setOutcome] = useState<StepsState>('running');
   const [result, setResult] = useState('');
   const [error, setError] = useState('');
@@ -192,7 +194,10 @@ export function useInlineRun(): InlineRun {
           setPhase('idle');
           setError(errorText(e));
           // Saying no in the wallet is a choice, not a failure, so it gets no buzz.
-          if (!isUserRejection(e)) haptic('error');
+          if (isUserRejection(e)) return;
+          haptic('error');
+          // With the form gone there is no line under a button to say it on.
+          if (gone.current) notify(errorText(e), 'error');
         })
         .finally(() => {
           running.current = false;

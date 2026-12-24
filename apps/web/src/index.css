@@ -2492,6 +2492,10 @@ p {
   background: var(--scrim);
   animation: fade var(--d-base) var(--ease-out);
 }
+/* A question about a transaction on its way: over whichever dialog started it, under the toasts. */
+.sheet--ask {
+  z-index: 1070;
+}
 .sheet__panel {
   display: grid;
   gap: 16px;

@@ -37,7 +37,9 @@ export function EarnSection({
   // Mounted from the first press on, so it can play its way out.
   const [used, setUsed] = useState(false);
   const worth = shares === 0 ? 0 : facts && shares * facts.now.price;
-  const interest = facts && moves && interestOf(vault, moves, facts);
+  // Nothing ever lent is nothing earned; anything else waits for the past share prices.
+  const never = shares === 0 && !!moves && !moves.some((m) => m.symbol === vault.symbol);
+  const interest = never ? 0 : facts && moves && interestOf(vault, moves, facts);
   const money = (n: number | null) =>
     n === null ? '—' : mask(usdText(n === 0 ? 0 : usdOf(n, vault.asset)));
 
@@ -50,8 +52,7 @@ export function EarnSection({
         </h2>
         {!locked && (
           <p>
-            Lifetime earnings{' '}
-            <span className="earnd__gain">{money(shares === 0 && !interest ? 0 : interest)}</span>
+            Lifetime earnings <span className="earnd__gain">{money(interest)}</span>
           </p>
         )}
       </header>

@@ -1,3 +1,4 @@
+import { EARN_VAULTS } from './earnVaults';
 import type { ChainId, Symbol } from './market';
 import { LOCAL_CHAIN } from './localChain';
 import { ROBINHOOD_TOKEN_MAP } from './robinhoodTokens';
@@ -224,9 +225,11 @@ export async function readBalances(
   const url = await rpcFor(chain, rpcOverride);
   const owner = hexWord(address);
   const tokens = withCustom(chain, Object.entries(net.tokens) as TokenEntry[]);
+  const vaults = EARN_VAULTS.filter((v) => v.chain === chain);
   const calls = [
     { target: MULTICALL3, data: SEL_GET_ETH_BALANCE + owner },
     ...tokens.map(([, t]) => ({ target: t.address, data: SEL_BALANCE_OF + owner })),
+    ...vaults.map((v) => ({ target: v.address, data: SEL_BALANCE_OF + owner })),
   ];
   if (chain === 'local') return readLocalBalances(url, native, address, tokens);
   const results = decodeAggregate3(
@@ -238,6 +241,11 @@ export async function readBalances(
   tokens.forEach(([symbol, t], i) => {
     const r = results[i + 1];
     if (r) out[symbol] = toAmount(r, t.decimals);
+  });
+  // Vault shares belong in the private balance; a wallet lists them only where someone took theirs out.
+  vaults.forEach((v, i) => {
+    const held = toAmount(results[1 + tokens.length + i] ?? '0x0', v.decimals);
+    if (held > 0) out[v.symbol] = held;
   });
   return out;
 }

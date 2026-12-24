@@ -4,6 +4,7 @@ import { AnimatePresence, m } from 'motion/react';
 import { copiesListed, priceOf, tokenInfo, type ChainId, type Symbol } from '../lib/market';
 import { compactUsd, dayChange, priceText, sparkline } from '../lib/dayFigures';
 import { useDayCharts } from '../lib/dayCharts';
+import { useWithInterest } from '../lib/earn';
 import { usePrices } from '../lib/prices';
 import { useVolumes } from '../lib/tokenVolumes';
 import { exitTween, SPRING, tween, useFinePointer } from '../lib/motion';
@@ -100,7 +101,8 @@ export function TokenPeek({ list }: { list: RefObject<HTMLUListElement | null> }
   const [place, setPlace] = useState({ top: 0, glide: false });
   const up = useRef(false);
   // Read once the picker is open, so the first card already has its line.
-  const { charts, settled } = useDayCharts(mouse);
+  const { charts: day, settled } = useDayCharts(mouse);
+  const charts = useWithInterest(day) ?? day;
 
   useLayoutEffect(() => {
     if (!peek || !card.current) {

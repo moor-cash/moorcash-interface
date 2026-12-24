@@ -33,7 +33,7 @@ import { useMask, useSession } from '../lib/session';
 import { minOutFor, swapRelayFees } from '../lib/split';
 import { fromUnits } from '../lib/units';
 import { planProblem, type PlanProblem } from '../private/feeNoteShort';
-import type { LocalSwapParams, LocalSwapPlan, SwapStep } from '../private/localPool';
+import type { LocalPool, LocalSwapParams, LocalSwapPlan, SwapStep } from '../private/localPool';
 import { resultAmount, useInlineRun } from '../swap/inlineRun';
 import { ActionButton, FeeCell, WalletWarning } from '../swap/parts';
 import { drawRelay, relayerPart, useFeePricing, useRelay, walletChoice } from '../swap/privacy';
@@ -45,6 +45,9 @@ import { bigUsd, daysText, rateText } from './text';
 import { useFocusIn } from './useFocusIn';
 
 export type EarnMode = 'deposit' | 'withdraw';
+
+/** What someone will receive: rounded down, with every place of a small amount, so a fee never vanishes in it. */
+const exactly = (n: number) => fmt(floorTo(n, n < 100 ? 6 : 2), 6);
 
 const SHARES: [string, number][] = [
   ['25%', 0.25],
@@ -89,6 +92,12 @@ export function EarnForm({
     !privateBalance[vault.asset] && privateBalance[native] ? native : vault.asset,
   );
   const [amount, setAmount] = useState('');
+  // Max stays "everything" while the share price moves on under the figure it typed.
+  const [all, setAll] = useState(false);
+  const typeAmount = (v: string) => {
+    setAmount(v);
+    setAll(false);
+  };
   const run = useInlineRun();
   const running = run.phase === 'running';
   useEffect(() => {
@@ -97,6 +106,11 @@ export function EarnForm({
       busyRef.current = false;
     };
   }, [busyRef, running]);
+  // Locked, or on another network, there is no balance to show here; the vault's own view says how to open it.
+  const gone = !local.pool && !running;
+  useEffect(() => {
+    if (gone) onBack();
+  }, [gone, onBack]);
 
   const from = depositing ? paidIn : vault.symbol;
   const to = depositing ? vault.symbol : vault.asset;
@@ -106,11 +120,11 @@ export function EarnForm({
   const deposited = sharePrice === null ? 0 : floorTo(shares * sharePrice, 6);
   const balance = depositing ? (privateBalance[paidIn] ?? 0) : deposited;
   const value = parseFloat(amount) || 0;
-  const over = value > balance;
+  const over = !all && value > balance;
   // All of a deposit means every share, so no dust stays behind.
   const sold = depositing
     ? amount
-    : value > 0 && value >= deposited
+    : all || (value > 0 && value >= deposited)
       ? allText(shares)
       : sharePrice
         ? toInput(value / sharePrice, 18)
@@ -185,7 +199,8 @@ export function EarnForm({
 
   let label = depositing ? 'Confirm deposit' : 'Confirm withdrawal';
   let disabled = true;
-  if (loading && !quote) label = 'Getting a quote…';
+  if (over) label = depositing ? `Not enough private ${paidIn}` : 'More than you deposited';
+  else if (loading && !quote) label = 'Getting a quote…';
   else if (failed)
     label = failed === 'quote-failed' ? 'Couldn’t read the vault. Try again' : failed;
   else if (!quote) label = 'The fee is more than the amount';
@@ -200,13 +215,18 @@ export function EarnForm({
   else disabled = false;
 
   const rate = facts && rateOver(facts, 7);
-  // What the vault will hold for this deposit: the quote once there is one, until then the amount itself.
+  // What the vault will hold for this deposit: the quote once there is one, until then the amount itself. The amount
+  // view never shows a figure of the amount before.
+  const priced = review ? quote : fresh;
   const landing =
-    quote && sharePrice !== null ? quote.out * sharePrice : paidIn === vault.asset ? value : null;
+    priced && sharePrice !== null ? priced.out * sharePrice : paidIn === vault.asset ? value : null;
   const landingUsd = landing === null ? usdOf(value, paidIn) : usdOf(landing, vault.asset);
   const yearly = rate === null || landingUsd === null ? '—' : `+${usd(landingUsd * rate)}`;
-  // One fee going in and one coming out.
-  const payback = rate ? daysToEarn(FEE.privateSwap * 2, rate) : null;
+  // Each fee once going in and once coming out.
+  const sentUsd = usdOf(value, shown);
+  const relayerUsd = relayFee > 0 ? usdOf(relayerFees.amount, relayerFees.token) : 0;
+  const feeShare = sentUsd && relayerUsd !== null ? FEE.privateSwap + relayerUsd / sentUsd : null;
+  const payback = rate && feeShare !== null ? daysToEarn(feeShare * 2, rate) : null;
   const moorFee = { amount: value * FEE.privateSwap, token: shown };
 
   const confirm = () => {
@@ -221,8 +241,13 @@ export function EarnForm({
           group = step.phase === 'merge' || total === 1 ? '' : verb;
         };
         const note = (text: string) => progress(group ? `${group}: ${text}` : text);
-        const before = local.pool?.swaps()[0]?.id;
-        await local.run((pool) => pool.swap(params, note, local.relayFor(drawn), onStep), {
+        let hash = '';
+        const swap = async (pool: LocalPool) => {
+          const done = await pool.swap(params, note, local.relayFor(drawn), onStep);
+          hash = done.txHash;
+          return done;
+        };
+        await local.run(swap, {
           engine: (pool) => pool.swaps()[0]?.id,
           facts: {
             moorFee: feePaid(Number(sold) * FEE.privateSwap, from),
@@ -230,10 +255,11 @@ export function EarnForm({
           },
         });
         if (depositing) return `Deposited ${resultAmount(value)} ${paidIn} to Earn.`;
-        const latest = local.pool?.swaps()[0];
-        return latest && latest.id !== before
-          ? `Withdrew ${resultAmount(latest.amountOut)} ${vault.asset} from Earn.`
-          : `Withdrew ${vault.asset} from Earn.`;
+        // The scan reaches a withdrawal about a minute later; until then the quote is the best figure there is.
+        const mine = local.pool?.swaps().find((s) => s.hash === hash);
+        return mine
+          ? `Withdrew ${shortAmount(mine.amountOut)} ${vault.asset} from Earn.`
+          : `Withdrew about ${shortAmount(fresh.out)} ${vault.asset} from Earn.`;
       },
       { onDone: onBack },
     );
@@ -250,6 +276,7 @@ export function EarnForm({
         ? allText(usable)
         : shareText(usable * share, decimalsOf(shown)),
     );
+    setAll(!depositing && share === 1);
   };
 
   if (!review)
@@ -259,7 +286,7 @@ export function EarnForm({
         shown={shown}
         amount={amount}
         value={value}
-        onAmount={setAmount}
+        onAmount={typeAmount}
         onShare={takeShare}
         problem={
           short ? `The vault can pay ${bigUsd(liquidity, vault.asset)} now. Try less, or wait.` : ''
@@ -271,11 +298,11 @@ export function EarnForm({
             note={(s) =>
               depositing
                 ? `${mask(shortAmount(privateBalance[s] ?? 0))} ${s} in your private balance`
-                : `${mask(fmt(deposited, 2))} ${s} deposited`
+                : `${mask(shortAmount(deposited))} ${s} deposited`
             }
             onPick={(s) => {
               setPaidIn(s);
-              setAmount('');
+              typeAmount('');
             }}
           />
         }
@@ -287,7 +314,7 @@ export function EarnForm({
       />
     );
 
-  const after = Math.max(depositing ? deposited + (landing ?? 0) : deposited - value, 0);
+  const after = depositing ? deposited + (landing ?? 0) : all ? 0 : Math.max(deposited - value, 0);
   return (
     <div className="earnd__view">
       <Head
@@ -306,7 +333,7 @@ export function EarnForm({
         <p className="earnd__total">{usdText(usdOf(value, shown))}</p>
         <p className="earnd__of">
           <TokenIcon symbol={shown} size={24} />
-          {fmt(value, decimalsOf(shown))} {shown}
+          {fmt(value, Math.max(decimalsOf(shown), 6))} {shown}
         </p>
       </div>
       <div className={stale ? 'earnd__fold is-stale' : 'earnd__fold'}>
@@ -337,7 +364,7 @@ export function EarnForm({
             !depositing && {
               key: 'get',
               label: 'You get',
-              value: quote ? `${fmt(quote.out, 2)} ${vault.asset}` : '—',
+              value: quote ? `${exactly(quote.out)} ${vault.asset}` : '—',
             },
             {
               key: 'moor',
@@ -363,7 +390,7 @@ export function EarnForm({
               payback !== null && {
                 key: 'payback',
                 label: (
-                  <Term tip="Moor takes 0.20% when you deposit and again when you withdraw. This is how long the interest takes to cover both, at the rate of the last 7 days.">
+                  <Term tip="Moor takes 0.20% when you deposit and again when you withdraw, and a relayer takes its fee each time it sends for you. This is how long the interest takes to cover them, at the rate of the last 7 days.">
                     Fees earned back in
                   </Term>
                 ),
@@ -380,12 +407,12 @@ export function EarnForm({
                 {
                   key: 'balance',
                   label: 'Your deposit',
-                  value: mask(`${fmt(deposited, 2)} → ${fmt(after, 2)} ${vault.asset}`),
+                  value: mask(`${shortAmount(deposited)} → ${shortAmount(after)} ${vault.asset}`),
                 },
                 !depositing && {
                   key: 'min',
                   label: 'Minimum received',
-                  value: `${fmt(fromUnits(minOut, baseUnits(chain, to)), decimalsOf(to))} ${vault.asset}`,
+                  value: `${exactly(fromUnits(minOut, baseUnits(chain, to)))} ${vault.asset}`,
                 },
                 depositing &&
                   paidIn !== vault.asset &&

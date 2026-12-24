@@ -1,7 +1,7 @@
 import { useEffect, useState, type KeyboardEvent, type Ref } from 'react';
 
-import { chainOf, copiesListed, type ChainId, type Symbol } from '../lib/market';
-import { NETWORKS } from '../lib/onchain';
+import { EARN_VAULTS } from '../lib/earnVaults';
+import { chainOf, copiesListed, listedSymbolAt, type ChainId, type Symbol } from '../lib/market';
 import { shortAddress } from '../lib/tokenRows';
 import { lookupToken, type FoundToken } from '../lib/tokenLookup';
 import { customTokenAt, describeToken, type CustomToken } from '../lib/tokens';
@@ -133,9 +133,11 @@ function Hit({
   onRowKey: Props['onRowKey'];
 }) {
   // The address of a token the list already has picks that row, so nothing is added twice.
-  const listed = Object.entries(NETWORKS[network].tokens).find(
-    ([, t]) => t?.address.toLowerCase() === token.address.toLowerCase(),
-  )?.[0];
+  const listed =
+    listedSymbolAt(network, token.address) ??
+    EARN_VAULTS.find(
+      (v) => v.chain === network && v.address.toLowerCase() === token.address.toLowerCase(),
+    )?.symbol;
   const known = listed ?? customTokenAt(network, token.address)?.label;
   return (
     <li>

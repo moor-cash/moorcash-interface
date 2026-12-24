@@ -292,6 +292,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   useEffect(() => () => Object.values(poolsNow.current).forEach((p) => p.close()), []);
 
   const pickedByHand = useRef(false);
+  const connectAttempt = useRef(0);
   // A reload picks up the wallet that connected last, if it still allows this site; it never opens a prompt.
   useEffect(() => {
     let live = true;
@@ -707,9 +708,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         }
         pickedByHand.current = true;
         setConnecting(true);
+        // A wallet can answer an older request late, or refuse a second one while the first is still open in it.
+        const attempt = ++connectAttempt.current;
+        const latest = () => attempt === connectAttempt.current;
         requestAccount(p)
           .then((a) => {
             if (!a) return;
+            setConnectError('');
             // Only now does the app sign with the new wallet; a refused request keeps the one already connected.
             setProvider(provider ?? null);
             if (account && a.toLowerCase() !== account.toLowerCase()) {
@@ -722,8 +727,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
             setWalletName(name ?? walletLabel(p));
             rememberWallet(name ?? walletLabel(p));
           })
-          .catch(() => setConnectError("Your wallet didn't connect. Open it and try again."))
-          .finally(() => setConnecting(false));
+          .catch(() => {
+            if (latest()) setConnectError("Your wallet didn't connect. Open it and try again.");
+          })
+          .finally(() => {
+            if (latest()) setConnecting(false);
+          });
       },
       disconnect: () => {
         forgetWallet();

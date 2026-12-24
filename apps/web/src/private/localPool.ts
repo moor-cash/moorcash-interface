@@ -1138,6 +1138,7 @@ export async function openLocalPool(
   const planTrade = (params: LocalSwapParams, fee: bigint): TradePlan => {
     const entered = spendUnits(params.from, params.amount);
     const source = knownFeeIn(params.from, fee);
+    let unpaidMerges = false;
     if (fee > 0n && bestRoutes.get(routeKey(params.from, params.to, entered))?.pays) {
       const plan = builder.planSwap({
         ...swapParams(params, false, fee),
@@ -1150,6 +1151,7 @@ export async function openLocalPool(
           mergesFrom: 'amount',
           mergeFee: source ? feePartOf(fee, source) : 0n,
         };
+      unpaidMerges = true;
     }
     try {
       const plan = builder.planSwap({
@@ -1158,6 +1160,9 @@ export async function openLocalPool(
       });
       return { ...plan, inRoute: false, mergesFrom: 'note', mergeFee: 0n };
     } catch (e) {
+      // The route pays for the swap but not for combining the notes first, so only private native coin can.
+      if (e instanceof FeeNoteError && unpaidMerges)
+        throw new FeeNoteShort(false, chain.native, { cause: e });
       // With a forwarder every route that can pay does, so this one is too small or never comes near WETH.
       if (!(e instanceof FeeNoteError) || !forwarder || chain.swap?.kind !== 'uniswap') throw e;
       throw new NotPossibleError('This swap can’t cover the relayer fee', { cause: e });
