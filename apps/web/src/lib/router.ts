@@ -91,14 +91,27 @@ export function useNavigation(): { path: string; entrance: Entrance } {
   return at;
 }
 
+/** How long a new page may take to show the heading its link names. */
+const HEADING_WAIT_MS = 2000;
+
 /** Where the next rendered page should scroll to: its top, a heading id, or nowhere (back and forward). */
 let pendingScroll: string | null = null;
 
+const headingOf = (hash: string) =>
+  hash ? document.getElementById(decodeURIComponent(hash)) : null;
+
+/** Text rises into place as it comes on screen; this is where the heading comes to rest, which the rise does not move. */
+function restingTop(heading: HTMLElement) {
+  let top = 0;
+  for (let el: Element | null = heading; el instanceof HTMLElement; el = el.offsetParent)
+    top += el.offsetTop;
+  return top - (parseFloat(getComputedStyle(heading).scrollMarginTop) || 0);
+}
+
 function scrollToHash(hash: string) {
   settleSmoothScroll();
-  const target = hash ? document.getElementById(decodeURIComponent(hash)) : null;
-  if (target) target.scrollIntoView();
-  else window.scrollTo(0, 0);
+  const target = headingOf(hash);
+  window.scrollTo(0, target ? restingTop(target) : 0);
 }
 
 /**
@@ -127,8 +140,7 @@ export function navigate(to: string) {
  * announce it.
  */
 function focusNewPage(hash: string) {
-  const target =
-    (hash && document.getElementById(decodeURIComponent(hash))) || document.getElementById('main');
+  const target = headingOf(hash) ?? document.getElementById('main');
   if (!target) return;
   if (!target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1');
   target.focus({ preventScroll: true });
@@ -141,9 +153,25 @@ function focusNewPage(hash: string) {
 export function useNavigationScroll(path: string) {
   useLayoutEffect(() => {
     if (pendingScroll === null) return;
-    scrollToHash(pendingScroll);
-    focusNewPage(pendingScroll);
+    const hash = pendingScroll;
     pendingScroll = null;
+    scrollToHash(hash);
+    focusNewPage(hash);
+    if (!hash || headingOf(hash)) return;
+    // A docs page comes in once the last one has faded out, so its heading can be a moment late.
+    const arrival = new MutationObserver(() => {
+      if (!headingOf(hash)) return;
+      stop();
+      scrollToHash(hash);
+      focusNewPage(hash);
+    });
+    const giveUp = setTimeout(() => stop(), HEADING_WAIT_MS);
+    const stop = () => {
+      arrival.disconnect();
+      clearTimeout(giveUp);
+    };
+    arrival.observe(document.body, { childList: true, subtree: true });
+    return stop;
   }, [path]);
 }
 

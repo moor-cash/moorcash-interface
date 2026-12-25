@@ -1,7 +1,9 @@
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { TIPS_HREF } from '../src/components/navItems';
 import { DOC_PAGES, resolveRoute } from '../src/content/pages';
-import { navigate, normalizePath } from '../src/lib/router';
+import { navigate, normalizePath, useNavigationScroll } from '../src/lib/router';
 import { trimTrailingSlashes } from '../src/lib/text';
 
 afterEach(() => {
@@ -19,6 +21,54 @@ describe('paths', () => {
 
   it('trims a long run of slashes in one pass', () => {
     expect(trimTrailingSlashes(`/a${'/'.repeat(50_000)}`)).toBe('/a');
+  });
+});
+
+describe('a link to a heading on another page', () => {
+  const addHeading = (id: string, top: number) => {
+    const heading = document.createElement('h3');
+    heading.id = id;
+    heading.style.scrollMarginTop = '96px';
+    Object.defineProperty(heading, 'offsetTop', { value: top });
+    document.body.append(heading);
+  };
+  const watchScroll = () => {
+    const tops: number[] = [];
+    vi.spyOn(window, 'scrollTo').mockImplementation((_: number, top: number) => {
+      tops.push(top);
+    });
+    return tops;
+  };
+  afterEach(() => document.body.replaceChildren());
+
+  it('waits for the heading when the page comes in a moment later, and goes there once', async () => {
+    const tops = watchScroll();
+    const { rerender } = renderHook(({ path }) => useNavigationScroll(path), {
+      initialProps: { path: '/docs/a' },
+    });
+    act(() => navigate('/docs/b#late'));
+    rerender({ path: '/docs/b' });
+    expect(tops).toEqual([0]);
+    addHeading('late', 3000);
+    await waitFor(() => expect(tops).toEqual([0, 2904]));
+    expect(document.activeElement?.id).toBe('late');
+    addHeading('another', 4000);
+    await new Promise((done) => setTimeout(done, 20));
+    expect(tops).toEqual([0, 2904]);
+  });
+
+  it('forgets the heading when the visitor moves on first', async () => {
+    const tops = watchScroll();
+    const { rerender } = renderHook(({ path }) => useNavigationScroll(path), {
+      initialProps: { path: '/docs/a' },
+    });
+    act(() => navigate('/docs/b#late'));
+    rerender({ path: '/docs/b' });
+    act(() => navigate('/docs/c'));
+    rerender({ path: '/docs/c' });
+    addHeading('late', 3000);
+    await new Promise((done) => setTimeout(done, 20));
+    expect(tops).toEqual([0, 0]);
   });
 });
 
@@ -51,7 +101,7 @@ describe('routes', () => {
     expect(DOC_PAGES.every((p) => p.path === `/docs/${p.slug}` && p.title)).toBe(true);
   });
 
-  it('every in-text link in the docs and legal pages leads to a real page', () => {
+  it('every in-text link in the docs and legal pages leads to a real page and heading', () => {
     const sources = Object.values(
       import.meta.glob<string>('../src/content/**/*.md', {
         query: '?raw',
@@ -60,11 +110,17 @@ describe('routes', () => {
       }),
     );
     const targets = sources.flatMap((s) =>
-      [...s.matchAll(/\]\((\/[^)#\s]*)/g)].map((m) => m[1] ?? ''),
+      [...s.matchAll(/\]\((\/[^)\s]*)/g)].map((m) => m[1] ?? ''),
     );
     expect(targets.length).toBeGreaterThan(10);
-    for (const target of targets)
-      expect(resolveRoute(normalizePath(target)).kind, target).not.toBe('notFound');
+    for (const target of [...targets, TIPS_HREF]) {
+      const [path = '', heading] = target.split('#');
+      const route = resolveRoute(normalizePath(path));
+      expect(route.kind, target).not.toBe('notFound');
+      if (!heading || !('page' in route) || typeof route.page === 'string') continue;
+      const ids = route.page.blocks.flatMap((b) => (b.type === 'heading' ? [b.id] : []));
+      expect(ids, target).toContain(heading);
+    }
   });
 });
 

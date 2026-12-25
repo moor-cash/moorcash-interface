@@ -74,9 +74,27 @@ Private Swap comes after Deposit, Private Send and Withdraw in the delivery plan
 
 Send funds from your private balance to any wallet, your own included. The Moor fee is 0.15% of the amount you enter, and the recipient gets the rest. The receiving address, the token and the amount are public.
 
+Moor lets you withdraw any token in your private balance, including one you got from a Private Swap. A token's own contract can still block the transfer. That token then stays where it is until transfers are allowed again, which may be never. Your other tokens are not affected.
+
+### Before you withdraw
+
+Look at the button first. "Withdraw privately" means a relayer sends it. "Withdraw" alone means your own wallet does, and the transaction then shows that wallet next to the one that gets the money, even a brand new one.
+
+No relayer is running yet, so for now every withdrawal shows the wallet that sent it, and none of the tips below can hide that. If that matters to you, wait for a relayer before you withdraw.
+
+Once a relayer sends for you, these habits make it harder to tell which deposit the money came from:
+
+- **Use a new wallet and keep it apart.** Withdrawing to the wallet you deposited from joins the two ends, and so does moving funds between the two wallets later. The new wallet needs a little ETH for gas (BNB on BNB Chain) before it can send anything. Withdraw that from Moor too.
+- **Wait a few days after a deposit or a swap.** That leaves time for other people to deposit and withdraw the same token. If few people use it, wait longer.
+- **Leave some behind.** Deposit 50 USDG and 49.925 lands in your private balance. Withdrawing exactly 49.925 points back to that deposit, while 20 could have come from any larger one. Max takes everything, so it is the easiest amount to match.
+- **Split a large amount.** Send the parts on different days, to different wallets. Parts that reach one wallet within minutes add up to one sum.
+- **Swap a rare token first.** If few people hold a token in Moor, its withdrawal is easy to trace. Swap it to ETH or USDG inside your private balance and wait before you withdraw. The swap's amounts are public, so take out a different amount from the one you received.
+
+[How privacy works](/docs/how-privacy-works) explains the reasons.
+
 ## Who sends your transaction
 
-By default the app picks a relayer to send private transactions for you, so your wallet does not appear on chain. The relayer charges a fee, which on Robinhood Chain comes out of what you swap, send or withdraw, so you do not need to deposit ETH first. You can turn this off in Settings and send from your own wallet instead. Your wallet then shows up as the sender.
+Once relayers run, the app picks one by default to send private transactions for you, so your wallet does not appear on chain. The relayer charges a fee, which on Robinhood Chain comes out of what you swap, send or withdraw, so you do not need to deposit ETH first. You can turn this off in Settings and send from your own wallet instead. Your wallet then shows up as the sender.
 
 If no relayer takes fees on that chain, or the fee can be paid neither from the token nor from private native coin, the app sends from your own wallet, and anyone can see that wallet as the sender. The button then leaves out the word "privately", and Visibility in the fees above it says so. Wait for a relayer if you don't want that. See [Relayers](/docs/relayers).
 

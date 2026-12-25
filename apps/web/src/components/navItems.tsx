@@ -38,6 +38,9 @@ export const NAV_GLYPHS: Record<Tab | Exclude<Page, 'swap'> | 'history', Glyph> 
   history: { icon: HistoryBold, hue: 'amber' },
 };
 
+/** The withdrawal tips, a section of the guide. */
+export const TIPS_HREF = '/docs/how-to-use-moor#before-you-withdraw';
+
 /** The logo menu's link columns; the phone menu shows the same groups. */
 export const LINK_GROUPS: { title: string; links: { label: string; href: string }[] }[] = [
   {

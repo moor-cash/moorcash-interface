@@ -45,7 +45,8 @@ These help:
 
 - Wait, and let other activity pass between deposit and withdrawal.
 - Use round, common amounts.
-- Withdraw to a fresh wallet.
+- Withdraw to a fresh wallet, once a relayer runs to send it. If your own wallet sends the withdrawal, the transaction names both wallets.
+- Go through [Before you withdraw](/docs/how-to-use-moor#before-you-withdraw).
 - Use a relayer. Before you send, open the fees above the button: Visibility says whether a relayer or your own wallet sends the transaction.
 - Use your own RPC node or a VPN. The node sees your IP address next to the transactions you send, even when a relayer sends them.
 
@@ -77,4 +78,4 @@ Moor does not measure your privacy for you and does not promise anonymity. Treat
 
 ## Before real funds
 
-These privacy properties rely on a circuit that has not been through its trusted setup ceremony or an independent cryptographic review yet. Until both are done, treat them as design goals. The note encryption is not quantum-safe. See [Cryptography](/docs/technical/cryptography).
+These privacy properties rely on a circuit that has not had an independent cryptographic review yet. Until it has, treat them as design goals. The note encryption is not quantum-safe. See [Cryptography](/docs/technical/cryptography).
