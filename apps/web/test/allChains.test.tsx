@@ -86,6 +86,7 @@ vi.mock('../src/private/localPool', () => ({
 }));
 
 vi.mock('../src/lib/lastWallet', () => ({
+  hasLastWallet: () => true,
   lastWalletAccount: () =>
     Promise.resolve({ provider: wallet, wallet, name: 'Test wallet', account: owner }),
   rememberWallet: () => {},
@@ -117,6 +118,8 @@ function Probe() {
   return (
     <div>
       <span data-testid="connected">{String(s.connected)}</span>
+      <span data-testid="returning">{String(s.returning)}</span>
+      <span data-testid="coming">{String(s.privateComing)}</span>
       <span data-testid="chains">{Object.keys(s.privateByChain).sort().join(',')}</span>
       <button type="button" onClick={() => void s.openLocal?.()}>
         Open
@@ -197,6 +200,28 @@ describe('one signature, every chain', () => {
     visit();
     await waitFor(() => expect(screen.getByTestId('chains').textContent).toBe('base,robinhood'));
     expect(state.signs).toBe(1);
+  });
+
+  it('says private money is still coming until every chain is open on a reload', async () => {
+    const read = (id: string) => screen.getByTestId(id).textContent;
+    let release = () => {};
+    state.sealed = true;
+    state.hold = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    render(
+      <SessionProvider>
+        <Probe />
+      </SessionProvider>,
+    );
+    expect(read('returning')).toBe('true');
+    await waitFor(() => expect(read('connected')).toBe('true'));
+    expect(read('returning')).toBe('false');
+    expect(read('coming')).toBe('true');
+    release();
+    await waitFor(() => expect(read('coming')).toBe('false'));
+    expect(read('chains')).toBe('base,robinhood');
+    expect(state.signs).toBe(0);
   });
 
   it('does not bring up the wallet by itself after a lock', async () => {

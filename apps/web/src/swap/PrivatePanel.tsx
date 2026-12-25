@@ -61,6 +61,35 @@ import { swapRelayFees } from '../lib/split';
 import { TokenAmount } from '../components/figures/TokenAmount';
 
 /**
+ * The outline of a form while the balance signed for before opens by itself. Pressing the button shows how far it is.
+ */
+export function FormWaiting({ onConnect }: { onConnect: () => void }) {
+  const { connected, opening } = useSession();
+  const openSign = useContext(OpenSign);
+  return (
+    <>
+      <div className="well form-wait" aria-hidden="true">
+        <div className="well__top">
+          <span className="skel skel--sm" />
+        </div>
+        <div className="well__main">
+          <span className="skel form-wait__num" />
+          <span className="skel form-wait__token" />
+        </div>
+        <div className="well__foot">
+          <span className="skel skel--sm" />
+          <span className="skel skel--sm" />
+        </div>
+      </div>
+      <ActionButton
+        label={opening === 'silent' ? 'Waiting for the network…' : 'Opening…'}
+        onClick={connected && openSign ? openSign : onConnect}
+      />
+    </>
+  );
+}
+
+/**
  * Shown until the connected wallet has signed the Moor key message: keys are derived in this page and the pool is
  * scanned.
  * The signing itself runs in the same dialog every other "sign to open" prompt uses.

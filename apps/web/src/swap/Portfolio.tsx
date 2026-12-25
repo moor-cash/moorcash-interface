@@ -964,11 +964,17 @@ export function Portfolio({
   // wallet pill in the header read the same balances.
   // With no wallet connected the page lays out a fixed sample wallet instead, labelled as one, so the layout reads
   // filled in. It never touches the session's balances, the recorded history or storage.
-  const demo = !connected;
+  const returning = !!session.returning;
+  const demo = !connected && !returning;
   const chains = chain === 'local' && !demo ? [chainOf('local'), ...CHAINS] : CHAINS;
   const unlocked = demo || session.unlocked;
   /** Signed for before: the balance is on its way, so the page waits instead of asking to sign. */
-  const reopening = !unlocked && !!session.reopening;
+  const reopening = !unlocked && (returning || !!session.reopening);
+  /** Private figures are still arriving, network by network; a total before they are in would only be replaced. */
+  const privateComing = !demo && !!session.privateComing;
+  const naming =
+    !demo &&
+    (returning || (usernamesOn() && poolLive(chain) && (reopening || mine.state === 'loading')));
   const allLoading = !demo && session.allLoading;
   const publicByChain = demo
     ? Object.fromEntries(chains.map((c) => [c.id, DEMO_PUBLIC[c.id] ?? ZERO_BALANCES]))
@@ -1193,7 +1199,8 @@ export function Portfolio({
           : pubTotal + privTotal;
   // The private view has nothing to show until the pool is live here and the balance is opened.
   const privateBlocked = scope === 'private' && (!selPrivate || !unlocked);
-  const showFigures = !loading && !privateBlocked && total !== null;
+  const totalWaits = scope !== 'public' && selPrivate && privateComing;
+  const showFigures = !loading && !privateBlocked && !totalWaits && total !== null;
 
   // Everything Moor lists, then the unlisted tokens this wallet has a balance of on any network.
   const unlisted = new Set(
@@ -1355,8 +1362,8 @@ export function Portfolio({
   const totalText = total === null ? usdText(null) : usd(total);
 
   let headline: ReactNode;
-  if (loading || (privateBlocked && selPrivate && reopening))
-    headline = <span className="skel skel--lg" role="img" aria-label="Loading" />;
+  const headlineWaits = loading || totalWaits || (privateBlocked && selPrivate && reopening);
+  if (headlineWaits) headline = <span className="skel skel--lg" role="img" aria-label="Loading" />;
   else if (privateBlocked)
     headline = !selPrivate ? (
       <span className="pfd__muted">{COMING_SOON}</span>
@@ -1385,8 +1392,8 @@ export function Portfolio({
     </p>
   );
 
-  const skeletonRows = (cols: number) =>
-    [0, 1, 2].map((i) => (
+  const skeletonRows = (cols: number, rows = 3) =>
+    Array.from({ length: rows }, (_, i) => (
       <tr key={i}>
         <td>
           <span className="pfd__coin">
@@ -1430,20 +1437,32 @@ export function Portfolio({
       .filter((h) => h.amt > 0)
       .sort((a, b) => (b.v ?? 0) - (a.v ?? 0));
 
-  // The overview lists each side on its own: the private side only once the pool is here and the balance is open.
+  const privState: PrivState = !selPrivate
+    ? 'soon'
+    : reopening || privateComing
+      ? 'loading'
+      : unlocked
+        ? 'ok'
+        : 'locked';
+  // With both sides open and empty, one drawing says so for the whole table.
+  const listsPrivate = selPrivate && (held.length > 0 || privState !== 'ok');
+  // The overview lists each side on its own: the private side once the pool is here.
   const sides: Side[] = scope === 'all' ? ['public', 'private'] : [scope];
   const groups =
     loading || privateBlocked
       ? []
       : sides
-          .filter((side) => side === 'public' || (selPrivate && unlocked))
+          .filter((side) => side === 'public' || selPrivate)
           .map((side) => {
             const all = sideHoldings(side);
             return { side, rows: all.slice(0, SIDE_ROWS), count: all.length };
           })
-          .filter((g) => g.rows.length > 0);
+          // Private keeps its place beside the public tokens and says why it is empty.
+          .filter(
+            (g) => g.rows.length > 0 || (g.side === 'private' && scope === 'all' && listsPrivate),
+          );
 
-  const tokenLines = groups.reduce((n, g) => n + g.rows.length + 1, 0);
+  const tokenLines = groups.reduce((n, g) => n + Math.max(g.rows.length, 1) + 1, 0);
   const recent = flows.slice(0, Math.min(RECENT_MAX, Math.max(RECENT_MIN, tokenLines)));
   // Entries can arrive before the balances do; only an empty list still being read waits on a skeleton.
   const actPending = (loading || (activityLocked && reopening)) && flows.length === 0;
@@ -1461,14 +1480,33 @@ export function Portfolio({
             <span className="pfd__group-in">
               <span className={`pfd__key pfd__key--${side}`} aria-hidden="true" />
               {SIDE_NAME[side]}
-              <small>
-                {count > rows.length
-                  ? `Top ${rows.length} of ${count}`
-                  : `${count} ${count === 1 ? 'token' : 'tokens'}`}
-              </small>
+              {rows.length > 0 && (
+                <small>
+                  {count > rows.length
+                    ? `Top ${rows.length} of ${count}`
+                    : `${count} ${count === 1 ? 'token' : 'tokens'}`}
+                </small>
+              )}
             </span>
           </th>
         </tr>
+        {rows.length === 0 &&
+          (privState === 'loading' ? (
+            skeletonRows(5, 1)
+          ) : (
+            <tr className="pfd__group-none">
+              <td colSpan={5}>
+                {privState === 'locked' ? 'Only your signature opens it' : 'Nothing private yet'}
+                <button
+                  type="button"
+                  className="pfd__link"
+                  onClick={privState === 'locked' ? onOpenPrivate : () => onTab('deposit')}
+                >
+                  {privState === 'locked' ? 'Sign to see' : 'Deposit'}
+                </button>
+              </td>
+            </tr>
+          ))}
         {rows.map((h, i) => (
           <tr key={h.t.symbol} className="pfd__row" style={rowIndex(firstRow[gi]! + i)}>
             <td>
@@ -1497,14 +1535,6 @@ export function Portfolio({
     ))
   );
 
-  const privState: PrivState = !selPrivate
-    ? 'soon'
-    : unlocked
-      ? 'ok'
-      : reopening
-        ? 'loading'
-        : 'locked';
-
   const overview = (
     <div className="pfd__over" ref={overRef}>
       <div className="pfd__hero pfd__sec" style={secIndex(0)}>
@@ -1524,6 +1554,11 @@ export function Portfolio({
           ) : (
             <div className="pfd__figure pfd__figure--still">
               <p className="pfd__total">{headline}</p>
+              {headlineWaits && (
+                <p className="pfd__pnl" aria-hidden="true">
+                  <span className="skel pfd__skel-name" />
+                </p>
+              )}
             </div>
           )}
           <ScopeSwitch value={scope} onChange={setScope} group={`${uid}-scope`} />
@@ -1749,7 +1784,7 @@ export function Portfolio({
               </span>
             </h2>
             <p>
-              {loading ? (
+              {loading || totalWaits ? (
                 <span className="skel pfd__skel-count" role="img" aria-label="Loading" />
               ) : (
                 <>
@@ -1771,7 +1806,7 @@ export function Portfolio({
               </thead>
               {tokenGroups}
             </table>
-            {!loading && (privateBlocked || held.length === 0) && tokensEmpty}
+            {!loading && (privateBlocked || (held.length === 0 && !listsPrivate)) && tokensEmpty}
           </div>
           <ViewAll onClick={() => openView('tokens')}>View all tokens</ViewAll>
         </section>
@@ -2068,7 +2103,11 @@ export function Portfolio({
               <WalletBold size={28} />
             </span>
           ) : (
-            <span className="pfd__avatar" style={avatarStyle(walletAddress)} aria-hidden="true" />
+            <span
+              className={returning ? 'pfd__avatar skel' : 'pfd__avatar'}
+              style={returning ? undefined : avatarStyle(walletAddress)}
+              aria-hidden="true"
+            />
           )}
           {demo ? (
             <span className="pfd__who">
@@ -2077,14 +2116,21 @@ export function Portfolio({
           ) : (
             <span className="pfd__who" title={walletAddress}>
               {mine.state === 'named' && <b className="pfd__username">@{mine.name}</b>}
-              {canName && (
+              {naming && (
+                <span className="pfd__username">
+                  <span className="skel pfd__skel-name" role="img" aria-label="Loading" />
+                </span>
+              )}
+              {canName && !naming && (
                 <button type="button" className="pfd__add-name" onClick={onUsername}>
                   <AddLinear size={12} aria-hidden="true" />
                   {/* While the private balance is locked the app cannot tell whether this wallet has a name. */}
                   {mine.state === 'none' ? 'Add username' : 'Add or show username'}
                 </button>
               )}
-              <span className="pfd__addr">{address}</span>
+              <span className="pfd__addr">
+                {returning ? <span className="skel pfd__skel-name" /> : address}
+              </span>
             </span>
           )}
           <div className="pfd__tools">

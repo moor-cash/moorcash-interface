@@ -8,7 +8,7 @@ import type { Announced } from './wallets';
  */
 
 const STORE_KEY = 'moor.lastWallet';
-/** How long a reload waits for wallets to announce themselves (EIP-6963) before it gives up. */
+/** How long a reload waits for that wallet to announce itself (EIP-6963) before it gives up. */
 const ANNOUNCE_WAIT_MS = 700;
 
 export function rememberWallet(name: string) {
@@ -27,20 +27,33 @@ export function forgetWallet() {
   }
 }
 
-function announced(): Promise<Announced[]> {
+const lastWallet = () => {
+  try {
+    return localStorage.getItem(STORE_KEY);
+  } catch {
+    return null;
+  }
+};
+
+/** True when a wallet connected before and was not disconnected, so this visit is likely to pick it up again. */
+export const hasLastWallet = () => !!lastWallet();
+
+/** The wallet of that name, the moment it announces itself. */
+function announced(name: string): Promise<Announced | undefined> {
   return new Promise((resolve) => {
-    const found: Announced[] = [];
+    const done = (wallet?: Announced) => {
+      window.removeEventListener('eip6963:announceProvider', onAnnounce);
+      clearTimeout(giveUp);
+      resolve(wallet);
+    };
     const onAnnounce = (e: Event) => {
       const detail = (e as CustomEvent<Partial<Announced>>).detail;
-      if (typeof detail?.info?.name === 'string' && typeof detail.provider?.request === 'function')
-        found.push(detail as Announced);
+      if (detail?.info?.name === name && typeof detail.provider?.request === 'function')
+        done(detail as Announced);
     };
+    const giveUp = setTimeout(done, ANNOUNCE_WAIT_MS);
     window.addEventListener('eip6963:announceProvider', onAnnounce);
     window.dispatchEvent(new Event('eip6963:requestProvider'));
-    setTimeout(() => {
-      window.removeEventListener('eip6963:announceProvider', onAnnounce);
-      resolve(found);
-    }, ANNOUNCE_WAIT_MS);
   });
 }
 
@@ -54,14 +67,9 @@ export async function lastWalletAccount(): Promise<{
   name: string;
   account: string;
 } | null> {
-  let name: string | null = null;
-  try {
-    name = localStorage.getItem(STORE_KEY);
-  } catch {
-    return null;
-  }
+  const name = lastWallet();
   if (!name) return null;
-  const match = (await announced()).find((a) => a.info.name === name);
+  const match = await announced(name);
   const fallback = (window as unknown as { ethereum?: Eip1193 }).ethereum;
   const wallet = match?.provider ?? (fallback && walletLabel(fallback) === name ? fallback : null);
   if (!wallet) return null;

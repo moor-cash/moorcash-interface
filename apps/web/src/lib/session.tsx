@@ -41,7 +41,7 @@ import {
   type Eip1193,
 } from './onchain';
 import { scannedPast, type Arriving } from './catchUp';
-import { forgetWallet, lastWalletAccount, rememberWallet } from './lastWallet';
+import { forgetWallet, hasLastWallet, lastWalletAccount, rememberWallet } from './lastWallet';
 import { poolChain, poolChainIds } from './poolChains';
 import { keyRootChainId } from '../private/keyRootChain';
 import {
@@ -134,6 +134,8 @@ function loadSettings(): Settings {
 type Session = {
   /** True once a browser wallet (or the dev-only local test wallet) gave an account. */
   connected: boolean;
+  /** The wallet of the last visit is being picked up: neither a guest nor connected yet. */
+  returning?: boolean | undefined;
   walletName: string;
   /** Full connected address; empty while disconnected. */
   walletAddress: string;
@@ -210,7 +212,12 @@ type Session = {
   /** How far opening this chain's private balance is, once the wallet has signed; null while nothing is opening. */
   opening?: OpeningStep | null;
   /** This chain's private balance is opening from the root sealed here, so there is nothing to sign. */
-  reopening?: boolean;
+  reopening?: boolean | undefined;
+  /**
+   * The private balances are opening one network after another, so a total would come up short. Ends for good once all
+   * are in or a slow one has been waited for long enough: a figure shown is never taken back.
+   */
+  privateComing?: boolean;
   /** Scans this chain's pool again and shows what it found; returns the number of new notes. */
   syncLocal: () => Promise<number>;
   /** This account's transactions that landed but are not in the private balance yet. */
@@ -228,9 +235,11 @@ const Ctx = createContext<Session | null>(null);
 export type SessionStatus = Pick<
   Session,
   | 'connected'
+  | 'returning'
   | 'walletAddress'
   | 'walletShort'
   | 'unlocked'
+  | 'reopening'
   | 'moorAddress'
   | 'chain'
   | 'switchingTo'
@@ -254,6 +263,10 @@ const reopeningId = (chain: ChainId, account: string, rpc: string) =>
 const ZERO: Balances = ZERO_BALANCES;
 /** How long a balance read may take before the wallet says the network can't be reached. It is still asked after. */
 const SLOW_AFTER = 8_000;
+/** A wallet that takes longer than this to say who it is leaves the page to a guest until it does. */
+const RETURN_WAIT = 2_500;
+/** How long the totals wait for every network's private balance before they show what is known. */
+const COMING_WAIT = 5_000;
 
 /**
  * Puts one network's fresh balances into the map, keeping the old map when nothing changed. Balance reads repeat
@@ -323,6 +336,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const reopened = useRef('');
   /** The reopening that is running, named like the last one. */
   const [reopening, setReopening] = useState('');
+  const [privateComing, setPrivateComing] = useState(false);
+  const comingFor = useRef(-1);
   /** Closes the balance on screen. The sealed root stays, so the same wallet opens it again without signing. */
   const closePools = useCallback(() => {
     epoch.current++;
@@ -335,6 +350,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setPrivate({});
     setMoves({});
     setArriving([]);
+    setPrivateComing(false);
   }, []);
   // Counted, so an open that is still waiting for the wallet leaves nothing behind after a lock.
   const locks = useRef(0);
@@ -354,12 +370,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const pickedByHand = useRef(false);
   const connectAttempt = useRef(0);
+  const [returning, setReturning] = useState(hasLastWallet);
   // A reload picks up the wallet that connected last, if it still allows this site; it never opens a prompt.
   useEffect(() => {
     let live = true;
+    const giveUp = setTimeout(() => setReturning(false), RETURN_WAIT);
     void lastWalletAccount().then((last) => {
+      if (!live) return;
+      setReturning(false);
       // A connection the user started while this looked stays theirs.
-      if (!live || !last || pickedByHand.current) return;
+      if (!last || pickedByHand.current) return;
       setProvider(last.provider ?? null);
       setBalanceStatus('loading');
       setAccount((a) => a ?? last.account);
@@ -368,6 +388,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     });
     return () => {
       live = false;
+      clearTimeout(giveUp);
     };
   }, []);
 
@@ -683,6 +704,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const started = epoch.current;
       const locksBefore = locks.current;
       const wanted = () => epoch.current === started && now.current.rpc === settings.rpc;
+      const arrived = () => {
+        if (epoch.current === started) setPrivateComing(false);
+      };
+      if (!ask && comingFor.current !== started) {
+        comingFor.current = started;
+        setPrivateComing(true);
+        setTimeout(arrived, COMING_WAIT);
+      }
       const { openLocalPool } = await import('../private/localPool');
       const openOne = (id: ChainId, mayAsk: boolean) => {
         const place = `${id} ${settings.rpc}`;
@@ -751,16 +780,21 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         return run;
       };
       // The chain on screen first: it asks for the signature if this browser holds no sealed root.
-      if (!opened.current.has(first)) await openOne(first, ask);
+      if (!opened.current.has(first))
+        await openOne(first, ask).catch((e: unknown) => {
+          arrived();
+          throw e;
+        });
       // The rest open from that root in the background. Only chains that share the root, and only while it is
       // sealed here, so this never asks the wallet again.
       const home = keyRootChainId(poolChain(first)!);
-      if (!hasKeyRoot(home, owner)) return;
-      for (const id of poolChainIds) {
-        if (id === first || opened.current.has(id) || keyRootChainId(poolChain(id)!) !== home)
-          continue;
-        void openOne(id, false).catch(() => undefined);
-      }
+      const rest = hasKeyRoot(home, owner)
+        ? poolChainIds.filter(
+            (id) =>
+              id !== first && !opened.current.has(id) && keyRootChainId(poolChain(id)!) === home,
+          )
+        : [];
+      void Promise.allSettled(rest.map((id) => openOne(id, false))).then(arrived);
     },
     [account, settings.rpc, showLocal, readPaidNames, notify],
   );
@@ -768,6 +802,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const value = useMemo<Session>(
     () => ({
       connected: !!account,
+      returning: returning && !account,
       walletName,
       walletAddress: account ?? '',
       walletShort: account ? shortHex(account) : '',
@@ -936,6 +971,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       },
       opening: opening[chain] ?? null,
       reopening: !here && !!account && reopening === reopeningId(chain, account, settings.rpc),
+      privateComing,
       arriving: arriving.filter((a) => a.chain === chain),
       expectArrival: (a) => setArriving((l) => [...l, a]),
     }),
@@ -970,6 +1006,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       openPools,
       opening,
       reopening,
+      returning,
+      privateComing,
       showLocal,
       arriving,
     ],
@@ -995,9 +1033,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const status = useMemo<SessionStatus>(
     () => ({
       connected: value.connected,
+      returning: value.returning,
       walletAddress: value.walletAddress,
       walletShort: value.walletShort,
       unlocked: value.unlocked,
+      reopening: value.reopening,
       moorAddress: value.moorAddress,
       chain: value.chain,
       switchingTo: value.switchingTo,
@@ -1007,9 +1047,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     }),
     [
       value.connected,
+      value.returning,
       value.walletAddress,
       value.walletShort,
       value.unlocked,
+      value.reopening,
       value.moorAddress,
       value.chain,
       value.switchingTo,

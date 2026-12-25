@@ -969,6 +969,25 @@
 .pfd__table td > small {
   color: inherit;
 }
+/* What an empty Private group says, in line with the names above it. */
+.pfd__table .pfd__group-none td {
+  color: var(--ink-3);
+  text-align: left;
+  white-space: normal;
+}
+/* A sentence, not a token: it takes no row tint. */
+.pfd__table .pfd__group-none:hover td {
+  background: none;
+}
+.pfd__group-none .pfd__link {
+  position: relative;
+  margin-left: 8px;
+}
+.pfd__group-none .pfd__link::after {
+  content: '';
+  position: absolute;
+  inset: -12px;
+}
 @media (hover: hover) and (pointer: fine) {
   .pfd__table tbody tr:hover td {
     background: var(--well);

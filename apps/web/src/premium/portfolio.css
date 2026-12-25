@@ -491,6 +491,9 @@
   width: 40px;
   height: 11px;
 }
+.pfd__skel-name {
+  width: 96px;
+}
 .pfd__skel-count {
   width: 52px;
   height: 11px;

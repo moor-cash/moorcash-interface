@@ -404,6 +404,22 @@
   box-shadow: inset 0 1px 0 var(--moor-light);
 }
 /* ---- Tab switch: the new panel drifts in from the side it was reached from, on the spring curve ---- */
+/* A form's outline, each part as tall as the real one, so the form lands without the card moving. */
+.form-wait .well__main {
+  min-height: 38.4px;
+}
+.form-wait .well__foot {
+  min-height: 18px;
+}
+.form-wait__num {
+  width: 72px;
+  height: 28px;
+}
+.form-wait__token {
+  width: 96px;
+  height: 32px;
+  border-radius: 16px;
+}
 #panel .box__panel--in {
   animation: moor-panel-fade var(--d-base) var(--ease-out);
 }

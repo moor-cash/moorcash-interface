@@ -48,3 +48,48 @@ test('the portfolio fills in by itself when the networks answer again', async ({
   await expect(note).toHaveCount(0, { timeout: 15_000 });
   await expect(page.locator('.pfd__tokens .pfd__row').first()).toContainText('ETH');
 });
+
+/** A reload used to draw the page of a visitor without a wallet first, then the real one over it. */
+test('a reload never shows the page of a visitor without a wallet', async ({ page }) => {
+  await page.addInitScript(() => {
+    const provider = {
+      request: ({ method }: { method: string }) =>
+        Promise.resolve(method === 'eth_chainId' ? '0x1237' : [`0x${'a1'.repeat(20)}`]),
+      on() {},
+      removeListener() {},
+    };
+    const info = { uuid: '1', name: 'Test wallet', icon: '', rdns: 'test.wallet' };
+    const tell = () =>
+      window.dispatchEvent(
+        new CustomEvent('eip6963:announceProvider', { detail: { info, provider } }),
+      );
+    window.addEventListener('eip6963:requestProvider', tell);
+    const seen = new Set<string>();
+    Object.assign(window, { guestSeen: seen });
+    const look = () => {
+      if (document.querySelector('.pfd__avatar--demo')) seen.add('sample wallet');
+      for (const b of document.querySelectorAll('button'))
+        if (/^Connect/.test(b.textContent ?? '')) seen.add(b.textContent);
+      requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  });
+  await page.route(/^https:\/\//, (route) => route.abort());
+  const guestSeen = () =>
+    page.evaluate(() => [...(window as unknown as { guestSeen: Set<string> }).guestSeen]);
+
+  await page.goto('/portfolio');
+  await page
+    .getByRole('button', { name: /^Connect/ })
+    .first()
+    .click();
+  await page.getByRole('dialog').getByText('Test wallet').first().click();
+  await expect(page.locator('.pfd__addr')).toHaveText(/^0xa1a1/i);
+  expect(await guestSeen()).toContain('sample wallet');
+
+  for (const path of ['/portfolio', '/swap']) {
+    await page.goto(path);
+    await expect(page.locator('.wface__addr')).toHaveText(/^0xa1a1/i);
+    expect(await guestSeen()).toEqual([]);
+  }
+});

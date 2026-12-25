@@ -12,7 +12,7 @@ import {
 import { AnimatePresence, LazyMotion, MotionConfig, m } from 'motion/react';
 import { poolLive } from './lib/market';
 import { SessionProvider, useSessionStatus } from './lib/session';
-import { PrivateGate, PrivateSend } from './swap/PrivatePanel';
+import { FormWaiting, PrivateGate, PrivateSend } from './swap/PrivatePanel';
 import { PrivateSwap } from './swap/PrivateSwap';
 import { PrivateWithdraw } from './swap/PrivateWithdraw';
 import { PrivateDeposit } from './swap/PrivateDeposit';
@@ -193,7 +193,8 @@ export default function App() {
 
 function Shell() {
   // Status only: balance reads, history and notices re-render the parts that show them, not this shell.
-  const { connected, unlocked, connectError, switchingTo, chain } = useSessionStatus();
+  const { connected, returning, unlocked, reopening, connectError, switchingTo, chain } =
+    useSessionStatus();
   const { path, entrance } = useNavigation();
   const route = resolveRoute(path);
   const [chainTitle, setChainTitle] = useState<{ path: string; title: string } | null>(null);
@@ -246,11 +247,15 @@ function Shell() {
   // A chain without a pool keeps every screen; only the primary buttons wait (poolAction).
   const live = poolLive(chain);
   const gated = live && !(connected && unlocked);
-  const panelKey = `${tab}:${gated ? 'gate' : 'form'}`;
-  // The first panel is part of the page's own entrance; every later one fades in as it replaces the last.
-  const [firstPanel] = useState(panelKey);
-  const [panelMoved, setPanelMoved] = useState(false);
-  if (!panelMoved && panelKey !== firstPanel) setPanelMoved(true);
+  // Seen on an earlier visit: the form's own outline stands in until the wallet and its balance are there.
+  const waits = returning || (gated && reopening);
+  const panelKey = `${tab}:${waits ? 'wait' : gated ? 'gate' : 'form'}`;
+  // The first panel is part of the page's own entrance and a form takes its outline's place without a move; every
+  // other one fades in as it replaces the last.
+  const [panelNow, setPanelNow] = useState({ key: panelKey, moved: false });
+  if (panelNow.key !== panelKey)
+    setPanelNow({ key: panelKey, moved: panelNow.key !== `${tab}:wait` });
+  const panelMoved = panelNow.moved;
   // Which way the last tab change went, so the new panel slides in from that side.
   const [tabMove, setTabMove] = useState({ tab, dir: 0 });
   if (tabMove.tab !== tab)
@@ -290,13 +295,13 @@ function Shell() {
               Skip to content
             </a>
             <Header
-              connected={connected}
+              connected={connected || !!returning}
               page={navPage}
               tab={tab}
               openTab={openTab}
               showPage={showPage}
               onPanel={setPanel}
-              onWallet={() => setPanel('wallet')}
+              onWallet={() => (connected ? setPanel('wallet') : openWallet())}
               onConnect={openWallet}
             />
 
@@ -434,7 +439,9 @@ function Shell() {
                                 >
                                   <Priced
                                     render={() =>
-                                      gated ? (
+                                      waits ? (
+                                        <FormWaiting onConnect={openWallet} />
+                                      ) : gated ? (
                                         <PrivateGate onConnect={openWallet} />
                                       ) : tab === 'deposit' ? (
                                         <PrivateDeposit />

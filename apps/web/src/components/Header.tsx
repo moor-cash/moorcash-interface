@@ -2,7 +2,7 @@ import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AnimatePresence, m } from 'motion/react';
 import { exitTween, SPRING, tween } from '../lib/motion';
 import { useSessionStatus } from '../lib/session';
-import { useAddressName } from '../lib/usernames';
+import { useAddressName, usernamesOn } from '../lib/usernames';
 import { AltArrowDownLinear, HistoryLinear, SettingsLinear } from './icons';
 
 import { Brand } from './Brand';
@@ -97,24 +97,46 @@ function avatarStyle(address: string) {
   };
 }
 
-/** The username of this account, known only while its private balance is open. */
+/** The username of this account, known only while its private balance is open; `waiting` until that is settled. */
 function useMyName() {
-  const { chain, unlocked, moorAddress } = useSessionStatus();
+  const { chain, returning, unlocked, reopening, moorAddress } = useSessionStatus();
   const address = (unlocked && moorAddress) || null;
   const mine = useAddressName(chain, address, !!address);
-  return mine.state === 'named' ? mine.name : null;
+  return {
+    name: mine.state === 'named' ? mine.name : null,
+    waiting: !!returning || (usernamesOn() && (!!reopening || mine.state === 'loading')),
+  };
 }
 
 /**
- * The wallet button's face: the address mark, then the username or, without one, the short address; a narrow bar shows
- * the mark alone. Memoised on the session status, so a scroll of the header or a balance read never repaints it.
+ * The wallet button's face: the address mark, then the username or, without one, the short address, never one after the
+ * other; a narrow bar shows the mark alone. Memoised on the session status, so a scroll of the header or a balance read
+ * never repaints it.
  */
-const WalletFace = memo(function WalletFace({ name }: { name: string | null }) {
+const WalletFace = memo(function WalletFace({
+  name,
+  waiting,
+}: {
+  name: string | null;
+  waiting: boolean;
+}) {
   const { walletAddress, walletShort } = useSessionStatus();
   return (
     <>
-      <span className="wface__avatar" style={avatarStyle(walletAddress)} aria-hidden="true" />
-      <span className="pill__text wface__addr">{name ? `@${name}` : walletShort || 'Wallet'}</span>
+      <span
+        className={walletAddress ? 'wface__avatar' : 'wface__avatar skel'}
+        style={walletAddress ? avatarStyle(walletAddress) : undefined}
+        aria-hidden="true"
+      />
+      <span className="pill__text wface__addr">
+        {waiting ? (
+          <span className="skel wface__wait" />
+        ) : name ? (
+          `@${name}`
+        ) : (
+          walletShort || 'Wallet'
+        )}
+      </span>
     </>
   );
 });
@@ -139,7 +161,7 @@ export function Header({
   }, []);
   const bar = useMenuBar();
   const { walletShort } = useSessionStatus();
-  const myName = useMyName();
+  const { name: myName, waiting: nameWaits } = useMyName();
 
   const products: {
     title: string;
@@ -340,7 +362,7 @@ export function Header({
                   .filter(Boolean)
                   .join(' ')}
               >
-                <WalletFace name={myName} />
+                <WalletFace name={myName} waiting={nameWaits} />
               </m.button>
             </m.div>
           ) : (

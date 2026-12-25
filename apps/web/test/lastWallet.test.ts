@@ -1,6 +1,11 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { forgetWallet, lastWalletAccount, rememberWallet } from '../src/lib/lastWallet';
+import {
+  forgetWallet,
+  hasLastWallet,
+  lastWalletAccount,
+  rememberWallet,
+} from '../src/lib/lastWallet';
 
 const ACCOUNT = '0x00000000000000000000000000000000000000aa';
 
@@ -40,6 +45,33 @@ describe('last wallet', () => {
     expect(last?.account).toBe(ACCOUNT);
     expect(last?.name).toBe('Phantom');
     expect(w.asked).toEqual(['eth_accounts']);
+  });
+
+  it('does not wait for the other wallets once that one has answered', async () => {
+    vi.useFakeTimers();
+    try {
+      stop = announceWallet('Phantom', [ACCOUNT]).stop;
+      rememberWallet('Phantom');
+      // No timer is moved on, so anything that still waited out the limit would never get here.
+      expect((await lastWalletAccount())?.account).toBe(ACCOUNT);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('gives up on a wallet that is no longer installed', async () => {
+    stop = announceWallet('Rabby', [ACCOUNT]).stop;
+    rememberWallet('Phantom');
+    expect(await lastWalletAccount()).toBeNull();
+  });
+
+  it('knows from the first moment whether a wallet connected before', () => {
+    expect(hasLastWallet()).toBe(false);
+    rememberWallet('Phantom');
+    expect(hasLastWallet()).toBe(true);
+    forgetWallet();
+    expect(hasLastWallet()).toBe(false);
   });
 
   it('stays disconnected when the wallet no longer allows the site', async () => {

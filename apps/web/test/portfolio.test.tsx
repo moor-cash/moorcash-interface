@@ -18,8 +18,10 @@ import { tokenTone } from '../src/lib/tokenTone';
 
 const session = {
   connected: true,
+  returning: false,
   unlocked: false,
   reopening: false,
+  privateComing: false,
   publicByChain: {} as Record<string, typeof ZERO_BALANCES>,
   privateByChain: {} as Record<string, typeof ZERO_BALANCES>,
   privateMoves: {} as Record<string, Move[] | null>,
@@ -72,9 +74,13 @@ function renderPage() {
 
 beforeEach(() => {
   setPrices({ ETH: 2000, USDC: 1 });
+  name.on = false;
   session.connected = true;
+  session.returning = false;
   session.unlocked = false;
   session.reopening = false;
+  session.privateComing = false;
+  session.walletAddress = '0x00000000000000000000000000000000000000a1';
   session.allLoading = false;
   session.silentChains = [];
   session.publicByChain = {};
@@ -553,6 +559,76 @@ describe('portfolio dashboard', () => {
     expect(asks()).toBe(0);
     expect(screen.queryByText('Nothing here yet.')).toBeNull();
     name.on = false;
+  });
+
+  it('shows neither the sample nor a guest while the wallet of the last visit is picked up', () => {
+    name.on = true;
+    session.connected = false;
+    session.returning = true;
+    session.walletAddress = '';
+    renderPage();
+    expect(document.querySelector('.pfd__avatar--demo')).toBeNull();
+    expect(screen.queryByRole('button', { name: /connect/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Sign to/ })).toBeNull();
+    expect(document.querySelectorAll('.skel').length).toBeGreaterThan(0);
+  });
+
+  describe('the private group of the token list', () => {
+    const tokens = () => screen.getByRole('region', { name: /^Tokens/ });
+    const title = () => within(tokens()).getByRole('heading');
+    const priv = () => within(tokens()).getByRole('rowgroup', { name: 'Private tokens' });
+    beforeEach(() => {
+      name.on = true;
+      session.publicByChain = Object.fromEntries(
+        CHAINS.map((c) => [c.id, { ...ZERO_BALANCES, USDC: 1 }]),
+      );
+    });
+
+    it('offers the signature while the balance is locked', () => {
+      const props = renderPage();
+      fireEvent.click(within(priv()).getByRole('button', { name: 'Sign to see' }));
+      expect(props.onOpenPrivate).toHaveBeenCalled();
+    });
+
+    it('offers a deposit when the balance is open and empty', () => {
+      session.unlocked = true;
+      const props = renderPage();
+      expect(priv()).toHaveTextContent('Nothing private yet');
+      fireEvent.click(within(priv()).getByRole('button', { name: 'Deposit' }));
+      expect(props.onTab).toHaveBeenCalledWith('deposit');
+    });
+
+    it('lists the private tokens once there are some', () => {
+      session.unlocked = true;
+      session.privateByChain = { base: { ...ZERO_BALANCES, USDC: 5 } };
+      renderPage();
+      expect(priv()).toHaveTextContent('5 USDC');
+      expect(within(priv()).queryByRole('button')).toBeNull();
+    });
+
+    it('keeps its place, and holds the total back, while the networks are still opening', () => {
+      session.unlocked = true;
+      session.privateComing = true;
+      renderPage();
+      expect(within(priv()).queryByRole('button')).toBeNull();
+      expect(priv().querySelectorAll('.skel').length).toBeGreaterThan(0);
+      expect(title()).not.toHaveTextContent('$');
+      cleanup();
+      session.privateComing = false;
+      renderPage();
+      expect(title()).toHaveTextContent('$6.00');
+    });
+
+    it('still offers the signature when the public wallet holds nothing', () => {
+      session.publicByChain = Object.fromEntries(CHAINS.map((c) => [c.id, { ...ZERO_BALANCES }]));
+      renderPage();
+      expect(within(priv()).getByRole('button', { name: 'Sign to see' })).toBeInTheDocument();
+      expect(tokens()).not.toHaveTextContent('No data found');
+      cleanup();
+      session.unlocked = true;
+      renderPage();
+      expect(tokens()).toHaveTextContent('No data found');
+    });
   });
 
   it('lists recent activity and the full list on the Activity tab', () => {
