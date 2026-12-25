@@ -5,7 +5,7 @@
 /* ---- Depth and weight ----
    Controls read as real parts: a track is pressed into the box, and what moves or can be pressed stands up from it.
    Only titles are heavier: the box's, a group's and a setting's. Figures, buttons and notes keep the page's weight. */
-.drawer__panel {
+:is(.drawer__panel, #panel, .intro) {
   --sink: inset 0 2px 1px rgb(11 13 12 / 0.07), inset 0 0 0 1px rgb(11 13 12 / 0.04);
   --rise:
     inset 0 -2px 0 rgb(11 13 12 / 0.07), 0 0 0 1px rgb(11 13 12 / 0.06),
@@ -14,7 +14,7 @@
   --track: #dfe2dd;
   --cap: #ffffff;
 }
-[data-theme='dark'] .drawer__panel {
+[data-theme='dark'] :is(.drawer__panel, #panel, .intro) {
   --sink: inset 0 2px 2px rgb(0 0 0 / 0.38), inset 0 -1px 0 rgb(255 255 255 / 0.05);
   --rise:
     inset 0 1px 0 rgb(255 255 255 / 0.1), inset 0 -2px 0 rgb(0 0 0 / 0.24),
@@ -46,25 +46,25 @@
 .drawer__panel .chip--solid {
   box-shadow: var(--rise-solid);
 }
-.drawer__panel .toggle__track {
+:is(.drawer__panel, #panel) .toggle__track {
   width: 48px;
   height: 28px;
   background: var(--track);
   box-shadow: var(--sink);
   transition: background-color var(--d-base) var(--ease-out);
 }
-.drawer__panel .toggle__track::after {
+:is(.drawer__panel, #panel) .toggle__track::after {
   width: 22px;
   height: 22px;
   box-shadow:
     inset 0 -2px 0 rgb(11 13 12 / 0.1),
     0 1px 3px rgb(11 13 12 / 0.35);
 }
-.drawer__panel .toggle input:checked + .toggle__track {
+:is(.drawer__panel, #panel) .toggle input:checked + .toggle__track {
   background: #1fa463;
   box-shadow: var(--sink);
 }
-.drawer__panel .toggle input:checked + .toggle__track::after {
+:is(.drawer__panel, #panel) .toggle input:checked + .toggle__track::after {
   transform: translateX(20px);
   background: #ffffff;
 }

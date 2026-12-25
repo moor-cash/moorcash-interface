@@ -263,7 +263,7 @@ describe('who an address belongs to, in Send', () => {
   it('is not there at all without a server', async () => {
     vi.stubEnv('VITE_MOOR_NAMES_URL', '');
     await send(linh.mainAddress);
-    await shown('Private. Who got it and how much stay hidden.');
+    expect(await screen.findByText('Private')).toBeInTheDocument();
     expect(asked).toEqual([]);
   });
 });

@@ -2891,19 +2891,6 @@ p {
   overflow: hidden;
   animation: rise-in var(--d-slow) var(--ease-out) both;
 }
-.intro__row {
-  display: flex;
-  gap: 10px;
-  align-items: flex-start;
-  font-size: var(--fs-ui);
-  line-height: var(--lh-ui);
-  color: var(--ink-2);
-  text-wrap: pretty;
-}
-.intro__row .ic-chip {
-  margin-top: calc((1lh - var(--ic)) / 2);
-  margin-top: round(nearest, (1lh - var(--ic)) / 2, 1px);
-}
 .intro__ok {
   justify-self: start;
   height: 40px;
@@ -2927,10 +2914,6 @@ p {
   .intro__ok:hover {
     background: var(--surface-hover);
   }
-}
-.intro__row b {
-  color: var(--ink);
-  font-weight: var(--fw-ui);
 }
 .connect-err {
   margin-bottom: 14px;
