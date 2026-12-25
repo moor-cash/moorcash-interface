@@ -2,21 +2,15 @@ import { useState } from 'react';
 
 import { APP_PATH, PORTFOLIO_PATH, RELAYERS_PATH, VOTE_PATH } from '../content/pages';
 import { prefersReducedMotion } from '../lib/motion';
-import {
-  BankBold,
-  LayersMinimalisticBold,
-  MenuDotsBold,
-  PieChart2Bold,
-  TransferHorizontalBold,
-  type Icon,
-} from './icons';
+import { TradeArrows } from './actionGlyphs';
+import { BankBold, LayersMinimalisticBold, MenuDotsBold, PieChart2Bold, type Icon } from './icons';
 import { Link } from './Link';
 import { MobileMenu, type MenuActions } from './MobileMenu';
 import type { Page } from './navItems';
 import { NewMoneyDot } from './NewMoneyDot';
 
 const SCREENS: { page: Page; label: string; href: string; Icon: Icon }[] = [
-  { page: 'swap', label: 'Trade', href: APP_PATH, Icon: TransferHorizontalBold },
+  { page: 'swap', label: 'Trade', href: APP_PATH, Icon: TradeArrows },
   { page: 'portfolio', label: 'Portfolio', href: PORTFOLIO_PATH, Icon: PieChart2Bold },
   { page: 'vote', label: 'Governance', href: VOTE_PATH, Icon: BankBold },
   { page: 'relayers', label: 'Relayer Agent', href: RELAYERS_PATH, Icon: LayersMinimalisticBold },
