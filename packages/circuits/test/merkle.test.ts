@@ -52,6 +52,36 @@ describe('IncrementalMerkleTree', () => {
     expect(tree.size).toBe(0);
   });
 
+  it('takes many leaves at once to the same tree as one by one, from any size', () => {
+    const leaves = fieldElements('many', 21);
+    for (const [before, together] of [
+      [0, 21],
+      [1, 7],
+      [4, 4],
+      [7, 14],
+      [20, 1],
+      [6, 0],
+    ] as const) {
+      const [many, single] = [new IncrementalMerkleTree(6), new IncrementalMerkleTree(6)];
+      for (const leaf of leaves.slice(0, before)) many.insert(leaf);
+      for (const leaf of leaves.slice(0, before + together)) single.insert(leaf);
+      expect(many.insertMany(leaves.slice(before, before + together))).toBe(before);
+      expect(many.size).toBe(before + together);
+      expect(many.root).toBe(single.root);
+      expect(many.root).toBe(naiveRoot(leaves.slice(0, before + together), 6));
+      for (let i = 0; i < many.size; i++) expect(many.path(i)).toEqual(single.path(i));
+    }
+  });
+
+  it('takes none of the leaves when one is not a field element or there is no room', () => {
+    const tree = new IncrementalMerkleTree(2);
+    tree.insert(1n);
+    expect(() => tree.insertMany([2n, -1n])).toThrow(RangeError);
+    expect(() => tree.insertMany([2n, 3n, 4n, 5n])).toThrow('tree is full');
+    expect(tree.size).toBe(1);
+    expect(tree.root).toBe(naiveRoot([1n], 2));
+  });
+
   it('matches a from-scratch computation after every insert', () => {
     const leaves = fieldElements('tree', 9);
     const tree = new IncrementalMerkleTree(5);

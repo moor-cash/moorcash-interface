@@ -80,6 +80,30 @@ class FakePool implements PoolEventSource {
     });
   }
 
+  /** A transaction between other people, too many of which would take long to encrypt. */
+  transactElsewhere() {
+    this.block += 1n;
+    const at = { blockNumber: this.block };
+    const commitments = Array.from({ length: 5 }, randomField);
+    const first = this.tree.insertMany(commitments);
+    this.roots.add(this.tree.root);
+    for (let i = 0; i < 3; i++) {
+      this.log.push({ type: 'nullifier', ...at, logIndex: i, nullifier: randomField() });
+    }
+    commitments.forEach((commitment, i) => {
+      const ciphertext = new Uint8Array();
+      const leafIndex = first + i;
+      this.log.push({
+        type: 'commitment',
+        ...at,
+        logIndex: 3 + i,
+        leafIndex,
+        commitment,
+        ciphertext,
+      });
+    });
+  }
+
   latestBlock() {
     return Promise.resolve(this.block);
   }
@@ -446,6 +470,110 @@ describe('scanner', () => {
     });
   });
 
+  describe('over many pages', () => {
+    /** Ten payments of 1 to 512, one every hundred blocks, read a hundred blocks at a time. */
+    async function paid(answer: (page: number) => Promise<void>) {
+      const pool = new FakePool();
+      for (let i = 0; i < 10; i++) {
+        pool.block = 100n * BigInt(i + 1) + 50n;
+        pool.transact([[toAlice(), 1n << BigInt(i), USDC]]);
+      }
+      const state = { underWay: 0, most: 0 };
+      const source: PoolEventSource = {
+        latestBlock: () => pool.latestBlock(),
+        isKnownRoot: (root) => pool.isKnownRoot(root),
+        events: async (from, to) => {
+          state.most = Math.max(state.most, ++state.underWay);
+          await answer(Number(from / 100n)).finally(() => state.underWay--);
+          return pool.events(from, to);
+        },
+        pageSize: 100n,
+      };
+      const store = new MemoryStore();
+      const options = { keys: alice, domain, source, store, startBlock: 100n, confirmations: 0n };
+      return { pool, state, store, scanner: await Scanner.open(options) };
+    }
+
+    it('asks for some at the same time and takes them in in order, whichever comes first', async () => {
+      const { pool, state, scanner } = await paid(
+        (page) => new Promise((answer) => setTimeout(answer, page % 4 === 1 ? 20 : 1)),
+      );
+      const { found } = await scanner.sync();
+      expect(found.map((n) => n.note.value)).toEqual([
+        1n,
+        2n,
+        4n,
+        8n,
+        16n,
+        32n,
+        64n,
+        128n,
+        256n,
+        512n,
+      ]);
+      expect(scanner.tree.root).toBe(pool.tree.root);
+      expect(state.most).toBe(4);
+    });
+
+    it('keeps the pages before one that fails, and goes on from there', async () => {
+      let down = true;
+      const { pool, store, scanner } = await paid((page) =>
+        down && page === 6 ? Promise.reject(new Error('no answer')) : Promise.resolve(),
+      );
+      await expect(scanner.sync()).rejects.toThrow('no answer');
+      expect(scanner.balance(USDC)).toBe(31n);
+      expect((await store.load())?.nextBlock).toBe(600n);
+      down = false;
+      await scanner.sync();
+      expect(scanner.balance(USDC)).toBe(1_023n);
+      expect(scanner.tree.root).toBe(pool.tree.root);
+    });
+  });
+
+  it('takes in a crowded page in parts, each ending on a whole block', async () => {
+    const pool = new FakePool();
+    pool.transact([[toAlice(), 5n, USDC]]);
+    for (let i = 0; i < 260; i++) {
+      pool.transactElsewhere();
+      // Two transactions in a block now and then, also where a part would end.
+      if (i % 3 === 0) {
+        pool.block -= 1n;
+        const moved = pool.log.splice(-8).map((e) => ({ ...e, logIndex: e.logIndex + 8 }));
+        pool.log.push(...moved.map((e) => ({ ...e, blockNumber: pool.block })));
+      }
+    }
+    pool.transact([[toAlice(), 7n, USDC]]);
+    const store = new MemoryStore();
+    const apply = vi.spyOn(store, 'apply');
+    const options = { keys: alice, domain, source: pool, store, startBlock: 100n };
+    const scanner = await Scanner.open({ ...options, confirmations: 0n });
+    await scanner.sync();
+    expect(scanner.balance(USDC)).toBe(12n);
+    expect(scanner.tree.root).toBe(pool.tree.root);
+    expect(apply).toHaveBeenCalledTimes(3);
+    for (const [{ nextBlock, leaves }] of apply.mock.calls) {
+      expect(leaves.length % 5).toBe(0);
+      expect(nextBlock).toBeLessThanOrEqual(pool.block + 1n);
+    }
+    const again = await Scanner.open({ ...options, confirmations: 0n });
+    expect(again.tree.root).toBe(pool.tree.root);
+    expect(again.balance(USDC)).toBe(12n);
+  });
+
+  it('opens only what its note finder points out', async () => {
+    const pool = new FakePool();
+    pool.transact([[toAlice(), 5n, USDC]]);
+    const asked = vi.fn((ciphertexts: readonly Uint8Array[]) =>
+      Promise.resolve(ciphertexts.map(() => false)),
+    );
+    const options = { keys: alice, domain, source: pool, startBlock: 100n, confirmations: 0n };
+    const blind = await Scanner.open({ ...options, store: new MemoryStore(), findNotes: asked });
+    await blind.sync();
+    expect(asked.mock.calls[0]![0]).toHaveLength(5);
+    expect(blind.balance(USDC)).toBe(0n);
+    expect(blind.tree.root).toBe(pool.tree.root);
+  });
+
   it('defaults to DEFAULT_CONFIRMATIONS behind the head', () => {
     expect(DEFAULT_CONFIRMATIONS).toBe(10n);
   });
@@ -560,6 +688,24 @@ describe('scanner', () => {
       pool.transact([[toAlice(), 5n, USDC]]);
       pool.block += 60n;
       expect(await scanner.incoming()).toHaveLength(0);
+    });
+
+    it('saves blocks with nothing in them as often as it is told', async () => {
+      const pool = new FakePool();
+      const store = new MemoryStore();
+      const options = { keys: alice, domain, source: pool, store, startBlock: 100n };
+      const scanner = await Scanner.open({
+        ...options,
+        confirmations: 0n,
+        pageSize: 5_000n,
+        saveEvery: 50n,
+      });
+      pool.block += 40n;
+      await scanner.sync();
+      expect(await store.load()).toBeUndefined();
+      pool.block += 20n;
+      await scanner.sync();
+      expect((await store.load())?.nextBlock).toBe(161n);
     });
 
     it('saves blocks with nothing in them a page at a time', async () => {

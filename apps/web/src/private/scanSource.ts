@@ -1,4 +1,4 @@
-import type { PoolEvent, PoolEventSource } from '@moor/shielded';
+import type { PoolEventSource } from '@moor/shielded';
 
 import { firstAnswer } from '../lib/keepAsking';
 
@@ -6,19 +6,6 @@ import { firstAnswer } from '../lib/keepAsking';
 const STAND_IN_MS = 60_000;
 
 type ScanSource = Required<PoolEventSource>;
-
-/** The same source over a node that serves at most `size` blocks a request. */
-export const inPages = (source: ScanSource, size: bigint): ScanSource => ({
-  ...source,
-  async events(fromBlock, toBlock) {
-    const events: PoolEvent[] = [];
-    for (let at = fromBlock; at <= toBlock; at += size) {
-      const end = at + size - 1n;
-      events.push(...(await source.events(at, end < toBlock ? end : toBlock)));
-    }
-    return events;
-  },
-});
 
 /**
  * The pool's events from the main node, or from the spare one while the main is silent. Two nodes can be some blocks
@@ -58,6 +45,9 @@ export function steadySource(
     isKnownRoot: (root) => read((from) => from.isKnownRoot(root)),
     // A node that has dropped old state still serves its logs, so a miss here does not count against it.
     leafCount: (block) => node.leafCount(block),
+    get pageSize() {
+      return node.pageSize;
+    },
     onSpare: () => node === spare,
   };
 }

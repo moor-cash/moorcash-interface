@@ -1,9 +1,9 @@
-import { getAddress, numberToHex, zeroAddress } from 'viem';
+import { HttpRequestError, RpcRequestError, getAddress, numberToHex, zeroAddress } from 'viem';
 import type { Address, PublicClient } from 'viem';
 import { describe, expect, it, vi } from 'vitest';
 
 import { rpcEventSource } from '../src/index';
-import type { PoolEvent } from '../src/index';
+import type { HeaderSource, PoolEvent } from '../src/index';
 import { POOL, USDC } from './fake-chain';
 
 const NATIVE_RESERVE = getAddress('0x00000000000000000000000000000000000000e0');
@@ -37,13 +37,27 @@ const reserveLog = (address: Address, eventName: string, args: Record<string, un
   logIndex: 9,
 });
 
+type Limits = {
+  /** Thrown for a range the node does not serve. */
+  refuses?: (query: LogQuery) => Error | undefined;
+  headers?: HeaderSource;
+};
+
 /** A node holding `logs`, which notes what it is asked. */
-function node(logs: Log[]) {
-  const asked = { logs: [] as unknown[], blocks: [] as bigint[], calls: [] as string[] };
+function node(logs: Log[], { refuses, headers }: Limits = {}) {
+  const asked = {
+    logs: [] as unknown[],
+    ranges: [] as [bigint, bigint][],
+    blocks: [] as bigint[],
+    calls: [] as string[],
+  };
   const answers: Record<string, unknown> = { nativeReserve: NATIVE_RESERVE, tokens: [USDC] };
   const client = {
     getLogs: ({ address, fromBlock, toBlock }: LogQuery) => {
       asked.logs.push(address);
+      asked.ranges.push([fromBlock, toBlock]);
+      const refusal = refuses?.({ address, fromBlock, toBlock });
+      if (refusal) return Promise.reject(refusal);
       const of = [address].flat().map((a) => getAddress(a));
       return Promise.resolve(
         logs
@@ -61,8 +75,12 @@ function node(logs: Log[]) {
       return Promise.resolve(answers[functionName] ?? USDC_RESERVE);
     },
   };
-  return { source: rpcEventSource(client as unknown as PublicClient, POOL), asked };
+  const source = rpcEventSource(client as unknown as PublicClient, POOL, undefined, headers);
+  return { source, asked };
 }
+
+const refusal = (code: number, message: string) =>
+  new RpcRequestError({ body: {}, url: 'https://node.example', error: { code, message } });
 
 const timesOf = (events: PoolEvent[]) => events.map((e) => [e.blockNumber, e.blockTimestamp]);
 
@@ -120,5 +138,91 @@ describe('events over RPC', () => {
     expect(await source.events(1n, 100n)).toEqual([]);
     expect(asked.calls).toEqual([]);
     expect(asked.logs).toHaveLength(1);
+  });
+
+  it('look up the reserves of many tokens a few at a time', async () => {
+    const tokens = Array.from({ length: 40 }, (_, i) =>
+      getAddress(numberToHex(i + 1, { size: 20 })),
+    );
+    const state = { underWay: 0, most: 0, asked: 0 };
+    const client = {
+      getLogs: () => Promise.resolve([spent(3n, 5n)].map((l) => ({ ...l, transactionHash: '0x' }))),
+      readContract: async ({ functionName }: { functionName: string }) => {
+        if (functionName !== 'reserveOf')
+          return functionName === 'tokens' ? tokens : NATIVE_RESERVE;
+        state.asked++;
+        state.most = Math.max(state.most, ++state.underWay);
+        await new Promise((answer) => setTimeout(answer, 1));
+        state.underWay--;
+        return USDC_RESERVE;
+      },
+    };
+    await rpcEventSource(client as unknown as PublicClient, POOL).events(1n, 5n);
+    expect(state).toEqual({ underWay: 0, most: 10, asked: 40 });
+  });
+
+  it('come from halves of a range the node finds too long', async () => {
+    const logs = [spent(1n, 5n), spent(5_000n, 5n), spent(5_001n, 5n), spent(9_999n, 5n)];
+    const { source, asked } = node(logs, {
+      refuses: ({ fromBlock, toBlock }) =>
+        toBlock - fromBlock > 6_000n ? refusal(-32602, 'block range too large') : undefined,
+    });
+    const events = await source.events(1n, 10_000n);
+    expect(events.map((e) => e.blockNumber)).toEqual([1n, 5_000n, 5_001n, 9_999n]);
+    expect(asked.ranges.slice(0, 3)).toEqual([
+      [1n, 10_000n],
+      [1n, 5_000n],
+      [5_001n, 10_000n],
+    ]);
+  });
+
+  it('are not asked for again in halves when the node is down, busy or refuses a short range', async () => {
+    const url = 'https://node.example';
+    for (const [error, last] of [
+      [new HttpRequestError({ url }), 10_000n],
+      [new HttpRequestError({ url, status: 429 }), 10_000n],
+      [refusal(429, 'slow down'), 10_000n],
+      [refusal(-32005, 'Rate limit exceeded'), 10_000n],
+      [refusal(-32000, 'header not found'), 900n],
+    ] as const) {
+      const { source, asked } = node([], { refuses: () => error });
+      await expect(source.events(1n, last)).rejects.toBe(error);
+      expect(asked.ranges).toHaveLength(1);
+    }
+  });
+
+  describe('with another node for block times', () => {
+    const many = Array.from({ length: 30 }, (_, i) => spent(BigInt(i + 1), 0n));
+    const timesNode = (getBlock: (args: { blockNumber: bigint }) => Promise<unknown>) => {
+      const asked = vi.fn(getBlock);
+      const client = { getBlock: asked } as unknown as PublicClient;
+      return { asked, headers: { client, atOnce: 100 } };
+    };
+
+    it('read many times there and a few from the node that sent the logs', async () => {
+      const times = timesNode(({ blockNumber }) =>
+        Promise.resolve({ timestamp: 7_000n + blockNumber }),
+      );
+      const { source, asked } = node(many, { headers: times.headers });
+      expect(timesOf(await source.events(1n, 5n))[0]).toEqual([1n, 1_001n]);
+      expect(times.asked).not.toHaveBeenCalled();
+      asked.blocks.length = 0;
+      expect(timesOf(await source.events(1n, 30n))[29]).toEqual([30n, 7_030n]);
+      expect(times.asked).toHaveBeenCalledTimes(30);
+      expect(asked.blocks).toEqual([]);
+    });
+
+    it('read what it does not have from the node that sent the logs', async () => {
+      const times = timesNode(({ blockNumber }) =>
+        blockNumber > 28n
+          ? Promise.reject(new Error('no such block'))
+          : Promise.resolve({ timestamp: 7_000n + blockNumber }),
+      );
+      const { source, asked } = node(many, { headers: times.headers });
+      const read = timesOf(await source.events(1n, 30n));
+      expect(read[27]).toEqual([28n, 7_028n]);
+      expect(read[29]).toEqual([30n, 1_030n]);
+      expect(asked.blocks).toEqual([29n, 30n]);
+    });
   });
 });

@@ -79,22 +79,29 @@ export class IncrementalMerkleTree {
 
   /** Appends a leaf, updates the nodes on its path and returns its index. */
   insert(leaf: bigint): number {
-    const index = this.size;
-    if (index >= 2 ** this.depth) throw new RangeError('tree is full');
-    this.levels[0]!.push(assertFieldElement(leaf, 'leaf'));
+    return this.insertMany([leaf]);
+  }
 
-    let position = index;
-    for (let h = 0; h < this.depth; h++) {
-      const isRight = position % 2 === 1;
-      const sibling = this.node(h, isRight ? position - 1 : position + 1);
-      const current = this.levels[h]![position]!;
-      const parent = Math.floor(position / 2);
-      this.levels[h + 1]![parent] = isRight
-        ? hashNode(h, sibling, current)
-        : hashNode(h, current, sibling);
-      position = parent;
+  /**
+   * Appends leaves in order and returns the index of the first. A node above several of them is hashed once, so many
+   * leaves together take little more than one hash each, against one per level for each leaf on its own.
+   */
+  insertMany(leaves: readonly bigint[]): number {
+    const first = this.size;
+    if (first + leaves.length > 2 ** this.depth) throw new RangeError('tree is full');
+    for (const leaf of leaves) assertFieldElement(leaf, 'leaf');
+    for (const leaf of leaves) this.levels[0]!.push(leaf);
+
+    let changed = first;
+    for (let h = 0; h < this.depth && leaves.length > 0; h++) {
+      const level = this.levels[h]!;
+      changed = Math.floor(changed / 2);
+      for (let parent = changed; parent < level.length / 2; parent++) {
+        const left = level[2 * parent]!;
+        this.levels[h + 1]![parent] = hashNode(h, left, this.node(h, 2 * parent + 1));
+      }
     }
-    return index;
+    return first;
   }
 
   /** Index of the first leaf equal to `leaf`, or -1 when the tree does not hold it. */

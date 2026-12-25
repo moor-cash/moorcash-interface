@@ -46,6 +46,9 @@ export {
   verifyKeyRootSignature,
 } from './keys';
 export type { PaymentAddress, ShieldedKeys, ViewingKeys } from './keys';
+export { noteFinder, workerNoteFinder } from './note-finder';
+export type { FinderRequest, FinderResponse, FinderWorker, NoteFinder } from './note-finder';
+export { inTurns } from './pace';
 export { encodeProof, releaseProver, snarkjsProver, stringifyInput, workerProver } from './proof';
 export type {
   ArtifactRef,
@@ -88,6 +91,7 @@ export type {
   RelayerListing,
 } from './relayer';
 export { readPoolContext, rpcEventSource } from './rpc';
+export type { HeaderSource } from './rpc';
 export {
   DEFAULT_CONFIRMATIONS,
   OUTPUTS_PER_TRANSACTION,

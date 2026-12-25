@@ -224,21 +224,32 @@ export function decryptNote(
   keys: Pick<ViewingKeys, 'chain' | 'ivk' | 'ownerKey'>,
   context: Omit<OpenContext, 'chain'>,
 ): DecryptedNote | undefined {
-  const parts = split(ciphertext);
-  if (parts === undefined) return undefined;
-  const epk = decodeGroupElement(parts.epk);
-  if (epk === undefined) return undefined;
-  const plaintext = tryDecrypt(
-    noteKey(epk.multiply(keys.ivk).toRawBytes(), parts.epk),
-    parts.encrypted,
-  );
-  if (plaintext === undefined) return undefined;
+  const opened = openIncoming(ciphertext, keys.ivk);
+  if (opened === undefined) return undefined;
   return openPlaintext(
-    plaintext,
-    parts.epk,
+    opened.plaintext,
+    opened.epk,
     (d) => diversifiedOwner(keys.ownerKey, diversifierToField(d)),
     { ...context, chain: keys.chain },
   );
+}
+
+/**
+ * Whether an output opens with this incoming viewing key, and so is worth a `decryptNote`, which still has to check
+ * what is in it. Needs no context, so it can be asked away from the scan.
+ */
+export function isEncryptedTo(ciphertext: Uint8Array, ivk: bigint): boolean {
+  return openIncoming(ciphertext, ivk) !== undefined;
+}
+
+function openIncoming(ciphertext: Uint8Array, ivk: bigint) {
+  const parts = split(ciphertext);
+  if (parts === undefined) return undefined;
+  const { epk, encrypted } = parts;
+  const shared = decodeGroupElement(epk)?.multiply(ivk).toRawBytes();
+  if (shared === undefined) return undefined;
+  const plaintext = tryDecrypt(noteKey(shared, epk), encrypted);
+  return plaintext && { epk, plaintext };
 }
 
 export interface DecryptedOutgoing extends DecryptedNote {

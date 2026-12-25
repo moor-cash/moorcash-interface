@@ -33,6 +33,7 @@ import {
   tokenAssetId,
   verifyKeyRootSignature,
   waitUntilSeen,
+  workerNoteFinder,
   workerProver,
   type FeeForwarderRef,
   type FeeFromAmount,
@@ -41,6 +42,7 @@ import {
   type FeeTerms,
   type IncomingPayment,
   type IndexedDbStoreOptions,
+  type NoteFinder,
   type OpenWithdrawal,
   type PaidName,
   type PoolEventSource,
@@ -105,7 +107,7 @@ import { isRootChecked, keyRootTag, rememberRootChecked } from './keyRootCheck';
 import { keyRootChainId } from './keyRootChain';
 import { loadKeyRoot, saveKeyRoot } from './keyRootSession';
 import { mainAddressOf, mainDiversifierOf } from './mainAddress';
-import { inPages, steadySource } from './scanSource';
+import { steadySource } from './scanSource';
 
 /**
  * The Moor engine for one deployed pool (poolChains.ts): keys from a wallet signature, a scanner over the pool's
@@ -313,8 +315,18 @@ const TEST_FEE = 3000;
 /** Blocks per request the spare history nodes serve; they refuse more. */
 const SPARE_PAGE = 10_000n;
 
-/** What the main node gets before the spare one takes over the scan: when it is up, a page takes well under a second. */
-const BEFORE_SPARE = { timeout: 5_000, retryCount: 1 };
+/** What a node gets before another one takes over: when it is up, a page of the scan takes well under a second. */
+const BEFORE_SPARE = { timeout: 5_000, retryCount: 3, retryDelay: 300 };
+
+/** A free node turns away a long first scan now and then, so it waits longer between tries. */
+const PATIENTLY = { retryCount: 6, retryDelay: 500 };
+
+/** Block headers in one request, and in all under way: what Robinhood Chain's spare node kept up with (2026-12-25). */
+const HEADERS_PER_REQUEST = 50;
+const HEADERS_AT_ONCE = 100;
+
+/** Threads that look for the account's notes in a long scan; one is left for the page. */
+const NOTE_WORKERS = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1));
 
 /** How long to wait for a transaction to be deep enough for the scanner to see it, about a minute on Robinhood Chain. */
 const SEEN_TIMEOUT_MS = 300_000;
@@ -422,10 +434,22 @@ export async function openLocalPool(
     chain: network,
     transport:
       chain.historyRpc && byDefault
-        ? // A free node turns away a long first scan now and then, so it waits longer between tries.
-          http(chain.historyRpc, { retryCount: 6, retryDelay: 500 })
+        ? http(chain.historyRpc, PATIENTLY)
         : http(rpcUrl, spare === null ? {} : BEFORE_SPARE),
   });
+  const [, otherNode] = asked;
+  const headers = otherNode
+    ? {
+        client: createPublicClient({
+          chain: network,
+          transport: http(otherNode, {
+            ...BEFORE_SPARE,
+            batch: { batchSize: HEADERS_PER_REQUEST },
+          }),
+        }),
+        atOnce: HEADERS_AT_ONCE,
+      }
+    : undefined;
   // A route quote asks about twenty pools at once, so it goes in a few batched requests, each given time for a node
   // that has to fetch pool state first (a fork, a cold public node).
   const quoteClient = createPublicClient({
@@ -469,21 +493,30 @@ export async function openLocalPool(
   const forwarder = router ? await forwarderOf(patient, router, chain) : null;
   const storeOptions = { keys, pool: pool.address };
   // The configured forwarder, not this session's router: a payout missed by the scan would look unpaid for good.
-  const eventsFrom = (node: PublicClient) =>
-    rpcEventSource(node, pool.address, chain.feeForwarder ?? undefined);
+  const eventsFrom = (node: PublicClient, pageSize: bigint) => ({
+    ...rpcEventSource(node, pool.address, chain.feeForwarder ?? undefined, headers),
+    pageSize,
+  });
+  // What a user's own node serves is not known, and a refused page is read in halves from the start, so it gets less.
+  const { pageSize, saveEvery } = chain;
   const source = steadySource(
-    eventsFrom(logClient),
+    eventsFrom(logClient, byDefault || pageSize < saveEvery ? pageSize : saveEvery),
     spare === null
       ? null
-      : inPages(
-          eventsFrom(createPublicClient({ chain: network, transport: http(spare) })),
+      : eventsFrom(
+          createPublicClient({ chain: network, transport: http(spare, PATIENTLY) }),
           SPARE_PAGE,
         ),
     () => onStep('reading'),
   );
+  const notes = workerNoteFinder({
+    spawn: () => new Worker(new URL('./notes.worker.ts', import.meta.url), { type: 'module' }),
+    workers: NOTE_WORKERS,
+    ivk: keys.ivk,
+  });
   // Pages read before the connection went are saved, so each try goes on from there.
   const { store, scanner } = await untilAnswered(
-    () => openScan(keys, pool.domain, source, storeOptions, chain, source.onSpare),
+    () => openScan(keys, pool.domain, source, notes.find, storeOptions, chain, source.onSpare),
     { wanted, onMiss: () => onSilent() },
   );
   const withdrawals = await WithdrawalLog.open(storeOptions);
@@ -1888,6 +1921,7 @@ export async function openLocalPool(
     close: () => {
       closed = true;
       prover.terminate();
+      notes.close();
       store.close();
       withdrawals.close();
       paidNames.close();
@@ -1940,6 +1974,7 @@ async function openScan(
   keys: ShieldedKeys,
   domain: bigint,
   source: PoolEventSource,
+  findNotes: NoteFinder,
   storeOptions: IndexedDbStoreOptions,
   chain: PoolChain,
   onSpare: () => boolean,
@@ -1954,7 +1989,8 @@ async function openScan(
         store,
         confirmations: chain.confirmations,
         startBlock: chain.fromBlock,
-        pageSize: chain.pageSize,
+        saveEvery: chain.saveEvery,
+        findNotes,
         mainDiversifier: mainDiversifierOf(keys),
       });
       await scanner.sync();

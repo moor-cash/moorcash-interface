@@ -73,6 +73,8 @@ export type PoolChain = {
   blocksPerSecond: number;
   /** Blocks per eth_getLogs request. */
   pageSize: bigint;
+  /** Blocks with nothing in them that the scan may leave unsaved. */
+  saveEvery: bigint;
 };
 
 type LiveChainId = Exclude<ChainId, 'local'>;
@@ -98,7 +100,7 @@ const provingBase = (() => {
 
 /**
  * How each chain's blocks are read. `blocksPerSecond` was measured on 2026-12-24 (Robinhood Chain on 2026-12-15) and
- * `pageSize` is what the node read answers every time, not its best. The default RPCs of Ethereum and BNB Chain do not
+ * `pageSize` is what the node read answers every time, several requests at once (2026-12-25), not its best. The default RPCs of Ethereum and BNB Chain do not
  * serve logs back to the pool's deployment, so those two read them elsewhere. The spare ones were checked on
  * 2026-12-24 to serve every pool's first blocks, at most 10,000 of them a request. No free node does it for BNB Chain at a
  * usable pace (500 blocks a request, and few requests), so its history RPC comes from the build.
@@ -114,7 +116,7 @@ const SCAN: Record<
 > = {
   robinhood: {
     blocksPerSecond: 9.3,
-    pageSize: 100_000n,
+    pageSize: 2_000_000n,
     spareHistoryRpc: 'https://robinhood.api.pocket.network',
   },
   ethereum: {
@@ -124,7 +126,7 @@ const SCAN: Record<
   },
   base: {
     blocksPerSecond: 5,
-    pageSize: 10_000n,
+    pageSize: 50_000n,
     spareHistoryRpc: 'https://base.api.pocket.network',
   },
   optimism: {
@@ -134,7 +136,7 @@ const SCAN: Record<
   },
   arbitrum: {
     blocksPerSecond: 4,
-    pageSize: 100_000n,
+    pageSize: 2_000_000n,
     spareHistoryRpc: 'https://arb-one.api.pocket.network',
   },
   bnb: {
@@ -149,6 +151,9 @@ const SCAN: Record<
  * a minute covers one without making new payments slow to show.
  */
 const CONFIRM_SECONDS = 64;
+
+/** A reload reads the blocks since the last save again; three hours of them are one request to most nodes. */
+const SAVE_SECONDS = 3 * 3600;
 
 /** The chain's pool as the build names it, or null: a chain opens by setting its pool address and block (.env.example). */
 function deployed(id: LiveChainId): PoolChain | null {
@@ -178,6 +183,7 @@ function deployed(id: LiveChainId): PoolChain | null {
     confirmations: BigInt(Math.ceil(CONFIRM_SECONDS * blocksPerSecond)),
     blocksPerSecond,
     pageSize,
+    saveEvery: BigInt(Math.ceil(SAVE_SECONDS * blocksPerSecond)),
   };
 }
 
@@ -210,6 +216,7 @@ function local(chain: LocalChain): PoolChain {
     confirmations: 0n,
     blocksPerSecond: 1,
     pageSize: 100_000n,
+    saveEvery: 100_000n,
   };
 }
 

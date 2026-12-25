@@ -9,6 +9,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./address": "./src/address.ts",
+    "./note-finder-worker": "./src/note-finder-worker.ts",
     "./proof-worker": "./src/proof-worker.ts",
     "./username": "./src/username.ts",
     "./username-rules": "./src/username-rules.ts"

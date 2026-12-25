@@ -17,6 +17,9 @@ import { parseWithdrawalMemos } from './withdrawal-memo';
 import type { OpenWithdrawal } from './withdrawal-memo';
 import { isOwnAddress } from './keys';
 import type { ViewingKeys } from './keys';
+import { noteFinder } from './note-finder';
+import type { NoteFinder } from './note-finder';
+import { breather } from './pace';
 import { StoreConflictError } from './store-idb';
 import type {
   OwnedNote,
@@ -121,6 +124,8 @@ export interface PoolEventSource {
   isKnownRoot?(root: bigint): Promise<boolean>;
   /** Leaves in the pool's tree after `block`. When present, blocks from before the first payment are not read. */
   leafCount?(block: bigint): Promise<number>;
+  /** Blocks this source serves in one answer, when it knows better than {@link ScannerOptions.pageSize}. */
+  readonly pageSize?: bigint;
 }
 
 /** Ten blocks is about 20 s on Base: balances lag slightly but a shallow reorg never reaches a saved page. */
@@ -133,8 +138,12 @@ export interface ScannerOptions {
   store: ShieldedStore;
   /** The pool's deployment block; nothing before it needs reading. */
   startBlock?: bigint;
-  /** Blocks per eth_getLogs request; public RPCs often refuse more than a few thousand. */
+  /** Blocks asked of the source at once; public RPCs often refuse more than a few thousand. */
   pageSize?: bigint;
+  /** Blocks with nothing in them that may wait for the next save (default: a page). */
+  saveEvery?: bigint;
+  /** Finds the account's notes among the pool's outputs; by default on this thread (note-finder.ts). */
+  findNotes?: NoteFinder;
   /**
    * Blocks to stay behind the head (default {@link DEFAULT_CONFIRMATIONS}). A saved page is never rewound, so a reorg
    * deeper than this needs a rescan from a fresh store. Pass 0n only for a chain that cannot reorg, such as a local node.
@@ -180,6 +189,26 @@ export class StaleStoreError extends Error {
 /** Scans in a row that lose to another tab's save before giving up until the next call. */
 const CONFLICT_TRIES = 3;
 
+/** Pages asked of the source at the same time. They are taken in one after another. */
+const PAGES_AT_ONCE = 4;
+
+/** A page with more events than this is taken in and saved in parts, so the thread is never held for long. */
+const EVENTS_AT_ONCE = 1_000;
+
+/** Saved leaves put back into the tree between two pauses for the page. */
+const LEAVES_AT_ONCE = 64;
+
+/** Whole blocks of events, in log order, with the outputs among them that are encrypted to the account. */
+interface Page {
+  events: PoolEvent[];
+  toBlock: bigint;
+  toUs: ReadonlySet<PoolEvent>;
+}
+
+type OutputEvent = Extract<PoolEvent, { type: 'commitment' | 'surplus' }>;
+const isOutput = (e: PoolEvent): e is OutputEvent =>
+  e.type === 'commitment' || e.type === 'surplus';
+
 /**
  * The deposit or withdrawal in a transaction this account built. The pool settles the main lane first and its MOOR fee
  * right after, so a payout with no fee behind it is only what a merge or a private send paid its relayer. A withdrawal
@@ -219,10 +248,18 @@ const inLogOrder = (events: PoolEvent[]): PoolEvent[] =>
         : 1,
   );
 
-/** Milliseconds from a monotonic clock where one exists. */
-const now = (): number => (globalThis.performance ? globalThis.performance.now() : Date.now());
-/** Lets the host run other work (paint, input) before the loop continues. */
-const yieldToHost = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
+/** Cuts a page into parts of about `EVENTS_AT_ONCE` events, never inside a block. */
+function inParts({ events, toBlock, toUs }: Page): Page[] {
+  const parts: Page[] = [];
+  let start = 0;
+  for (let i = 1; i < events.length; i++) {
+    const { blockNumber } = events[i - 1]!;
+    if (i - start < EVENTS_AT_ONCE || events[i]!.blockNumber === blockNumber) continue;
+    parts.push({ events: events.slice(start, i), toBlock: blockNumber, toUs });
+    start = i;
+  }
+  return [...parts, { events: events.slice(start), toBlock, toUs }];
+}
 
 /**
  * Follows one pool: mirrors its note tree, trial-decrypts every output with the account's incoming viewing key
@@ -269,15 +306,12 @@ export class Scanner {
   private async reload(): Promise<void> {
     const state = await this.options.store.load();
     const mirror = new IncrementalMerkleTree();
-    // Rebuilding the tree hashes every saved leaf; hand the thread back every few milliseconds so an open page keeps
-    // drawing while a large store loads.
-    let slice = now();
-    for (const leaf of state?.leaves ?? []) {
-      mirror.insert(leaf);
-      if (now() - slice > 8) {
-        await yieldToHost();
-        slice = now();
-      }
+    // Rebuilding the tree hashes every saved leaf, so an open page gets to draw while a large store loads.
+    const leaves = state?.leaves ?? [];
+    const pause = breather();
+    for (let i = 0; i < leaves.length; i += LEAVES_AT_ONCE) {
+      mirror.insertMany(leaves.slice(i, i + LEAVES_AT_ONCE));
+      await pause();
     }
     this.mirror = mirror;
     this.nextBlock = state?.nextBlock ?? this.options.startBlock ?? 0n;
@@ -334,11 +368,11 @@ export class Scanner {
   }
 
   private async readAhead(): Promise<IncomingPayment[]> {
-    const { source, keys, domain, pageSize = 2_000n } = this.options;
+    const { source, keys, domain } = this.options;
     const from = this.nextBlock;
     const head = await source.latestBlock();
-    // Further behind than a page, the scan itself has not caught up yet.
-    if (head < from || head - from >= pageSize) return [];
+    // Further behind than this, the scan itself has not caught up yet.
+    if (head < from || head - from >= this.saveEvery) return [];
     if (this.tree.size === 0 && (await this.leavesAt(head)) === 0) return [];
     const payments: IncomingPayment[] = [];
     let nullifiers: bigint[] = [];
@@ -402,8 +436,46 @@ export class Scanner {
     }
   }
 
+  private get pageSize(): bigint {
+    return this.options.source.pageSize ?? this.options.pageSize ?? 2_000n;
+  }
+
+  private get saveEvery(): bigint {
+    return this.options.saveEvery ?? this.pageSize;
+  }
+
+  /**
+   * The blocks from `from` to `last` in order. The next pages are asked for while one is taken in, since most of a long
+   * scan is waiting for the node. A page is a fixed range of blocks, so the node still sees the same from every wallet.
+   */
+  private async *pages(from: bigint, last: bigint): AsyncGenerator<Page> {
+    const asked: Promise<Page>[] = [];
+    let next = from;
+    for (;;) {
+      while (asked.length < PAGES_AT_ONCE && next <= last) {
+        const end = next + this.pageSize - 1n;
+        const page = this.readPage(next, end < last ? end : last);
+        // It is awaited in its turn, or not at all when an earlier one fails first.
+        page.catch(() => undefined);
+        asked.push(page);
+        next = end + 1n;
+      }
+      const page = asked.shift();
+      if (page === undefined) return;
+      yield* inParts(await page);
+    }
+  }
+
+  private async readPage(from: bigint, toBlock: bigint): Promise<Page> {
+    const { source, keys, findNotes = noteFinder(keys.ivk) } = this.options;
+    const events = inLogOrder(await source.events(from, toBlock));
+    const outputs = events.filter(isOutput);
+    const found = await findNotes(outputs.map((e) => e.ciphertext));
+    return { events, toBlock, toUs: new Set(outputs.filter((_, i) => found[i])) };
+  }
+
   private async scan(toBlock?: bigint): Promise<SyncResult> {
-    const { source, pageSize = 2_000n } = this.options;
+    const { source } = this.options;
     if (!this.storeChecked) {
       await this.checkResumedScan();
       this.storeChecked = true;
@@ -422,22 +494,21 @@ export class Scanner {
       transfers: [],
     };
     const from = await this.firstPaidPage(last);
-    if (from - this.savedBlock >= pageSize) {
-      await this.save(this.applyPage([], from));
+    if (from - this.savedBlock >= this.saveEvery) {
+      await this.save(this.applyPage({ events: [], toBlock: from - 1n, toUs: new Set() }));
     }
     this.nextBlock = from;
-    while (this.nextBlock <= last) {
-      const pageEnd = this.nextBlock + pageSize - 1n < last ? this.nextBlock + pageSize - 1n : last;
-      const events = await source.events(this.nextBlock, pageEnd);
+    for await (const page of this.pages(from, last)) {
+      const next = page.toBlock + 1n;
       // A wallet left open reads a few empty blocks every few seconds. Saving each time would keep two open tabs
-      // reloading after each other, so up to a page of them waits for the next save.
-      if (events.length === 0 && pageEnd + 1n - this.savedBlock < pageSize) {
-        this.nextBlock = pageEnd + 1n;
+      // reloading after each other, so some of them wait for the next save.
+      if (page.events.length === 0 && next - this.savedBlock < this.saveEvery) {
+        this.nextBlock = next;
         continue;
       }
       let update: ScanUpdate;
       try {
-        update = this.applyPage(events, pageEnd + 1n);
+        update = this.applyPage(page);
         // Every block ends on a whole transaction, so the root after a page is one the pool has had (it keeps them
         // all). Checking before saving keeps a short eth_getLogs answer out of the store.
         if (
@@ -460,7 +531,7 @@ export class Scanner {
       this.sentPayments.push(...update.sent);
       this.swapRecords.push(...update.swaps);
       this.publicTransfers.push(...update.transfers);
-      this.nextBlock = pageEnd + 1n;
+      this.nextBlock = next;
     }
     return result;
   }
@@ -475,17 +546,16 @@ export class Scanner {
   }
 
   /**
-   * Where an empty mirror starts reading: at most a page before the pool's first payment, or past `last` when there is
-   * none yet. Only an empty mirror can skip, since later on a forwarder's payout adds no leaf. It asks the same of the
+   * Where an empty mirror starts reading: a little before the pool's first payment, or past `last` when there is none
+   * yet. Only an empty mirror can skip, since later on a forwarder's payout adds no leaf. It asks the same of the
    * node for every wallet.
    */
   private async firstPaidPage(last: bigint): Promise<bigint> {
-    const pageSize = this.options.pageSize ?? 2_000n;
     let from = this.nextBlock;
     if (this.tree.size > 0 || from > last) return from;
     if ((await this.leavesAt(last)) === 0) return last + 1n;
     let paid = last;
-    while (paid - from >= pageSize) {
+    while (paid - from >= this.saveEvery) {
       const middle = from + (paid - from) / 2n;
       const leaves = await this.leavesAt(middle);
       if (leaves === undefined) break;
@@ -572,8 +642,9 @@ export class Scanner {
     return this.balances().get(assetId) ?? 0n;
   }
 
-  private applyPage(events: PoolEvent[], nextBlock: bigint): ScanUpdate {
+  private applyPage({ events, toBlock, toUs }: Page): ScanUpdate {
     const leaves: bigint[] = [];
+    const firstLeaf = this.tree.size;
     const notes: OwnedNote[] = [];
     const spent: SpentNote[] = [];
     const sent: SentPayment[] = [];
@@ -627,16 +698,17 @@ export class Scanner {
     };
 
     const insertLeaf = (leafIndex: number, commitment: bigint): number => {
-      if (leafIndex !== this.tree.size) {
+      const expected = firstLeaf + leaves.length;
+      if (leafIndex !== expected) {
         throw new ScanIntegrityError(
-          `expected leaf ${this.tree.size}, the pool logged leaf ${leafIndex}`,
+          `expected leaf ${expected}, the pool logged leaf ${leafIndex}`,
         );
       }
       leaves.push(commitment);
-      return this.tree.insert(commitment);
+      return leafIndex;
     };
 
-    for (const event of inLogOrder(events)) {
+    for (const event of events) {
       if (event.type === 'settled') {
         current?.released.push(event.account);
         // Read in log order: a release from before the pool paid the address leaves the withdrawal open.
@@ -695,12 +767,14 @@ export class Scanner {
         current.nextOutput = SURPLUS_OUTPUT_INDEX + 1;
         const position = insertLeaf(event.leafIndex, event.commitment);
         const rho = outputRho(current.nullifiers, SURPLUS_OUTPUT_INDEX);
-        const opened = decryptNote(event.ciphertext, this.options.keys, {
-          domain: this.options.domain,
-          rho,
-          commitment: event.commitment,
-          value: event.value,
-        });
+        const opened = toUs.has(event)
+          ? decryptNote(event.ciphertext, this.options.keys, {
+              domain: this.options.domain,
+              rho,
+              commitment: event.commitment,
+              value: event.value,
+            })
+          : undefined;
         if (opened !== undefined) {
           current.mine = true;
           current.kept += opened.note.value;
@@ -743,8 +817,16 @@ export class Scanner {
       }
       const outputIndex = current.nextOutput++;
       const position = insertLeaf(event.leafIndex, event.commitment);
-      const rho = outputRho(current.nullifiers, outputIndex);
-      const context = { domain: this.options.domain, rho, commitment: event.commitment };
+      const { nullifiers } = current;
+      let rho: bigint | undefined;
+      const context = {
+        domain: this.options.domain,
+        commitment: event.commitment,
+        // Hashed only for an output that opens: nearly all are other people's.
+        get rho() {
+          return (rho ??= outputRho(nullifiers, outputIndex));
+        },
+      };
       this.readOwnOutput(current, event, context, position, outputIndex);
       if (current.nextOutput === OUTPUTS_PER_TRANSACTION) {
         const withdrawal = parseWithdrawalMemos(current.ownMemos);
@@ -753,10 +835,12 @@ export class Scanner {
           opened.set(withdrawal.account, withdrawal);
         }
       }
-      const mine = decryptNote(event.ciphertext, this.options.keys, context);
+      const mine = toUs.has(event)
+        ? decryptNote(event.ciphertext, this.options.keys, context)
+        : undefined;
       // Zero-value outputs are the change slots and dummies every proof carries; they cannot pay for anything.
       if (mine === undefined || mine.note.value === 0n) continue;
-      const owned = this.own(mine, rho, position, event);
+      const owned = this.own(mine, context.rho, position, event);
       notes.push(owned);
       current.owned.push(owned);
     }
@@ -767,8 +851,9 @@ export class Scanner {
       throw new ScanIntegrityError('a page ended inside a transaction');
     }
     finish();
+    this.tree.insertMany(leaves);
     return {
-      nextBlock,
+      nextBlock: toBlock + 1n,
       leaves,
       notes,
       spent,

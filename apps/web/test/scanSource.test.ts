@@ -1,12 +1,12 @@
 import type { PoolEvent, PoolEventSource } from '@moor/shielded';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { inPages, steadySource } from '../src/private/scanSource';
+import { steadySource } from '../src/private/scanSource';
 
 type Source = Required<PoolEventSource>;
 
 /** A node whose events carry its name, so a test can see who answered. */
-function node(name: string, head: bigint) {
+function node(name: string, head: bigint, pageSize = 100n) {
   const state = { down: false };
   const answer = <T>(value: T) =>
     state.down ? Promise.reject(new Error(`${name} is down`)) : Promise.resolve(value);
@@ -18,6 +18,7 @@ function node(name: string, head: bigint) {
     events,
     isKnownRoot: vi.fn(() => answer(true)),
     leafCount: vi.fn(() => answer(0)),
+    pageSize,
   };
   return { source, state, events };
 }
@@ -66,6 +67,16 @@ describe('steadySource', () => {
     expect(source.onSpare()).toBe(false);
   });
 
+  it('gives the page size of the node it reads from', async () => {
+    const [main, spare] = [node('main', 100n, 2_000_000n), node('spare', 100n, 10_000n)];
+    const source = steadySource(main.source, spare.source);
+    await source.latestBlock();
+    expect(source.pageSize).toBe(2_000_000n);
+    main.state.down = true;
+    await source.latestBlock();
+    expect(source.pageSize).toBe(10_000n);
+  });
+
   it('works with no spare node at all', async () => {
     const main = node('main', 100n);
     const onAnswer = vi.fn();
@@ -74,20 +85,5 @@ describe('steadySource', () => {
     expect(onAnswer).toHaveBeenCalledTimes(1);
     main.state.down = true;
     await expect(source.latestBlock()).rejects.toThrow('main is down');
-  });
-});
-
-describe('inPages', () => {
-  it('covers the range with no gap and no overlap', async () => {
-    const { source, events } = node('spare', 0n);
-    await inPages(source, 10n).events(5n, 27n);
-    expect(events.mock.calls).toEqual([
-      [5n, 14n],
-      [15n, 24n],
-      [25n, 27n],
-    ]);
-    events.mockClear();
-    await inPages(source, 10n).events(5n, 14n);
-    expect(events.mock.calls).toEqual([[5n, 14n]]);
   });
 });
