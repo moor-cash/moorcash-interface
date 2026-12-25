@@ -1,10 +1,12 @@
 // Puts the proving files into public/proving, cut into parts small enough for Cloudflare Pages (25 MiB per file):
 // the witness generator from this repository and the ceremony's final key from its public release. Pass a path to a
 // key you already have to skip the 84 MB download. Both are checked against proving/files.json before anything is
-// written, and the app checks them again after it has fetched them.
+// written, and the app checks them again after it has fetched them. Each part is written as it is and gzipped: people
+// download the gzipped ones, less than half the size, unless their browser cannot unpack them.
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
+import { gzipSync } from 'node:zlib';
 
 const say = (line) => process.stdout.write(`${line}\n`);
 const web = new URL('..', import.meta.url);
@@ -39,11 +41,17 @@ for (const [file, bytes] of [
   [files.zkey, zkey],
 ]) {
   const parts = Math.ceil(file.size / files.partSize);
-  for (let i = 0; i < parts; i++)
-    await writeFile(
-      new URL(`${file.sha256.slice(0, 8)}-${file.name}.${i}`, out),
-      bytes.subarray(i * files.partSize, (i + 1) * files.partSize),
-    );
-  say(`${file.name}: ${parts} part${parts === 1 ? '' : 's'}`);
+  let packed = 0;
+  for (let i = 0; i < parts; i++) {
+    const part = bytes.subarray(i * files.partSize, (i + 1) * files.partSize);
+    const gzipped = gzipSync(part, { level: 9 });
+    packed += gzipped.length;
+    const name = `${file.sha256.slice(0, 8)}-${file.name}`;
+    await writeFile(new URL(`${name}.${i}`, out), part);
+    await writeFile(new URL(`${name}.gz.${i}`, out), gzipped);
+  }
+  say(
+    `${file.name}: ${parts} part${parts === 1 ? '' : 's'}, ${(packed / 1e6).toFixed(1)} MB gzipped`,
+  );
 }
 say(`Written to ${fileURLToPath(out)}`);

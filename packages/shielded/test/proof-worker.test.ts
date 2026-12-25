@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
+import { gzipSync } from 'node:zlib';
 
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { CircuitInput } from '@moor/circuits';
 
@@ -13,6 +14,7 @@ import type {
   ProverRequest,
   ProverResponse,
   ProverWorker,
+  SplitFile,
 } from '../src/index';
 
 /** A worker and its scope wired together in one thread, with structured-clone hops and transfer lists recorded. */
@@ -150,7 +152,7 @@ describe('workerProver', () => {
     };
 
     /** Proves once with the split file as both circuit files, `serve` answering each request. */
-    const run = (serve: (url: string, reload: boolean) => BodyInit) => {
+    const run = (serve: (url: string, reload: boolean) => BodyInit, file: SplitFile = split) => {
       const got: number[][] = [];
       const asked: string[] = [];
       const { worker } = pair(
@@ -164,7 +166,7 @@ describe('workerProver', () => {
           return Promise.resolve(new Response(serve(url, reload)));
         }) as typeof fetch,
       );
-      const prover = workerProver({ worker, wasm: split, zkey: split });
+      const prover = workerProver({ worker, wasm: file, zkey: file });
       return { prover, got, asked };
     };
 
@@ -194,6 +196,50 @@ describe('workerProver', () => {
         await expect(prover.prove(input)).rejects.toThrow(/did not download correctly/);
         expect(got).toEqual([]);
       }
+    });
+
+    describe('that are also there gzipped', () => {
+      const both = { ...split, gzipped: ['/z.gz.0', '/z.gz.1'] };
+      const zip = (bytes: Uint8Array) => new Uint8Array(gzipSync(bytes));
+      const served: Record<string, Uint8Array<ArrayBuffer>> = {
+        ...good,
+        '/z.gz.0': zip(good['/z.0']!),
+        '/z.gz.1': zip(good['/z.1']!),
+      };
+      afterEach(() => vi.unstubAllGlobals());
+
+      it('fetches only the gzipped parts and unpacks them', async () => {
+        const { prover, got, asked } = run((url) => served[url]!, both);
+        await prover.prove(input);
+        expect(got).toEqual([[1, 2, 3, 4, 5]]);
+        expect(asked).toEqual(['/z.gz.0', '/z.gz.1']);
+      });
+
+      it('fetches past the cache when a cached part does not unpack', async () => {
+        const { prover, got, asked } = run(
+          (url, reload) => (url === '/z.gz.0' && !reload ? '<html>' : served[url]!),
+          both,
+        );
+        await prover.prove(input);
+        expect(got).toEqual([[1, 2, 3, 4, 5]]);
+        expect(asked).toEqual(['/z.gz.0', '/z.gz.0 reload', '/z.gz.1 reload']);
+      });
+
+      it('never proves with parts that unpack to another file', async () => {
+        for (const bad of [zip(new Uint8Array([4, 6])), zip(new Uint8Array(9)), '<html>']) {
+          const { prover, got } = run((url) => (url === '/z.gz.1' ? bad : served[url]!), both);
+          await expect(prover.prove(input)).rejects.toThrow(/did not download correctly/);
+          expect(got).toEqual([]);
+        }
+      });
+
+      it('takes the plain parts where the browser cannot unpack', async () => {
+        vi.stubGlobal('DecompressionStream', undefined);
+        const { prover, got, asked } = run((url) => served[url]!, both);
+        await prover.prove(input);
+        expect(got).toEqual([[1, 2, 3, 4, 5]]);
+        expect(asked).toEqual(['/z.0', '/z.1']);
+      });
     });
   });
 

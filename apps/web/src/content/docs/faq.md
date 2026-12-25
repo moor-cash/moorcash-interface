@@ -33,6 +33,10 @@ Deposits cost 0.15%, withdrawals 0.15% and Private Swaps 0.20%. Private Sends to
 
 Your private balance's keys are derived from that signature, so there is nothing extra to back up and you can unlock from any browser with the same wallet. The message reads "Moor account key v2". It is not a transaction and costs nothing. One signature opens every chain. Only sign it in the Moor app.
 
+## Why does the app download a 37 MB file?
+
+Your browser builds each proof itself, so nobody else sees which funds you spend. It needs the proving key from the [ceremony](/ceremony) for that, about 37 MB. The download starts the first time you enter an amount, and browsers usually keep the file for later visits. Everyone gets the same file, and the app checks it against a known hash before using it. Nothing is installed on your device.
+
 ## What if I lose my wallet?
 
 You lose your private balance too. There is no separate recovery phrase and nobody who can reset it. Back up your wallet.

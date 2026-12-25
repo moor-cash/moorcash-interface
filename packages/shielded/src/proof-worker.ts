@@ -54,13 +54,24 @@ async function fetchBytes(fetchFile: typeof fetch, url: string, init?: RequestIn
   return new Uint8Array(await res.arrayBuffer());
 }
 
+/** The unpacked bytes, or null when they are not gzip. */
+const gunzip = (bytes: Uint8Array<ArrayBuffer>) =>
+  new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip')))
+    .arrayBuffer()
+    .then(
+      (b) => new Uint8Array(b),
+      () => null,
+    );
+
 /** The joined file, or null when what came back is not it. Parts load one by one, to hold only one extra in memory. */
 async function join(fetchFile: typeof fetch, file: SplitFile, init?: RequestInit) {
+  const gzipped = typeof DecompressionStream === 'undefined' ? undefined : file.gzipped;
   const bytes = new Uint8Array(file.size);
   let at = 0;
-  for (const url of file.parts) {
-    const part = await fetchBytes(fetchFile, url, init);
-    if (at + part.length > file.size) return null;
+  for (const url of gzipped ?? file.parts) {
+    const body = await fetchBytes(fetchFile, url, init);
+    const part = gzipped ? await gunzip(body) : body;
+    if (!part || at + part.length > file.size) return null;
     bytes.set(part, at);
     at += part.length;
   }
@@ -76,7 +87,7 @@ async function fetchSplit(fetchFile: typeof fetch, file: SplitFile): Promise<Uin
 
 /**
  * Answers ProverRequests one at a time. Circuit files are kept for the worker's lifetime, by URL or by the key the
- * page sent bytes under, so only the first proof pays for fetching the 84 MB proving key, and not even that one when a
+ * page sent bytes under, so only the first proof pays for fetching the proving key, and not even that one when a
  * LoadRequest came well before it. A failed fetch is not kept, so the next request tries again.
  */
 export function serveProver(

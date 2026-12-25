@@ -1,5 +1,7 @@
-import { createReadStream, existsSync, statSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { gunzipSync } from 'node:zlib';
 
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
@@ -88,10 +90,18 @@ function requireProvingFiles(base: string | undefined): Plugin {
     buildStart() {
       if (!base?.startsWith('/')) return;
       const { wasm, zkey } = provingFiles(base.replace(/\/+$/, ''));
-      for (const { parts, size } of [wasm, zkey]) {
-        const paths = parts.map((part) => `${root}public${part}`);
-        const found = paths.every((p) => existsSync(p));
-        if (!found || paths.reduce((sum, p) => sum + statSync(p).size, 0) !== size)
+      for (const { parts, gzipped, sha256 } of [wasm, zkey]) {
+        const whole = (urls: string[], read: (path: string) => Buffer) => {
+          const paths = urls.map((url) => `${root}public${url}`);
+          if (!paths.every((path) => existsSync(path))) return false;
+          const hash = createHash('sha256');
+          for (const path of paths) hash.update(read(path));
+          return hash.digest('hex') === sha256;
+        };
+        if (
+          !whole(parts, readFileSync) ||
+          !whole(gzipped, (path) => gunzipSync(readFileSync(path)))
+        )
           this.error(`Proving files are missing from public${base}. Run \`pnpm proving:files\`.`);
       }
     },

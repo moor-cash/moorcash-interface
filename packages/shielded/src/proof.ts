@@ -60,10 +60,12 @@ export type ProveStage = 'loading' | 'witness' | 'proving';
 
 /**
  * A file served in parts, for hosts that limit file sizes. The worker joins the parts in order and uses the result only
- * if its size and SHA-256 (lowercase hex) are these.
+ * if its size and SHA-256 (lowercase hex) are these. `gzipped` names the same parts, each gzipped on its own; they are
+ * fetched instead wherever the browser can unpack them.
  */
 export interface SplitFile {
   parts: string[];
+  gzipped?: string[];
   size: number;
   sha256: string;
 }
@@ -108,7 +110,7 @@ export interface ProverWorker {
 
 export interface WorkerProver extends Prover {
   /**
-   * Has the worker fetch the circuit files ahead of the first proof, which otherwise waits for 84 MB. A failure says
+   * Has the worker fetch the circuit files ahead of the first proof, which otherwise waits for all of them. A failure says
    * nothing: the proof fetches them again and reports it. Asking more than once costs nothing.
    */
   load(): void;

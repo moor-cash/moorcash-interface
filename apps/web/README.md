@@ -23,8 +23,9 @@ JavaScript it serves, so only contract addresses and URLs go there.
 Robinhood Chain stays "Coming soon" until `VITE_MOOR_POOL_ROBINHOOD`, `VITE_MOOR_POOL_ROBINHOOD_BLOCK` and
 `VITE_MOOR_PROVING_URL` are all set. The proving key is about 85 MB, over the Pages limit of 25 MiB per file, so it is
 served in parts. Before the build, run `pnpm --filter @moor/web proving:files`: it downloads the ceremony's final key
-from its public release, checks it and writes the parts to `public/proving`. Then set `VITE_MOOR_PROVING_URL=/proving`.
-The app joins the parts in the browser and refuses a file whose SHA-256 is not the one in `proving/files.json`.
+from its public release, checks it and writes the parts to `public/proving`, each plain and gzipped. Then set
+`VITE_MOOR_PROVING_URL=/proving`. The app fetches the gzipped parts, 37 MB in all, joins them in the browser and refuses
+a file whose SHA-256 is not the one in `proving/files.json`.
 
 `public/_headers` carries the Content-Security-Policy. It allows `'wasm-unsafe-eval'` and `blob:` workers because
 snarkjs compiles WebAssembly and starts its proving threads from `blob:` URLs; without them no proof can be made.

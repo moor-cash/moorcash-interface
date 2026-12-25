@@ -152,7 +152,7 @@ export function useLocalAction() {
   };
 }
 
-/** Fetches the proving files once an amount is typed: they are 84 MB, and the action would otherwise wait for them. */
+/** Fetches the proving files once an amount is typed: they are 37 MB, and the action would otherwise wait for them. */
 export function useProvingFiles(pool: LocalPool | null, amount: number) {
   const wanted = amount > 0;
   useEffect(() => {
