@@ -40,6 +40,7 @@ import {
   type FeeIncrease,
   type FeeLaneTerms,
   type FeeTerms,
+  type IncomingPayment,
   type IndexedDbStoreOptions,
   type OpenWithdrawal,
   type PaidName,
@@ -176,6 +177,8 @@ export type LocalSent = {
 /** A payment someone else made to this account. */
 export type LocalReceived = {
   id: string;
+  /** On the chain, but in a block the scan still stays behind: it shows, and cannot be spent yet. */
+  pending: boolean;
   amount: number;
   token: LocalToken;
   time: number | null;
@@ -1015,6 +1018,8 @@ export async function openLocalPool(
    * Drops the copies of withdrawals the scan saw arrive. Asking for the balance of a one-time address tells the RPC
    * which withdrawal this wallet cares about, so it is not asked once the pool-wide events have answered.
    */
+  /** Payments seen ahead of the scan by the last `watch`. */
+  let incoming: IncomingPayment[] = [];
   const forgetPassedOn = () =>
     Promise.all(scanner.passedOn().map((account) => withdrawals.remove(account))).catch(
       () => undefined,
@@ -1415,6 +1420,26 @@ export async function openLocalPool(
       await forgetPassedOn();
       return found.length;
     },
+    /**
+     * One look at the chain nobody asked for: scans, then reads ahead of the scan for payments that are not settled
+     * yet. True when something of this account's changed.
+     */
+    watch: async () => {
+      const { found, spent, sent, swaps, transfers } = await scanner.sync();
+      // Someone can pay in a token this pool took its first deposit of after it was opened.
+      if (found.some((n) => !assetMap().has(n.note.assetId)))
+        await discoverTokens(patient, chain, pool.address).catch(() => undefined);
+      const ahead = chain.confirmations > 0n ? await scanner.incoming() : [];
+      if (closed) throw new Error('This private balance was closed.');
+      const known = new Set(incoming.map((p) => p.position));
+      const moved =
+        ahead.length !== known.size ||
+        ahead.some((p) => !known.has(p.position)) ||
+        [found, spent, sent, swaps, transfers].some((list) => list.length > 0);
+      incoming = ahead;
+      await forgetPassedOn();
+      return moved;
+    },
     /** Whether the scan is past `block`; it stays some blocks behind the head, so a new transaction shows later. */
     hasScanned: (block: number) => scanner.next > BigInt(block),
     /** The chain's newest block, which the scan stays behind. */
@@ -1442,25 +1467,30 @@ export async function openLocalPool(
           ];
         }),
     /** Payments from other people, newest first. */
-    received: (): LocalReceived[] =>
-      scanner
+    received: (): LocalReceived[] => {
+      const settled = scanner
         .notes({ includeSpent: true })
         .filter((n) => n.received)
-        .reverse()
-        .flatMap((n) => {
-          const token = assetMap().get(n.note.assetId);
-          if (!token) return [];
-          return [
-            {
-              id: `recv-${n.position}`,
-              amount: fromUnits(n.note.value, decimalsOf(token)),
-              token,
-              time: seconds(n.time),
-              block: Number(n.blockNumber),
-              ...(n.transactionHash && { hash: n.transactionHash }),
-            },
-          ];
-        }),
+        .map((n) => ({ ...n, value: n.note.value, assetId: n.note.assetId, pending: false }));
+      const ahead = incoming
+        .filter((p) => p.blockNumber >= scanner.next)
+        .map((p) => ({ ...p, pending: true }));
+      return [...settled, ...ahead].reverse().flatMap((p) => {
+        const token = assetMap().get(p.assetId);
+        if (!token) return [];
+        return [
+          {
+            id: `recv-${p.position}`,
+            pending: p.pending,
+            amount: fromUnits(p.value, decimalsOf(token)),
+            token,
+            time: seconds(p.time),
+            block: Number(p.blockNumber),
+            ...(p.transactionHash && { hash: p.transactionHash }),
+          },
+        ];
+      });
+    },
     /** This account's Private Swaps, newest first. */
     swaps: (): LocalSwap[] =>
       scanner

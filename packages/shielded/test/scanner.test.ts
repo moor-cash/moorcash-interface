@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   BLS12_381_R,
@@ -391,5 +391,75 @@ describe('scanner', () => {
     ]);
     await scanner.sync();
     expect(scanner.balance(USDC)).toBe(3n);
+  });
+
+  describe('ahead of the scan', () => {
+    const openFor = (keys: typeof alice, pool: FakePool, store = new MemoryStore()) =>
+      Scanner.open({
+        keys,
+        domain,
+        source: pool,
+        store,
+        startBlock: 100n,
+        pageSize: 50n,
+        confirmations: 2n,
+      });
+
+    it('shows a payment before it is settled, without counting it as money', async () => {
+      const pool = new FakePool();
+      const scanner = await openFor(alice, pool);
+      pool.transact([
+        [toAlice(), 5n, USDC],
+        [toBob(), 7n, USDC],
+        [toAlice(), 0n, ETH],
+      ]);
+      await scanner.sync();
+      const [payment, ...others] = await scanner.incoming();
+      expect(others).toHaveLength(0);
+      expect(payment).toMatchObject({ value: 5n, assetId: USDC, blockNumber: 101n });
+      expect(scanner.balance(USDC)).toBe(0n);
+
+      pool.block += 2n;
+      const { found } = await scanner.sync();
+      expect(found[0]).toMatchObject({ position: payment!.position, received: true });
+      expect(scanner.balance(USDC)).toBe(5n);
+      expect(await scanner.incoming()).toHaveLength(0);
+    });
+
+    it('leaves out what the account made itself, such as its change', async () => {
+      const pool = new FakePool();
+      const scanner = await openFor(bob, pool);
+      pool.transact([
+        [toBob(), 5n, USDC],
+        [toAlice(), 3n, USDC],
+      ]);
+      await scanner.sync();
+      expect(await scanner.incoming()).toHaveLength(0);
+    });
+
+    it('reads nothing while the scan is more than a page behind', async () => {
+      const pool = new FakePool();
+      const scanner = await openFor(alice, pool);
+      pool.transact([[toAlice(), 5n, USDC]]);
+      pool.block += 60n;
+      expect(await scanner.incoming()).toHaveLength(0);
+    });
+
+    it('saves blocks with nothing in them a page at a time', async () => {
+      const pool = new FakePool();
+      const store = new MemoryStore();
+      const scanner = await openFor(alice, pool, store);
+      const apply = vi.spyOn(store, 'apply');
+      for (let i = 0; i < 40; i++) {
+        pool.block += 1n;
+        await scanner.sync();
+      }
+      expect(scanner.next).toBe(139n);
+      expect(apply).not.toHaveBeenCalled();
+      pool.block += 20n;
+      await scanner.sync();
+      expect(apply).toHaveBeenCalledTimes(1);
+      expect((await store.load())?.nextBlock).toBe(159n);
+    });
   });
 });

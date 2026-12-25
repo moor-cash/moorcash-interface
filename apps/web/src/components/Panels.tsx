@@ -432,9 +432,10 @@ function LocalSync() {
       },
     })
       .then((found) =>
+        // What came in is said by the notice of its own, with the amount.
         notify(
           found
-            ? `Found ${found} new private note${found > 1 ? 's' : ''}`
+            ? 'Your private balance is updated'
             : arriving.some((a) => !localPool?.hasScanned(a.block))
               ? 'Not in yet. It takes about a minute.'
               : 'Your private balance is up to date',

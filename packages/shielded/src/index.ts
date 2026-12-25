@@ -98,7 +98,13 @@ export {
   Scanner,
   StaleStoreError,
 } from './scanner';
-export type { PoolEvent, PoolEventSource, ScannerOptions, SyncResult } from './scanner';
+export type {
+  IncomingPayment,
+  PoolEvent,
+  PoolEventSource,
+  ScannerOptions,
+  SyncResult,
+} from './scanner';
 export { MemoryStore } from './store';
 export type {
   Holds,

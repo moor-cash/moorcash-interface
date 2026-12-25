@@ -139,6 +139,17 @@ export interface ScannerOptions {
   confirmations?: bigint;
 }
 
+/** A payment to this account in a block the scan still stays behind: it cannot be spent yet, and a reorg can undo it. */
+export interface IncomingPayment {
+  /** Its leaf in the note tree, the same once the scan gets there. */
+  position: number;
+  value: bigint;
+  assetId: bigint;
+  blockNumber: bigint;
+  time?: bigint;
+  transactionHash?: Hex;
+}
+
 export interface SyncResult {
   fromBlock: bigint;
   toBlock: bigint;
@@ -191,6 +202,15 @@ function transferOf(txn: TransactionScan): PublicTransfer | undefined {
   };
 }
 
+const inLogOrder = (events: PoolEvent[]): PoolEvent[] =>
+  [...events].sort((a, b) =>
+    a.blockNumber === b.blockNumber
+      ? a.logIndex - b.logIndex
+      : a.blockNumber < b.blockNumber
+        ? -1
+        : 1,
+  );
+
 /** Milliseconds from a monotonic clock where one exists. */
 const now = (): number => (globalThis.performance ? globalThis.performance.now() : Date.now());
 /** Lets the host run other work (paint, input) before the loop continues. */
@@ -211,6 +231,8 @@ export class Scanner {
   private swapRecords: SwapRecord[] = [];
   private publicTransfers: PublicTransfer[] = [];
   private nextBlock: bigint;
+  /** Where the store's scan ends; it can be behind `nextBlock` by blocks with nothing in them. */
+  private savedBlock: bigint;
   /** By one-time address; see openWithdrawals. */
   private readonly open = new Map<Address, OpenWithdrawal>();
   private readonly paid = new Set<Address>();
@@ -226,6 +248,7 @@ export class Scanner {
     nextBlock: bigint,
   ) {
     this.nextBlock = nextBlock;
+    this.savedBlock = nextBlock;
   }
 
   static async open(options: ScannerOptions): Promise<Scanner> {
@@ -250,6 +273,7 @@ export class Scanner {
     }
     this.mirror = mirror;
     this.nextBlock = state?.nextBlock ?? this.options.startBlock ?? 0n;
+    this.savedBlock = this.nextBlock;
     this.owned = [];
     this.byNullifier.clear();
     for (const note of state?.notes ?? []) this.track({ ...note });
@@ -290,6 +314,69 @@ export class Scanner {
     return run;
   }
 
+  /**
+   * Payments to this account between the scan and the chain's head, read without saving or spending anything, so new
+   * money can be shown before it is settled. Asks for the same blocks whether or not one of them pays this account.
+   */
+  incoming(): Promise<IncomingPayment[]> {
+    // In line with the scans: a source may tie the node it reads from to the last head it was asked for.
+    const run = this.last.then(() => this.readAhead());
+    this.last = run.catch(() => undefined);
+    return run;
+  }
+
+  private async readAhead(): Promise<IncomingPayment[]> {
+    const { source, keys, domain, pageSize = 2_000n } = this.options;
+    const from = this.nextBlock;
+    const head = await source.latestBlock();
+    // Further behind than a page, the scan itself has not caught up yet.
+    if (head < from || head - from >= pageSize) return [];
+    const payments: IncomingPayment[] = [];
+    let nullifiers: bigint[] = [];
+    let output = 0;
+    let mine = false;
+    let paid: IncomingPayment[] = [];
+    const finish = () => {
+      if (!mine) payments.push(...paid);
+      mine = false;
+      paid = [];
+    };
+    for (const event of inLogOrder(await source.events(from, head))) {
+      if (event.type === 'nullifier') {
+        if (output > 0) {
+          finish();
+          nullifiers = [];
+          output = 0;
+        }
+        nullifiers.push(event.nullifier);
+        continue;
+      }
+      if (event.type !== 'commitment' && event.type !== 'surplus') continue;
+      if (nullifiers.length !== 3) continue;
+      const rho = outputRho(nullifiers as [bigint, bigint, bigint], output++);
+      const context = { domain, rho, commitment: event.commitment };
+      if (event.type === 'surplus') {
+        // The rest of a swap goes to whoever made it.
+        mine ||=
+          decryptNote(event.ciphertext, keys, { ...context, value: event.value }) !== undefined;
+        continue;
+      }
+      mine ||= decryptOutgoing(event.ciphertext, keys, context) !== undefined;
+      const opened = decryptNote(event.ciphertext, keys, context);
+      if (opened === undefined || opened.note.value === 0n) continue;
+      paid.push({
+        position: event.leafIndex,
+        value: opened.note.value,
+        assetId: opened.note.assetId,
+        blockNumber: event.blockNumber,
+        ...(event.blockTimestamp !== undefined && { time: event.blockTimestamp }),
+        ...(event.transactionHash !== undefined && { transactionHash: event.transactionHash }),
+      });
+    }
+    finish();
+    return payments;
+  }
+
   private async scanFromStore(toBlock?: bigint): Promise<SyncResult> {
     if (this.failed) await this.reload();
     const known = new Set(this.owned.map((n) => n.nullifier));
@@ -328,6 +415,12 @@ export class Scanner {
     while (this.nextBlock <= last) {
       const pageEnd = this.nextBlock + pageSize - 1n < last ? this.nextBlock + pageSize - 1n : last;
       const events = await source.events(this.nextBlock, pageEnd);
+      // A wallet left open reads a few empty blocks every few seconds. Saving each time would keep two open tabs
+      // reloading after each other, so up to a page of them waits for the next save.
+      if (events.length === 0 && pageEnd + 1n - this.savedBlock < pageSize) {
+        this.nextBlock = pageEnd + 1n;
+        continue;
+      }
       let update: ScanUpdate;
       try {
         update = this.applyPage(events, pageEnd + 1n);
@@ -358,6 +451,7 @@ export class Scanner {
       this.swapRecords.push(...update.swaps);
       this.publicTransfers.push(...update.transfers);
       this.nextBlock = pageEnd + 1n;
+      this.savedBlock = this.nextBlock;
     }
     return result;
   }
@@ -425,13 +519,6 @@ export class Scanner {
   }
 
   private applyPage(events: PoolEvent[], nextBlock: bigint): ScanUpdate {
-    const ordered = [...events].sort((a, b) =>
-      a.blockNumber === b.blockNumber
-        ? a.logIndex - b.logIndex
-        : a.blockNumber < b.blockNumber
-          ? -1
-          : 1,
-    );
     const leaves: bigint[] = [];
     const notes: OwnedNote[] = [];
     const spent: SpentNote[] = [];
@@ -496,7 +583,7 @@ export class Scanner {
       return this.tree.insert(commitment);
     };
 
-    for (const event of ordered) {
+    for (const event of inLogOrder(events)) {
       if (event.type === 'settled') {
         current?.released.push(event.account);
         // Read in log order: a release from before the pool paid the address leaves the withdrawal open.

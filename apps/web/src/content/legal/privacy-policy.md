@@ -1,6 +1,6 @@
 # Privacy Policy
 
-Last Updated: December 24, 2026
+Last Updated: December 25, 2026
 
 ## Introduction
 
@@ -88,7 +88,7 @@ The Interface contacts other parties to do its job. Apart from our own relayer, 
 
 <!-- end -->
 
-- **Blockchain nodes (RPC providers).** To show balances, read the private pool, look up a token you add by address and get swap quotes, the Interface calls a public node for the chain you picked. If that node does not answer within a few seconds, the Interface asks a second public node run by someone else, and that node then sees what the first one would have seen. The Docs name these nodes under Supported chains. Swap quotes come from Uniswap's quoter contracts read through that node, so the node sees which pair and amount you are pricing; no Uniswap or other price service is asked. You can replace the default node with any `https://` node in Settings. The node sees your IP address and every request. When the Interface reads your public wallet balance, the request contains your wallet address. When you send a private transaction, the Interface checks it with the node first and then asks whether it landed, so the node can link your IP address to that transaction even when a relayer sends it. While no node answers, the Interface keeps asking until one does or you close the page.
+- **Blockchain nodes (RPC providers).** To show balances, read the private pool, look up a token you add by address and get swap quotes, the Interface calls a public node for the chain you picked. If that node does not answer within a few seconds, the Interface asks a second public node run by someone else, and that node then sees what the first one would have seen. While your private balance is open, the Interface keeps reading each open pool's newest blocks from these nodes, the same blocks for everyone, so that a payment to you shows up by itself. The Docs name these nodes under Supported chains. Swap quotes come from Uniswap's quoter contracts read through that node, so the node sees which pair and amount you are pricing; no Uniswap or other price service is asked. You can replace the default node with any `https://` node in Settings. The node sees your IP address and every request. When the Interface reads your public wallet balance, the request contains your wallet address. When you send a private transaction, the Interface checks it with the node first and then asks whether it landed, so the node can link your IP address to that transaction even when a relayer sends it. While no node answers, the Interface keeps asking until one does or you close the page.
 - **Your wallet.** Your browser wallet (MetaMask, Rabby, Coinbase Wallet or another extension) is separate software with its own policy. When you deposit, or send a private transaction yourself, your wallet sends it through whatever node it is set up to use.
 - **The price feed.** About every 30 seconds the Interface asks DefiLlama (`coins.llama.fi`) for token prices in USD. The request names only the tokens Moor lists, never your address and never a token you added. When you open the token list with a mouse, it also asks for the last day of prices of that same whole list, to draw the small charts. DefiLlama sees your IP address.
 - **The trading volume feed.** When you open the token list, the Interface asks GeckoTerminal (`api.geckoterminal.com`) how much each listed token traded in the last 24 hours and how much its pools hold. It asks for the whole list, never for what you hold, search for or pick, and keeps the answer in your browser so it asks at most every five minutes. GeckoTerminal sees your IP address.
@@ -154,7 +154,7 @@ There are no analytics in the Interface. Beyond the traffic totals from our web 
 
 ### 2.5 Communications
 
-We do not send emails, newsletters or notifications, and we have no list to send them to. Announcements are posted publicly at https://github.com/moor-cash.
+We do not send emails, newsletters or push messages, and we have no list to send them to. If you turn on Payment alerts in Settings, your own browser shows them while the Interface is open. They do not pass through us. Announcements are posted publicly at https://github.com/moor-cash.
 
 ### 2.6 Legal requests
 

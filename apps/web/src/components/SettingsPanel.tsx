@@ -9,9 +9,11 @@ import {
   relayerChoices,
   relayerOf,
 } from '../lib/market';
+import { alertsAllowed, askForAlerts, canAlert } from '../lib/arrivals';
 import { NETWORKS, rpcChainId } from '../lib/onchain';
 import { refreshRegistry, useRegistry } from '../lib/registry';
 import {
+  Bell,
   ClockCircleBold,
   CoinsBold,
   GlobalBold,
@@ -211,6 +213,7 @@ export function SettingsPanel({
       </Group>
 
       <Group title="App">
+        {canAlert() && <AlertsSetting />}
         <SettingRow icon={MoonBold} hue="orange" name="Theme">
           <Segmented label="Theme" value={theme} options={THEMES} onChange={setTheme} />
         </SettingRow>
@@ -277,6 +280,54 @@ export function SettingsPanel({
         </div>
       </Group>
     </Drawer>
+  );
+}
+
+/** Browser notices for payments that arrive while the user is in another tab or app. */
+function AlertsSetting() {
+  const { settings, setSettings } = useSession();
+  const [refused, setRefused] = useState(false);
+  const on = settings.alerts && alertsAllowed();
+  const change = (want: boolean) => {
+    setRefused(false);
+    if (!want) {
+      setSettings({ alerts: false });
+      return;
+    }
+    void askForAlerts().then((allowed) => {
+      setRefused(!allowed);
+      setSettings({ alerts: allowed });
+    });
+  };
+  return (
+    <>
+      <div className="setrow">
+        <span className="setrow__name" id="alerts-name">
+          <Bell size={20} className="setrow__icon" data-hue="pink" aria-hidden="true" />
+          Payment alerts
+          <InfoTip label="About Payment alerts">
+            Your browser tells you when money arrives and you are in another tab. Moor has to be
+            open and unlocked.
+          </InfoTip>
+        </span>
+        <label className="toggle">
+          <input
+            type="checkbox"
+            role="switch"
+            aria-labelledby="alerts-name"
+            checked={on}
+            onChange={(e) => change(e.target.checked)}
+          />
+          <span className="toggle__track" aria-hidden="true" />
+        </label>
+      </div>
+      <Reveal show={refused}>
+        <p className="setrow__note" role="alert">
+          Your browser blocks notifications from this site. Allow them in its site settings, then
+          turn this on again.
+        </p>
+      </Reveal>
+    </>
   );
 }
 

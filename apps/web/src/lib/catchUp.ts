@@ -10,6 +10,8 @@ export type Arriving = {
   block: number;
   /** What it adds, such as "0.05 ETH"; null when it only moves or spends money already here. */
   amount: string | null;
+  /** Someone else's payment, seen before the scan reached it. */
+  received?: boolean;
 };
 
 /** Whether the scan stays behind the chain's head, so that new money shows after a wait (poolChains.ts). */

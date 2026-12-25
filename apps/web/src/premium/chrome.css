@@ -158,7 +158,7 @@
 .toast--status {
   padding-left: 14px;
 }
-/* Figures in a notice ("Found 2 new private notes") keep their width as they change. */
+/* Figures in a notice ("2 payments received") keep their width as they change. */
 .toast__text {
   font-variant-numeric: tabular-nums;
   text-wrap: pretty;

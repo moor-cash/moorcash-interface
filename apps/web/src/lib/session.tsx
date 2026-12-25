@@ -21,6 +21,7 @@ import {
   type Balances,
   type ChainId,
 } from './market';
+import { alertOutside, arrivalText, watchPool } from './arrivals';
 import { keepAsking, unanswered, untilAnswered } from './keepAsking';
 import type { Move } from './portfolioHistory';
 import { shortHex } from './address';
@@ -73,6 +74,8 @@ export type Settings = {
   /** Empty means the default public RPC. */
   rpc: string;
   hideBalances: boolean;
+  /** Tell the user through the browser when a payment arrives while they are looking at something else. */
+  alerts: boolean;
   /** Minutes of inactivity before the private balance locks again; 0 means never. */
   autoLock: 0 | 15 | 60;
   /** Shape of the saved object, for a future migration. */
@@ -85,6 +88,7 @@ const DEFAULT_SETTINGS: Settings = {
   relayerId: AUTO_RELAYER,
   rpc: '',
   hideBalances: false,
+  alerts: false,
   autoLock: 15,
   version: 3,
 };
@@ -269,9 +273,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [allActivity, setActivity] = useState<Activity[]>([]);
   const [settings, setAll] = useState<Settings>(loadSettings);
   // For reads that outlast a change of account or node: they belong to the ones they were asked for.
-  const now = useRef({ account, rpc: settings.rpc });
+  const now = useRef({ account, rpc: settings.rpc, chain, settings });
   useEffect(() => {
-    now.current = { account, rpc: settings.rpc };
+    now.current = { account, rpc: settings.rpc, chain, settings };
   }, [account, settings.rpc]);
   const [walletChain, setWalletChain] = useState<number | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
@@ -480,109 +484,152 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [readPaidNames],
   );
 
-  const showLocal = useCallback((pool: LocalPool) => {
-    setPrivate((m) => ({ ...m, [pool.chain]: { ...ZERO, ...pool.balances() } }));
-    setMoves((m) => ({ ...m, [pool.chain]: pool.moves() }));
-    const isIn = (a: Arriving) => a.chain === pool.chain && pool.hasScanned(a.block);
-    setArriving((l) => (l.some(isIn) ? l.filter((a) => !isIn(a)) : l));
-    // The engine's history survives a reload with its store, unlike what `record` adds.
-    const entry = (
-      e: Pick<Activity, 'id' | 'kind' | 'title' | 'amount' | 'pair' | 'sold' | 'from' | 'to'> &
-        Partial<Pick<Activity, 'moorFee' | 'scope' | 'status' | 'sender' | 'relayed'>>,
-      time: number | null,
-      block: number,
-      hash: string | undefined,
-    ): Activity => ({
-      scope: 'private',
-      status: 'Completed',
-      ...e,
-      chain: pool.chain,
-      // A chain that gives no block time leaves the entry undated, and it shows under Earlier.
-      ...(time === null ? {} : { time }),
-      block,
-      ...(hash && { hash }),
-      ...(hash && factsFor(facts.current.get(factsKey(pool.chain, hash)), { hash, block })),
-      ...factsFor(facts.current.get(factsKey(pool.chain, e.id)), { hash, block }),
-    });
-    const transfers = pool.transfers().map((t) => {
-      const deposit = t.kind === 'Deposit';
-      return entry(
-        {
-          id: t.waitingAt ? waitingEntryId(t.waitingAt) : t.id,
-          scope: 'public',
-          kind: t.kind,
-          title: deposit ? 'Into private balance' : `To ${shortHex(t.wallet)}`,
-          amount: `${deposit ? '+' : '−'}${fmt(t.amount)} ${t.token}`,
-          status: t.waitingAt ? 'Pending' : 'Completed',
-          from: deposit ? t.wallet : PRIVATE_BALANCE,
-          to: deposit ? PRIVATE_BALANCE : t.wallet,
-          moorFee: { amount: t.moorFee, symbol: t.token },
-          // The pool takes a deposit from whoever submits it.
-          ...(deposit && { sender: t.wallet, relayed: false }),
-        },
-        t.time,
-        t.block,
-        t.hash,
+  // Payments already in when a pool opens are history; only the ones that come after are news.
+  const told = useRef(new WeakMap<LocalPool, Set<string>>());
+  const announce = useCallback(
+    (pool: LocalPool) => {
+      const list = pool.received();
+      const before = told.current.get(pool);
+      told.current.set(pool, new Set([...(before ?? []), ...list.map((r) => r.id)]));
+      const fresh = before ? list.filter((r) => !before.has(r.id)) : [];
+      if (fresh.length === 0) return;
+      const { chain: current, settings: s } = now.current;
+      const text = arrivalText(fresh, pool.chain, current, s.hideBalances);
+      notify(text);
+      if (s.alerts) alertOutside(text, `moor-${pool.chain}-${fresh[0]!.id}`);
+    },
+    [notify],
+  );
+
+  const showLocal = useCallback(
+    (pool: LocalPool) => {
+      announce(pool);
+      setPrivate((m) => ({ ...m, [pool.chain]: { ...ZERO, ...pool.balances() } }));
+      setMoves((m) => ({ ...m, [pool.chain]: pool.moves() }));
+      const isIn = (a: Arriving) => a.chain === pool.chain && pool.hasScanned(a.block);
+      const ahead = pool
+        .received()
+        .filter((r) => r.pending)
+        .map((r) => ({
+          chain: pool.chain,
+          hash: r.id,
+          block: r.block,
+          amount: `${fmt(r.amount)} ${r.token}`,
+          received: true,
+        }));
+      setArriving((l) => {
+        const kept = l.filter((a) => !isIn(a) && !(a.received && a.chain === pool.chain));
+        return kept.length === l.length && ahead.length === 0 ? l : [...kept, ...ahead];
+      });
+      // The engine's history survives a reload with its store, unlike what `record` adds.
+      const entry = (
+        e: Pick<Activity, 'id' | 'kind' | 'title' | 'amount' | 'pair' | 'sold' | 'from' | 'to'> &
+          Partial<Pick<Activity, 'moorFee' | 'scope' | 'status' | 'sender' | 'relayed'>>,
+        time: number | null,
+        block: number,
+        hash: string | undefined,
+      ): Activity => ({
+        scope: 'private',
+        status: 'Completed',
+        ...e,
+        chain: pool.chain,
+        // A chain that gives no block time leaves the entry undated, and it shows under Earlier.
+        ...(time === null ? {} : { time }),
+        block,
+        ...(hash && { hash }),
+        ...(hash && factsFor(facts.current.get(factsKey(pool.chain, hash)), { hash, block })),
+        ...factsFor(facts.current.get(factsKey(pool.chain, e.id)), { hash, block }),
+      });
+      const transfers = pool.transfers().map((t) => {
+        const deposit = t.kind === 'Deposit';
+        return entry(
+          {
+            id: t.waitingAt ? waitingEntryId(t.waitingAt) : t.id,
+            scope: 'public',
+            kind: t.kind,
+            title: deposit ? 'Into private balance' : `To ${shortHex(t.wallet)}`,
+            amount: `${deposit ? '+' : '−'}${fmt(t.amount)} ${t.token}`,
+            status: t.waitingAt ? 'Pending' : 'Completed',
+            from: deposit ? t.wallet : PRIVATE_BALANCE,
+            to: deposit ? PRIVATE_BALANCE : t.wallet,
+            moorFee: { amount: t.moorFee, symbol: t.token },
+            // The pool takes a deposit from whoever submits it.
+            ...(deposit && { sender: t.wallet, relayed: false }),
+          },
+          t.time,
+          t.block,
+          t.hash,
+        );
+      });
+      const engine = [
+        ...pool.sent().map((p) =>
+          entry(
+            {
+              id: p.id,
+              kind: 'Send',
+              title: `To ${p.to.slice(0, 9)}…${p.to.slice(-4)}${p.viaSwap ? ' from a swap' : ''}`,
+              amount: `−${fmt(p.amount)} ${p.token}`,
+              from: PRIVATE_BALANCE,
+              to: p.to,
+            },
+            p.time,
+            p.block,
+            p.hash,
+          ),
+        ),
+        ...pool.received().map((r) =>
+          entry(
+            {
+              id: r.id,
+              kind: 'Receive',
+              status: r.pending ? 'Pending' : 'Completed',
+              title: 'From a Moor address',
+              amount: `+${fmt(r.amount)} ${r.token}`,
+              to: PRIVATE_BALANCE,
+            },
+            r.time,
+            r.block,
+            r.hash,
+          ),
+        ),
+        // The whole output, with each address it paid listed as its own send, so the rows add up to the balance.
+        ...pool.swaps().map((s) =>
+          entry(
+            {
+              id: s.id,
+              kind: 'Swap',
+              title: `${fmt(s.entered)} ${s.from} → ${s.to}`,
+              amount: `+${fmt(s.amountOut)} ${s.to}`,
+              pair: [s.from, s.to],
+              sold: `${fmt(s.entered)} ${s.from}`,
+              from: PRIVATE_BALANCE,
+              to: PRIVATE_BALANCE,
+              // No dollar figure: today's price would misstate what the fee was worth then.
+              moorFee: { amount: s.swapFee, symbol: s.from },
+            },
+            s.time,
+            s.block,
+            s.hash,
+          ),
+        ),
+      ].sort((a, b) => (b.time ?? 0) - (a.time ?? 0));
+      // Recorded entries sit between engine entries in time, so the merged list is ordered again; undated ones sink.
+      setActivity((list) =>
+        [...engine, ...withTransfers(list, transfers, pool.chain)].sort(
+          (a, b) => (b.time ?? 0) - (a.time ?? 0),
+        ),
       );
-    });
-    const engine = [
-      ...pool.sent().map((p) =>
-        entry(
-          {
-            id: p.id,
-            kind: 'Send',
-            title: `To ${p.to.slice(0, 9)}…${p.to.slice(-4)}${p.viaSwap ? ' from a swap' : ''}`,
-            amount: `−${fmt(p.amount)} ${p.token}`,
-            from: PRIVATE_BALANCE,
-            to: p.to,
-          },
-          p.time,
-          p.block,
-          p.hash,
-        ),
-      ),
-      ...pool.received().map((r) =>
-        entry(
-          {
-            id: r.id,
-            kind: 'Receive',
-            title: 'From a Moor address',
-            amount: `+${fmt(r.amount)} ${r.token}`,
-            to: PRIVATE_BALANCE,
-          },
-          r.time,
-          r.block,
-          r.hash,
-        ),
-      ),
-      // The whole output, with each address it paid listed as its own send, so the rows add up to the balance.
-      ...pool.swaps().map((s) =>
-        entry(
-          {
-            id: s.id,
-            kind: 'Swap',
-            title: `${fmt(s.entered)} ${s.from} → ${s.to}`,
-            amount: `+${fmt(s.amountOut)} ${s.to}`,
-            pair: [s.from, s.to],
-            sold: `${fmt(s.entered)} ${s.from}`,
-            from: PRIVATE_BALANCE,
-            to: PRIVATE_BALANCE,
-            // No dollar figure: today's price would misstate what the fee was worth then.
-            moorFee: { amount: s.swapFee, symbol: s.from },
-          },
-          s.time,
-          s.block,
-          s.hash,
-        ),
-      ),
-    ].sort((a, b) => (b.time ?? 0) - (a.time ?? 0));
-    // Recorded entries sit between engine entries in time, so the merged list is ordered again; undated ones sink.
-    setActivity((list) =>
-      [...engine, ...withTransfers(list, transfers, pool.chain)].sort(
-        (a, b) => (b.time ?? 0) - (a.time ?? 0),
-      ),
+    },
+    [announce],
+  );
+
+  // An open balance follows its chain by itself: money someone sends shows up without a press.
+  useEffect(() => {
+    const stops = openForAccount.map((pool) =>
+      watchPool(pool, pool.chain === chain, () => showLocal(pool)),
     );
-  }, []);
+    return () => stops.forEach((stop) => stop());
+  }, [openForAccount, chain, showLocal]);
 
   const openPools = useCallback(
     async (first: ChainId) => {

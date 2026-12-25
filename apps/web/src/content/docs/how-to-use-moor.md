@@ -54,6 +54,8 @@ The name belongs to one address on one chain. To use it on another chain, switch
 
 Paste a Moor address and an amount. The app builds a proof in your browser. There is no Moor fee. Who received it and how much stay hidden. Who sent it stays hidden too when a relayer sends it; send from your own wallet and that wallet is public.
 
+The person you pay sees it within seconds if their private balance is open, marked Pending for about a minute until the block is settled. To hear about payments while you are in another tab, turn on Payment alerts in Settings.
+
 <!-- with usernames -->
 
 If the address has a username, a line under the field says who you are sending to. Ask them once whether that is their name. The payment always goes to the address, so one without a username works just as well.

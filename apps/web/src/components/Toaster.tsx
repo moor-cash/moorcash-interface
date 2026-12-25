@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useEffectEvent, useRef, useState, type Ref } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type Ref,
+} from 'react';
 import { AnimatePresence, m } from 'motion/react';
 import { CloseLinear } from './icons';
 
@@ -111,6 +119,11 @@ function Notice({
   );
 }
 
+const onVisibility = (changed: () => void) => {
+  document.addEventListener('visibilitychange', changed);
+  return () => document.removeEventListener('visibilitychange', changed);
+};
+
 /**
  * Short notices at the bottom of the screen for things that finish or fail while the user is looking elsewhere, and
  * the quiet "Switching to …" status while a network loads. Pointing at or focusing the stack holds every notice.
@@ -126,7 +139,9 @@ export function Toaster() {
     setHovered(false);
     setFocused(false);
   }
-  const paused = hovered || focused;
+  const away = useSyncExternalStore(onVisibility, () => document.hidden);
+  // A notice that came while the user was in another tab waits for them to come back.
+  const paused = hovered || focused || away;
   const close = useCallback(
     (id: number) => {
       remove(id);

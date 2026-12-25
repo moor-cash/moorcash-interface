@@ -67,6 +67,7 @@ vi.mock('../src/private/localPool', () => ({
         return Promise.resolve(0);
       },
       sync: () => Promise.resolve(0),
+      watch: () => Promise.resolve(false),
       waitingWithdrawals: () => Promise.resolve([]),
       close: vi.fn(),
     };
