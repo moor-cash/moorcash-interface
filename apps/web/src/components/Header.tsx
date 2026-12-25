@@ -106,17 +106,15 @@ function useMyName() {
 }
 
 /**
- * The wallet button's face: the address mark, then the username or, without one, the short address. Memoised on the
- * session status, so a scroll of the header or a balance read never repaints it.
+ * The wallet button's face: the address mark, then the username or, without one, the short address; a narrow bar shows
+ * the mark alone. Memoised on the session status, so a scroll of the header or a balance read never repaints it.
  */
 const WalletFace = memo(function WalletFace({ name }: { name: string | null }) {
   const { walletAddress, walletShort } = useSessionStatus();
   return (
     <>
       <span className="wface__avatar" style={avatarStyle(walletAddress)} aria-hidden="true" />
-      <span className={`pill__text wface__addr${name ? ' wface__addr--name' : ''}`}>
-        {name ? `@${name}` : walletShort || 'Wallet'}
-      </span>
+      <span className="pill__text wface__addr">{name ? `@${name}` : walletShort || 'Wallet'}</span>
     </>
   );
 });
