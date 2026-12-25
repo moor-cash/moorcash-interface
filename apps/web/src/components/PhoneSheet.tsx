@@ -28,6 +28,16 @@ function registerDrawerVars() {
 }
 registerDrawerVars();
 
+/**
+ * Where focus goes when the sheet closes. Safari does not focus a button that is tapped, so the page itself or a plain
+ * container held focus before; the drawer would then pick the first link on the page, "Skip to content", and show it.
+ * Focus had no place then, so it gets none back.
+ */
+function focusAfter(opener: HTMLElement | null, sheet: HTMLElement | null) {
+  if (!opener || (opener.tabIndex < 0 && !opener.closest('[aria-modal="true"]'))) return false;
+  return returnTarget(opener, sheet);
+}
+
 export default function PhoneSheet({
   open,
   onClose,
@@ -83,7 +93,7 @@ export default function PhoneSheet({
               data-overlay=""
               data-pending={body ? undefined : ''}
               initialFocus={false}
-              finalFocus={() => returnTarget(returnFocus.current, popup.current)}
+              finalFocus={() => focusAfter(returnFocus.current, popup.current)}
             >
               <div className="msheet__handle" aria-hidden="true" />
               <Drawer.Title className="sr-only">{label}</Drawer.Title>

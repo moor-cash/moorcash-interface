@@ -44,3 +44,21 @@ test('the local test chain is not offered in a production build', async ({ page 
   await expect(networks.getByRole('button', { name: /Avalanche/ })).toHaveCount(0);
   await expect(page.getByText('Local test chain')).toHaveCount(0);
 });
+
+test('a sheet opened by a tap that focused nothing, as in Safari, leaves the skip link hidden', async ({
+  page,
+}, { project }) => {
+  test.skip(project.name !== 'phone');
+  await page.goto('/swap');
+  const more = page.getByRole('button', { name: 'More', exact: true });
+  await expect(more).toBeVisible();
+  await more.evaluate((button: HTMLElement) => button.click());
+  const menu = page.getByRole('dialog', { name: 'Menu' });
+  await menu.getByRole('button', { name: 'Private Swap' }).click();
+  await expect(menu).toBeHidden();
+  const skip = page.getByRole('link', { name: 'Skip to content' });
+  await expect(skip).not.toBeFocused();
+  await expect(skip).not.toBeInViewport();
+  await page.keyboard.press('Tab');
+  await expect(skip).toBeInViewport();
+});
