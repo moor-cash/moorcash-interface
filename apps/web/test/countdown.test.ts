@@ -6,11 +6,10 @@ beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
 describe('the wait for a new note', () => {
-  it('is about a minute on Robinhood Chain and none where the scan reads the head', () => {
-    expect(scanDelay({ confirmations: 600n, blocksPerSecond: 9.3 })).toBeCloseTo(64.5, 1);
-    expect(timeLeft(scanDelay({ confirmations: 600n, blocksPerSecond: 9.3 }))).toBe(
-      'About 60 seconds left',
-    );
+  it('follows how far behind the head the scan stays', () => {
+    expect(scanDelay({ confirmations: 320n, blocksPerSecond: 5 })).toBe(64);
+    expect(timeLeft(64)).toBe('About 60 seconds left');
+    expect(timeLeft(scanDelay({ confirmations: 10n, blocksPerSecond: 9.3 }))).toBe('Almost ready');
     expect(timeLeft(scanDelay({ confirmations: 0n, blocksPerSecond: 1 }))).toBe('Almost ready');
   });
 

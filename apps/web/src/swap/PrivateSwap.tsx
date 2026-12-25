@@ -26,6 +26,7 @@ import {
   moorPrefix,
   relayerFeeFacts,
   useLocalAction,
+  useProvingFiles,
 } from '../lib/localAction';
 import { Well } from '../components/Well';
 import { carriedPick } from '../components/tokenCarry';
@@ -153,6 +154,7 @@ function PrivateSwapForm() {
   const stale = !fresh && !!previous;
 
   const value = parseFloat(amount) || 0;
+  useProvingFiles(local.pool, value);
   const balance = privateBalance[from] ?? 0;
   const clearAmounts = () => setRecipients((list) => list.map((r) => ({ ...r, amount: '' })));
   const pick = (side: 'from' | 'to') => (s: Symbol) => {

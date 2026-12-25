@@ -8,6 +8,7 @@ import {
   RelayClient,
   RelayError,
   Scanner,
+  ScanIntegrityError,
   StaleStoreError,
   StoreConflictError,
   StoreError,
@@ -99,7 +100,9 @@ import {
 } from './feeRoute';
 import { bestRoute, quoteLegs, type Route } from './route';
 import { markBypassing, wentThroughRouter } from '../lib/bypass';
+import { waitText } from '../lib/catchUp';
 import { countDown, scanDelay } from '../lib/countdown';
+import { sendFrom } from '../lib/walletSender';
 import { fromUnits, toUnits } from '../lib/units';
 import { FeeNoteShort, smallerAmountHelps } from './feeNoteShort';
 import { depositLimit, POOL_ERRORS, poolError } from './poolErrors';
@@ -130,6 +133,8 @@ export type Done = {
   proofSeconds: number;
   txHash: Hex;
   relayer: Address | null;
+  /** The account the wallet sent it from; not set when a relayer did. */
+  sender?: Address;
   proofs: number;
   /** What a withdrawal left for its recipient, once the Moor fee and the relayer's part came out of it. */
   received?: number;
@@ -328,7 +333,7 @@ const HEADERS_AT_ONCE = 100;
 /** Threads that look for the account's notes in a long scan; one is left for the page. */
 const NOTE_WORKERS = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1));
 
-/** How long to wait for a transaction to be deep enough for the scanner to see it, about a minute on Robinhood Chain. */
+/** How long to wait for a transaction to be deep enough for the scanner to see it: seconds to about a minute (poolChains.ts). */
 const SEEN_TIMEOUT_MS = 300_000;
 
 /** How long a priced sale for the relayer fee stands before it is quoted again. */
@@ -521,7 +526,7 @@ export async function openLocalPool(
   );
   const withdrawals = await WithdrawalLog.open(storeOptions);
   const paidNames = await PaidNames.open(storeOptions);
-  const seenPollMs = chain.id === 'local' ? 250 : 2_000;
+  const seenPollMs = chain.id === 'local' ? 250 : 1_000;
 
   // The worker keeps the proving key after its first proof; the progress line follows the step it is on.
   let onStage: (stage: ProveStage) => void = () => {};
@@ -685,7 +690,7 @@ export async function openLocalPool(
     if (e instanceof InsufficientFundsError)
       return new Error(
         settling()
-          ? 'Your last transaction is still settling. Try again in a minute.'
+          ? `Your last transaction is still settling. Try again in ${waitText(chain.id)}.`
           : 'Not enough in your private balance for that.',
         { cause: e },
       );
@@ -987,20 +992,34 @@ export async function openLocalPool(
     });
   };
 
-  /** Approval first for a token deposit, then a dry run so a pool refusal shows before the wallet asks, then the send. */
+  /**
+   * Approval first for a token deposit, then a dry run so a pool refusal shows before the wallet asks, then the send. A
+   * deposit takes the sender's own money, so only the connected account may send one.
+   */
   const submit = async (tx: PreparedTransaction, progress: Progress) => {
+    const anyone = tx.extData.extAmount <= 0n;
+    let sender = account;
+    const fromWallet = (send: (from: Address) => Promise<Hex>) =>
+      sendFrom(provider, account, anyone, (from) => {
+        sender = from;
+        return send(from);
+      });
     try {
       if (tx.approval) {
         const reserve = await depositReserve(patient, tx.to, tx.approval.token);
         const token = tokenOf(tx.approval.token) ?? 'token';
         progress(`Approve ${token} in your wallet`);
         await onThisChain();
-        const approval = await wallet.writeContract({
-          address: tx.approval.token,
-          abi: erc20Abi,
-          functionName: 'approve',
-          args: [reserve, tx.approval.amount],
-        });
+        const { token: address, amount } = tx.approval;
+        const approval = await fromWallet((from) =>
+          wallet.writeContract({
+            account: from,
+            address,
+            abi: erc20Abi,
+            functionName: 'approve',
+            args: [reserve, amount],
+          }),
+        );
         progress('Waiting for the approval');
         await confirm(approval, `The ${token} approval`, progress);
       }
@@ -1010,7 +1029,9 @@ export async function openLocalPool(
       const gas = tx.value === 0n ? await gasWithRoom(client, account, call) : undefined;
       progress('Confirm in your wallet');
       await onThisChain();
-      const hash = await wallet.sendTransaction({ ...call, ...(gas && { gas }) });
+      const hash = await fromWallet((from) =>
+        wallet.sendTransaction({ account: from, ...call, ...(gas && { gas }) }),
+      );
       progress('Waiting for the network');
       let replaced = false;
       let status: 'success' | 'reverted';
@@ -1024,7 +1045,7 @@ export async function openLocalPool(
       if (replaced)
         throw new Error('The transaction was replaced in your wallet. Nothing was sent.');
       if (status !== 'success') throw new Error('The transaction failed onchain.');
-      return hash;
+      return { txHash: hash, sender };
     } catch (e) {
       if (e instanceof UnconfirmedError) throw e;
       if (isRejection(e)) throw new RejectedError('Rejected in the wallet.');
@@ -1043,9 +1064,9 @@ export async function openLocalPool(
     build: (relay?: FeeLaneTerms) => Promise<PreparedTransaction>,
   ): Promise<Sent> => {
     const { tx, proofSeconds } = await prepare(progress, () => build());
-    let txHash: Hex;
+    let sent: { txHash: Hex; sender: Address };
     try {
-      txHash = await submit(tx, progress);
+      sent = await submit(tx, progress);
     } catch (e) {
       // Refused, rejected, replaced or reverted: the notes were not spent, so a retry may pick them again. A broadcast
       // whose outcome is unknown keeps them held until the scanner sees them spent or the proof's deadline passes.
@@ -1055,7 +1076,7 @@ export async function openLocalPool(
     progress('Syncing your balance');
     // Sent and mined: failing to read it back is not a failure to send, and the caller scans again.
     await scanner.sync().catch(() => undefined);
-    return { proofSeconds, txHash, relayer: null, proofs: 1, tx };
+    return { proofSeconds, ...sent, relayer: null, proofs: 1, tx };
   };
 
   /** Notes a relayer that sent around the relay router, so its stake burn was skipped (ADR-0043 F3). */
@@ -1220,14 +1241,14 @@ export async function openLocalPool(
   const settled = async (progress: Progress, tx: PreparedTransaction, fromWallet: boolean) => {
     const spends = new Set(tx.spends.map((n) => n.nullifier));
     if (!scanner.notes().some((n) => spends.has(n.nullifier))) return;
-    // Said here, since the wallet asking a second time after a minute would otherwise look like a mistake.
+    // Said here, since the wallet asking a second time would otherwise look like a mistake.
     const next = fromWallet ? ', then confirm once more' : '';
     const stop = countDown(scanDelay(chain), (left) => progress(`${left}${next}`));
     try {
       await waitUntilSeen({ scanner, pollMs: seenPollMs, timeoutMs: SEEN_TIMEOUT_MS }, tx);
     } catch (e) {
       throw new NotPossibleError(
-        'Your notes were combined, but Moor can’t see the new one yet. Try again in a minute.',
+        `Your notes were combined, but Moor can’t see the new one yet. Try again in ${waitText(chain.id)}.`,
         { cause: e },
       );
     } finally {
@@ -1910,13 +1931,17 @@ export async function openLocalPool(
       }
       progress('Confirm in your wallet');
       await onThisChain();
-      const hash = await wallet.writeContract(call).catch((e: unknown) => {
+      const hash = await sendFrom(provider, account, call.functionName === 'release', (from) =>
+        wallet.writeContract({ ...call, account: from }),
+      ).catch((e: unknown) => {
         throw isRejection(e) ? new RejectedError('Rejected in the wallet.') : e;
       });
       progress('Waiting for the network');
       await confirm(hash, 'The withdrawal', progress);
       return hash;
     },
+    /** Fetches the proving files now, so the first proof does not wait for them. */
+    loadProver: () => prover.load(),
     /** Stops the proving worker and closes the stores; the keys go with this object. */
     close: () => {
       closed = true;
@@ -2005,9 +2030,12 @@ async function openScan(
   } catch (e) {
     // Another tab saved first: its pages are good, read them again.
     if (e instanceof StoreConflictError) return attempt();
-    if (!(e instanceof StoreError || e instanceof StaleStoreError)) throw e;
+    // A saved scan the chain has since moved away from either has a root the pool never had, or stops fitting the
+    // events that follow it.
+    const mismatch = e instanceof StaleStoreError || e instanceof ScanIntegrityError;
+    if (!mismatch && !(e instanceof StoreError)) throw e;
     // Only the main node's word is enough to throw a scan away: the spare one may just be some blocks behind.
-    if (e instanceof StaleStoreError && onSpare()) throw new NoAnswerError(e.message, { cause: e });
+    if (mismatch && onSpare()) throw new NoAnswerError(e.message, { cause: e });
     await IndexedDbStore.delete(storeOptions);
     return attempt();
   }

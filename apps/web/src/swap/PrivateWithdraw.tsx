@@ -19,7 +19,7 @@ import { useChainReset } from '../lib/useChainReset';
 import { sanctionsBlock, useSanctions } from '../lib/sanctions';
 import { getAddress } from 'viem';
 import { EVM_ADDRESS_HINT, evmAddressProblem, shortHex } from '../lib/address';
-import { localToken, relayerFeeFacts, useLocalAction } from '../lib/localAction';
+import { localToken, relayerFeeFacts, useLocalAction, useProvingFiles } from '../lib/localAction';
 import { FeeIncrease } from '../components/FeeIncrease';
 import { Term } from '../components/InfoTip';
 import { TIPS } from './tips';
@@ -69,6 +69,7 @@ export function PrivateWithdraw() {
   const relay = drawn ?? liveRelay;
 
   const value = parseFloat(amount) || 0;
+  useProvingFiles(local.pool, value);
   const balance = privateBalance[token] ?? 0;
   const typed = to.trim();
   const destProblem = typed ? evmAddressProblem(typed) : null;
@@ -139,7 +140,6 @@ export function PrivateWithdraw() {
   const live = usePoolLive();
   const action = poolAction(live, label, disabled);
   const shortTo = destValid ? shortHex(dest) : '';
-  const notOwn = 'Not your connected wallet.';
 
   const withdraw = () => {
     const terms = drawRelay(liveRelay);
@@ -229,8 +229,8 @@ export function PrivateWithdraw() {
         value={to}
         onChange={setTo}
         invalid={!!dest && !destValid}
-        hint={!dest ? '' : destProblem ? EVM_ADDRESS_HINT[destProblem] : ownWallet ? '' : notOwn}
-        hints={[notOwn, ...Object.values(EVM_ADDRESS_HINT)]}
+        hint={dest && destProblem ? EVM_ADDRESS_HINT[destProblem] : ''}
+        hints={Object.values(EVM_ADDRESS_HINT)}
         display={destValid ? `${shortTo}${ownWallet ? ' · You' : ''}` : undefined}
         hintTone={destProblem ? 'error' : undefined}
       />

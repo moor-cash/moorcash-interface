@@ -17,7 +17,7 @@ import { usePoolLive } from '../lib/pool';
 import { useSession, type NewActivity } from '../lib/session';
 import { useChainReset } from '../lib/useChainReset';
 import { sanctionsBlock, useSanctions } from '../lib/sanctions';
-import { localToken, useLocalAction } from '../lib/localAction';
+import { localToken, useLocalAction, useProvingFiles } from '../lib/localAction';
 import { Well } from '../components/Well';
 import { Reveal } from '../components/Presence';
 import { feeSummary } from './privacy';
@@ -62,6 +62,7 @@ export function PrivateDeposit() {
   const unread = !publicByChain[chain];
   const readFailed = unread && balanceStatus === 'error';
   const value = parseFloat(amount) || 0;
+  useProvingFiles(local.pool, value);
   const moorFee = value * FEE.deposit;
   const arrives = value - moorFee;
 

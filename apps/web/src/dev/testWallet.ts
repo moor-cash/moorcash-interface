@@ -14,7 +14,7 @@ const ANVIL_KEYS: readonly Hex[] = [
 ];
 
 type Listener = (...args: unknown[]) => void;
-type TxRequest = { to?: Hex; data?: Hex; value?: Hex; gas?: Hex };
+type TxRequest = { from?: Hex; to?: Hex; data?: Hex; value?: Hex; gas?: Hex };
 
 export type TestWallet = ReturnType<typeof createTestWallet>;
 
@@ -71,6 +71,8 @@ export function createTestWallet(chain: LocalChain) {
         return wallet.account.signMessage({ message: { raw: (params as [Hex])[0] } });
       case 'eth_sendTransaction': {
         const tx = (params as [TxRequest])[0];
+        if (tx.from && tx.from.toLowerCase() !== wallet.account.address.toLowerCase())
+          throw fail(4100, 'The requested method and/or account has not been authorized.');
         return wallet.sendTransaction({
           to: tx.to,
           data: tx.data,
@@ -97,11 +99,14 @@ export function createTestWallet(chain: LocalChain) {
       return current;
     },
     address: (i: number) => wallets[i]?.account.address,
-    /** Stands in for picking another account in a real wallet: the app hears accountsChanged as it would from one. */
-    switchAccount(i: number) {
+    /**
+     * Stands in for picking another account in a real wallet: the app hears accountsChanged as it would from one, or
+     * nothing with `quiet`, as from a wallet that does not tell the page.
+     */
+    switchAccount(i: number, { quiet = false } = {}) {
       if (i === current || !wallets[i]) return;
       current = i;
-      emit('accountsChanged', [active().account.address]);
+      if (!quiet) emit('accountsChanged', [active().account.address]);
     },
   };
 }

@@ -51,6 +51,7 @@ import {
   moorPrefix,
   relayerFeeFacts,
   useLocalAction,
+  useProvingFiles,
   type EngineEntry,
 } from '../lib/localAction';
 import { OpenSign } from './connect';
@@ -558,6 +559,7 @@ export function PrivateSend() {
   });
 
   const value = parseFloat(amount) || 0;
+  useProvingFiles(local.pool, value);
   const balance = privateBalance[token] ?? 0;
   const typed = to.trim();
   // A wallet can only be paid in public, and Withdraw is the one place that does it.

@@ -110,6 +110,7 @@ const SCAN: Record<
   {
     blocksPerSecond: number;
     pageSize: bigint;
+    confirmations?: bigint;
     historyRpc?: string | null;
     spareHistoryRpc?: string;
   }
@@ -117,6 +118,9 @@ const SCAN: Record<
   robinhood: {
     blocksPerSecond: 9.3,
     pageSize: 2_000_000n,
+    // About a second. One sequencer orders the blocks here, and its public nodes were never seen to step back. A scan the
+    // chain has left behind is thrown away and read again when the balance opens (openScan).
+    confirmations: 10n,
     spareHistoryRpc: 'https://robinhood.api.pocket.network',
   },
   ethereum: {
@@ -147,8 +151,8 @@ const SCAN: Record<
 };
 
 /**
- * The scan stays about a minute behind the head. A sequencer or validator hiccup can still undo the newest blocks, and
- * a minute covers one without making new payments slow to show.
+ * Where a chain sets no depth of its own, the scan stays about a minute behind the head, since the newest blocks can be
+ * undone.
  */
 const CONFIRM_SECONDS = 64;
 
@@ -164,7 +168,13 @@ function deployed(id: LiveChainId): PoolChain | null {
   // Without a history RPC a private balance could never be read in full there, so the chain stays closed.
   if (id === 'bnb' && !SCAN.bnb.historyRpc) return null;
   const { name, native } = CHAINS.find((c) => c.id === id)!;
-  const { blocksPerSecond, pageSize, historyRpc = null, spareHistoryRpc = null } = SCAN[id];
+  const {
+    blocksPerSecond,
+    pageSize,
+    confirmations = BigInt(Math.ceil(CONFIRM_SECONDS * blocksPerSecond)),
+    historyRpc = null,
+    spareHistoryRpc = null,
+  } = SCAN[id];
   return {
     id,
     name,
@@ -180,7 +190,7 @@ function deployed(id: LiveChainId): PoolChain | null {
     feeForwarder: id === 'robinhood' ? address(env.VITE_MOOR_FEE_FORWARDER_ROBINHOOD) : null,
     swap: { kind: 'uniswap', ...UNISWAP[id] },
     proving: provingFiles(provingBase),
-    confirmations: BigInt(Math.ceil(CONFIRM_SECONDS * blocksPerSecond)),
+    confirmations,
     blocksPerSecond,
     pageSize,
     saveEvery: BigInt(Math.ceil(SAVE_SECONDS * blocksPerSecond)),

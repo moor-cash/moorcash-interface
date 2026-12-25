@@ -74,6 +74,13 @@ export interface SplitFile {
  */
 export type ArtifactRef = string | SplitFile | { key: string; bytes?: ArrayBuffer };
 
+/** Main thread -> proving worker: fetch the circuit files now, since a proof is likely to follow. Never answered. */
+export interface LoadRequest {
+  type: 'load';
+  wasm: ArtifactRef;
+  zkey: ArtifactRef;
+}
+
 /** Main thread -> proving worker. */
 export interface ProverRequest {
   type: 'prove';
@@ -93,13 +100,18 @@ export type ProverResponse =
 
 /** The part of a Worker the prover uses; a test can pass any object that behaves the same. */
 export interface ProverWorker {
-  postMessage(message: ProverRequest, transfer: Transferable[]): void;
+  postMessage(message: ProverRequest | LoadRequest, transfer: Transferable[]): void;
   addEventListener(type: 'message', listener: (event: { data: ProverResponse }) => void): void;
   addEventListener(type: 'error', listener: (event: { message?: string }) => void): void;
   terminate(): void;
 }
 
 export interface WorkerProver extends Prover {
+  /**
+   * Has the worker fetch the circuit files ahead of the first proof, which otherwise waits for 84 MB. A failure says
+   * nothing: the proof fetches them again and reports it. Asking more than once costs nothing.
+   */
+  load(): void;
   /** Stops the worker; pending proofs fail. */
   terminate(): void;
 }
@@ -166,7 +178,19 @@ export function workerProver(options: {
     return { key: name, bytes };
   };
 
+  const files = (transfer: Transferable[]) => ({
+    wasm: ref('wasm', options.wasm, transfer),
+    zkey: ref('zkey', options.zkey, transfer),
+  });
+
+  let loading = false;
   return {
+    load() {
+      if (stopped || loading) return;
+      loading = true;
+      const transfer: Transferable[] = [];
+      worker.postMessage({ type: 'load', ...files(transfer) }, transfer);
+    },
     prove(input) {
       if (stopped) return Promise.reject(stopped);
       const id = nextId++;
@@ -175,8 +199,7 @@ export function workerProver(options: {
         type: 'prove',
         id,
         input: stringifyInput(input),
-        wasm: ref('wasm', options.wasm, transfer),
-        zkey: ref('zkey', options.zkey, transfer),
+        ...files(transfer),
         ...(options.singleThread === undefined ? {} : { singleThread: options.singleThread }),
       };
       return new Promise<ProofResult>((resolve, reject) => {

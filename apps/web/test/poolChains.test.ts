@@ -45,6 +45,20 @@ describe('pool chains', () => {
     expect(poolChain('bnb')?.historyRpc).toBe('https://node.example/key');
   });
 
+  it('keeps the scan ten blocks behind on Robinhood Chain and about a minute elsewhere', async () => {
+    const { poolChain, open } = await builtWith(
+      pools('ROBINHOOD', 'ETHEREUM', 'BASE', 'OPTIMISM', 'ARBITRUM'),
+    );
+    expect(poolChain('robinhood')?.confirmations).toBe(10n);
+    const others = open.filter((id) => id !== 'robinhood').map((id) => poolChain(id)!);
+    expect(others).toHaveLength(4);
+    for (const c of others) {
+      const seconds = Number(c.confirmations) / c.blocksPerSecond;
+      expect(seconds).toBeGreaterThan(55);
+      expect(seconds).toBeLessThan(75);
+    }
+  });
+
   it('gives every chain its own coin, tokens and venue', async () => {
     const { poolChain, open } = await builtWith({
       ...pools('ROBINHOOD', 'ETHEREUM', 'BASE', 'OPTIMISM', 'ARBITRUM', 'BNB'),
@@ -57,9 +71,6 @@ describe('pool chains', () => {
     for (const c of chains) {
       expect(c.tokens.length).toBeGreaterThan(0);
       expect(c.swap?.kind).toBe('uniswap');
-      const seconds = Number(c.confirmations) / c.blocksPerSecond;
-      expect(seconds).toBeGreaterThan(55);
-      expect(seconds).toBeLessThan(75);
     }
     expect(poolChain('bnb')!.tokens.find((t) => t.symbol === 'USDT')?.decimals).toBe(18);
   });

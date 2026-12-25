@@ -159,7 +159,7 @@ describe('Wallet panel', () => {
     session.arriving = [{ amount: '5 USDC' }];
     open();
     pickPrivate();
-    expect(screen.getByText('5 USDC on its way in. About a minute.')).toBeInTheDocument();
+    expect(screen.getByText('5 USDC arrives in a few seconds.')).toBeInTheDocument();
   });
 
   it('disconnects and closes', () => {

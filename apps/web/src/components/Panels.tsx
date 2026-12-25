@@ -1,6 +1,7 @@
 import { PORTFOLIO_PATH } from '../content/pages';
 import { Link } from './Link';
 import { AllNetworksMark } from './AllNetworksMark';
+import { waitText } from '../lib/catchUp';
 import { copyText } from '../lib/copy';
 import {
   AltArrowDownLinear,
@@ -375,8 +376,8 @@ export function WalletPanel({ onClose }: { onClose: () => void }) {
               <p className="wside__note" role="status">
                 <ClockCircleBold size={16} aria-hidden="true" />
                 {due?.amount
-                  ? `${mask(due.amount)} on its way in. About a minute.`
-                  : 'Your last transaction shows here in about a minute.'}
+                  ? `${mask(due.amount)} arrives in ${waitText(chain)}.`
+                  : `Your last transaction shows here in ${waitText(chain)}.`}
               </p>
             </Reveal>
             <Reveal show={side === 'public' && balanceStatus === 'error'}>
@@ -443,7 +444,7 @@ function LocalSync() {
           found
             ? 'Your private balance is updated'
             : arriving.some((a) => !localPool?.hasScanned(a.block))
-              ? 'Not in yet. It takes about a minute.'
+              ? `Not in yet. It takes ${waitText(chain)}.`
               : 'Your private balance is up to date',
         ),
       )

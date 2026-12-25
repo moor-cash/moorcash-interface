@@ -745,7 +745,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           setAddresses((m) => ({ ...m, [id]: pool.mainAddress }));
           showLocal(pool);
           void readPaidNames(pool).catch(() => undefined);
-          // Opened within a minute of a deposit, the scan stops short of it: read on until this moment is in.
+          // Opened right after a deposit, the scan stops short of it: read on until this moment is in.
           void pool
             .head()
             .then((head) =>

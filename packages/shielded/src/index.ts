@@ -53,6 +53,7 @@ export { encodeProof, releaseProver, snarkjsProver, stringifyInput, workerProver
 export type {
   ArtifactRef,
   Groth16Proof,
+  LoadRequest,
   ProofResult,
   ProveStage,
   Prover,

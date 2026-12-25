@@ -7,11 +7,17 @@ import type { CircuitInput } from '@moor/circuits';
 import { serveProver } from '../src/proof-worker';
 import type { ProveFn } from '../src/proof-worker';
 import { workerProver } from '../src/index';
-import type { ProveStage, ProverRequest, ProverResponse, ProverWorker } from '../src/index';
+import type {
+  LoadRequest,
+  ProveStage,
+  ProverRequest,
+  ProverResponse,
+  ProverWorker,
+} from '../src/index';
 
 /** A worker and its scope wired together in one thread, with structured-clone hops and transfer lists recorded. */
 function pair(prove: ProveFn, fetchFile: typeof fetch) {
-  const toWorker: ((e: { data: ProverRequest }) => void)[] = [];
+  const toWorker: ((e: { data: ProverRequest | LoadRequest }) => void)[] = [];
   const toPage: ((e: { data: ProverResponse }) => void)[] = [];
   const transfers: Transferable[][] = [];
   let terminated = false;
@@ -74,6 +80,44 @@ describe('workerProver', () => {
       { input: { root: '5', extDataHash: '9' }, wasm: 3, zkey: 7 },
     ]);
     expect(stages).toEqual(['loading', 'witness', 'proving', 'loading', 'witness', 'proving']);
+  });
+
+  it('fetches the files ahead of a proof when asked, once, and again after a failure', async () => {
+    const fetched: string[] = [];
+    let offline = true;
+    const fetchFile = ((url: string) => {
+      fetched.push(url);
+      return offline
+        ? Promise.reject(new Error('offline'))
+        : Promise.resolve(new Response(new Uint8Array(3)));
+    }) as typeof fetch;
+    const { worker } = pair(() => Promise.resolve({ proof, publicSignals: [] }), fetchFile);
+    const prover = workerProver({ worker, wasm: '/c.wasm', zkey: '/c.zkey' });
+    const settled = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+    prover.load();
+    prover.load();
+    await settled();
+    expect(fetched).toEqual(['/c.wasm', '/c.zkey']);
+
+    offline = false;
+    await prover.prove(input);
+    expect(fetched).toEqual(['/c.wasm', '/c.zkey', '/c.wasm', '/c.zkey']);
+    await prover.prove(input);
+    expect(fetched).toHaveLength(4);
+  });
+
+  it('proves without fetching again once the files were loaded ahead', async () => {
+    const fetched: string[] = [];
+    const fetchFile = ((url: string) => {
+      fetched.push(url);
+      return Promise.resolve(new Response(new Uint8Array(3)));
+    }) as typeof fetch;
+    const { worker } = pair(() => Promise.resolve({ proof, publicSignals: [] }), fetchFile);
+    const prover = workerProver({ worker, wasm: '/c.wasm', zkey: '/c.zkey' });
+    prover.load();
+    await prover.prove(input);
+    expect(fetched).toEqual(['/c.wasm', '/c.zkey']);
   });
 
   it('transfers bytes once and names them by key afterwards, leaving the caller its copy', async () => {

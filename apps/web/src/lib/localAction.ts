@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { waitingEntryId } from './activityFacts';
-import { scannedPast } from './catchUp';
+import { scannedPast, waitIsLong, waitText } from './catchUp';
 import { useSession, type ActivityFacts, type NewActivity } from './session';
 import { chainOf, paid, relayerOf, type ChainId } from './market';
 import type { Relay, RelayerPart } from '../swap/privacy';
@@ -76,7 +76,8 @@ export function useLocalAction() {
         amount: deposited ? entry.amount.replace(/^\+/, '') : null,
       });
       // A deposit's own result line says it.
-      if (!deposited) notify('The new balance shows in about a minute.');
+      if (!deposited && waitIsLong(localPool.chain))
+        notify(`The new balance shows in ${waitText(localPool.chain)}.`);
     }
     const scanned = scannedPast(localPool, syncLocal, landed);
     // Nothing waits on this: the action is done, and the balance catches up on its own.
@@ -85,7 +86,7 @@ export function useLocalAction() {
     const sent: ActivityFacts = {
       hash: result.txHash,
       relayed: result.relayer !== null,
-      sender: result.relayer ?? walletAddress,
+      sender: result.relayer ?? result.sender ?? walletAddress,
       ...(receipt && {
         block: receipt.block,
         gas: paid(receipt.gas, chainOf(localPool.chain).native),
@@ -149,6 +150,14 @@ export function useLocalAction() {
     /** @deprecated Always empty: result lines no longer carry the proving time. Drop it from callers. */
     proofNote: '',
   };
+}
+
+/** Fetches the proving files once an amount is typed: they are 84 MB, and the action would otherwise wait for them. */
+export function useProvingFiles(pool: LocalPool | null, amount: number) {
+  const wanted = amount > 0;
+  useEffect(() => {
+    if (wanted) pool?.loadProver();
+  }, [pool, wanted]);
 }
 
 /** The relayer fees an action pays, for its history entry; nothing when the wallet sends it. */

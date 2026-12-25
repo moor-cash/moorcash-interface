@@ -63,6 +63,7 @@ const pool = (of: Wallet, sent: { to: string; time: number | null }[] = []) => (
   ...of,
   sent: () => sent,
   spendable: () => 100,
+  loadProver: () => undefined,
   planSend: () => ({ merges: 0, notes: 1, ownFee: null, mixesLabels: false }),
 });
 

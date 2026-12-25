@@ -3,11 +3,21 @@
 /// <reference path="./snarkjs.d.ts" />
 import * as snarkjs from 'snarkjs';
 
-import type { ArtifactRef, ProveStage, ProverRequest, ProverResponse, SplitFile } from './proof';
+import type {
+  ArtifactRef,
+  LoadRequest,
+  ProveStage,
+  ProverRequest,
+  ProverResponse,
+  SplitFile,
+} from './proof';
 
 /** The part of a worker's global scope this uses; a test passes a stand-in. */
 export interface ProverScope {
-  addEventListener(type: 'message', listener: (event: { data: ProverRequest }) => void): void;
+  addEventListener(
+    type: 'message',
+    listener: (event: { data: ProverRequest | LoadRequest }) => void,
+  ): void;
   postMessage(message: ProverResponse): void;
 }
 
@@ -66,8 +76,8 @@ async function fetchSplit(fetchFile: typeof fetch, file: SplitFile): Promise<Uin
 
 /**
  * Answers ProverRequests one at a time. Circuit files are kept for the worker's lifetime, by URL or by the key the
- * page sent bytes under, so only the first proof pays for fetching the 84 MB proving key. A failed fetch is not
- * kept, so the next request tries again.
+ * page sent bytes under, so only the first proof pays for fetching the 84 MB proving key, and not even that one when a
+ * LoadRequest came well before it. A failed fetch is not kept, so the next request tries again.
  */
 export function serveProver(
   scope: ProverScope,
@@ -115,6 +125,11 @@ export function serveProver(
   };
 
   scope.addEventListener('message', ({ data }) => {
+    if (data?.type === 'load') {
+      // A failure is the proof's to report.
+      for (const file of [data.wasm, data.zkey]) load(file).catch(() => undefined);
+      return;
+    }
     if (data?.type !== 'prove') return;
     // One proof at a time: snarkjs already uses every core for one, and the files load once.
     queue = queue.then(() => handle(data));

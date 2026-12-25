@@ -1,4 +1,5 @@
 import type { LocalPool } from '../private/localPool';
+import { scanDelay } from './countdown';
 import { untilAnswered } from './keepAsking';
 import type { ChainId } from './market';
 import { poolChain } from './poolChains';
@@ -14,15 +15,27 @@ export type Arriving = {
   received?: boolean;
 };
 
-/** Whether the scan stays behind the chain's head, so that new money shows after a wait (poolChains.ts). */
-export const scanLags = (chain: ChainId) => (poolChain(chain)?.confirmations ?? 0n) > 0n;
+/** A wait shorter than this needs no notice of its own. */
+const SHORT_WAIT_SECONDS = 15;
+
+/** Seconds the scan stays behind the chain's head, so that new money shows after them (poolChains.ts). */
+const waitOn = (chain: ChainId) => {
+  const on = poolChain(chain);
+  return on ? scanDelay(on) : 0;
+};
+export const waitIsLong = (chain: ChainId) => waitOn(chain) > SHORT_WAIT_SECONDS;
+/** How long new money takes to show, to end a sentence with. */
+export const waitText = (chain: ChainId) =>
+  waitIsLong(chain) ? 'about a minute' : 'a few seconds';
 
 /** The result line of a deposit. */
 export const depositedText = (amount: string, chain: ChainId) =>
-  scanLags(chain)
-    ? `${amount} deposited. Shows in about a minute.`
+  waitOn(chain) > 0
+    ? `${amount} deposited. Shows in ${waitText(chain)}.`
     : `${amount} is now in your private balance.`;
 
+/** The first looks come quickly, for a chain read a second behind its head; later ones every three seconds. */
+const FIRST_RESCAN_MS = 500;
 const RESCAN_MS = 3_000;
 /** Scans in a row that failed over what they read; a network that does not answer is waited out. */
 const RESCAN_TRIES = 40;
@@ -39,7 +52,8 @@ export async function scannedPast(
   for (let round = 0; block !== undefined && !pool.hasScanned(block); round++) {
     if (round === RESCAN_ROUNDS)
       throw new Error('The chain did not move far enough to read this block.');
-    await new Promise((resolve) => setTimeout(resolve, RESCAN_MS));
+    const wait = Math.min(FIRST_RESCAN_MS * 2 ** round, RESCAN_MS);
+    await new Promise((resolve) => setTimeout(resolve, wait));
     if (pool.isClosed()) throw new Error('This private balance was closed.');
     try {
       await untilAnswered(sync, { wanted: () => !pool.isClosed() });

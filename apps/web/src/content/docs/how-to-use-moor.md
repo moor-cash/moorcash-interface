@@ -54,7 +54,7 @@ The name belongs to one address on one chain. To use it on another chain, switch
 
 Paste a Moor address and an amount. The app builds a proof in your browser. There is no Moor fee. Who received it and how much stay hidden. Who sent it stays hidden too when a relayer sends it; send from your own wallet and that wallet is public.
 
-The person you pay sees it within seconds if their private balance is open, marked Pending for about a minute until the block is settled. To hear about payments while you are in another tab, turn on Payment alerts in Settings.
+The person you pay sees it within seconds if their private balance is open, marked Pending until the block is settled, about a second later on Robinhood Chain. To hear about payments while you are in another tab, turn on Payment alerts in Settings.
 
 <!-- with usernames -->
 

@@ -29,6 +29,19 @@ describe('scannedPast', () => {
     expect(s.sync).toHaveBeenCalledTimes(3);
   });
 
+  it('looks soon after the transaction, then less often', async () => {
+    const s = scan({ step: 0 });
+    void scannedPast(s.pool, s.sync, 25).catch(() => undefined);
+    const looks: number[] = [];
+    for (let second = 1; second <= 12; second++) {
+      await vi.advanceTimersByTimeAsync(1_000);
+      looks.push(s.sync.mock.calls.length);
+    }
+    s.close();
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(looks).toEqual([1, 2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 5]);
+  });
+
   it('asks nothing when the block is already in or unknown', async () => {
     const s = scan({ from: 50 });
     await scannedPast(s.pool, s.sync, 25);
@@ -67,7 +80,7 @@ describe('scannedPast', () => {
     const s = scan({ step: 0 });
     const done = scannedPast(s.pool, s.sync, 5);
     const ended = expect(done).rejects.toThrow('closed');
-    await vi.advanceTimersByTimeAsync(3_000);
+    await vi.advanceTimersByTimeAsync(500);
     s.close();
     await vi.advanceTimersByTimeAsync(3_000);
     await ended;
