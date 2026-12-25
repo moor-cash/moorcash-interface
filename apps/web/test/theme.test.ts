@@ -15,17 +15,17 @@ async function firstPaint() {
 describe('theme', () => {
   beforeEach(() => localStorage.clear());
 
-  it('is dark until the visitor picks another', async () => {
-    expect(readThemePref()).toBe('dark');
-    expect(await firstPaint()).toBe('dark');
+  it('is light until the visitor picks another', async () => {
+    expect(readThemePref()).toBe('light');
+    expect(await firstPaint()).toBe('light');
   });
 
   it('keeps a saved choice, the same before the app loads and after', async () => {
-    localStorage.setItem('moor.theme', 'light');
-    expect(readThemePref()).toBe('light');
-    expect(await firstPaint()).toBe('light');
-    localStorage.setItem('moor.theme', 'nonsense');
+    localStorage.setItem('moor.theme', 'dark');
     expect(readThemePref()).toBe('dark');
     expect(await firstPaint()).toBe('dark');
+    localStorage.setItem('moor.theme', 'nonsense');
+    expect(readThemePref()).toBe('light');
+    expect(await firstPaint()).toBe('light');
   });
 });

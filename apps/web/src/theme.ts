@@ -9,11 +9,11 @@ const darkQuery = () => window.matchMedia('(prefers-color-scheme: dark)');
 export function readThemePref(): ThemePref {
   try {
     const saved = localStorage.getItem(KEY);
-    if (saved === 'light' || saved === 'system') return saved;
+    if (saved === 'dark' || saved === 'system') return saved;
   } catch {
     // Storage blocked: the default applies.
   }
-  return 'dark';
+  return 'light';
 }
 
 function apply(pref: ThemePref) {

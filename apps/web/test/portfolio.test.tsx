@@ -597,8 +597,10 @@ describe('portfolio before a wallet is connected', () => {
     expect(namesIn('Private')).toHaveLength(3);
     expect(namesIn('Public')).toHaveLength(4);
     expect(namesIn('Private')).toContain('Ethereum');
-    const split = screen.getByRole('region', { name: 'Private vs Public' });
-    expect(split).toHaveTextContent(/Private[\d.]+%\$[\d,.]+.*Public[\d.]+%\$[\d,.]+/);
+    for (const side of ['Private', 'Public'])
+      expect(screen.getByRole('region', { name: side })).toHaveTextContent(
+        new RegExp(`^${side}[\\d.]+%\\$[\\d,.]+`),
+      );
     const perf = screen.getByRole('region', { name: 'Performance' });
     expect(perf).not.toHaveTextContent('—');
     const recent = screen.getByRole('region', { name: 'Recent activity' });

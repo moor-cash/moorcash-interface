@@ -437,6 +437,32 @@ describe('scanner', () => {
       expect(await scanner.incoming()).toHaveLength(0);
     });
 
+    it('takes what an account pays to its own given-out address as a payment', async () => {
+      const pool = new FakePool();
+      const main = toBob();
+      const scanner = await Scanner.open({
+        keys: bob,
+        domain,
+        source: pool,
+        store: new MemoryStore(),
+        startBlock: 100n,
+        pageSize: 50n,
+        confirmations: 2n,
+        mainDiversifier: main.diversifier,
+      });
+      pool.transact([
+        [main, 5n, USDC],
+        [toBob(), 9n, USDC],
+      ]);
+      await scanner.sync();
+      expect(await scanner.incoming()).toMatchObject([{ value: 5n }]);
+      pool.block += 2n;
+      await scanner.sync();
+      expect(scanner.paidToSelf()).toMatchObject([{ note: { value: 5n } }]);
+      expect(scanner.sent()).toHaveLength(0);
+      expect(scanner.balance(USDC)).toBe(14n);
+    });
+
     it('reads nothing while the scan is more than a page behind', async () => {
       const pool = new FakePool();
       const scanner = await openFor(alice, pool);

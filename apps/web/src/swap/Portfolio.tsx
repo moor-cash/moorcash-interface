@@ -605,10 +605,10 @@ function silentText(silent: ChainId[]) {
 type PrivState = 'ok' | 'loading' | 'locked' | 'soon';
 
 /**
- * How the balance splits between the private pool and the public wallet, side by side: each one's total and share,
- * over a bar of the tokens it is made of.
+ * The balance in the private pool and the one in the public wallet, a card each: its total and share, over a bar of the
+ * tokens it is made of.
  */
-function SplitCard({
+function SideCards({
   id,
   priv,
   pub,
@@ -653,33 +653,29 @@ function SplitCard({
     const text = percentText(side === 'private' ? share : 1 - share);
     return hidden ? mask(text) : <RollingNumber value={text} />;
   };
-  return (
-    <section className="pfd__card pfd__split pfd__sec" style={secIndex(2)} aria-labelledby={id}>
+  return (['private', 'public'] as const).map((side) => (
+    <section
+      key={side}
+      className="pfd__card pfd__split pfd__sec"
+      style={secIndex(2)}
+      aria-labelledby={`${id}-${side}`}
+    >
       <header className="pfd__card-head">
-        <h2 id={id}>
+        <h2 id={`${id}-${side}`}>
           <SecMark />
-          Private vs Public
+          {SIDE_NAME[side]}
         </h2>
+        <p className="pfd__split-pct">{pctOf(side)}</p>
       </header>
-      <div className="pfd__sides">
-        {(['private', 'public'] as const).map((side) => (
-          <div key={side} className="pfd__side">
-            <dl className="pfd__side-sum">
-              <dt>{SIDE_NAME[side]}</dt>
-              <dd className="pfd__split-pct">{pctOf(side)}</dd>
-              <dd className="pfd__split-val">{valueOf(side)}</dd>
-            </dl>
-            <TokenBar
-              name={SIDE_NAME[side]}
-              parts={hidden || (side === 'private' && privState !== 'ok') ? [] : parts[side]}
-              money={usd}
-              percent={percentText}
-            />
-          </div>
-        ))}
-      </div>
+      <p className="pfd__split-val">{valueOf(side)}</p>
+      <TokenBar
+        name={SIDE_NAME[side]}
+        parts={hidden || (side === 'private' && privState !== 'ok') ? [] : parts[side]}
+        money={usd}
+        percent={percentText}
+      />
     </section>
-  );
+  ));
 }
 
 /** The connect banner over the sample wallet, on a faint dot grid. */
@@ -1508,8 +1504,8 @@ export function Portfolio({
         ))}
       </nav>
 
-      <div className="pfd__pair">
-        <SplitCard
+      <div className="pfd__trio">
+        <SideCards
           id={`${uid}-split`}
           priv={unlocked ? privTotal : null}
           pub={pubTotal}

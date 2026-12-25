@@ -3,10 +3,10 @@
 // src/theme.ts reads and writes the same key; keep the two in step.
 /* global document, window */
 (function () {
-  var pref = 'dark';
+  var pref = 'light';
   try {
     var saved = localStorage.getItem('moor.theme');
-    if (saved === 'light' || saved === 'system') pref = saved;
+    if (saved === 'dark' || saved === 'system') pref = saved;
   } catch {
     // Storage blocked: stay on the default.
   }

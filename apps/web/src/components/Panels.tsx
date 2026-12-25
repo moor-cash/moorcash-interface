@@ -24,6 +24,7 @@ import {
   type CSSProperties,
 } from 'react';
 import { AnimatePresence, m } from 'motion/react';
+import type { PaidName } from '@moor/shielded';
 import { DURATION, exitTween, POPOVER, SPRING, tween } from '../lib/motion';
 import { useListFlip } from '../lib/listFlip';
 import { useDialogFocus, useExit, useFlash, usePopover } from '../lib/hooks';
@@ -48,6 +49,7 @@ import { NETWORKS } from '../lib/onchain';
 import { useMask, useSession } from '../lib/session';
 import { usePoolLive } from '../lib/pool';
 import { nameWhenPaid } from '../lib/recipient';
+import { useSeeHistory } from '../lib/newMoney';
 import { useAddressName } from '../lib/usernames';
 import { shortMoor } from '../lib/address';
 import { tokenTone } from '../lib/tokenTone';
@@ -253,8 +255,8 @@ function Holdings({
 
 type Side = 'private' | 'public';
 const SIDES: { value: Side; label: string }[] = [
-  { value: 'private', label: 'Private' },
   { value: 'public', label: 'Public' },
+  { value: 'private', label: 'Private' },
 ];
 
 export function WalletPanel({ onClose }: { onClose: () => void }) {
@@ -718,6 +720,7 @@ function HistoryList({
   net: NetFilter;
   onNet: (n: NetFilter) => void;
 }) {
+  const { paidNames } = useSession();
   const list = useRef<HTMLDivElement>(null);
   // Coming back from an entry puts focus on the row it was opened from.
   useEffect(() => {
@@ -789,7 +792,7 @@ function HistoryList({
                           <span className="sr-only">{chainOf(a.chain).name}</span>
                         </span>
                       )}
-                      <span className="hist__who">{counterparty(a)}</span>
+                      <span className="hist__who">{counterparty(a, paidNames[a.chain] ?? [])}</span>
                       {a.status !== 'Completed' && (
                         <span className={`status status--${a.status.toLowerCase()}`}>
                           {a.status}
@@ -831,10 +834,12 @@ const KIND_DONE: Record<Activity['kind'], string> = {
 };
 
 /** Who was on the other side, or where a swap took place. Older entries kept only their one-line summary. */
-function counterparty(a: Activity) {
+function counterparty(a: Activity, paid: readonly PaidName[]) {
   if (a.kind === 'Swap') return 'Private';
   if (a.kind === 'Deposit') return a.from ? `From ${short(a.from)}` : a.title;
-  return a.to && a.to !== PRIVATE_BALANCE ? `To ${short(a.to)}` : a.title;
+  if (!a.to || a.to === PRIVATE_BALANCE) return a.title;
+  const name = a.kind === 'Send' ? nameWhenPaid(paid, a.to, a.time) : null;
+  return `To ${name ? `@${name}` : short(a.to)}`;
 }
 
 const toWallet = (a: Activity) => !!a.to?.startsWith('0x') || /To 0x/.test(a.title);
@@ -1065,7 +1070,8 @@ const historyViews = {
 };
 
 export function HistoryPanel({ onClose }: { onClose: () => void }) {
-  const { connected, unlocked, allActivity } = useSession();
+  const { connected, unlocked, allActivity, walletAddress } = useSession();
+  useSeeHistory(walletAddress, allActivity);
   const live = usePoolLive();
   const openSign = useOpenSign();
   const [openId, setOpenId] = useState<string | null>(null);

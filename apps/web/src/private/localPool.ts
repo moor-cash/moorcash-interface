@@ -100,7 +100,7 @@ import { depositLimit, POOL_ERRORS, poolError } from './poolErrors';
 import { rememberChecked, signedBefore } from './keyRootCheck';
 import { keyRootChainOf } from './keyRootChain';
 import { loadKeyRoot, saveKeyRoot } from './keyRootSession';
-import { mainAddressOf } from './mainAddress';
+import { mainAddressOf, mainDiversifierOf } from './mainAddress';
 import { inPages, steadySource } from './scanSource';
 
 /**
@@ -1445,11 +1445,18 @@ export async function openLocalPool(
     /** The chain's newest block, which the scan stays behind. */
     head: async () => Number(await client.getBlockNumber({ cacheTime: 0 })),
     isClosed: () => closed,
-    /** Payments sent to other Moor addresses, newest first. */
-    sent: (): LocalSent[] =>
-      scanner
-        .sent()
-        .reverse()
+    /** Payments sent to a Moor address, this account's own included, newest first. */
+    sent: (): LocalSent[] => {
+      const swapped = new Set(scanner.swaps().map((s) => s.blockNumber));
+      const toSelf = scanner.paidToSelf().map((n) => ({
+        ...n,
+        recipient: mainAddress,
+        value: n.note.value,
+        assetId: n.note.assetId,
+        swap: swapped.has(n.blockNumber) ? n.position : undefined,
+      }));
+      return [...scanner.sent(), ...toSelf]
+        .sort((a, b) => b.position - a.position)
         .flatMap((p) => {
           const token = assetMap().get(p.assetId);
           if (!token) return [];
@@ -1465,12 +1472,15 @@ export async function openLocalPool(
               viaSwap: p.swap !== undefined,
             },
           ];
-        }),
-    /** Payments from other people, newest first. */
+        });
+    },
+    /** Payments to this account's Moor address, newest first. */
     received: (): LocalReceived[] => {
-      const settled = scanner
-        .notes({ includeSpent: true })
-        .filter((n) => n.received)
+      const settled = [
+        ...scanner.notes({ includeSpent: true }).filter((n) => n.received),
+        ...scanner.paidToSelf(),
+      ]
+        .sort((a, b) => a.position - b.position)
         .map((n) => ({ ...n, value: n.note.value, assetId: n.note.assetId, pending: false }));
       const ahead = incoming
         .filter((p) => p.blockNumber >= scanner.next)
@@ -1895,6 +1905,7 @@ async function openScan(
         confirmations: chain.confirmations,
         startBlock: chain.fromBlock,
         pageSize: chain.pageSize,
+        mainDiversifier: mainDiversifierOf(keys),
       });
       await scanner.sync();
       return { store, scanner };

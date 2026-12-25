@@ -25,7 +25,7 @@ export interface OwnedNote {
   time?: bigint;
   /** The same for the block that spent it; missing while the note is unspent. */
   spentTime?: bigint;
-  /** For a received note: the transaction that paid it. Missing from notes saved before it was kept. */
+  /** The transaction that made the note. Missing from notes saved before it was kept. */
   transactionHash?: Hex;
 }
 

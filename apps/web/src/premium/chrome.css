@@ -304,3 +304,45 @@
     transition: none;
   }
 }
+
+/* ---- New money ----
+   A red dot on the way into History until it is opened; a thin ring in the surface's colour lifts it off the glyph. */
+:is(.pill, .tabbar > *):has(> .newdot) {
+  position: relative;
+}
+.newdot {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #e5484d;
+  box-shadow: 0 0 0 2px var(--newdot-on, var(--bg));
+  animation: newdot-in var(--d-base) var(--ease-out);
+}
+@keyframes newdot-in {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .newdot {
+    animation: none;
+  }
+}
+.pill > .newdot {
+  --newdot-on: var(--pill);
+  top: 9px;
+  left: 27px;
+}
+.tabbar .newdot {
+  top: 8px;
+  left: calc(50% + 8px);
+}
+.atile__label .newdot {
+  position: static;
+  display: inline-block;
+  margin-left: 8px;
+  vertical-align: 1px;
+  box-shadow: none;
+}

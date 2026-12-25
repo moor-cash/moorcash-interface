@@ -150,6 +150,7 @@ describe('the wallet button in the header', () => {
           switchingTo: null,
           connectError: '',
           hideBalances: false,
+          newMoney: false,
           ...status,
         }}
       >

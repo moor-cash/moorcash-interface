@@ -10,6 +10,7 @@ import { getAddress, hexToBytes, zeroAddress } from 'viem';
 import type { Address, Hex } from 'viem';
 
 import { encodeAddress } from './address';
+import { bytesEqual } from './bytes';
 import { decryptNote, decryptOutgoing } from './encryption';
 import { parseFollowUpMemo } from './follow-up-memo';
 import { parseWithdrawalMemos } from './withdrawal-memo';
@@ -137,6 +138,11 @@ export interface ScannerOptions {
    * deeper than this needs a rescan from a fresh store. Pass 0n only for a chain that cannot reorg, such as a local node.
    */
   confirmations?: bigint;
+  /**
+   * Diversifier of the address the account gives out. Change goes to a fresh one each time, so a note the account
+   * makes at this one is a payment to itself, not change.
+   */
+  mainDiversifier?: Uint8Array;
 }
 
 /** A payment to this account in a block the scan still stays behind: it cannot be spent yet, and a reorg can undo it. */
@@ -335,9 +341,9 @@ export class Scanner {
     let nullifiers: bigint[] = [];
     let output = 0;
     let mine = false;
-    let paid: IncomingPayment[] = [];
+    let paid: (IncomingPayment & { atMain: boolean })[] = [];
     const finish = () => {
-      if (!mine) payments.push(...paid);
+      payments.push(...paid.filter((p) => !mine || p.atMain).map(({ atMain: _, ...p }) => p));
       mine = false;
       paid = [];
     };
@@ -365,6 +371,7 @@ export class Scanner {
       const opened = decryptNote(event.ciphertext, keys, context);
       if (opened === undefined || opened.note.value === 0n) continue;
       paid.push({
+        atMain: this.isMain(opened.diversifier),
         position: event.leafIndex,
         value: opened.note.value,
         assetId: opened.note.assetId,
@@ -482,6 +489,16 @@ export class Scanner {
     return this.sentPayments.map((p) => ({ ...p }));
   }
 
+  /** Notes this account paid to the address it gives out itself, oldest first. Neither `sent` nor `received`. */
+  paidToSelf(): OwnedNote[] {
+    return this.owned.filter((n) => !n.received && this.isMain(n.diversifier));
+  }
+
+  private isMain(diversifier: Uint8Array): boolean {
+    const { mainDiversifier } = this.options;
+    return mainDiversifier !== undefined && bytesEqual(mainDiversifier, diversifier);
+  }
+
   /** This account's Private Swaps, oldest first. */
   swaps(): SwapRecord[] {
     return this.swapRecords.map((s) => ({ ...s }));
@@ -538,7 +555,6 @@ export class Scanner {
       if (!txn.mine) {
         for (const note of txn.owned) {
           note.received = true;
-          if (txn.transactionHash !== undefined) note.transactionHash = txn.transactionHash;
         }
       }
       const swapPosition = txn.swap && txn.mine ? txn.firstPosition : undefined;
@@ -731,7 +747,12 @@ export class Scanner {
     opened: NonNullable<ReturnType<typeof decryptNote>>,
     rho: bigint,
     position: number,
-    event: { commitment: bigint; blockNumber: bigint; blockTimestamp?: bigint },
+    event: {
+      commitment: bigint;
+      blockNumber: bigint;
+      blockTimestamp?: bigint;
+      transactionHash?: Hex;
+    },
   ): OwnedNote {
     const owned: OwnedNote = {
       note: opened.note,
@@ -742,6 +763,7 @@ export class Scanner {
       memo: opened.memo,
       blockNumber: event.blockNumber,
       ...(event.blockTimestamp !== undefined && { time: event.blockTimestamp }),
+      ...(event.transactionHash !== undefined && { transactionHash: event.transactionHash }),
       spent: false,
     };
     this.track(owned);

@@ -89,6 +89,7 @@ vi.mock('../src/lib/session', async (importOriginal) => {
       allActivity: activity,
       chain: 'local',
       walletAddress: wallet,
+      paidNames: {},
     }),
   };
 });

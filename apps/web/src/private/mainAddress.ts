@@ -9,6 +9,10 @@ import { concat, hexToBytes, keccak256, toHex } from 'viem';
 export function mainAddressOf(
   keys: Pick<ViewingKeys, 'chain' | 'ownerKey' | 'ivk' | 'ovk'>,
 ): string {
+  return encodeAddress(newPaymentAddress(keys, mainDiversifierOf(keys)));
+}
+
+export function mainDiversifierOf(keys: Pick<ViewingKeys, 'ovk'>): Uint8Array {
   const seed = keccak256(concat([toHex('moor/main-address/v1'), toHex(keys.ovk)]));
-  return encodeAddress(newPaymentAddress(keys, hexToBytes(seed).slice(0, DIVERSIFIER_BYTES)));
+  return hexToBytes(seed).slice(0, DIVERSIFIER_BYTES);
 }

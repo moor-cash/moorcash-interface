@@ -4,6 +4,7 @@ import { AltArrowDownLinear } from './icons';
 import { ActionTile } from './ActionTile';
 import { LINK_GROUPS, NAV_GLYPHS, TABS, type HeaderPanel, type Page, type Tab } from './navItems';
 import { Link } from './Link';
+import { NewMoneyDot } from './NewMoneyDot';
 import { Overlay } from './Overlay';
 import { ThemeRow } from './PrefsMenu';
 import { Reveal } from './Presence';
@@ -79,7 +80,12 @@ export function MobileMenu({
           {rows.map((r) => (
             <li key={r.label}>
               <ActionTile
-                label={r.label}
+                label={
+                  <>
+                    {r.label}
+                    {r.glyph === 'history' && <NewMoneyDot />}
+                  </>
+                }
                 icon={NAV_GLYPHS[r.glyph].icon}
                 className={`ic--${NAV_GLYPHS[r.glyph].hue}`}
                 aria-current={r.current ? 'page' : undefined}

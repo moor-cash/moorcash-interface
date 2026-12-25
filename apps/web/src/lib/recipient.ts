@@ -82,7 +82,7 @@ export function useRecipient(address: string | null): RecipientCheck | null {
 
 /** The name an address had when it was paid: the first one kept from then on. */
 export function nameWhenPaid(
-  paidNames: PaidName[],
+  paidNames: readonly PaidName[],
   address: string,
   time: number | undefined,
 ): string | null {

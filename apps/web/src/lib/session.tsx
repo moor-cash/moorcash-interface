@@ -22,6 +22,7 @@ import {
   type ChainId,
 } from './market';
 import { alertOutside, arrivalText, watchPool } from './arrivals';
+import { startSeeing, useNewMoney } from './newMoney';
 import { keepAsking, unanswered, untilAnswered } from './keepAsking';
 import type { Move } from './portfolioHistory';
 import { shortHex } from './address';
@@ -224,6 +225,8 @@ export type SessionStatus = Pick<
   | 'connectError'
 > & {
   hideBalances: boolean;
+  /** Money came in since History was last open. */
+  newMoney: boolean;
 };
 
 // eslint-disable-next-line react-refresh/only-export-components -- exported so tests can stand in for the provider
@@ -276,7 +279,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const now = useRef({ account, rpc: settings.rpc, chain, settings });
   useEffect(() => {
     now.current = { account, rpc: settings.rpc, chain, settings };
-  }, [account, settings.rpc]);
+  }, [account, chain, settings]);
   const [walletChain, setWalletChain] = useState<number | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [allLoading, setAllLoading] = useState(false);
@@ -491,6 +494,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const list = pool.received();
       const before = told.current.get(pool);
       told.current.set(pool, new Set([...(before ?? []), ...list.map((r) => r.id)]));
+      if (!before) startSeeing(pool.account, pool.chain, list);
       const fresh = before ? list.filter((r) => !before.has(r.id)) : [];
       if (fresh.length === 0) return;
       const { chain: current, settings: s } = now.current;
@@ -946,6 +950,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     });
   }, [openLocal, account, chain, here, settings.rpc]);
 
+  const newMoney = useNewMoney(value.walletAddress, value.allActivity);
   const status = useMemo<SessionStatus>(
     () => ({
       connected: value.connected,
@@ -957,6 +962,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       switchingTo: value.switchingTo,
       connectError: value.connectError,
       hideBalances: value.settings.hideBalances,
+      newMoney,
     }),
     [
       value.connected,
@@ -968,6 +974,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       value.switchingTo,
       value.connectError,
       value.settings.hideBalances,
+      newMoney,
     ],
   );
 

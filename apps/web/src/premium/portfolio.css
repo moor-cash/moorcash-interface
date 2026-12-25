@@ -41,54 +41,57 @@
   inset: -8px 0;
 }
 
-/* ---- Private vs Public ----
-   The two sides stand next to each other in equal columns, so every line has its pair at the same height: name and
-   share, total, bar, then the tokens. */
-.pfd__sides {
+/* ---- Private, Public and Performance ----
+   Three equal cards in a row; without the room, the two balances stay side by side over the returns. Name and share,
+   total, bar and tokens sit at the same heights in both balances. */
+.pfd__trio {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 32px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+.pfd__split > * {
   width: 100%;
 }
-.pfd__side {
-  display: grid;
-  gap: 16px;
-  align-content: start;
-  min-width: 0;
-}
-.pfd__side-sum {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 4px 8px;
-  margin: 0;
-}
-.pfd__side-sum > * {
-  margin: 0;
-  font-size: var(--fs-ui);
-  line-height: 20px;
-  white-space: nowrap;
-}
-.pfd__side-sum > dt {
-  color: var(--ink-2);
-}
-.pfd__side-sum > .pfd__split-pct {
-  color: var(--ink-3);
+.pfd__split-pct {
   font-variant-numeric: tabular-nums;
 }
-.pfd__side-sum > .pfd__split-val {
+.pfd__card .pfd__split-val {
   display: flex;
-  grid-column: 1 / -1;
   align-items: center;
   min-height: 28px;
+  margin: 0;
   font-size: var(--fs-xl);
   line-height: 28px;
   font-weight: var(--fw-ui);
   letter-spacing: -0.01em;
+  white-space: nowrap;
 }
-.pfd__side-sum .pfd__link,
-.pfd__side-sum .pfd__soft {
+.pfd__split-val .pfd__link,
+.pfd__split-val .pfd__soft {
   font-size: var(--fs-ui);
   letter-spacing: 0;
+}
+@media (max-width: 960px) {
+  .pfd__trio {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .pfd__trio > .pfd__perf {
+    grid-column: 1 / -1;
+  }
+}
+/* Half a phone holds the name and the share on one line only without the mark. */
+@media (max-width: 480px) {
+  .pfd__split .pfd__card-head {
+    flex-wrap: nowrap;
+  }
+  .pfd__split .pfd__sec-mark {
+    display: none;
+  }
+}
+@media (max-width: 359px) {
+  .pfd__trio {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 /* One bar a side, opening left to right once after the card has landed. A thin gap parts the colours, and a tiny
@@ -188,10 +191,10 @@
   font-variant-numeric: tabular-nums;
 }
 @media (max-width: 480px) {
-  .pfd__sides {
-    gap: 24px;
+  .pfd__trio {
+    gap: 12px;
   }
-  .pfd__side-sum > .pfd__split-val {
+  .pfd__card .pfd__split-val {
     font-size: var(--fs-lg);
   }
 }

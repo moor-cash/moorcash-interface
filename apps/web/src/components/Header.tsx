@@ -12,6 +12,7 @@ import { NavMenu } from './NavMenu';
 import { LINK_GROUPS, NAV_GLYPHS, TABS, type HeaderPanel, type Page, type Tab } from './navItems';
 import { ActionTile } from './ActionTile';
 import { IconChip } from './IconChip';
+import { NewMoneyDot } from './NewMoneyDot';
 import { PrefsMenu } from './PrefsMenu';
 import { Socials } from './Socials';
 
@@ -310,10 +311,14 @@ export function Header({
                 className="pill top__wide"
                 onClick={() => onPanel('history')}
                 aria-haspopup="dialog"
-                aria-label="History"
               >
                 <HistoryLinear size={20} aria-hidden="true" />
-                <span className="pill__text">History</span>
+                {/* The word leaves the pill on narrow screens; the name stays for a screen reader. */}
+                <span className="pill__text" aria-hidden="true">
+                  History
+                </span>
+                <span className="sr-only">History</span>
+                <NewMoneyDot />
               </m.button>
               <m.button
                 variants={pillMotion}
