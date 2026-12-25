@@ -383,7 +383,7 @@ function PayeeRow({
       <Pop show={!!onRemove} className="fanout__xwrap">
         <button
           type="button"
-          className="chip chip--xs fanout__x"
+          className="fanout__x"
           aria-label={`Remove address ${n}`}
           onClick={onRemove}
         >
@@ -500,9 +500,6 @@ export function Fanout({
           <Reveal show={!!note}>
             <p className="fanout__note">{note}</p>
           </Reveal>
-          <p className="field__hint">
-            Onchain, only the swap shows. Who gets the {plainSymbol(to)} and how much stays private.
-          </p>
         </div>
       </Reveal>
     </div>

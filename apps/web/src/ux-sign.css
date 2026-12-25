@@ -78,16 +78,6 @@
 .sigdlg__retry .act {
   width: 100%;
 }
-
-/* The prompts in the wallet panel and history that open it. */
-.wcard__val--soft {
-  font-size: var(--fs-ui);
-  color: var(--ink-2);
-}
-.wsec__sign {
-  justify-self: start;
-  margin-top: 8px;
-}
 .hist-empty__act {
   margin-top: 16px;
 }

@@ -903,33 +903,6 @@ body .bmenu .bmenu__legal {
   font-size: var(--fs-xs);
 }
 
-/* ---- Wallet panel: one step smaller type and figures throughout. ---- */
-body .wcard__who b,
-body .wsec > h3,
-body .hold__name b,
-body .hold__amt b {
-  font-size: var(--fs-ui);
-}
-body .wcard__who span,
-body .wcard__state,
-body .wcard__val,
-body .wcard__val--muted,
-body .wsec__sub {
-  font-size: var(--fs-sm);
-}
-body .hold__name span,
-body .hold__amt span {
-  font-size: var(--fs-xs);
-}
-body .hold__total {
-  font-size: var(--fs-xl);
-  letter-spacing: -0.01em;
-}
-body .wsec .split__btn,
-body .split--one .split__btn {
-  min-height: 44px;
-  font-size: var(--fs-ui);
-}
 body .drawer__head h2 {
   font-size: var(--fs-base);
 }

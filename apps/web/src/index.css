@@ -1011,119 +1011,6 @@ p {
   }
 }
 
-.wcard {
-  display: grid;
-  gap: 10px;
-  padding: 16px;
-  border-radius: var(--r-md);
-  background: var(--well);
-}
-.wcard__row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 4px;
-}
-.wcard__badge {
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  border-radius: var(--r-sm);
-  background: var(--box);
-  box-shadow: inset 0 0 0 1px var(--line);
-}
-.wcard__who {
-  display: grid;
-  flex: 1;
-  line-height: var(--lh-heading);
-}
-.wcard__who span,
-.wsec__sub {
-  font-size: var(--fs-sm);
-  color: var(--ink-2);
-}
-.wcard__state {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: var(--fs-sm);
-  font-weight: var(--fw-ui);
-}
-.wcard__addr {
-  display: grid;
-  grid-template-columns: 52px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 10px;
-  min-height: 52px;
-  padding: 8px 8px 8px 14px;
-  border-radius: var(--r-sm);
-  background: var(--box);
-  font-size: var(--fs-base);
-  font-weight: var(--fw-ui);
-  font-variant-numeric: tabular-nums;
-}
-.wcard__kind {
-  font-size: var(--fs-xs);
-  font-weight: var(--fw-ui);
-  color: var(--ink-2);
-}
-.wcard__val {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.wcard__val--muted {
-  grid-column: 2 / -1;
-  font-size: var(--fs-sm);
-  font-weight: var(--fw-ui);
-  color: var(--ink-2);
-}
-.wcard__acts {
-  display: flex;
-  gap: 6px;
-}
-.wcard__note {
-  font-size: var(--fs-xs);
-  line-height: var(--lh-ui);
-  color: var(--ink-2);
-}
-
-.wsec {
-  display: grid;
-  gap: 6px;
-}
-.wsec h3 {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-size: var(--fs-base);
-  font-weight: var(--fw-head);
-}
-.hold__total {
-  margin-top: 6px;
-  font-size: var(--fs-2xl);
-  font-weight: var(--fw-ui);
-  letter-spacing: var(--track-display);
-  font-variant-numeric: tabular-nums;
-}
-.hold {
-  display: grid;
-  margin: 6px 0 0;
-  padding: 0;
-  list-style: none;
-}
-.hold li {
-  padding: 10px 0;
-  border-top: 1px solid var(--line);
-}
-.hold__row {
-  display: grid;
-  grid-template-columns: auto 1fr auto;
-  gap: 12px;
-  align-items: center;
-}
-
 /* Privacy mark: a green checked shield for private, a globe in muted ink for public. */
 .shield {
   flex: none;
@@ -1139,155 +1026,12 @@ p {
 .act--accent .shield {
   --shield-tone: var(--accent-ink);
 }
-
-/* Two buttons cut by one diagonal seam. Each half is clipped on its inner edge; the overlap leaves a slanted gap. */
-.split {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-}
-.split__btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  height: 56px;
-  font-size: var(--fs-base);
-  font-weight: var(--fw-ui);
-  background: var(--accent);
-  color: var(--accent-ink);
-  transition:
-    filter var(--d-fast) var(--ease-out),
-    transform var(--press);
-}
-.split__btn:active:not(:disabled) {
-  transform: scale(0.98);
-}
-/* The shield hops a little on hover; the private one also tilts, as if closing. */
-.split__btn .shield {
-  transition: transform var(--d-base) var(--ease-out);
-}
-@media (hover: hover) and (pointer: fine) {
-  .split__btn:hover:not(:disabled) .shield {
-    transform: translateY(-2px) scale(1.12);
-  }
-  .split__btn--private:hover:not(:disabled) .shield {
-    transform: translateY(-2px) scale(1.12) rotate(-8deg);
-  }
-}
-.split__btn--private {
-  padding-right: 14px;
-  border-radius: var(--r-md) 0 0 var(--r-md);
-  clip-path: polygon(0 0, 100% 0, calc(100% - 18px) 100%, 0 100%);
-}
-.split__btn--public {
-  margin-left: -12px;
-  padding-left: 22px;
-  border-radius: 0 var(--r-md) var(--r-md) 0;
-  clip-path: polygon(18px 0, 100% 0, 100% 100%, 0 100%);
-}
-/* Both halves are lime; the open one goes a shade deeper so the chosen direction still reads. */
-@media (hover: hover) and (pointer: fine) {
-  .split__btn:hover:not(:disabled) {
-    filter: brightness(1.06);
-  }
-}
-.split__btn[aria-pressed='true'] {
-  background: var(--accent-deep);
-}
-/* On the lime fill a green shield would vanish, so it takes the button's ink like any filled button. */
-.split__btn .shield {
-  --shield-tone: var(--accent-ink);
-}
-.split__btn:disabled .shield {
-  --shield-tone: var(--ink-3);
-}
-.split__btn:disabled {
-  background: var(--well);
-  color: var(--ink-3);
-  cursor: not-allowed;
-}
-/* A single half has no seam to cut. */
-.split--one {
-  grid-template-columns: 1fr;
-}
-.split--one .split__btn {
-  border-radius: var(--r-md);
-}
-
-/* The form unrolls from the buttons; its rows follow a beat apart. Switching direction remounts it and replays. */
-.move {
-  display: grid;
-  gap: 10px;
-  padding: 16px;
-  border-radius: var(--r-md);
-  background: var(--well);
-  transform-origin: top center;
-  animation: unroll 0.36s var(--out) both;
-}
-.move > * {
-  animation: rise-in 0.4s var(--out) both;
-}
-.move > :nth-child(2) {
-  animation-delay: 0.04s;
-}
-.move > :nth-child(3) {
-  animation-delay: 0.08s;
-}
-.move > :nth-child(n + 4) {
-  animation-delay: 0.12s;
-}
-@keyframes unroll {
-  from {
-    opacity: 0;
-    clip-path: inset(0 0 100% 0 round 16px);
-    transform: translateY(-6px);
-  }
-  to {
-    opacity: 1;
-    clip-path: inset(0 0 0 0 round 16px);
-    transform: none;
-  }
-}
 @keyframes rise-in {
   from {
     opacity: 0;
     transform: translateY(6px);
   }
 }
-.move__route {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: var(--fs-sm);
-  font-weight: var(--fw-ui);
-}
-.move__route span {
-  color: var(--ink-3);
-  margin: 0 4px;
-}
-.move__arrow {
-  display: inline-block;
-  animation: nudge 1.6s var(--ease) infinite;
-}
-@keyframes nudge {
-  0%,
-  100% {
-    transform: translateX(-2px);
-    opacity: 0.6;
-  }
-  50% {
-    transform: translateX(3px);
-    opacity: 1;
-  }
-}
-.move[data-busy='true'] {
-  pointer-events: none;
-}
-.move[data-busy='true'] > :not(button) {
-  opacity: 0.55;
-  transition: opacity var(--d-slow) var(--out);
-}
-
 /* Waiting for the wallet: a spinner plus a slow sheen across the button. */
 .act {
   position: relative;
@@ -1334,49 +1078,9 @@ p {
     transform: rotate(360deg);
   }
 }
-
-/* Done: a check draws itself, the line holds, then fades. Changed figures bump once. */
-.moved {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 12px 14px;
-  border-radius: var(--r-md);
-  background: var(--well);
-  font-size: var(--fs-ui);
-  font-weight: var(--fw-ui);
-  animation:
-    rise-in 0.35s var(--out) both,
-    fade-out 0.4s 2.2s var(--ease) forwards;
-}
-.moved svg {
-  flex: none;
-  color: var(--icon-ok);
-}
-/* The disc pops in solid, then the check draws itself across it in the on-colour. Solar's linear check-circle gives
-   the shapes: its ring is filled here and its 10-unit check stroked. */
-.moved__icon circle {
-  fill: currentColor;
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: mark-pop 0.4s var(--out) both;
-}
-.moved__icon path {
-  stroke: var(--icon-on);
-  stroke-width: 2;
-  stroke-dasharray: 10;
-  stroke-dashoffset: 10;
-  animation: draw 0.35s 0.35s var(--out) forwards;
-}
 @keyframes draw {
   to {
     stroke-dashoffset: 0;
-  }
-}
-@keyframes mark-pop {
-  from {
-    transform: scale(0.6);
-    opacity: 0;
   }
 }
 @keyframes fade-out {
@@ -1401,35 +1105,6 @@ p {
   100% {
     transform: scale(1);
   }
-}
-/* The rows rise in with a held transform, so each is its own stacking context; this one carries the token menu and must sit above the rows after it. */
-.move__amount {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  gap: 8px;
-  align-items: center;
-}
-.move__amount .field {
-  flex: 1;
-  min-width: 0;
-  height: 54px;
-  font-size: var(--fs-xl);
-}
-.move__amount .tsel__name {
-  display: none;
-}
-.move__avail {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: var(--fs-xs);
-  color: var(--ink-2);
-}
-.move__note {
-  font-size: var(--fs-xs);
-  line-height: var(--lh-ui);
-  color: var(--ink-2);
 }
 
 /* Switch row: native checkbox kept for keyboard and screen readers, drawn as a track. */
@@ -1496,20 +1171,6 @@ p {
   background: var(--ink);
   color: var(--bg);
   box-shadow: none;
-}
-.hold__name,
-.hold__amt {
-  display: grid;
-  line-height: var(--lh-snug);
-}
-.hold__name span,
-.hold__amt span {
-  font-size: var(--fs-xs);
-  color: var(--ink-2);
-}
-.hold__amt {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
 }
 
 .hist {
@@ -2603,9 +2264,6 @@ p {
 .sheet__done .act {
   width: 100%;
 }
-.sheet__done .moved__icon path {
-  stroke-width: 1.4;
-}
 .expo {
   display: flex;
   gap: 10px;
@@ -3051,12 +2709,33 @@ p {
   flex: 0 0 112px;
   font-variant-numeric: tabular-nums;
 }
+/* A bare cross centred in a round target; the fill shows on hover, so a long list is not a column of badges. */
 .fanout__x {
-  flex: none;
-  width: 28px;
-  padding: 0;
+  position: relative;
   display: grid;
   place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  color: var(--ink-3);
+  transition:
+    transform var(--press),
+    background-color var(--t) var(--ease),
+    color var(--t) var(--ease);
+}
+.fanout__x::after {
+  content: '';
+  position: absolute;
+  inset: -4px 0;
+}
+.fanout__x:active {
+  transform: scale(0.96);
+}
+@media (hover: hover) and (pointer: fine) {
+  .fanout__x:hover {
+    color: var(--ink);
+    background: var(--act);
+  }
 }
 .fanout__foot {
   display: flex;
@@ -3189,13 +2868,6 @@ p {
   }
   .chip--xs::after {
     inset: -9px -2px;
-  }
-  .wcard__addr:has(.wcard__acts) {
-    grid-template-columns: 52px minmax(0, 1fr);
-  }
-  .wcard__acts {
-    grid-column: 2;
-    justify-self: start;
   }
   .sheet {
     place-items: end stretch;

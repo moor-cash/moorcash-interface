@@ -2,10 +2,8 @@ import { AllNetworksMark } from './AllNetworksMark';
 import { copyText } from '../lib/copy';
 import {
   AltArrowDownLinear,
-  AltArrowRightLinear,
   ArrowLeftLinear,
   ArrowRightUpLinear,
-  CheckCircleLinear,
   CheckLinear,
   ClockCircleBold,
   CloseLinear,
@@ -29,17 +27,9 @@ import { useDialogFocus, useExit, useFlash, usePopover } from '../lib/hooks';
 import {
   chainOf,
   COMING_SOON,
-  decimalsOf,
-  FEE,
-  feePct,
   NETWORK_CHOICES,
-  depositable,
-  poolAction,
-  stableFor,
   fmt,
-  shareText,
   tokensFor,
-  paid,
   PRIVATE_BALANCE,
   usdOf,
   usdText,
@@ -49,33 +39,24 @@ import {
   type PaidAmount,
   type Symbol,
 } from '../lib/market';
-import { depositedText, scanLags } from '../lib/catchUp';
 import { silentLine, unanswered, untilAnswered } from '../lib/keepAsking';
 import { NETWORKS } from '../lib/onchain';
 import { useMask, useSession } from '../lib/session';
-import { sanctionsBlock, useSanctions } from '../lib/sanctions';
 import { usePoolLive } from '../lib/pool';
 import { nameWhenPaid } from '../lib/recipient';
 import { useAddressName } from '../lib/usernames';
 import { shortMoor } from '../lib/address';
-import { Review } from './Review';
 import { Term } from './InfoTip';
 import { ChainMark, TokenIcon } from './Logos';
 import { ConnectedWalletMark } from './WalletMark';
-import { TokenSelect } from './TokenSelect';
 import { Shield } from './Shield';
 import { IconChip, type Hue } from './IconChip';
 import type { ChipSize } from './chipSize';
 import { NAV_GLYPHS } from './navItems';
 import { Reveal, SlideThumb } from './Presence';
 import { RollingNumber } from './RollingNumber';
-import { localToken, useLocalAction } from '../lib/localAction';
-import { resultAmount } from '../swap/inlineRun';
 import { TestAccounts } from '../dev/DevWallet';
 import { useOpenSign } from '../swap/connect';
-
-// Focusing an input on open would pop the on-screen keyboard over the drawer on touch devices.
-const finePointer = () => window.matchMedia('(pointer: fine)').matches;
 
 /** Right-hand drawer with a scrim; Escape or a click outside closes it. */
 export function Drawer({
@@ -133,272 +114,120 @@ export function Drawer({
   );
 }
 
-/** The wallet panel only moves funds in; taking them out is the Withdraw tab. */
-type Direction = 'toPrivate';
+/** Rows that stand in for the list while a balance is read for the first time. */
+const LOADING_ROWS = 3;
 
-/** Listed tokens the wallet panel shows with nothing in them, in the network's own order. */
-const EMPTY_ROWS = 5;
+/**
+ * What a balance adds up to in dollars, or null while any listed token in it has no live price, rather than a total
+ * that silently leaves it out. Tokens MOOR does not list are never priced (ADR-0047) and are left out.
+ */
+function totalUsd(chain: ChainId, balances: Record<Symbol, number>): number | null {
+  let total = 0;
+  for (const t of tokensFor(chain)) {
+    const held = balances[t.symbol] ?? 0;
+    if (!held || t.custom) continue;
+    const value = usdOf(held, t.symbol);
+    if (value === null) return null;
+    total += value;
+  }
+  return total;
+}
 
+/** The tokens held, in the network's own order, so the list never reshuffles by price. */
 function Holdings({
   balances,
   loading = false,
-  emptyRows = EMPTY_ROWS,
 }: {
   balances: Record<Symbol, number>;
   loading?: boolean;
-  emptyRows?: number;
 }) {
   const { chain } = useSession();
-  // Every token held, and the first few listed ones even while empty; the rest would only be a column of zeros.
-  const tokens = tokensFor(chain).filter((t, i) => i < emptyRows || (balances[t.symbol] ?? 0) > 0);
   const mask = useMask();
-  // Unknown while any held listed token has no live price, rather than a total that silently leaves it out. Tokens
-  // MOOR does not list are never priced (ADR-0047) and are left out; each still shows its own amount below.
-  const values = tokens.map((t) =>
-    (balances[t.symbol] ?? 0) > 0 && !t.custom ? usdOf(balances[t.symbol] ?? 0, t.symbol) : 0,
-  );
-  const total = values.some((v) => v === null)
-    ? null
-    : values.reduce<number>((s, v) => s + (v ?? 0), 0);
-  // Held tokens lead and empty ones sink, in the network's own order, so the list never reshuffles by price.
-  const ordered = loading
-    ? tokens
-    : [
-        ...tokens.filter((t) => (balances[t.symbol] ?? 0) > 0),
-        ...tokens.filter((t) => !((balances[t.symbol] ?? 0) > 0)),
-      ];
+  const all = tokensFor(chain);
+  const tokens = loading
+    ? all.slice(0, LOADING_ROWS)
+    : all.filter((t) => (balances[t.symbol] ?? 0) > 0);
+  if (!tokens.length) return <p className="wside__none">Nothing here yet.</p>;
   return (
-    <>
-      {/* Figures roll to a new value in place, so a balance that lands while the panel is open reads as a change. */}
-      <p className="hold__total">
-        {loading ? (
-          <span className="skel skel--lg" role="img" aria-label="Loading" />
-        ) : (
-          <RollingNumber value={mask(usdText(total))} />
-        )}
-      </p>
-      <ul className="hold" aria-busy={loading || undefined}>
-        {ordered.map((t) => (
-          <li
-            key={t.symbol}
-            data-empty={(!loading && !((balances[t.symbol] ?? 0) > 0)) || undefined}
-          >
-            <div className="hold__row">
-              <TokenIcon symbol={t.symbol} size={40} />
-              <span className="hold__name">
-                <b>{t.symbol}</b>
-                <span>{t.name}</span>
-              </span>
+    <ul className="hold" aria-busy={loading || undefined}>
+      {tokens.map((t) => {
+        const held = balances[t.symbol] ?? 0;
+        return (
+          <li key={t.symbol} className="hold__row">
+            <TokenIcon symbol={t.symbol} size={36} />
+            <span className="hold__name">
+              <b>{t.symbol}</b>
               {loading ? (
-                <span className="hold__amt">
-                  <span className="skel" />
-                  <span className="skel skel--sm" />
-                </span>
+                <span className="skel skel--sm" />
               ) : (
-                <span className="hold__amt">
-                  <b>
-                    <RollingNumber value={mask(fmt(balances[t.symbol] ?? 0))} />
-                  </b>
-                  <span>
-                    <RollingNumber
-                      value={mask(usdText(usdOf(balances[t.symbol] ?? 0, t.symbol)))}
-                    />
-                  </span>
-                </span>
+                // Figures roll to a new value in place, so a balance that lands while the panel is open reads as a change.
+                <RollingNumber value={mask(fmt(held))} />
               )}
-            </div>
+            </span>
+            {loading ? (
+              <span className="skel" />
+            ) : (
+              <b className="hold__usd">
+                <RollingNumber value={mask(usdText(usdOf(held, t.symbol)))} />
+              </b>
+            )}
           </li>
-        ))}
-      </ul>
-    </>
+        );
+      })}
+    </ul>
   );
 }
 
-/** Opens the move-in form below; a second press closes it. */
-function MoveInButton({
-  open,
-  onOpen,
-  disabled,
+type Side = 'private' | 'public';
+
+/** One of the two balances: its name over its total. The picked one is what the panel shows below. */
+function SideTab({
+  label,
+  picked,
+  onPick,
+  children,
 }: {
-  open: boolean;
-  onOpen: (d: Direction | null) => void;
-  disabled: boolean;
+  label: string;
+  picked: boolean;
+  onPick: () => void;
+  children: ReactNode;
 }) {
   return (
-    <div className="split split--one">
-      <button
-        type="button"
-        className="split__btn"
-        aria-pressed={open}
-        disabled={disabled}
-        onClick={() => onOpen(open ? null : 'toPrivate')}
-      >
-        <Shield kind="private" size={20} />
-        Move to private
-      </button>
+    <button type="button" className="wtab" aria-pressed={picked} onClick={onPick}>
+      {picked && <SlideThumb className="wtab__thumb" group="wallet-side" />}
+      <span className="wtab__label">{label}</span>
+      <span className="wtab__total">{children}</span>
+    </button>
+  );
+}
+
+/** The address a balance sits on, with its copy button and the one that reads the balance again. */
+function AddressLine({
+  label,
+  full,
+  shown,
+  what,
+  sync,
+}: {
+  label: ReactNode;
+  full: string;
+  shown: string;
+  what: string;
+  sync: ReactNode;
+}) {
+  return (
+    <div className="waddr">
+      <span className="waddr__label">{label}</span>
+      <span className="waddr__value" title={full}>
+        {shown}
+      </span>
+      <CopyChip what={what} text={full} />
+      {sync}
     </div>
   );
 }
 
-/** Moves a token from the connected wallet into the private balance. Public onchain; the fee comes out of the amount. */
-function MoveInForm({ onDone }: { onDone: (message: string) => void }) {
-  const { publicBalance, walletShort, walletAddress, chain, settings } = useSession();
-  const [symbol, setSymbol] = useState<Symbol>(stableFor(chain));
-  const sanctions = sanctionsBlock(
-    useSanctions(chain, walletAddress, settings.rpc || undefined),
-    'wallet',
-  );
-  const available = publicBalance[symbol] ?? 0;
-  const [amount, setAmount] = useState('');
-  const [reviewing, setReviewing] = useState(false);
-  const local = useLocalAction();
-  const value = parseFloat(amount) || 0;
-  const moorFee = value * FEE.deposit;
-  const arrives = value - moorFee;
-
-  let label = 'Move to private';
-  let disabled = false;
-  if (!value) {
-    label = 'Enter an amount';
-    disabled = true;
-  } else if (value > available) {
-    label = 'Insufficient balance';
-    disabled = true;
-  } else if (sanctions) {
-    label = sanctions;
-    disabled = true;
-  }
-
-  // Prove, send, then read the balances back.
-  const submit = (progress: (note: string) => void) =>
-    local.run((pool) => pool.deposit(localToken(symbol), amount, progress), {
-      scope: 'public',
-      kind: 'Deposit',
-      title: 'Into private balance',
-      amount: `+${fmt(arrives)} ${symbol}`,
-      status: 'Completed',
-      from: walletAddress,
-      to: PRIVATE_BALANCE,
-      moorFee: paid(moorFee, symbol),
-    });
-  const doneText = depositedText(`${resultAmount(arrives)} ${symbol}`, chain);
-  const action = poolAction(usePoolLive(), disabled ? label : 'Review', disabled);
-
-  return (
-    <div className="move">
-      <p className="move__route">
-        <Shield kind="public" size={16} />
-        Wallet
-        <span className="move__arrow" aria-hidden="true">
-          →
-        </span>
-        <Shield kind="private" size={16} />
-        Private balance
-      </p>
-      <div className="move__amount">
-        <input
-          className="field"
-          inputMode="decimal"
-          placeholder="0"
-          name="move-amount"
-          autoComplete="off"
-          aria-label={`Amount of ${symbol} to move`}
-          autoFocus={finePointer()}
-          value={amount}
-          onChange={(e) => {
-            const v = e.target.value.replace(',', '.');
-            if (/^\d*\.?\d*$/.test(v)) setAmount(v);
-          }}
-        />
-        <TokenSelect
-          value={symbol}
-          onChange={(s) => {
-            setSymbol(s);
-            setAmount('');
-          }}
-          label="Token to move"
-        />
-      </div>
-      <div className="move__avail">
-        <span>
-          Available: {fmt(available)} {symbol}
-        </span>
-        <button
-          type="button"
-          className="chip"
-          disabled={!available}
-          onClick={() =>
-            setAmount(shareText(depositable(chain, symbol, available), decimalsOf(symbol)))
-          }
-        >
-          Max
-        </button>
-      </div>
-      <dl className="costs">
-        <div>
-          <dt>Moor fee</dt>
-          <dd>{feePct(FEE.deposit)} of the amount</dd>
-        </div>
-        {value > 0 && (
-          <div>
-            <dt>Arrives</dt>
-            <dd>
-              {fmt(arrives)} {symbol}
-            </dd>
-          </div>
-        )}
-        <div>
-          <dt>Network gas</dt>
-          <dd>Estimated in the review</dd>
-        </div>
-      </dl>
-      <p className="move__note">
-        Public onchain: your wallet {walletShort}, {symbol} and the amount.
-      </p>
-      <button
-        type="button"
-        className={`act act--sm ${action.disabled ? '' : 'act--primary'}`}
-        disabled={action.disabled}
-        onClick={() => setReviewing(true)}
-      >
-        {action.label}
-      </button>
-      {reviewing && (
-        <Review
-          title="Review move to private"
-          rows={[
-            { label: 'From your wallet', value: `${fmt(value)} ${symbol}`, strong: true },
-            {
-              label: 'Moor fee',
-              value: `${fmt(moorFee, decimalsOf(symbol))} ${symbol} (${feePct(FEE.deposit)})`,
-            },
-            { label: 'Arrives', value: `${fmt(arrives)} ${symbol}`, strong: true },
-            { label: 'To', value: 'Your private balance' },
-          ]}
-          privacy={{
-            kind: 'public',
-            text: `Moving in is public: your wallet ${walletShort}, ${symbol} and the amount. What you do inside stays private.`,
-          }}
-          gasUnits={250_000}
-          confirmLabel="Move to private"
-          doneText={doneText}
-          onConfirm={submit}
-          onFinished={() => onDone(doneText)}
-          onClose={() => setReviewing(false)}
-        />
-      )}
-    </div>
-  );
-}
-
-export function WalletPanel({
-  onClose,
-  startWith = null,
-}: {
-  onClose: () => void;
-  /** Opens with this move form already showing. */
-  startWith?: Direction | null;
-}) {
+export function WalletPanel({ onClose }: { onClose: () => void }) {
   const {
     unlocked,
     disconnect,
@@ -416,153 +245,116 @@ export function WalletPanel({
   const mask = useMask();
   const live = usePoolLive();
   const openSign = useOpenSign();
-  const [moving, setMoving] = useState<Direction | null>(startWith);
-  const [done, flashDone] = useFlash('');
-  const finish = (message: string) => {
-    setMoving(null);
-    flashDone(message, 2600);
-  };
+  const [side, setSide] = useState<Side>(live ? 'private' : 'public');
+  const network = chainOf(chain).name;
+  const publicKnown = !!publicByChain[chain];
+  const reading = balanceStatus === 'loading';
+  const due = arriving.at(-1);
 
   return (
     <Drawer title="Wallet" onClose={onClose}>
-      <section className="wcard">
-        <div className="wcard__row">
-          <span className="wcard__badge">
-            <ConnectedWalletMark name={walletName} />
-          </span>
-          <span className="wcard__who">
-            <b>{walletName}</b>
-            <span>{chainOf(chain).name}</span>
-          </span>
-          <span className="wcard__state">
-            <span className="pill__dot" aria-hidden="true" />
-            Connected
-          </span>
-        </div>
-        <div className="wcard__addr">
-          <span className="wcard__kind">Wallet address</span>
-          <span className="wcard__val">{walletShort}</span>
-          <CopyChip what="wallet address" text={walletAddress} />
-        </div>
-        <div className="wcard__addr">
-          <span className="wcard__kind">
-            {unlocked ? (
-              <Term
-                tip={`Your Moor address on this network, for the private balance of ${walletShort}. It stays the same, so you can share it once and reuse it.`}
-                label="About Moor addresses"
-              >
-                Moor address
-              </Term>
-            ) : (
-              'Moor address'
-            )}
-          </span>
-          {unlocked ? (
+      <div className="wtabs" role="group" aria-label="Balance to show">
+        <SideTab
+          label="Private balance"
+          picked={side === 'private'}
+          onPick={() => setSide('private')}
+        >
+          {!live ? (
+            <span className="wtab__soft">{COMING_SOON}</span>
+          ) : unlocked ? (
+            <RollingNumber value={mask(usdText(totalUsd(chain, privateBalance)))} />
+          ) : (
+            <span className="wtab__soft">Locked</span>
+          )}
+        </SideTab>
+        <SideTab label="Public wallet" picked={side === 'public'} onPick={() => setSide('public')}>
+          {publicKnown ? (
+            <RollingNumber value={mask(usdText(totalUsd(chain, publicBalance)))} />
+          ) : reading ? (
+            <span className="skel" role="img" aria-label="Loading" />
+          ) : (
+            <span className="wtab__soft">—</span>
+          )}
+        </SideTab>
+      </div>
+
+      {side === 'private' ? (
+        <section key="private" className="wside" aria-label="Private balance">
+          {!live ? (
+            <p className="wside__none">
+              {COMING_SOON} on {network}.
+            </p>
+          ) : unlocked ? (
             <>
-              <span className="wcard__val" title={moorAddress}>
-                {shortMoor(moorAddress)}
-              </span>
-              <span className="wcard__acts">
-                <CopyChip what="Moor address" text={moorAddress} />
-              </span>
-            </>
-          ) : live ? (
-            <>
-              <span className="wcard__val wcard__val--soft">Locked</span>
-              <span className="wcard__acts">
-                <button type="button" className="chip" onClick={openSign}>
-                  Sign to show
-                </button>
-              </span>
+              <AddressLine
+                label={
+                  <Term
+                    tip={`Your Moor address on this network, for the private balance of ${walletShort}. It stays the same, so you can share it once and reuse it.`}
+                    label="About Moor addresses"
+                  >
+                    Moor address
+                  </Term>
+                }
+                full={moorAddress}
+                shown={shortMoor(moorAddress)}
+                what="Moor address"
+                sync={<LocalSync />}
+              />
+              <Reveal show={!!due}>
+                <p className="wside__due" role="status">
+                  <ClockCircleBold size={16} aria-hidden="true" />
+                  {due?.amount
+                    ? `${mask(due.amount)} on its way in. About a minute.`
+                    : 'Your last transaction shows here in about a minute.'}
+                </p>
+              </Reveal>
+              <Holdings balances={privateBalance} />
             </>
           ) : (
-            <span className="wcard__val wcard__val--muted">{COMING_SOON}</span>
-          )}
-        </div>
-        {import.meta.env.DEV && <TestAccounts />}
-      </section>
-
-      <MoveInButton open={moving !== null} onOpen={setMoving} disabled={live && !unlocked} />
-      <Reveal show={live && !unlocked}>
-        <p className="wsec__sub">Sign to open your private balance first.</p>
-      </Reveal>
-      {/* Without a pool the form still shows, so the deposit can be filled in; its button reads Coming soon. */}
-      <Reveal show={!!moving && (unlocked || !live)}>
-        <MoveInForm onDone={finish} />
-      </Reveal>
-      <Reveal show={!!done && !moving}>
-        <p className="moved" role="status">
-          <CheckCircleLinear className="moved__icon" size={24} />
-          {done}
-        </p>
-      </Reveal>
-
-      <section className="wsec">
-        <h3>
-          Private balance
-          {live && unlocked && <LocalSync />}
-        </h3>
-        {!live ? (
-          <p className="wsec__sub">
-            {COMING_SOON} on {chainOf(chain).name}.
-          </p>
-        ) : unlocked ? (
-          <>
-            <p className="wsec__sub">
-              Not visible onchain. Decrypted here with your signature.
-              {scanLags(chain) && ' New money shows after about a minute.'}
-            </p>
-            <Reveal show={arriving.length > 0}>
-              <p className="wsec__due" role="status">
-                <ClockCircleBold size={16} aria-hidden="true" />
-                {arriving.at(-1)?.amount
-                  ? `${mask(arriving.at(-1)!.amount!)} on its way in. About a minute.`
-                  : 'Your last transaction shows here in about a minute.'}
-              </p>
-            </Reveal>
-            <Holdings balances={privateBalance} emptyRows={2} />
-          </>
-        ) : (
-          <>
-            <p className="wsec__sub">Locked. Sign with your wallet to see it here.</p>
-            <button
-              type="button"
-              className="act act--sm act--primary wsec__sign"
-              onClick={openSign}
-            >
+            <button type="button" className="act act--sm act--primary" onClick={openSign}>
               Sign to open
             </button>
-          </>
-        )}
-      </section>
+          )}
+        </section>
+      ) : (
+        <section key="public" className="wside" aria-label="Public wallet">
+          <AddressLine
+            label="Wallet address"
+            full={walletAddress}
+            shown={walletShort}
+            what="wallet address"
+            sync={<PublicSync />}
+          />
+          <Reveal show={balanceStatus === 'error'}>
+            <p className="wside__note" role="status">
+              {silentLine(network)}
+              {publicKnown && ' These are the last figures read.'}
+            </p>
+          </Reveal>
+          {(publicKnown || reading) && <Holdings balances={publicBalance} loading={!publicKnown} />}
+        </section>
+      )}
 
-      <section className="wsec">
-        <h3>
-          Public wallet
-          <PublicSync />
-        </h3>
-        <Reveal show={balanceStatus === 'loading' || balanceStatus === 'error'}>
-          <p className="wsec__sub">
-            {balanceStatus === 'error'
-              ? `${silentLine(chainOf(chain).name)}${publicByChain[chain] ? ' These are the last figures read.' : ''}`
-              : `Reading from ${chainOf(chain).name}…`}
-          </p>
-        </Reveal>
-        {(publicByChain[chain] || balanceStatus === 'loading') && (
-          <Holdings balances={publicBalance} loading={balanceStatus === 'loading'} />
-        )}
-      </section>
-
-      <button
-        type="button"
-        className="act act--sm act--quiet"
-        onClick={() => {
-          disconnect();
-          onClose();
-        }}
-      >
-        Disconnect
-      </button>
+      <footer className="wfoot">
+        <span className="wfoot__mark">
+          <ConnectedWalletMark name={walletName} />
+        </span>
+        <span className="wfoot__who">
+          <b>{walletName}</b>
+          <span>{network}</span>
+        </span>
+        <button
+          type="button"
+          className="chip"
+          onClick={() => {
+            disconnect();
+            onClose();
+          }}
+        >
+          Disconnect
+        </button>
+      </footer>
+      {import.meta.env.DEV && <TestAccounts />}
     </Drawer>
   );
 }
@@ -638,45 +430,22 @@ function LocalSync() {
   );
 }
 
-/** A tap-to-copy chip whose label turns to Copied for a moment; both labels share one cell so the width never moves. */
-function CopyChip({
-  what,
-  text,
-  onCopy,
-  compact = false,
-}: {
-  what: string;
-  text: string;
-  onCopy?: () => void;
-  /** Icon only, for a row where the value beside it needs the room. */
-  compact?: boolean;
-}) {
+/** Copies a value; the icon turns to a check for a moment. */
+function CopyChip({ what, text }: { what: string; text: string }) {
   const [copied, flash] = useFlash<boolean>(false);
   return (
     <>
       <button
         type="button"
-        className={compact ? 'chip copy-chip copy-chip--icon' : 'chip copy-chip'}
+        className="chip copy-chip copy-chip--icon"
         aria-label={`Copy ${what}`}
         data-copied={copied || undefined}
-        onClick={() => {
-          void copyText(text).then((ok) => {
-            if (!ok) return;
-            onCopy?.();
-            flash(true);
-          });
-        }}
+        onClick={() => void copyText(text).then((ok) => ok && flash(true))}
       >
         <span className="copy-chip__icon" aria-hidden="true">
           <CopyLinear size={16} />
           <CheckLinear size={16} />
         </span>
-        {!compact && (
-          <span className="copy-chip__text" aria-hidden="true">
-            <span>Copy</span>
-            <span>Copied</span>
-          </span>
-        )}
       </button>
       <span className="sr-only" aria-live="polite">
         {copied ? `${what} copied` : ''}
@@ -714,6 +483,9 @@ const hasSeconds = (a: Activity) => typeof a.time === 'number' && a.time > 0;
 const utcDay = (d: Date) =>
   `${pad(d.getUTCMonth() + 1)}/${pad(d.getUTCDate())}/${d.getUTCFullYear()}`;
 
+/** "08:45": enough to tell the rows of a day apart. The seconds are in the entry. */
+const utcMinute = (d: Date) => `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
+
 /** "08:45:12 UTC". */
 const utcClock = (d: Date, seconds: boolean) =>
   `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}${seconds ? `:${pad(d.getUTCSeconds())}` : ''} UTC`;
@@ -737,13 +509,6 @@ function byDay(items: Activity[]): { label: string; rows: Dated[] }[] {
 
 const sign = (amount: string) =>
   amount.startsWith('+') ? 'in' : /^[−-]/.test(amount) ? 'out' : undefined;
-
-/** "USDC → DAI" for a swap, "Deposit USDC" for the rest. */
-function titleOf(a: Activity) {
-  if (a.pair) return `${a.pair[0]} → ${a.pair[1]}`;
-  const symbol = symbolOf(a.amount);
-  return symbol ? `${a.kind} ${symbol}` : a.kind;
-}
 
 /**
  * "+1,603.99059 USDC" reads as "+1,603.99 USDC" in the list, so the network and time beside it stay whole
@@ -968,13 +733,14 @@ function HistoryList({
             </button>
           ))}
         </div>
-        <NetworkFilter value={net} chains={chains} onChange={onNet} />
+        {chains.length > 1 && <NetworkFilter value={net} chains={chains} onChange={onNet} />}
       </div>
       {matching.length === 0 && <HistoryEmpty>Nothing matches this filter.</HistoryEmpty>}
       {byDay(shown).map(({ label, rows }) => (
         <section key={label} className="hist__group" aria-label={label}>
           <h3 className="hist__day" data-flip={`day:${label}`}>
             {label}
+            {rows[0]?.at && <span>UTC</span>}
           </h3>
           <ol className="hist__list">
             {rows.map(({ a, at }) => (
@@ -989,22 +755,24 @@ function HistoryList({
                     <EntryIcon a={a} size={32} />
                   </span>
                   <span className="hist__main">
-                    <b>{titleOf(a)}</b>
+                    <b>{a.kind}</b>
                     <span className="hist__meta">
-                      <span className="hist__net">{chainOf(a.chain).name}</span>
-                      {at && <span>{` · ${utcClock(at, hasSeconds(a))}`}</span>}
+                      {/* The network is worth a mark only once the history spans more than one. */}
+                      {chains.length > 1 && (
+                        <span className="hist__net" title={chainOf(a.chain).name}>
+                          <ChainMark id={a.chain} size={14} />
+                          <span className="sr-only">{chainOf(a.chain).name}</span>
+                        </span>
+                      )}
+                      {at && utcMinute(at)}
                       {a.status !== 'Completed' && (
-                        <span>
-                          {' · '}
-                          <span className={`status status--${a.status.toLowerCase()}`}>
-                            {a.status}
-                          </span>
+                        <span className={`status status--${a.status.toLowerCase()}`}>
+                          {a.status}
                         </span>
                       )}
                     </span>
                   </span>
                   <Amounts a={a} className="hist__side hist__amt" short />
-                  <AltArrowRightLinear size={16} className="hist__chev" aria-hidden="true" />
                 </button>
               </li>
             ))}
@@ -1138,6 +906,8 @@ function HistoryDetail({ a, onBack }: { a: Activity; onBack: () => void }) {
     a.relayed === false || (a.relayed === undefined && sameAddress(a.sender, walletAddress));
   const relayer = selfSent ? '' : (a.sender ?? '');
   const paidTo = a.kind === 'Send' && a.to?.startsWith('moor') ? a.to : null;
+  // A swap starts and ends in the private balance, which its type already says.
+  const within = a.from === PRIVATE_BALANCE && a.to === PRIVATE_BALANCE;
   return (
     <div
       className="hist-detail"
@@ -1161,7 +931,7 @@ function HistoryDetail({ a, onBack }: { a: Activity; onBack: () => void }) {
       </button>
       <div className="hist-detail__hero">
         <EntryIcon a={a} size={48} />
-        <span className="hist-detail__kind">{titleOf(a)}</span>
+        <span className="hist-detail__kind">{typeOf(a)}</span>
         <Amounts a={a} className="hist-detail__amt" />
         {a.status !== 'Completed' && (
           <span className={`status status--${a.status.toLowerCase()}`}>{a.status}</span>
@@ -1169,26 +939,14 @@ function HistoryDetail({ a, onBack }: { a: Activity; onBack: () => void }) {
       </div>
       <div className="hist-detail__facts">
         <dl className="hist__detail">
-          <Row label="Status">{a.status}</Row>
-          <Row label="Type">{typeOf(a)}</Row>
           <Row label="Time">{at ? utcFull(at, hasSeconds(a)) : '—'}</Row>
           <Row label="Network">{chainOf(a.chain).name}</Row>
-        </dl>
-        <dl className="hist__detail">
-          {a.sold ? (
-            <>
-              <Row label="Sold">{a.sold.replace(/^[+−-]/, '')}</Row>
-              <Row label="Received">{a.amount.replace(/^[+−-]/, '')}</Row>
-            </>
-          ) : (
-            <Row label="Amount">{a.amount.replace(/^[+−-]/, '')}</Row>
-          )}
-          {a.from && (
+          {!within && a.from && (
             <Row label="From" tip={a.from === PRIVATE_BALANCE ? PRIVATE_TIP : undefined}>
               <Party value={a.from} explorer={explorer} />
             </Row>
           )}
-          {a.to ? (
+          {!within && a.to && (
             <Row label="To" tip={a.to === PRIVATE_BALANCE ? PRIVATE_TIP : undefined}>
               {paidTo ? (
                 <Payee chain={a.chain} address={paidTo} time={a.time} />
@@ -1196,50 +954,45 @@ function HistoryDetail({ a, onBack }: { a: Activity; onBack: () => void }) {
                 <Party value={a.to} explorer={explorer} />
               )}
             </Row>
-          ) : (
-            // Older entries kept only their one-line summary.
-            !a.from && <Row label="Details">{a.title}</Row>
           )}
+          {/* Older entries kept only their one-line summary. */}
+          {!a.from && !a.to && <Row label="Details">{a.title}</Row>}
         </dl>
         <dl className="hist__detail">
           {a.moorFee && <Row label="Moor fee">{paidText(a.moorFee, true)}</Row>}
           {a.relayerFee && (
             <Row
               label="Relayer fee"
-              tip="Paid to the relayer that sent the transaction, so your wallet stays out of it."
+              tip="Paid to the relayer that sent the transaction, so your wallet stays out of it. It covers the network gas."
             >
               {paidText(a.relayerFee)}
             </Row>
           )}
-          {(a.gas || a.relayed) && (
-            <Row
-              label="Network gas"
-              tip={a.relayed ? 'The relayer paid the gas. Its fee covers it.' : undefined}
-            >
-              {a.gas ? paidText(a.gas) : '—'}
-            </Row>
-          )}
+          {a.gas && !a.relayed && <Row label="Network gas">{paidText(a.gas)}</Row>}
         </dl>
         <dl className="hist__detail">
-          {walletAddress && (
-            <Row label="Wallet" tip="The wallet this history belongs to.">
-              <Hex value={walletAddress} href={addressLink(walletAddress)} />
-            </Row>
-          )}
-          {selfSent ? (
-            <Row label="Relayer" tip="Your wallet sent the transaction itself.">
-              Your wallet
-            </Row>
-          ) : (
-            relayer && (
-              <Row
-                label="Relayer"
-                tip="The relayer that sent the transaction. Your wallet does not show onchain."
-              >
-                <Hex value={relayer} href={addressLink(relayer)} />
+          {walletAddress &&
+            !sameAddress(a.from, walletAddress) &&
+            !sameAddress(a.to, walletAddress) && (
+              <Row label="Wallet" tip="The wallet this history belongs to.">
+                <Hex value={walletAddress} href={addressLink(walletAddress)} />
               </Row>
-            )
-          )}
+            )}
+          {/* A deposit always comes from the wallet itself, which "From" already says. */}
+          {selfSent
+            ? a.kind !== 'Deposit' && (
+                <Row label="Relayer" tip="Your wallet sent the transaction itself.">
+                  Your wallet
+                </Row>
+              )
+            : relayer && (
+                <Row
+                  label="Relayer"
+                  tip="The relayer that sent the transaction. Your wallet does not show onchain."
+                >
+                  <Hex value={relayer} href={addressLink(relayer)} />
+                </Row>
+              )}
           {a.hash && (
             <Row label="Transaction">
               <Hex value={a.hash} href={link} />

@@ -47,7 +47,6 @@
 .mmenu .atile,
 .nav__drop:not(.bmenu) .nav__item,
 .cw__wallet,
-.wcard__addr,
 .hist__row,
 .prefs__seg {
   border-radius: 12px;
@@ -63,9 +62,6 @@
 .hist-detail__back,
 .prefs__seg button {
   border-radius: 10px;
-}
-.wcard {
-  border-radius: 16px;
 }
 @media (max-width: 640px) {
   .drawer__panel {
@@ -201,80 +197,6 @@
 .drawer__head h2 {
   text-wrap: balance;
 }
-
-/* Wallet card: the badge takes a hairline rather than a full rule, and every address and figure is set on even
-   columns, so a balance landing or an address rotating never shifts the row. */
-.wcard__badge {
-  box-shadow: inset 0 0 0 1px var(--hairline);
-}
-.wcard__val,
-.hold__total,
-.hold__amt {
-  font-variant-numeric: tabular-nums;
-}
-/* Addresses arrive already cut in the middle, so a second ellipsis would hide the tail people check against. The
-   address and its buttons keep their own width; the label takes what is left. */
-.wcard__addr {
-  grid-template-columns: minmax(0, 1fr) auto auto;
-}
-.wcard__val:not(.wcard__val--muted) {
-  overflow: visible;
-  text-overflow: clip;
-}
-/* A narrow card has no room for label, address and its button on one line: the label goes on top, and the address and its
-   buttons share the line below, the buttons held to the right edge. The card's own width decides, since a desktop
-   panel or a larger text size can be as tight as a phone. */
-.wcard {
-  container: wcard / inline-size;
-}
-@container wcard (max-width: 300px) {
-  .wcard__addr:has(.wcard__acts) {
-    grid-template-columns: minmax(0, 1fr) auto;
-    row-gap: 2px;
-  }
-  .wcard__addr:has(.wcard__acts) .wcard__kind {
-    grid-column: 1 / -1;
-  }
-  .wcard__addr:has(.wcard__acts) .wcard__val {
-    grid-column: 1;
-    text-align: left;
-  }
-  .wcard__acts {
-    grid-column: 2;
-    justify-self: end;
-  }
-}
-
-/* The move-in button spans the panel, so its label stays on one line beside the shield. */
-.split--one,
-.split--one .split__btn {
-  width: 100%;
-}
-.split--one .split__btn {
-  white-space: nowrap;
-}
-
-/* Wallet balances roll in place (RollingNumber). The base rules size every span inside an amount as the small dollar
-   line, so the figure's own columns take the size and colour of the line they sit on. */
-.hold__amt b .roll,
-.hold__amt b .roll span {
-  font-size: inherit;
-  line-height: inherit;
-  color: inherit;
-}
-
-/* History rows: the chevron leans toward the entry it opens, and money columns keep their width as figures change. */
-.hist__chev {
-  transition:
-    translate var(--d-base) var(--ease-out),
-    color var(--d-fast) var(--ease-out);
-}
-@media (hover: hover) and (pointer: fine) {
-  .hist__row:hover .hist__chev {
-    translate: 2px 0;
-    color: var(--ink-2);
-  }
-}
 .hist__side,
 .hist-detail__amt {
   font-variant-numeric: tabular-nums;
@@ -345,11 +267,6 @@
     filter: none;
   }
 }
-
-/* Wallet section headings sit at the drawer title's weight, so the panel reads as one quiet column of labels. */
-.wsec > h3 {
-  font-weight: var(--fw-ui);
-}
 /* The refresh button dips like every other press in the chrome rather than collapsing under the finger. */
 .wsec__sync:active {
   transform: scale(0.96);
@@ -382,7 +299,6 @@
   .ovl.ovl--sheet {
     transition-duration: 1ms;
   }
-  .hist__chev,
   .sitefoot__support svg,
   .top .pill.top__wide svg,
   .top .pill--icon svg,

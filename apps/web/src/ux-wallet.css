@@ -143,110 +143,222 @@
   }
 }
 
-/* ---- Wallet card and sections ---- */
-.wcard {
-  gap: 8px;
-  padding: 16px;
-  border-radius: var(--r-lg);
+/* ---- Wallet ---- */
+/* The two balances side by side. The picked one sits on a soft fill that glides across; no outlines. */
+.wtabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
 }
-.wcard__who {
-  line-height: 20px;
+.wtab {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  gap: 4px;
+  padding: 14px;
+  border-radius: 16px;
+  text-align: left;
+  color: var(--ink-2);
+  transition:
+    transform var(--press),
+    color var(--tint);
 }
-.wcard__who b {
-  font-size: var(--fs-base);
+.wtab[aria-pressed='true'] {
+  color: var(--ink);
+}
+.wtab:active {
+  transform: scale(0.98);
+}
+@media (hover: hover) and (pointer: fine) {
+  .wtab:hover {
+    color: var(--ink);
+  }
+}
+.wtab__thumb {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--well);
+}
+.wtab__label {
+  font-size: var(--fs-xs);
+  line-height: 16px;
+  font-weight: var(--fw-ui);
+  color: var(--ink-3);
+}
+.wtab__total {
+  overflow: hidden;
+  font-size: var(--fs-lg);
   line-height: 24px;
   font-weight: var(--fw-ui);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.wcard__who span,
-.wcard__state,
-.wcard__val--muted,
-.wsec__sub {
-  font-size: var(--fs-ui);
+.wtab__soft {
+  color: var(--ink-3);
+}
+.wtab__total .skel {
+  display: block;
+  width: 96px;
+  height: 18px;
+  margin: 3px 0;
+}
+
+/* What the picked balance holds. It answers the press at once, without the drawer's opening delay. */
+.wside {
+  display: grid;
+  gap: 4px;
+}
+.drawer__body > .wside {
+  animation-delay: 0ms;
+}
+.waddr {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  font-size: var(--fs-sm);
   line-height: 20px;
 }
-.wcard__addr {
-  min-height: 56px;
-  border-radius: var(--r-md);
+.waddr__label {
+  margin-right: auto;
+  color: var(--ink-3);
 }
-.wcard__note {
-  line-height: 16px;
+.waddr__value {
+  margin-right: 4px;
+  font-weight: var(--fw-ui);
+  font-variant-numeric: tabular-nums;
 }
-/* The connected wallet's own mark; a wallet without one keeps its initial on the bare badge. */
-.wcard__badge > .logo {
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
-}
-.wcard__badge > .cw__letter {
+/* Bare icons that share one size, each with a taller target than it looks. */
+.waddr :is(.copy-chip, .wsec__sync) {
+  position: relative;
+  width: 32px;
+  height: 32px;
+  margin: 0;
   background: none;
+  box-shadow: none;
+  color: var(--ink-3);
 }
-/* Money that landed onchain but is not in the balance yet. */
-.wsec__due {
+.waddr > :last-child {
+  margin-right: -8px;
+}
+.waddr :is(.copy-chip, .wsec__sync)::after {
+  content: '';
+  position: absolute;
+  inset: -4px 0;
+}
+@media (hover: hover) and (pointer: fine) {
+  .waddr :is(.copy-chip, .wsec__sync):hover {
+    color: var(--ink);
+  }
+}
+/* Money that landed onchain but is not in the balance yet, or a network that does not answer. */
+.wside__due,
+.wside__note,
+.wside__none {
+  font-size: var(--fs-sm);
+  line-height: 20px;
+  color: var(--ink-2);
+}
+.wside__due {
   display: flex;
   align-items: center;
   gap: 8px;
   padding-block: 6px;
-  font-size: var(--fs-ui);
-  line-height: 20px;
   color: var(--ink);
   font-variant-numeric: tabular-nums;
 }
-.wsec__due svg {
+.wside__due svg {
   flex: none;
   color: var(--ink-2);
 }
-.wsec {
-  gap: 4px;
-}
-.wsec h3 {
-  font-size: var(--fs-base);
-  line-height: 24px;
-  font-weight: var(--fw-ui);
-}
-
-/* Balance rows: a 40px token mark, symbol over name, amount over its dollar value. Rows are spaced, not ruled. */
-.hold__total {
-  margin-top: 4px;
-  font-weight: var(--fw-ui);
-}
-.hold {
-  margin-top: 4px;
-}
-.hold li {
-  padding: 12px 0;
-  border-top: 0;
-}
-.hold__name,
-.hold__amt {
-  line-height: 20px;
-}
-.hold__name b,
-.hold__amt b {
-  font-size: var(--fs-base);
-  line-height: 24px;
-  font-weight: var(--fw-ui);
-}
-.hold__name span,
-.hold__amt span {
-  font-size: var(--fs-ui);
-}
-/* Tokens with nothing in them stay listed but recede, so the held ones carry the list. */
-.hold li[data-empty] :is(.hold__name b, .hold__amt b) {
+.wside__none {
+  padding-block: 24px;
+  text-align: center;
   color: var(--ink-3);
 }
-.hold li[data-empty] > .hold__row > :first-child {
-  opacity: 0.55;
+
+/* Token rows: the symbol over how much of it, and what it is worth on the right. Spaced, not ruled. */
+.hold {
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
-/* Skeleton bars sit on the same 24/20 lines as the figures they stand in for, so nothing moves when they land. */
-.hold__amt .skel {
-  justify-self: end;
+.hold__row {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  font-variant-numeric: tabular-nums;
+}
+.hold__name {
+  display: grid;
+  justify-items: start;
+}
+.hold__name b,
+.hold__usd {
+  font-size: var(--fs-ui);
+  line-height: 20px;
+  font-weight: var(--fw-ui);
+}
+.hold__name > :last-child {
+  font-size: var(--fs-xs);
+  line-height: 18px;
+  color: var(--ink-3);
+}
+.hold__row .skel {
   width: 64px;
-  height: 16px;
+  height: 14px;
+}
+.hold__row .skel--sm {
+  width: 44px;
+  height: 10px;
   margin: 4px 0;
 }
-.hold__amt .skel--sm {
-  width: 44px;
-  height: 12px;
+
+/* The connected wallet and the way out of it, kept apart from the money. */
+.wfoot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-top: 16px;
+  border-top: 1px solid var(--hairline);
+}
+.wfoot__mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+}
+.wfoot__mark > .cw__letter {
+  width: 32px;
+  height: 32px;
+}
+.wfoot__mark > .logo {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+}
+.wfoot__who {
+  display: grid;
+  min-width: 0;
+  margin-right: auto;
+  font-size: var(--fs-xs);
+  line-height: 16px;
+  color: var(--ink-3);
+}
+.wfoot__who b {
+  overflow: hidden;
+  font-size: var(--fs-sm);
+  line-height: 18px;
+  font-weight: var(--fw-ui);
+  color: var(--ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* A changed figure flashes the success colour and fades back, without growing into its neighbours. */
@@ -360,12 +472,6 @@
 .hist-net__menu {
   width: 220px;
 }
-.hist__none {
-  padding: 24px 0;
-  font-size: var(--fs-ui);
-  color: var(--ink-3);
-  text-align: center;
-}
 
 /* Rows reach 8px past the drawer padding, so the text lines up with the title while the hover tile has room. */
 .hist__list {
@@ -379,7 +485,9 @@
   border-top: 0;
 }
 .hist__day {
-  margin: 0 0 2px;
+  display: flex;
+  justify-content: space-between;
+  margin: 0 0 4px;
   font-size: var(--fs-xs);
   line-height: 16px;
   font-weight: var(--fw-ui);
@@ -387,8 +495,8 @@
   font-variant-numeric: tabular-nums;
 }
 .hist__row {
-  grid-template-columns: 32px minmax(0, 1fr) minmax(0, max-content) 16px;
-  gap: 10px;
+  grid-template-columns: 32px minmax(max-content, 1fr) minmax(0, max-content);
+  gap: 12px;
   min-height: 56px;
   padding: 10px 8px;
   border-radius: var(--r-md);
@@ -438,20 +546,14 @@
 .hist__main .status {
   font-size: inherit;
 }
-/* When space runs out the network name gives way first, so the time always reads in full. */
 .hist__meta {
   display: flex;
-  min-width: 0;
+  align-items: center;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
 }
-.hist__meta > * {
-  flex-shrink: 0;
-  white-space: pre;
-}
-.hist__meta > .hist__net {
-  flex-shrink: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.hist__net {
+  display: grid;
 }
 .hist__side {
   justify-items: end;
@@ -463,9 +565,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.hist__chev {
-  color: var(--ink-3);
 }
 /* Money in reads in the success colour; money out stays a quiet grey, so the list is not a wall of red. */
 :is(.hist__amt, .hist-detail__amt) [data-sign='in'] {
@@ -579,15 +678,11 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.hist__vis,
-.hist__copy {
+.hist__vis {
   display: inline-flex;
   align-items: center;
   justify-content: flex-end;
   gap: 6px;
-}
-.hist__copy {
-  gap: 2px;
 }
 .hist__mono {
   font-variant-numeric: tabular-nums;
@@ -600,23 +695,6 @@ a.hist__mono {
 a.hist__mono svg {
   flex: none;
   color: var(--ink-3);
-}
-.hist__copy .copy-chip--icon {
-  width: 24px;
-  height: 24px;
-  background: none;
-  box-shadow: none;
-  color: var(--ink-3);
-}
-@media (hover: hover) and (pointer: fine) {
-  .hist__copy .copy-chip--icon:hover {
-    color: var(--ink);
-    background: var(--well);
-  }
-}
-.hist__copy .copy-chip svg {
-  width: 14px;
-  height: 14px;
 }
 .copy-chip--icon {
   width: 28px;
@@ -645,43 +723,26 @@ a.hist__mono svg {
 .copy-chip:active {
   transform: scale(0.96);
 }
-.copy-chip__icon,
-.copy-chip__text {
+.copy-chip__icon {
   display: grid;
 }
-.copy-chip__icon > *,
-.copy-chip__text > * {
+.copy-chip__icon > * {
   grid-area: 1 / 1;
   transition:
     opacity var(--d-fast) var(--ease-out),
     transform var(--d-fast) var(--ease-out);
 }
-.copy-chip__text > :last-child {
-  text-align: left;
-}
 .copy-chip__icon > :last-child,
-.copy-chip__text > :last-child,
-.copy-chip[data-copied] .copy-chip__icon > :first-child,
-.copy-chip[data-copied] .copy-chip__text > :first-child {
+.copy-chip[data-copied] .copy-chip__icon > :first-child {
   opacity: 0;
 }
 .copy-chip__icon > :last-child {
   transform: scale(0.6);
   color: var(--ok);
 }
-.copy-chip[data-copied] .copy-chip__icon > :last-child,
-.copy-chip[data-copied] .copy-chip__text > :last-child {
+.copy-chip[data-copied] .copy-chip__icon > :last-child {
   opacity: 1;
   transform: none;
-}
-/* In the address rows the chip is a square icon, so the Moor address next to it keeps room to be read. */
-.wcard__addr .copy-chip {
-  width: 28px;
-  padding: 0;
-  justify-content: center;
-}
-.wcard__addr .copy-chip__text {
-  display: none;
 }
 
 /* An empty history is one quiet line and what will show up, not a card that looks like content. */
@@ -947,13 +1008,7 @@ a.hist__mono svg {
   }
 }
 
-/* Section headings in the wallet panel: bold words, no icon; the private one carries its sync arrows at the end. */
-.wsec > h3 {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-weight: 650;
-}
+/* Reads a balance again; the arrows turn while it runs. */
 .wsec__sync {
   display: inline-grid;
   place-items: center;

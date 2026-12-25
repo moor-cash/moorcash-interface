@@ -133,6 +133,57 @@ const shown = (text: string | RegExp) =>
     expect(document.querySelector('.xfer-hint__text')?.textContent ?? '').toMatch(text),
   );
 
+describe('the wallet button in the header', () => {
+  const button = async (status: object) => {
+    const { StatusCtx } = await import('../src/lib/session');
+    const { Header } = await import('../src/components/Header');
+    const noop = () => {};
+    render(
+      <StatusCtx.Provider
+        value={{
+          connected: true,
+          walletAddress: '0x70997970C51812dc3A010C7d01b50e0d17dc79C8',
+          walletShort: '0x70…79C8',
+          unlocked: true,
+          moorAddress: me.mainAddress,
+          chain: 'robinhood',
+          switchingTo: null,
+          connectError: '',
+          hideBalances: false,
+          ...status,
+        }}
+      >
+        <Header
+          connected
+          page="swap"
+          tab="swap"
+          openTab={noop}
+          showPage={noop}
+          onPanel={noop}
+          onWallet={noop}
+          onConnect={noop}
+        />
+      </StatusCtx.Provider>,
+    );
+    return screen.getByRole('button', { name: /^Wallet 0x70…79C8/ });
+  };
+
+  it('shows the username in place of the address once there is one', async () => {
+    listed[4663] = [entry('linh.tran', me)];
+    const wallet = await button({});
+    await waitFor(() => expect(wallet).toHaveTextContent('@linh.tran'));
+    expect(wallet).not.toHaveTextContent('0x70');
+    expect(wallet).toHaveAccessibleName('Wallet 0x70…79C8 @linh.tran');
+  });
+
+  it('keeps the address without a username, and asks for nothing while locked', async () => {
+    listed[4663] = [entry('linh.tran', me)];
+    const wallet = await button({ unlocked: false, moorAddress: '' });
+    expect(wallet).toHaveTextContent('0x70…79C8');
+    expect(asked).toHaveLength(0);
+  });
+});
+
 describe('who an address belongs to, in Send', () => {
   const sendingTo = () => document.querySelector('.sending-to')?.textContent ?? '';
 
@@ -405,7 +456,7 @@ describe('the name in History', () => {
         <HistoryPanel onClose={() => undefined} />
       </SessionProvider>,
     );
-    fireEvent.click(screen.getByText('Send USDG'));
+    fireEvent.click(screen.getByText('−5 USDG'));
     return time;
   };
 

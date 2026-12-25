@@ -241,14 +241,8 @@ function Shell() {
     showPage('swap');
   };
   const [panel, setPanel] = useState<'history' | 'wallet' | 'settings' | 'username' | null>(null);
-  // Set when the wallet panel opens from Portfolio's Deposit, so it lands on the move-in form.
-  const [moveIn, setMoveIn] = useState(false);
   const [walletOpen, setWalletOpen] = useState(false);
   const openWallet = () => setWalletOpen(true);
-  const openMoveIn = () => {
-    setMoveIn(true);
-    setPanel('wallet');
-  };
   // A chain without a pool keeps every screen; only the primary buttons wait (poolAction).
   const live = poolLive(chain);
   const gated = live && !(connected && unlocked);
@@ -302,10 +296,7 @@ function Shell() {
               openTab={openTab}
               showPage={showPage}
               onPanel={setPanel}
-              onWallet={() => {
-                setMoveIn(false);
-                setPanel('wallet');
-              }}
+              onWallet={() => setPanel('wallet')}
               onConnect={openWallet}
             />
 
@@ -366,7 +357,6 @@ function Shell() {
                                       onOpenPrivate={openSign ?? openWallet}
                                       onConnect={openWallet}
                                       onTab={openTab}
-                                      onMoveIn={openMoveIn}
                                       onUsername={() => setPanel('username')}
                                     />
                                   )}
@@ -485,14 +475,7 @@ function Shell() {
               <Priced render={() => <HistoryPanel onClose={() => setPanel(null)} />} />
             )}
             {panel === 'wallet' && (
-              <Priced
-                render={() => (
-                  <WalletPanel
-                    onClose={() => setPanel(null)}
-                    startWith={moveIn ? 'toPrivate' : null}
-                  />
-                )}
-              />
+              <Priced render={() => <WalletPanel onClose={() => setPanel(null)} />} />
             )}
             {(panel === 'settings' || panel === 'username') && (
               <SettingsPanel toUsername={panel === 'username'} onClose={() => setPanel(null)} />

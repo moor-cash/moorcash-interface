@@ -124,28 +124,31 @@ describe('History panel', () => {
   it('groups entries by UTC day as MM/DD/YYYY', () => {
     renderPanel();
     const day = screen.getByRole('region', { name: '12/17/2026' });
-    expect(within(day).getByText('Withdraw USDC')).toBeInTheDocument();
+    expect(within(day).getByText('Withdraw')).toBeInTheDocument();
     const today = screen.getByRole('region', { name: utcDay(now) });
     expect(within(today).getByText('+9.9 USDC')).toBeInTheDocument();
     expect(screen.queryByText('Today')).toBeNull();
     expect(screen.queryByText('Yesterday')).toBeNull();
   });
 
-  it('shows the network and UTC time on each row, and filters by type', () => {
+  it('shows the action and UTC time on each row, and filters by type', () => {
     renderPanel();
-    const row = screen.getByText('Withdraw USDC').closest('button')!;
-    expect(row.querySelector('.hist__meta')).toHaveTextContent('Localhost · 08:45:12 UTC');
-    expect(within(row).getByText('−5 USDC')).toBeInTheDocument();
+    const row = screen.getByText('−5 USDC').closest('button')!;
+    expect(row.querySelector('.hist__meta')).toHaveTextContent(/^08:45$/);
+    expect(within(row).getByText('Withdraw')).toBeInTheDocument();
+    // One network in the history: no network mark on the rows and no filter for it.
+    expect(row.querySelector('.hist__net')).toBeNull();
+    expect(screen.queryByRole('button', { name: /network/i })).toBeNull();
     expect(screen.queryByText('Just now')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Deposit' }));
-    expect(screen.getByText('Deposit USDC')).toBeInTheDocument();
-    expect(screen.queryByText('Withdraw USDC')).toBeNull();
-    expect(screen.queryByText('Send USDC')).toBeNull();
+    expect(screen.getByText('+9.9 USDC')).toBeInTheDocument();
+    expect(screen.queryByText('−5 USDC')).toBeNull();
+    expect(screen.queryByText('−2 USDC')).toBeNull();
   });
 
   it('lists only the facts of an entry, with notes in tips', async () => {
     renderPanel();
-    fireEvent.click(screen.getByText('Withdraw USDC').closest('button')!);
+    fireEvent.click(screen.getByText('−5 USDC').closest('button')!);
     await screen.findByRole('button', { name: 'Back to history' });
     expect(screen.getByText('Time')).toBeInTheDocument();
     expect(screen.getByText('Dec 17, 2026, 08:45:12 UTC')).toBeInTheDocument();
@@ -155,7 +158,9 @@ describe('History panel', () => {
     // The local test chain has no explorer.
     expect(screen.queryByRole('link', { name: 'View on explorer' })).toBeNull();
     expect(screen.getByText('1,234')).toBeInTheDocument();
-    expect(screen.getByText('0.00004 ETH')).toBeInTheDocument();
+    // The relayer paid the gas; what it cost this wallet is the relayer fee.
+    expect(value('Relayer fee')).toHaveTextContent('0.0002 ETH');
+    expect(screen.queryByText('0.00004 ETH')).toBeNull();
     expect(screen.queryByText('Visibility')).toBeNull();
     for (const note of ['Paid by the relayer', 'Your wallet', 'Your private balance'])
       expect(screen.queryByText(note)).toBeNull();
@@ -165,26 +170,28 @@ describe('History panel', () => {
 
   it('names the wallet, the relayer and the transaction of an entry', async () => {
     renderPanel();
-    fireEvent.click(screen.getByText('Withdraw USDC').closest('button')!);
+    fireEvent.click(screen.getByText('−5 USDC').closest('button')!);
     await screen.findByRole('button', { name: 'Back to history' });
     expect(value('Wallet')).toHaveTextContent('0xf39F…2266');
     expect(value('Relayer')).toHaveTextContent('0x9965…A4dc');
     expect(value('Transaction')).toHaveTextContent('0xabab…abab');
-    expect(document.querySelectorAll('.hist-detail__facts > dl')).toHaveLength(4);
+    expect(document.querySelectorAll('.hist-detail__facts > dl')).toHaveLength(3);
   });
 
   it('shows "Your wallet" as the relayer of an entry the wallet sent itself', async () => {
     renderPanel();
-    fireEvent.click(screen.getByText('USDC → DAI').closest('button')!);
+    fireEvent.click(screen.getByText('+9.98 DAI').closest('button')!);
     await screen.findByRole('button', { name: 'Back to history' });
     expect(value('Relayer')).toHaveTextContent('Your wallet');
     expect(value('Transaction')).toHaveTextContent('0xcdcd…cdcd');
-    expect(value('Sold')).toHaveTextContent('10 USDC');
+    // Both sides of a swap are the private balance, and the amounts are in the heading.
+    expect(screen.queryByText('Private balance')).toBeNull();
+    expect(document.querySelector('.hist-detail__amt')).toHaveTextContent('−10 USDC');
   });
 
   it('steps back to the list on Escape', async () => {
     renderPanel();
-    fireEvent.click(screen.getByText('Deposit USDC').closest('button')!);
+    fireEvent.click(screen.getByText('+9.9 USDC').closest('button')!);
     const back = await screen.findByRole('button', { name: 'Back to history' });
     expect(screen.getByText('Network').nextElementSibling).toHaveTextContent('Localhost');
     fireEvent.keyDown(back, { key: 'Escape' });

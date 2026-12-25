@@ -76,7 +76,7 @@ export function PrivateSwap() {
       <Unavailable
         kind="private"
         title="No private swaps here yet"
-        text="This pool has no swap router yet. Send and Withdraw work, and the wallet panel moves funds in."
+        text="This pool has no swap router yet. Deposit, Send and Withdraw work."
       />
     );
   }

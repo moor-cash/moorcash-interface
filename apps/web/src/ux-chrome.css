@@ -576,8 +576,13 @@
   border-radius: 50%;
   box-shadow: inset 0 0 0 1px rgb(11 13 12 / 0.08);
 }
+/* A short address always fits; a long username ends in an ellipsis rather than pushing the bar. */
 .wface__addr {
+  overflow: hidden;
+  max-width: 132px;
   font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .wface__total {
   padding-left: 8px;

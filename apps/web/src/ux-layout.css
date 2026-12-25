@@ -249,23 +249,8 @@
 }
 
 /* ---- Wallet panel ---- */
-.wcard__addr {
-  grid-template-columns: max-content minmax(0, 1fr) auto;
-}
-.wcard__kind {
-  font-size: var(--fs-ui);
-  font-weight: 450;
-  letter-spacing: normal;
-  text-transform: none;
-  color: var(--ink-2);
-  white-space: nowrap;
-}
-.wcard__val {
-  text-align: right;
-}
 .wtest {
-  padding: 0 14px;
-  font-size: var(--fs-ui);
+  font-size: var(--fs-sm);
   color: var(--ink-2);
 }
 .wtest summary {

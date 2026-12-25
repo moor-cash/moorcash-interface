@@ -906,13 +906,11 @@ export function Portfolio({
   onOpenPrivate,
   onConnect,
   onTab,
-  onMoveIn,
   onUsername,
 }: {
   onOpenPrivate: () => void;
   onConnect: () => void;
   onTab: (t: Tab) => void;
-  onMoveIn: () => void;
   /** Opens Settings on the username. */
   onUsername: () => void;
 }) {
@@ -1332,7 +1330,7 @@ export function Portfolio({
 
   // In the sample every action needs a wallet first, so each one opens the connect flow.
   const actions: [string, Icon, () => void][] = [
-    ['Deposit', DownloadMinimalisticBold, demo ? onConnect : onMoveIn],
+    ['Deposit', DownloadMinimalisticBold, demo ? onConnect : () => onTab('deposit')],
     ['Swap', TransferHorizontalBold, demo ? onConnect : () => onTab('swap')],
     ['Send', ArrowRightUpBold, demo ? onConnect : () => onTab('send')],
     ['Withdraw', UploadMinimalisticBold, demo ? onConnect : () => onTab('withdraw')],

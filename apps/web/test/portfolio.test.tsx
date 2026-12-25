@@ -63,7 +63,6 @@ function renderPage() {
     onOpenPrivate: vi.fn(),
     onConnect: vi.fn(),
     onTab: vi.fn(),
-    onMoveIn: vi.fn(),
     onUsername: vi.fn(),
   };
   render(<Portfolio {...props} />);
@@ -521,7 +520,7 @@ describe('portfolio dashboard', () => {
     const nav = screen.getByRole('navigation', { name: 'Actions' });
     fireEvent.click(within(nav).getByRole('button', { name: 'Deposit' }));
     fireEvent.click(within(nav).getByRole('button', { name: 'Send' }));
-    expect(props.onMoveIn).toHaveBeenCalled();
+    expect(props.onTab).toHaveBeenCalledWith('deposit');
     expect(props.onTab).toHaveBeenCalledWith('send');
   });
 

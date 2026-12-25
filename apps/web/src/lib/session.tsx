@@ -214,6 +214,7 @@ export type SessionStatus = Pick<
   | 'walletAddress'
   | 'walletShort'
   | 'unlocked'
+  | 'moorAddress'
   | 'chain'
   | 'switchingTo'
   | 'connectError'
@@ -221,7 +222,8 @@ export type SessionStatus = Pick<
   hideBalances: boolean;
 };
 
-const StatusCtx = createContext<SessionStatus | null>(null);
+// eslint-disable-next-line react-refresh/only-export-components -- exported so tests can stand in for the provider
+export const StatusCtx = createContext<SessionStatus | null>(null);
 
 /** Notices change on every notify and every timeout, so only the toaster subscribes to them. */
 type ToastStack = { toasts: Toast[]; dismissToast: (id: number) => void };
@@ -903,6 +905,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       walletAddress: value.walletAddress,
       walletShort: value.walletShort,
       unlocked: value.unlocked,
+      moorAddress: value.moorAddress,
       chain: value.chain,
       switchingTo: value.switchingTo,
       connectError: value.connectError,
@@ -913,6 +916,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       value.walletAddress,
       value.walletShort,
       value.unlocked,
+      value.moorAddress,
       value.chain,
       value.switchingTo,
       value.connectError,
