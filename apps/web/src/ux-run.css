@@ -494,30 +494,68 @@ section.box {
 .vchart .vchart__y {
   width: 52px;
 }
-/* The high and the low on a phone, held 8px clear of the line and inside the screen. */
-.vchart__mark {
+/* On a phone, the level the range opened at: a dashed hairline that moves with a new range. */
+.vchart__open {
   position: absolute;
-  top: 0;
-  left: clamp(40px, var(--x), 100% - 40px);
-  transform: translate(-50%, calc(var(--y) + 8px));
-  font-size: 11px;
-  line-height: 14px;
-  color: var(--ink-3);
-  white-space: nowrap;
+  inset: 0 0 auto;
+  height: 1px;
+  background: linear-gradient(90deg, var(--ink-3) 40%, transparent 0) 0 0 / 7px 1px;
+  opacity: 0.4;
+  transform: translateY(var(--y));
   pointer-events: none;
-  animation: vchart-in var(--d-base) var(--ease-out) both;
+  transition: transform var(--d-move) var(--ease-settle);
 }
-.vchart__mark--high {
-  transform: translate(-50%, calc(var(--y) - 22px));
+/* The moment under the finger, at the top of the crosshair, where the hand does not cover it. */
+.vchart__when {
+  padding: 4px 10px;
+  border-radius: var(--r-sm);
+  background: color-mix(in srgb, var(--ink) 8%, var(--bg));
+  font-size: var(--fs-xs);
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  white-space: nowrap;
+  translate: -50% 0;
 }
 /* On a phone the plot runs from one edge of the screen to the other; the words around it keep the page's margin. */
 @media (max-width: 640px) {
   .pfd .pfd__chart {
     margin-inline: calc(-1 * var(--gutter)) calc(-1 * var(--gutter) - 1px);
   }
-  .vchart .vchart__grid,
   .vchart .vchart__hover {
     right: 0;
+  }
+  .vchart .vchart__rule {
+    top: 32px;
+    height: calc(100% - 32px);
+  }
+  .vchart .vchart__line {
+    stroke-width: 2.5;
+  }
+  /* The change keeps its one line while the finger moves: the words that no longer hold give up their ink, not their
+     room. */
+  .pfd__pnl > :is(.pfd__when, .itip) {
+    transition: opacity var(--d-fast) var(--ease-out);
+  }
+  .pfd__pnl[data-picked] > :is(.pfd__when, .itip) {
+    opacity: 0;
+  }
+  /* Six equal targets across the screen, each tall enough for a thumb. */
+  .pfd .pfd__ranges {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    justify-self: stretch;
+    gap: 4px;
+    padding: 0;
+  }
+  .pfd .pfd__range {
+    height: 36px;
+    padding: 0;
+    font-size: var(--fs-ui);
+    line-height: 18px;
+  }
+  .pfd .pfd__range::after {
+    inset: -4px 0;
   }
   .vchart__plot:focus-visible {
     border-radius: 0;

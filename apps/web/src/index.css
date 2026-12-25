@@ -736,9 +736,12 @@ p {
   color: var(--primary-ink);
   font-weight: var(--fw-ui);
   transform: translateY(-160%);
+  /* Pulling a page down on a phone uncovers what waits above its top edge, so the link is unseen there too. */
+  opacity: 0;
 }
 .skip:focus-visible {
   transform: none;
+  opacity: 1;
 }
 #main:focus,
 #main [tabindex='-1']:focus {

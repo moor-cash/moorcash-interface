@@ -41,13 +41,19 @@
   inset: -8px 0;
 }
 
-/* ---- Public, Private and Performance ----
-   Three equal cards in a row; without the room, the two balances stay side by side over the returns. Name and share,
-   total, bar and tokens sit at the same heights in both balances. */
-.pfd__trio {
+/* ---- Public and Private, one card ----
+   Two equal halves on either side of a hairline. Name and share, total, bar and tokens sit at the same heights in both,
+   so the two read across. */
+.pfd__sides {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.pfd__split:first-child {
+  padding-right: 20px;
+}
+.pfd__split + .pfd__split {
+  padding-left: 20px;
+  box-shadow: inset 1px 0 0 var(--hairline);
 }
 .pfd__split > * {
   width: 100%;
@@ -71,16 +77,54 @@
   font-size: var(--fs-ui);
   letter-spacing: 0;
 }
-@media (max-width: 960px) {
-  .pfd__trio {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .pfd__trio > .pfd__perf {
-    grid-column: 1 / -1;
-  }
+.pfd__split-none {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin: 0;
+  font-size: var(--fs-sm);
+  line-height: 18px;
+  color: var(--ink-3);
+}
+.pfd__split-none .pfd__link {
+  position: relative;
+  font-size: inherit;
+}
+.pfd__split-none .pfd__link::after {
+  content: '';
+  position: absolute;
+  inset: -12px;
+}
+/* The three returns share the height of the balances beside them. */
+.pfd__perf .pfd__rows {
+  flex: 1;
+  grid-auto-rows: 1fr;
+}
+/* The overview's token rows step 52px, as the activity rows beside them do, so the two lists read across. */
+.pfd__pair .pfd__table {
+  border-spacing: 0 4px;
+}
+.pfd__pair .pfd__table thead tr {
+  top: 0;
+}
+.pfd__pair .pfd__table td {
+  height: 48px;
+}
+.pfd__pair .pfd__table .pfd__group th {
+  padding-top: 12px;
+}
+/* "View all" stands on the bottom edge of its card, level with the one beside it. */
+.pfd__pair .pfd__more {
+  margin-top: auto;
 }
 /* Half a phone holds the name and the share on one line only without the mark. */
 @media (max-width: 480px) {
+  .pfd__split:first-child {
+    padding-right: 16px;
+  }
+  .pfd__split + .pfd__split {
+    padding-left: 16px;
+  }
   .pfd__split .pfd__card-head {
     flex-wrap: nowrap;
   }
@@ -89,8 +133,15 @@
   }
 }
 @media (max-width: 359px) {
-  .pfd__trio {
+  .pfd__sides {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .pfd .pfd__split:first-child {
+    padding: 0 0 16px;
+  }
+  .pfd .pfd__split + .pfd__split {
+    padding: 16px 0 0;
+    box-shadow: inset 0 1px 0 var(--hairline);
   }
 }
 
@@ -191,9 +242,6 @@
   font-variant-numeric: tabular-nums;
 }
 @media (max-width: 480px) {
-  .pfd__trio {
-    gap: 12px;
-  }
   .pfd__card .pfd__split-val {
     font-size: var(--fs-lg);
   }
@@ -298,9 +346,6 @@
 .pfd .pfd__nodata {
   display: grid;
   justify-items: center;
-  gap: 12px;
-}
-.pfd .pfd__noact p {
   gap: 12px;
 }
 .pfd__empty-icon {

@@ -375,17 +375,9 @@ body:not([data-home]) .act.act--soft {
   box-shadow: none;
 }
 
-/* Portfolio lower row: tokens take the wide left column, recent activity sits on the right. */
-@media (min-width: 1081px) {
-  .pfd .pfd__lower {
-    grid-template-columns: minmax(0, 1fr) 360px;
-  }
-}
-.pfd .pfd__lower > .pfd__tokens {
+/* Tokens take the wide left column, recent activity sits on the right. */
+.pfd__pair > .pfd__recent {
   order: 1;
-}
-.pfd .pfd__lower > .pfd__recent {
-  order: 2;
 }
 
 /* Lighter type across the app: labels, buttons and headings one step thinner. The home page keeps its own weights. */

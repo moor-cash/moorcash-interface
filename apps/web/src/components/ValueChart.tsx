@@ -17,19 +17,22 @@ export type Tone = 'up' | 'down' | 'flat';
 /** The right-hand column that holds the value labels, so they never sit over the line. */
 const AXIS_GUTTER = 64;
 /**
- * Phones have no room for that column: the plot runs to both edges of the screen and names its high and low instead.
- * The line stops this far short of the edge, so its end dot shows whole.
+ * Phones have no room for that column: the plot runs to both edges of the screen and carries no amounts, which the
+ * total above it already gives. The line stops this far short of the edge, so its end dot shows whole.
  */
 const END_INSET = 8;
-/** Plot height and the strip under it for the time labels. */
-const H = 273;
+/** Plot height, on a phone too, and the strip under it for the time labels. */
+const PLOT_H = 273;
+const PHONE_PLOT_H = 232;
 const AXIS = 28;
 /** Value labels stand about this far apart. */
 const VALUE_STEP_PX = 26;
 /** Room above and below so the stroke, the end dot and its halo are never clipped. */
 const PAD = 16;
-/** The same on a phone, where the high and the low are written past the line. */
-const PHONE_PAD = 32;
+/** Room above the line on a phone, for the moment written over the finger. */
+const PHONE_TOP = 40;
+/** That moment stays this far from the sides of the screen. */
+const WHEN_INSET = 12;
 /**
  * The plot never spans less than this share of the value, so a price tick of a few dollars on a large balance draws
  * as the near-flat line it is instead of a cliff from top to bottom.
@@ -191,7 +194,6 @@ function floorIndex(xs: ArrayLike<number>, x: number) {
 /** The line's height at `x`, straight between its points, held level past either end. */
 function yAt(l: Line, x: number) {
   const n = l.xs.length;
-  if (n === 0) return H / 2;
   if (x <= l.xs[0]!) return l.ys[0]!;
   if (x >= l.xs[n - 1]!) return l.ys[n - 1]!;
   const i = floorIndex(l.xs, x);
@@ -293,9 +295,10 @@ function nearestIndex(points: Point[], t: number) {
 
 /**
  * Value over time, edge to edge across its box: a thin soft line through the points (lightly averaged where they
- * are dense), a fill that fades out under it, a dotted grid, round value labels down the right (on a phone, the high
- * and the low beside the line) and UTC time labels below. The latest point wears a round dot ringed in the page
- * colour. Fewer than two points draw only a flat grey line.
+ * are dense), a fill that fades out under it, a dotted grid, round value labels down the right and UTC time labels
+ * below. A phone draws no grid and no amounts: a dashed level marks where the range opened, so the line reads as above
+ * or below it. The latest point wears a round dot ringed in the page colour. Fewer than two points draw only a flat
+ * grey line.
  *
  * Motion runs outside React: the first data sweeps in from the left, a new range or scope morphs the old line into
  * the new one on a spring, and the crosshair glides after the pointer on its own frame loop, so moving across the
@@ -327,10 +330,11 @@ export function ValueChart({
   const phone = usePhone();
   const fillId = useId();
 
+  const H = phone ? PHONE_PLOT_H : PLOT_H;
   const W = Math.max(0, width);
   // With value labels, they get their own column on the right and the line runs edge to edge across the rest.
   const PW = Math.max(0, W - (phone ? END_INSET : valueAxis ? AXIS_GUTTER : 0));
-  const room = phone ? PHONE_PAD : PAD;
+  const top = phone ? PHONE_TOP : PAD;
   const t0 = points[0]?.t ?? 0;
   const t1 = points[points.length - 1]?.t ?? 0;
   const span = t1 - t0 || 1;
@@ -340,7 +344,7 @@ export function ValueChart({
   const range = hi - lo;
   const x = (t: number) => ((t - t0) / span) * PW;
   // A flat series sits in the middle instead of on the floor.
-  const y = (v: number) => (range ? room + (1 - (v - lo) / range) * (H - 2 * room) : H / 2);
+  const y = (v: number) => (range ? top + (1 - (v - lo) / range) * (H - top - PAD) : H / 2);
 
   const drawn = enough
     ? soften(
@@ -362,18 +366,6 @@ export function ValueChart({
       : [];
 
   const levelStep = levels.length > 1 ? levels[1]! - levels[0]! : 0;
-  // The highest and the lowest value, each written past the line at its own moment, so neither ever covers it.
-  const values = points.map((p) => p.v);
-  const top = Math.max(...values);
-  const low = Math.min(...values);
-  const extremes =
-    valueAxis && phone && enough && showValues && top > low
-      ? [
-          { side: 'high', v: top, at: drawn.indexOf(Math.max(...drawn)) },
-          { side: 'low', v: low, at: drawn.indexOf(Math.min(...drawn)) },
-        ]
-      : [];
-
   // A label centred on its moment would hang past either end, so those near the edges give way.
   const ticks = enough ? timeTicks(t0, t1, PW).filter((k) => x(k.t) > 24 && x(k.t) < PW - 24) : [];
 
@@ -385,6 +377,7 @@ export function ValueChart({
   const levelRef = useRef<HTMLSpanElement>(null);
   const dotRef = useRef<HTMLSpanElement>(null);
   const veilRef = useRef<HTMLSpanElement>(null);
+  const whenRef = useRef<HTMLSpanElement>(null);
   const captionRef = useRef<HTMLElement>(null);
 
   // What is on screen right now, which a morph starts from and the crosshair rides on.
@@ -392,7 +385,7 @@ export function ValueChart({
   const drawnWidth = useRef(-1);
   const hadData = useRef(false);
   const morph = useRef<AnimationPlaybackControls | null>(null);
-  const hover = useRef({ on: false, cx: 0, tx: 0, px: 0, idx: -1, raf: 0, last: 0 });
+  const hover = useRef({ on: false, cx: 0, tx: 0, px: 0, idx: -1, raf: 0, last: 0, when: 0 });
   // The newest geometry and handlers, read by the effects and the frame loop without re-running them.
   const fill = phone ? W : PW;
   const latest = useRef({ target, points, W: PW, fill, enough, onPick, format, x });
@@ -413,6 +406,8 @@ export function ValueChart({
     move(veilRef.current, h.cx, 0);
     move(levelRef.current, 0, cy);
     move(dotRef.current, h.cx, cy);
+    const edge = WHEN_INSET + h.when / 2;
+    move(whenRef.current, Math.min(latest.current.fill - edge, Math.max(edge, h.cx)), 0);
   };
 
   const draw = (l: Line, w: number) => {
@@ -455,6 +450,10 @@ export function ValueChart({
       h.idx = i;
       pick?.(i);
       if (captionRef.current) captionRef.current.textContent = `${fmt(p.v)}, ${utcTime(p.t)}`;
+      if (whenRef.current) {
+        whenRef.current.textContent = utcTime(p.t);
+        h.when = whenRef.current.offsetWidth;
+      }
     }
     if (prefersReducedMotion() || typeof requestAnimationFrame === 'undefined') {
       h.cx = h.tx;
@@ -603,7 +602,14 @@ export function ValueChart({
         onKeyDown={onKey}
         onBlur={release}
       >
-        {enough && <span className="vchart__grid" aria-hidden="true" />}
+        {enough && !phone && <span className="vchart__grid" aria-hidden="true" />}
+        {enough && phone && (
+          <span
+            className="vchart__open"
+            style={{ '--y': `${y(points[0]!.v)}px` } as CSSProperties}
+            aria-hidden="true"
+          />
+        )}
         <svg ref={svgRef} width={W} height={H} viewBox={`0 0 ${W} ${H}`} aria-hidden="true">
           {enough && (
             <>
@@ -623,6 +629,7 @@ export function ValueChart({
           <span ref={levelRef} className="vchart__level" />
           <span ref={ruleRef} className="vchart__rule" />
           <span ref={dotRef} className="vchart__dot" />
+          {phone && <span ref={whenRef} className="vchart__when" />}
         </span>
         {levels.map((v) => (
           <span
@@ -632,18 +639,6 @@ export function ValueChart({
             aria-hidden="true"
           >
             {compact(v, levelStep)}
-          </span>
-        ))}
-        {extremes.map((e) => (
-          <span
-            key={e.side}
-            className={`vchart__mark vchart__mark--${e.side}`}
-            style={
-              { '--x': `${x(points[e.at]!.t)}px`, '--y': `${xy[e.at]![1]}px` } as CSSProperties
-            }
-            aria-hidden="true"
-          >
-            {compact(e.v, top - low)}
           </span>
         ))}
         {enough && (

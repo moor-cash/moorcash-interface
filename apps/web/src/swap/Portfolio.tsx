@@ -53,7 +53,7 @@ import { settleSmoothScroll } from '../lib/smoothScroll';
 import { useMask, useSession } from '../lib/session';
 import { useAddressName, useNames, usernamesOn } from '../lib/usernames';
 import { usePopover } from '../lib/hooks';
-import { POPOVER, prefersReducedMotion, SPRING, tween } from '../lib/motion';
+import { POPOVER, prefersReducedMotion, SPRING, tween, usePhone } from '../lib/motion';
 import { shortHex } from '../lib/address';
 import { ChainMark, TokenIcon } from '../components/Logos';
 import { IconChip, type Hue } from '../components/IconChip';
@@ -618,10 +618,10 @@ function silentText(silent: ChainId[]) {
 type PrivState = 'ok' | 'loading' | 'locked' | 'soon';
 
 /**
- * The balance in the private pool and the one in the public wallet, a card each: its total and share, over a bar of the
- * tokens it is made of.
+ * The balance in the public wallet and the one in the private pool, side by side in one card: each side's total and
+ * share, over a bar of the tokens it is made of.
  */
-function SideCards({
+function BalanceCard({
   id,
   priv,
   pub,
@@ -630,6 +630,7 @@ function SideCards({
   hidden,
   mask,
   onOpenPrivate,
+  onDeposit,
   parts,
 }: {
   id: string;
@@ -640,6 +641,7 @@ function SideCards({
   hidden: boolean;
   mask: (s: string) => string;
   onOpenPrivate: () => void;
+  onDeposit: () => void;
   /** Each side's tokens by value, largest first, for its bar. */
   parts: Record<Side, { symbol: Symbol; v: number }[]>;
 }) {
@@ -666,29 +668,44 @@ function SideCards({
     const text = percentText(side === 'private' ? share : 1 - share);
     return hidden ? mask(text) : <RollingNumber value={text} />;
   };
-  return (['public', 'private'] as const).map((side) => (
-    <section
-      key={side}
-      className="pfd__card pfd__split pfd__sec"
-      style={secIndex(2)}
-      aria-labelledby={`${id}-${side}`}
-    >
-      <header className="pfd__card-head">
-        <h2 id={`${id}-${side}`}>
-          <SecMark />
-          {SIDE_NAME[side]}
-        </h2>
-        <p className="pfd__split-pct">{pctOf(side)}</p>
-      </header>
-      <p className="pfd__split-val">{valueOf(side)}</p>
-      <TokenBar
-        name={SIDE_NAME[side]}
-        parts={hidden || (side === 'private' && privState !== 'ok') ? [] : parts[side]}
-        money={usd}
-        percent={percentText}
-      />
-    </section>
-  ));
+  const isEmpty = (side: Side) =>
+    !loading && !hidden && (side === 'public' ? pub : privState === 'ok' ? priv : null) === 0;
+  return (
+    <div className="pfd__card pfd__sides pfd__sec" style={secIndex(2)}>
+      {(['public', 'private'] as const).map((side) => (
+        <section key={side} className="pfd__split" aria-labelledby={`${id}-${side}`}>
+          <header className="pfd__card-head">
+            <h2 id={`${id}-${side}`}>
+              <SecMark />
+              {SIDE_NAME[side]}
+            </h2>
+            <p className="pfd__split-pct">{pctOf(side)}</p>
+          </header>
+          <p className="pfd__split-val">{valueOf(side)}</p>
+          <TokenBar
+            name={SIDE_NAME[side]}
+            parts={hidden || (side === 'private' && privState !== 'ok') ? [] : parts[side]}
+            money={usd}
+            percent={percentText}
+          />
+          {isEmpty(side) && (
+            <p className="pfd__split-none">
+              {side === 'public' ? (
+                'No tokens in this wallet yet'
+              ) : (
+                <>
+                  Nothing private yet
+                  <button type="button" className="pfd__link" onClick={onDeposit}>
+                    Deposit
+                  </button>
+                </>
+              )}
+            </p>
+          )}
+        </section>
+      ))}
+    </div>
+  );
 }
 
 /** The connect banner over the sample wallet, on a faint dot grid. */
@@ -762,6 +779,7 @@ function Figure({
   hidden: boolean;
   mask: (s: string) => string;
 }) {
+  const phone = usePhone();
   const at = useSyncExternalStore(pick.subscribe, pick.get, pick.get);
   const picked = at === null ? null : (series[at] ?? null);
   const shown = picked && at !== null ? changeOf(series.slice(0, at + 1), inflow, paidIn) : change;
@@ -776,13 +794,18 @@ function Figure({
           <TweenNumber value={picked ? picked.v : total} format={usdFast} />
         )}
       </p>
-      <p className="pfd__pnl" aria-live={picked ? 'off' : undefined}>
+      <p
+        className="pfd__pnl"
+        aria-live={picked ? 'off' : undefined}
+        data-picked={(picked && phone) || undefined}
+      >
         <Delta tone={gainTone(shown)} />
         {/* The amount and percent take the move's colour; the date or range words keep the muted ink. */}
         <span className="pfd__move" data-tone={gainTone(shown)}>
           {mask(moveText(shown))}
         </span>
-        <span>{picked ? utcTime(picked.t) : rangeText}</span>
+        {/* A phone writes the moment on the chart, over the finger; here it would wrap and push the chart down. */}
+        <span className="pfd__when">{picked && !phone ? utcTime(picked.t) : rangeText}</span>
         {CHART_TIP}
         {/* Why the line rose or fell when the change beside it did not. It keeps its place while the pointer is on a
             moment before the money moved, so nothing under it shifts. */}
@@ -839,8 +862,9 @@ type SortDir = 'desc' | 'asc';
 /** Rows on one page of the Activity tab, and of the Tokens tab. */
 const ACT_PAGE = 25;
 const TOKEN_PAGE = 20;
-/** Rows of Recent activity on the overview. */
-const RECENT_ROWS = 10;
+/** Rows of Recent activity on the overview: about as many as the token list beside it has, within these. */
+const RECENT_MIN = 5;
+const RECENT_MAX = 10;
 /** Tokens the overview lists on each side. */
 const SIDE_ROWS = 5;
 
@@ -1377,7 +1401,8 @@ export function Portfolio({
           })
           .filter((g) => g.rows.length > 0);
 
-  const recent = flows.slice(0, RECENT_ROWS);
+  const tokenLines = groups.reduce((n, g) => n + g.rows.length + 1, 0);
+  const recent = flows.slice(0, Math.min(RECENT_MAX, Math.max(RECENT_MIN, tokenLines)));
   // Entries can arrive before the balances do; only an empty list still being read waits on a skeleton.
   const actPending = loading && flows.length === 0;
   // Rows keep counting across the groups, so the second group's rows follow the first's.
@@ -1519,8 +1544,8 @@ export function Portfolio({
         ))}
       </nav>
 
-      <div className="pfd__trio">
-        <SideCards
+      <div className="pfd__pair">
+        <BalanceCard
           id={`${uid}-split`}
           priv={unlocked ? privTotal : null}
           pub={pubTotal}
@@ -1529,6 +1554,7 @@ export function Portfolio({
           hidden={hidden}
           mask={mask}
           onOpenPrivate={onOpenPrivate}
+          onDeposit={demo ? onConnect : () => onTab('deposit')}
           parts={splitParts}
         />
         <section
@@ -1570,7 +1596,7 @@ export function Portfolio({
         </section>
       </div>
 
-      <div className="pfd__lower">
+      <div className="pfd__pair">
         <section
           className="pfd__card pfd__recent pfd__sec"
           style={secIndex(4)}

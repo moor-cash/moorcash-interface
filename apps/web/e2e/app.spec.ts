@@ -59,6 +59,28 @@ test('a sheet opened by a tap that focused nothing, as in Safari, leaves the ski
   const skip = page.getByRole('link', { name: 'Skip to content' });
   await expect(skip).not.toBeFocused();
   await expect(skip).not.toBeInViewport();
+  // Safari shows what waits above the page when it is pulled down.
+  await expect(skip).toHaveCSS('opacity', '0');
   await page.keyboard.press('Tab');
   await expect(skip).toBeInViewport();
+  await expect(skip).toHaveCSS('opacity', '1');
+});
+
+test('the portfolio boxes stand on two columns and end level in each row', async ({ page }, {
+  project,
+}) => {
+  test.skip(project.name === 'phone');
+  await page.route(/^https:\/\//, (route) => route.abort());
+  await page.goto('/portfolio');
+  await expect(page.locator('.pfd__tokens .pfd__row').first()).toBeVisible();
+  const box = async (name: string) => {
+    const { x, y, width, height } = (await page.locator(name).boundingBox())!;
+    return { left: Math.round(x), right: Math.round(x + width), end: Math.round(y + height) };
+  };
+  const [sides, perf, tokens, recent] = await Promise.all(
+    ['.pfd__sides', '.pfd__perf', '.pfd__tokens', '.pfd__recent'].map(box),
+  );
+  expect([tokens!.left, tokens!.right]).toEqual([sides!.left, sides!.right]);
+  expect([recent!.left, recent!.right]).toEqual([perf!.left, perf!.right]);
+  expect([perf!.end, recent!.end]).toEqual([sides!.end, tokens!.end]);
 });

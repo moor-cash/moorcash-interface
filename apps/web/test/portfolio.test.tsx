@@ -374,7 +374,7 @@ describe('portfolio dashboard', () => {
     expect(grow[0]! + grow[1]!).toBeCloseTo(1, 6);
   });
 
-  it('colours a move under a cent, and names the high and low of the chart on a phone', () => {
+  it('colours a move under a cent, and draws no amounts on the chart of a phone', () => {
     vi.stubGlobal('matchMedia', (query: string) => ({
       matches: query === '(max-width: 640px)',
       addEventListener: () => undefined,
@@ -390,9 +390,12 @@ describe('portfolio dashboard', () => {
     expect(screen.getByText('<$0.01 (1.04%)')).toHaveAttribute('data-tone', 'up');
     const chart = screen.getByRole('img', { name: 'Public value over the past day' });
     expect(chart.closest('.vchart')).toHaveClass('vchart--up');
-    const marks = [...chart.querySelectorAll('.vchart__mark')].map((m) => m.textContent);
-    expect(marks).toEqual(['$0.3400', '$0.3365']);
-    expect(chart.querySelector('.vchart__y')).toBeNull();
+    expect(chart.textContent).toBe('');
+    expect(chart.querySelector('.vchart__open')).not.toBeNull();
+
+    fireEvent.pointerDown(chart, { clientX: 0 });
+    expect(chart.querySelector('.vchart__when')).toHaveTextContent(/^\w{3} \d+, \d{4}, .* UTC$/);
+    expect(document.querySelector('.pfd__pnl')).toHaveTextContent('today');
   });
 
   it('lists 20 tokens to a page on the Tokens tab, largest first', () => {
@@ -436,6 +439,21 @@ describe('portfolio dashboard', () => {
 
     fireEvent.click(within(region).getByRole('button', { name: 'View all tokens' }));
     expect(within(screen.getByRole('table')).getAllByRole('row')).toHaveLength(7);
+  });
+
+  it('says so when a side holds nothing, and not before that is known', () => {
+    for (const c of CHAINS) session.publicByChain[c.id] = { ...ZERO_BALANCES };
+    session.publicByChain.base = { ...ZERO_BALANCES, ETH: 1 };
+    renderPage();
+    const side = (name: string) => screen.getByRole('region', { name });
+    expect(side('Public')).not.toHaveTextContent('No tokens in this wallet yet');
+    // Not signed in to the private balance: it is not known to be empty.
+    expect(side('Private')).not.toHaveTextContent('Nothing private yet');
+    cleanup();
+
+    session.publicByChain.base = { ...ZERO_BALANCES };
+    renderPage();
+    expect(side('Public')).toHaveTextContent('No tokens in this wallet yet');
   });
 
   it('gives each side its own bar, in the colours of its tokens, and names the one pointed at', () => {
@@ -510,7 +528,10 @@ describe('portfolio dashboard', () => {
     expect(within(table).getByTitle(/08:45:12 UTC/)).toBeInTheDocument();
   });
 
-  it('lists the ten latest in Recent activity and 25 to a page on the Activity tab', () => {
+  it('lists as many in Recent activity as the tokens beside it, and 25 to a page on the Activity tab', () => {
+    setPrices({ ETH: 2000, USDC: 1, USDT: 1, DAI: 1, USDG: 1 });
+    const held = { ETH: 1, USDC: 60, USDT: 50, DAI: 40, USDG: 30 };
+    session.publicByChain = { base: { ...ZERO_BALANCES, ...held } };
     const newest = Date.UTC(2026, 11, 16) / 1000;
     session.allActivity = Array.from({ length: 60 }, (_, i) => ({
       id: `d${i}`,
@@ -525,8 +546,9 @@ describe('portfolio dashboard', () => {
     Element.prototype.scrollIntoView = vi.fn();
     renderPage();
     const recent = screen.getByRole('region', { name: 'Recent activity' });
-    expect(within(recent).getAllByRole('listitem')).toHaveLength(10);
-    expect(recent).toHaveTextContent('Latest 10 of 60');
+    // Five tokens and the name of their side.
+    expect(within(recent).getAllByRole('listitem')).toHaveLength(6);
+    expect(recent).toHaveTextContent('Latest 6 of 60');
 
     fireEvent.click(within(recent).getByRole('button', { name: 'View all activity' }));
     const rows = () => within(screen.getByRole('table')).getAllByRole('row').length - 1;
