@@ -1,5 +1,15 @@
-import { HttpRequestError, RpcRequestError, getAddress, numberToHex, zeroAddress } from 'viem';
-import type { Address, PublicClient } from 'viem';
+import { moorPoolAbi, moorReserveAbi } from '@moor/contracts';
+import {
+  HttpRequestError,
+  RpcRequestError,
+  encodeAbiParameters,
+  encodeEventTopics,
+  getAbiItem,
+  getAddress,
+  numberToHex,
+  zeroAddress,
+} from 'viem';
+import type { Abi, AbiEvent, Address, PublicClient } from 'viem';
 import { describe, expect, it, vi } from 'vitest';
 
 import { rpcEventSource } from '../src/index';
@@ -19,7 +29,27 @@ type Log = {
   blockTimestamp?: bigint;
 };
 
-type LogQuery = { address: Address | Address[]; fromBlock: bigint; toBlock: bigint };
+type LogQuery = {
+  address: Address | Address[];
+  events?: unknown[];
+  fromBlock: bigint;
+  toBlock: bigint;
+};
+
+/** A log as a node sends it when no event is named: its topics and data, for the reader to make sense of. */
+function raw({ eventName, args, ...log }: Log) {
+  const abi = (log.address === POOL ? moorPoolAbi : moorReserveAbi) as Abi;
+  const { inputs } = getAbiItem({ abi, name: eventName }) as AbiEvent;
+  const plain = inputs.filter((i) => !i.indexed);
+  return {
+    ...log,
+    topics: encodeEventTopics({ abi, eventName, args }),
+    data: encodeAbiParameters(
+      plain,
+      plain.map((i) => args[i.name!]),
+    ),
+  };
+}
 
 const spent = (blockNumber: bigint, blockTimestamp?: bigint): Log => ({
   address: POOL,
@@ -53,17 +83,20 @@ function node(logs: Log[], { refuses, headers }: Limits = {}) {
   };
   const answers: Record<string, unknown> = { nativeReserve: NATIVE_RESERVE, tokens: [USDC] };
   const client = {
-    getLogs: ({ address, fromBlock, toBlock }: LogQuery) => {
+    getLogs: ({ address, events, fromBlock, toBlock }: LogQuery) => {
       asked.logs.push(address);
       asked.ranges.push([fromBlock, toBlock]);
-      const refusal = refuses?.({ address, fromBlock, toBlock });
+      const refusal = refuses?.({ address, ...(events && { events }), fromBlock, toBlock });
       if (refusal) return Promise.reject(refusal);
       const of = [address].flat().map((a) => getAddress(a));
       return Promise.resolve(
         logs
           .filter((l) => of.includes(l.address) && l.blockNumber >= fromBlock)
           .filter((l) => l.blockNumber <= toBlock)
-          .map((l) => ({ ...l, transactionHash: numberToHex(l.blockNumber, { size: 32 }) })),
+          .map((l) => ({
+            ...(events ? l : raw(l)),
+            transactionHash: numberToHex(l.blockNumber, { size: 32 }),
+          })),
       );
     },
     getBlock: ({ blockNumber }: { blockNumber: bigint }) => {
@@ -161,7 +194,44 @@ describe('events over RPC', () => {
     expect(state).toEqual({ underWay: 0, most: 10, asked: 40 });
   });
 
-  it('come from halves of a range the node finds too long', async () => {
+  it('come from one contract at a time, over the whole range, where the node takes only that', async () => {
+    const { source, asked } = node(
+      [
+        spent(20n, 5n),
+        spent(900_000n, 5n),
+        { ...reserveLog(USDC_RESERVE, 'Paid', { to: WALLET, amount: 5n }), blockTimestamp: 5n },
+        {
+          ...reserveLog(NATIVE_RESERVE, 'Deposited', { from: WALLET, amount: 7n }),
+          blockTimestamp: 5n,
+        },
+      ],
+      {
+        refuses: ({ address, events, fromBlock, toBlock }) =>
+          toBlock - fromBlock >= 100_000n && (events || Array.isArray(address))
+            ? refusal(-32602, 'narrow the block range, or send one value per position')
+            : undefined,
+      },
+    );
+    const events = await source.events(1n, 1_000_000n);
+    expect(events.map((e) => [e.type, e.blockNumber])).toEqual([
+      ['nullifier', 20n],
+      ['nullifier', 900_000n],
+      ['reserve', 20n],
+      ['reserve', 20n],
+    ]);
+    expect(events.filter((e) => e.type === 'reserve')).toMatchObject([
+      { move: 'deposited', token: zeroAddress, account: WALLET, amount: 7n },
+      { move: 'paid', token: USDC, account: WALLET, amount: 5n },
+    ]);
+    // Refused once; after that it is known not to ask for several at such a range.
+    expect(asked.logs).toEqual([POOL, POOL, NATIVE_RESERVE, USDC_RESERVE]);
+    expect(new Set(asked.ranges.map(String))).toEqual(new Set(['1,1000000']));
+    asked.logs.length = 0;
+    await source.events(1n, 50_000n);
+    expect(asked.logs).toEqual([POOL, [NATIVE_RESERVE, USDC_RESERVE]]);
+  });
+
+  it('come from halves of a range the node finds too long for one contract too', async () => {
     const logs = [spent(1n, 5n), spent(5_000n, 5n), spent(5_001n, 5n), spent(9_999n, 5n)];
     const { source, asked } = node(logs, {
       refuses: ({ fromBlock, toBlock }) =>
@@ -169,7 +239,8 @@ describe('events over RPC', () => {
     });
     const events = await source.events(1n, 10_000n);
     expect(events.map((e) => e.blockNumber)).toEqual([1n, 5_000n, 5_001n, 9_999n]);
-    expect(asked.ranges.slice(0, 3)).toEqual([
+    expect(asked.ranges.slice(0, 4)).toEqual([
+      [1n, 10_000n],
       [1n, 10_000n],
       [1n, 5_000n],
       [5_001n, 10_000n],

@@ -175,6 +175,33 @@ describe('scanner', () => {
     expect(bobScanner.balance(USDC)).toBe(11n);
   });
 
+  it('saves nothing of an answer that leaves out the last transaction, and reads it again', async () => {
+    const pool = new FakePool();
+    pool.transact([[toAlice(), 5n, USDC]]);
+    pool.transact([[toAlice(), 7n, USDC]]);
+    const whole = pool.tree.size;
+    let short = true;
+    const store = new MemoryStore();
+    const scanner = await Scanner.open({
+      confirmations: 0n,
+      keys: alice,
+      domain,
+      source: {
+        latestBlock: () => pool.latestBlock(),
+        isKnownRoot: (root) => pool.isKnownRoot(root),
+        leafCount: () => Promise.resolve(whole),
+        events: (from, to) => pool.events(from, short ? to - 1n : to),
+      },
+      store,
+      startBlock: 100n,
+    });
+    await expect(scanner.sync()).rejects.toThrow('the pool had 10 leaves');
+    short = false;
+    await scanner.sync();
+    expect(scanner.balance(USDC)).toBe(12n);
+    expect(scanner.tree.root).toBe(pool.tree.root);
+  });
+
   it('runs syncs asked for at the same time one after another', async () => {
     const pool = new FakePool();
     pool.transact([[toAlice(), 5n, USDC]]);

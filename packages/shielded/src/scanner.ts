@@ -510,13 +510,19 @@ export class Scanner {
       try {
         update = this.applyPage(page);
         // Every block ends on a whole transaction, so the root after a page is one the pool has had (it keeps them
-        // all). Checking before saving keeps a short eth_getLogs answer out of the store.
-        if (
-          update.leaves.length > 0 &&
-          source.isKnownRoot &&
-          !(await source.isKnownRoot(this.tree.root))
-        ) {
-          throw new ScanIntegrityError('the local tree root is not a root the pool has had');
+        // all). Checking before saving keeps a short eth_getLogs answer out of the store; one cut between two
+        // transactions still ends on a known root, and only the count of leaves tells.
+        if (update.leaves.length > 0) {
+          const [known, leaves] = await Promise.all([
+            source.isKnownRoot?.(this.tree.root),
+            this.leavesAt(page.toBlock),
+          ]);
+          if (known === false)
+            throw new ScanIntegrityError('the local tree root is not a root the pool has had');
+          if (leaves !== undefined && leaves > this.tree.size)
+            throw new ScanIntegrityError(
+              `the pool had ${leaves} leaves by block ${page.toBlock}, the logs gave ${this.tree.size}`,
+            );
         }
       } catch (error) {
         this.failed = true;

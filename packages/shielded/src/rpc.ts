@@ -6,9 +6,10 @@ import {
   getAbiItem,
   getAddress,
   hexToBytes,
+  parseEventLogs,
   zeroAddress,
 } from 'viem';
-import type { Address, Hex, PublicClient } from 'viem';
+import type { AbiEvent, Address, Hex, PublicClient } from 'viem';
 
 import { evmChain } from './chain';
 import { inTurns } from './pace';
@@ -69,10 +70,11 @@ export interface HeaderSource {
 
 /**
  * The pool's events over plain JSON-RPC (eth_blockNumber, eth_getLogs, eth_call for the root and the leaf count), with
- * the payouts of the chain's FeeForwarder in the same request. Where the pool logged anything, a second request reads
- * all of its reserves over the same blocks. Every request has the same shape whoever is scanning: the contracts and a block
- * range, never a key or an address of the account's own, nor which token it holds. More than a few block times come
- * from `headers` when given: a node may serve logs well and refuse the thousands of headers a long scan needs.
+ * the payouts of the chain's FeeForwarder in the same request where the node takes that. Where the pool logged
+ * anything, a second request reads all of its reserves over the same blocks. Every request has the same shape whoever
+ * is scanning: the contracts and a block range, never a key or an address of the account's own, nor which token it
+ * holds. More than a few block times come from `headers` when given: a node may serve logs well and refuse the
+ * thousands of headers a long scan needs.
  */
 export function rpcEventSource(
   client: PublicClient,
@@ -84,6 +86,44 @@ export function rpcEventSource(
   const readTurn = inTurns(READS_AT_ONCE);
   const headerTurn = inTurns(headers?.atOnce ?? 1);
   const readPool = { address: pool, abi: moorPoolAbi } as const;
+
+  /** The shortest range the node has refused for a list of contracts or events. */
+  let tooLongForSeveral: bigint | undefined;
+  /**
+   * What `contracts` logged of `events`. A node may serve millions of blocks of one contract, whatever it logged, and
+   * only a small part of that once the request lists contracts or events. So a refused range is asked for one contract
+   * at a time before it is cut: the same answer in a few requests where the pieces would take dozens.
+   */
+  const logsOf = async <const E extends readonly AbiEvent[]>(
+    contracts: Address[],
+    events: E,
+    fromBlock: bigint,
+    toBlock: bigint,
+  ) => {
+    const length = toBlock - fromBlock;
+    if (tooLongForSeveral === undefined || length < tooLongForSeveral) {
+      const address = contracts.length === 1 ? contracts[0]! : contracts;
+      try {
+        return await logTurn(() =>
+          client.getLogs({ address, events, fromBlock, toBlock, strict: true }),
+        );
+      } catch (error) {
+        if (length < SHORT_RANGE || !isTooMuch(error)) throw error;
+        tooLongForSeveral = length;
+      }
+    }
+    const logs = await Promise.all(
+      contracts.map((address) =>
+        inHalves(
+          (from, to) => logTurn(() => client.getLogs({ address, fromBlock: from, toBlock: to })),
+          fromBlock,
+          toBlock,
+        ),
+      ),
+    );
+    return parseEventLogs({ abi: events, logs: logs.flat(), strict: true });
+  };
+
   /** Token by reserve. A reserve never changes, so only tokens not seen yet are looked up. */
   const reserves = new Map<Address, Address>();
   const readReserves = async () => {
@@ -108,18 +148,12 @@ export function rpcEventSource(
   };
 
   const reserveEvents = async (fromBlock: bigint, toBlock: bigint): Promise<PoolEvent[]> => {
-    const address = await readReserves();
-    const read = (from: bigint, to: bigint) =>
-      logTurn(() =>
-        client.getLogs({
-          address,
-          events: [deposited, paid, feeAccrued],
-          fromBlock: from,
-          toBlock: to,
-          strict: true,
-        }),
-      );
-    const logs = await inHalves(read, fromBlock, toBlock);
+    const logs = await logsOf(
+      await readReserves(),
+      [deposited, paid, feeAccrued],
+      fromBlock,
+      toBlock,
+    );
     return logs.map((log): PoolEvent => {
       const event = {
         type: 'reserve' as const,
@@ -165,23 +199,18 @@ export function rpcEventSource(
     latestBlock: () => client.getBlockNumber({ cacheTime: 0 }),
 
     async events(fromBlock, toBlock) {
-      const read = (from: bigint, to: bigint) =>
-        logTurn(() =>
-          client.getLogs({
-            address: forwarder ? [pool, forwarder] : pool,
-            events: [
-              nullifierSpent,
-              swapExecuted,
-              noteCommitted,
-              surplusNoteCommitted,
-              ...(forwarder ? [released, claimed] : []),
-            ],
-            fromBlock: from,
-            toBlock: to,
-            strict: true,
-          }),
-        );
-      const logs = await inHalves(read, fromBlock, toBlock);
+      const logs = await logsOf(
+        forwarder ? [pool, forwarder] : [pool],
+        [
+          nullifierSpent,
+          swapExecuted,
+          noteCommitted,
+          surplusNoteCommitted,
+          ...(forwarder ? [released, claimed] : []),
+        ],
+        fromBlock,
+        toBlock,
+      );
       const events = logs.map((log): PoolEvent => {
         const position = positionOf(log);
         if (log.eventName === 'Released' || log.eventName === 'Claimed') {
