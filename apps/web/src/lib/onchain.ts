@@ -357,11 +357,18 @@ export async function gasPrice(chain: ChainId, rpcOverride?: string) {
   return toAmount(await rpc(await rpcFor(chain, rpcOverride), 'eth_gasPrice', []), 18);
 }
 
+/** The wallet's own word for an account or a method this site may not use (EIP-1193). */
+export const isUnauthorized = (e: unknown): boolean =>
+  e instanceof Object &&
+  ((e as { code?: unknown }).code === 4100 || isUnauthorized((e as { cause?: unknown }).cause));
+
 /**
  * The words of a wallet's or node's error. The library calls some refusals invalid parameters whatever the wallet said,
  * so there the wallet's own words are taken.
  */
 export function errorWords(e: unknown): string {
+  if (isUnauthorized(e))
+    return 'Your wallet won’t let this site use that account. Disconnect this site in the wallet, connect again, then try once more.';
   const err = e as { shortMessage?: string; details?: string; message?: string } | null;
   const text = err?.shortMessage || err?.message || '';
   return /^(Missing or i|I)nvalid parameters/.test(text) ? err?.details || text : text;
