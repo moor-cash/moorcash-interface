@@ -34,6 +34,14 @@ test('a chain without a pool shows every screen, each leading to Connect wallet,
   expect(errors).toEqual([]);
 });
 
+test('the home page ends with the network status', async ({ page }) => {
+  await page.goto('/');
+  const network = page.locator('.home-footer').getByRole('link', { name: /^Network/ });
+  await expect(network).toHaveAttribute('href', 'https://status.moor.cash');
+  await network.scrollIntoViewIfNeeded();
+  await expect(network).toBeVisible();
+});
+
 test('the local test chain is not offered in a production build', async ({ page }) => {
   await page.goto('/swap');
   await page.getByRole('tab', { name: 'Swap' }).click();

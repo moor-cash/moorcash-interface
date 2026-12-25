@@ -12,6 +12,7 @@ import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AltArrowDownLinear } from '../components/icons';
 import { AutoHeight } from '../components/AutoHeight';
 import { Link } from '../components/Link';
+import { NetworkLink } from '../components/NetworkLink';
 import { Socials } from '../components/Socials';
 import { APP_PATH } from '../content/pages';
 import { Explore, Privacy } from '../home/Closing';
@@ -280,7 +281,10 @@ function HomeFooter() {
           </div>
         </div>
         <div className="home-footer__bar">
-          <span>© 2026 Moor</span>
+          <div className="home-footer__start">
+            <NetworkLink />
+            <span>© 2026 Moor</span>
+          </div>
           <span>Only you hold the keys to your private balance.</span>
         </div>
       </div>
