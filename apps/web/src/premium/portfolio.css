@@ -41,29 +41,35 @@
   inset: -8px 0;
 }
 
-/* ---- Public and Private, one card ----
-   Two equal halves on either side of a hairline. Name and share, total, bar and tokens sit at the same heights in both,
-   so the two read across. */
+/* ---- Public and Private, a card each ----
+   The total and its share on one line, then a ring of the tokens with the side's name in it and a line for the
+   largest three.
+   Every part sits at the same height in both, so the two read across. */
 .pfd__sides {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
 }
-.pfd__split:first-child {
-  padding-right: 20px;
-}
-.pfd__split + .pfd__split {
-  padding-left: 20px;
-  box-shadow: inset 1px 0 0 var(--hairline);
-}
-.pfd__split > * {
+.pfd__split-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
   width: 100%;
 }
 .pfd__split-pct {
+  margin: 0 0 0 auto;
+  font-size: var(--fs-ui);
+  line-height: 28px;
+  color: var(--ink-3);
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
-.pfd__card .pfd__split-val {
+.pfd__split-val {
   display: flex;
   align-items: center;
+  /* The same step from the mark as in the section titles. */
+  gap: 10px;
   min-height: 28px;
   margin: 0;
   font-size: var(--fs-xl);
@@ -72,19 +78,15 @@
   letter-spacing: -0.01em;
   white-space: nowrap;
 }
-.pfd__split-val .pfd__link,
-.pfd__split-val .pfd__soft {
-  font-size: var(--fs-ui);
-  letter-spacing: 0;
-}
 .pfd__split-none {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 8px;
+  display: grid;
+  justify-items: start;
+  gap: 4px;
   margin: 0;
-  font-size: var(--fs-sm);
-  line-height: 18px;
+  font-size: var(--fs-ui);
+  line-height: 20px;
   color: var(--ink-3);
+  text-wrap: balance;
 }
 .pfd__split-none .pfd__link {
   position: relative;
@@ -93,7 +95,7 @@
 .pfd__split-none .pfd__link::after {
   content: '';
   position: absolute;
-  inset: -12px;
+  inset: -10px -12px;
 }
 /* The three returns share the height of the balances beside them. */
 .pfd__perf .pfd__rows {
@@ -117,97 +119,111 @@
 .pfd__pair .pfd__more {
   margin-top: auto;
 }
-/* Half a phone holds the name and the share on one line only without the mark. */
-@media (max-width: 480px) {
-  .pfd__split:first-child {
-    padding-right: 16px;
-  }
-  .pfd__split + .pfd__split {
-    padding-left: 16px;
-  }
-  .pfd__split .pfd__card-head {
-    flex-wrap: nowrap;
-  }
-  .pfd__split .pfd__sec-mark {
-    display: none;
-  }
-}
-@media (max-width: 359px) {
+/* Two cards side by side need room for a ring and its lines; below that they stand one over the other. */
+@media (max-width: 760px) {
   .pfd__sides {
     grid-template-columns: minmax(0, 1fr);
   }
-  .pfd .pfd__split:first-child {
-    padding: 0 0 16px;
-  }
-  .pfd .pfd__split + .pfd__split {
-    padding: 16px 0 0;
-    box-shadow: inset 0 1px 0 var(--hairline);
-  }
 }
 
-/* One bar a side, opening left to right once after the card has landed. A thin gap parts the colours, and a tiny
-   share keeps a 4px sliver so it can still be pointed at. The strip that listens for the pointer reaches past the bar. */
-.pfd__tbar {
+/* The ring is drawn once, clockwise from the top, after the card has landed; its lines follow. */
+.pfd__mixed {
+  flex: 1;
   display: grid;
-  gap: 12px;
+  grid-template-columns: clamp(88px, 30%, 112px) minmax(0, 1fr);
+  align-items: center;
+  gap: 24px;
+  width: 100%;
+  /* The ring's own height at its widest, so the card keeps its height whatever it holds. */
+  min-height: 112px;
 }
-.pfd__tbar-hit {
-  margin-block: -8px;
-  padding-block: 8px;
+.pfd__ring {
+  position: relative;
 }
-.pfd__split-bar {
-  display: flex;
-  gap: 2px;
-  height: 6px;
-  border-radius: var(--r-pill);
-  overflow: hidden;
-  animation: pfd-p-sweep 640ms var(--ease-out) backwards;
+.pfd__ring svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  transform: rotate(-90deg);
+}
+.pfd__ring svg[role='img'] {
+  touch-action: manipulation;
+}
+.pfd__ring circle {
+  fill: none;
+  stroke-width: 11px;
+}
+.pfd__ring-track {
+  stroke: var(--well);
+}
+.pfd__ring-draw {
+  stroke: #fff;
+  stroke-dasharray: 101;
+  animation: pfd-p-ring 720ms var(--ease-out) backwards;
   animation-delay: calc(var(--sec, 0) * 2 * var(--d-stagger, 30ms) + 180ms);
 }
-.pfd__split-bar:empty {
-  background: var(--hairline);
-}
-.pfd [data-late] .pfd__split-bar {
+.pfd [data-late] .pfd__ring-draw {
   animation-delay: 120ms;
 }
-.pfd [data-pending] .pfd__split-bar {
+.pfd [data-pending] .pfd__ring-draw {
   animation-play-state: paused;
 }
-@keyframes pfd-p-sweep {
+@keyframes pfd-p-ring {
   from {
-    clip-path: inset(0 100% 0 0 round var(--r-pill));
+    stroke-dashoffset: 101;
   }
 }
-.pfd__coin-seg {
-  flex-basis: 0;
-  min-width: 4px;
-  background: var(--tone);
+.pfd__arc {
+  stroke: var(--tone);
+  transition:
+    opacity var(--d-fast) var(--ease-out),
+    stroke-dasharray var(--d-move) var(--ease-settle),
+    stroke-dashoffset var(--d-move) var(--ease-settle);
 }
-.pfd__coin-seg,
-.pfd__mix > li {
-  transition: opacity var(--d-fast) var(--ease-out);
+.pfd__ring-mid {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  margin: 0;
+  pointer-events: none;
 }
-[data-picked] > :is(.pfd__coin-seg, li):not([data-on]) {
-  opacity: 0.35;
+.pfd__ring-mid b {
+  max-width: 72px;
+  overflow: hidden;
+  font-size: var(--fs-ui);
+  line-height: 20px;
+  font-weight: var(--fw-ui);
+  color: var(--ink);
+  text-align: center;
+  text-overflow: ellipsis;
+}
+.pfd__ring-mid span {
+  font-size: var(--fs-xs);
+  line-height: 16px;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
 }
 .pfd__mix {
-  display: grid;
-  gap: 8px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 .pfd__mix > li {
   display: grid;
-  grid-template-columns: 16px minmax(0, 1fr) auto;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
   align-items: center;
   gap: 8px;
-  font-size: var(--fs-sm);
-  line-height: 18px;
-}
-.pfd__mix > li {
+  height: 33px;
+  font-size: var(--fs-ui);
+  line-height: 20px;
+  transition: opacity var(--d-fast) var(--ease-out);
   animation: pfd-p-line var(--d-slow) var(--ease-settle) backwards;
   animation-delay: calc(var(--sec, 0) * 2 * var(--d-stagger, 30ms) + 320ms);
+}
+.pfd__mix > li + li {
+  box-shadow: inset 0 1px 0 var(--hairline);
 }
 .pfd__mix > :nth-child(2) {
   animation-delay: calc(var(--sec, 0) * 2 * var(--d-stagger, 30ms) + 370ms);
@@ -224,16 +240,12 @@
     transform: translateY(6px);
   }
 }
-.pfd__mix-rest {
-  width: 8px;
-  height: 8px;
-  justify-self: center;
-  border-radius: 50%;
-  background: var(--ink-3);
+[data-picked] :is(.pfd__arc, .pfd__mix > li):not([data-on]) {
+  opacity: 0.35;
 }
 .pfd__mix-name {
   overflow: hidden;
-  color: var(--ink-2);
+  color: var(--ink);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -241,9 +253,24 @@
   color: var(--ink-3);
   font-variant-numeric: tabular-nums;
 }
-@media (max-width: 480px) {
-  .pfd__card .pfd__split-val {
-    font-size: var(--fs-lg);
+.pfd__mix > [data-on] .pfd__mix-num {
+  color: var(--ink);
+}
+@media (max-width: 1240px) {
+  .pfd__mixed {
+    gap: 16px;
+  }
+}
+/* Three cards on a small laptop: the share stays on the line with the total and drops its words. */
+@media (min-width: 1081px) and (max-width: 1240px) {
+  .pfd__split-pct > span:last-child {
+    display: none;
+  }
+}
+@media (max-width: 359px) {
+  .pfd__mixed {
+    grid-template-columns: 80px minmax(0, 1fr);
+    gap: 12px;
   }
 }
 
@@ -637,8 +664,11 @@
   .pfd__perf-val > .tween-num {
     animation: pfd-p-fade var(--d-base) var(--ease-out) both;
   }
-  .pfd .pfd__split-bar {
+  .pfd .pfd__ring-draw {
     animation: none;
+  }
+  .pfd__arc {
+    transition: opacity var(--d-fast) var(--ease-out);
   }
   .vchart__dot::after,
   .vchart__end-mark,

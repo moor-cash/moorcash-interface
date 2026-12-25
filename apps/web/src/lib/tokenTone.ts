@@ -44,16 +44,35 @@ export function markTone(symbol: Symbol) {
 export const tokenTone = (symbol: Symbol): string =>
   (TONES as Partial<Record<Symbol, string>>)[symbol] ?? markTone(symbol);
 
-/** `symbol` is missing on the stretch that gathers the smallest tokens. */
+/** `symbol` is missing on the one that gathers what is left. */
 export type Segment = { key: string; symbol?: Symbol; v: number; tone: string };
 
-const SHOWN = 3;
+/** More arcs than this are too thin to tell apart. */
+const SHOWN = 8;
 
-/** The stretches of a bar that splits a total by token: the three largest, then everything else as one. */
+/** The parts of a total split by token, largest first, with whatever is left past the first eight as one. */
 export function segmentsOf(parts: { symbol: Symbol; v: number }[]): Segment[] {
   const rest = parts.slice(SHOWN).reduce((sum, x) => sum + x.v, 0);
   return [
     ...parts.slice(0, SHOWN).map((x) => ({ key: x.symbol, ...x, tone: tokenTone(x.symbol) })),
     ...(rest > 0 ? [{ key: 'rest', v: rest, tone: 'var(--ink-3)' }] : []),
   ];
+}
+
+/** The least an arc takes of the ring, in hundredths, so a tiny share can still be seen and pointed at. */
+const LEAST = 2.5;
+const GAP = 1;
+
+/** Where each value's arc starts on a ring, how far it goes and the space it leaves, in hundredths of the ring. */
+export function arcsOf(values: number[]): { start: number; length: number; gap: number }[] {
+  const total = values.reduce((sum, v) => sum + v, 0);
+  const raised = values.map((v) => Math.max((v / total) * 100, LEAST));
+  const over = raised.reduce((sum, v) => sum + v, 0) / 100;
+  const gap = values.length > 1 ? GAP : 0;
+  let start = 0;
+  return raised.map((v) => {
+    const arc = { start, length: v / over, gap };
+    start += arc.length;
+    return arc;
+  });
 }

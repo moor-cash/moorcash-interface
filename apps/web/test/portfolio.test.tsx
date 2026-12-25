@@ -363,15 +363,46 @@ describe('portfolio dashboard', () => {
     expect(chart()).toHaveClass('vchart--up');
   });
 
-  it('fills the whole token bar when the balance is under a dollar', () => {
-    session.publicByChain = { base: { ...ZERO_BALANCES, ETH: 0.0001, USDC: 0.14 } };
+  it('fills the whole token ring when the balance is under a dollar', () => {
+    session.publicByChain = Object.fromEntries(CHAINS.map((c) => [c.id, { ...ZERO_BALANCES }]));
+    session.publicByChain.base = { ...ZERO_BALANCES, ETH: 0.0001, USDC: 0.14 };
+    setPrices({ ETH: 2000, USDC: 1 });
     renderPage();
-    const bar = screen.getByRole('img', { name: /^Public by token/ });
-    const grow = [...bar.querySelectorAll<HTMLElement>('.pfd__coin-seg')].map((x) =>
-      Number(x.style.flexGrow),
+    const ring = screen.getByRole('img', { name: /^Public by token/ });
+    const drawn = [...ring.querySelectorAll<SVGElement>('.pfd__arc')].map((x) =>
+      parseFloat(x.style.strokeDasharray),
     );
-    expect(grow).toHaveLength(2);
-    expect(grow[0]! + grow[1]!).toBeCloseTo(1, 6);
+    expect(drawn).toHaveLength(2);
+    // All of it but the two gaps between the arcs.
+    expect(drawn[0]! + drawn[1]!).toBeCloseTo(98, 6);
+  });
+
+  it('draws every token on the ring and lists the three largest beside it', () => {
+    session.publicByChain = Object.fromEntries(CHAINS.map((c) => [c.id, { ...ZERO_BALANCES }]));
+    session.publicByChain.base = { ...ZERO_BALANCES, ETH: 1, USDC: 500, DAI: 300, USDT: 200 };
+    setPrices({ ETH: 2000, USDC: 1, DAI: 1, USDT: 1 });
+    renderPage();
+    const ring = screen.getByRole('img', { name: /^Public by token.*USDT \$200\.00, 6\.67%$/ });
+    expect(ring.querySelectorAll('.pfd__arc')).toHaveLength(4);
+    const mixed = ring.closest('.pfd__mixed')!;
+    expect(mixed.querySelectorAll('.pfd__mix > li')).toHaveLength(3);
+    const middle = mixed.querySelector('.pfd__ring-mid')!;
+    expect(middle.textContent).toBe('Public');
+
+    // One without a line is named in the ring when pointed at.
+    ring.getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 100 }) as DOMRect;
+    fireEvent.pointerMove(ring, { clientX: 48, clientY: 5 });
+    expect(middle.textContent).toBe('USDT6.67%');
+  });
+
+  it('hides the figures of a side but not which tokens it holds', () => {
+    session.publicByChain = { base: { ...ZERO_BALANCES, ETH: 1, USDC: 500 } };
+    session.settings = { ...session.settings, hideBalances: true };
+    renderPage();
+    const side = screen.getByRole('region', { name: 'Public' });
+    expect(screen.queryByRole('img', { name: /^Public by token/ })).toBeNull();
+    expect(side).toHaveTextContent(/ETH.*USDC/);
+    expect(side.textContent).not.toMatch(/\d/);
   });
 
   it('colours a move under a cent, and draws no amounts on the chart of a phone', () => {
@@ -456,37 +487,39 @@ describe('portfolio dashboard', () => {
     expect(side('Public')).toHaveTextContent('No tokens in this wallet yet');
   });
 
-  it('gives each side its own bar, in the colours of its tokens, and names the one pointed at', () => {
+  it('gives each side its own ring, in the colours of its tokens, and names the one pointed at', () => {
     for (const c of CHAINS) session.publicByChain[c.id] = { ...ZERO_BALANCES };
     session.publicByChain.base = { ...ZERO_BALANCES, ETH: 1, USDC: 500 };
     renderPage();
-    const bar = screen.getByRole('img', { name: /^Public by token/ });
-    expect(bar).toHaveAccessibleName(
+    const ring = screen.getByRole('img', { name: /^Public by token/ });
+    expect(ring).toHaveAccessibleName(
       'Public by token: ETH $2,000.00, 80.00%; USDC $500.00, 20.00%',
     );
-    const segments = [...bar.querySelectorAll<HTMLElement>('.pfd__coin-seg')];
-    expect(segments.map((x) => x.style.getPropertyValue('--tone'))).toEqual(
+    const arcs = [...ring.querySelectorAll<SVGElement>('.pfd__arc')];
+    expect(arcs.map((x) => x.style.getPropertyValue('--tone'))).toEqual(
       ['ETH', 'USDC'].map((x) => tokenTone(x)),
     );
     // Not signed in to the private balance, so that side has nothing to show yet.
     expect(screen.queryByRole('img', { name: /^Private by token/ })).toBeNull();
 
-    segments.forEach((x, i) => {
-      x.getBoundingClientRect = () => ({ right: [80, 100][i]! }) as DOMRect;
-    });
-    // Each stretch has a line with its share; the picked one shows its value.
-    const lines = [...bar.parentElement!.querySelectorAll('.pfd__mix > li')];
+    ring.getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 100 }) as DOMRect;
+    // Each arc has a line with its share; the picked one shows its value.
+    const lines = [...ring.closest('.pfd__mixed')!.querySelectorAll('.pfd__mix > li')];
     const texts = () =>
       lines.map((x) => x.querySelector('.pfd__mix-name')!.parentElement!.textContent);
     expect(texts().map((x) => x.slice(-6))).toEqual(['80.00%', '20.00%']);
-    fireEvent.pointerMove(bar, { clientX: 90 });
+    // Clockwise from the top: ETH takes the first four fifths, USDC the last.
+    fireEvent.pointerMove(ring, { clientX: 24, clientY: 14 });
     expect(lines[1]).toHaveTextContent('USDC$500.00');
     expect(lines[1]).toHaveAttribute('data-on');
-    fireEvent.pointerMove(bar, { clientX: 10 });
+    fireEvent.pointerMove(ring, { clientX: 76, clientY: 14 });
     expect(lines[0]).toHaveTextContent('ETH$2,000.00');
-    // A tap elsewhere lets go of it, for a finger that cannot leave the bar.
+    // A line picks its arc as well.
+    fireEvent.pointerEnter(lines[1]!);
+    expect(arcs[1]).toHaveAttribute('data-on');
+    // A tap elsewhere lets go of it, for a finger that cannot leave the ring.
     fireEvent.pointerDown(document.body);
-    expect(lines[0]).not.toHaveAttribute('data-on');
+    expect(lines[1]).not.toHaveAttribute('data-on');
   });
 
   it('asks to sign for the private balance', () => {
@@ -653,7 +686,7 @@ describe('portfolio before a wallet is connected', () => {
     expect(namesIn('Private')).toContain('Ethereum');
     for (const side of ['Private', 'Public'])
       expect(screen.getByRole('region', { name: side })).toHaveTextContent(
-        new RegExp(`^${side}[\\d.]+%\\$[\\d,.]+`),
+        new RegExp(`^${side}\\$[\\d,.]+% of total`),
       );
     const perf = screen.getByRole('region', { name: 'Performance' });
     expect(perf).not.toHaveTextContent('—');

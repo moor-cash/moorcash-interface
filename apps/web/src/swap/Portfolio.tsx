@@ -104,7 +104,7 @@ import {
   demoReturns,
   demoSeries,
 } from './portfolioDemo';
-import { TokenBar } from './TokenBar';
+import { TokenRing } from './TokenRing';
 import { pageOf, type PageAt } from '../lib/pages';
 import '../ux-portfolio.css';
 
@@ -618,10 +618,10 @@ function silentText(silent: ChainId[]) {
 type PrivState = 'ok' | 'loading' | 'locked' | 'soon';
 
 /**
- * The balance in the public wallet and the one in the private pool, side by side in one card: each side's total and
- * share, over a bar of the tokens it is made of.
+ * The balance in the public wallet and the one in the private pool, a card each: its total and share, over a ring of
+ * the tokens it is made of.
  */
-function BalanceCard({
+function BalanceCards({
   id,
   priv,
   pub,
@@ -642,7 +642,7 @@ function BalanceCard({
   mask: (s: string) => string;
   onOpenPrivate: () => void;
   onDeposit: () => void;
-  /** Each side's tokens by value, largest first, for its bar. */
+  /** Each side's tokens by value, largest first, for its ring. */
   parts: Record<Side, { symbol: Symbol; v: number }[]>;
 }) {
   const sum = priv !== null && pub !== null ? priv + pub : null;
@@ -651,14 +651,6 @@ function BalanceCard({
     const v = side === 'private' ? priv : pub;
     if (loading || (side === 'private' && privState === 'loading'))
       return <span className="skel skel--sm" role="img" aria-label="Loading" />;
-    if (side === 'private' && privState === 'locked')
-      return (
-        <button type="button" className="pfd__link" onClick={onOpenPrivate}>
-          Sign to see
-        </button>
-      );
-    if (side === 'private' && privState === 'soon')
-      return <span className="pfd__soft">{COMING_SOON}</span>;
     if (v === null) return <span className="pfd__soft">—</span>;
     return hidden ? mask(usd(v)) : <RollMoney text={usd(v)} className="pfd__split-num" />;
   };
@@ -666,42 +658,65 @@ function BalanceCard({
     if (loading) return <span className="skel pfd__skel-pct" aria-hidden="true" />;
     if (share === null) return '—';
     const text = percentText(side === 'private' ? share : 1 - share);
-    return hidden ? mask(text) : <RollingNumber value={text} />;
+    return (
+      <>
+        {hidden ? mask(text) : <RollingNumber value={text} />} <span>of total</span>
+      </>
+    );
   };
-  const isEmpty = (side: Side) =>
-    !loading && !hidden && (side === 'public' ? pub : privState === 'ok' ? priv : null) === 0;
+  const noteOf = (side: Side) => {
+    if (loading || (side === 'private' && privState === 'loading')) return null;
+    if (side === 'private' && privState === 'soon') return COMING_SOON;
+    if (side === 'private' && privState === 'locked')
+      return (
+        <>
+          Only your signature opens it
+          <button type="button" className="pfd__link" onClick={onOpenPrivate}>
+            Sign to see
+          </button>
+        </>
+      );
+    if ((side === 'private' ? priv : pub) !== 0) return null;
+    if (side === 'public') return 'No tokens in this wallet yet';
+    return (
+      <>
+        Nothing private yet
+        <button type="button" className="pfd__link" onClick={onDeposit}>
+          Deposit
+        </button>
+      </>
+    );
+  };
   return (
-    <div className="pfd__card pfd__sides pfd__sec" style={secIndex(2)}>
+    <div className="pfd__sides">
       {(['public', 'private'] as const).map((side) => (
-        <section key={side} className="pfd__split" aria-labelledby={`${id}-${side}`}>
-          <header className="pfd__card-head">
-            <h2 id={`${id}-${side}`}>
-              <SecMark />
+        <section
+          key={side}
+          className="pfd__card pfd__split pfd__sec"
+          style={secIndex(2)}
+          aria-labelledby={`${id}-${side}`}
+        >
+          <header className="pfd__split-head">
+            {/* The ring carries the name for the eye. */}
+            <h2 id={`${id}-${side}`} className="sr-only">
               {SIDE_NAME[side]}
             </h2>
+            <p className="pfd__split-val">
+              <SecMark />
+              {valueOf(side)}
+            </p>
             <p className="pfd__split-pct">{pctOf(side)}</p>
           </header>
-          <p className="pfd__split-val">{valueOf(side)}</p>
-          <TokenBar
+          <TokenRing
             name={SIDE_NAME[side]}
-            parts={hidden || (side === 'private' && privState !== 'ok') ? [] : parts[side]}
+            parts={side === 'private' && privState !== 'ok' ? [] : parts[side]}
+            hidden={hidden}
             money={usd}
             percent={percentText}
-          />
-          {isEmpty(side) && (
-            <p className="pfd__split-none">
-              {side === 'public' ? (
-                'No tokens in this wallet yet'
-              ) : (
-                <>
-                  Nothing private yet
-                  <button type="button" className="pfd__link" onClick={onDeposit}>
-                    Deposit
-                  </button>
-                </>
-              )}
-            </p>
-          )}
+            mask={mask}
+          >
+            <p className="pfd__split-none">{noteOf(side)}</p>
+          </TokenRing>
         </section>
       ))}
     </div>
@@ -1545,7 +1560,7 @@ export function Portfolio({
       </nav>
 
       <div className="pfd__pair">
-        <BalanceCard
+        <BalanceCards
           id={`${uid}-split`}
           priv={unlocked ? privTotal : null}
           pub={pubTotal}

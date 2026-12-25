@@ -77,10 +77,13 @@ test('the portfolio boxes stand on two columns and end level in each row', async
     const { x, y, width, height } = (await page.locator(name).boundingBox())!;
     return { left: Math.round(x), right: Math.round(x + width), end: Math.round(y + height) };
   };
-  const [sides, perf, tokens, recent] = await Promise.all(
-    ['.pfd__sides', '.pfd__perf', '.pfd__tokens', '.pfd__recent'].map(box),
-  );
-  expect([tokens!.left, tokens!.right]).toEqual([sides!.left, sides!.right]);
-  expect([recent!.left, recent!.right]).toEqual([perf!.left, perf!.right]);
-  expect([perf!.end, recent!.end]).toEqual([sides!.end, tokens!.end]);
+  // The cards rise into place one after another, so they are level only once the last has landed.
+  await expect(async () => {
+    const [sides, perf, tokens, recent] = await Promise.all(
+      ['.pfd__sides', '.pfd__perf', '.pfd__tokens', '.pfd__recent'].map(box),
+    );
+    expect([tokens!.left, tokens!.right]).toEqual([sides!.left, sides!.right]);
+    expect([recent!.left, recent!.right]).toEqual([perf!.left, perf!.right]);
+    expect([perf!.end, recent!.end]).toEqual([sides!.end, tokens!.end]);
+  }).toPass({ timeout: 5_000 });
 });

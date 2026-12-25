@@ -4,7 +4,7 @@ description: Short answers to the questions people ask most.
 slug: faq
 group:
 order: 10
-updated: 2026-12-24
+updated: 2026-12-25
 ---
 
 # FAQ
