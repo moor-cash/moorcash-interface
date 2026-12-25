@@ -469,7 +469,7 @@ function LocalSync() {
 /** Copies a value; the icon turns to a check for a moment. */
 /**
  * The Moor address, shown once the wallet is known to rebuild its keys: money paid to it before that could be lost.
- * Until then the button asks the wallet for the second signature.
+ * Until then, in a wallet Moor cannot tell that about, the button asks for the second signature.
  */
 function MoorAddress() {
   const { moorAddress, localPool, notify } = useSession();

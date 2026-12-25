@@ -191,6 +191,34 @@ export function walletRows(
     .map(({ r }) => r);
 }
 
+/**
+ * Wallets that hold the account's key themselves and give one message the same signature every time. One that splits
+ * the key between servers, or passes the request on to another signer, does not promise that and stays off the list.
+ */
+const SIGNS_ALIKE: readonly WalletId[] = ['metamask', 'phantom', 'brave', 'trust'];
+const SIGNS_ALIKE_RDNS = [
+  ...WALLETS.filter((w) => SIGNS_ALIKE.includes(w.id)).flatMap((w) => w.rdns),
+  'io.metamask.mobile',
+];
+
+/**
+ * Whether the wallet behind `p` is one of those. Its own announcement decides, and is asked for here: wallets answer
+ * while the request is being dispatched. `isMetaMask` alone says nothing, since many other wallets set it too.
+ */
+export function signsAlike(p: Eip1193): boolean {
+  let rdns: string | undefined;
+  const hear = (e: Event) => {
+    const detail = (e as CustomEvent<Partial<Announced>>).detail;
+    if (detail?.provider === p) rdns = detail.info?.rdns;
+  };
+  window.addEventListener('eip6963:announceProvider', hear);
+  window.dispatchEvent(new Event('eip6963:requestProvider'));
+  window.removeEventListener('eip6963:announceProvider', hear);
+  if (rdns !== undefined) return SIGNS_ALIKE_RDNS.includes(rdns);
+  const id = legacyWallet(p);
+  return id !== null && id !== 'metamask' && SIGNS_ALIKE.includes(id);
+}
+
 // EIP-6963 announcements, kept for the whole visit so the list is ready the next time it opens.
 const found = new Map<string, Announced>();
 let snapshot: Announced[] = [];

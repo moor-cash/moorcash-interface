@@ -53,6 +53,7 @@ import {
 import { MAX_SLIPPAGE } from './split';
 import { localRelayers, readRelayRouter, registryRelayers } from './registry';
 import { useCustomTokens } from './tokens';
+import { signsAlike } from './wallets';
 import type { PaidName } from '@moor/shielded';
 import type { LocalPool, OpeningStep } from '../private/localPool';
 import {
@@ -696,6 +697,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
             wanted,
             onStep,
             mayAsk,
+            signsAlike: signsAlike(p),
           });
           if (!wanted()) {
             pool.close();

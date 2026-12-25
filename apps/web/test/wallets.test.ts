@@ -6,6 +6,7 @@ import {
   cleanName,
   legacyWallet,
   safeIcon,
+  signsAlike,
   walletNamed,
   walletRows,
   type Announced,
@@ -31,6 +32,30 @@ describe('legacyWallet', () => {
 
   it('returns null for an unknown wallet', () => {
     expect(legacyWallet(provider())).toBeNull();
+  });
+});
+
+describe('signsAlike', () => {
+  const answering = (a: Announced) => {
+    const answer = () =>
+      window.dispatchEvent(new CustomEvent('eip6963:announceProvider', { detail: a }));
+    window.addEventListener('eip6963:requestProvider', answer);
+    const known = signsAlike(a.provider);
+    window.removeEventListener('eip6963:requestProvider', answer);
+    return known;
+  };
+
+  it('knows the wallets that hold their own key by what they announce', () => {
+    for (const rdns of ['io.metamask', 'io.metamask.mobile', 'app.phantom', 'com.brave.wallet'])
+      expect(answering(announce(rdns)), rdns).toBe(true);
+    for (const rdns of ['io.rabby', 'com.okex.wallet', 'com.binance.wallet', 'org.example'])
+      expect(answering(announce(rdns)), rdns).toBe(false);
+  });
+
+  it('never takes the word of a wallet that only calls itself MetaMask', () => {
+    expect(answering(announce('org.example', provider({ isMetaMask: true })))).toBe(false);
+    expect(signsAlike(provider({ isMetaMask: true }))).toBe(false);
+    expect(signsAlike(provider({ isMetaMask: true, isPhantom: true }))).toBe(true);
   });
 });
 

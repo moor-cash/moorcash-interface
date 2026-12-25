@@ -2,8 +2,9 @@ import { concat, keccak256, toHex, type Hex } from 'viem';
 
 /*
  * The key root comes from a wallet signature, and only a wallet that signs the same message the same way every time
- * can rebuild the keys later. One signature opens the private balance; a second one, asked before anything can be
- * paid into the keys, has to give the same root. This remembers a tag of a root that passed, so it is asked for once.
+ * can rebuild the keys later. One signature opens the private balance. A wallet not known to sign that way
+ * (`signsAlike`) is asked for a second one before anything can be paid into the keys, and it has to give the same
+ * root. This remembers a tag of a root that passed, so it is asked for once.
  *
  * The tag is a domain-separated hash. It cannot rebuild the root or any key, and those are never stored in the clear.
  * Storage that is blocked or cleared only brings the second signature back.

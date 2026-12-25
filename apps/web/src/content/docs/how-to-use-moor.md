@@ -21,7 +21,7 @@ updated: 2026-12-25
 
 Connect your wallet. To open your private balance, the wallet asks you to sign a message called "Moor account key". In the wallet it reads "Moor account key v2". This is not a transaction and costs nothing.
 
-One signature is enough to open it. A new balance asks for the same signature once more before your first deposit, or before it shows your Moor address, to check that your wallet can open it again later. After that, this browser opens your private balance by itself whenever the same wallet connects, until you press Lock now in Settings. One signature opens your private balance on every chain, and the app reads each chain's balance so Portfolio shows them together. Your wallet can sign on any network. Each chain still gets its own keys and its own Moor address. The same wallet always gives the same keys, so you can unlock from any browser.
+One signature is enough. MetaMask, Phantom, Brave Wallet and Trust Wallet are asked only once. Moor cannot tell in advance whether another wallet will open the same balance again later, so it asks that wallet for the same signature once more before your first deposit, or before it shows your Moor address. After that, this browser opens your private balance by itself whenever the same wallet connects, until you press Lock now in Settings. One signature opens your private balance on every chain, and the app reads each chain's balance so Portfolio shows them together. Your wallet can sign on any network. Each chain still gets its own keys and its own Moor address. The same wallet always gives the same keys, so you can unlock from any browser.
 
 Two things follow from this:
 

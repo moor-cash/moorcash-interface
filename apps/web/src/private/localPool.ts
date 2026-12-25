@@ -368,11 +368,14 @@ type Opening = {
   onStep?: (step: OpeningStep) => void;
   /** False opens from the sealed root only: the wallet is never asked without a press. */
   mayAsk?: boolean;
+  /** The wallet is known to give one message the same signature every time, so it is never asked for a second one. */
+  signsAlike?: boolean;
 };
 
 /**
- * Asks the wallet for the key-root signature, derives this chain's keys and scans the pool once. Whether the wallet
- * signs the same way each time is checked later, by `confirmKeys`, before anything can be paid into the keys.
+ * Asks the wallet for the key-root signature, derives this chain's keys and scans the pool once. Whether a wallet not
+ * known for it signs the same way each time is checked later, by `confirmKeys`, before anything can be paid into the
+ * keys.
  */
 export async function openLocalPool(
   chain: PoolChain,
@@ -382,7 +385,12 @@ export async function openLocalPool(
   rpcUrl: string = chain.rpc,
   /** The registry's relay router for this chain; a relayer that sends around it is not offered again. */
   relayRouter: string | null = null,
-  { wanted = () => true, onStep = () => undefined, mayAsk = true }: Opening = {},
+  {
+    wanted = () => true,
+    onStep = () => undefined,
+    mayAsk = true,
+    signsAlike = false,
+  }: Opening = {},
 ) {
   const network = defineChain({
     id: chain.chainId,
@@ -590,11 +598,12 @@ export async function openLocalPool(
   const mainAddress = mainAddressOf(keys);
 
   /**
-   * Whether the wallet is known to rebuild these keys: it gave the same root twice, or the keys already hold a payment.
+   * Whether the wallet is known to rebuild these keys: it is one that always signs alike, it gave the same root twice,
+   * or the keys already hold a payment.
    * Nothing hands the address out before the check, so a payment to it means an earlier signature gave this same root.
    */
   const keysChecked = () => {
-    if (isRootChecked(rootChainId, account, rootTag)) return true;
+    if (signsAlike || isRootChecked(rootChainId, account, rootTag)) return true;
     if (scanner.notes({ includeSpent: true }).length === 0) return false;
     rememberRootChecked(rootChainId, account, rootTag);
     return true;
