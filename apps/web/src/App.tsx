@@ -463,13 +463,7 @@ function Shell() {
               </RouteEntered>
             </m.div>
 
-            <TabBar
-              connected={connected}
-              page={navPage}
-              tab={tab}
-              openTab={openTab}
-              onPanel={setPanel}
-            />
+            <TabBar page={navPage} tab={tab} openTab={openTab} />
 
             {panel === 'history' && (
               <Priced render={() => <HistoryPanel onClose={() => setPanel(null)} />} />

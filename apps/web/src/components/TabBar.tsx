@@ -7,7 +7,6 @@ import { BankBold, LayersMinimalisticBold, MenuDotsBold, PieChart2Bold, type Ico
 import { Link } from './Link';
 import { MobileMenu, type MenuActions } from './MobileMenu';
 import type { Page } from './navItems';
-import { NewMoneyDot } from './NewMoneyDot';
 
 const SCREENS: { page: Page; label: string; href: string; Icon: Icon }[] = [
   { page: 'swap', label: 'Trade', href: APP_PATH, Icon: TradeArrows },
@@ -45,7 +44,6 @@ export function TabBar({ page, ...menu }: { page: Page | null } & MenuActions) {
         >
           <MenuDotsBold size={24} aria-hidden="true" />
           More
-          <NewMoneyDot />
         </button>
       </nav>
       <MobileMenu open={open} onClose={() => setOpen(false)} page={page} {...menu} />

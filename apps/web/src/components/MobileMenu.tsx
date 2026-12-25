@@ -2,27 +2,17 @@ import { useState } from 'react';
 import { AltArrowDownLinear } from './icons';
 
 import { ActionTile } from './ActionTile';
-import { LINK_GROUPS, NAV_GLYPHS, TABS, type HeaderPanel, type Page, type Tab } from './navItems';
+import { LINK_GROUPS, NAV_GLYPHS, TABS, type Page, type Tab } from './navItems';
 import { Link } from './Link';
-import { NewMoneyDot } from './NewMoneyDot';
 import { Overlay } from './Overlay';
 import { ThemeRow } from './PrefsMenu';
 import { Reveal } from './Presence';
 import { Socials } from './Socials';
 
-type Row = {
-  label: string;
-  glyph: keyof typeof NAV_GLYPHS;
-  current?: boolean;
-  run: () => void;
-};
-
 /** What the menu can do besides following links. */
 export type MenuActions = {
-  connected: boolean;
   tab: Tab;
   openTab: (t: Tab) => void;
-  onPanel: (p: HeaderPanel) => void;
 };
 
 /** Names the tab bar already shows. */
@@ -30,40 +20,16 @@ const IN_TAB_BAR = ['Governance', 'Relayer Agent'];
 
 /**
  * The sheet behind "More" in the tab bar: the trade actions, the Protocol and Learn links, the legal pages and the
- * socials. History and Settings appear once a wallet connects.
+ * socials. History and Settings are in the header, beside the wallet.
  */
 export function MobileMenu({
   open,
   onClose,
-  connected,
   page,
   tab,
   openTab,
-  onPanel,
 }: MenuActions & { open: boolean; onClose: () => void; page: Page | null }) {
   const [expanded, setExpanded] = useState<string | null>(null);
-  const rows: Row[] = [
-    ...TABS.map((t) => ({
-      label: t.title,
-      glyph: t.id,
-      current: page === 'swap' && tab === t.id,
-      run: () => openTab(t.id),
-    })),
-    ...(connected
-      ? [
-          {
-            label: 'History',
-            glyph: 'history' as const,
-            run: () => onPanel('history'),
-          },
-          {
-            label: 'Settings',
-            glyph: 'settings' as const,
-            run: () => onPanel('settings'),
-          },
-        ]
-      : []),
-  ];
 
   return (
     <Overlay
@@ -77,21 +43,16 @@ export function MobileMenu({
       <nav className="mmenu__body" aria-label="Menu">
         <p className="mmenu__label">App</p>
         <ul className="mmenu__rows">
-          {rows.map((r) => (
-            <li key={r.label}>
+          {TABS.map((t) => (
+            <li key={t.id}>
               <ActionTile
-                label={
-                  <>
-                    {r.label}
-                    {r.glyph === 'history' && <NewMoneyDot />}
-                  </>
-                }
-                icon={NAV_GLYPHS[r.glyph].icon}
-                className={`ic--${NAV_GLYPHS[r.glyph].hue}`}
-                aria-current={r.current ? 'page' : undefined}
+                label={t.title}
+                icon={NAV_GLYPHS[t.id].icon}
+                className={`ic--${NAV_GLYPHS[t.id].hue}`}
+                aria-current={page === 'swap' && tab === t.id ? 'page' : undefined}
                 onClick={() => {
                   onClose();
-                  r.run();
+                  openTab(t.id);
                 }}
               />
             </li>

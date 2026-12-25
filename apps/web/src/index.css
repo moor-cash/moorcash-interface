@@ -2049,11 +2049,6 @@ p {
   padding: 0;
   justify-content: center;
 }
-@media (max-width: 860px) {
-  .top__wide {
-    display: none;
-  }
-}
 
 .mono {
   font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;

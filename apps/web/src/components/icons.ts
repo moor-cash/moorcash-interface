@@ -61,7 +61,6 @@ import { LayersMinimalisticIcon as SolarLayersMinimalisticBold } from '@solar-ic
 import { MenuDotsIcon as SolarMenuDotsBold } from '@solar-icons/react/bold/menu-dots';
 import { MoonIcon as SolarMoonBold } from '@solar-icons/react/bold/moon';
 import { PieChart2Icon as SolarPieChart2Bold } from '@solar-icons/react/bold/pie-chart-2';
-import { SettingsIcon as SolarSettingsBold } from '@solar-icons/react/bold/settings';
 import { SunIcon as SolarSunBold } from '@solar-icons/react/bold/sun';
 import { TransferHorizontalIcon as SolarTransferHorizontalBold } from '@solar-icons/react/bold/transfer-horizontal';
 import { TrashBinMinimalisticIcon as SolarTrashBinMinimalisticBold } from '@solar-icons/react/bold/trash-bin-minimalistic';
@@ -247,7 +246,6 @@ export const MoonBold = sized(SolarMoonBold, MoonMini, MoonMicro);
 /** Drawn at 20px only, beside the token picker's heading. */
 export const TrendUp = ArrowTrendingUpMini;
 export const PieChart2Bold = sized(SolarPieChart2Bold, ChartPieMini, ChartPieMicro);
-export const SettingsBold = sized(SolarSettingsBold, Cog6ToothMini, Cog6ToothMicro);
 // The privacy shield is drawn in-house (solid shield, white check) so it reads the same at every size and tone.
 export const ShieldCheckBold = ShieldCheckFilled;
 export const ShieldWarningBold = ShieldWarningFilled;

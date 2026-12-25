@@ -80,9 +80,11 @@ export function Drawer({
   const [leaving, leave] = useExit(onClose);
   useDialogFocus(panel);
   useEffect(() => {
-    // A sheet or menu on top takes the Escape press first; the drawer closes only when it is the top layer.
+    // A sheet or menu on top takes the Escape press first; the drawer closes only when it is the top layer. One that is
+    // closed can stay in the page while its exit runs.
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !document.querySelector('.sheet, [data-overlay]')) onClose();
+      if (e.key !== 'Escape') return;
+      if (!document.querySelector('.sheet, [data-overlay]:not([data-closed])')) onClose();
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);

@@ -142,15 +142,24 @@
   min-height: 80px;
 }
 
-/* Phone menu: the app screens as a two-column grid; History and Settings join it once a wallet connects. */
+/* Phone menu: the four trade screens two by two, each a single line with its glyph at the end. */
 .mmenu .mmenu__rows {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
   margin: 0 0 16px;
 }
 .mmenu__rows .atile {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   width: 100%;
-  min-height: 80px;
+  min-height: 48px;
+  padding: 0 14px;
+}
+.mmenu__rows .atile__disc {
+  flex: none;
+  width: 20px;
+  height: 20px;
 }
 
 /* Wallet panel: the move-in entry as one full-width tile. */

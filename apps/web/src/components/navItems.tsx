@@ -5,7 +5,6 @@ import {
   HistoryBold,
   LayersMinimalisticBold,
   PieChart2Bold,
-  SettingsBold,
   UploadMinimalisticBold,
   TransferHorizontalBold,
   type Icon,
@@ -28,7 +27,7 @@ export const TABS: { id: Tab; label: string; title: string }[] = [
 type Glyph = { icon: Icon; hue: Hue };
 
 /** One glyph and hue per destination, shared by the logo menu, the Trade menu and the phone menu. */
-export const NAV_GLYPHS: Record<Tab | Exclude<Page, 'swap'> | HeaderPanel, Glyph> = {
+export const NAV_GLYPHS: Record<Tab | Exclude<Page, 'swap'> | 'history', Glyph> = {
   deposit: { icon: DownloadMinimalisticBold, hue: 'lime' },
   swap: { icon: TransferHorizontalBold, hue: 'sky' },
   send: { icon: ArrowRightUpBold, hue: 'blue' },
@@ -37,7 +36,6 @@ export const NAV_GLYPHS: Record<Tab | Exclude<Page, 'swap'> | HeaderPanel, Glyph
   vote: { icon: BankBold, hue: 'robin' },
   relayers: { icon: LayersMinimalisticBold, hue: 'blue' },
   history: { icon: HistoryBold, hue: 'amber' },
-  settings: { icon: SettingsBold, hue: 'blue' },
 };
 
 /** The logo menu's link columns; the phone menu shows the same groups. */
