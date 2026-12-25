@@ -47,6 +47,7 @@ const open = () => {
   );
   return onClose;
 };
+const pickPrivate = () => fireEvent.click(screen.getByRole('radio', { name: 'Private' }));
 const section = (name: string) => screen.getByRole('region', { name });
 const tokensIn = (name: string) =>
   [...section(name).querySelectorAll('.hold__cell:not(.hold__cell--end) > b')].map(
@@ -106,18 +107,18 @@ describe('Wallet panel', () => {
     expect(screen.queryByTitle(moor)).toBeNull();
   });
 
-  it('opens on the private balance and shows the public wallet when picked', () => {
+  it('opens on the public wallet and shows the private balance when picked', () => {
     open();
-    expect(screen.getByRole('radio', { name: 'Private' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: 'Public' })).toBeChecked();
+    expect(tokensIn('Public wallet')).toEqual(['USDC']);
+    expect(section('Public wallet')).toHaveTextContent('12');
+    expect(screen.getByRole('button', { name: 'Refresh public wallet' })).toBeInTheDocument();
+    pickPrivate();
     expect(tokensIn('Private balance')).toEqual(['USDC']);
     expect(section('Private balance')).toHaveTextContent('250');
     expect(screen.getByRole('button', { name: 'Sync private balance' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /move to private/i })).toBeNull();
-    fireEvent.click(screen.getByRole('radio', { name: 'Public' }));
-    expect(tokensIn('Public wallet')).toEqual(['USDC']);
-    expect(section('Public wallet')).toHaveTextContent('12');
-    expect(screen.getByRole('button', { name: 'Refresh public wallet' })).toBeInTheDocument();
-    expect(screen.queryByRole('region', { name: 'Private balance' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Public wallet' })).toBeNull();
   });
 
   it('hides how the balance splits along with the figures', () => {
@@ -129,22 +130,24 @@ describe('Wallet panel', () => {
   it('offers one way in while the private balance is locked', () => {
     session.unlocked = false;
     open();
+    pickPrivate();
     expect(section('Connected wallet')).toHaveTextContent('Locked');
     expect(screen.getAllByRole('button', { name: /^Sign/ })).toHaveLength(1);
     expect(screen.queryByTitle(moor)).toBeNull();
     expect(tokensIn('Private balance')).toEqual([]);
   });
 
-  it('starts on the public wallet where there is no private balance yet', () => {
+  it('asks for no signature where there is no private balance yet', () => {
     live = false;
     open();
-    expect(screen.getByRole('radio', { name: 'Public' })).toBeChecked();
+    pickPrivate();
     expect(screen.queryByRole('button', { name: /^Sign/ })).toBeNull();
   });
 
   it('says what is still on its way in', () => {
     session.arriving = [{ amount: '5 USDC' }];
     open();
+    pickPrivate();
     expect(screen.getByText('5 USDC on its way in. About a minute.')).toBeInTheDocument();
   });
 

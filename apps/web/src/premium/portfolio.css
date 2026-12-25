@@ -41,7 +41,7 @@
   inset: -8px 0;
 }
 
-/* ---- Private, Public and Performance ----
+/* ---- Public, Private and Performance ----
    Three equal cards in a row; without the room, the two balances stay side by side over the returns. Name and share,
    total, bar and tokens sit at the same heights in both balances. */
 .pfd__trio {

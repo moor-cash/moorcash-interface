@@ -562,10 +562,10 @@ describe('portfolio dashboard', () => {
     const all = group.getByRole('radio', { name: 'All' });
     expect(all).toHaveAttribute('tabindex', '0');
     fireEvent.keyDown(all, { key: 'ArrowRight' });
-    expect(group.getByRole('radio', { name: 'Private' })).toHaveAttribute('aria-checked', 'true');
-    fireEvent.keyDown(group.getByRole('radio', { name: 'Private' }), { key: 'ArrowLeft' });
-    fireEvent.keyDown(all, { key: 'ArrowLeft' });
     expect(group.getByRole('radio', { name: 'Public' })).toHaveAttribute('aria-checked', 'true');
+    fireEvent.keyDown(group.getByRole('radio', { name: 'Public' }), { key: 'ArrowLeft' });
+    fireEvent.keyDown(all, { key: 'ArrowLeft' });
+    expect(group.getByRole('radio', { name: 'Private' })).toHaveAttribute('aria-checked', 'true');
   });
 });
 

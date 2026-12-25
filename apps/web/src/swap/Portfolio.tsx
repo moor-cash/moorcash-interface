@@ -131,8 +131,8 @@ const sumOrNull = (list: (number | null)[]) =>
 
 const SCOPES: { value: Scope; label: string }[] = [
   { value: 'all', label: 'All' },
-  { value: 'private', label: 'Private' },
   { value: 'public', label: 'Public' },
+  { value: 'private', label: 'Private' },
 ];
 
 const RANGE_TEXT: Record<Range, string> = {
@@ -516,7 +516,7 @@ function NetworkFilter({
   );
 }
 
-/** All / Private / Public as three plain words; a soft pill sits under the chosen one and glides between them. */
+/** All / Public / Private as three plain words; a soft pill sits under the chosen one and glides between them. */
 function ScopeSwitch({
   value,
   onChange,
@@ -666,7 +666,7 @@ function SideCards({
     const text = percentText(side === 'private' ? share : 1 - share);
     return hidden ? mask(text) : <RollingNumber value={text} />;
   };
-  return (['private', 'public'] as const).map((side) => (
+  return (['public', 'private'] as const).map((side) => (
     <section
       key={side}
       className="pfd__card pfd__split pfd__sec"
@@ -1365,7 +1365,7 @@ export function Portfolio({
       .sort((a, b) => (b.v ?? 0) - (a.v ?? 0));
 
   // The overview lists each side on its own: the private side only once the pool is here and the balance is open.
-  const sides: Side[] = scope === 'all' ? ['private', 'public'] : [scope];
+  const sides: Side[] = scope === 'all' ? ['public', 'private'] : [scope];
   const groups =
     loading || privateBlocked
       ? []

@@ -280,7 +280,7 @@ export function WalletPanel({ onClose }: { onClose: () => void }) {
   const mask = useMask();
   const live = usePoolLive();
   const openSign = useOpenSign();
-  const [side, setSide] = useState<Side>(live ? 'private' : 'public');
+  const [side, setSide] = useState<Side>('public');
   const network = chainOf(chain).name;
   const publicKnown = !!publicByChain[chain];
   const reading = balanceStatus === 'loading';
