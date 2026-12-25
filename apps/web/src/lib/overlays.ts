@@ -24,15 +24,13 @@ export function useCountOpenOverlay(open: boolean) {
     // The page's own animations rest with its clocks (index.css): left running under a dialog, they cost its list half
     // its frames on a slow machine.
     clearTimeout(uncover);
-    document.documentElement.toggleAttribute('data-covered', true);
+    const root = document.documentElement;
+    root.toggleAttribute('data-covered', true);
     return () => {
       openCount -= 1;
       if (openCount > 0) return;
       // Not before the dialog has finished leaving, or everything behind it starts up during its exit.
-      uncover = window.setTimeout(
-        () => document.documentElement.toggleAttribute('data-covered', false),
-        EXIT_MS,
-      );
+      uncover = window.setTimeout(() => root.toggleAttribute('data-covered', false), EXIT_MS);
       closeListeners.forEach((listener) => listener());
     };
   }, [open]);
