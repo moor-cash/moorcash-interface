@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { busyWith } from '../../lib/busy';
 import { TxError, TxRejected, type TxStage } from '../../lib/walletTx';
 import { useSteps, type Step, type StepsState } from '../steps';
 
@@ -62,11 +63,13 @@ export function useTx(fallback: string) {
       setPhase('wallet');
       note(labels.wallet);
       try {
-        const out = await work((s) => {
-          if (!alive.current) return;
-          setPhase(s);
-          note(labels[s]);
-        });
+        const out = await busyWith(
+          work((s) => {
+            if (!alive.current) return;
+            setPhase(s);
+            note(labels[s]);
+          }),
+        );
         if (alive.current) {
           setOutcome('done');
           setPhase('done');

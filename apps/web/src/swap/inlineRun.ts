@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { busyWith } from '../lib/busy';
 import { fmt } from '../lib/market';
 import { unanswered } from '../lib/keepAsking';
 import { useSession } from '../lib/session';
@@ -183,7 +184,7 @@ export function useInlineRun(): InlineRun {
       setPhase('running');
       // The task builds the transaction before its first await, which holds the main thread for about 50 ms.
       // Starting it once the button has become a spinner keeps that turn smooth instead of freezing on the press.
-      afterMorph()
+      const whole = afterMorph()
         .then(() => task(note))
         .then(async (text) => {
           note('Done');
@@ -210,6 +211,7 @@ export function useInlineRun(): InlineRun {
         .finally(() => {
           running.current = false;
         });
+      void busyWith(whole);
     },
     [notify, note, clear, drain],
   );

@@ -35,6 +35,7 @@ import { Pop, PresenceBoundary, Reveal, SlideThumb } from './components/Presence
 import { OpenConnect, OpenSign, OpenTab } from './swap/connect';
 import { SignProvider } from './components/SignDialog';
 import { DURATION, EASE_OUT } from './lib/motion';
+import { rememberTab, tabBefore } from './lib/newVersion';
 import { usePricePolling, usePrices } from './lib/prices';
 import { navigate, useNavigation, useNavigationScroll } from './lib/router';
 import {
@@ -206,7 +207,8 @@ function Shell() {
   useEffect(() => {
     document.title = title;
   }, [title]);
-  const [tab, setTab] = useState<Tab>('deposit');
+  const [tab, setTab] = useState<Tab>(() => TABS.find((t) => t.id === tabBefore)?.id ?? 'deposit');
+  useEffect(() => rememberTab(tab), [tab]);
   useEffect(() => {
     if (route.kind === 'home') return;
     const preload = () => void loadHomePage();

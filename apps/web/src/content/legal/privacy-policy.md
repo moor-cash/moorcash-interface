@@ -71,10 +71,11 @@ The Interface does keep some information in your own browser so it works after a
 | The name of the wallet that connected last, and for each wallet address whose keys were checked, a tag that cannot rebuild any key           | `localStorage`            | So a reload reconnects, and the check that your wallet can reopen its private balance runs once                                                    |
 | Which notices you have read or closed, and the latest payment you have seen in each wallet's History                                         | `localStorage`            | So they do not come back                                                                                                                           |
 | Public addresses of relayers that skipped their stake burn                                                                                   | `localStorage`            | So the Interface stops offering them                                                                                                               |
+| When a page last moved to a newer version by itself, and which tab was open                                                                  | `sessionStorage`          | So it opens where you were and never moves twice in a row; gone when you close the tab                                                             |
 
 The private balance cache is encrypted with a key derived from your viewing keys. Someone who copies the database file without your keys sees only ciphertext.
 
-The web host that serves the Interface can see your IP address and which files your browser asked for, like any web server. The host is Cloudflare ([privacy policy](https://www.cloudflare.com/privacypolicy/)). It shows us traffic totals counted on its own servers, such as the number of requests per country. Nothing is added to the page for that.
+The web host that serves the Interface can see your IP address and which files your browser asked for, like any web server. The host is Cloudflare ([privacy policy](https://www.cloudflare.com/privacypolicy/)). It shows us traffic totals counted on its own servers, such as the number of requests per country. Nothing is added to the page for that. While a page is open, the Interface asks the host every few minutes whether a newer version is out. It loads that version by itself once you have left the page alone and nothing is in progress.
 
 ### 1.3 Information seen by third-party services
 

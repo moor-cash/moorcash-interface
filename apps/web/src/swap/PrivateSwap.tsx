@@ -14,6 +14,7 @@ import {
   usdOf,
   type Symbol,
 } from '../lib/market';
+import { holdWhile } from '../lib/busy';
 import { plainSymbol } from '../lib/tokens';
 import { usePoolLive } from '../lib/pool';
 import { useSession } from '../lib/session';
@@ -87,6 +88,7 @@ export function PrivateSwap() {
 /** The pair and amount on screen, kept while another tab is open so coming back finds the swap as it was left. */
 let kept: { chain: string; from: Symbol; to: Symbol; toPicked: boolean; amount: string } | null =
   null;
+holdWhile(() => !!kept?.amount);
 
 function PrivateSwapForm() {
   const { chain, privateBalance, settings, walletShort, syncLocal, keepPaidName } = useSession();

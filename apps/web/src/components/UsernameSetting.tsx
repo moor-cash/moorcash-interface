@@ -8,6 +8,7 @@ import {
 } from '@moor/shielded/username-rules';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 
+import { busyWith } from '../lib/busy';
 import { chainOf } from '../lib/market';
 import { WalletNetworkError, WalletSignsDifferentlyError, isUserRejection } from '../lib/onchain';
 import { usePoolLive } from '../lib/pool';
@@ -132,7 +133,7 @@ function SetName({ pool, work, focus }: { pool: LocalPool; work: number; focus: 
     setBusy(true);
     setRefused('');
     try {
-      await setUsername(pool, chosen, work, from);
+      await busyWith(setUsername(pool, chosen, work, from));
     } catch (e) {
       setRefused(reasonOf(e));
       setAsking(null);

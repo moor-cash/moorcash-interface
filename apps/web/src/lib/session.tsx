@@ -27,6 +27,7 @@ import { startSeeing, useNewMoney } from './newMoney';
 import { keepAsking, untilAnswered } from './keepAsking';
 import type { Move } from './portfolioHistory';
 import { shortHex } from './address';
+import { busyWith, holdWhile } from './busy';
 import {
   NETWORKS,
   gasPrice,
@@ -511,6 +512,22 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [unlocked, account, closePools],
   );
 
+  // A new version of the app waits for as long as a reload would cost something here: a new signature, more time on an
+  // auto-lock that is running, or the notice of money on its way.
+  useEffect(
+    () =>
+      holdWhile(
+        () =>
+          unlocked &&
+          (arriving.length > 0 ||
+            settings.autoLock > 0 ||
+            openForAccount.some(
+              (p) => !hasKeyRoot(keyRootChainId(poolChain(p.chain)!), p.account),
+            )),
+      ),
+    [arriving, unlocked, settings.autoLock, openForAccount],
+  );
+
   const record = useCallback<Session['record']>(
     (entry, id) => {
       setActivity((list) =>
@@ -781,7 +798,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       };
       // The chain on screen first: it asks for the signature if this browser holds no sealed root.
       if (!opened.current.has(first))
-        await openOne(first, ask).catch((e: unknown) => {
+        await busyWith(openOne(first, ask)).catch((e: unknown) => {
           arrived();
           throw e;
         });
@@ -814,7 +831,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       switchNetwork: () => {
         const p = injected();
         if (!p) return;
-        switchWalletChain(p, chain, chainOf(chain).name, chainOf(chain).native)
+        busyWith(switchWalletChain(p, chain, chainOf(chain).name, chainOf(chain).native))
           .then(() => notify(`Wallet switched to ${chainOf(chain).name}`))
           .catch(() => notify("Your wallet didn't switch networks.", 'error'));
       },
@@ -911,7 +928,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         // A wallet can answer an older request late, or refuse a second one while the first is still open in it.
         const attempt = ++connectAttempt.current;
         const latest = () => attempt === connectAttempt.current;
-        requestAccount(p)
+        busyWith(requestAccount(p))
           .then((a) => {
             if (!a) return;
             setConnectError('');

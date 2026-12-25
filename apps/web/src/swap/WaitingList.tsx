@@ -2,6 +2,7 @@ import { useState } from 'react';
 
 import { Reveal } from '../components/Presence';
 import { shortHex } from '../lib/address';
+import { busyWith } from '../lib/busy';
 import { copyText } from '../lib/copy';
 import { useSession } from '../lib/session';
 import type { WaitingWithdrawal } from '../private/localPool';
@@ -29,7 +30,7 @@ export function WaitingWithdrawals({
     setFailed(null);
     setRunning({ id: w.id, note: 'Checking' });
     try {
-      await localPool.finishWithdrawal(w.id, (note) => setRunning({ id: w.id, note }));
+      await busyWith(localPool.finishWithdrawal(w.id, (note) => setRunning({ id: w.id, note })));
       annotate(localPool.chain, waitingEntryId(w.id), { status: 'Completed' });
       refreshBalance();
       notify(
