@@ -22,8 +22,8 @@ One message opens every chain: the app always asks for the Robinhood Chain messa
 ## Where the keys live
 
 - In the page's memory while your private balance is open. They are never sent anywhere.
-- So a reload does not ask for the signature again, the tab keeps the key root sealed with AES-GCM under a browser key that cannot be exported. The sealed copy sits in `sessionStorage`, which the browser deletes when the tab closes. Copied to another device it cannot be opened.
-- The keys and the sealed copy are dropped when you lock the app, disconnect, switch account, close the tab, or when auto-lock runs, after 15 minutes by default. With auto-lock off, the sealed copy lasts until the tab closes.
+- So your wallet signs only once per browser, the app keeps each wallet's key root sealed with AES-GCM in `localStorage`. The key that seals it sits in IndexedDB: a key the page cannot export, or plain key bytes in browsers that cannot keep one, such as those inside some iPhone apps. The sealed copy alone is useless. Someone who copies the whole browser profile, or can use it, may be able to open it.
+- Disconnecting, switching account or closing the tab drops the keys from memory and leaves the sealed copy for the next visit. Lock now in Settings removes the sealed copy too, in every tab. So does auto-lock, if you turn it on, after 15 minutes or an hour without use.
 - The local cache of your notes is encrypted with a key derived from your viewing keys. Someone who copies the database without your keys sees only ciphertext.
 
 ## What follows

@@ -23,7 +23,7 @@ import {
 } from './market';
 import { alertOutside, arrivalText, watchPool } from './arrivals';
 import { startSeeing, useNewMoney } from './newMoney';
-import { keepAsking, unanswered, untilAnswered } from './keepAsking';
+import { keepAsking, untilAnswered } from './keepAsking';
 import type { Move } from './portfolioHistory';
 import { shortHex } from './address';
 import {
@@ -43,7 +43,13 @@ import { scannedPast, type Arriving } from './catchUp';
 import { forgetWallet, lastWalletAccount, rememberWallet } from './lastWallet';
 import { poolChain, poolChainIds } from './poolChains';
 import { keyRootChainOf } from '../private/keyRootChain';
-import { clearKeyRoot, hasKeyRoot, keepKeyRootFor } from '../private/keyRootSession';
+import {
+  clearKeyRoot,
+  hasKeyRoot,
+  keepKeyRootFor,
+  keyRootTimeLeft,
+  onKeyRootForgotten,
+} from '../private/keyRootSession';
 import { MAX_SLIPPAGE } from './split';
 import { localRelayers, readRelayRouter, registryRelayers } from './registry';
 import { useCustomTokens } from './tokens';
@@ -77,7 +83,7 @@ export type Settings = {
   hideBalances: boolean;
   /** Tell the user through the browser when a payment arrives while they are looking at something else. */
   alerts: boolean;
-  /** Minutes of inactivity before the private balance locks again; 0 means never. */
+  /** Minutes of inactivity before the private balance locks and asks for a signature again; 0 means never. */
   autoLock: 0 | 15 | 60;
   /** Shape of the saved object, for a future migration. */
   version: number;
@@ -90,8 +96,8 @@ const DEFAULT_SETTINGS: Settings = {
   rpc: '',
   hideBalances: false,
   alerts: false,
-  autoLock: 15,
-  version: 3,
+  autoLock: 0,
+  version: 4,
 };
 const SETTINGS_KEY = 'moor.settings';
 
@@ -115,6 +121,8 @@ function loadSettings(): Settings {
       saved.slippage <= MAX_SLIPPAGE
     ))
       delete saved.slippage;
+    // 15 minutes used to be the default and was saved unasked; a wallet now signs once unless a time is chosen.
+    if ((saved.version ?? 0) < 4 && saved.autoLock === 15) delete saved.autoLock;
     return { ...DEFAULT_SETTINGS, ...saved, version: DEFAULT_SETTINGS.version };
   } catch {
     return DEFAULT_SETTINGS;
@@ -304,9 +312,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   // Read once: the relayer of an action sent in this browser outlives a reload (activityFacts.ts).
   const [savedFacts] = useState(loadFacts);
   const facts = useRef(savedFacts);
-  const lockNow = useCallback(() => {
-    clearKeyRoot();
+  // Which account and network the last reopening was for, so one that failed is not tried in a loop.
+  const reopened = useRef('');
+  /** Closes the balance on screen. The sealed root stays, so the same wallet opens it again without signing. */
+  const closePools = useCallback(() => {
     epoch.current++;
+    reopened.current = '';
     inFlight.current = {};
     opened.current = new Set();
     setPools({});
@@ -316,6 +327,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setMoves({});
     setArriving([]);
   }, []);
+  // Counted, so an open that is still waiting for the wallet leaves nothing behind after a lock.
+  const locks = useRef(0);
+  /** Closes the balance and forgets the root: opening it again takes a signature. */
+  const lockNow = useCallback(() => {
+    locks.current++;
+    if (now.current.account) clearKeyRoot(now.current.account);
+    closePools();
+  }, [closePools]);
   // A dropped pool stops its proving worker and closes its store; the keys go with it.
   useEffect(() => {
     const kept = Object.values(pools);
@@ -391,16 +410,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     if (!p?.on || !account) return;
     const onAccounts = (...args: unknown[]) => {
       const next = (args[0] as string[] | undefined)?.[0];
-      // Some wallets repeat the same account when the page subscribes; only a real change locks.
+      // Some wallets repeat the same account when the page subscribes; only a real change closes the balance.
       if (next && next.toLowerCase() === account.toLowerCase()) return;
-      lockNow();
+      closePools();
       setPublic({});
       if (next) setAccount(next);
       else setAccount(null);
     };
     p.on('accountsChanged', onAccounts);
     return () => p.removeListener?.('accountsChanged', onAccounts);
-  }, [account, walletProvider, lockNow]);
+  }, [account, walletProvider, closePools]);
 
   useEffect(() => {
     try {
@@ -425,22 +444,28 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   // Locks the private balance after a quiet spell, so an unattended screen stops showing it.
   useEffect(() => {
-    if (!unlocked) return;
+    if (!unlocked || !account) return;
     if (!settings.autoLock) {
-      keepKeyRootFor(null);
+      keepKeyRootFor(account, null);
       return;
     }
     const ms = settings.autoLock * 60_000;
-    // The sealed root a reload opens from lapses with the same quiet spell.
-    keepKeyRootFor(ms);
+    // The sealed root the next visit opens from lapses with the same quiet spell.
+    keepKeyRootFor(account, ms);
     let kept = Date.now();
-    let timer = window.setTimeout(lockNow, ms);
+    // Another tab in use keeps moving the time on; this one waits for what is left of it.
+    const lockWhenQuiet = () => {
+      const left = keyRootTimeLeft(account);
+      if (left > 1_000) timer = window.setTimeout(lockWhenQuiet, left);
+      else lockNow();
+    };
+    let timer = window.setTimeout(lockWhenQuiet, ms);
     const reset = () => {
       window.clearTimeout(timer);
-      timer = window.setTimeout(lockNow, ms);
+      timer = window.setTimeout(lockWhenQuiet, ms);
       if (Date.now() - kept > 30_000) {
         kept = Date.now();
-        keepKeyRootFor(ms);
+        keepKeyRootFor(account, ms);
       }
     };
     const events = ['pointerdown', 'keydown'] as const;
@@ -449,7 +474,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       window.clearTimeout(timer);
       events.forEach((e) => window.removeEventListener(e, reset));
     };
-  }, [unlocked, settings.autoLock, lockNow]);
+  }, [unlocked, account, settings.autoLock, lockNow]);
+
+  useEffect(
+    () => (unlocked && account ? onKeyRootForgotten(account, closePools) : undefined),
+    [unlocked, account, closePools],
+  );
 
   const record = useCallback<Session['record']>(
     (entry, id) => {
@@ -636,14 +666,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [openForAccount, chain, showLocal]);
 
   const openPools = useCallback(
-    async (first: ChainId) => {
+    /** `ask` false opens from the sealed root only, and fails rather than bring up the wallet unasked. */
+    async (first: ChainId, ask = true) => {
       const p = injected();
       const owner = account;
       if (!p || !owner || !poolChain(first)) throw new Error('Connect a wallet first.');
       const started = epoch.current;
+      const locksBefore = locks.current;
       const wanted = () => epoch.current === started && now.current.rpc === settings.rpc;
       const { openLocalPool } = await import('../private/localPool');
-      const openOne = (id: ChainId) => {
+      const openOne = (id: ChainId, mayAsk: boolean) => {
         const place = `${id} ${settings.rpc}`;
         const running = inFlight.current[place];
         if (running) return running;
@@ -663,6 +695,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           const pool = await openLocalPool(target, p, owner, relayers, rpcUrl, relayRouter, {
             wanted,
             onStep,
+            mayAsk,
           });
           if (!wanted()) {
             pool.close();
@@ -702,15 +735,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           onStep(null);
           if (inFlight.current[place] === run) delete inFlight.current[place];
           // The engine seals the root once the wallet signs; a lock that came first must win.
-          if (epoch.current !== started) clearKeyRoot();
+          if (locks.current !== locksBefore) clearKeyRoot(owner);
         });
         inFlight.current[place] = run;
         return run;
       };
-      // The chain on screen first: it asks for the signature if the tab holds no sealed root.
-      if (!opened.current.has(first)) await openOne(first);
+      // The chain on screen first: it asks for the signature if this browser holds no sealed root.
+      if (!opened.current.has(first)) await openOne(first, ask);
       // The rest open from that root in the background. Only chains signed by the same message, and only while the
-      // root is sealed in the tab, so this never asks the wallet again.
+      // root is sealed here, so this never asks the wallet again.
       const home = keyRootChainOf(poolChain(first)!).chainId;
       if (!hasKeyRoot(home, owner)) return;
       for (const id of poolChainIds) {
@@ -720,7 +753,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           keyRootChainOf(poolChain(id)!).chainId !== home
         )
           continue;
-        void openOne(id).catch(() => undefined);
+        void openOne(id, false).catch(() => undefined);
       }
     },
     [account, settings.rpc, showLocal, readPaidNames, notify],
@@ -844,7 +877,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
             // Only now does the app sign with the new wallet; a refused request keeps the one already connected.
             setProvider(provider ?? null);
             if (account && a.toLowerCase() !== account.toLowerCase()) {
-              lockNow();
+              closePools();
               setPublic({});
             }
             setBalanceStatus('loading');
@@ -862,7 +895,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       },
       disconnect: () => {
         forgetWallet();
-        lockNow();
+        closePools();
         setProvider(null);
         setWalletProvider(null);
         setWalletName('');
@@ -920,6 +953,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       settings,
       record,
       annotate,
+      closePools,
       lockNow,
       localPool,
       openForAccount,
@@ -933,22 +967,18 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     ],
   );
 
-  // A reload, or a switch to another chain with a Pool, opens the private balance from the sealed root with no prompt.
-  const reopened = useRef('');
-  const { openLocal } = value;
+  // A new visit, a new connection or a switch to another chain with a Pool opens the private balance from the sealed
+  // root, with no prompt.
   useEffect(() => {
     const target = poolChain(chain);
-    if (!openLocal || !account || here || !target) return;
+    if (!account || here || !target) return;
     if (!hasKeyRoot(keyRootChainOf(target).chainId, account)) return;
     const id = `${chain}:${account.toLowerCase()}:${settings.rpc}`;
     if (reopened.current === id) return;
     reopened.current = id;
-    openLocal().catch((e: unknown) => {
-      // A failed reopen leaves the usual sign-to-open gate. One that only lost its connection keeps the sealed root,
-      // so opening again needs no signature; a TypeError is the engine's own file not loading.
-      if (!unanswered(e) && !(e instanceof TypeError)) clearKeyRoot();
-    });
-  }, [openLocal, account, chain, here, settings.rpc]);
+    // A failed reopen leaves the open button; the sealed root stays, so pressing it needs no signature either.
+    openPools(chain, false).catch(() => undefined);
+  }, [openPools, account, walletProvider, chain, here, settings.rpc]);
 
   const newMoney = useNewMoney(value.walletAddress, value.allActivity);
   const status = useMemo<SessionStatus>(

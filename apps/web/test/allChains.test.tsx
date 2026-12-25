@@ -39,13 +39,24 @@ vi.mock('../src/private/keyRootSession', () => ({
     state.sealed = false;
   },
   keepKeyRootFor: () => {},
+  keyRootTimeLeft: () => 0,
+  onKeyRootForgotten: () => () => {},
 }));
 
 vi.mock('../src/private/localPool', () => ({
   // Stands in for the engine: the first open with nothing sealed is the one wallet signature.
-  openLocalPool: async (chain: { id: string }, _p: unknown, account: string) => {
+  openLocalPool: async (
+    chain: { id: string },
+    _p: unknown,
+    account: string,
+    _relayers: unknown,
+    _rpc: unknown,
+    _router: unknown,
+    { mayAsk }: { mayAsk: boolean },
+  ) => {
     if (state.hold) await state.hold;
     if (!state.sealed) {
+      if (!mayAsk) throw new Error('asked the wallet without a press');
       state.signs++;
       state.sealed = true;
     }
@@ -84,7 +95,11 @@ vi.mock('../src/lib/lastWallet', () => ({
 const wallet = {
   request: ({ method }: { method: string }) =>
     Promise.resolve(
-      method === 'eth_chainId' ? '0x1237' : method === 'eth_accounts' ? [owner] : null,
+      method === 'eth_chainId'
+        ? '0x1237'
+        : method === 'eth_accounts' || method === 'eth_requestAccounts'
+          ? [owner]
+          : null,
     ),
   on: () => {},
   removeListener: () => {},
@@ -108,6 +123,12 @@ function Probe() {
       </button>
       <button type="button" onClick={s.lock}>
         Lock
+      </button>
+      <button type="button" onClick={s.disconnect}>
+        Disconnect
+      </button>
+      <button type="button" onClick={() => s.connect(wallet, 'Test wallet')}>
+        Connect
       </button>
     </div>
   );
@@ -152,6 +173,48 @@ describe('one signature, every chain', () => {
     act(() => screen.getByRole('button', { name: 'Lock' }).click());
     expect(screen.getByTestId('chains').textContent).toBe('');
     expect(state.sealed).toBe(false);
+  });
+
+  it('opens again without a signature when the same wallet comes back', async () => {
+    const visit = () =>
+      render(
+        <SessionProvider>
+          <Probe />
+        </SessionProvider>,
+      );
+    const page = visit();
+    await waitFor(() => expect(screen.getByTestId('connected').textContent).toBe('true'));
+    fireEvent.click(screen.getByRole('button', { name: 'Open' }));
+    await waitFor(() => expect(screen.getByTestId('chains').textContent).toBe('base,robinhood'));
+
+    act(() => screen.getByRole('button', { name: 'Disconnect' }).click());
+    expect(screen.getByTestId('connected').textContent).toBe('false');
+    expect(screen.getByTestId('chains').textContent).toBe('');
+    fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
+    await waitFor(() => expect(screen.getByTestId('chains').textContent).toBe('base,robinhood'));
+
+    page.unmount();
+    visit();
+    await waitFor(() => expect(screen.getByTestId('chains').textContent).toBe('base,robinhood'));
+    expect(state.signs).toBe(1);
+  });
+
+  it('does not bring up the wallet by itself after a lock', async () => {
+    render(
+      <SessionProvider>
+        <Probe />
+      </SessionProvider>,
+    );
+    await waitFor(() => expect(screen.getByTestId('connected').textContent).toBe('true'));
+    fireEvent.click(screen.getByRole('button', { name: 'Open' }));
+    await waitFor(() => expect(screen.getByTestId('chains').textContent).toBe('base,robinhood'));
+    act(() => screen.getByRole('button', { name: 'Lock' }).click());
+    act(() => screen.getByRole('button', { name: 'Disconnect' }).click());
+    fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
+    await waitFor(() => expect(screen.getByTestId('connected').textContent).toBe('true'));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(screen.getByTestId('chains').textContent).toBe('');
+    expect(state.signs).toBe(1);
   });
 
   it('does not open a chain twice when asked again before the first open is on screen', async () => {

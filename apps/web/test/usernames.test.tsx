@@ -343,10 +343,13 @@ describe('Send to a Moor address in Swap', () => {
     };
     const onChecked = await fanout(thief.mainAddress);
     const vouch = await screen.findByRole('checkbox', { name: /I asked them/ });
-    expect(onChecked).toHaveBeenLastCalledWith(thief.mainAddress, {
-      ok: false,
-      name: 'linh.tran',
-    });
+    // The box is on screen one step before the swap hears about it.
+    await waitFor(() =>
+      expect(onChecked).toHaveBeenLastCalledWith(thief.mainAddress, {
+        ok: false,
+        name: 'linh.tran',
+      }),
+    );
     fireEvent.click(vouch);
     expect(onChecked).toHaveBeenLastCalledWith(thief.mainAddress, { ok: true, name: 'linh.tran' });
   });

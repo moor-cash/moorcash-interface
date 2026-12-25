@@ -364,6 +364,8 @@ type Opening = {
   /** False once nobody waits for this pool any more, which ends the asking. */
   wanted?: () => boolean;
   onStep?: (step: OpeningStep) => void;
+  /** False opens from the sealed root only: the wallet is never asked without a press. */
+  mayAsk?: boolean;
 };
 
 /**
@@ -378,7 +380,7 @@ export async function openLocalPool(
   rpcUrl: string = chain.rpc,
   /** The registry's relay router for this chain; a relayer that sends around it is not offered again. */
   relayRouter: string | null = null,
-  { wanted = () => true, onStep = () => undefined }: Opening = {},
+  { wanted = () => true, onStep = () => undefined, mayAsk = true }: Opening = {},
 ) {
   const network = defineChain({
     id: chain.chainId,
@@ -425,13 +427,14 @@ export async function openLocalPool(
   const onThisChain = () => matchWalletChain(provider, chain.id, chain.name, chain.native);
 
   // One signature opens every chain (ADR-0055 K1): the root comes from the home chain's message and derives this
-  // chain's keys. A reload of this tab, or another chain, opens from the sealed root without asking the wallet again.
+  // chain's keys. A later visit, or another chain, opens from the sealed root without asking the wallet again.
   const home = keyRootChainOf(chain);
   const root = (await loadKeyRoot(home.chainId, account)) ?? (await openKeyRoot());
   const rootTag = keyRootTag(root);
   const keys = deriveShieldedKeys(root, evmChain(chain.chainId));
 
   async function openKeyRoot(): Promise<Uint8Array> {
+    if (!mayAsk) throw new Error('Open your private balance to go on.');
     const fresh = await signForKeyRoot();
     await saveKeyRoot(home.chainId, account, fresh);
     return fresh;

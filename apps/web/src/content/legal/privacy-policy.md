@@ -59,18 +59,18 @@ We collect nothing automatically. The Interface does not send your wallet addres
 
 The Interface does keep some information in your own browser so it works after a reload. It stays on your device and never reaches us:
 
-| What                                                                                                                                         | Where                | Why                                                                                                   |
-| -------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- | ----------------------------------------------------------------------------------------------------- |
-| Your settings: price protection, who sends private transactions, a pinned relayer, a custom RPC address, hidden balances, the auto-lock time | `localStorage`       | So your choices survive a reload                                                                      |
-| Light or dark theme, and whether you have seen the intro                                                                                     | `localStorage`       | Display only                                                                                          |
-| Your private balance cache: the notes you own, the parts of the pool's record the Interface has read, what you have sent and swapped         | IndexedDB, encrypted | So the Interface does not have to read the whole chain again each time                                |
-| While your private balance is open: its key root, sealed under a browser key that cannot be exported                                         | `sessionStorage`     | So a reload of the tab opens it without a new signature; deleted when the tab closes or the app locks |
-| Tokens you added by address, and tokens found in the pool: each one's address, symbol, name and decimals                                     | `localStorage`       | So those tokens stay in your lists after a reload                                                     |
-| Trading volume of the listed tokens, the same for everyone                                                                                   | `localStorage`       | So the token list opens in order without asking again                                                 |
-| For transactions sent from this device: the hash, block and fees, and who sent it                                                            | `localStorage`       | So History still shows them after a reload                                                            |
-| The name of the wallet that connected last, and for each wallet address whose keys were checked, a tag that cannot rebuild any key          | `localStorage`       | So a reload reconnects, and the check that your wallet can reopen its private balance runs once        |
-| Which notices you have read or closed, and the latest payment you have seen in each wallet's History                                         | `localStorage`       | So they do not come back                                                                              |
-| Public addresses of relayers that skipped their stake burn                                                                                   | `localStorage`       | So the Interface stops offering them                                                                  |
+| What                                                                                                                                         | Where                     | Why                                                                                                                                                |
+| -------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Your settings: price protection, who sends private transactions, a pinned relayer, a custom RPC address, hidden balances, the auto-lock time | `localStorage`            | So your choices survive a reload                                                                                                                   |
+| Light or dark theme, and whether you have seen the intro                                                                                     | `localStorage`            | Display only                                                                                                                                       |
+| Your private balance cache: the notes you own, the parts of the pool's record the Interface has read, what you have sent and swapped         | IndexedDB, encrypted      | So the Interface does not have to read the whole chain again each time                                                                             |
+| For each wallet that opened its private balance here: its key root, encrypted under a key that this browser keeps                            | `localStorage`, IndexedDB | So the same wallet opens it again without a new signature; deleted when you press Lock now, when auto-lock runs, or when you clear the site's data |
+| Tokens you added by address, and tokens found in the pool: each one's address, symbol, name and decimals                                     | `localStorage`            | So those tokens stay in your lists after a reload                                                                                                  |
+| Trading volume of the listed tokens, the same for everyone                                                                                   | `localStorage`            | So the token list opens in order without asking again                                                                                              |
+| For transactions sent from this device: the hash, block and fees, and who sent it                                                            | `localStorage`            | So History still shows them after a reload                                                                                                         |
+| The name of the wallet that connected last, and for each wallet address whose keys were checked, a tag that cannot rebuild any key           | `localStorage`            | So a reload reconnects, and the check that your wallet can reopen its private balance runs once                                                    |
+| Which notices you have read or closed, and the latest payment you have seen in each wallet's History                                         | `localStorage`            | So they do not come back                                                                                                                           |
+| Public addresses of relayers that skipped their stake burn                                                                                   | `localStorage`            | So the Interface stops offering them                                                                                                               |
 
 The private balance cache is encrypted with a key derived from your viewing keys. Someone who copies the database file without your keys sees only ciphertext.
 
@@ -140,13 +140,13 @@ Everything the Interface needs, it handles in your browser: your settings, your 
 
 ### 2.2 Your keys
 
-When you unlock your private balance, your wallet asks you to sign a message called "Moor account key" (in the wallet it reads "Moor account key v1"). It is not a transaction and costs nothing. The Interface turns that signature into the keys that can see and spend your private balance on that chain. Each chain has its own message and its own keys.
+When you unlock your private balance, your wallet asks you to sign a message called "Moor account key" (in the wallet it reads "Moor account key v1"). It is not a transaction and costs nothing. The Interface turns that signature into the keys that can see and spend your private balance. One message gives the keys for every chain.
 
-Those keys exist only in the page's memory. They are never written to storage and never sent anywhere. They are dropped when you lock the Interface, close the tab, or when auto-lock runs, which is after 15 minutes by default.
+Those keys are never sent anywhere. The Interface keeps the secret they come from in your browser, encrypted under a key that the same browser holds, so your private balance opens again when the same wallet connects. It stays there until you press Lock now in Settings, clear the site's data, or auto-lock runs. Auto-lock is off by default. Anyone who can use your browser with your wallet connected can open your private balance.
 
 ### 2.3 Security
 
-The Interface encrypts your local balance cache and keeps your keys out of storage. We do not monitor how you use the Services, and we have no logs of our own to review.
+The Interface encrypts your local balance cache and the secret your keys come from. We do not monitor how you use the Services, and we have no logs of our own to review.
 
 ### 2.4 Analytics and improvements
 
@@ -260,7 +260,7 @@ You can delete everything the Interface stores by clearing the Moor app's site d
 
 <!-- with usernames -->
 
-- **Keys:** in memory only, until you lock, close the tab or auto-lock runs.
+- **Keys:** encrypted on your device, until you press Lock now, clear the site's data or auto-lock runs.
 - **Settings and the encrypted balance cache:** on your device until you clear them.
 - **Web host logs:** kept by Cloudflare under its own policy.
 - **Our relayer:** nothing. It keeps no logs of the requests it serves.
@@ -270,7 +270,7 @@ You can delete everything the Interface stores by clearing the Moor app's site d
 
 <!-- without usernames -->
 
-- **Keys:** in memory only, until you lock, close the tab or auto-lock runs.
+- **Keys:** encrypted on your device, until you press Lock now, clear the site's data or auto-lock runs.
 - **Settings and the encrypted balance cache:** on your device until you clear them.
 - **Web host logs:** kept by Cloudflare under its own policy.
 - **Our relayer:** nothing. It keeps no logs of the requests it serves.
@@ -297,17 +297,17 @@ We do not transfer your data anywhere, because we keep none of it. The RPC nodes
 
 What the Interface does:
 
-- Keeps your keys in memory only, never in storage.
+- Encrypts the secret your keys come from before it is kept on your device.
 - Encrypts your local balance cache with a key derived from your viewing keys.
-- Locks itself after 15 minutes by default, which you can change in Settings.
+- Can lock itself after 15 minutes or an hour without use, if you turn on auto-lock in Settings.
 - Builds every proof in your browser, so your keys never leave your device.
 - Bundles its fonts and icons and sets no cookies.
 
 What you need to do:
 
 - Keep your wallet, its recovery phrase and your device secure.
-- Only sign the "Moor account key" message in the Moor Interface. Anyone with that signature can see and spend your private balance on that chain.
-- Lock the Interface or close the tab when you are done, especially on a shared computer.
+- Only sign the "Moor account key" message in the Moor Interface. Anyone with that signature can see and spend your private balance on every chain.
+- Press Lock now in Settings when you are done on a shared computer. Closing the tab or disconnecting is not enough.
 - Use your own RPC node or a VPN if you do not want public nodes to see your IP address.
 
 No software is perfectly secure. The [Security](/docs/security) page explains how Moor is built and what it depends on.

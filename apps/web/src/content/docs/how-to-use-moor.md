@@ -21,7 +21,7 @@ updated: 2026-12-25
 
 Connect your wallet. To open your private balance, the wallet asks you to sign a message called "Moor account key". In the wallet it reads "Moor account key v1". This is not a transaction and costs nothing.
 
-One signature is enough to open it. A new balance asks for the same signature once more before your first deposit, or before it shows your Moor address, to check that your wallet can open it again later. Reloading the same tab opens your private balance again without asking, until you lock, disconnect, close the tab or auto-lock runs. One signature opens your private balance on every chain, and the app reads each chain's balance so Portfolio shows them together. The message is always the Robinhood Chain one, so a wallet that is on another network may be asked to switch for the signature. Each chain still gets its own keys and its own Moor address. The same wallet always gives the same keys, so you can unlock from any browser.
+One signature is enough to open it. A new balance asks for the same signature once more before your first deposit, or before it shows your Moor address, to check that your wallet can open it again later. After that, this browser opens your private balance by itself whenever the same wallet connects, until you press Lock now in Settings. One signature opens your private balance on every chain, and the app reads each chain's balance so Portfolio shows them together. The message is always the Robinhood Chain one, so a wallet that is on another network may be asked to switch for the signature. Each chain still gets its own keys and its own Moor address. The same wallet always gives the same keys, so you can unlock from any browser.
 
 Two things follow from this:
 
@@ -82,4 +82,6 @@ If no relayer takes fees on that chain, or the fee can be paid neither from the 
 
 ## Lock when you are done
 
-Lock the app or close the tab to drop the keys from memory. Auto-lock does this after 15 minutes by default; you can change the time in Settings.
+Your private balance opens by itself the next time your wallet connects in this browser. On a computer other people use, press Lock now in Settings before you leave: closing the tab or disconnecting is not enough. The next opening then takes a signature again.
+
+To have Moor lock by itself after 15 minutes or an hour without use, set Auto-lock in Settings. It is off by default.

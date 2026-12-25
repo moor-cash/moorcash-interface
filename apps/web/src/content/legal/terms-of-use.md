@@ -146,7 +146,7 @@ Every transaction you confirm is final. We cannot reverse, cancel or refund it, 
 
 - If you lose access to the wallet you unlock with, you lose access to your private balance. There is no separate recovery phrase for Moor and nobody who can reset it.
 - Only sign the "Moor account key" message in the Moor Interface. Never sign it on another site.
-- Your keys live in your browser's memory while the Interface is unlocked. Lock it or close the tab on a shared computer.
+- Your browser keeps an encrypted copy of the secret your keys come from, so your private balance opens when your wallet connects. Press Lock now in Settings on a shared computer; closing the tab or disconnecting is not enough.
 - You are responsible for your device, your browser, your wallet software and anything installed alongside them.
 
 <!-- with usernames -->

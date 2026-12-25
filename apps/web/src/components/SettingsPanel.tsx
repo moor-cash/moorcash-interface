@@ -36,9 +36,9 @@ const SENDERS: { value: Settings['relay']; label: string }[] = [
 ];
 
 const AUTO_LOCK: { value: Settings['autoLock']; label: string }[] = [
+  { value: 0, label: 'Never' },
   { value: 15, label: '15 min' },
   { value: 60, label: '1 hour' },
-  { value: 0, label: 'Never' },
 ];
 
 const networkNameOf = (chainId: number) =>
@@ -188,7 +188,7 @@ export function SettingsPanel({
           icon={ClockCircleBold}
           hue="amber"
           name="Auto-lock"
-          tip="Locks the private balance after it sits idle this long."
+          tip="Locks the private balance after it sits idle this long. Opening it again takes a signature."
         >
           <Segmented
             label="Auto-lock"
