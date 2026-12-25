@@ -266,6 +266,7 @@ const SIDES: { value: Side; label: string }[] = [
 export function WalletPanel({ onClose }: { onClose: () => void }) {
   const {
     unlocked,
+    reopening,
     disconnect,
     publicBalance,
     publicByChain,
@@ -332,7 +333,9 @@ export function WalletPanel({ onClose }: { onClose: () => void }) {
           {unlocked ? (
             <MoorAddress />
           ) : (
-            <span className="wcard__val wcard__val--soft">{live ? 'Locked' : COMING_SOON}</span>
+            <span className="wcard__val wcard__val--soft">
+              {!live ? COMING_SOON : reopening ? 'Opening…' : 'Locked'}
+            </span>
           )}
         </div>
       </section>
@@ -350,7 +353,7 @@ export function WalletPanel({ onClose }: { onClose: () => void }) {
         )}
         {side === 'private' && live && !unlocked && (
           <button type="button" className="act act--sm act--primary" onClick={openSign}>
-            Sign to open
+            {reopening ? 'Opening…' : 'Sign to open'}
           </button>
         )}
         {shown && (
@@ -1116,7 +1119,7 @@ const historyViews = {
 };
 
 export function HistoryPanel({ onClose }: { onClose: () => void }) {
-  const { connected, unlocked, allActivity, walletAddress } = useSession();
+  const { connected, unlocked, reopening, allActivity, walletAddress } = useSession();
   useSeeHistory(walletAddress, allActivity);
   const live = usePoolLive();
   const openSign = useOpenSign();
@@ -1151,6 +1154,8 @@ export function HistoryPanel({ onClose }: { onClose: () => void }) {
     <Drawer title="History" onClose={onClose}>
       {!connected ? (
         <HistoryEmpty>Connect your wallet to see your history.</HistoryEmpty>
+      ) : live && !unlocked && reopening ? (
+        <HistoryEmpty>Opening your private balance…</HistoryEmpty>
       ) : live && !unlocked ? (
         <HistoryEmpty
           action={

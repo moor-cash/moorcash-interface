@@ -4,6 +4,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -208,6 +209,8 @@ type Session = {
   openLocal?: () => Promise<void>;
   /** How far opening this chain's private balance is, once the wallet has signed; null while nothing is opening. */
   opening?: OpeningStep | null;
+  /** This chain's private balance is opening from the root sealed here, so there is nothing to sign. */
+  reopening?: boolean;
   /** Scans this chain's pool again and shows what it found; returns the number of new notes. */
   syncLocal: () => Promise<number>;
   /** This account's transactions that landed but are not in the private balance yet. */
@@ -244,6 +247,9 @@ export const StatusCtx = createContext<SessionStatus | null>(null);
 /** Notices change on every notify and every timeout, so only the toaster subscribes to them. */
 type ToastStack = { toasts: Toast[]; dismissToast: (id: number) => void };
 const ToastCtx = createContext<ToastStack | null>(null);
+
+const reopeningId = (chain: ChainId, account: string, rpc: string) =>
+  `${chain}:${account.toLowerCase()}:${rpc}`;
 
 const ZERO: Balances = ZERO_BALANCES;
 /** How long a balance read may take before the wallet says the network can't be reached. It is still asked after. */
@@ -315,6 +321,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const facts = useRef(savedFacts);
   // Which account and network the last reopening was for, so one that failed is not tried in a loop.
   const reopened = useRef('');
+  /** The reopening that is running, named like the last one. */
+  const [reopening, setReopening] = useState('');
   /** Closes the balance on screen. The sealed root stays, so the same wallet opens it again without signing. */
   const closePools = useCallback(() => {
     epoch.current++;
@@ -927,6 +935,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         return found;
       },
       opening: opening[chain] ?? null,
+      reopening: !here && !!account && reopening === reopeningId(chain, account, settings.rpc),
       arriving: arriving.filter((a) => a.chain === chain),
       expectArrival: (a) => setArriving((l) => [...l, a]),
     }),
@@ -960,22 +969,26 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       addresses,
       openPools,
       opening,
+      reopening,
       showLocal,
       arriving,
     ],
   );
 
   // A new visit, a new connection or a switch to another chain with a Pool opens the private balance from the sealed
-  // root, with no prompt.
-  useEffect(() => {
+  // root, with no prompt. Before the paint, so no page asks for a signature it does not need.
+  useLayoutEffect(() => {
     const target = poolChain(chain);
     if (!account || here || !target) return;
     if (!hasKeyRoot(keyRootChainId(target), account)) return;
-    const id = `${chain}:${account.toLowerCase()}:${settings.rpc}`;
+    const id = reopeningId(chain, account, settings.rpc);
     if (reopened.current === id) return;
     reopened.current = id;
+    setReopening(id);
     // A failed reopen leaves the open button; the sealed root stays, so pressing it needs no signature either.
-    openPools(chain, false).catch(() => undefined);
+    openPools(chain, false)
+      .catch(() => undefined)
+      .finally(() => setReopening((running) => (running === id ? '' : running)));
   }, [openPools, account, walletProvider, chain, here, settings.rpc]);
 
   const newMoney = useNewMoney(value.walletAddress, value.allActivity);

@@ -10,6 +10,7 @@ const moor = `moort1${'q'.repeat(60)}`;
 const session = {
   connected: true,
   unlocked: true,
+  reopening: false,
   chain: 'local',
   walletAddress: wallet,
   walletShort: '0xf39F…2266',
@@ -58,6 +59,7 @@ beforeEach(() => {
   live = true;
   Object.assign(session, {
     unlocked: true,
+    reopening: false,
     arriving: [],
     settings: { hideBalances: false },
     localPool: null,
@@ -74,6 +76,15 @@ describe('Wallet panel', () => {
     expect(card.getByTitle(moor)).toBeInTheDocument();
     expect(card.getByRole('button', { name: 'Copy wallet address' })).toBeInTheDocument();
     expect(card.getByRole('button', { name: 'Copy Moor address' })).toBeInTheDocument();
+  });
+
+  it('says the private balance is opening instead of asking for a signature', () => {
+    Object.assign(session, { unlocked: false, reopening: true });
+    open();
+    expect(within(section('Connected wallet')).getByText('Opening…')).toBeInTheDocument();
+    pickPrivate();
+    expect(screen.queryByRole('button', { name: 'Sign to open' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Opening…' })).toBeInTheDocument();
   });
 
   it('keeps the Moor address back until the wallet has signed for it a second time', async () => {

@@ -19,6 +19,7 @@ import { tokenTone } from '../src/lib/tokenTone';
 const session = {
   connected: true,
   unlocked: false,
+  reopening: false,
   publicByChain: {} as Record<string, typeof ZERO_BALANCES>,
   privateByChain: {} as Record<string, typeof ZERO_BALANCES>,
   privateMoves: {} as Record<string, Move[] | null>,
@@ -73,6 +74,7 @@ beforeEach(() => {
   setPrices({ ETH: 2000, USDC: 1 });
   session.connected = true;
   session.unlocked = false;
+  session.reopening = false;
   session.allLoading = false;
   session.silentChains = [];
   session.publicByChain = {};
@@ -533,6 +535,24 @@ describe('portfolio dashboard', () => {
     } else {
       expect(screen.getAllByText('Coming soon').length).toBeGreaterThan(0);
     }
+  });
+
+  it('waits, and asks for no signature, while a balance signed for before is opening', () => {
+    name.on = true;
+    session.publicByChain = { base: { ...ZERO_BALANCES, ETH: 1 } };
+    const asks = () => screen.queryAllByRole('button', { name: /^Sign to/ }).length;
+    renderPage();
+    expect(asks()).toBeGreaterThan(0);
+    cleanup();
+    session.reopening = true;
+    renderPage();
+    expect(asks()).toBe(0);
+    fireEvent.click(screen.getByRole('radio', { name: 'Private' }));
+    expect(asks()).toBe(0);
+    fireEvent.click(screen.getByRole('tab', { name: /Activity/ }));
+    expect(asks()).toBe(0);
+    expect(screen.queryByText('Nothing here yet.')).toBeNull();
+    name.on = false;
   });
 
   it('lists recent activity and the full list on the Activity tab', () => {

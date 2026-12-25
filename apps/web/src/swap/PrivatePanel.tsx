@@ -66,9 +66,10 @@ import { TokenAmount } from '../components/figures/TokenAmount';
  * The signing itself runs in the same dialog every other "sign to open" prompt uses.
  */
 export function PrivateGate({ onConnect }: { onConnect: () => void }) {
-  const { connected, openLocal, opening } = useSession();
-  // Already signed for in this tab: it opens by itself, and pressing only shows how far it is.
-  const waiting = opening === 'silent' ? 'Waiting for the network…' : opening && 'Opening…';
+  const { connected, openLocal, opening, reopening } = useSession();
+  // Already signed for in this browser: it opens by itself, and pressing only shows how far it is.
+  const waiting =
+    opening === 'silent' ? 'Waiting for the network…' : (opening || reopening) && 'Opening…';
   const openSign = useContext(OpenSign);
   const [notice, setNotice] = useState('');
   useEffect(() => {

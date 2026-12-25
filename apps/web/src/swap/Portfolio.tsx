@@ -655,7 +655,8 @@ function BalanceCards({
     return hidden ? mask(usd(v)) : <RollMoney text={usd(v)} className="pfd__split-num" />;
   };
   const pctOf = (side: Side) => {
-    if (loading) return <span className="skel pfd__skel-pct" aria-hidden="true" />;
+    if (loading || privState === 'loading')
+      return <span className="skel pfd__skel-pct" aria-hidden="true" />;
     if (share === null) return '—';
     const text = percentText(side === 'private' ? share : 1 - share);
     return (
@@ -914,6 +915,28 @@ function SignToRead({ onSign }: { onSign: () => void }) {
   );
 }
 
+/** Holds the place of the activity while it is being read. */
+function ActivityWaiting() {
+  return (
+    <ol className="pfd__tl" aria-hidden="true">
+      {[0, 1, 2].map((i) => (
+        <li key={i} className="pfd__tl-item pfd__tl-item--skel">
+          <span className="skel pfd__skel-dot" />
+          <span className="pfd__tl-main">
+            <span className="pfd__skel-line">
+              <span className="skel skel--sm" />
+            </span>
+            <span className="pfd__skel-line pfd__skel-line--lg">
+              <span className="skel" />
+            </span>
+          </span>
+          <span className="skel skel--sm" />
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 /** Everything the wallet holds across Moor's networks, private and public, with its value over time. */
 export function Portfolio({
   onOpenPrivate,
@@ -944,6 +967,8 @@ export function Portfolio({
   const demo = !connected;
   const chains = chain === 'local' && !demo ? [chainOf('local'), ...CHAINS] : CHAINS;
   const unlocked = demo || session.unlocked;
+  /** Signed for before: the balance is on its way, so the page waits instead of asking to sign. */
+  const reopening = !unlocked && !!session.reopening;
   const allLoading = !demo && session.allLoading;
   const publicByChain = demo
     ? Object.fromEntries(chains.map((c) => [c.id, DEMO_PUBLIC[c.id] ?? ZERO_BALANCES]))
@@ -1229,6 +1254,7 @@ export function Portfolio({
   const flows = activity.filter((a) => selIds.has(a.chain));
   // Activity is decrypted with the same signature as the private balance, so until then there is nothing to list.
   const activityLocked = anyPrivate && !unlocked;
+  const activityAsks = activityLocked && !reopening;
   // Before the private balance is opened the "All" total holds the public side only, so its chart and change read
   // the public history too; the recorded "All" points include private funds this total cannot show yet.
   const seriesScope: Scope = scope === 'all' && !unlocked && selPrivate ? 'public' : scope;
@@ -1329,7 +1355,8 @@ export function Portfolio({
   const totalText = total === null ? usdText(null) : usd(total);
 
   let headline: ReactNode;
-  if (loading) headline = <span className="skel skel--lg" role="img" aria-label="Loading" />;
+  if (loading || (privateBlocked && selPrivate && reopening))
+    headline = <span className="skel skel--lg" role="img" aria-label="Loading" />;
   else if (privateBlocked)
     headline = !selPrivate ? (
       <span className="pfd__muted">{COMING_SOON}</span>
@@ -1419,7 +1446,7 @@ export function Portfolio({
   const tokenLines = groups.reduce((n, g) => n + g.rows.length + 1, 0);
   const recent = flows.slice(0, Math.min(RECENT_MAX, Math.max(RECENT_MIN, tokenLines)));
   // Entries can arrive before the balances do; only an empty list still being read waits on a skeleton.
-  const actPending = loading && flows.length === 0;
+  const actPending = (loading || (activityLocked && reopening)) && flows.length === 0;
   // Rows keep counting across the groups, so the second group's rows follow the first's.
   const firstRow = groups.map((_, gi) =>
     groups.slice(0, gi).reduce((n, g) => n + g.rows.length, 0),
@@ -1470,7 +1497,13 @@ export function Portfolio({
     ))
   );
 
-  const privState: PrivState = !selPrivate ? 'soon' : !unlocked ? 'locked' : 'ok';
+  const privState: PrivState = !selPrivate
+    ? 'soon'
+    : unlocked
+      ? 'ok'
+      : reopening
+        ? 'loading'
+        : 'locked';
 
   const overview = (
     <div className="pfd__over" ref={overRef}>
@@ -1620,7 +1653,7 @@ export function Portfolio({
               <SecMark />
               Recent activity
             </h2>
-            {!activityLocked && (
+            {!activityAsks && (
               <p>
                 {actPending ? (
                   <span className="skel pfd__skel-note" role="img" aria-label="Loading" />
@@ -1632,25 +1665,10 @@ export function Portfolio({
               </p>
             )}
           </header>
-          {activityLocked ? (
+          {activityAsks ? (
             <SignToRead onSign={onOpenPrivate} />
           ) : actPending ? (
-            <ol className="pfd__tl" aria-hidden="true">
-              {[0, 1, 2].map((i) => (
-                <li key={i} className="pfd__tl-item pfd__tl-item--skel">
-                  <span className="skel pfd__skel-dot" />
-                  <span className="pfd__tl-main">
-                    <span className="pfd__skel-line">
-                      <span className="skel skel--sm" />
-                    </span>
-                    <span className="pfd__skel-line pfd__skel-line--lg">
-                      <span className="skel" />
-                    </span>
-                  </span>
-                  <span className="skel skel--sm" />
-                </li>
-              ))}
-            </ol>
+            <ActivityWaiting />
           ) : recent.length === 0 ? (
             <div className="pfd__noact">
               <p>
@@ -1948,8 +1966,10 @@ export function Portfolio({
           />
         </label>
       </div>
-      {activityLocked ? (
+      {activityAsks ? (
         <SignToRead onSign={onOpenPrivate} />
+      ) : actPending ? (
+        <ActivityWaiting />
       ) : actRows.length === 0 ? (
         <p className="pfd__nodata">
           <span className="pfd__empty-icon" aria-hidden="true">
