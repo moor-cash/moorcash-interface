@@ -569,19 +569,10 @@ section.box {
   color: var(--danger);
 }
 
-/* Chain column: each network's mark as a small rounded square, side by side, right-aligned with the column. */
+/* Chain column: the token's networks as a small cluster, at the column's right edge and level with the figures. */
 .pfd__chainsq {
   display: inline-flex;
-  justify-content: flex-end;
-  gap: 4px;
-}
-.pfd__chainsq > * {
-  border-radius: 5px;
-  overflow: hidden;
-}
-.pfd__chainsq img,
-.pfd__chainsq svg {
-  border-radius: 5px;
+  vertical-align: middle;
 }
 
 /* Network marks are rounded squares everywhere. The round logos sit on their edge colour so the corners fill in, and

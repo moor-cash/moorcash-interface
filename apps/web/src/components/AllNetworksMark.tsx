@@ -1,14 +1,25 @@
-import { NETWORK_CHOICES } from '../lib/market';
+import { NETWORK_CHOICES, type ChainId } from '../lib/market';
 import { ChainMark } from './Logos';
 
-/** "All networks": four chain marks in a 2x2 grid. */
-export function AllNetworksMark({ size }: { size: number }) {
-  const cell = Math.round(size * 0.46);
+/** A cluster of small network marks: side by side up to two, then in two rows. `cell` is the size of one mark. */
+export function NetworksMark({ chains, cell }: { chains: ChainId[]; cell: number }) {
+  const columns = chains.length > 2 ? Math.ceil(chains.length / 2) : chains.length;
   return (
-    <span className="tallnets" style={{ width: size, height: size }} aria-hidden="true">
-      {NETWORK_CHOICES.slice(0, 4).map((c) => (
-        <ChainMark key={c.id} id={c.id} size={cell} />
+    <span
+      className="tallnets"
+      style={{ gridTemplateColumns: `repeat(${columns}, ${cell}px)` }}
+      aria-hidden="true"
+    >
+      {chains.map((c) => (
+        <ChainMark key={c} id={c} size={cell} />
       ))}
     </span>
   );
+}
+
+const FIRST_FOUR = NETWORK_CHOICES.slice(0, 4).map((c) => c.id);
+
+/** "All networks": four of them stand for the rest. */
+export function AllNetworksMark({ size }: { size: number }) {
+  return <NetworksMark chains={FIRST_FOUR} cell={Math.round(size * 0.46)} />;
 }

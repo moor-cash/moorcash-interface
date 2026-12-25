@@ -1,4 +1,4 @@
-import { AllNetworksMark } from '../components/AllNetworksMark';
+import { AllNetworksMark, NetworksMark } from '../components/AllNetworksMark';
 import {
   useEffect,
   useId,
@@ -1455,15 +1455,13 @@ export function Portfolio({
             </td>
             <td>{hidden ? mask('') : <RollMoney text={usdText(h.v)} />}</td>
             <td>
-              {/* The networks this token sits on, as small rounded-square marks. */}
+              {/* The networks this token sits on, gathered as on the networks button. */}
               <span
                 className="pfd__chainsq"
                 role="img"
                 aria-label={h.chains.map((c) => chainOf(c).name).join(', ')}
               >
-                {h.chains.map((c) => (
-                  <ChainMark key={c} id={c} size={18} />
-                ))}
+                <NetworksMark chains={h.chains} cell={12} />
               </span>
             </td>
           </tr>
