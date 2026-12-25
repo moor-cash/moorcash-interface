@@ -196,6 +196,27 @@ describe('the server', () => {
     expect(kept.size).toBe(0);
   });
 
+  it('writes to the owner after a round of checks, once it has a bot and a chat', async () => {
+    vi.useFakeTimers({ now: START });
+    const asked: string[] = [];
+    vi.stubGlobal('fetch', (url: string) => {
+      asked.push(new URL(url).host);
+      return url.startsWith('https://api.telegram.org/')
+        ? Promise.resolve(new Response('{}'))
+        : Promise.reject(new Error('no answer'));
+    });
+    const round = async (secrets = {}) => {
+      const done = server.scheduled(null, { DB: db, ...secrets });
+      await vi.advanceTimersByTimeAsync(MINUTE);
+      await done;
+    };
+    await round();
+    await round();
+    expect(asked).not.toContain('api.telegram.org');
+    await round({ TELEGRAM_BOT_TOKEN: '1:abc', TELEGRAM_CHAT_ID: '42' });
+    expect(asked.filter((host) => host === 'api.telegram.org')).toHaveLength(1);
+  });
+
   it('refuses other pages and other methods, and sends http to https', async () => {
     expect((await get('/admin')).status).toBe(404);
     expect((await get('/', { method: 'POST' })).status).toBe(405);

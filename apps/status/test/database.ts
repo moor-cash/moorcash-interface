@@ -1,9 +1,13 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 
 import type { Database, Statement } from '../src/store';
 
-const SCHEMA = readFileSync(new URL('../migrations/0001_status.sql', import.meta.url), 'utf8');
+const MIGRATIONS = new URL('../migrations/', import.meta.url);
+const SCHEMA = readdirSync(MIGRATIONS)
+  .sort()
+  .map((file) => readFileSync(new URL(file, MIGRATIONS), 'utf8'))
+  .join('\n');
 
 /** D1's own engine, SQLite, behind the few D1 calls the Worker makes. */
 export function testDatabase(): Database {

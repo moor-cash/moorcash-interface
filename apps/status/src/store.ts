@@ -30,6 +30,9 @@ const INCIDENTS_SHOWN = 5;
 /** A part that goes down again this soon is still in the same incident. */
 const SAME_INCIDENT_MS = 10 * MINUTE;
 
+/** An outage nobody was told of is no news this long after its end. */
+const STALE_MS = 60 * MINUTE;
+
 async function loadHistories(db: Database) {
   const { results } = await db
     .prepare('SELECT part, history FROM parts')
@@ -82,4 +85,25 @@ export async function save(db: Database, results: (Result | null)[], at: number)
     ];
   });
   if (statements.length > 0) await db.batch(statements);
+}
+
+/** Incidents that are not as the owner was last told, oldest first. */
+export async function untold(db: Database, at: number): Promise<Incident[]> {
+  const { results } = await db
+    .prepare(
+      "SELECT id, part, started, ended FROM incidents WHERE (ended IS NULL AND told IS NOT 'down') OR (ended IS NOT NULL AND told IS NOT 'up' AND (told = 'down' OR ended >= ?)) ORDER BY started, id",
+    )
+    .bind(at - STALE_MS)
+    .all<Incident>();
+  return results;
+}
+
+export async function markTold(db: Database, incidents: Incident[]): Promise<void> {
+  await db.batch(
+    incidents.map(({ id, ended }) =>
+      db
+        .prepare('UPDATE incidents SET told = ? WHERE id = ?')
+        .bind(ended === null ? 'down' : 'up', id),
+    ),
+  );
 }

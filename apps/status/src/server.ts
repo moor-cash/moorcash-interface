@@ -1,3 +1,4 @@
+import { alertOwner } from './alert';
 import { checkAll } from './check';
 import { page, summary } from './page';
 import { PARTS } from './parts';
@@ -5,6 +6,9 @@ import { load, save, type Database, type Records } from './store';
 
 export interface Env {
   DB: Database;
+  /** Secrets, set by scripts/telegram.mjs. Without both, nobody is written to. */
+  TELEGRAM_BOT_TOKEN?: string;
+  TELEGRAM_CHAT_ID?: string;
 }
 interface Context {
   waitUntil(promise: Promise<unknown>): void;
@@ -83,5 +87,7 @@ export default {
   async scheduled(_event: unknown, env: Env): Promise<void> {
     const at = Date.now();
     await save(env.DB, await checkAll(PARTS), at);
+    const { TELEGRAM_BOT_TOKEN: token, TELEGRAM_CHAT_ID: chat } = env;
+    if (token && chat) await alertOwner(env.DB, { token, chat }, at);
   },
 };

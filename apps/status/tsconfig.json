@@ -4,5 +4,5 @@
     "types": ["node"],
     "allowJs": true
   },
-  "include": ["src", "test", "public/*.js", "*.ts"]
+  "include": ["src", "test", "public/*.js", "scripts/*.mjs", "*.ts"]
 }

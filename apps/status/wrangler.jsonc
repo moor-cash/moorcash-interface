@@ -2,6 +2,7 @@
 //   npx wrangler d1 create moor-status          once; its id goes below
 //   npx wrangler d1 migrations apply moor-status --remote
 //   npx wrangler deploy --env=""
+//   node scripts/telegram.mjs                  once, for a message to your phone when something goes down
 {
   "name": "moor-status",
   "main": "./src/worker.ts",
