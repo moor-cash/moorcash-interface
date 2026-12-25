@@ -134,21 +134,26 @@ describe('app without a deployed pool', () => {
     expect(dialog).not.toHaveTextContent('Connected');
   });
 
-  it('shows the one-row footer: the two legal pages, Docs, Status and Support, nothing else', async () => {
+  it('shows the footer: Network, the two legal pages, Docs, Tips and Support, nothing else', async () => {
     render(<App />);
     await act(() => Promise.resolve());
     const footer = screen.getByRole('contentinfo');
     const links = within(footer).getAllByRole('link');
     expect(links.map((l) => l.textContent)).toEqual([
+      'Network (opens in a new tab)',
       'Privacy Policy',
       'Terms of Use',
       'Docs',
-      'Status (opens in a new tab)',
+      'Tips',
       'Support (opens in a new tab)',
     ]);
-    expect(within(footer).getByRole('link', { name: /Status/ })).toHaveAttribute(
+    expect(within(footer).getByRole('link', { name: /Network/ })).toHaveAttribute(
       'href',
       'https://status.moor.cash',
+    );
+    expect(within(footer).getByRole('link', { name: 'Tips' })).toHaveAttribute(
+      'href',
+      '/docs/how-to-use-moor#before-you-withdraw',
     );
     expect(within(footer).getByRole('link', { name: 'Docs' })).toHaveAttribute('href', '/docs');
     expect(within(footer).getByRole('link', { name: /Support/ })).toHaveAttribute(

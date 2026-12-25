@@ -33,6 +33,7 @@ import { CheckCircleIcon as SolarCheckCircleLinear } from '@solar-icons/react/bo
 import { CheckIcon as SolarCheckLinear } from '@solar-icons/react/bold/check';
 import { CloseIcon as SolarCloseLinear } from '@solar-icons/react/bold/close';
 import { CopyIcon as SolarCopyLinear } from '@solar-icons/react/bold/copy';
+import { LightbulbIcon as SolarLightbulbBold } from '@solar-icons/react/bold/lightbulb';
 import { HistoryIcon as SolarHistoryLinear } from '@solar-icons/react/bold/history';
 import { LayersMinimalisticIcon as SolarLayersMinimalisticLinear } from '@solar-icons/react/bold/layers-minimalistic';
 import { MagnifierIcon as SolarMagnifierLinear } from '@solar-icons/react/bold/magnifier';
@@ -69,6 +70,8 @@ import { UserCircleIcon as SolarUserCircleBold } from '@solar-icons/react/bold/u
 import { WalletIcon as SolarWalletBold } from '@solar-icons/react/bold/wallet';
 import BellMini from '@heroicons/react/20/solid/BellIcon';
 import BellMicro from '@heroicons/react/16/solid/BellIcon';
+import LightBulbMini from '@heroicons/react/20/solid/LightBulbIcon';
+import LightBulbMicro from '@heroicons/react/16/solid/LightBulbIcon';
 import LockClosedMini from '@heroicons/react/20/solid/LockClosedIcon';
 import LockClosedMicro from '@heroicons/react/16/solid/LockClosedIcon';
 import PowerMini from '@heroicons/react/20/solid/PowerIcon';
@@ -207,6 +210,7 @@ export const ChatRoundDotsBold = sized(
   ChatBubbleOvalLeftEllipsisMini,
   ChatBubbleOvalLeftEllipsisMicro,
 );
+export const LightbulbBold = sized(SolarLightbulbBold, LightBulbMini, LightBulbMicro);
 export const CheckCircleBold = sized(SolarCheckCircleBold, CheckCircleMini, CheckCircleMicro);
 export const ClockCircleBold = sized(SolarClockCircleBold, ClockMini, ClockMicro);
 export const CloseCircleBold = sized(SolarCloseCircleBold, XCircleMini, XCircleMicro);

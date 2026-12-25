@@ -1,5 +1,5 @@
 import { act, cleanup, render, screen } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const answer = (body: unknown, status = 200) =>
   Promise.resolve(new Response(JSON.stringify(body), { status }));
@@ -11,11 +11,15 @@ async function footer() {
   render(<Footer path="/docs" />);
   await act(() => vi.advanceTimersByTimeAsync(0));
 }
-const link = () => screen.getByRole('link', { name: /^Status/ });
-const dot = () => link().querySelector('.live')?.getAttribute('data-state');
+const link = () => screen.getByRole('link', { name: /^Network/ });
+const signal = () => link().querySelector('.signal')!;
+const state = () => signal().getAttribute('data-state');
+const bars = () => signal().querySelectorAll('.signal__lit').length;
 
-describe('the status link in the footer', () => {
+describe('the network link in the footer', () => {
   const asked = vi.fn<typeof fetch>();
+  // The first load reads every icon file, which on a busy machine takes longer than one test may.
+  beforeAll(() => import('../src/components/Footer'), 30_000);
   beforeEach(() => {
     vi.useFakeTimers();
     asked.mockReset();
@@ -30,11 +34,13 @@ describe('the status link in the footer', () => {
   it('shows what the status page says, and asks again after five minutes', async () => {
     asked.mockImplementation(() => answer({ state: 'up' }));
     await footer();
-    expect(dot()).toBe('up');
-    expect(link()).toHaveTextContent('Status: all systems operational (opens in a new tab)');
+    expect(state()).toBe('up');
+    expect(bars()).toBe(3);
+    expect(link()).toHaveTextContent('Network: all systems operational (opens in a new tab)');
     asked.mockImplementation(() => answer({ state: 'down' }));
     await act(() => vi.advanceTimersByTimeAsync(5 * 60_000));
-    expect(dot()).toBe('down');
+    expect(state()).toBe('down');
+    expect(bars()).toBe(1);
     expect(asked).toHaveBeenCalledTimes(2);
   });
 
@@ -45,8 +51,9 @@ describe('the status link in the footer', () => {
   ])('never claims that all is well when the page %s', async (_, reply) => {
     asked.mockImplementation(reply);
     await footer();
-    expect(dot()).toBe('unknown');
-    expect(link()).toHaveTextContent('Status (opens in a new tab)');
+    expect(state()).toBe('unknown');
+    expect(bars()).toBe(0);
+    expect(link()).toHaveTextContent('Network (opens in a new tab)');
   });
 
   it('sends nothing that tells one visitor from another', async () => {

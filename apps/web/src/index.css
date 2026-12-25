@@ -3370,7 +3370,7 @@ p {
   font-weight: var(--fw-ui);
 }
 
-/* ---- Footer (src/components/Footer.tsx): one thin row, legal links left, Support right ---- */
+/* ---- Footer (src/components/Footer.tsx): one thin row; a phone keeps Network and opens the pages under it ---- */
 .sitefoot {
   display: flex;
   align-items: center;
@@ -3387,12 +3387,49 @@ p {
   align-items: center;
   gap: 10px;
 }
+.sitefoot__help {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
 .sitefoot a {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   min-height: 32px;
   white-space: nowrap;
+}
+.sitefoot--phone {
+  display: block;
+  scroll-margin-bottom: var(--tabbar);
+}
+.sitefoot__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.sitefoot__more {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-right: -14px; /* the arrow stands on the gutter, its press area reaches past it */
+  color: var(--ink-3);
+}
+.sitefoot__more svg {
+  transition: transform var(--d-move) var(--ease-settle);
+}
+.sitefoot__more[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+.sitefoot__pages {
+  margin: 0;
+  padding: 0 0 8px;
+  list-style: none;
+}
+.sitefoot__pages a {
+  display: flex;
+  min-height: 44px;
 }
 .sitefoot a[aria-current='page'] {
   color: var(--ink);
@@ -3413,36 +3450,9 @@ p {
   }
 }
 @media (max-width: 520px) {
-  .sitefoot {
-    gap: 8px;
-    padding: 0 16px;
-  }
-  .sitefoot__legal {
-    gap: 7px;
-  }
   /* On the trade screens a phone keeps nothing below the card; the same links live in the menu sheet. */
   .app--trade .sitefoot {
     display: none;
-  }
-}
-/* Five links in one row: a narrow phone gives up the lines between them, then the glyph, then the single row. */
-@media (max-width: 430px) {
-  .sitefoot__bar {
-    display: none;
-  }
-  .sitefoot__legal {
-    gap: 10px;
-  }
-}
-@media (max-width: 380px) {
-  .sitefoot__support svg {
-    display: none;
-  }
-}
-@media (max-width: 359px) {
-  .sitefoot {
-    flex-wrap: wrap;
-    row-gap: 0;
   }
 }
 .devnote {

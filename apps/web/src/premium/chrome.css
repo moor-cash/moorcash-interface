@@ -239,57 +239,51 @@
 .sitefoot a {
   transition: color var(--d-fast) var(--ease-out);
 }
-/* Grey until the status page answers. The wave goes out only while everything works. */
-.live {
-  position: relative;
+/* Three signal bars, as on a phone. Grey until the status page answers; while everything works they breathe in turn. */
+.signal {
   flex: none;
-  width: 8px;
-  height: 8px;
-  margin: 0 2px 0 4px;
-  border-radius: 50%;
-  background: var(--ink-3);
-  transition: background-color var(--d-base) var(--ease-out);
+  fill: var(--ink-3);
 }
-.live[data-state='up'] {
-  background: #2a9d5c;
+.signal rect {
+  opacity: 0.3;
+  transition:
+    fill var(--d-base) var(--ease-out),
+    opacity var(--d-base) var(--ease-out);
 }
-[data-theme='dark'] .live[data-state='up'] {
-  background: var(--hue-green);
+.signal .signal__lit {
+  opacity: 1;
 }
-.live[data-state='backup'] {
-  background: var(--hue-amber);
+.signal[data-state='up'] {
+  fill: #2a9d5c;
 }
-.live[data-state='down'] {
-  background: var(--hue-red);
+[data-theme='dark'] .signal[data-state='up'] {
+  fill: var(--hue-green);
 }
-.live[data-state='up']::before,
-.live[data-state='up']::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: inherit;
-  opacity: 0;
-  animation: live-wave 3s ease-out infinite;
+.signal[data-state='backup'] {
+  fill: var(--hue-amber);
 }
-.live[data-state='up']::after {
-  animation-delay: 1.5s;
+.signal[data-state='down'] {
+  fill: var(--hue-red);
 }
-@keyframes live-wave {
-  from {
-    opacity: 0.5;
-    transform: scale(1);
-  }
-  to {
-    opacity: 0;
-    transform: scale(2.6);
+.signal[data-state='up'] rect {
+  animation: signal-breath 3s ease-in-out infinite;
+}
+.signal[data-state='up'] rect:nth-child(2) {
+  animation-delay: 0.25s;
+}
+.signal[data-state='up'] rect:nth-child(3) {
+  animation-delay: 0.5s;
+}
+@keyframes signal-breath {
+  50% {
+    opacity: 0.7;
   }
 }
-.sitefoot__support svg {
+.sitefoot__help svg {
   transition: translate var(--d-base) var(--ease-out);
 }
 @media (hover: hover) and (pointer: fine) {
-  .sitefoot__support:hover svg {
+  .sitefoot__help a:hover svg {
     translate: 0 -1px;
   }
 }
@@ -343,8 +337,9 @@
   .ovl.ovl--sheet {
     transition-duration: 1ms;
   }
-  .live,
-  .sitefoot__support svg,
+  .signal rect,
+  .sitefoot__more svg,
+  .sitefoot__help svg,
   .top .pill.top__wide svg,
   .top .pill--icon svg,
   .copy-chip__icon > * {
@@ -374,8 +369,7 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .newdot,
-  .live[data-state='up']::before,
-  .live[data-state='up']::after {
+  .signal[data-state='up'] rect {
     animation: none;
   }
 }
