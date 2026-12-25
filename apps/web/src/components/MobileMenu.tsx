@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { AltArrowDownLinear } from './icons';
 
+import { PORTFOLIO_PATH } from '../content/pages';
 import { ActionTile } from './ActionTile';
 import { LINK_GROUPS, NAV_GLYPHS, TABS, type Page, type Tab } from './navItems';
 import { Link } from './Link';
@@ -19,7 +20,7 @@ export type MenuActions = {
 const IN_TAB_BAR = ['Governance', 'Relayer Agent'];
 
 /**
- * The sheet behind "More" in the tab bar: the trade actions, the Protocol and Learn links, the legal pages and the
+ * The sheet behind "More" in the tab bar: the trade actions, Portfolio, the Protocol and Learn links, the legal pages and the
  * socials. History and Settings are in the header, beside the wallet.
  */
 export function MobileMenu({
@@ -57,6 +58,16 @@ export function MobileMenu({
               />
             </li>
           ))}
+          <li>
+            <ActionTile
+              label="Portfolio"
+              icon={NAV_GLYPHS.portfolio.icon}
+              className={`ic--${NAV_GLYPHS.portfolio.hue}`}
+              href={PORTFOLIO_PATH}
+              aria-current={page === 'portfolio' ? 'page' : undefined}
+              onClick={onClose}
+            />
+          </li>
         </ul>
         {LINK_GROUPS.map((group) => {
           const isOpen = expanded === group.title;

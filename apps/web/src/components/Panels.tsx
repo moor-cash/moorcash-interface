@@ -1,3 +1,5 @@
+import { PORTFOLIO_PATH } from '../content/pages';
+import { Link } from './Link';
 import { AllNetworksMark } from './AllNetworksMark';
 import { copyText } from '../lib/copy';
 import {
@@ -384,6 +386,9 @@ export function WalletPanel({ onClose }: { onClose: () => void }) {
           </>
         )}
       </section>
+      <Link href={PORTFOLIO_PATH} className="act act--sm act--soft wmore" onClick={onClose}>
+        View portfolio
+      </Link>
       {import.meta.env.DEV && <TestAccounts />}
     </Drawer>
   );

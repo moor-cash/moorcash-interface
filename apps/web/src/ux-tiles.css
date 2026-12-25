@@ -142,11 +142,14 @@
   min-height: 80px;
 }
 
-/* Phone menu: the four trade screens two by two, each a single line with its glyph at the end. */
+/* Phone menu: the four trade screens two by two, then Portfolio across; a single line each, its glyph at the end. */
 .mmenu .mmenu__rows {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
   margin: 0 0 16px;
+}
+.mmenu__rows > li:last-child {
+  grid-column: 1 / -1;
 }
 .mmenu__rows .atile {
   display: flex;

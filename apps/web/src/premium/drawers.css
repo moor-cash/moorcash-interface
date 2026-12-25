@@ -220,6 +220,16 @@
 .drawer__body > .wside {
   animation-delay: 0ms;
 }
+/* Phones only: a wide header has Portfolio beside the wallet button. */
+.wmore {
+  display: none;
+  margin-top: 8px;
+}
+@media (max-width: 860px) {
+  .drawer__body > .wmore {
+    display: flex;
+  }
+}
 .wside__note {
   display: flex;
   align-items: center;
