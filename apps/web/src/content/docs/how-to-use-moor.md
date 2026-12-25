@@ -4,7 +4,7 @@ description: Unlock, deposit, receive, send, swap and withdraw, one step at a ti
 slug: how-to-use-moor
 group:
 order: 3
-updated: 2026-12-24
+updated: 2026-12-25
 ---
 
 # How to use Moor
@@ -21,7 +21,7 @@ updated: 2026-12-24
 
 Connect your wallet. To open your private balance, the wallet asks you to sign a message called "Moor account key". In the wallet it reads "Moor account key v1". This is not a transaction and costs nothing.
 
-The first time on a device, the app asks your wallet to sign it twice, to check that the wallet gives the same signature each time. After that it asks once. Reloading the same tab opens your private balance again without asking, until you lock, disconnect, close the tab or auto-lock runs. One signature opens your private balance on every chain, and the app reads each chain's balance so Portfolio shows them together. The message is always the Robinhood Chain one, so a wallet that is on another network may be asked to switch for the signature. Each chain still gets its own keys and its own Moor address. The same wallet always gives the same keys, so you can unlock from any browser.
+One signature is enough to open it. A new balance asks for the same signature once more before your first deposit, or before it shows your Moor address, to check that your wallet can open it again later. Reloading the same tab opens your private balance again without asking, until you lock, disconnect, close the tab or auto-lock runs. One signature opens your private balance on every chain, and the app reads each chain's balance so Portfolio shows them together. The message is always the Robinhood Chain one, so a wallet that is on another network may be asked to switch for the signature. Each chain still gets its own keys and its own Moor address. The same wallet always gives the same keys, so you can unlock from any browser.
 
 Two things follow from this:
 

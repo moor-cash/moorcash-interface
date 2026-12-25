@@ -187,6 +187,10 @@
   text-align: right;
   white-space: nowrap;
 }
+/* It stands where the address and its copy button will be. */
+.wcard__show {
+  grid-column: 2 / -1;
+}
 .wcard__val--soft {
   padding-right: 6px;
   color: var(--ink-3);

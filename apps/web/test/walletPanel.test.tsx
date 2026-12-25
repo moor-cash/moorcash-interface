@@ -22,6 +22,8 @@ const session = {
   arriving: [] as { amount: string }[],
   settings: { hideBalances: false },
   disconnect: vi.fn(),
+  notify: vi.fn(),
+  localPool: null as object | null,
 };
 let live = true;
 vi.mock('../src/lib/session', async (original) => ({
@@ -53,7 +55,12 @@ const tokensIn = (name: string) =>
 
 beforeEach(() => {
   live = true;
-  Object.assign(session, { unlocked: true, arriving: [], settings: { hideBalances: false } });
+  Object.assign(session, {
+    unlocked: true,
+    arriving: [],
+    settings: { hideBalances: false },
+    localPool: null,
+  });
 });
 
 describe('Wallet panel', () => {
@@ -66,6 +73,37 @@ describe('Wallet panel', () => {
     expect(card.getByTitle(moor)).toBeInTheDocument();
     expect(card.getByRole('button', { name: 'Copy wallet address' })).toBeInTheDocument();
     expect(card.getByRole('button', { name: 'Copy Moor address' })).toBeInTheDocument();
+  });
+
+  it('keeps the Moor address back until the wallet has signed for it a second time', async () => {
+    let checked = false;
+    const confirmKeys = vi.fn(() => {
+      checked = true;
+      return Promise.resolve();
+    });
+    session.localPool = { keysChecked: () => checked, confirmKeys };
+    open();
+    const card = within(section('Connected wallet'));
+    expect(card.queryByTitle(moor)).toBeNull();
+    expect(card.queryByRole('button', { name: 'Copy Moor address' })).toBeNull();
+    fireEvent.click(card.getByRole('button', { name: 'Show address' }));
+    expect(await card.findByTitle(moor)).toBeInTheDocument();
+    expect(card.getByRole('button', { name: 'Copy Moor address' })).toBeInTheDocument();
+    expect(confirmKeys).toHaveBeenCalledOnce();
+  });
+
+  it('says so when the second signature is rejected, and still shows no address', async () => {
+    session.localPool = {
+      keysChecked: () => false,
+      confirmKeys: () => Promise.reject(Object.assign(new Error('Rejected'), { code: 4001 })),
+    };
+    open();
+    fireEvent.click(screen.getByRole('button', { name: 'Show address' }));
+    expect(await screen.findByRole('button', { name: 'Show address' })).toBeEnabled();
+    expect(session.notify).toHaveBeenCalledWith(
+      'You rejected the signature. Your Moor address stays hidden.',
+    );
+    expect(screen.queryByTitle(moor)).toBeNull();
   });
 
   it('opens on the private balance and shows the public wallet when picked', () => {

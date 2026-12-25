@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hexToBytes, toHex as viemHex } from 'viem';
+import { hashTypedData, hexToBytes, toHex as viemHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 
 import { toHex } from '../src/bytes';
@@ -12,7 +12,7 @@ import {
   keyRootTypedData,
   newPaymentAddress,
   parseKeyRootSignature,
-  verifyKeyRootSignatures,
+  verifyKeyRootSignature,
 } from '../src/index';
 import { TEST_SIGNER } from './vectors';
 
@@ -59,10 +59,17 @@ describe('key root', () => {
 
   it('puts the chain id in the EIP-712 domain, so each chain gets its own signature', async () => {
     const typed = keyRootTypedData(8453);
-    expect(typed.domain).toEqual({ name: 'MOOR', version: '1', chainId: 8453n });
+    expect(typed.domain).toEqual({ name: 'MOOR', version: '1', chainId: 8453 });
     expect(typed.message.notice).toMatch(/not a transaction/);
     const base = await TEST_SIGNER.signTypedData(typed);
     expect(base).not.toBe(VECTOR.signature);
+  });
+
+  it('signs the same with the chain id as a number or a bigint', () => {
+    const typed = keyRootTypedData(4663);
+    expect(hashTypedData(typed)).toBe(
+      hashTypedData({ ...typed, domain: { ...typed.domain, chainId: 4663n } }),
+    );
   });
 
   it('accepts only r || s of a canonical 65-byte signature', () => {
@@ -85,37 +92,22 @@ describe('key root', () => {
     expect(() => parseKeyRootSignature(badV)).toThrow(/v must be/);
   });
 
-  it('checks the two signatures match and come from the connected account', async () => {
-    const sig = VECTOR.signature;
-    await expect(
-      verifyKeyRootSignatures({
-        address: TEST_SIGNER.address,
-        chainId: 84532n,
-        signatures: [sig, sig],
-      }),
-    ).resolves.toBeUndefined();
+  it('takes a signature only from the connected account, for that chain', async () => {
+    const check = (address: `0x${string}`, chainId: bigint) =>
+      verifyKeyRootSignature({ address, chainId, signature: VECTOR.signature });
+    await expect(check(TEST_SIGNER.address, 84532n)).resolves.toBeUndefined();
 
     const other = privateKeyToAccount(`0x${'22'.repeat(32)}`);
-    await expect(
-      verifyKeyRootSignatures({ address: other.address, chainId: 84532n, signatures: [sig, sig] }),
-    ).rejects.toThrow(/not from the connected account/);
+    await expect(check(other.address, 84532n)).rejects.toThrow(/not from the connected account/);
+    await expect(check(TEST_SIGNER.address, 8453n)).rejects.toThrow(
+      /not from the connected account/,
+    );
+  });
 
-    const otherSig = await other.signTypedData(keyRootTypedData(84532n));
-    await expect(
-      verifyKeyRootSignatures({
-        address: TEST_SIGNER.address,
-        chainId: 84532n,
-        signatures: [sig, otherSig],
-      }),
-    ).rejects.toThrow(/two different signatures/);
-
-    await expect(
-      verifyKeyRootSignatures({
-        address: TEST_SIGNER.address,
-        chainId: 8453n,
-        signatures: [sig, sig],
-      }),
-    ).rejects.toThrow(/not from the connected account/);
+  it('gives another root for another signature, so a wallet that signs differently is noticed', async () => {
+    const other = privateKeyToAccount(`0x${'22'.repeat(32)}`);
+    const signature = await other.signTypedData(keyRootTypedData(84532n));
+    expect(keyRootFromSignature(signature)).not.toEqual(keyRootFromSignature(VECTOR.signature));
   });
 });
 

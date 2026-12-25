@@ -236,7 +236,7 @@ export async function isNameFree(name: string): Promise<boolean> {
   return answer.free === true;
 }
 
-type Signer = Pick<LocalPool, 'chain' | 'mainAddress' | 'signUsername'>;
+type Signer = Pick<LocalPool, 'chain' | 'mainAddress' | 'signUsername' | 'confirmKeys'>;
 
 /** Sets a name on this account's Moor address, for good; `from` is its pool on another chain, where the name is set already. */
 export async function setUsername(
@@ -245,6 +245,8 @@ export async function setUsername(
   bits: number,
   from?: Signer,
 ): Promise<void> {
+  // A name is for good and invites payments, so the wallet has to be able to open this address again.
+  await pool.confirmKeys();
   const address = pool.mainAddress;
   const { workFor, tagOf } = await import('./usernameCheck');
   const work = await workFor(name, address, bits);

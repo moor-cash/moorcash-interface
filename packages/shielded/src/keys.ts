@@ -34,11 +34,12 @@ export const KEY_ROOT_PERSONALIZATION = 'MOOR_v1_SigSeed_';
 /**
  * The EIP-712 message whose signature is the key root (ADR-0012 D5, proposal T2). The chain id sits in the domain,
  * so each chain needs its own signature and gets unrelated keys. No verifyingContract: the keys belong to the
- * account on that chain, not to one pool deployment.
+ * account on that chain, not to one pool deployment. The chain id is a number because a bigint reaches the wallet as
+ * text, which its request scanner may not read; both hash, and so sign, the same.
  */
 export function keyRootTypedData(chainId: bigint | number) {
   return {
-    domain: { name: 'MOOR', version: '1', chainId: BigInt(chainId) },
+    domain: { name: 'MOOR', version: '1', chainId: Number(chainId) },
     types: {
       MoorAccountKey: [
         { name: 'purpose', type: 'string' },
@@ -77,23 +78,19 @@ export function keyRootFromSignature(signature: Hex | Uint8Array): Uint8Array {
 }
 
 /**
- * The check the proposal asks for before a signature becomes a key root: the wallet signed twice with the same
- * result (a signer with random nonces would lose the keys on the next sign-in) and the signer is the connected account.
+ * Before a signature becomes a key root: it is canonical and from the connected account. It does not show that the
+ * wallet signs the same way every time; before anything is paid into the keys, a second signature has to give the
+ * same root, or a signer with random nonces would lose them on the next sign-in.
  */
-export async function verifyKeyRootSignatures(params: {
+export async function verifyKeyRootSignature(params: {
   address: Address;
   chainId: bigint | number;
-  signatures: readonly [Hex, Hex];
+  signature: Hex;
 }): Promise<void> {
-  const [first, second] = params.signatures;
-  if (!bytesEqual(parseKeyRootSignature(first), parseKeyRootSignature(second))) {
-    throw new Error(
-      'the wallet gave two different signatures for the same message; its keys would not be recoverable',
-    );
-  }
+  parseKeyRootSignature(params.signature);
   const signer = await recoverTypedDataAddress({
     ...keyRootTypedData(params.chainId),
-    signature: first,
+    signature: params.signature,
   });
   if (!isAddressEqual(signer, params.address)) {
     throw new Error('the key-root signature is not from the connected account');

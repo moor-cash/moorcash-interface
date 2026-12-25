@@ -45,7 +45,7 @@ import {
   type Symbol,
 } from '../lib/market';
 import { silentLine, unanswered, untilAnswered } from '../lib/keepAsking';
-import { NETWORKS } from '../lib/onchain';
+import { NETWORKS, isUserRejection } from '../lib/onchain';
 import { useMask, useSession } from '../lib/session';
 import { usePoolLive } from '../lib/pool';
 import { nameWhenPaid } from '../lib/recipient';
@@ -267,7 +267,6 @@ export function WalletPanel({ onClose }: { onClose: () => void }) {
     publicByChain,
     privateBalance,
     chain,
-    moorAddress,
     walletName,
     walletAddress,
     walletShort,
@@ -327,12 +326,7 @@ export function WalletPanel({ onClose }: { onClose: () => void }) {
             </Term>
           </span>
           {unlocked ? (
-            <>
-              <span className="wcard__val" title={moorAddress}>
-                {shortMoor(moorAddress)}
-              </span>
-              <CopyChip what="Moor address" text={moorAddress} />
-            </>
+            <MoorAddress />
           ) : (
             <span className="wcard__val wcard__val--soft">{live ? 'Locked' : COMING_SOON}</span>
           )}
@@ -466,6 +460,51 @@ function LocalSync() {
 }
 
 /** Copies a value; the icon turns to a check for a moment. */
+/**
+ * The Moor address, shown once the wallet is known to rebuild its keys: money paid to it before that could be lost.
+ * Until then the button asks the wallet for the second signature.
+ */
+function MoorAddress() {
+  const { moorAddress, localPool, notify } = useSession();
+  const [asking, setAsking] = useState(false);
+  if (localPool && !localPool.keysChecked()) {
+    const confirm = async () => {
+      setAsking(true);
+      try {
+        await localPool.confirmKeys();
+      } catch (e) {
+        notify(
+          isUserRejection(e)
+            ? 'You rejected the signature. Your Moor address stays hidden.'
+            : (e instanceof Error && e.message.split('\n')[0]) ||
+                'Your Moor address could not be confirmed. Try again.',
+        );
+      } finally {
+        setAsking(false);
+      }
+    };
+    return (
+      <button
+        type="button"
+        className="chip wcard__show"
+        disabled={asking}
+        title="Your wallet signs once more, to check it can always open this address"
+        onClick={() => void confirm()}
+      >
+        {asking ? 'Confirm in your wallet' : 'Show address'}
+      </button>
+    );
+  }
+  return (
+    <>
+      <span className="wcard__val" title={moorAddress}>
+        {shortMoor(moorAddress)}
+      </span>
+      <CopyChip what="Moor address" text={moorAddress} />
+    </>
+  );
+}
+
 function CopyChip({ what, text }: { what: string; text: string }) {
   const [copied, flash] = useFlash<boolean>(false);
   return (

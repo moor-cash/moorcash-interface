@@ -61,8 +61,8 @@ import { swapRelayFees } from '../lib/split';
 import { TokenAmount } from '../components/figures/TokenAmount';
 
 /**
- * Shown until the connected wallet has signed the Moor key message: the wallet signs it twice, so the
- * engine can check it signs the same way every time, keys are derived in this page and the pool is scanned.
+ * Shown until the connected wallet has signed the Moor key message: keys are derived in this page and the pool is
+ * scanned.
  * The signing itself runs in the same dialog every other "sign to open" prompt uses.
  */
 export function PrivateGate({ onConnect }: { onConnect: () => void }) {
@@ -87,7 +87,7 @@ export function PrivateGate({ onConnect }: { onConnect: () => void }) {
       </h2>
       <p className="gate__text">
         {connected
-          ? 'Your wallet asks you to sign the Moor message once, and it opens your private balance on every network. The first time on this device it asks twice, to check that it signs the same way every time, so your keys can always be rebuilt. No gas, nothing moves.'
+          ? 'Your wallet asks you to sign the Moor message once, and it opens your private balance on every network. No gas, nothing moves.'
           : 'Connect your wallet, then sign to open your private balance.'}
       </p>
       {notice && (

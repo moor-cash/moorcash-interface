@@ -2559,11 +2559,6 @@ p {
     height: 64px;
     gap: 6px;
   }
-  .pill--wallet {
-    width: 40px;
-    padding: 0;
-    justify-content: center;
-  }
   .note__toggle {
     padding: 12px 0;
     margin: -12px 0;

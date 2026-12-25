@@ -9,6 +9,7 @@ import {
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 
 import { chainOf } from '../lib/market';
+import { WalletNetworkError, WalletSignsDifferentlyError, isUserRejection } from '../lib/onchain';
 import { usePoolLive } from '../lib/pool';
 import { useSession } from '../lib/session';
 import {
@@ -51,8 +52,12 @@ const REFUSED: Record<Refusal, string> = {
   failed: 'Something went wrong on the username server. Try again.',
   silent: 'No answer from the username server. Try again.',
 };
-const reasonOf = (e: unknown) =>
-  e instanceof NameRefused ? (REFUSED[e.code] ?? REFUSED.failed) : 'That didn’t work. Try again.';
+const reasonOf = (e: unknown) => {
+  if (e instanceof NameRefused) return REFUSED[e.code] ?? REFUSED.failed;
+  if (isUserRejection(e)) return 'You rejected the signature. No username was set.';
+  if (e instanceof WalletSignsDifferentlyError || e instanceof WalletNetworkError) return e.message;
+  return 'That didn’t work. Try again.';
+};
 
 /** The optional name of this account's Moor address on the current chain (ADR-0059). */
 export function UsernameSetting({ focus = false }: { focus?: boolean }) {

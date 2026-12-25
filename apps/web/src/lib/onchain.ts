@@ -327,6 +327,9 @@ export async function switchWalletChain(p: Eip1193, chain: ChainId, name: string
 /** The wallet stayed on another network; the message is for the user. */
 export class WalletNetworkError extends Error {}
 
+/** The wallet gave another signature for the same message, so it cannot rebuild its keys; the message is for the user. */
+export class WalletSignsDifferentlyError extends Error {}
+
 /**
  * Puts the wallet on a chain before it is asked to sign or send there: wallets refuse a message or transaction for a
  * network they are not on. Some answer the switch a moment before they report the new network, so it is read again.

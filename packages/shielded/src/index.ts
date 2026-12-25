@@ -45,7 +45,7 @@ export {
   keyRootTypedData,
   newPaymentAddress,
   parseKeyRootSignature,
-  verifyKeyRootSignatures,
+  verifyKeyRootSignature,
 } from './keys';
 export type { PaymentAddress, ShieldedKeys, ViewingKeys } from './keys';
 export { encodeProof, releaseProver, snarkjsProver, stringifyInput, workerProver } from './proof';

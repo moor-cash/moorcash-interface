@@ -21,6 +21,7 @@ const wallet = (seed: number, chainId = 4663) => {
     chain: chainId === 4663 ? ('robinhood' as const) : ('base' as const),
     mainAddress: address,
     signUsername: (statement: UsernameStatement) => signUsername(keys, address, statement),
+    confirmKeys: () => Promise.resolve(),
   };
 };
 type Wallet = ReturnType<typeof wallet>;
