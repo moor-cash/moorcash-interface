@@ -26,3 +26,15 @@ export const takeDepositPick = () => {
   depositPick = null;
   return pick;
 };
+
+// What was typed into Send before it turned out to be for a wallet; read once by the Withdraw form when it mounts.
+export type WithdrawPick = { symbol: string; amount: string; to: string };
+let withdrawPick: WithdrawPick | null = null;
+export const askWithdraw = (pick: WithdrawPick) => {
+  withdrawPick = pick;
+};
+export const takeWithdrawPick = () => {
+  const pick = withdrawPick;
+  withdrawPick = null;
+  return pick;
+};

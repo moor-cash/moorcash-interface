@@ -106,11 +106,6 @@
   color: var(--ink-2);
 }
 
-/* A public payout is a fact, not a warning: a plain wallet glyph in the tag's own grey. */
-.xfer .kind--public svg {
-  color: var(--ink-3);
-}
-
 /* The label and its (?) sit together on the left; the status tag keeps the right side. */
 .xfer__label {
   display: inline-flex;

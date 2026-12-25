@@ -44,6 +44,8 @@ Open Receive to get a Moor address. It is long and starts with a short chain pre
 
 Paste a Moor address and an amount. The app builds a proof in your browser. There is no Moor fee. Who received it and how much stay hidden. Who sent it stays hidden too when a relayer sends it; send from your own wallet and that wallet is public.
 
+Private Send only takes Moor addresses. To pay an ordinary 0x wallet, use Withdraw.
+
 ## 5. Private Swap
 
 Swap one token for another inside your private balance. The token list is ordered by what each token traded in the last 24 hours; to swap a token that is not on it, paste its contract address into the search. The swap goes through a Uniswap router fixed for that chain. The token pair and the amounts are public; who swapped is not. The Moor fee is 0.20%. Set price protection to limit how far the price may move before the swap fails.

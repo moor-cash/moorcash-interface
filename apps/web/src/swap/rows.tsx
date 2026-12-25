@@ -10,7 +10,7 @@ import {
 } from '../lib/market';
 import { useSession } from '../lib/session';
 import { Term } from '../components/InfoTip';
-import { askDeposit, OpenTab } from './connect';
+import { askDeposit, askWithdraw, OpenTab, type WithdrawPick } from './connect';
 import { FeeCell, type DetailRow } from './parts';
 import type { Relay, RelayerPart } from './privacy';
 import { TIPS } from './tips';
@@ -42,8 +42,19 @@ export function useDepositForFees() {
     );
 }
 
+/** Opens Withdraw with what was typed so far, for a payment that turns out to go to a wallet. */
+export function useOpenWithdraw() {
+  const openTab = useContext(OpenTab);
+  return openTab
+    ? (pick: WithdrawPick) => {
+        askWithdraw(pick);
+        openTab('withdraw');
+      }
+    : null;
+}
+
 /** Public or Private in one word; what an onlooker can read sits behind the (?). */
-export const visibleRow = (value: 'Public' | 'Private' | 'Mixed', tip: ReactNode): DetailRow => ({
+export const visibleRow = (value: 'Public' | 'Private', tip: ReactNode): DetailRow => ({
   key: 'visible',
   label: (
     <Term tip={tip} label="What is visible onchain?">

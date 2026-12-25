@@ -28,6 +28,7 @@ import { ActionButton, Details, FeeCell, TradeSummary, WalletWarning } from './p
 import { resultAmount, useInlineRun } from './inlineRun';
 import { relayerRow, useDepositFirst, useDepositForFees, visibleRow } from './rows';
 import { AddressWell } from './PrivatePanel';
+import { takeWithdrawPick } from './connect';
 import { WaitingWithdrawals } from './WaitingList';
 import { useWaitingWithdrawals } from './waitingWithdrawals';
 import { Reveal } from '../components/Presence';
@@ -52,9 +53,10 @@ import { TokenAmount } from '../components/figures/TokenAmount';
 export function PrivateWithdraw() {
   const { privateBalance, chain, walletAddress, walletShort, settings, connected } = useSession();
   const local = useLocalAction();
-  const [token, setToken] = useState<Symbol>(stableFor(chain));
-  const [amount, setAmount] = useState('');
-  const [to, setTo] = useState('');
+  const [asked] = useState(takeWithdrawPick);
+  const [token, setToken] = useState<Symbol>(asked?.symbol ?? stableFor(chain));
+  const [amount, setAmount] = useState(asked?.amount ?? '');
+  const [to, setTo] = useState(asked?.to ?? '');
   const liveRelay = useRelay();
   const run = useInlineRun();
   const waiting = useWaitingWithdrawals();
@@ -214,7 +216,7 @@ export function PrivateWithdraw() {
       <AddressWell
         id="withdraw-to"
         label="To wallet"
-        tip="Any 0x wallet. It receives the tokens in public. To keep them private, send to a Moor address instead."
+        tip="Any 0x wallet. It receives the tokens in public. To keep them private, use Send with a Moor address instead."
         aside={
           <button
             type="button"

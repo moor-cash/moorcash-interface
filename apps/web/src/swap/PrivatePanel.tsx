@@ -1,12 +1,10 @@
-import { CloseCircleBold, CloseLinear, WalletBold } from '../components/icons';
+import { CloseCircleBold, CloseLinear } from '../components/icons';
 import { useContext, useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import {
   stableFor,
   fmt,
   usdOf,
   type Symbol,
-  FEE,
-  feePct,
   poolAction,
   paid,
   PRIVATE_BALANCE,
@@ -15,12 +13,16 @@ import { plainSymbol } from '../lib/tokens';
 import { usePoolLive } from '../lib/pool';
 import { useSession, type NewActivity } from '../lib/session';
 import { useChainReset } from '../lib/useChainReset';
-import { getAddress } from 'viem';
-import { EVM_ADDRESS_HINT, evmAddressProblem, shortHex } from '../lib/address';
 import { InfoTip, Term } from '../components/InfoTip';
-import { ActionButton, Details, FeeCell, TradeSummary, WalletWarning } from './parts';
+import { ActionButton, Details, TradeSummary, WalletWarning } from './parts';
 import { resultAmount, useInlineRun } from './inlineRun';
-import { relayerRow, useDepositFirst, useDepositForFees, visibleRow } from './rows';
+import {
+  relayerRow,
+  useDepositFirst,
+  useDepositForFees,
+  useOpenWithdraw,
+  visibleRow,
+} from './rows';
 import { TIPS } from './tips';
 import { AnimatePresence, m } from 'motion/react';
 import { DURATION, EASE_EXIT, SPRING, exitTween, tween } from '../lib/motion';
@@ -361,10 +363,9 @@ export function PrivateSend() {
   const local = useLocalAction();
   const prefix = moorPrefix(chain);
   const hints = {
-    unknown: `A Moor address starts with ${prefix}, a wallet with 0x.`,
-    moorInvalid: `A Moor address starts with ${prefix} and looks complete.`,
-    moorValid: 'Private. Who got it and how much stay hidden.',
-    walletValid: 'Public wallet. Anyone can see it arrive.',
+    wrong: `A Moor address starts with ${prefix} and looks complete.`,
+    valid: 'Private. Who got it and how much stay hidden.',
+    wallet: 'This is a wallet. Pay it from Withdraw.',
   };
   const [token, setToken] = useState<Symbol>(stableFor(chain));
   const relay = useRelay();
@@ -379,59 +380,44 @@ export function PrivateSend() {
 
   const value = parseFloat(amount) || 0;
   const balance = privateBalance[token] ?? 0;
-  // One field: the prefix says where the money goes, a Moor address (private) or a 0x wallet (public).
   const typed = to.trim();
-  const kind: 'moor' | 'evm' | null = /^0x/i.test(typed)
-    ? 'evm'
-    : typed && (typed.startsWith(prefix) || /^moor/i.test(typed))
-      ? 'moor'
-      : null;
-  const moor = kind === 'moor' ? typed : '';
-  const typedWallet = kind === 'evm' ? typed : '';
-  const walletProblem = typedWallet ? evmAddressProblem(typedWallet) : null;
-  const walletValid = !!typedWallet && !walletProblem;
-  // Checksummed, so the details, the toast and the withdrawal all show the address exactly as it is sent.
-  const wallet = walletValid ? getAddress(typedWallet) : typedWallet;
-  const moorValid = moorAddressCheck(chain)(moor);
-  const validTo = kind === 'moor' ? moorValid : kind === 'evm' ? walletValid : false;
-  // A send that stays inside Moor is free; paying a 0x wallet leaves private and is charged as a withdrawal,
-  // taken out of the amount sent.
-  const feeRate = kind === 'evm' ? FEE.withdraw : 0;
-  const fee = value * feeRate;
+  // A wallet can only be paid in public, and Withdraw is the one place that does it.
+  const isWallet = /^0x/i.test(typed);
+  const validTo = moorAddressCheck(chain)(typed);
   const native = relay.native;
   const relayFee = relay.relay === 'network' ? relay.fee : 0;
   const pricing = useFeePricing(relayFee, token);
   // Planned as the form changes, with the relay terms: more than two notes means merges first, each with its own
-  // relayer fee. A payment to a wallet pays it out of the amount; a private one from an ETH note while there is one.
+  // relayer fee, paid from an ETH note while there is one.
   let merge: LocalPlan | null = null;
   let planned: PlanProblem | null = null;
   if (local.pool && value > 0 && value <= balance) {
     try {
-      merge =
-        kind === 'evm'
-          ? local.pool.planWithdraw(localToken(token), amount, relayFee)
-          : local.pool.planSend(localToken(token), amount, relayFee);
+      merge = local.pool.planSend(localToken(token), amount, relayFee);
     } catch (e) {
       planned = planProblem(e, 'Can’t send this amount');
     }
   }
   const transactions = (merge?.merges ?? 0) + 1;
   const ownFee = merge?.ownFee ?? null;
-  const received = value - fee - (ownFee?.fromPaid ?? 0);
+  const received = value - (ownFee?.fromPaid ?? 0);
   const own = ownFee && { fee: ownFee, token, plannedFee: relayFee };
   const relayerFees = relayerPart(relay, transactions, own);
   // What a private note of the native coin still has to pay.
   const relayFees = ownFee ? 0 : swapRelayFees(relayFee, transactions);
   const depositFirst = useDepositFirst()(token);
   const depositForFees = useDepositForFees()(relayFees);
-  const maxSend =
-    local.pool?.spendable(kind === 'evm' ? 'withdraw' : 'send', token, relayFee) ?? balance;
+  const openWithdraw = useOpenWithdraw();
+  const maxSend = local.pool?.spendable('send', token, relayFee) ?? balance;
   const fromWallet = relay.relay !== 'network';
   const walletWarning = walletChoice(relay, walletShort)?.warning;
 
-  let label = fromWallet ? 'Send' : kind === 'evm' ? 'Send to wallet' : 'Send privately';
+  let label = fromWallet ? 'Send' : 'Send privately';
   let disabled = false;
-  if (!value) {
+  if (isWallet) {
+    label = 'Go to Withdraw';
+    disabled = !openWithdraw;
+  } else if (!value) {
     label = 'Enter an amount';
     disabled = true;
   } else if (value > balance) {
@@ -453,7 +439,7 @@ export function PrivateSend() {
     label = 'Add a recipient';
     disabled = true;
   } else if (!validTo) {
-    label = kind === 'evm' ? 'Check the wallet address' : 'Check the Moor address';
+    label = 'Check the Moor address';
     disabled = true;
   } else if (received <= 0) {
     label = 'Fees are more than the amount';
@@ -461,7 +447,7 @@ export function PrivateSend() {
   }
 
   const action = poolAction(usePoolLive(), label, disabled);
-  const shortTo = kind === 'moor' ? `${moor.slice(0, 9)}…${moor.slice(-4)}` : shortHex(wallet);
+  const shortTo = `${typed.slice(0, 9)}…${typed.slice(-4)}`;
   const extra = merge?.merges ?? 0;
 
   const send = () => {
@@ -469,7 +455,7 @@ export function PrivateSend() {
     const drawn = drawRelay(relay);
     const sentTo = shortTo;
     const fees = {
-      moorFee: paid(fee, token),
+      moorFee: paid(0, token),
       ...relayerFeeFacts(drawn, relayerPart(drawn, transactions, own)),
     };
     const row: NewActivity = {
@@ -479,31 +465,31 @@ export function PrivateSend() {
       amount: `−${fmt(value)} ${token}`,
       status: 'Completed',
       from: PRIVATE_BALANCE,
-      to: kind === 'evm' ? wallet : moor,
+      to: typed,
       ...fees,
     };
-    // A private send shows in History from the engine's sent history, which gets its facts; a payout to a wallet, or
-    // a send the engine counts as change, is recorded here.
-    const entry: NewActivity | EngineEntry =
-      kind === 'evm' ? row : { engine: (pool) => pool.sent()[0]?.id, facts: fees, fallback: row };
+    // History takes it from the engine's sent list, which gets its facts; a send the engine counts as change is
+    // recorded here.
+    const entry: EngineEntry = {
+      engine: (pool) => pool.sent()[0]?.id,
+      facts: fees,
+      fallback: row,
+    };
     run.start(
       async (progress) => {
         let arrived = received;
         await local.run(async (pool) => {
-          const done =
-            kind === 'evm'
-              ? await pool.withdraw(
-                  wallet,
-                  localToken(token),
-                  amount,
-                  progress,
-                  local.relayFor(drawn),
-                )
-              : await pool.send(moor, localToken(token), amount, progress, local.relayFor(drawn));
+          const done = await pool.send(
+            typed,
+            localToken(token),
+            amount,
+            progress,
+            local.relayFor(drawn),
+          );
           arrived = done.received ?? arrived;
           return done;
         }, entry);
-        return `Sent ${resultAmount(arrived)} ${token} ${kind === 'evm' ? '' : 'privately '}to ${sentTo}.`;
+        return `Sent ${resultAmount(arrived)} ${token} privately to ${sentTo}.`;
       },
       {
         onDone: () => {
@@ -534,23 +520,16 @@ export function PrivateSend() {
       <AddressWell
         id="send-to"
         label="To"
-        tip={`A Moor address (${prefix}…) keeps it private. A 0x wallet receives it in public.`}
+        tip={`A Moor address, which starts with ${prefix}. The payment stays inside the pool. To pay a 0x wallet, use Withdraw.`}
         aside={
-          <Pop show={kind !== null} className="kind-row">
-            {kind === 'evm' ? (
-              <span className="kind kind--public">
-                <WalletBold size={16} />
-                Arrives publicly
-              </span>
-            ) : (
-              <span className="kind kind--moor">
-                <Shield kind="private" size={16} />
-                Stays private
-              </span>
-            )}
+          <Pop show={validTo} className="kind-row">
+            <span className="kind kind--moor">
+              <Shield kind="private" size={16} />
+              Stays private
+            </span>
           </Pop>
         }
-        placeholder={`${prefix}… or 0x…`}
+        placeholder={`${prefix}…`}
         value={to}
         onChange={(v) => {
           setTo(v);
@@ -558,52 +537,26 @@ export function PrivateSend() {
         }}
         display={validTo ? shortTo : undefined}
         invalid={!!typed && !validTo}
-        hint={
-          !typed
-            ? ''
-            : kind === 'evm'
-              ? walletProblem
-                ? EVM_ADDRESS_HINT[walletProblem]
-                : hints.walletValid
-              : kind === 'moor'
-                ? moorValid
-                  ? hints.moorValid
-                  : hints.moorInvalid
-                : hints.unknown
-        }
-        hints={[...Object.values(hints), ...Object.values(EVM_ADDRESS_HINT)]}
-        hintTone={
-          !typed
-            ? undefined
-            : kind === 'evm'
-              ? walletProblem
-                ? 'error'
-                : undefined
-              : kind === 'moor' && moorValid
-                ? undefined
-                : 'error'
-        }
+        hint={!typed ? '' : isWallet ? hints.wallet : validTo ? hints.valid : hints.wrong}
+        hints={Object.values(hints)}
+        hintTone={typed && !validTo ? 'error' : undefined}
       />
 
-      <Reveal show={value > 0}>
+      <Reveal show={value > 0 && !isWallet}>
         <TradeSummary
           lead={
             <>
               They get <TokenAmount amount={Math.max(received, 0)} token={token} />
             </>
           }
-          fee={feeSummary([{ amount: fee, token }, relayerFees], {
+          fee={feeSummary([relayerFees], {
             pending: !!relay.noPool,
             upTo: relay.auto && !relay.order && relay.feeFrom < relayFee,
           })}
         >
           <Details
             rows={[
-              {
-                key: 'moor',
-                label: kind === 'evm' ? `Moor fee (${feePct(FEE.withdraw)})` : 'Moor fee',
-                value: kind === 'evm' ? <FeeCell amount={fee} token={token} /> : 'None',
-              },
+              { key: 'moor', label: 'Moor fee', value: 'None' },
               relayerRow(relay, relayerFees),
               extra > 0 && {
                 key: 'txs',
@@ -622,14 +575,10 @@ export function PrivateSend() {
                 value: 'More than one deposit',
               },
               visibleRow(
-                kind === 'evm' ? 'Public' : kind === 'moor' ? 'Private' : 'Mixed',
-                (kind === 'evm'
-                  ? 'The receiving wallet, the token and the amount are public, like any withdrawal from the pool.'
-                  : kind === 'moor'
-                    ? ownFee
-                      ? 'The amount and recipient stay private. The token shows, because a little of it is sold for the relayer fee.'
-                      : 'The amount, token and recipient stay private. Onchain, only the transfer itself shows.'
-                    : 'To a Moor address, the amount, token and recipient stay private; onchain, only the transfer itself shows. To a 0x wallet, the wallet, token and amount are public.') +
+                'Private',
+                (ownFee
+                  ? 'The amount and recipient stay private. The token shows, because a little of it is sold for the relayer fee.'
+                  : 'The amount, token and recipient stay private. Onchain, only the transfer itself shows.') +
                   senderNote(relay.relay),
               ),
             ]}
@@ -637,16 +586,23 @@ export function PrivateSend() {
         </TradeSummary>
       </Reveal>
       {/* No relayer can take it: this changes who shows as the sender, so it stays in view above the button. */}
-      <WalletWarning text={value > 0 && run.phase === 'idle' ? walletWarning : null} />
+      <WalletWarning text={value > 0 && !isWallet && run.phase === 'idle' ? walletWarning : null} />
 
       <ActionButton
         label={action.label}
         disabled={action.disabled}
         primary={!action.disabled}
         run={run}
-        onClick={(value > balance && depositFirst) || (planned?.deposit && depositForFees) || send}
+        onClick={
+          (isWallet &&
+            openWithdraw &&
+            (() => openWithdraw({ symbol: token, amount, to: typed }))) ||
+          (value > balance && depositFirst) ||
+          (planned?.deposit && depositForFees) ||
+          send
+        }
       />
-      <Reveal show={!!planned?.note && !pricing && run.phase !== 'running'}>
+      <Reveal show={!!planned?.note && !isWallet && !pricing && run.phase !== 'running'}>
         <p className="rate__note rate__note--warn" role="status">
           {planned?.note}
         </p>
