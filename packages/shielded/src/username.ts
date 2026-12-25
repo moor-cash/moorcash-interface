@@ -92,9 +92,10 @@ export function verifyUsername(
     const response = bytesToBigIntLE(bytes.subarray(32));
     if (!commitment || !key || response === 0n || response >= GROUP_ORDER) return false;
     const e = challenge(encodeStatement(statement, address), bytes.subarray(0, 32));
+    // Everything here is public, so the check can take the faster multiplication that does not hide its input.
     return diversifiedBase(chain, diversifier)
-      .multiply(response)
-      .equals(commitment.add(key.multiply(e)));
+      .multiplyUnsafe(response)
+      .equals(commitment.add(key.multiplyUnsafe(e)));
   } catch {
     return false;
   }

@@ -12,7 +12,11 @@
   // Requests carry an address and come with an IP address: neither may end up in a log.
   "observability": { "enabled": false },
   "d1_databases": [
-    { "binding": "DB", "database_name": "moor-names", "database_id": "set-after-d1-create" },
+    {
+      "binding": "DB",
+      "database_name": "moor-names",
+      "database_id": "fad6ad57-355e-4e25-b494-04205cdb8fd0",
+    },
   ],
   "ratelimits": [
     {

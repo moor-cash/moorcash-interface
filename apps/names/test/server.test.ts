@@ -252,6 +252,15 @@ describe('the list', () => {
     });
   });
 
+  it('tells a browser to ask each time, whatever lifetime the cache put on it', async () => {
+    await call('/v1/names/4663');
+    const [[key, kept]] = [...cache] as [[string, Response]];
+    kept.headers.set('cache-control', 'public, max-age=14400');
+    cache.set(key, kept);
+    const again = await call('/v1/names/4663');
+    expect(again.headers.get('cache-control')).toMatch(/max-age=0, must-revalidate/);
+  });
+
   it('is stored under one address whatever else is asked for', async () => {
     await call('/v1/names/4663?x=1');
     await call('/v1/names/4663?page=0&y=2');
@@ -260,6 +269,21 @@ describe('the list', () => {
 });
 
 describe('requests', () => {
+  it('sends plain http to https, except on a computer whose page is plain too', async () => {
+    const plain = (path: string, init?: RequestInit) =>
+      server.fetch(new Request(`http://names.moor.cash${path}`, init), env, { waitUntil: vi.fn() });
+    const list = await plain('/v1/names/4663?page=0');
+    expect(list.status).toBe(301);
+    expect(list.headers.get('location')).toBe(`${SITE}/v1/names/4663?page=0`);
+    const body = JSON.stringify(claimBody('linh.tran', linh(4663)));
+    const headers = { 'content-type': 'application/json' };
+    expect((await plain('/v1/claim', { method: 'POST', headers, body })).status).toBe(301);
+    expect(await listed()).toEqual([]);
+
+    env.ORIGINS = 'http://localhost:5342';
+    expect((await plain('/v1/names/4663')).status).toBe(200);
+  });
+
   it('lets only Moor’s own pages change a name', async () => {
     const body = claimBody('linh.tran', linh(4663));
     const elsewhere = await post('/v1/claim', body, { origin: 'https://elsewhere.example' });

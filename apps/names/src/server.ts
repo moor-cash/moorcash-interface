@@ -75,6 +75,8 @@ class Refused extends Error {
 export const PAGE_SIZE = 5_000;
 const MAX_BODY_BYTES = 2_048;
 const LIST_SECONDS = 300;
+// Public and the same for everyone. A browser asks each time whether it changed; the edge answers for a while.
+const LIST_CACHING = `public, max-age=0, must-revalidate, s-maxage=${LIST_SECONDS}`;
 
 const HEADERS = {
   'content-type': 'application/json; charset=utf-8',
@@ -143,8 +145,7 @@ async function readList(env: Env, chain: number, page: number): Promise<Response
     headers: {
       ...HEADERS,
       etag: `"${etag}"`,
-      // Public and the same for everyone. A browser asks each time whether it changed; the edge answers for a while.
-      'cache-control': `public, max-age=0, must-revalidate, s-maxage=${LIST_SECONDS}`,
+      'cache-control': LIST_CACHING,
       'access-control-allow-origin': '*',
     },
   });
@@ -156,11 +157,11 @@ const listKey = (origin: string, chain: number, page: number) =>
 
 async function list(request: Request, env: Env, ctx: Context, chain: number, page: number) {
   const key = listKey(new URL(request.url).origin, chain, page);
-  let response = await caches.default.match(key);
-  if (!response) {
-    response = await readList(env, chain, page);
-    ctx.waitUntil(caches.default.put(key, response.clone()));
-  }
+  const kept = await caches.default.match(key);
+  const response = kept ? new Response(kept.body, kept) : await readList(env, chain, page);
+  // Cloudflare writes the zone's own browser lifetime, hours, on what comes out of its cache.
+  if (kept) response.headers.set('cache-control', LIST_CACHING);
+  else ctx.waitUntil(caches.default.put(key, response.clone()));
   const known = request.headers.get('if-none-match')?.replace(/^W\//, '');
   const etag = response.headers.get('etag')?.replace(/^W\//, '');
   if (known && known === etag) {
@@ -348,6 +349,12 @@ function writeHeaders(request: Request, env: Env): Record<string, string> {
 
 export default {
   async fetch(request: Request, env: Env, ctx: Context): Promise<Response> {
+    const url = new URL(request.url);
+    // A server for https pages answers over https only; the one on this computer has an http page.
+    if (url.protocol === 'http:' && listOf(env.ORIGINS).every((o) => o.startsWith('https:'))) {
+      url.protocol = 'https:';
+      return Response.redirect(url.href, 301);
+    }
     let cors: Record<string, string> = { 'access-control-allow-origin': '*' };
     try {
       if (request.method === 'POST' || request.method === 'OPTIONS') {
