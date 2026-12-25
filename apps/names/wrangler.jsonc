@@ -1,0 +1,60 @@
+// The usernames server at names.moor.cash (ADR-0059), apart from the website, which stays static.
+//   npx wrangler d1 create moor-names          once; its id goes below
+//   npx wrangler d1 migrations apply moor-names --remote
+//   npx wrangler deploy
+{
+  "name": "moor-names",
+  "main": "./src/worker.ts",
+  "compatibility_date": "2026-12-01",
+  "routes": [{ "pattern": "names.moor.cash", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false,
+  // Requests carry an address and come with an IP address: neither may end up in a log.
+  "observability": { "enabled": false },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "moor-names", "database_id": "set-after-d1-create" },
+  ],
+  "ratelimits": [
+    {
+      "name": "READS",
+      "namespace_id": "5901",
+      "simple": { "limit": 120, "period": 60 },
+    },
+    {
+      "name": "WRITES",
+      "namespace_id": "5902",
+      "simple": { "limit": 6, "period": 60 },
+    },
+  ],
+  "vars": {
+    "ORIGINS": "https://moor.cash",
+    "CHAINS": "1,10,56,4663,8453,42161",
+    "WORK_BITS": "18",
+  },
+  "env": {
+    // The play-money page on this computer: `npx wrangler dev --env local`, with its own database on disk.
+    "local": {
+      "routes": [],
+      "d1_databases": [
+        { "binding": "DB", "database_name": "moor-names-local", "database_id": "local" },
+      ],
+      "ratelimits": [
+        {
+          "name": "READS",
+          "namespace_id": "5903",
+          "simple": { "limit": 120, "period": 60 },
+        },
+        {
+          "name": "WRITES",
+          "namespace_id": "5904",
+          "simple": { "limit": 30, "period": 60 },
+        },
+      ],
+      "vars": {
+        "ORIGINS": "http://localhost:5342",
+        "CHAINS": "31337",
+        "WORK_BITS": "18",
+      },
+    },
+  },
+}

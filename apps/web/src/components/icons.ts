@@ -66,6 +66,7 @@ import { SunIcon as SolarSunBold } from '@solar-icons/react/bold/sun';
 import { TransferHorizontalIcon as SolarTransferHorizontalBold } from '@solar-icons/react/bold/transfer-horizontal';
 import { TrashBinMinimalisticIcon as SolarTrashBinMinimalisticBold } from '@solar-icons/react/bold/trash-bin-minimalistic';
 import { UploadMinimalisticIcon as SolarUploadMinimalisticBold } from '@solar-icons/react/bold/upload-minimalistic';
+import { UserCircleIcon as SolarUserCircleBold } from '@solar-icons/react/bold/user-circle';
 import { WalletIcon as SolarWalletBold } from '@solar-icons/react/bold/wallet';
 import ArrowPathMini from '@heroicons/react/20/solid/ArrowPathIcon';
 import ArrowPathMicro from '@heroicons/react/16/solid/ArrowPathIcon';
@@ -105,6 +106,8 @@ import SunMicro from '@heroicons/react/16/solid/SunIcon';
 import TrashMini from '@heroicons/react/20/solid/TrashIcon';
 import TrashMicro from '@heroicons/react/16/solid/TrashIcon';
 import WalletMini from '@heroicons/react/20/solid/WalletIcon';
+import UserCircleMini from '@heroicons/react/20/solid/UserCircleIcon';
+import UserCircleMicro from '@heroicons/react/16/solid/UserCircleIcon';
 import WalletMicro from '@heroicons/react/16/solid/WalletIcon';
 import XCircleMicro from '@heroicons/react/16/solid/XCircleIcon';
 
@@ -251,6 +254,7 @@ export const UploadMinimalisticBold = sized(
   ArrowUpTrayMini,
   ArrowUpTrayMicro,
 );
+export const UserCircleBold = sized(SolarUserCircleBold, UserCircleMini, UserCircleMicro);
 export const WalletBold = sized(SolarWalletBold, WalletMini, WalletMicro);
 
 export const SendPlaneBold = SendPlaneFilled;

@@ -40,7 +40,7 @@ import {
   type Relay,
   useFeePricing,
   useRelay,
-  walletChoice,
+  missingFeeNote,
   withdrawFeeNote,
 } from './privacy';
 import { TokenAmount } from '../components/figures/TokenAmount';
@@ -108,7 +108,7 @@ export function PrivateWithdraw() {
   const depositForFees = useDepositForFees()(relayFees);
   const maxOut = local.pool?.spendable('withdraw', token, relayFee) ?? balance;
   const feeLine = withdrawFeeNote(relay, FEE.withdraw);
-  const wallet = walletChoice(relay, walletShort);
+  const missingFee = missingFeeNote(relay, walletShort);
   const transactionsTip = [
     `Your balance is in more than one note, so ${merges === 1 ? 'one transaction combines them' : `${merges} transactions combine them`} first.`,
     relay.relay === 'network' && 'Each one pays its own relayer fee.',
@@ -278,7 +278,7 @@ export function PrivateWithdraw() {
       </Reveal>
 
       {/* No relayer can take it: this changes who shows as the sender, so it stays in view above the button. */}
-      <WalletWarning text={value > 0 && run.phase === 'idle' ? wallet?.warning : null} />
+      <WalletWarning text={value > 0 && run.phase === 'idle' ? missingFee : null} />
       <ActionButton
         label={action.label}
         disabled={action.disabled}

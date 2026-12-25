@@ -49,6 +49,7 @@ import {
 } from '../lib/market';
 import { settleSmoothScroll } from '../lib/smoothScroll';
 import { useMask, useSession } from '../lib/session';
+import { useAddressName } from '../lib/usernames';
 import { usePopover } from '../lib/hooks';
 import { POPOVER, prefersReducedMotion, SPRING, tween } from '../lib/motion';
 import { shortHex } from '../lib/address';
@@ -913,6 +914,8 @@ export function Portfolio({
 }) {
   const session = useSession();
   const { connected, loadAllChains, settings, chain, walletAddress = '', walletShort } = session;
+  // Known only while the private balance is open, like the Moor address it belongs to.
+  const mine = useAddressName(chain, (session.unlocked && session.moorAddress) || null);
   // The local test chain is kept out of CHAINS; while the app runs on it, it counts here too, so this page and the
   // wallet pill in the header read the same balances.
   // With no wallet connected the page lays out a fixed sample wallet instead, labelled as one, so the layout reads
@@ -2030,6 +2033,7 @@ export function Portfolio({
             </span>
           ) : (
             <span className="pfd__who" title={walletAddress}>
+              {mine.state === 'named' && <b className="pfd__username">@{mine.name}</b>}
               <span className="pfd__addr">{address}</span>
             </span>
           )}

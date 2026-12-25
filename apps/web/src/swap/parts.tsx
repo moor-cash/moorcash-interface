@@ -192,8 +192,8 @@ export function InlineError({ text }: { text: string }) {
 }
 
 /**
- * Above the main button when no relayer can send the action. The button only names the action, so this line is what
- * tells the user, before they press it, that their wallet will show as the sender.
+ * Above the main button when the private balance cannot pay a relayer: what is missing, and that sending anyway shows
+ * the user's wallet as the sender.
  */
 export function WalletWarning({ text }: { text: string | null | undefined }) {
   return (

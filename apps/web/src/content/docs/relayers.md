@@ -51,7 +51,7 @@ If no pool trades your token for the native coin, or the chain has no relay rout
 
 In Settings, under "Who sends private transactions", you can send from your own wallet instead. You pay gas directly and there is no relayer fee. The cost is privacy: your wallet address is public as the sender of that transaction.
 
-If no relayer takes fees on that chain, or the fee can be paid neither from the token nor from private native coin, the app sends from your own wallet and says so in the review before you confirm. Cancel if you don't want that. Your saved setting does not change, and the app goes back to a relayer once one is available and its fee can be paid.
+If no relayer takes fees on that chain, or the fee can be paid neither from the token nor from private native coin, the app sends from your own wallet, and anyone can see that wallet as the sender. The button then leaves out the word "privately", and Visibility in the fees above it says so. Wait for a relayer if you don't want that. Your saved setting does not change, and the app goes back to a relayer once one is available and its fee can be paid.
 
 Sending from your own wallet always works. No relayer can stop you from using Moor.
 

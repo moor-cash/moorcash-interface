@@ -104,6 +104,24 @@
   line-height: 24px;
   font-weight: var(--fw-body);
 }
+.pfd__username {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-lg);
+  line-height: 24px;
+  font-weight: var(--fw-head);
+}
+.pfd__username + .pfd__addr {
+  font-size: var(--fs-ui);
+  line-height: 20px;
+  color: var(--ink-2);
+  /* The folded head has room for one line: the name stays, centred on the picture. */
+  opacity: calc(1 - var(--f) * 2);
+}
+.pfd__who:has(.pfd__username) {
+  transform: translate(calc(var(--f) * -24px), calc(var(--f) * 10px));
+}
 .pfd__tools {
   display: flex;
   align-items: center;
@@ -1862,10 +1880,10 @@ li.pfd__row {
     transform: scale(calc(1 - var(--f) * 0.4));
   }
   .pfd__who {
-    transform: translate(calc(var(--f) * -16px), calc(var(--f) * 10px));
-  }
-  .pfd[data-demo] .pfd__who {
     transform: translateX(calc(var(--f) * -16px));
+  }
+  .pfd__who:has(.pfd__username) {
+    transform: translate(calc(var(--f) * -16px), calc(var(--f) * 10px));
   }
   .pfd__addr {
     font-size: var(--fs-ui);

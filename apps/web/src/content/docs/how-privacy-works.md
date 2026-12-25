@@ -46,12 +46,24 @@ These help:
 - Wait, and let other activity pass between deposit and withdrawal.
 - Use round, common amounts.
 - Withdraw to a fresh wallet.
-- Use a relayer, and read the review: if the app has to send from your own wallet, it says so there.
+- Use a relayer. Before you send, open the fees above the button: Visibility says whether a relayer or your own wallet sends the transaction.
 - Use your own RPC node or a VPN. The node sees your IP address next to the transactions you send, even when a relayer sends them.
 
 Moor does not measure your privacy for you and does not promise anonymity. Treat it as a tool that removes some links, and assume that a determined observer with enough data can still guess some of them.
 
 ## Who can see what
+
+<!-- with usernames -->
+
+| Party               | Sees                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Anyone on chain     | Everything under "What is public"                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| The relayer you use | Your IP address and the transaction it sends for you. It cannot spend your funds or change where they go.                                                                                                                                                                                                                                                                                                                                            |
+| Your RPC node       | Your IP address; your wallet address when the app reads your public balance; each private transaction you send, because the app checks it with the node before sending and then asks whether it landed. This holds even when a relayer sends it.                                                                                                                                                                                                     |
+| The person you pay  | The amount and the memo of the note you sent them                                                                                                                                                                                                                                                                                                                                                                                                    |
+| Moor                | The list of usernames, which is public. The usernames server also sees your IP address when the app loads that list or checks a name, and your full Moor address while you set one; it keeps neither. If the draw gives you Moor's relayer, that relayer sees your IP address and when you sent, and keeps no logs. The web host that serves the app sees your IP address and which files were requested. See the [Privacy Policy](/privacy-policy). |
+
+<!-- without usernames -->
 
 | Party               | Sees                                                                                                                                                                                                                                                                     |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -60,6 +72,8 @@ Moor does not measure your privacy for you and does not promise anonymity. Treat
 | Your RPC node       | Your IP address; your wallet address when the app reads your public balance; each private transaction you send, because the app checks it with the node before sending and then asks whether it landed. This holds even when a relayer sends it.                         |
 | The person you pay  | The amount and the memo of the note you sent them                                                                                                                                                                                                                        |
 | Moor                | Only what any relayer sees, and only if the draw gives you Moor's relayer: your IP address and when you sent. It keeps no logs of them. The web host that serves the app sees your IP address and which files were requested. See the [Privacy Policy](/privacy-policy). |
+
+<!-- end -->
 
 ## Before real funds
 

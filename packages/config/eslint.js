@@ -10,6 +10,7 @@ export const ignores = {
   ignores: [
     '**/node_modules/**',
     '**/dist/**',
+    '**/.wrangler/**',
     '**/build/**',
     '**/coverage/**',
     '**/.turbo/**',

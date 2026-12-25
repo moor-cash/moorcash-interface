@@ -12,21 +12,50 @@ Moor is live on Robinhood Chain. The other chains are not open yet. This policy 
 
 ## Summary
 
+<!-- with usernames -->
+
+- The Interface runs in your browser and keeps what it needs on your device. We run one server, for optional usernames, and plan to run one relayer, which has not started yet. Neither keeps your IP address.
+- If you set a username, our server keeps the name, a fingerprint of your Moor address and a signature, and publishes them. It never keeps the address itself. Without a username, we hold nothing about you.
+- We have no accounts, no email list, no analytics in the app, no advertising and no cookies.
+- Your browser also talks directly to services we do not run: blockchain nodes, a price feed, a trading volume feed, other relayers and the web host that serves the files. Each of them can see your IP address.
+- Anything you do on a blockchain is public and permanent. Moor hides some links between transactions, not all of them.
+- We do not sell what we hold. A username is permanent, so choose one you are happy to keep.
+
+<!-- without usernames -->
+
 - The Interface runs in your browser and keeps what it needs on your device. The only server we plan to run is one relayer, which has not started yet. Once it does, it will see the IP address and timing of the requests it serves and keep no logs of them.
 - We have no accounts, no sign-up, no email list, no analytics in the app, no advertising and no cookies.
 - Your browser also talks directly to services we do not run: blockchain nodes, a price feed, a trading volume feed, other relayers and the web host that serves the files. Each of them can see your IP address.
 - Anything you do on a blockchain is public and permanent. Moor hides some links between transactions, not all of them.
 - Because we hold no personal data, there is nothing for us to sell, share, hand over or delete.
 
+<!-- end -->
+
 ## 1.0 What information we collect
 
 ### 1.1 Information you provide
 
+<!-- with usernames -->
+
+The only thing you can give us is a username, which is optional (section 1.5). The Services have no other form and no contact address that sends information to us. If you open an issue or a discussion on GitHub at https://github.com/moor-cash, what you write is public on GitHub and handled under GitHub's own terms and privacy statement. Do not post wallet addresses, transaction details or anything else you want to keep private there.
+
+<!-- without usernames -->
+
 The Services have no forms, no sign-up and no contact address that sends information to us. If you open an issue or a discussion on GitHub at https://github.com/moor-cash, what you write is public on GitHub and handled under GitHub's own terms and privacy statement. Do not post wallet addresses, transaction details or anything else you want to keep private there.
+
+<!-- end -->
 
 ### 1.2 Information collected automatically
 
+<!-- with usernames -->
+
+We collect nothing automatically. The Interface does not send your wallet address, balances, keys or transaction history to us. Our usernames server receives what section 1.5 describes. The relayer we plan to run will receive only what section 1.3 describes, when the Interface picks it to send a transaction for you.
+
+<!-- without usernames -->
+
 We collect nothing automatically. The Interface does not send your wallet address, balances, keys or transaction history to us. The one server we plan to run is a relayer, and it will receive only what section 1.3 describes, when the Interface picks it to send a transaction for you.
+
+<!-- end -->
 
 The Interface does keep some information in your own browser so it works after a reload. It stays on your device and never reaches us:
 
@@ -49,7 +78,15 @@ The web host that serves the Interface can see your IP address and which files y
 
 ### 1.3 Information seen by third-party services
 
+<!-- with usernames -->
+
+The Interface contacts other parties to do its job. Apart from our own usernames server and relayer, none of them is run by Moor, and each follows its own privacy practices. The Interface sends no cookies with these requests and tells your browser not to pass on the page address.
+
+<!-- without usernames -->
+
 The Interface contacts other parties to do its job. Apart from our own relayer, none of them is run by Moor, and each follows its own privacy practices. The Interface sends no cookies with these requests and tells your browser not to pass on the page address.
+
+<!-- end -->
 
 - **Blockchain nodes (RPC providers).** To show balances, read the private pool, look up a token you add by address and get swap quotes, the Interface calls a public node for the chain you picked. If that node does not answer within a few seconds, the Interface asks a second public node run by someone else, and that node then sees what the first one would have seen. The Docs name these nodes under Supported chains. Swap quotes come from Uniswap's quoter contracts read through that node, so the node sees which pair and amount you are pricing; no Uniswap or other price service is asked. You can replace the default node with any `https://` node in Settings. The node sees your IP address and every request. When the Interface reads your public wallet balance, the request contains your wallet address. When you send a private transaction, the Interface checks it with the node first and then asks whether it landed, so the node can link your IP address to that transaction even when a relayer sends it. While no node answers, the Interface keeps asking until one does or you close the page.
 - **Your wallet.** Your browser wallet (MetaMask, Rabby, Coinbase Wallet or another extension) is separate software with its own policy. When you deposit, or send a private transaction yourself, your wallet sends it through whatever node it is set up to use.
@@ -73,11 +110,33 @@ Blockchains are public records that anyone can read, forever. Neither Moor nor a
 
 These stay hidden inside the pool: who sent to whom, the amount of a Private Send, and which deposit a withdrawal came from. How well they stay hidden depends on how many people use the pool and how you use it. The [How privacy works](/docs/how-privacy-works) page explains this in detail.
 
+<!-- with usernames -->
+
+### 1.5 Usernames
+
+A username is a name people can check before they pay your Moor address. You do not need one. We run the usernames server at `names.moor.cash`, hosted by Cloudflare.
+
+- **What we keep and publish:** the name, the chain, a fingerprint of your Moor address and a signature that proves the name belongs to it. Anyone can download this list. Nobody can turn a fingerprint back into an address, but anyone who already has your Moor address can find its name.
+- **What the server sees and does not keep:** your full Moor address and IP address while it handles a request to set a name, and your IP address when the Interface checks whether a name is free or loads the list. It counts requests per IP address in memory to limit abuse, and keeps no logs. Cloudflare sees your IP address too.
+- **Looking up a name:** the Interface downloads the whole list for the chain and searches it on your device. We never learn which address you looked up. The names of addresses you paid are kept only in your encrypted private balance cache.
+- **Using one name on two chains:** you sign with both addresses, and the list then shows that both belong to the same person.
+- **It is permanent:** you set a name once, and the app has no way to change or remove it. We take a name off the list only when it breaks the Terms or the law requires it, which includes a valid request to delete your data. The name itself then stays reserved so nobody else can use it to pass as you, and the database's own recovery history can hold the removed entry for up to 30 days.
+
+<!-- end -->
+
 ## 2.0 How we use your information
 
 ### 2.1 Running the Interface
 
+<!-- with usernames -->
+
+Everything the Interface needs, it handles in your browser: your settings, your encrypted balance cache and your keys while unlocked. We do not receive or use any of it. If you set a username, we use it only to show the name to people who have your Moor address.
+
+<!-- without usernames -->
+
 Everything the Interface needs, it handles in your browser: your settings, your encrypted balance cache and your keys while unlocked. We do not receive or use any of it.
+
+<!-- end -->
 
 ### 2.2 Your keys
 
@@ -99,19 +158,43 @@ We do not send emails, newsletters or notifications, and we have no list to send
 
 ### 2.6 Legal requests
 
+<!-- with usernames -->
+
+The data we hold about users is the public list of usernames, which anyone can already download, the names we had to take down, and up to 30 days of the database's own recovery history. None of it contains a Moor address, wallet address or IP address, so we have none of those to hand over in response to a legal request. We may have to take a username down when the law requires it. We cannot freeze, move or reveal funds in the Protocol, because the contracts give nobody that power. Changing the contracts takes a vote of Moor token holders and a 5-day wait, which a legal request to us cannot shortcut.
+
+<!-- without usernames -->
+
 We hold no personal data, so we have none to hand over in response to a legal request. We also cannot freeze, move or reveal funds in the Protocol, because the contracts give nobody that power. Changing the contracts takes a vote of Moor token holders and a 5-day wait, which a legal request to us cannot shortcut.
+
+<!-- end -->
 
 Nobody from Moor will ever ask you for your wallet's recovery phrase, your private keys or your "Moor account key" signature. Anyone who asks is trying to steal from you.
 
 ### 2.7 Legal bases for processing (EEA, UK and Switzerland)
 
+<!-- with usernames -->
+
+If you set a username, we keep and publish it because you asked us to, after the app told you that it is permanent. Your IP address is handled only while a request is served, to answer it and to limit abuse, and no record of it is kept. The same goes for our relayer, once it runs. The items stored in your browser are kept on your own device, only because the Interface cannot work without them, and you can delete them at any time. Where a third party such as an RPC node, relayer, price feed or web host processes your data, it does so as a separate controller under its own policy.
+
+<!-- without usernames -->
+
 We keep no personal data on our servers. Our relayer, once it runs, handles your IP address only while it sends a transaction you asked for, and keeps no record of it. The items stored in your browser are kept on your own device, only because the Interface cannot work without them, and you can delete them at any time. Where a third party such as an RPC node, relayer, price feed or web host processes your data, it does so as a separate controller under its own policy.
+
+<!-- end -->
 
 ## 3.0 How we share your information
 
 ### 3.1 Service providers
 
+<!-- with usernames -->
+
+Cloudflare hosts the usernames server and its database for us. The other parties your browser contacts are listed in section 1.3. They are not our processors, and we do not pass them anything about you.
+
+<!-- without usernames -->
+
 We have no service providers that receive your data. The parties your browser contacts are listed in section 1.3. They are not our processors, and we do not pass them anything about you.
+
+<!-- end -->
 
 ### 3.2 Blockchain networks
 
@@ -119,11 +202,27 @@ When you deposit, send, swap or withdraw, the transaction is broadcast to a publ
 
 ### 3.3 Legal requirements
 
+<!-- with usernames -->
+
+Beyond what section 2.6 lists, we have no user data to disclose. If we are asked for more, the honest answer is that we do not have it.
+
+<!-- without usernames -->
+
 We have no user data to disclose. If we are asked for information, the honest answer is that we do not have it.
+
+<!-- end -->
 
 ### 3.4 With your consent
 
+<!-- with usernames -->
+
+If you set a username, you ask us to publish it. We share nothing else, because we receive nothing else to share.
+
+<!-- without usernames -->
+
 We do not share information with anyone, with or without consent, because we do not receive any.
+
+<!-- end -->
 
 ### 3.5 Aggregated data
 
@@ -131,7 +230,15 @@ We do not build aggregated or anonymised statistics about users. Anyone can stud
 
 ### 3.6 No sale of personal information
 
+<!-- with usernames -->
+
+We do not sell personal information.
+
+<!-- without usernames -->
+
 We do not sell personal information. We have none to sell.
+
+<!-- end -->
 
 ## 4.0 Cookies and browser storage
 
@@ -151,6 +258,18 @@ You can delete everything the Interface stores by clearing the Moor app's site d
 
 ### 5.1 Retention periods
 
+<!-- with usernames -->
+
+- **Keys:** in memory only, until you lock, close the tab or auto-lock runs.
+- **Settings and the encrypted balance cache:** on your device until you clear them.
+- **Web host logs:** kept by Cloudflare under its own policy.
+- **Our relayer:** nothing. It keeps no logs of the requests it serves.
+- **Usernames:** for as long as we run the service. One that had to be taken down leaves the list, the name alone stays reserved, and the database's recovery history lasts up to 30 days.
+- **Third-party services:** kept by each service under its own policy.
+- **Blockchain data:** permanent. Nobody can delete it.
+
+<!-- without usernames -->
+
 - **Keys:** in memory only, until you lock, close the tab or auto-lock runs.
 - **Settings and the encrypted balance cache:** on your device until you clear them.
 - **Web host logs:** kept by Cloudflare under its own policy.
@@ -158,9 +277,19 @@ You can delete everything the Interface stores by clearing the Moor app's site d
 - **Third-party services:** kept by each service under its own policy.
 - **Blockchain data:** permanent. Nobody can delete it.
 
+<!-- end -->
+
 ## 6.0 International data transfers
 
+<!-- with usernames -->
+
+The usernames server runs on Cloudflare's network, so a request is handled in a data centre near you and the list is stored in one of Cloudflare's regions. The list is public everywhere. The RPC nodes, other relayers, price feed and web host your browser contacts may be in any country, and their own policies apply.
+
+<!-- without usernames -->
+
 We do not transfer your data anywhere, because we keep none of it. The RPC nodes, other relayers, price feed and web host your browser contacts may be in any country, and their own policies apply.
+
+<!-- end -->
 
 ## 7.0 Data security
 
@@ -187,21 +316,53 @@ No software is perfectly secure. The [Security](/docs/security) page explains ho
 
 ### 8.1 General rights
 
+<!-- with usernames -->
+
+Depending on where you live, you may have the right to access, correct, delete or move personal data held about you. If you set a username, it is the only thing we hold about you, and you can see it in Settings. The app cannot remove it, but where the law gives you a right to have it deleted, open an issue at https://github.com/moor-cash that names the username, and we will ask you to prove it is yours before we take it off the list. The name alone then stays reserved, so nobody else can use it to pass as you. The data in your browser is under your control: clear the Moor app's site data to remove it. For data held by an RPC node, relayer, the price feed, your wallet or the web host, contact that party.
+
+<!-- without usernames -->
+
 Depending on where you live, you may have the right to access, correct, delete or move personal data held about you. We hold none, so there is nothing for us to give you, correct or delete. The data in your browser is under your control: clear the Moor app's site data to remove it. For data held by an RPC node, relayer, the price feed, your wallet or the web host, contact that party.
+
+<!-- end -->
 
 If you think we hold something about you, open an issue at https://github.com/moor-cash and we will look into it.
 
 ### 8.2 California residents
 
+<!-- with usernames -->
+
+We do not sell or share personal information as the California Consumer Privacy Act defines those terms. The only thing we collect is a username, if you set one. You will not be treated differently for asking about your rights.
+
+<!-- without usernames -->
+
 We do not sell or share personal information as the California Consumer Privacy Act defines those terms, and we do not collect the categories of personal information the Act covers. You will not be treated differently for asking about your rights.
+
+<!-- end -->
 
 ### 8.3 EEA, UK and Swiss residents
 
+<!-- with usernames -->
+
+The rights in section 8.1 apply. A username is the only personal data we keep on any system we run, our relayer included, and section 8.1 says how to have it deleted. You may also contact your local data protection authority.
+
+<!-- without usernames -->
+
 The rights in section 8.1 apply. Because we keep no personal data on any system we run, our relayer included, we are not able to act on a request beyond confirming that we hold nothing. You may also contact your local data protection authority.
+
+<!-- end -->
 
 ### 8.4 Residents of other U.S. states
 
+<!-- with usernames -->
+
+Residents of states with their own privacy laws have rights similar to those in section 8.1, and our answer is the same. If you disagree with how we answered a request, reply on the same GitHub issue and we will review it again.
+
+<!-- without usernames -->
+
 Residents of states with their own privacy laws have rights similar to those in section 8.1. Our answer is the same: we hold no personal data about you. If you disagree with how we answered a request, reply on the same GitHub issue and we will review it again.
+
+<!-- end -->
 
 ## 9.0 Marketing communications
 
@@ -213,7 +374,15 @@ The Services link to and rely on services we do not run, such as block explorers
 
 ## 11.0 Children's privacy
 
+<!-- with usernames -->
+
+The Services are not meant for anyone under 18. We do not ask for anyone's age. If you think a child has set a username, open an issue at https://github.com/moor-cash and we will remove it.
+
+<!-- without usernames -->
+
 The Services are not meant for anyone under 18. We collect no data, so we hold none about children either.
+
+<!-- end -->
 
 ## 12.0 Changes to this Privacy Policy
 
@@ -231,7 +400,15 @@ Moor has no email address and no mailing address. To ask about this policy, open
 
 ### 15.1 Pseudonymous addresses
 
-Wallet addresses and Moor addresses do not carry your name, but they are not anonymous. Anyone who links an address to you, for example through an exchange account, can follow its public activity on the chain. The Interface makes a fresh Moor address whenever you ask, so you can give a different one to each person who pays you.
+<!-- with usernames -->
+
+Wallet addresses do not carry your name, and a Moor address carries only a username you chose to set, but they are not anonymous. Anyone who links a wallet address to you, for example through an exchange account, can follow its public activity on the chain. Your wallet has one Moor address on each chain and it stays the same, so people you give it to can tell that it is the same address. If you set a username, they see that too.
+
+<!-- without usernames -->
+
+Wallet addresses and Moor addresses do not carry your name, but they are not anonymous. Anyone who links a wallet address to you, for example through an exchange account, can follow its public activity on the chain. Your wallet has one Moor address on each chain and it stays the same, so people you give it to can tell that it is the same address.
+
+<!-- end -->
 
 ### 15.2 Automated decision-making
 

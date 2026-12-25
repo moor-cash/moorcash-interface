@@ -38,11 +38,27 @@ A deposit is public: anyone can see your wallet address, the token and the amoun
 
 ## 3. Receive
 
-Open Receive to get a Moor address. It is long and starts with a short chain prefix. Give it to whoever is paying you. The app makes a fresh one whenever you ask, so you can give a different address to each person.
+Open Wallet to copy your Moor address. It is long and starts with a short chain prefix. Give it to whoever is paying you. Your wallet has one on each chain and it stays the same, so people you give it to can tell that it is the same address.
+
+<!-- with usernames -->
+
+### Set a username
+
+A username is optional. Open Settings, type a name under Username and choose Set username. The app asks once more, because a username is permanent: you cannot change or remove it later. Setting it takes a second, costs nothing and sends no transaction. Within about ten minutes, anyone who enters your Moor address sees the name before they pay.
+
+The name belongs to one address on one chain. To use it on another chain, switch to that chain, open Settings and choose Use it here too. The public list then shows that both addresses are yours.
+
+<!-- end -->
 
 ## 4. Private Send
 
 Paste a Moor address and an amount. The app builds a proof in your browser. There is no Moor fee. Who received it and how much stay hidden. Who sent it stays hidden too when a relayer sends it; send from your own wallet and that wallet is public.
+
+<!-- with usernames -->
+
+If the address has a username, a line under the field says who you are sending to. Ask them once whether that is their name. The payment always goes to the address, so one without a username works just as well.
+
+<!-- end -->
 
 Private Send only takes Moor addresses. To pay an ordinary 0x wallet, use Withdraw.
 
@@ -60,7 +76,7 @@ Send funds from your private balance to any wallet, your own included. The Moor 
 
 By default the app picks a relayer to send private transactions for you, so your wallet does not appear on chain. The relayer charges a fee, which on Robinhood Chain comes out of what you swap, send or withdraw, so you do not need to deposit ETH first. You can turn this off in Settings and send from your own wallet instead. Your wallet then shows up as the sender.
 
-If no relayer takes fees on that chain, or the fee can be paid neither from the token nor from private native coin, the app sends from your own wallet and says so in the review before you confirm. Cancel if you don't want that. See [Relayers](/docs/relayers).
+If no relayer takes fees on that chain, or the fee can be paid neither from the token nor from private native coin, the app sends from your own wallet, and anyone can see that wallet as the sender. The button then leaves out the word "privately", and Visibility in the fees above it says so. Wait for a relayer if you don't want that. See [Relayers](/docs/relayers).
 
 ## Lock when you are done
 

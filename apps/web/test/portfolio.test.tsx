@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -34,6 +34,11 @@ vi.mock('../src/lib/session', () => ({
   useSession: () => session,
   useMask: () => (text: string) => (session.settings.hideBalances ? '••••' : text),
 }));
+
+const name: { now: { state: string; name?: string } } = vi.hoisted(() => ({
+  now: { state: 'none' },
+}));
+vi.mock('../src/lib/usernames', () => ({ useAddressName: () => name.now }));
 
 const { Portfolio } = await import('../src/swap/Portfolio');
 
@@ -110,6 +115,17 @@ describe('portfolio dashboard', () => {
     const tabs = screen.getAllByRole('tab');
     expect(tabs.map((t) => t.textContent)).toEqual(['Overview', 'Tokens', 'Activity']);
     expect(tabs[0]).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('puts the username above the wallet, and nothing there without one', () => {
+    name.now = { state: 'named', name: 'linh.tran' };
+    renderPage();
+    const who = document.querySelector('.pfd__who')!;
+    expect([...who.children].map((e) => e.textContent)).toEqual(['@linh.tran', '0x0000…00a1']);
+    name.now = { state: 'none' };
+    cleanup();
+    renderPage();
+    expect(document.querySelector('.pfd__who')).toHaveTextContent(/^0x0000…00a1$/);
   });
 
   it('lists held tokens by value, with the networks each sits on', () => {

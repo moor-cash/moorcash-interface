@@ -18,6 +18,7 @@ import { Listbox } from './Listbox';
 import { Drawer } from './Panels';
 import { Shield } from './Shield';
 import { Reveal, SlideThumb, Swap } from './Presence';
+import { UsernameSetting } from './UsernameSetting';
 import { useTheme, type ThemePref } from '../theme';
 
 const AUTO_LOCK: { value: Settings['autoLock']; label: string }[] = [
@@ -113,6 +114,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
 
   return (
     <Drawer title="Settings" onClose={onClose}>
+      <UsernameSetting />
       <section className="set">
         <h3>Who sends private transactions</h3>
         <div className="set__options" role="radiogroup" aria-label="Who sends private transactions">

@@ -151,3 +151,161 @@
     transform: none;
   }
 }
+
+/* ---- Usernames ---- */
+/* A complete address folds into its two ends in its field; whose it is stands under the field. */
+.addr {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+.addr.is-folded input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  color: transparent;
+  caret-color: transparent;
+}
+.addr.is-folded input::selection {
+  color: transparent;
+}
+.addr__short {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  align-content: center;
+  column-gap: 8px;
+  min-width: 0;
+  min-height: 32px;
+  font-size: var(--fs-base);
+  line-height: 24px;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.fanout__row .addr__short {
+  min-height: 40px;
+  padding: 0 12px;
+  font-size: var(--fs-ui);
+}
+.vouch {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 0 16px;
+  font-size: var(--fs-ui);
+  color: var(--ink);
+  cursor: pointer;
+}
+.vouch input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--ink);
+  cursor: pointer;
+}
+.fanout__row:has(> .fanout__who) {
+  flex-wrap: wrap;
+}
+.fanout__who {
+  display: grid;
+  gap: 2px;
+  flex-basis: 100%;
+  margin: 0;
+  padding: 0 2px 2px;
+  font-size: var(--fs-xs);
+  line-height: 16px;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.fanout__who p {
+  margin: 0;
+}
+.sending-to {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: var(--fs-xs);
+  line-height: 16px;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+/* In Send the line sits on a tray that shows under the address box, so it belongs to the box without being in it. */
+.xfer-tray {
+  border-radius: var(--r-lg);
+  transition: background-color var(--d-fast) var(--ease-out);
+}
+.xfer-tray[data-open] {
+  background: color-mix(in srgb, var(--trade-out) 55%, transparent);
+}
+.xfer-tray .sending-to {
+  padding: 8px 16px;
+}
+.sending-to svg {
+  flex: none;
+}
+.sending-to b {
+  font-weight: var(--fw-head);
+  color: var(--ink);
+}
+.fanout__who[data-tone='error'] .fanout__hint {
+  color: var(--danger);
+}
+.hist__payee {
+  display: inline-grid;
+  justify-items: end;
+}
+.hist__payee b {
+  font-weight: var(--fw-head);
+}
+
+/* Settings */
+.set__tag {
+  margin-left: 4px;
+  font-size: var(--fs-xs);
+  font-weight: 450;
+  color: var(--ink-2);
+}
+.uname {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+.uname__at {
+  position: absolute;
+  inset: 0 auto 0 14px;
+  display: flex;
+  align-items: center;
+  font-size: var(--fs-base);
+  color: var(--ink-3);
+  pointer-events: none;
+}
+.uname .field {
+  width: 100%;
+  padding-left: 32px;
+}
+.uname-set {
+  overflow-wrap: anywhere;
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-head);
+}
+.uname-ask {
+  display: grid;
+  gap: 10px;
+}
+.fanout__who .vouch {
+  min-height: 32px;
+  padding: 0;
+}
+
+/* The wallet card sets the name over the address it belongs to. */
+.wcard__name {
+  display: block;
+  font-weight: var(--fw-head);
+}

@@ -21,7 +21,7 @@ On a public blockchain, everyone can see what your wallet holds and everyone you
 ## What you can do
 
 - **Deposit** tokens from your wallet into your private balance. 0.15% Moor fee.
-- **Receive** to a fresh Moor address whenever you ask for one.
+- **Receive** to your Moor address, which stays the same on each chain.
 - **Private Send** to another Moor address. Free. Recipient and amount stay hidden; so does the sender when a relayer sends it.
 - **Private Swap** one token for another inside your private balance, through Uniswap. 0.20% Moor fee.
 - **Withdraw** to any wallet, your own included. 0.15% Moor fee.

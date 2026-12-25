@@ -1,6 +1,16 @@
-import { CloseCircleBold, CloseLinear } from '../components/icons';
-import { useContext, useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { CloseCircleBold, CloseLinear, UserCircleBold } from '../components/icons';
 import {
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type InputHTMLAttributes,
+  type MouseEvent,
+  type ReactNode,
+  type Ref,
+} from 'react';
+import {
+  chainOf,
   stableFor,
   fmt,
   usdOf,
@@ -11,6 +21,9 @@ import {
 } from '../lib/market';
 import { plainSymbol } from '../lib/tokens';
 import { usePoolLive } from '../lib/pool';
+import { shortMoor } from '../lib/address';
+import { recipientHints, useRecipient } from '../lib/recipient';
+import { usernamesOn } from '../lib/usernames';
 import { useSession, type NewActivity } from '../lib/session';
 import { useChainReset } from '../lib/useChainReset';
 import { InfoTip, Term } from '../components/InfoTip';
@@ -30,7 +43,7 @@ import {
   senderNote,
   useFeePricing,
   useRelay,
-  walletChoice,
+  missingFeeNote,
 } from './privacy';
 import {
   localToken,
@@ -123,6 +136,68 @@ export function Hint({
   );
 }
 
+type AddressInputProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange'> & {
+  value: string;
+  onChange: (value: string) => void;
+  /** Both ends of a complete address, shown while it is not being edited. */
+  short?: string | undefined;
+  ref?: Ref<HTMLInputElement>;
+};
+
+/** An address field that folds a complete address into its short form, at once when it is pasted. */
+function AddressInput({ value, onChange, short, className, ref, ...rest }: AddressInputProps) {
+  const [editing, setEditing] = useState(false);
+  const folded = !editing && !!short;
+  return (
+    <span className={folded ? 'addr is-folded' : 'addr'}>
+      <input
+        {...rest}
+        ref={ref}
+        className={className}
+        spellCheck={false}
+        autoComplete="off"
+        autoCapitalize="off"
+        autoCorrect="off"
+        value={value}
+        onChange={(e) => {
+          // Pasted, or filled in from outside: nobody is typing in it.
+          const { inputType } = e.nativeEvent as InputEvent;
+          setEditing(e.target === document.activeElement && inputType !== 'insertFromPaste');
+          onChange(e.target.value);
+        }}
+        onFocus={() => setEditing(true)}
+        onClick={() => setEditing(true)}
+        onKeyDown={(e) => {
+          // The caret is about to move through the text, so the text has to be there.
+          if (/^(Arrow(Left|Right)|Home|End)$/.test(e.key)) setEditing(true);
+        }}
+        onBlur={() => setEditing(false)}
+      />
+      {folded && (
+        <span className="addr__short" aria-hidden="true">
+          {short}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** Says whose address it is, when it carries a username. */
+function SendingTo({ id, name }: { id: string; name: string | null | undefined }) {
+  return (
+    <p id={id} className="sending-to" role="status">
+      {name && (
+        <>
+          <UserCircleBold size={16} aria-hidden="true" />
+          <span>
+            You’re sending to <b>@{name}</b>
+          </span>
+        </>
+      )}
+    </p>
+  );
+}
+
 type AddressWellProps = {
   id: string;
   label: string;
@@ -143,6 +218,8 @@ type AddressWellProps = {
   hintTone?: 'error' | undefined;
   /** A short form of a complete address ("0xf39F…2266 · You"), shown while the field is not being edited. */
   display?: string | undefined;
+  /** The username the address carries, named right under the box. */
+  person?: string | null | undefined;
 };
 
 /** A recipient panel: label row, the address with a clear button at its end, and a hint once something is typed. */
@@ -160,67 +237,66 @@ export function AddressWell({
   hints,
   hintTone,
   display,
+  person,
 }: AddressWellProps) {
   const input = useRef<HTMLInputElement>(null);
-  const [editing, setEditing] = useState(false);
-  const short = !editing && !!display;
   // The whole panel is the field's hit area, like the amount panel; controls inside keep their own clicks.
   const focusField = (e: MouseEvent<HTMLDivElement>) => {
     if ((e.target as Element).closest('button, a, input, label')) return;
     input.current?.focus();
   };
   return (
-    <div className="well well--field xfer" data-refused={refused || undefined} onClick={focusField}>
-      <div className="well__top">
-        <span className="xfer__label">
-          <label className="well__label" htmlFor={id}>
-            {label}
-          </label>
-          {tip && <InfoTip label="Which addresses work here?">{tip}</InfoTip>}
-        </span>
-        {aside}
-      </div>
-      <div className="xfer-field">
-        <span className="xfer-field__box">
-          <input
+    <div className="xfer-tray" data-open={!!person || undefined}>
+      <div
+        className="well well--field xfer"
+        data-refused={refused || undefined}
+        onClick={focusField}
+      >
+        <div className="well__top">
+          <span className="xfer__label">
+            <label className="well__label" htmlFor={id}>
+              {label}
+            </label>
+            {tip && <InfoTip label="Which addresses work here?">{tip}</InfoTip>}
+          </span>
+          {aside}
+        </div>
+        <div className="xfer-field">
+          <AddressInput
             ref={input}
             id={id}
             name={id}
-            className={short ? 'field xfer-field__input is-short' : 'field xfer-field__input'}
+            className="field xfer-field__input"
             placeholder={placeholder}
-            spellCheck={false}
-            autoComplete="off"
-            autoCapitalize="off"
-            autoCorrect="off"
             value={value}
-            onChange={(e) => onChange(e.target.value)}
-            onFocus={() => setEditing(true)}
-            onBlur={() => setEditing(false)}
+            onChange={onChange}
+            short={display}
             aria-invalid={invalid}
-            aria-describedby={hint ? `${id}-hint` : undefined}
+            aria-describedby={
+              [person && `${id}-person`, hint && `${id}-hint`].filter(Boolean).join(' ') ||
+              undefined
+            }
           />
-          {short && (
-            <span className="xfer-field__short" aria-hidden="true">
-              {display}
-            </span>
+          {value && (
+            <button
+              type="button"
+              className="xfer-field__clear"
+              aria-label="Clear address"
+              onClick={() => {
+                onChange('');
+                input.current?.focus();
+              }}
+            >
+              <CloseCircleBold size={20} />
+            </button>
           )}
-        </span>
-        {value && (
-          <button
-            type="button"
-            className="xfer-field__clear"
-            aria-label="Clear address"
-            onClick={() => {
-              onChange('');
-              input.current?.focus();
-            }}
-          >
-            <CloseCircleBold size={20} />
-          </button>
-        )}
+        </div>
+        <Reveal show={!!hint}>
+          <Hint id={`${id}-hint`} text={hint} reserve={hints} tone={hintTone} />
+        </Reveal>
       </div>
-      <Reveal show={!!hint}>
-        <Hint id={`${id}-hint`} text={hint} reserve={hints} tone={hintTone} />
+      <Reveal show={!!person}>
+        <SendingTo id={`${id}-person`} name={person} />
       </Reveal>
     </div>
   );
@@ -243,6 +319,102 @@ const rowMotion = {
   },
 };
 
+/** The address is one the payment can go to, and the person has settled any doubt about whose it is. */
+export type Payee = { ok: boolean; name: string | null };
+
+/** One recipient of a swap: the address, its amount, and under them what to check about the address. */
+function PayeeRow({
+  n,
+  row,
+  setRow,
+  symbol,
+  placeholder,
+  isValid,
+  onChecked,
+  onRemove,
+}: {
+  n: number;
+  row: Recipient;
+  setRow: (patch: Partial<Recipient>) => void;
+  symbol: string;
+  placeholder: string;
+  isValid: (address: string) => boolean;
+  onChecked: (address: string, payee: Payee) => void;
+  /** Absent while it is the only row. */
+  onRemove: (() => void) | undefined;
+}) {
+  const typed = row.address.trim();
+  const whole = isValid(typed);
+  const check = useRecipient(whole ? typed : null);
+  const [vouched, setVouched] = useState('');
+  const name = check?.name ?? null;
+  const unsure = !!check?.clash && vouched !== typed;
+  const ok = whole && !check?.wrong && !check?.waiting && !unsure;
+  useEffect(() => {
+    if (typed) onChecked(typed, { ok, name });
+  }, [typed, ok, name, onChecked]);
+  const wrong = !!typed && (!whole || !!check?.wrong);
+  return (
+    <>
+      <AddressInput
+        className="field"
+        name={`fanout-address-${n}`}
+        placeholder={placeholder}
+        aria-label={`Moor address ${n}`}
+        aria-invalid={wrong}
+        aria-describedby={name || check?.hint ? `fanout-name-${n} fanout-check-${n}` : undefined}
+        value={row.address}
+        onChange={(address) => setRow({ address })}
+        short={whole && !wrong ? shortMoor(typed) : undefined}
+      />
+      <input
+        className="field fanout__amt"
+        name={`fanout-amount-${n}`}
+        inputMode="decimal"
+        placeholder={`0 ${symbol}`}
+        autoComplete="off"
+        aria-label={`Amount of ${symbol} for address ${n}`}
+        value={row.amount}
+        onChange={(e) => {
+          const v = e.target.value.replace(',', '.');
+          if (/^\d*\.?\d*$/.test(v)) setRow({ amount: v });
+        }}
+      />
+      <Pop show={!!onRemove} className="fanout__xwrap">
+        <button
+          type="button"
+          className="chip chip--xs fanout__x"
+          aria-label={`Remove address ${n}`}
+          onClick={onRemove}
+        >
+          <CloseLinear size={16} />
+        </button>
+      </Pop>
+      {check && (name || check.hint) && (
+        <div className="fanout__who" data-tone={check.tone}>
+          <SendingTo id={`fanout-name-${n}`} name={name} />
+          {check.hint && (
+            <p id={`fanout-check-${n}`} className="fanout__hint" role="status">
+              {check.hint}
+            </p>
+          )}
+          {check.clash && <Vouch on={!unsure} onChange={(on) => setVouched(on ? typed : '')} />}
+        </div>
+      )}
+    </>
+  );
+}
+
+/** The person's word that an address is the right one, where Moor sees a reason to doubt it. */
+function Vouch({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <label className="vouch">
+      <input type="checkbox" checked={on} onChange={(e) => onChange(e.target.checked)} />I asked
+      them. This is their address.
+    </label>
+  );
+}
+
 type FanoutProps = {
   on: boolean;
   onToggle: (on: boolean) => void;
@@ -251,6 +423,7 @@ type FanoutProps = {
   setRecipients: (update: (list: Recipient[]) => Recipient[]) => void;
   placeholder: string;
   isValid: (address: string) => boolean;
+  onChecked: (address: string, payee: Payee) => void;
   /** How much of the swap's output the addresses take, under the rows. */
   sum: ReactNode;
   /** Under the sum: what the addresses mean for this swap. */
@@ -266,6 +439,7 @@ export function Fanout({
   setRecipients,
   placeholder,
   isValid,
+  onChecked,
   sum,
   note,
 }: FanoutProps) {
@@ -294,40 +468,20 @@ export function Fanout({
           <AnimatePresence initial={false}>
             {recipients.map((r, i) => (
               <m.div key={r.id ?? 'first'} className="fanout__row" {...rowMotion}>
-                <input
-                  className="field"
-                  name={`fanout-address-${i + 1}`}
+                <PayeeRow
+                  n={i + 1}
+                  row={r}
+                  setRow={(patch) => setRow(i, patch)}
+                  symbol={plainSymbol(to)}
                   placeholder={placeholder}
-                  spellCheck={false}
-                  autoComplete="off"
-                  aria-label={`Moor address ${i + 1}`}
-                  value={r.address}
-                  aria-invalid={!!r.address.trim() && !isValid(r.address)}
-                  onChange={(e) => setRow(i, { address: e.target.value })}
+                  isValid={isValid}
+                  onChecked={onChecked}
+                  onRemove={
+                    recipients.length > 1
+                      ? () => setRecipients((list) => list.filter((_, k) => k !== i))
+                      : undefined
+                  }
                 />
-                <input
-                  className="field fanout__amt"
-                  name={`fanout-amount-${i + 1}`}
-                  inputMode="decimal"
-                  placeholder={`0 ${plainSymbol(to)}`}
-                  autoComplete="off"
-                  aria-label={`Amount of ${plainSymbol(to)} for address ${i + 1}`}
-                  value={r.amount}
-                  onChange={(e) => {
-                    const v = e.target.value.replace(',', '.');
-                    if (/^\d*\.?\d*$/.test(v)) setRow(i, { amount: v });
-                  }}
-                />
-                <Pop show={recipients.length > 1} className="fanout__xwrap">
-                  <button
-                    type="button"
-                    className="chip chip--xs fanout__x"
-                    aria-label={`Remove address ${i + 1}`}
-                    onClick={() => setRecipients((list) => list.filter((_, k) => k !== i))}
-                  >
-                    <CloseLinear size={16} />
-                  </button>
-                </Pop>
               </m.div>
             ))}
           </AnimatePresence>
@@ -356,7 +510,7 @@ export function Fanout({
 }
 
 export function PrivateSend() {
-  const { privateBalance, chain, walletShort, connected } = useSession();
+  const { privateBalance, chain, walletShort, connected, keepPaidName } = useSession();
   const local = useLocalAction();
   const prefix = moorPrefix(chain);
   const hints = {
@@ -380,7 +534,13 @@ export function PrivateSend() {
   const typed = to.trim();
   // A wallet can only be paid in public, and Withdraw is the one place that does it.
   const isWallet = /^0x/i.test(typed);
-  const validTo = moorAddressCheck(chain)(typed);
+  const looksWhole = moorAddressCheck(chain)(typed);
+  const check = useRecipient(looksWhole ? typed : null);
+  const validTo = looksWhole && !check?.wrong;
+  // Which address the person said they checked, so pasting another one asks again.
+  const [vouched, setVouched] = useState('');
+  const unsure = !!check?.clash && vouched !== typed;
+  const person = check?.name ?? null;
   const native = relay.native;
   const relayFee = relay.relay === 'network' ? relay.fee : 0;
   const pricing = useFeePricing(relayFee, token);
@@ -406,7 +566,7 @@ export function PrivateSend() {
   const depositForFees = useDepositForFees()(relayFees);
   const maxSend = local.pool?.spendable('send', token, relayFee) ?? balance;
   const fromWallet = relay.relay !== 'network';
-  const walletWarning = walletChoice(relay, walletShort)?.warning;
+  const walletWarning = missingFeeNote(relay, walletShort);
 
   let label = fromWallet ? 'Send' : 'Send privately';
   let disabled = false;
@@ -437,6 +597,12 @@ export function PrivateSend() {
   } else if (!validTo) {
     label = 'Check the Moor address';
     disabled = true;
+  } else if (check?.waiting) {
+    label = 'Checking the address…';
+    disabled = true;
+  } else if (unsure) {
+    label = 'Check who gets it first';
+    disabled = true;
   } else if (received <= 0) {
     label = 'Fees are more than the amount';
     disabled = true;
@@ -449,7 +615,7 @@ export function PrivateSend() {
   const send = () => {
     // Fixed at the press, so the relayer that sends it is the one whose fee the details showed.
     const drawn = drawRelay(relay);
-    const sentTo = shortTo;
+    const sentTo = person ? `@${person}` : shortTo;
     const fees = {
       moorFee: paid(0, token),
       ...relayerFeeFacts(drawn, relayerPart(drawn, transactions, own)),
@@ -457,7 +623,7 @@ export function PrivateSend() {
     const row: NewActivity = {
       scope: 'private',
       kind: 'Send',
-      title: `To ${sentTo}`,
+      title: `To ${shortTo}`,
       amount: `−${fmt(value)} ${token}`,
       status: 'Completed',
       from: PRIVATE_BALANCE,
@@ -483,6 +649,7 @@ export function PrivateSend() {
             local.relayFor(drawn),
           );
           arrived = done.received ?? arrived;
+          if (person) keepPaidName(pool, typed, person);
           return done;
         }, entry);
         return `Sent ${resultAmount(arrived)} ${token} privately to ${sentTo}.`;
@@ -532,12 +699,27 @@ export function PrivateSend() {
           run.reset();
         }}
         display={validTo ? shortTo : undefined}
+        person={person}
         invalid={!!typed && !validTo}
-        refused={isWallet}
-        hint={!typed ? '' : isWallet ? hints.wallet : validTo ? hints.valid : hints.wrong}
-        hints={Object.values(hints)}
-        hintTone={typed && !validTo ? 'error' : undefined}
+        refused={isWallet || !!check?.clash}
+        hint={
+          !typed
+            ? ''
+            : isWallet
+              ? hints.wallet
+              : (check?.hint ?? (validTo ? hints.valid : hints.wrong))
+        }
+        hints={
+          usernamesOn()
+            ? [hints.wrong, hints.wallet, ...recipientHints(chainOf(chain).name)]
+            : Object.values(hints)
+        }
+        hintTone={typed && !validTo ? 'error' : check?.tone}
       />
+
+      <Reveal show={!!check?.clash}>
+        <Vouch on={!unsure} onChange={(on) => setVouched(on ? typed : '')} />
+      </Reveal>
 
       <Reveal show={value > 0 && !isWallet}>
         <TradeSummary

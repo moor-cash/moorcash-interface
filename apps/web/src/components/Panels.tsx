@@ -55,6 +55,8 @@ import { NETWORKS } from '../lib/onchain';
 import { useMask, useSession } from '../lib/session';
 import { sanctionsBlock, useSanctions } from '../lib/sanctions';
 import { usePoolLive } from '../lib/pool';
+import { nameWhenPaid } from '../lib/recipient';
+import { useAddressName } from '../lib/usernames';
 import { shortMoor } from '../lib/address';
 import { Review } from './Review';
 import { Term } from './InfoTip';
@@ -414,6 +416,7 @@ export function WalletPanel({
   const mask = useMask();
   const live = usePoolLive();
   const openSign = useOpenSign();
+  const mine = useAddressName(chain, unlocked && moorAddress ? moorAddress : null, unlocked);
   const [moving, setMoving] = useState<Direction | null>(startWith);
   const [done, flashDone] = useFlash('');
   const finish = (message: string) => {
@@ -458,6 +461,7 @@ export function WalletPanel({
           {unlocked ? (
             <>
               <span className="wcard__val" title={moorAddress}>
+                {mine.state === 'named' && <b className="wcard__name">@{mine.name}</b>}
                 {shortMoor(moorAddress)}
               </span>
               <span className="wcard__acts">
@@ -1077,6 +1081,31 @@ function Party({
   return <Hex value={value} href={href} />;
 }
 
+/**
+ * A Moor address paid, under the username it had then. A payment sent from another device has no name kept here, so it
+ * shows the one the address has now.
+ */
+function Payee({
+  chain,
+  address,
+  time,
+}: {
+  chain: ChainId;
+  address: string;
+  time: number | undefined;
+}) {
+  const { paidNames } = useSession();
+  const kept = nameWhenPaid(paidNames[chain] ?? [], address, time);
+  const now = useAddressName(chain, kept ? null : address, !kept);
+  const name = kept ?? (now.state === 'named' ? now.name : null);
+  return (
+    <span className="hist__payee">
+      {name && <b>@{name}</b>}
+      <Hex value={address} />
+    </span>
+  );
+}
+
 const PRIVATE_TIP = 'Your balance inside the pool. Only you can see it.';
 
 function Row({
@@ -1110,6 +1139,7 @@ function HistoryDetail({ a, onBack }: { a: Activity; onBack: () => void }) {
   const selfSent =
     a.relayed === false || (a.relayed === undefined && sameAddress(a.sender, walletAddress));
   const relayer = selfSent ? '' : (a.sender ?? '');
+  const paidTo = a.kind === 'Send' && a.to?.startsWith('moor') ? a.to : null;
   return (
     <div
       className="hist-detail"
@@ -1162,7 +1192,11 @@ function HistoryDetail({ a, onBack }: { a: Activity; onBack: () => void }) {
           )}
           {a.to ? (
             <Row label="To" tip={a.to === PRIVATE_BALANCE ? PRIVATE_TIP : undefined}>
-              <Party value={a.to} explorer={explorer} />
+              {paidTo ? (
+                <Payee chain={a.chain} address={paidTo} time={a.time} />
+              ) : (
+                <Party value={a.to} explorer={explorer} />
+              )}
             </Row>
           ) : (
             // Older entries kept only their one-line summary.

@@ -194,10 +194,17 @@ export function walletChoice(relay: Relay, walletShort: string): WalletChoice | 
         : 'No relayer available',
     warning:
       relay.fallback === 'no-relayer'
-        ? `No relayer is available right now, so your own wallet sends this and pays the gas. It goes through as usual, but anyone can see ${walletShort} as the sender.`
+        ? `No relayer: anyone can see ${walletShort} sent it.`
         : `${reason} Sending it from your wallet links ${walletShort} to this transaction, and anyone can see that link onchain.`,
   };
 }
+
+/**
+ * The line above a form's button when the relayer fee cannot be paid, which the user can mend. With no relayer at all
+ * there is nothing to do about it, and the fee details say who shows as the sender.
+ */
+export const missingFeeNote = (relay: Relay, walletShort: string) =>
+  relay.fallback === 'no-native' ? walletChoice(relay, walletShort)?.warning : undefined;
 
 /** Closing clause for private actions: who appears as the sender depends on the relay setting. */
 export const senderNote = (relay: Settings['relay']) =>

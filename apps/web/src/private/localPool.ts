@@ -13,6 +13,7 @@ import {
   StoreConflictError,
   StoreError,
   TransactionBuilder,
+  PaidNames,
   WithdrawalLog,
   accountImplementationOf,
   deriveShieldedKeys,
@@ -29,6 +30,7 @@ import {
   poolReader,
   readPoolContext,
   rpcEventSource,
+  signUsername,
   tokenAssetId,
   verifyKeyRootSignatures,
   waitUntilSeen,
@@ -40,6 +42,7 @@ import {
   type FeeTerms,
   type IndexedDbStoreOptions,
   type OpenWithdrawal,
+  type PaidName,
   type PoolEventSource,
   type PlannedPayment,
   type PreparedTransaction,
@@ -50,6 +53,7 @@ import {
   type ShieldedKeys,
   type SpendPlan,
   type SwapPlan,
+  type UsernameStatement,
 } from '@moor/shielded';
 import { moorRelayFeesAbi, moorPoolAbi, moorRelayAbi, moorReserveAbi } from '@moor/contracts';
 import { swapFeeOf } from '@moor/circuits';
@@ -467,6 +471,7 @@ export async function openLocalPool(
     { wanted, onMiss: () => onSilent() },
   );
   const withdrawals = await WithdrawalLog.open(storeOptions);
+  const paidNames = await PaidNames.open(storeOptions);
   const seenPollMs = chain.id === 'local' ? 250 : 2_000;
 
   // The worker keeps the proving key after its first proof; the progress line follows the step it is on.
@@ -1390,6 +1395,14 @@ export async function openLocalPool(
     /** Where quotes come from: Uniswap's own contracts, or the local chain's TEST-ONLY router. */
     venue: chain.swap?.kind ?? null,
     mainAddress,
+    /** Signs a username statement with this address's own key (ADR-0059); the wallet is not asked. */
+    signUsername: (statement: UsernameStatement): string => {
+      if (closed) throw new Error('This private balance was closed.');
+      return signUsername(keys, mainAddress, statement);
+    },
+    /** The usernames of addresses paid from this device, kept sealed. */
+    paidNames: () => paidNames.load(),
+    savePaidName: (paid: PaidName) => paidNames.save(paid),
     balances: (): LocalBalances =>
       Object.fromEntries(
         tokens().map((t) => [t, fromUnits(scanner.balance(assetOf(t)), decimalsOf(t))]),
@@ -1787,6 +1800,7 @@ export async function openLocalPool(
       prover.terminate();
       store.close();
       withdrawals.close();
+      paidNames.close();
     },
   };
 }

@@ -82,27 +82,6 @@
 }
 
 /* ---- Recipient field ---- */
-.xfer-field__box {
-  position: relative;
-  display: flex;
-  flex: 1;
-  min-width: 0;
-}
-.well--field .field.xfer-field__input.is-short {
-  color: transparent;
-}
-.xfer-field__short {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  overflow: hidden;
-  font-size: var(--fs-base);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  color: var(--ink);
-  pointer-events: none;
-}
 #panel .xfer .kind--moor {
   color: var(--hue-green);
 }

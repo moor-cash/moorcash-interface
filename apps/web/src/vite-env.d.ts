@@ -5,6 +5,8 @@ interface ImportMetaEnv {
   readonly VITE_MOOR_REGISTRY?: string;
   /** Optional: the registry's deployment block. Set, the relayer pages count each relayer's relays from the chain. */
   readonly VITE_MOOR_REGISTRY_BLOCK?: string;
+  /** The usernames server's origin (ADR-0059); unset means the app has no usernames. */
+  readonly VITE_MOOR_NAMES_URL?: string;
   /** The ceremony coordinator's origin (ADR-0040); unset means the ceremony has not opened. */
   readonly VITE_MOOR_CEREMONY_URL?: string;
   /** Each chain's pool and its deployment block (ADR-0042); a chain opens in the app when both are set. */

@@ -43,13 +43,21 @@ No. The contracts offer no way to reverse, freeze or recover anything. A token-h
 
 ## Does Moor see my data?
 
+<!-- with usernames -->
+
+Only a username, if you set one. The app uses no analytics or cookies. Moor runs a server for usernames: it keeps the name and a fingerprint of your Moor address, never the address, and no logs. The app searches the list of names on your device, so Moor never learns whom you pay. Moor also plans to run one relayer. If the draw gives you that relayer, it will see your IP address and when you sent, like any relayer, and keep no logs of either. Your browser also talks to blockchain nodes, a price feed and relayers run by others. See the [Privacy Policy](/privacy-policy).
+
+<!-- without usernames -->
+
 No. The app uses no analytics or cookies. The only server Moor plans to run is one relayer. If the draw gives you that relayer, it will see your IP address and when you sent, like any relayer, and keep no logs of either. Your browser also talks to blockchain nodes, a price feed and relayers run by others. See the [Privacy Policy](/privacy-policy).
+
+<!-- end -->
 
 ## Do I need ETH in my private balance to send USDC?
 
 No, on Robinhood Chain. Relayers are paid in ETH, and when you hold no private ETH the app sells just enough of your USDC in the same transaction to cover the fee. The review shows what it takes before you confirm.
 
-This needs a pool that trades your token for ETH. If there is none, or the chain has no relay router yet, keep a little private native coin for the fee. Without it the app sends from your own wallet and says so in the review, which makes your wallet the public sender.
+This needs a pool that trades your token for ETH. If there is none, or the chain has no relay router yet, keep a little private native coin for the fee. Without it the app sends from your own wallet and says so above the button, which makes your wallet the public sender.
 
 ## Can I move funds between chains inside Moor?
 

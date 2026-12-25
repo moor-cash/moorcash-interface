@@ -47,7 +47,7 @@ Moor is open-source privacy software for EVM blockchains. On each chain, a set o
 Through the Interface you can:
 
 - **Deposit** tokens from your own wallet into your private balance.
-- **Receive** to a fresh Moor address whenever you ask for one.
+- **Receive** to your Moor address, which stays the same on each chain.
 - **Private Send** to another Moor address, with the recipient and amount hidden. The sender is hidden too when a relayer sends it; sent from your own wallet, that wallet is public.
 - **Private Swap** one token for another inside your private balance, through the Protocol's swap adapter, which trades on Uniswap v2, v3 and v4 pools and, through routes of calls, on other venues such as launchpad bonding curves on that chain. Any ERC-20 token that trades there can be swapped into, deposited, sent and withdrawn; a token without a reserve gets one the first time it is deposited or swapped into.
 - **Withdraw** to any wallet, your own included.
@@ -97,7 +97,7 @@ Using Moor carries real risk. By using the Services you accept these risks:
 - **Cryptographic risk.** Moor relies on Groth16, the Poseidon2 hash and standard encryption. A break in any of them, including one by a future quantum computer, could expose or endanger funds and history. The note encryption is not quantum-safe.
 - **Chain risk.** Each blockchain has operators with their own powers. On Robinhood Chain, the first chain, the operator screens transactions, can block or delay them, and can upgrade the chain itself. The same kind of risk applies to every later chain. Moor works only as well as the chain under it.
 - **Token risk.** Some token issuers can freeze addresses. If an issuer freezes the Moor reserve for its token, that token is stuck there. Other tokens are not affected. Tokens bridged by a custodian, such as Binance-Peg tokens on BNB Chain, also depend on that custodian.
-- **Relayer risk.** Any relayer, ours included, can be offline, refuse your transaction or charge more than you expect, and other relayers can log your IP address. If no relayer takes fees on a chain, or the fee can be paid neither from the token nor from your private native coin, the Interface sends from your own wallet instead and says so before you confirm. Your wallet is then the public sender.
+- **Relayer risk.** Any relayer, ours included, can be offline, refuse your transaction or charge more than you expect, and other relayers can log your IP address. If no relayer takes fees on a chain, or the fee can be paid neither from the token nor from your private native coin, the Interface sends from your own wallet instead. The fee details above the button say so, under Visibility. Your wallet is then the public sender.
 - **Unlisted tokens.** Anyone can bring any token into the Protocol, and nobody reviews it. We list a few dozen tokens because they trade the most, which is not a recommendation or a promise about any of them; every other token is one you choose at your own risk. Its contract can charge fees on transfers, change or shrink balances, block addresses, stop working or be worthless, and its name and symbol can imitate another token. The Interface labels unlisted tokens with part of their address and marks one that goes by a listed token's name, but it cannot tell an honest token from a dishonest one. Losses from a token stay with that token's reserve and its holders.
 - **Swap risk.** Private Swaps trade on Uniswap pools and launchpad curves that we do not run. A thin or manipulated market can give a bad price, a launchpad can charge taxes on early buys, cap a buy or stop trading when its token graduates, and a pool with a hook runs its own code during the swap. Your minimum output stops a swap from filling below it, and the price you are quoted can move before the swap runs. A swap through a launchpad or a hooked pool runs a list of calls you accept in the review; it can lose that swap's input but cannot reach other funds in the Protocol.
 - **Key risk.** Your keys come from your wallet's signature. If you lose that wallet, you lose your private balance. If someone gets the signature, they can see and spend your private balance on that chain.
@@ -149,6 +149,19 @@ Every transaction you confirm is final. We cannot reverse, cancel or refund it, 
 - Your keys live in your browser's memory while the Interface is unlocked. Lock it or close the tab on a shared computer.
 - You are responsible for your device, your browser, your wallet software and anything installed alongside them.
 
+<!-- with usernames -->
+
+### 4.5 Usernames
+
+You can set a username for your Moor address. It is optional and free. You set it once: it is permanent, and neither you nor the app can change or remove it. Usernames are on a public list, but only someone who has your address can tell which one is yours.
+
+- Do not take a name to pass as another person, project or company, and do not use a name that is unlawful or abusive.
+- We can take down a name that breaks these rules or that the law requires us to remove. Nobody can take it again. Your address, your balance and your payments are not affected.
+- A username helps you notice a wrong address. It is not proof of who someone is, and we do not check that. Payments go to the address, whatever the name says. Ask the person to confirm their name before you pay them for the first time.
+- We can close sign-ups or stop the service at any time. Your address keeps working without a name.
+
+<!-- end -->
+
 ## 5.0 Intellectual property rights
 
 ### 5.1 Code license
@@ -171,7 +184,15 @@ The text, design and graphics of the Interface belong to the Moor contributors u
 
 ### 6.1 Privacy Policy
 
+<!-- with usernames -->
+
+Our [Privacy Policy](/privacy-policy) explains what happens to information about you. In short, we run a server that keeps and publishes the usernames people choose to set, and plan to run one relayer. Neither keeps logs of the requests it serves.
+
+<!-- without usernames -->
+
 Our [Privacy Policy](/privacy-policy) explains what happens to information about you. In short, the only server we plan to run is one relayer, and it will keep no logs of the requests it serves.
+
+<!-- end -->
 
 ### 6.2 Blockchain transparency
 

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   fallbackNote,
+  missingFeeNote,
   feeNote,
   relayerPart,
   walletChoice,
@@ -101,11 +102,18 @@ describe('sending from the wallet', () => {
     expect(walletChoice(self, '0x1234…abcd')).toBeUndefined();
   });
 
+  it('leaves the form alone when there is no relayer, and says when the fee cannot be paid', () => {
+    expect(missingFeeNote(base, '0x1234…abcd')).toBeUndefined();
+    expect(missingFeeNote({ ...self, fallback: 'no-relayer' }, '0x1234…abcd')).toBeUndefined();
+    expect(missingFeeNote({ ...self, fallback: 'no-native' }, '0x1234…abcd')).toMatch(
+      /^No ETH in your private balance for the relayer fee\. .*0x1234…abcd/,
+    );
+  });
+
   it('blocks with the reason and warns that the wallet gets linked', () => {
     expect(walletChoice({ ...self, fallback: 'no-relayer' }, '0x1234…abcd')).toEqual({
       reason: 'No relayer available',
-      warning:
-        'No relayer is available right now, so your own wallet sends this and pays the gas. It goes through as usual, but anyone can see 0x1234…abcd as the sender.',
+      warning: 'No relayer: anyone can see 0x1234…abcd sent it.',
     });
     expect(walletChoice({ ...self, fallback: 'no-native' }, '0x1234…abcd')?.reason).toBe(
       'No private ETH for the relayer fee',

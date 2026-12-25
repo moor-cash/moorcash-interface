@@ -112,6 +112,8 @@ export type {
 } from './store';
 export { IndexedDbStore, STORE_SCHEMA_VERSION, StoreConflictError, StoreError } from './store-idb';
 export type { IndexedDbStoreOptions } from './store-idb';
+export { PaidNames } from './paid-names';
+export type { PaidName } from './paid-names';
 export { TransactionRevertedError, depositReserve, walletSubmitter } from './submit';
 export {
   FeeNoteError,
@@ -133,6 +135,25 @@ export type {
   TransactionBuilderOptions,
   TransactionSubmitter,
 } from './tx';
+export {
+  checkUsernameWork,
+  signUsername,
+  usernameOf,
+  usernameTag,
+  usernameWork,
+  usernameWorkHour,
+  verifyUsername,
+} from './username';
+export type { UsernameRecord, UsernameStatement } from './username';
+export {
+  USERNAME_MAX,
+  USERNAME_MIN,
+  cleanUsername,
+  isReservedUsername,
+  usernameLook,
+  usernameProblem,
+} from './username-rules';
+export type { UsernameProblem } from './username-rules';
 export { MAX_TERMS_PATH_BYTES, parseWithdrawalMemos, withdrawalMemos } from './withdrawal-memo';
 export type { OpenWithdrawal } from './withdrawal-memo';
 export { WithdrawalLog } from './withdrawal-log';

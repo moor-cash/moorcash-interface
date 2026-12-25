@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   FEE,
   chainOf,
@@ -55,9 +55,10 @@ import {
   senderNote,
   useFeePricing,
   useRelay,
-  walletChoice,
+  missingFeeNote,
 } from './privacy';
-import { Fanout, type Recipient } from './PrivatePanel';
+import { Fanout, type Payee, type Recipient } from './PrivatePanel';
+import { usernamesOn } from '../lib/usernames';
 import type { Done, LocalSwapParams, LocalSwapPlan, SwapStep } from '../private/localPool';
 import { TokenAmount } from '../components/figures/TokenAmount';
 
@@ -87,7 +88,7 @@ let kept: { chain: string; from: Symbol; to: Symbol; toPicked: boolean; amount: 
   null;
 
 function PrivateSwapForm() {
-  const { chain, privateBalance, settings, walletShort, syncLocal } = useSession();
+  const { chain, privateBalance, settings, walletShort, syncLocal, keepPaidName } = useSession();
   const local = useLocalAction();
   const live = usePoolLive();
   const native = chainOf(chain).native;
@@ -102,11 +103,18 @@ function PrivateSwapForm() {
   }, [chain, from, to, toPicked, amount]);
   const [sendOn, setSendOn] = useState(false);
   const [recipients, setRecipients] = useState<Recipient[]>([{ address: '', amount: '' }]);
+  const [payees, setPayees] = useState<Record<string, Payee>>({});
+  const onChecked = useCallback(
+    (address: string, payee: Payee) => setPayees((all) => ({ ...all, [address]: payee })),
+    [],
+  );
   // Every swap runs right here: its progress shows on the button, its result there and in a toast.
   const run = useInlineRun();
   // Set once a swap went through but some follow-up sends did not: the button then pays only those.
   const retry = useRef<RetryFrom | null>(null);
   const [unpaid, setUnpaid] = useState(0);
+  // Who that swap pays by username, remembered once each has the money.
+  const owed = useRef<{ address: string; name: string }[]>([]);
   useChainReset((c) => {
     const stable = stableFor(c);
     const picked = carriedPick(c, 'Buy token');
@@ -184,6 +192,7 @@ function PrivateSwapForm() {
       )
     : null;
   const addressesOk = problem === null;
+  const unchecked = usernamesOn() && filled.some((r) => !payees[r.address.trim()]?.ok);
   let plan: LocalSwapPlan | null = null;
   let planned: PlanProblem | null = null;
   if (
@@ -236,6 +245,7 @@ function PrivateSwapForm() {
     label = 'Keep a little of the output yourself, or add another address';
   else if (minOut > quote.amountOut)
     label = `More than the swap returns (${fmt(quote.out, decimalsOf(to))} ${plainSymbol(to)})`;
+  else if (unchecked) label = 'Check the Moor addresses';
   else if (pricing) label = 'Getting the relayer fee…';
   else if (planned) {
     label = planned.label;
@@ -254,7 +264,7 @@ function PrivateSwapForm() {
   const shortBalance = toPicked && value > balance && unpaid === 0;
   const needsFeeNote = !!planned?.deposit && unpaid === 0;
   const feeLine = feeNote(liveRelay, { moorRate: FEE.privateSwap });
-  const fromWallet = walletChoice(liveRelay, walletShort);
+  const missingFee = missingFeeNote(liveRelay, walletShort);
   const extraSends = plan?.followUpSends ?? 0;
   const transactionsTip = [
     plan?.merges &&
@@ -290,8 +300,15 @@ function PrivateSwapForm() {
     const count = unpaid;
     run.start(
       async (progress) => {
-        await local.run(() => again(progress), null).catch(unpaidFollowUps);
+        await local
+          .run(async (pool) => {
+            const done = await again(progress);
+            owed.current.forEach((p) => keepPaidName(pool, p.address, p.name));
+            return done;
+          }, null)
+          .catch(unpaidFollowUps);
         retry.current = null;
+        owed.current = [];
         setUnpaid(0);
         return count === 1 ? 'Paid the last address.' : `Paid the ${count} remaining addresses.`;
       },
@@ -305,6 +322,11 @@ function PrivateSwapForm() {
     const drawn = drawRelay(liveRelay);
     const total = transactions;
     const paid = filled.length;
+    const named = filled.flatMap((r) => {
+      const address = r.address.trim();
+      const name = payees[address]?.name;
+      return name ? [{ address, name }] : [];
+    });
     const toOthers = sent;
     const [sold, bought] = [from, to];
     run.start(
@@ -324,13 +346,30 @@ function PrivateSwapForm() {
         const note = (text: string) => progress(group ? `${group}: ${text}` : text);
         const before = local.pool?.swaps()[0]?.id;
         await local
-          .run((pool) => pool.swap(params, note, local.relayFor(drawn), onStep), {
-            engine: (pool) => pool.swaps()[0]?.id,
-            facts: {
-              moorFee: feePaid(value * FEE.privateSwap, sold),
-              ...relayerFeeFacts(drawn, relayerPart(drawn, total)),
+          .run(
+            async (pool) => {
+              const keep = (who: typeof named) =>
+                who.forEach((p) => keepPaidName(pool, p.address, p.name));
+              try {
+                const done = await pool.swap(params, note, local.relayFor(drawn), onStep);
+                keep(named);
+                return done;
+              } catch (e) {
+                // The swap may have landed with some of them paid and the rest left to the retry.
+                const paidNow = new Set(pool.sent().map((p) => p.to));
+                keep(named.filter((p) => paidNow.has(p.address)));
+                owed.current = named;
+                throw e;
+              }
             },
-          })
+            {
+              engine: (pool) => pool.swaps()[0]?.id,
+              facts: {
+                moorFee: feePaid(value * FEE.privateSwap, sold),
+                ...relayerFeeFacts(drawn, relayerPart(drawn, total)),
+              },
+            },
+          )
           .catch(unpaidFollowUps);
         const latest = local.pool?.swaps()[0];
         // The scan can be behind the chain; the newest swap it knows is then an earlier one.
@@ -401,6 +440,7 @@ function PrivateSwapForm() {
         setRecipients={setRecipients}
         placeholder={`${moorPrefix(chain)}…`}
         isValid={moorAddressCheck(chain)}
+        onChecked={onChecked}
         sum={
           quote ? (
             <>
@@ -507,7 +547,7 @@ function PrivateSwapForm() {
         </TradeSummary>
       </Reveal>
       {/* No relayer can take it: this changes who shows as the sender, so it stays in view above the button. */}
-      <WalletWarning text={quote && run.phase === 'idle' ? fromWallet?.warning : null} />
+      <WalletWarning text={quote && run.phase === 'idle' ? missingFee : null} />
 
       <ActionButton
         label={action.label}

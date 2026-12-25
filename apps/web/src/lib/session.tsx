@@ -45,6 +45,7 @@ import { clearKeyRoot, hasKeyRoot, keepKeyRootFor } from '../private/keyRootSess
 import { MAX_SLIPPAGE } from './split';
 import { localRelayers, readRelayRouter, registryRelayers } from './registry';
 import { useCustomTokens } from './tokens';
+import type { PaidName } from '@moor/shielded';
 import type { LocalPool, OpeningStep } from '../private/localPool';
 import {
   factsFor,
@@ -183,6 +184,12 @@ type Session = {
   refreshBalance: () => void;
   /** The engine for this chain's pool, once opened with the wallet's signature; null on a chain without a pool. */
   localPool: LocalPool | null;
+  /** Every chain's engine that is open for this account. */
+  openPools: readonly LocalPool[];
+  /** The usernames of the addresses paid from this device, by chain. */
+  paidNames: Partial<Record<ChainId, PaidName[]>>;
+  /** Keeps the name an address had when it was paid. */
+  keepPaidName: (pool: LocalPool, address: string, name: string) => void;
   /** Asks the wallet for the key-root signature and opens the private balance; absent on a chain without a pool. */
   openLocal?: () => Promise<void>;
   /** How far opening this chain's private balance is, once the wallet has signed; null while nothing is opening. */
@@ -275,6 +282,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   // disconnect or an account change.
   const [pools, setPools] = useState<Partial<Record<ChainId, LocalPool>>>({});
   const [addresses, setAddresses] = useState<Partial<Record<ChainId, string>>>({});
+  const [paidNames, setPaidNames] = useState<Session['paidNames']>({});
   const poolsNow = useRef(pools);
   // A pool still opening when the app locks must not come back after it: each lock starts a new epoch.
   const epoch = useRef(0);
@@ -294,6 +302,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     opened.current = new Set();
     setPools({});
     setAddresses({});
+    setPaidNames({});
     setPrivate({});
     setMoves({});
     setArriving([]);
@@ -393,7 +402,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [settings]);
 
   const owns = (p: LocalPool) => !!account && p.account.toLowerCase() === account.toLowerCase();
-  const unlocked = Object.values(pools).some(owns);
+  const openForAccount = useMemo(
+    () =>
+      Object.values(pools).filter(
+        (p) => !!account && p.account.toLowerCase() === account.toLowerCase(),
+      ),
+    [pools, account],
+  );
+  const unlocked = openForAccount.length > 0;
   // The pool of the chain on screen; another chain's pool stays out of sight here.
   const localPool = pools[chain] ?? null;
   const here = !!localPool && owns(localPool);
@@ -446,6 +462,21 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     saveFacts(facts.current);
     setActivity((list) => list.map((a) => (a.chain === on && a.id === id ? { ...a, ...more } : a)));
   }, []);
+
+  const readPaidNames = useCallback(async (pool: LocalPool) => {
+    const names = await pool.paidNames();
+    if (!pool.isClosed()) setPaidNames((m) => ({ ...m, [pool.chain]: names }));
+  }, []);
+  const keepPaidName = useCallback<Session['keepPaidName']>(
+    (pool, address, name) => {
+      pool
+        .savePaidName({ address, name, time: Date.now() / 1000 })
+        .then(() => readPaidNames(pool))
+        // The payment itself is done; only the name beside it is not remembered.
+        .catch(() => undefined);
+    },
+    [readPaidNames],
+  );
 
   const showLocal = useCallback((pool: LocalPool) => {
     setPrivate((m) => ({ ...m, [pool.chain]: { ...ZERO, ...pool.balances() } }));
@@ -588,6 +619,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           setPools((m) => ({ ...m, [id]: pool }));
           setAddresses((m) => ({ ...m, [id]: pool.mainAddress }));
           showLocal(pool);
+          void readPaidNames(pool).catch(() => undefined);
           // Opened within a minute of a deposit, the scan stops short of it: read on until this moment is in.
           void pool
             .head()
@@ -638,7 +670,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         void openOne(id).catch(() => undefined);
       }
     },
-    [account, settings.rpc, showLocal, notify],
+    [account, settings.rpc, showLocal, readPaidNames, notify],
   );
 
   const value = useMemo<Session>(
@@ -795,6 +827,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       },
       // Only the chain the pool was opened on; on any other nothing may plan, quote or send through it.
       localPool: here ? localPool : null,
+      openPools: openForAccount,
+      paidNames,
+      keepPaidName,
       // The engine is loaded on demand, only on a chain with a deployed pool.
       ...(poolChain(chain)
         ? {
@@ -834,6 +869,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       annotate,
       lockNow,
       localPool,
+      openForAccount,
+      paidNames,
+      keepPaidName,
       addresses,
       openPools,
       opening,
