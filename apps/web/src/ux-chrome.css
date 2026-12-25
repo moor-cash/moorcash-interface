@@ -434,91 +434,6 @@
 }
 
 /* ---- Settings ---- */
-/* Lighter headings and no 13px text, so the panel reads at the same weight as the rest of the app. */
-.set h3 {
-  font-size: var(--fs-base);
-  font-weight: 500;
-}
-.set .set__sub {
-  font-size: var(--fs-ui);
-  line-height: 20px;
-  color: var(--chrome-muted);
-}
-.set .set__err {
-  font-size: var(--fs-ui);
-  line-height: 20px;
-}
-.set .opt {
-  border-radius: var(--r-md);
-  box-shadow: inset 0 0 0 1px var(--hairline);
-  transition:
-    transform var(--chrome-press),
-    background-color var(--chrome-tint),
-    box-shadow var(--chrome-tint);
-}
-.set .opt:active {
-  transform: scale(0.99);
-}
-.set .opt:has(input:checked) {
-  background: var(--well);
-  box-shadow: inset 0 0 0 1px var(--ink);
-}
-@media (hover: hover) and (pointer: fine) {
-  .set .opt:hover:not(:has(input:checked)) {
-    background: var(--well);
-  }
-}
-.set .opt input,
-.set .opt input::after {
-  transition-duration: var(--d-press);
-}
-.set .opt__body {
-  font-size: var(--fs-ui);
-  line-height: 20px;
-  color: var(--chrome-muted);
-}
-.set .opt__body b {
-  font-size: var(--fs-base);
-  font-weight: 480;
-}
-.set .seg {
-  border-radius: var(--r-md);
-}
-.set .seg__opt {
-  border-radius: var(--r-sm);
-  font-size: var(--fs-ui);
-  font-weight: 480;
-  color: var(--chrome-muted);
-  transition:
-    transform var(--chrome-press),
-    color var(--chrome-tint);
-}
-.set .seg__opt:has(input:checked) {
-  color: var(--ink);
-}
-@media (hover: hover) and (pointer: fine) {
-  .set .seg__opt:hover {
-    color: var(--ink);
-  }
-}
-.set .chip {
-  transition:
-    transform var(--chrome-press),
-    opacity var(--chrome-press);
-}
-.set .chip:active:not(:disabled) {
-  transform: scale(0.98);
-}
-.set .field {
-  font-size: var(--fs-base);
-}
-.set .chip,
-.set .costs,
-.set .set__link,
-.set .relayers__label,
-.set .act--sm {
-  font-size: var(--fs-ui);
-}
 
 /* ---- Tips ---- */
 .itip.itip {
@@ -705,10 +620,7 @@
   .bmenu .bmenu__product,
   .prefs__seg button,
   .mmenu__row,
-  .mmenu__toggle svg,
-  .set .opt,
-  .set .seg__opt,
-  .set .chip {
+  .mmenu__toggle svg {
     transition: none;
   }
 }

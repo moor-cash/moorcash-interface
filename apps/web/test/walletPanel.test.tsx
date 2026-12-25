@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { domAnimation, LazyMotion } from 'motion/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -45,40 +45,57 @@ const open = () => {
   );
   return onClose;
 };
-const tokens = () => [...document.querySelectorAll('.hold__name b')].map((b) => b.textContent);
+const section = (name: string) => screen.getByRole('region', { name });
+const tokensIn = (name: string) =>
+  [...section(name).querySelectorAll('.hold__cell:not(.hold__cell--end) > b')].map(
+    (b) => b.textContent,
+  );
 
 beforeEach(() => {
   live = true;
-  Object.assign(session, { unlocked: true, arriving: [] });
+  Object.assign(session, { unlocked: true, arriving: [], settings: { hideBalances: false } });
 });
 
 describe('Wallet panel', () => {
-  it('opens on the private balance, with only the tokens held', () => {
+  it('shows the connected wallet with both of its addresses, each with its own copy button', () => {
     open();
-    expect(screen.getByRole('button', { name: /^Private balance/ })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
-    expect(tokens()).toEqual(['USDC']);
-    expect(screen.getByTitle(moor)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Copy Moor address' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /move to private/i })).toBeNull();
+    const card = within(section('Connected wallet'));
+    expect(card.getByText('Test wallet')).toBeInTheDocument();
+    expect(card.getByRole('img', { name: 'Connected' })).toBeInTheDocument();
+    expect(card.getByTitle(wallet)).toHaveTextContent('0xf39F…2266');
+    expect(card.getByTitle(moor)).toBeInTheDocument();
+    expect(card.getByRole('button', { name: 'Copy wallet address' })).toBeInTheDocument();
+    expect(card.getByRole('button', { name: 'Copy Moor address' })).toBeInTheDocument();
   });
 
-  it('shows the public wallet and its address when picked', () => {
+  it('opens on the private balance and shows the public wallet when picked', () => {
     open();
-    fireEvent.click(screen.getByRole('button', { name: /^Public wallet/ }));
-    expect(screen.getByTitle(wallet)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Copy wallet address' })).toBeInTheDocument();
-    expect(screen.queryByTitle(moor)).toBeNull();
+    const tab = (name: RegExp) => screen.getByRole('button', { name });
+    expect(tab(/^Private balance/)).toHaveAttribute('aria-pressed', 'true');
+    expect(tokensIn('Private balance')).toEqual(['USDC']);
+    expect(section('Private balance')).toHaveTextContent('250');
+    expect(screen.getByRole('button', { name: 'Sync private balance' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /move to private/i })).toBeNull();
+    fireEvent.click(tab(/^Public wallet/));
+    expect(tokensIn('Public wallet')).toEqual(['USDC']);
+    expect(section('Public wallet')).toHaveTextContent('12');
+    expect(screen.getByRole('button', { name: 'Refresh public wallet' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Private balance' })).toBeNull();
+  });
+
+  it('hides how the balance splits along with the figures', () => {
+    session.settings.hideBalances = true;
+    open();
+    expect(document.querySelector('.wsplit__bar')).toBeEmptyDOMElement();
   });
 
   it('offers one way in while the private balance is locked', () => {
     session.unlocked = false;
     open();
-    expect(screen.getByRole('button', { name: /^Private balance/ })).toHaveTextContent('Locked');
-    expect(screen.getAllByRole('button', { name: 'Sign to open' })).toHaveLength(1);
-    expect(tokens()).toEqual([]);
+    expect(section('Connected wallet')).toHaveTextContent('Locked');
+    expect(screen.getAllByRole('button', { name: /^Sign/ })).toHaveLength(1);
+    expect(screen.queryByTitle(moor)).toBeNull();
+    expect(tokensIn('Private balance')).toEqual([]);
   });
 
   it('starts on the public wallet where there is no private balance yet', () => {
@@ -88,6 +105,7 @@ describe('Wallet panel', () => {
       'aria-pressed',
       'true',
     );
+    expect(screen.queryByRole('button', { name: /^Sign/ })).toBeNull();
   });
 
   it('says what is still on its way in', () => {

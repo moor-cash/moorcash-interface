@@ -441,7 +441,7 @@ describe('the name in History', () => {
           scope: 'private',
           kind: 'Send',
           title: 'To moor1',
-          amount: '−5 USDG',
+          amount: '5 USDG',
           status: 'Completed',
           time,
           from: 'private',
@@ -456,7 +456,7 @@ describe('the name in History', () => {
         <HistoryPanel onClose={() => undefined} />
       </SessionProvider>,
     );
-    fireEvent.click(screen.getByText('−5 USDG'));
+    fireEvent.click(screen.getByText('5 USDG'));
     return time;
   };
 

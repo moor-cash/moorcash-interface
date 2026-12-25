@@ -413,6 +413,12 @@ export const usd = (n: number) => USD.format(n);
 /** A dollar figure, or a dash while the price is unknown. */
 export const usdText = (n: number | null) => (n === null ? '$ —' : usd(n));
 
+/** A share or a change without its sign, "52.81%"; anything above zero never reads as nothing. */
+export function percentText(p: number) {
+  const text = `${Math.abs(p * 100).toFixed(2)}%`;
+  return text === '0.00%' && p !== 0 ? '<0.01%' : text;
+}
+
 /** Length band of a typed or quoted amount, so long figures step down a size instead of running under the token button. */
 export const amountLength = (amount: string) =>
   amount.length > 10 ? 'xl' : amount.length > 7 ? 'l' : undefined;

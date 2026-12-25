@@ -3,12 +3,14 @@ import { copyText } from '../lib/copy';
 import {
   AltArrowDownLinear,
   ArrowLeftLinear,
+  ArrowRightUpBold,
   ArrowRightUpLinear,
   CheckLinear,
   ClockCircleBold,
   CloseLinear,
   CopyLinear,
   HandMoneyBold,
+  Power,
   RefreshLinear,
   type Icon,
 } from './icons';
@@ -19,9 +21,10 @@ import {
   useRef,
   useState,
   type ReactNode,
+  type CSSProperties,
 } from 'react';
 import { AnimatePresence, m } from 'motion/react';
-import { exitTween, POPOVER, SPRING, tween } from '../lib/motion';
+import { DURATION, exitTween, POPOVER, SPRING, tween } from '../lib/motion';
 import { useListFlip } from '../lib/listFlip';
 import { useDialogFocus, useExit, useFlash, usePopover } from '../lib/hooks';
 import {
@@ -29,6 +32,7 @@ import {
   COMING_SOON,
   NETWORK_CHOICES,
   fmt,
+  percentText,
   tokensFor,
   PRIVATE_BALANCE,
   usdOf,
@@ -46,6 +50,7 @@ import { usePoolLive } from '../lib/pool';
 import { nameWhenPaid } from '../lib/recipient';
 import { useAddressName } from '../lib/usernames';
 import { shortMoor } from '../lib/address';
+import { tokenTone } from '../lib/tokenTone';
 import { Term } from './InfoTip';
 import { ChainMark, TokenIcon } from './Logos';
 import { ConnectedWalletMark } from './WalletMark';
@@ -55,6 +60,7 @@ import type { ChipSize } from './chipSize';
 import { NAV_GLYPHS } from './navItems';
 import { Reveal, SlideThumb } from './Presence';
 import { RollingNumber } from './RollingNumber';
+import { Segmented } from './Segmented';
 import { TestAccounts } from '../dev/DevWallet';
 import { useOpenSign } from '../swap/connect';
 
@@ -133,7 +139,51 @@ function totalUsd(chain: ChainId, balances: Record<Symbol, number>): number | nu
   return total;
 }
 
-/** The tokens held, in the network's own order, so the list never reshuffles by price. */
+/**
+ * How a balance splits between its tokens. Each colour is a full-width layer slid to where its share starts, and the
+ * next one covers the rest of it, so going from one balance to the other only slides the layers. A token held on the
+ * other side alone keeps its layer, with no width, ready to open.
+ */
+function SplitBar({ balances }: { balances: Record<Symbol, number> }) {
+  const { chain, settings, privateBalance, publicBalance } = useSession();
+  const total = totalUsd(chain, balances);
+  const layers: { symbol: Symbol; start: number }[] = [];
+  let start = 0;
+  // Unlisted tokens are never priced, so they take no part in the split.
+  for (const { symbol, custom } of tokensFor(chain)) {
+    if (custom || !(privateBalance[symbol] || publicBalance[symbol])) continue;
+    layers.push({ symbol, start });
+    start += total ? (usdOf(balances[symbol] ?? 0, symbol) ?? 0) / total : 0;
+  }
+  return (
+    <span className="wsplit__bar" aria-hidden="true">
+      {!!total &&
+        !settings.hideBalances &&
+        layers.map((x) => (
+          <i
+            key={x.symbol}
+            style={
+              {
+                transform: `translateX(${(x.start * 100).toFixed(3)}%)`,
+                '--tone': tokenTone(x.symbol),
+              } as CSSProperties
+            }
+          />
+        ))}
+    </span>
+  );
+}
+
+const ROW_IN = (i: number) => ({
+  opacity: 1,
+  transform: 'translateY(0px)',
+  transition: { ...SPRING.gentle, delay: Math.min(i, 6) * DURATION.stagger },
+});
+
+/**
+ * The tokens held, in the network's own order, so the list never reshuffles by price. Going from one balance to the
+ * other keeps the tokens both hold in place, with their figures rolling over, and only the others come and go.
+ */
 function Holdings({
   balances,
   loading = false,
@@ -144,36 +194,54 @@ function Holdings({
   const { chain } = useSession();
   const mask = useMask();
   const all = tokensFor(chain);
+  const total = totalUsd(chain, balances);
   const tokens = loading
     ? all.slice(0, LOADING_ROWS)
     : all.filter((t) => (balances[t.symbol] ?? 0) > 0);
-  if (!tokens.length) return <p className="wside__none">Nothing here yet.</p>;
   return (
     <ul className="hold" aria-busy={loading || undefined}>
-      {tokens.map((t) => {
-        const held = balances[t.symbol] ?? 0;
-        return (
-          <li key={t.symbol} className="hold__row">
-            <TokenIcon symbol={t.symbol} size={36} />
-            <span className="hold__name">
-              <b>{t.symbol}</b>
+      <AnimatePresence mode="popLayout">
+        {tokens.map((t, i) => {
+          const held = balances[t.symbol] ?? 0;
+          const value = usdOf(held, t.symbol);
+          return (
+            <m.li
+              key={t.symbol}
+              className="hold__row"
+              initial={{ opacity: 0, transform: 'translateY(8px)' }}
+              animate={ROW_IN(i)}
+              exit={{ opacity: 0, transition: exitTween(DURATION.fast) }}
+            >
+              <span className="entry-icon">
+                <TokenIcon symbol={t.symbol} size={36} />
+                <span className="entry-icon__badge entry-icon__badge--chain">
+                  <ChainMark id={chain} size={16} />
+                </span>
+              </span>
+              <span className="hold__cell">
+                <b>{t.symbol}</b>
+                {loading ? (
+                  <span className="skel skel--sm" />
+                ) : (
+                  <RollingNumber value={mask(fmt(held))} />
+                )}
+              </span>
               {loading ? (
-                <span className="skel skel--sm" />
+                <span className="skel" />
               ) : (
-                // Figures roll to a new value in place, so a balance that lands while the panel is open reads as a change.
-                <RollingNumber value={mask(fmt(held))} />
+                <span className="hold__cell hold__cell--end">
+                  <b>
+                    <RollingNumber value={mask(usdText(value))} />
+                  </b>
+                  {!!total && !t.custom && value !== null && (
+                    <RollingNumber value={mask(percentText(value / total))} />
+                  )}
+                </span>
               )}
-            </span>
-            {loading ? (
-              <span className="skel" />
-            ) : (
-              <b className="hold__usd">
-                <RollingNumber value={mask(usdText(usdOf(held, t.symbol)))} />
-              </b>
-            )}
-          </li>
-        );
-      })}
+            </m.li>
+          );
+        })}
+      </AnimatePresence>
     </ul>
   );
 }
@@ -183,11 +251,13 @@ type Side = 'private' | 'public';
 /** One of the two balances: its name over its total. The picked one is what the panel shows below. */
 function SideTab({
   label,
+  kind,
   picked,
   onPick,
   children,
 }: {
   label: string;
+  kind: Side;
   picked: boolean;
   onPick: () => void;
   children: ReactNode;
@@ -195,35 +265,12 @@ function SideTab({
   return (
     <button type="button" className="wtab" aria-pressed={picked} onClick={onPick}>
       {picked && <SlideThumb className="wtab__thumb" group="wallet-side" />}
-      <span className="wtab__label">{label}</span>
+      <span className="wtab__label">
+        <Shield kind={kind} size={16} />
+        {label}
+      </span>
       <span className="wtab__total">{children}</span>
     </button>
-  );
-}
-
-/** The address a balance sits on, with its copy button and the one that reads the balance again. */
-function AddressLine({
-  label,
-  full,
-  shown,
-  what,
-  sync,
-}: {
-  label: ReactNode;
-  full: string;
-  shown: string;
-  what: string;
-  sync: ReactNode;
-}) {
-  return (
-    <div className="waddr">
-      <span className="waddr__label">{label}</span>
-      <span className="waddr__value" title={full}>
-        {shown}
-      </span>
-      <CopyChip what={what} text={full} />
-      {sync}
-    </div>
   );
 }
 
@@ -250,12 +297,67 @@ export function WalletPanel({ onClose }: { onClose: () => void }) {
   const publicKnown = !!publicByChain[chain];
   const reading = balanceStatus === 'loading';
   const due = arriving.at(-1);
+  const privateShown = live && unlocked ? privateBalance : null;
+  const shown = side === 'private' ? privateShown : publicBalance;
 
   return (
     <Drawer title="Wallet" onClose={onClose}>
+      <section className="wcard" aria-label="Connected wallet">
+        <div className="wcard__row">
+          <span className="wcard__badge">
+            <ConnectedWalletMark name={walletName} />
+            <span className="wcard__live" role="img" aria-label="Connected" />
+          </span>
+          <span className="wcard__who">
+            <b>{walletName}</b>
+            <span>{network}</span>
+          </span>
+          <button
+            type="button"
+            className="wcard__off"
+            aria-label="Disconnect"
+            title="Disconnect"
+            onClick={() => {
+              disconnect();
+              onClose();
+            }}
+          >
+            <Power size={16} aria-hidden="true" />
+          </button>
+        </div>
+        <div className="wcard__addr">
+          <span className="wcard__kind">Wallet address</span>
+          <span className="wcard__val" title={walletAddress}>
+            {walletShort}
+          </span>
+          <CopyChip what="wallet address" text={walletAddress} />
+        </div>
+        <div className="wcard__addr">
+          <span className="wcard__kind">
+            <Term
+              tip={`Your Moor address on this network, for the private balance of ${walletShort}. It stays the same, so you can share it once and reuse it.`}
+              label="About Moor addresses"
+            >
+              Moor address
+            </Term>
+          </span>
+          {unlocked ? (
+            <>
+              <span className="wcard__val" title={moorAddress}>
+                {shortMoor(moorAddress)}
+              </span>
+              <CopyChip what="Moor address" text={moorAddress} />
+            </>
+          ) : (
+            <span className="wcard__val wcard__val--soft">{live ? 'Locked' : COMING_SOON}</span>
+          )}
+        </div>
+      </section>
+
       <div className="wtabs" role="group" aria-label="Balance to show">
         <SideTab
           label="Private balance"
+          kind="private"
           picked={side === 'private'}
           onPick={() => setSide('private')}
         >
@@ -267,7 +369,12 @@ export function WalletPanel({ onClose }: { onClose: () => void }) {
             <span className="wtab__soft">Locked</span>
           )}
         </SideTab>
-        <SideTab label="Public wallet" picked={side === 'public'} onPick={() => setSide('public')}>
+        <SideTab
+          label="Public wallet"
+          kind="public"
+          picked={side === 'public'}
+          onPick={() => setSide('public')}
+        >
           {publicKnown ? (
             <RollingNumber value={mask(usdText(totalUsd(chain, publicBalance)))} />
           ) : reading ? (
@@ -278,82 +385,44 @@ export function WalletPanel({ onClose }: { onClose: () => void }) {
         </SideTab>
       </div>
 
-      {side === 'private' ? (
-        <section key="private" className="wside" aria-label="Private balance">
-          {!live ? (
-            <p className="wside__none">
-              {COMING_SOON} on {network}.
-            </p>
-          ) : unlocked ? (
-            <>
-              <AddressLine
-                label={
-                  <Term
-                    tip={`Your Moor address on this network, for the private balance of ${walletShort}. It stays the same, so you can share it once and reuse it.`}
-                    label="About Moor addresses"
-                  >
-                    Moor address
-                  </Term>
-                }
-                full={moorAddress}
-                shown={shortMoor(moorAddress)}
-                what="Moor address"
-                sync={<LocalSync />}
-              />
-              <Reveal show={!!due}>
-                <p className="wside__due" role="status">
-                  <ClockCircleBold size={16} aria-hidden="true" />
-                  {due?.amount
-                    ? `${mask(due.amount)} on its way in. About a minute.`
-                    : 'Your last transaction shows here in about a minute.'}
-                </p>
-              </Reveal>
-              <Holdings balances={privateBalance} />
-            </>
-          ) : (
-            <button type="button" className="act act--sm act--primary" onClick={openSign}>
-              Sign to open
-            </button>
-          )}
-        </section>
-      ) : (
-        <section key="public" className="wside" aria-label="Public wallet">
-          <AddressLine
-            label="Wallet address"
-            full={walletAddress}
-            shown={walletShort}
-            what="wallet address"
-            sync={<PublicSync />}
-          />
-          <Reveal show={balanceStatus === 'error'}>
-            <p className="wside__note" role="status">
-              {silentLine(network)}
-              {publicKnown && ' These are the last figures read.'}
-            </p>
-          </Reveal>
-          {(publicKnown || reading) && <Holdings balances={publicBalance} loading={!publicKnown} />}
-        </section>
-      )}
-
-      <footer className="wfoot">
-        <span className="wfoot__mark">
-          <ConnectedWalletMark name={walletName} />
-        </span>
-        <span className="wfoot__who">
-          <b>{walletName}</b>
-          <span>{network}</span>
-        </span>
-        <button
-          type="button"
-          className="chip"
-          onClick={() => {
-            disconnect();
-            onClose();
-          }}
-        >
-          Disconnect
-        </button>
-      </footer>
+      <section
+        className="wside"
+        aria-label={side === 'private' ? 'Private balance' : 'Public wallet'}
+      >
+        {side === 'private' && !live && (
+          <p className="wside__note">
+            {COMING_SOON} on {network}.
+          </p>
+        )}
+        {side === 'private' && live && !unlocked && (
+          <button type="button" className="act act--sm act--primary" onClick={openSign}>
+            Sign to open
+          </button>
+        )}
+        {shown && (
+          <>
+            <div className="wsplit">
+              <SplitBar balances={shown} />
+              {side === 'private' ? <LocalSync /> : <PublicSync />}
+            </div>
+            <Reveal show={side === 'private' && !!due}>
+              <p className="wside__note" role="status">
+                <ClockCircleBold size={16} aria-hidden="true" />
+                {due?.amount
+                  ? `${mask(due.amount)} on its way in. About a minute.`
+                  : 'Your last transaction shows here in about a minute.'}
+              </p>
+            </Reveal>
+            <Reveal show={side === 'public' && balanceStatus === 'error'}>
+              <p className="wside__note" role="status">
+                {silentLine(network)}
+                {publicKnown && ' These are the last figures read.'}
+              </p>
+            </Reveal>
+            <Holdings balances={shown} loading={side === 'public' && !publicKnown && reading} />
+          </>
+        )}
+      </section>
       {import.meta.env.DEV && <TestAccounts />}
     </Drawer>
   );
@@ -479,30 +548,25 @@ const pad = (n: number) => String(n).padStart(2, '0');
 // Older entries kept no seconds, so they show none rather than a made-up :00.
 const hasSeconds = (a: Activity) => typeof a.time === 'number' && a.time > 0;
 
-/** "12/17/2026": every history time is UTC, so one entry reads the same on every device. */
-const utcDay = (d: Date) =>
-  `${pad(d.getUTCMonth() + 1)}/${pad(d.getUTCDate())}/${d.getUTCFullYear()}`;
-
-/** "08:45": enough to tell the rows of a day apart. The seconds are in the entry. */
-const utcMinute = (d: Date) => `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
+/** "Dec 17, 2026": every history time is UTC, so one entry reads the same on every device. */
+const utcDay = (d: Date) => `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCFullYear()}`;
 
 /** "08:45:12 UTC". */
 const utcClock = (d: Date, seconds: boolean) =>
   `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}${seconds ? `:${pad(d.getUTCSeconds())}` : ''} UTC`;
 
 /** "Dec 17, 2026, 08:45:12 UTC". */
-const utcFull = (d: Date, seconds: boolean) =>
-  `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCFullYear()}, ${utcClock(d, seconds)}`;
+const utcFull = (d: Date, seconds: boolean) => `${utcDay(d)}, ${utcClock(d, seconds)}`;
 
-type Dated = { a: Activity; at: Date | null };
-
-function byDay(items: Activity[]): { label: string; rows: Dated[] }[] {
+function byDay(items: Activity[]): { label: string; rows: Activity[] }[] {
   const now = new Date();
-  const groups = new Map<string, Dated[]>();
+  const today = utcDay(now);
+  const groups = new Map<string, Activity[]>();
   for (const a of items) {
     const at = whenDate(a, now);
-    const label = at ? utcDay(at) : 'Earlier';
-    groups.set(label, [...(groups.get(label) ?? []), { a, at }]);
+    const day = at ? utcDay(at) : 'Earlier';
+    const label = day === today ? 'Today' : day;
+    groups.set(label, [...(groups.get(label) ?? []), a]);
   }
   return [...groups].map(([label, rows]) => ({ label, rows }));
 }
@@ -528,31 +592,24 @@ function shortAmount(amount: string) {
   return `${sign}${value.toLocaleString('en-US', digits)}${unit}`;
 }
 
-/** What came in, in green with a plus, over what went out, in grey with a minus; a one-sided entry has one line. */
+/**
+ * What came in, with a plus, over what went out, with a minus. In the list a payment out drops its minus: "Sent"
+ * already says it.
+ */
 function Amounts({ a, className, short }: { a: Activity; className: string; short?: boolean }) {
   const spent = a.sold ? `−${a.sold.replace(/^[+−-]/, '')}` : null;
   const show = (amount: string) => (short ? shortAmount(amount) : amount);
+  const main = show(a.amount);
   return (
     <span className={className} data-status={a.status.toLowerCase()}>
       <b data-sign={sign(a.amount)} title={short ? a.amount : undefined}>
-        {show(a.amount)}
+        {short && !spent ? main.replace(/^[−-]/, '') : main}
       </b>
       {spent && (
         <span data-sign="out" title={short ? spent : undefined}>
           {show(spent)}
         </span>
       )}
-    </span>
-  );
-}
-
-/** A swap's two tokens, the one sold behind the one bought. */
-function PairIcons({ pair, size = 40 }: { pair: [Symbol, Symbol]; size?: number }) {
-  const small = Math.round(size * 0.7);
-  return (
-    <span className="pair-icons" style={{ width: size, height: size }} aria-hidden="true">
-      <TokenIcon symbol={pair[0]} size={small} />
-      <TokenIcon symbol={pair[1]} size={small} />
     </span>
   );
 }
@@ -565,18 +622,29 @@ const KIND_GLYPH: Record<Activity['kind'], { icon: Icon; hue: Hue }> = {
   Receive: { icon: HandMoneyBold, hue: 'blue' },
 };
 
-/** Two tokens for a swap, the token for the rest; an entry in an unknown token keeps its action glyph. */
+/**
+ * The entry's token, with a small badge on its corner: the token sold for a swap, otherwise an arrow for money in or
+ * out. An entry in an unknown token keeps its action glyph.
+ */
 function EntryIcon({ a, size }: { a: Activity; size: ChipSize }) {
-  if (a.pair) return <PairIcons pair={a.pair} size={size} />;
-  const symbol = symbolOf(a.amount);
-  if (symbol)
-    return (
-      <span aria-hidden="true">
-        <TokenIcon symbol={symbol} size={size} />
+  const symbol = a.pair?.[1] ?? symbolOf(a.amount);
+  if (!symbol) {
+    const glyph = KIND_GLYPH[a.kind];
+    return <IconChip icon={glyph.icon} hue={glyph.hue} size={size} />;
+  }
+  const badge = Math.round(size * 0.45);
+  return (
+    <span className="entry-icon" aria-hidden="true">
+      <TokenIcon symbol={symbol} size={size} />
+      <span className="entry-icon__badge" style={{ width: badge, height: badge }}>
+        {a.pair ? (
+          <TokenIcon symbol={a.pair[0]} size={badge} />
+        ) : (
+          <ArrowRightUpBold size={12} data-way={sign(a.amount)} />
+        )}
       </span>
-    );
-  const glyph = KIND_GLYPH[a.kind];
-  return <IconChip icon={glyph.icon} hue={glyph.hue} size={size} />;
+    </span>
+  );
 }
 
 function HistoryEmpty({ children, action }: { children: ReactNode; action?: ReactNode }) {
@@ -590,7 +658,10 @@ function HistoryEmpty({ children, action }: { children: ReactNode; action?: Reac
 }
 
 type KindFilter = 'All' | 'Swap' | 'Deposit' | 'Send' | 'Withdraw';
-const KIND_TABS: KindFilter[] = ['All', 'Swap', 'Deposit', 'Send', 'Withdraw'];
+const KIND_OPTIONS = (['All', 'Swap', 'Deposit', 'Send', 'Withdraw'] as const).map((k) => ({
+  value: k,
+  label: k,
+}));
 
 // A payment received is the other side of a send, so it lists under Send.
 const matchesKind = (a: Activity, k: KindFilter) =>
@@ -692,6 +763,8 @@ function HistoryList({
       ?.focus({ preventScroll: true });
   }, [focusId]);
 
+  // Opening the drawer deals the rows in one after another; coming back from an entry finds them already there.
+  const [fresh] = useState(focusId === null);
   // The opening frame builds only a screenful of rows, so the drawer starts sliding at once; the rest follow once it
   // has painted. Coming back from an entry builds them all, so the row it was opened from is there to take focus.
   const [allRows, setAllRows] = useState(focusId !== null);
@@ -715,24 +788,12 @@ function HistoryList({
     scroller.current = list.current?.closest<HTMLElement>('.drawer__body') ?? null;
   }, []);
   useListFlip(list, shown.map((a) => a.id).join(), scroller);
+  const place = new Map(shown.map((a, i) => [a.id, i]));
 
   return (
-    <div className="hist" ref={list}>
+    <div className="hist" ref={list} data-enter={fresh || undefined}>
       <div className="hist__bar">
-        <div className="hist__tabs" role="group" aria-label="Type">
-          {KIND_TABS.map((k) => (
-            <button
-              key={k}
-              type="button"
-              className="hist__tab"
-              aria-pressed={k === kind}
-              onClick={() => onKind(k)}
-            >
-              {k === kind && <SlideThumb className="hist__thumb" group="hist-kind" />}
-              {k}
-            </button>
-          ))}
-        </div>
+        <Segmented label="Type" value={kind} options={KIND_OPTIONS} onChange={onKind} fill />
         {chains.length > 1 && <NetworkFilter value={net} chains={chains} onChange={onNet} />}
       </div>
       {matching.length === 0 && <HistoryEmpty>Nothing matches this filter.</HistoryEmpty>}
@@ -740,22 +801,22 @@ function HistoryList({
         <section key={label} className="hist__group" aria-label={label}>
           <h3 className="hist__day" data-flip={`day:${label}`}>
             {label}
-            {rows[0]?.at && <span>UTC</span>}
           </h3>
           <ol className="hist__list">
-            {rows.map(({ a, at }) => (
+            {rows.map((a) => (
               <li key={a.id} data-flip={a.id}>
                 <button
                   type="button"
                   className="hist__row"
+                  style={{ '--i': Math.min(place.get(a.id) ?? 0, 9) } as CSSProperties}
                   data-id={a.id}
                   onClick={() => onOpen(a.id)}
                 >
                   <span className="hist__icon">
-                    <EntryIcon a={a} size={32} />
+                    <EntryIcon a={a} size={40} />
                   </span>
                   <span className="hist__main">
-                    <b>{a.kind}</b>
+                    <b>{a.status === 'Completed' ? KIND_DONE[a.kind] : a.kind}</b>
                     <span className="hist__meta">
                       {/* The network is worth a mark only once the history spans more than one. */}
                       {chains.length > 1 && (
@@ -764,7 +825,7 @@ function HistoryList({
                           <span className="sr-only">{chainOf(a.chain).name}</span>
                         </span>
                       )}
-                      {at && utcMinute(at)}
+                      <span className="hist__who">{counterparty(a)}</span>
                       {a.status !== 'Completed' && (
                         <span className={`status status--${a.status.toLowerCase()}`}>
                           {a.status}
@@ -796,6 +857,21 @@ const KIND_TYPE: Record<Activity['kind'], string> = {
   Receive: 'Received',
   Withdraw: 'Withdrawal',
 };
+
+const KIND_DONE: Record<Activity['kind'], string> = {
+  Deposit: 'Deposited',
+  Swap: 'Swapped',
+  Send: 'Sent',
+  Receive: 'Received',
+  Withdraw: 'Withdrawn',
+};
+
+/** Who was on the other side, or where a swap took place. Older entries kept only their one-line summary. */
+function counterparty(a: Activity) {
+  if (a.kind === 'Swap') return 'Private';
+  if (a.kind === 'Deposit') return a.from ? `From ${short(a.from)}` : a.title;
+  return a.to && a.to !== PRIVATE_BALANCE ? `To ${short(a.to)}` : a.title;
+}
 
 const toWallet = (a: Activity) => !!a.to?.startsWith('0x') || /To 0x/.test(a.title);
 

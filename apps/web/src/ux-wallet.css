@@ -144,222 +144,6 @@
 }
 
 /* ---- Wallet ---- */
-/* The two balances side by side. The picked one sits on a soft fill that glides across; no outlines. */
-.wtabs {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 4px;
-}
-.wtab {
-  position: relative;
-  isolation: isolate;
-  display: grid;
-  gap: 4px;
-  padding: 14px;
-  border-radius: 16px;
-  text-align: left;
-  color: var(--ink-2);
-  transition:
-    transform var(--press),
-    color var(--tint);
-}
-.wtab[aria-pressed='true'] {
-  color: var(--ink);
-}
-.wtab:active {
-  transform: scale(0.98);
-}
-@media (hover: hover) and (pointer: fine) {
-  .wtab:hover {
-    color: var(--ink);
-  }
-}
-.wtab__thumb {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  border-radius: inherit;
-  background: var(--well);
-}
-.wtab__label {
-  font-size: var(--fs-xs);
-  line-height: 16px;
-  font-weight: var(--fw-ui);
-  color: var(--ink-3);
-}
-.wtab__total {
-  overflow: hidden;
-  font-size: var(--fs-lg);
-  line-height: 24px;
-  font-weight: var(--fw-ui);
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.01em;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.wtab__soft {
-  color: var(--ink-3);
-}
-.wtab__total .skel {
-  display: block;
-  width: 96px;
-  height: 18px;
-  margin: 3px 0;
-}
-
-/* What the picked balance holds. It answers the press at once, without the drawer's opening delay. */
-.wside {
-  display: grid;
-  gap: 4px;
-}
-.drawer__body > .wside {
-  animation-delay: 0ms;
-}
-.waddr {
-  display: flex;
-  align-items: center;
-  min-height: 40px;
-  font-size: var(--fs-sm);
-  line-height: 20px;
-}
-.waddr__label {
-  margin-right: auto;
-  color: var(--ink-3);
-}
-.waddr__value {
-  margin-right: 4px;
-  font-weight: var(--fw-ui);
-  font-variant-numeric: tabular-nums;
-}
-/* Bare icons that share one size, each with a taller target than it looks. */
-.waddr :is(.copy-chip, .wsec__sync) {
-  position: relative;
-  width: 32px;
-  height: 32px;
-  margin: 0;
-  background: none;
-  box-shadow: none;
-  color: var(--ink-3);
-}
-.waddr > :last-child {
-  margin-right: -8px;
-}
-.waddr :is(.copy-chip, .wsec__sync)::after {
-  content: '';
-  position: absolute;
-  inset: -4px 0;
-}
-@media (hover: hover) and (pointer: fine) {
-  .waddr :is(.copy-chip, .wsec__sync):hover {
-    color: var(--ink);
-  }
-}
-/* Money that landed onchain but is not in the balance yet, or a network that does not answer. */
-.wside__due,
-.wside__note,
-.wside__none {
-  font-size: var(--fs-sm);
-  line-height: 20px;
-  color: var(--ink-2);
-}
-.wside__due {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding-block: 6px;
-  color: var(--ink);
-  font-variant-numeric: tabular-nums;
-}
-.wside__due svg {
-  flex: none;
-  color: var(--ink-2);
-}
-.wside__none {
-  padding-block: 24px;
-  text-align: center;
-  color: var(--ink-3);
-}
-
-/* Token rows: the symbol over how much of it, and what it is worth on the right. Spaced, not ruled. */
-.hold {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.hold__row {
-  display: grid;
-  grid-template-columns: 36px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 12px;
-  min-height: 56px;
-  font-variant-numeric: tabular-nums;
-}
-.hold__name {
-  display: grid;
-  justify-items: start;
-}
-.hold__name b,
-.hold__usd {
-  font-size: var(--fs-ui);
-  line-height: 20px;
-  font-weight: var(--fw-ui);
-}
-.hold__name > :last-child {
-  font-size: var(--fs-xs);
-  line-height: 18px;
-  color: var(--ink-3);
-}
-.hold__row .skel {
-  width: 64px;
-  height: 14px;
-}
-.hold__row .skel--sm {
-  width: 44px;
-  height: 10px;
-  margin: 4px 0;
-}
-
-/* The connected wallet and the way out of it, kept apart from the money. */
-.wfoot {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding-top: 16px;
-  border-top: 1px solid var(--hairline);
-}
-.wfoot__mark {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-}
-.wfoot__mark > .cw__letter {
-  width: 32px;
-  height: 32px;
-}
-.wfoot__mark > .logo {
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
-}
-.wfoot__who {
-  display: grid;
-  min-width: 0;
-  margin-right: auto;
-  font-size: var(--fs-xs);
-  line-height: 16px;
-  color: var(--ink-3);
-}
-.wfoot__who b {
-  overflow: hidden;
-  font-size: var(--fs-sm);
-  line-height: 18px;
-  font-weight: var(--fw-ui);
-  color: var(--ink);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 
 /* A changed figure flashes the success colour and fades back, without growing into its neighbours. */
 .drawer .tick {
@@ -402,51 +186,6 @@
   gap: 8px;
   margin: 0 -8px;
 }
-.hist__tabs {
-  display: flex;
-  gap: 2px;
-  min-width: 0;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.hist__tabs::-webkit-scrollbar {
-  display: none;
-}
-.hist__tab {
-  flex: none;
-  height: 28px;
-  padding: 0 8px;
-  border-radius: var(--r-sm);
-  font-size: var(--fs-ui);
-  font-weight: var(--fw-ui);
-  color: var(--ink-3);
-  transition:
-    transform var(--press),
-    color var(--tint);
-}
-.hist__tab {
-  position: relative;
-  isolation: isolate;
-}
-.hist__tab[aria-pressed='true'] {
-  color: var(--ink);
-}
-/* The chosen type's fill glides to the next pick (SlideThumb) instead of jumping between tabs. */
-.hist__thumb {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  border-radius: inherit;
-  background: var(--well);
-}
-.hist__tab:active {
-  transform: scale(0.97);
-}
-@media (hover: hover) and (pointer: fine) {
-  .hist__tab:hover {
-    color: var(--ink);
-  }
-}
 .hist-net {
   position: relative;
   flex: none;
@@ -474,86 +213,21 @@
 }
 
 /* Rows reach 8px past the drawer padding, so the text lines up with the title while the hover tile has room. */
-.hist__list {
-  display: grid;
-  gap: 0;
-  margin: 0 -8px;
-  padding: 0;
-  list-style: none;
-}
 .hist li {
   border-top: 0;
 }
-.hist__day {
-  display: flex;
-  justify-content: space-between;
-  margin: 0 0 4px;
-  font-size: var(--fs-xs);
-  line-height: 16px;
-  font-weight: var(--fw-ui);
-  color: var(--ink-3);
-  font-variant-numeric: tabular-nums;
-}
-.hist__row {
-  grid-template-columns: 32px minmax(max-content, 1fr) minmax(0, max-content);
-  gap: 12px;
-  min-height: 56px;
-  padding: 10px 8px;
-  border-radius: var(--r-md);
-  transition:
-    transform var(--press),
-    background-color var(--tint);
-}
-.hist__row:active {
-  transform: scale(0.99);
-}
-@media (hover: hover) and (pointer: fine) {
-  .hist__row:hover {
-    background: var(--well);
-  }
-}
-.hist__icon {
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-}
-.hist__icon > span {
-  display: grid;
-}
-.hist__main,
 .hist__side {
   min-width: 0;
   line-height: 18px;
 }
-.hist__main b,
 .hist__side b {
   font-size: var(--fs-ui);
   line-height: 20px;
   font-weight: var(--fw-ui);
 }
-.hist__main b,
-.hist__main > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.hist__main > span,
 .hist__side span {
   font-size: var(--fs-xs);
   color: var(--ink-3);
-}
-.hist__main .status {
-  font-size: inherit;
-}
-.hist__meta {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-variant-numeric: tabular-nums;
-}
-.hist__net {
-  display: grid;
 }
 .hist__side {
   justify-items: end;
@@ -606,21 +280,6 @@
 .hist-detail__back:active {
   transform: scale(0.98);
 }
-.hist-detail__hero {
-  display: grid;
-  justify-items: center;
-  gap: 2px;
-  padding: 4px 0;
-  text-align: center;
-}
-.hist-detail__hero > :first-child {
-  margin-bottom: 8px;
-}
-.hist-detail__kind {
-  font-size: var(--fs-ui);
-  line-height: 18px;
-  color: var(--ink-2);
-}
 .hist-detail__amt {
   display: grid;
   justify-items: center;
@@ -636,47 +295,6 @@
 .hist-detail__amt span {
   font-size: var(--fs-ui);
   line-height: 18px;
-}
-.hist-detail__hero .status {
-  justify-self: center;
-  font-size: var(--fs-xs);
-}
-
-/* Facts only, in groups under a hairline: label muted on the left, value on the right, every row one height. */
-.hist-detail__facts {
-  display: grid;
-  gap: 12px;
-  padding-top: 12px;
-  border-top: 1px solid var(--hairline);
-}
-.hist__detail {
-  gap: 0;
-  margin: 0;
-  padding: 0;
-  border-radius: 0;
-  background: none;
-  font-size: var(--fs-sm);
-  line-height: 18px;
-}
-.hist__detail:empty {
-  display: none;
-}
-.hist__detail div {
-  align-items: center;
-  height: 30px;
-}
-.hist__detail dt {
-  flex: none;
-  color: var(--ink-3);
-}
-.hist__detail dd {
-  min-width: 0;
-  overflow: hidden;
-  color: var(--ink);
-  font-weight: var(--fw-ui);
-  font-variant-numeric: tabular-nums;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .hist__vis {
   display: inline-flex;

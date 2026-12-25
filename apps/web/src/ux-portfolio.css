@@ -388,67 +388,8 @@
   margin-left: 18px;
 }
 
-/* ---- Private vs Public: one bar cut at the private share, both totals under it ----
-   Each part is a full-width layer scaled to its share, the private one from the left and the public one from the
-   right, so a change of share only moves transforms. */
-.pfd__split-bar {
-  position: relative;
-  width: 100%;
-  height: 12px;
-  margin-top: 4px;
-  border-radius: var(--r-pill);
-  background: var(--well);
-  overflow: hidden;
-}
-.pfd__split-seg {
-  position: absolute;
-  inset: 0;
-  transform: scaleX(var(--share, 0));
-  transition: transform var(--d-slow) var(--ease-settle);
-  animation: pfd-grow var(--d-slow) var(--ease-settle) backwards;
-  animation-delay: calc(var(--sec, 0) * 2 * var(--d-stagger, 30ms) + 160ms);
-}
-.pfd__split-seg--private {
-  transform-origin: left;
-  background: var(--accent);
-}
-.pfd__split-seg--public {
-  transform-origin: right;
-  background: color-mix(in oklab, var(--ink) 26%, var(--bg));
-}
-.pfd__split-legend {
-  display: grid;
-  width: 100%;
-  margin: 0;
-}
-.pfd__split-legend > div {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto 64px;
-  align-items: center;
-  gap: 12px;
-  min-height: 40px;
-}
-.pfd__split-legend > div + div,
 .pfd__rows > div + div {
   box-shadow: inset 0 0.8px 0 var(--hairline);
-}
-.pfd__split-legend dt {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: var(--fs-ui);
-  line-height: 18px;
-  color: var(--ink-3);
-}
-.pfd__split-legend dd {
-  margin: 0;
-  font-size: var(--fs-ui);
-  line-height: 18px;
-  text-align: right;
-  white-space: nowrap;
-}
-.pfd__split-pct {
-  color: var(--ink-3);
 }
 /* The colour key, the page's tag shape: lime for private, a quiet grey for public. */
 .pfd__key {
@@ -1743,14 +1684,11 @@ li.pfd__row {
 .pfd [data-late] :is(.pfd__row > td, li.pfd__row) {
   animation-delay: calc(min(var(--i, 0), 10) * var(--d-stagger, 30ms));
 }
-.pfd [data-late] .pfd__split-seg {
-  animation-delay: 160ms;
-}
 .pfd__row .pfd__fill {
   animation: pfd-grow var(--d-slow) var(--ease-settle) both;
   animation-delay: calc(min(var(--i, 0), 10) * var(--d-stagger, 30ms) + 80ms);
 }
-.pfd [data-pending] :is(.pfd__row > td, li.pfd__row, .pfd__fill, .pfd__split-seg) {
+.pfd [data-pending] :is(.pfd__row > td, li.pfd__row, .pfd__fill) {
   animation-play-state: paused;
 }
 @keyframes pfd-rise {
@@ -1964,7 +1902,6 @@ li.pfd__row {
   li.pfd__row,
   .pfd__row .pfd__fill,
   .pfd__sec,
-  .pfd__split-seg,
   .pfd__figure :is(.tween-num, .pfd__pnl),
   .vchart__grid,
   .vchart__x,
@@ -1978,7 +1915,6 @@ li.pfd__row {
   .pfd__fill,
   .pfd__action-glyph,
   .pfd__action-disc,
-  .pfd__split-seg,
   .vchart__y {
     transition: none;
   }

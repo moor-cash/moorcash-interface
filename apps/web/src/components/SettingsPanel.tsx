@@ -1,6 +1,4 @@
-import { useEffect, useState } from 'react';
-import { ContrastBold, MoonBold, SunBold } from './icons';
-import { RELAYERS_PATH } from '../content/pages';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useSession, type Settings } from '../lib/session';
 import {
   AUTO_RELAYER,
@@ -12,14 +10,19 @@ import {
   relayerOf,
 } from '../lib/market';
 import { NETWORKS, rpcChainId } from '../lib/onchain';
-import { MOOR_REGISTRY, refreshRegistry, useRegistry } from '../lib/registry';
-import { Link } from './Link';
+import { refreshRegistry, useRegistry } from '../lib/registry';
 import { Listbox } from './Listbox';
 import { Drawer } from './Panels';
-import { Shield } from './Shield';
-import { Reveal, SlideThumb, Swap } from './Presence';
+import { InfoTip } from './InfoTip';
+import { Reveal, Swap } from './Presence';
+import { Segmented } from './Segmented';
 import { UsernameSetting } from './UsernameSetting';
 import { useTheme, type ThemePref } from '../theme';
+
+const SENDERS: { value: Settings['relay']; label: string }[] = [
+  { value: 'network', label: 'Relayer' },
+  { value: 'self', label: 'My wallet' },
+];
 
 const AUTO_LOCK: { value: Settings['autoLock']; label: string }[] = [
   { value: 15, label: '15 min' },
@@ -46,7 +49,8 @@ export function SettingsPanel({
 }) {
   const { settings, setSettings, unlocked, lock, chain } = useSession();
   const [theme, setTheme] = useTheme();
-  const registry = useRegistry();
+  // Re-reads the relayers below when the registry answers.
+  useRegistry();
   useEffect(() => {
     void refreshRegistry();
   }, []);
@@ -62,18 +66,6 @@ export function SettingsPanel({
     low === undefined
       ? ''
       : `${fmt(low, 6)}${high !== undefined && high > low ? `–${fmt(high, 6)}` : ''} ${native}`;
-  const source =
-    chain === 'local'
-      ? 'Relayers registered on the local test chain.'
-      : 'Relayers staked in the Moor registry.';
-  const none =
-    chain !== 'local' && !MOOR_REGISTRY
-      ? 'The relayer registry is not deployed yet, so no relayer can send for you.'
-      : registry.relayers.length || chain === 'local'
-        ? `No relayer takes ${native} on ${chainOf(chain).name} yet.`
-        : registry.status === 'failed'
-          ? 'Couldn’t read the relayer registry.'
-          : 'No staked relayers yet.';
   const [rpc, setRpc] = useState(settings.rpc);
   const rpcValid = !rpc.trim() || /^https:\/\/[^\s/$.?#].[^\s]*$/i.test(rpc.trim());
   const [rpcCheck, setRpcCheck] = useState<{ checking: boolean; error: string }>({
@@ -122,151 +114,52 @@ export function SettingsPanel({
   return (
     <Drawer title="Settings" onClose={onClose}>
       <UsernameSetting focus={toUsername} />
-      <section className="set">
-        <h3>Who sends private transactions</h3>
-        <div className="set__options" role="radiogroup" aria-label="Who sends private transactions">
-          <label className="opt">
-            <input
-              type="radio"
-              name="relay"
-              checked={settings.relay === 'network'}
-              onChange={() => setSettings({ relay: 'network' })}
-            />
-            <span className="opt__body">
-              <b>
-                <Shield kind="private" size={16} />A relayer (recommended)
-              </b>
-              <span>
-                It submits for you for a fixed fee, shown in each review. When a relayer sends, your
-                wallet doesn’t show up as the sender.
-              </span>
-            </span>
-          </label>
-          <Reveal show={settings.relay === 'network'}>
-            <div className="relayers">
-              {relayer ? (
-                <>
-                  <Listbox
-                    label="Relayer"
-                    value={auto ? AUTO_RELAYER : relayer.id}
-                    onChange={(relayerId) => setSettings({ relayerId })}
-                    options={[
-                      { value: AUTO_RELAYER, label: 'Choose automatically' },
-                      ...choices.map((r) => ({
-                        value: r.id,
-                        label: r.address,
-                        detail: `${r.host} · ${fmt(r.fee, 6)} ${native}`,
-                      })),
-                    ]}
-                  />
-                  <dl className="costs">
-                    <div>
-                      <dt>Fee per transaction</dt>
-                      <dd>{auto ? bandFees : `${fmt(relayer.fee, 6)} ${native}`}</dd>
-                    </div>
-                  </dl>
-                  <Reveal show={auto}>
-                    <p className="set__sub">
-                      Picks a staked relayer at random for each transaction, among those within 20%
-                      of the lowest fee. More stake means more likely. If it fails and the next one
-                      costs more, you’re asked first.
-                    </p>
-                  </Reveal>
-                  <p className="set__sub">
-                    Each relayer sets a fixed fee per transaction, paid from your private {native},
-                    so the fee never shows which token you move. {source}
-                  </p>
-                </>
-              ) : (
-                <p className="set__sub">{none} Your wallet will send it.</p>
-              )}
-              <Link className="set__link" href={RELAYERS_PATH} onClick={onClose}>
-                See all relayers
-              </Link>
-            </div>
-          </Reveal>
-          <label className="opt">
-            <input
-              type="radio"
-              name="relay"
-              checked={settings.relay === 'self'}
-              onChange={() => setSettings({ relay: 'self' })}
-            />
-            <span className="opt__body">
-              <b>
-                <Shield kind="public" size={16} />
-                My own wallet
-              </b>
-              <span>
-                For when no relayer is available. Your wallet becomes the sender, so every private
-                action is linked to you.
-              </span>
-            </span>
-          </label>
-        </div>
-      </section>
-
-      <section className="set">
-        <h3>RPC endpoint</h3>
-        <p className="set__sub">
-          The RPC operator sees your IP address and the addresses you look up. Your own node or a
-          private RPC shows them less.
-        </p>
-        <div className="set__row">
-          <input
-            className="field"
-            name="rpc-url"
-            type="url"
-            inputMode="url"
-            placeholder="Default public RPC…"
-            spellCheck={false}
-            autoComplete="off"
-            aria-label="Custom RPC URL"
-            value={rpc}
-            aria-invalid={!rpcValid}
-            onChange={(e) => setRpc(e.target.value)}
+      <Group title="Privacy">
+        <SettingRow
+          name="Private transactions"
+          tip="A relayer sends them for a fixed fee, shown in each review, so your wallet doesn’t show up as the sender. If you send from your own wallet, every private action is linked to you."
+        >
+          <Segmented
+            label="Who sends private transactions"
+            value={settings.relay}
+            options={SENDERS}
+            onChange={(relay) => setSettings({ relay })}
           />
-          <button
-            type="button"
-            className="chip chip--solid"
-            disabled={!rpcValid || rpcCheck.checking || rpc.trim() === settings.rpc}
-            onClick={saveRpc}
-          >
-            <Swap k={rpcCheck.checking ? 'checking' : 'save'} y={0} enter={0.14} exit={0.1}>
-              {rpcCheck.checking ? 'Checking…' : 'Save'}
-            </Swap>
-          </button>
-        </div>
-        <Reveal show={!rpcValid}>
-          <p className="set__err">Use a full https:// address.</p>
+        </SettingRow>
+        <Reveal show={settings.relay === 'self'}>
+          <p className="setrow__note">Your wallet shows as the sender of every private action.</p>
         </Reveal>
-        <Reveal show={rpcValid && !!rpcCheck.error}>
-          <p className="set__err" role="alert">
-            {rpcCheck.error}
-          </p>
-        </Reveal>
-        <Reveal show={rpcValid && !rpcCheck.error && !!settings.rpc}>
-          <p className="set__sub">
-            Using {settings.rpc}
-            {rpcServes ? ` for ${rpcServes}. Other networks use their public RPC.` : '.'}{' '}
-            <button
-              type="button"
-              className="linkbtn"
-              onClick={() => {
-                setRpc('');
-                setRpcCheck({ checking: false, error: '' });
-                setSettings({ rpc: '' });
-              }}
+        {relayer && (
+          <Reveal show={settings.relay === 'network'}>
+            <div className="setrow__block">
+              <Listbox
+                label="Relayer"
+                value={auto ? AUTO_RELAYER : relayer.id}
+                onChange={(relayerId) => setSettings({ relayerId })}
+                options={[
+                  { value: AUTO_RELAYER, label: 'Choose automatically' },
+                  ...choices.map((r) => ({
+                    value: r.id,
+                    label: r.address,
+                    detail: `${r.host} · ${fmt(r.fee, 6)} ${native}`,
+                  })),
+                ]}
+              />
+            </div>
+            <SettingRow
+              name="Fee per transaction"
+              tip={`Each relayer sets a fixed fee, paid from your private ${native}, so the fee never shows which token you move.${
+                auto
+                  ? ' Choose automatically picks a staked relayer at random for each transaction, among those within 20% of the lowest fee. If it fails and the next one costs more, you’re asked first.'
+                  : ''
+              }`}
             >
-              Use the default
-            </button>
-          </p>
-        </Reveal>
-      </section>
-
-      <section className="set">
-        <h3>Screen privacy</h3>
-        <label className="toggle">
+              <b>{auto ? bandFees : `${fmt(relayer.fee, 6)} ${native}`}</b>
+            </SettingRow>
+          </Reveal>
+        )}
+        <label className="setrow toggle">
+          <span className="setrow__name">Hide balances</span>
           <input
             type="checkbox"
             role="switch"
@@ -274,67 +167,116 @@ export function SettingsPanel({
             onChange={(e) => setSettings({ hideBalances: e.target.checked })}
           />
           <span className="toggle__track" aria-hidden="true" />
-          <span>Hide balances</span>
         </label>
-        <p className="set__sub">Lock the private balance after it sits idle for:</p>
-        <div className="set__chips" role="group" aria-label="Auto-lock">
-          {AUTO_LOCK.map((a) => (
-            <button
-              key={a.label}
-              type="button"
-              className="chip"
-              aria-pressed={settings.autoLock === a.value}
-              onClick={() => setSettings({ autoLock: a.value })}
-            >
-              {a.label}
-            </button>
-          ))}
-        </div>
-        <button
-          type="button"
-          className="act act--sm act--quiet"
-          disabled={!unlocked}
-          onClick={() => {
-            lock();
-            onClose();
-          }}
-        >
-          {unlocked ? 'Lock private balance now' : 'Private balance is locked'}
-        </button>
-      </section>
+        <SettingRow name="Auto-lock" tip="Locks the private balance after it sits idle this long.">
+          <Segmented
+            label="Auto-lock"
+            value={settings.autoLock}
+            options={AUTO_LOCK}
+            onChange={(autoLock) => setSettings({ autoLock })}
+          />
+        </SettingRow>
+        <SettingRow name="Private balance">
+          <button
+            type="button"
+            className="chip"
+            disabled={!unlocked}
+            onClick={() => {
+              lock();
+              onClose();
+            }}
+          >
+            {unlocked ? 'Lock now' : 'Locked'}
+          </button>
+        </SettingRow>
+      </Group>
 
-      <section className="set">
-        <h3 id="theme-label">Theme</h3>
-        <div className="seg" role="radiogroup" aria-labelledby="theme-label">
-          {THEMES.map((t) => (
-            <label key={t.value} className="seg__opt">
-              {theme === t.value && <SlideThumb className="seg__thumb" group="settings-theme" />}
-              <input
-                type="radio"
-                name="theme"
-                className="sr-only"
-                value={t.value}
-                checked={theme === t.value}
-                onChange={() => setTheme(t.value)}
-              />
-              <ThemeIcon kind={t.value} />
-              {t.label}
-            </label>
-          ))}
+      <Group title="App">
+        <SettingRow name="Theme">
+          <Segmented label="Theme" value={theme} options={THEMES} onChange={setTheme} />
+        </SettingRow>
+        <SettingRow
+          name="RPC endpoint"
+          tip="The RPC operator sees your IP address and the addresses you look up. Your own node or a private RPC shows them less."
+        />
+        <div className="setrow__block">
+          <div className="set__row">
+            <input
+              className="field"
+              name="rpc-url"
+              type="url"
+              inputMode="url"
+              placeholder="Default public RPC…"
+              spellCheck={false}
+              autoComplete="off"
+              aria-label="Custom RPC URL"
+              value={rpc}
+              aria-invalid={!rpcValid}
+              onChange={(e) => setRpc(e.target.value)}
+            />
+            {rpc.trim() !== settings.rpc && (
+              <button
+                type="button"
+                className="chip chip--solid"
+                disabled={!rpcValid || rpcCheck.checking}
+                onClick={saveRpc}
+              >
+                <Swap k={rpcCheck.checking ? 'checking' : 'save'} y={0} enter={0.14} exit={0.1}>
+                  {rpcCheck.checking ? 'Checking…' : 'Save'}
+                </Swap>
+              </button>
+            )}
+          </div>
+          <Reveal show={!rpcValid}>
+            <p className="set__err">Use a full https:// address.</p>
+          </Reveal>
+          <Reveal show={rpcValid && !!rpcCheck.error}>
+            <p className="set__err" role="alert">
+              {rpcCheck.error}
+            </p>
+          </Reveal>
+          <Reveal show={rpcValid && !rpcCheck.error && !!settings.rpc}>
+            <p className="set__sub">
+              {rpcServes
+                ? `Used for ${rpcServes}. Other networks use their public RPC.`
+                : 'In use.'}{' '}
+              <button
+                type="button"
+                className="linkbtn"
+                onClick={() => {
+                  setRpc('');
+                  setRpcCheck({ checking: false, error: '' });
+                  setSettings({ rpc: '' });
+                }}
+              >
+                Use the default
+              </button>
+            </p>
+          </Reveal>
         </div>
-        <p className="set__sub">Settings are saved on this device only.</p>
-      </section>
+      </Group>
     </Drawer>
   );
 }
 
-const THEME_ICONS = {
-  light: [SunBold, 'amber'],
-  dark: [MoonBold, 'blue'],
-  system: [ContrastBold, 'pink'],
-} as const;
+function Group({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="setgroup" aria-label={title}>
+      <h3>{title}</h3>
+      <div className="setgroup__box">{children}</div>
+    </section>
+  );
+}
 
-function ThemeIcon({ kind }: { kind: ThemePref }) {
-  const [Glyph, hue] = THEME_ICONS[kind];
-  return <Glyph className={`ic-glyph ic--${hue}`} size={16} aria-hidden="true" />;
+/** One setting on one line: its name, a tip when it needs explaining, and the control at the right end. */
+function SettingRow({ name, tip, children }: { name: string; tip?: string; children?: ReactNode }) {
+  return (
+    <div className="setrow">
+      <span className="setrow__name">
+        {name}
+        {tip && <InfoTip label={`About ${name}`}>{tip}</InfoTip>}
+      </span>
+      {children}
+    </div>
+  );
 }

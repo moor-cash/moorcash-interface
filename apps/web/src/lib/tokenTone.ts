@@ -47,9 +47,9 @@ export const tokenTone = (symbol: Symbol): string =>
 /** `symbol` is missing on the stretch that gathers the smallest tokens. */
 export type Segment = { key: string; symbol?: Symbol; v: number; tone: string };
 
-const SHOWN = 6;
+const SHOWN = 3;
 
-/** The stretches of a bar that splits a total by token, largest first; past the sixth they are too thin to tell apart. */
+/** The stretches of a bar that splits a total by token: the three largest, then everything else as one. */
 export function segmentsOf(parts: { symbol: Symbol; v: number }[]): Segment[] {
   const rest = parts.slice(SHOWN).reduce((sum, x) => sum + x.v, 0);
   return [

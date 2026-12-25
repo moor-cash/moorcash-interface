@@ -288,12 +288,6 @@
 }
 
 /* Settings */
-.set__tag {
-  margin-left: 4px;
-  font-size: var(--fs-xs);
-  font-weight: 450;
-  color: var(--ink-2);
-}
 .uname {
   position: relative;
   flex: 1;
@@ -311,11 +305,6 @@
 .uname .field {
   width: 100%;
   padding-left: 32px;
-}
-.uname-set {
-  overflow-wrap: anywhere;
-  font-size: var(--fs-lg);
-  font-weight: var(--fw-head);
 }
 .uname-ask {
   display: grid;

@@ -424,16 +424,19 @@ describe('portfolio dashboard', () => {
     segments.forEach((x, i) => {
       x.getBoundingClientRect = () => ({ right: [80, 100][i]! }) as DOMRect;
     });
-    const line = bar.parentElement!.querySelector('.pfd__tbar-read')!;
-    expect(line).toBeEmptyDOMElement();
+    // Each stretch has a line with its share; the picked one shows its value.
+    const lines = [...bar.parentElement!.querySelectorAll('.pfd__mix > li')];
+    const texts = () =>
+      lines.map((x) => x.querySelector('.pfd__mix-name')!.parentElement!.textContent);
+    expect(texts().map((x) => x.slice(-6))).toEqual(['80.00%', '20.00%']);
     fireEvent.pointerMove(bar, { clientX: 90 });
-    expect(line).toHaveTextContent('USDC$500.0020.00%');
-    expect(line).toHaveAttribute('data-on');
+    expect(lines[1]).toHaveTextContent('USDC$500.00');
+    expect(lines[1]).toHaveAttribute('data-on');
     fireEvent.pointerMove(bar, { clientX: 10 });
-    expect(line).toHaveTextContent('ETH$2,000.0080.00%');
-    // A tap elsewhere puts it away, for a finger that cannot leave the bar.
+    expect(lines[0]).toHaveTextContent('ETH$2,000.00');
+    // A tap elsewhere lets go of it, for a finger that cannot leave the bar.
     fireEvent.pointerDown(document.body);
-    expect(line).not.toHaveAttribute('data-on');
+    expect(lines[0]).not.toHaveAttribute('data-on');
   });
 
   it('asks to sign for the private balance', () => {
@@ -595,7 +598,7 @@ describe('portfolio before a wallet is connected', () => {
     expect(namesIn('Public')).toHaveLength(4);
     expect(namesIn('Private')).toContain('Ethereum');
     const split = screen.getByRole('region', { name: 'Private vs Public' });
-    expect(split).toHaveTextContent(/Private\$[\d,.]+[\d.]+%Public\$[\d,.]+[\d.]+%/);
+    expect(split).toHaveTextContent(/Private[\d.]+%\$[\d,.]+.*Public[\d.]+%\$[\d,.]+/);
     const perf = screen.getByRole('region', { name: 'Performance' });
     expect(perf).not.toHaveTextContent('—');
     const recent = screen.getByRole('region', { name: 'Recent activity' });

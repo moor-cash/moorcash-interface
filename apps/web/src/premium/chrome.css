@@ -47,7 +47,6 @@
 .mmenu .atile,
 .nav__drop:not(.bmenu) .nav__item,
 .cw__wallet,
-.hist__row,
 .prefs__seg {
   border-radius: 12px;
 }
@@ -57,7 +56,6 @@
 .nav__link,
 .drawer__close,
 .cw__icon,
-.hist__tab,
 .hist-net__btn,
 .hist-detail__back,
 .prefs__seg button {

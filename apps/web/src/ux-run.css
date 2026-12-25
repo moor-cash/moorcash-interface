@@ -501,89 +501,6 @@ section.box {
   color: var(--danger);
 }
 
-/* Private vs Public: each bar is made of its coins' own colours; small overlapping logos of the tokens held sit beside
-   each side's name. */
-.pfd .pfd__split-bar--coins {
-  display: flex;
-  gap: 0;
-  background: var(--hairline);
-}
-.pfd__coin-seg {
-  flex-basis: 0;
-  min-width: 6px;
-  background: linear-gradient(
-    to right in oklab,
-    var(--before, var(--tone)),
-    var(--tone) min(24px, 70%)
-  );
-}
-.pfd__logos {
-  display: inline-flex;
-  align-items: center;
-  margin-left: 8px;
-}
-.pfd__logos > * {
-  border-radius: 50%;
-  box-shadow: 0 0 0 1.5px var(--bg);
-}
-.pfd__logos > * + * {
-  margin-left: -5px;
-}
-
-/* Beside a token's symbol: an up-down mark; hovering the row turns it into the logos of the networks it sits on. */
-.pfd__where {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  margin-left: 4px;
-  vertical-align: -2px;
-}
-.pfd__where-mark {
-  fill: none;
-  stroke: var(--ink-3);
-  stroke-width: 1.4;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-.pfd__where-logos {
-  display: inline-flex;
-  max-width: 0;
-  overflow: hidden;
-  opacity: 0;
-  transition:
-    max-width var(--d-base) var(--ease-settle),
-    opacity var(--d-fast) var(--ease-out);
-}
-.pfd__where-logos > * {
-  flex: none;
-  border-radius: 50%;
-  box-shadow: 0 0 0 1px var(--bg);
-}
-.pfd__where-logos > * + * {
-  margin-left: -4px;
-}
-.pfd__split-legend > div:hover .pfd__where-logos {
-  max-width: 96px;
-  opacity: 1;
-}
-@media (prefers-reduced-motion: reduce) {
-  .pfd__where-logos {
-    transition: none;
-  }
-}
-
-/* Keep the up-down mark right against the side's name; the logos open into the space only on hover. */
-.pfd__split-legend .pfd__where {
-  margin-left: -4px;
-  gap: 0;
-}
-.pfd__split-legend .pfd__where-logos.pfd__logos {
-  margin-left: 0;
-}
-.pfd__split-legend > div:hover .pfd__where-logos {
-  margin-right: 4px;
-}
-
 /* Chain column: each network's mark as a small rounded square, side by side, right-aligned with the column. */
 .pfd__chainsq {
   display: inline-flex;
@@ -597,40 +514,6 @@ section.box {
 .pfd__chainsq img,
 .pfd__chainsq svg {
   border-radius: 5px;
-}
-
-/* Smoother reveal: the space opens on the spring curve while each logo slides in from the mark, one after another;
-   leaving runs it back the other way. Only the space uses width; the logos move by transform and opacity. */
-.pfd__split-legend .pfd__where-logos {
-  transition:
-    max-width 380ms var(--ease-settle),
-    margin-right 380ms var(--ease-settle),
-    opacity 200ms var(--ease-out);
-}
-.pfd__split-legend .pfd__logo {
-  display: inline-flex;
-  border-radius: 50%;
-  box-shadow: 0 0 0 1.5px var(--bg);
-  opacity: 0;
-  transform: translateX(10px) scale(0.85);
-  transition:
-    transform 320ms var(--ease-settle),
-    opacity 200ms var(--ease-out);
-  transition-delay: calc((4 - var(--i)) * 18ms);
-}
-.pfd__split-legend .pfd__logo + .pfd__logo {
-  margin-left: -5px;
-}
-.pfd__split-legend > div:hover .pfd__logo {
-  opacity: 1;
-  transform: none;
-  transition-delay: calc(var(--i) * 35ms);
-}
-@media (prefers-reduced-motion: reduce) {
-  .pfd__split-legend .pfd__where-logos,
-  .pfd__split-legend .pfd__logo {
-    transition: none;
-  }
 }
 
 /* Network marks are rounded squares everywhere. The round logos sit on their edge colour so the corners fill in, and

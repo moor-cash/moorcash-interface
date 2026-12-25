@@ -61,30 +61,33 @@ export function UsernameSetting({ focus = false }: { focus?: boolean }) {
   const openSign = useOpenSign();
   if (!usernamesOn() || !live) return null;
   return (
-    <section className="set">
-      <h3>
-        Username{' '}
-        {mine.state !== 'named' && (
-          <>
-            <span className="set__tag">Optional</span>{' '}
-          </>
+    <section className="setgroup" aria-label="Username">
+      <div className="setgroup__box">
+        <div className="setrow">
+          <span className="setrow__name">
+            Username
+            <InfoTip label="Who sees my username?">
+              Whoever pays your Moor address sees it before they send. Usernames are on a public
+              list, but only someone who has your address can tell which one is yours. Your 0x
+              wallet, balance and payments stay hidden.
+            </InfoTip>
+          </span>
+          {mine.state === 'named' ? (
+            <b className="uname-set">@{mine.name}</b>
+          ) : localPool ? (
+            <span className="setrow__soft">Optional</span>
+          ) : (
+            <button type="button" className="chip" onClick={openSign}>
+              {connected ? 'Sign to open' : 'Connect wallet'}
+            </button>
+          )}
+        </div>
+        {localPool && mine.state !== 'named' && (
+          <div className="setrow__block">
+            <Username key={localPool.mainAddress} pool={localPool} focus={focus} />
+          </div>
         )}
-        <InfoTip label="Who sees my username?">
-          Whoever pays your Moor address sees it before they send. Usernames are on a public list,
-          but only someone who has your address can tell which one is yours. Your 0x wallet, balance
-          and payments stay hidden.
-        </InfoTip>
-      </h3>
-      {localPool ? (
-        <Username key={localPool.mainAddress} pool={localPool} focus={focus} />
-      ) : (
-        <>
-          <p className="set__sub">A name people can check before they pay you.</p>
-          <button type="button" className="act act--sm act--quiet" onClick={openSign}>
-            {connected ? 'Sign to open' : 'Connect wallet'}
-          </button>
-        </>
-      )}
+      </div>
     </section>
   );
 }
@@ -92,7 +95,6 @@ export function UsernameSetting({ focus = false }: { focus?: boolean }) {
 function Username({ pool, focus }: { pool: LocalPool; focus: boolean }) {
   const mine = useAddressName(pool.chain, pool.mainAddress);
   const names = useNames(pool.chain);
-  if (mine.state === 'named') return <b className="uname-set">@{mine.name}</b>;
   if (mine.state === 'none' && names.status === 'ready')
     return names.open ? (
       <SetName pool={pool} work={names.work} focus={focus} />

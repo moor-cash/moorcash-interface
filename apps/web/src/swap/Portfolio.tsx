@@ -47,6 +47,7 @@ import {
   type ChainId,
   type Symbol,
   type Token,
+  percentText,
 } from '../lib/market';
 import { settleSmoothScroll } from '../lib/smoothScroll';
 import { useMask, useSession } from '../lib/session';
@@ -174,11 +175,6 @@ function avatarStyle(address: string) {
   return {
     background: `linear-gradient(${angle}deg, oklch(0.82 0.11 ${hue}), oklch(0.62 0.14 ${(hue + shift) % 360}))`,
   };
-}
-
-function percentText(p: number) {
-  const text = `${Math.abs(p * 100).toFixed(2)}%`;
-  return text === '0.00%' && p !== 0 ? '<0.01%' : text;
 }
 
 /** Pixels of scroll over which the sample's connect bar goes from hidden to fully in. */
@@ -609,8 +605,8 @@ function silentText(silent: ChainId[]) {
 type PrivState = 'ok' | 'loading' | 'locked' | 'soon';
 
 /**
- * How the balance splits between the private pool and the public wallet: each side's total and share, under a bar of
- * the tokens it is made of.
+ * How the balance splits between the private pool and the public wallet, side by side: each one's total and share,
+ * over a bar of the tokens it is made of.
  */
 function SplitCard({
   id,
@@ -631,7 +627,7 @@ function SplitCard({
   hidden: boolean;
   mask: (s: string) => string;
   onOpenPrivate: () => void;
-  /** Each side's tokens by value, largest first, for its bar and the small logos beside its name. */
+  /** Each side's tokens by value, largest first, for its bar. */
   parts: Record<Side, { symbol: Symbol; v: number }[]>;
 }) {
   const sum = priv !== null && pub !== null ? priv + pub : null;
@@ -665,54 +661,23 @@ function SplitCard({
           Private vs Public
         </h2>
       </header>
-      {(['private', 'public'] as const).map((side) => (
-        <div key={side} className="pfd__side">
-          <TokenBar
-            name={SIDE_NAME[side]}
-            parts={hidden || (side === 'private' && privState !== 'ok') ? [] : parts[side]}
-            money={usd}
-            percent={percentText}
-          />
-          <dl className="pfd__split-legend">
-            <div>
-              <dt>
-                {SIDE_NAME[side]}
-                {(side === 'public' || privState === 'ok') && parts[side].length > 0 && (
-                  // An up-down mark that turns into the side's token logos when the row is hovered.
-                  <span
-                    className="pfd__where"
-                    role="img"
-                    aria-label={parts[side].map((x) => x.symbol).join(', ')}
-                  >
-                    <span className="pfd__where-logos pfd__logos" aria-hidden="true">
-                      {parts[side].slice(0, 5).map((x, i) => (
-                        <span
-                          key={x.symbol}
-                          className="pfd__logo"
-                          style={{ '--i': i } as CSSProperties}
-                        >
-                          <TokenIcon symbol={x.symbol} size={16} />
-                        </span>
-                      ))}
-                    </span>
-                    <svg
-                      className="pfd__where-mark"
-                      viewBox="0 0 12 12"
-                      width={12}
-                      height={12}
-                      aria-hidden="true"
-                    >
-                      <path d="M3.5 4.5 6 2l2.5 2.5M3.5 7.5 6 10l2.5-2.5" />
-                    </svg>
-                  </span>
-                )}
-              </dt>
-              <dd className="pfd__split-val">{valueOf(side)}</dd>
+      <div className="pfd__sides">
+        {(['private', 'public'] as const).map((side) => (
+          <div key={side} className="pfd__side">
+            <dl className="pfd__side-sum">
+              <dt>{SIDE_NAME[side]}</dt>
               <dd className="pfd__split-pct">{pctOf(side)}</dd>
-            </div>
-          </dl>
-        </div>
-      ))}
+              <dd className="pfd__split-val">{valueOf(side)}</dd>
+            </dl>
+            <TokenBar
+              name={SIDE_NAME[side]}
+              parts={hidden || (side === 'private' && privState !== 'ok') ? [] : parts[side]}
+              money={usd}
+              percent={percentText}
+            />
+          </div>
+        ))}
+      </div>
     </section>
   );
 }

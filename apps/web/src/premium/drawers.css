@@ -1,0 +1,677 @@
+/* ---- Side boxes: Wallet, History, Settings ----
+   One way to group things in all three: rows that belong together sit on one soft fill, without outlines, and a small
+   heading names the group. */
+
+/* ---- Wallet: the connected wallet and its two addresses ---- */
+.wcard {
+  position: relative;
+  isolation: isolate;
+  container: wcard / inline-size;
+  display: grid;
+  gap: 8px;
+  padding: 16px;
+  border-radius: 16px;
+  background: var(--well);
+}
+/* A fine dot grid behind the wallet's name, fading out towards the addresses. */
+.wcard::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background-image: radial-gradient(
+    circle,
+    color-mix(in oklab, var(--ink) 26%, transparent) 0.8px,
+    transparent 1.2px
+  );
+  background-position: 6px 6px;
+  background-size: 12px 12px;
+  mask-image: radial-gradient(120% 100px at 100% 0, #000, transparent);
+}
+.wcard__row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 4px;
+}
+.wcard__badge {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--r-sm);
+  background: var(--box);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+}
+.wcard__badge > .logo {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+}
+.wcard__badge > .cw__letter {
+  background: none;
+}
+.wcard__who {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.wcard__who b {
+  overflow: hidden;
+  font-size: var(--fs-ui);
+  line-height: 22px;
+  font-weight: var(--fw-ui);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wcard__who span {
+  font-size: var(--fs-sm);
+  line-height: 18px;
+  color: var(--ink-2);
+}
+/* The dot on the wallet's mark says it is connected; the button that ends it sits across from it. */
+.wcard__badge {
+  position: relative;
+}
+.wcard__live {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--ok);
+  box-shadow: 0 0 0 2px var(--well);
+}
+.wcard__off {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--box);
+  color: var(--ink-2);
+  transition:
+    transform var(--press),
+    color var(--d-fast) var(--ease-out);
+}
+.wcard__off::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+}
+.wcard__off:active {
+  transform: scale(0.96);
+}
+@media (hover: hover) and (pointer: fine) {
+  .wcard__off:hover {
+    color: var(--danger);
+  }
+}
+.wcard__addr {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 56px;
+  padding: 8px 8px 8px 14px;
+  border-radius: 12px;
+  background: var(--box);
+}
+.wcard__kind {
+  font-size: var(--fs-ui);
+  line-height: 20px;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+/* Addresses arrive already cut in the middle, so they keep their full width and the label gives way. */
+.wcard__val {
+  font-size: var(--fs-sm);
+  line-height: 20px;
+  font-weight: var(--fw-ui);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+.wcard__val--soft {
+  padding-right: 6px;
+  color: var(--ink-3);
+}
+/* A narrow card puts the label on a line of its own above the address. */
+@container wcard (max-width: 270px) {
+  .wcard__addr {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 2px;
+  }
+  .wcard__kind {
+    grid-column: 1 / -1;
+  }
+  .wcard__val {
+    text-align: left;
+  }
+}
+
+/* ---- Wallet: the two balances ----
+   Two tiles on one track; the picked one's fill glides across. Below, how that balance splits, then its tokens. */
+.wtabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border-radius: 16px;
+  background: var(--well);
+}
+.wtab {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  padding: 12px;
+  border-radius: 12px;
+  text-align: left;
+  transition: transform var(--press);
+}
+.wtab:active {
+  transform: scale(0.98);
+}
+.wtab__thumb {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--act);
+}
+.wtab__label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-xs);
+  line-height: 16px;
+  color: var(--ink-3);
+}
+.wtab__total {
+  overflow: hidden;
+  font-size: var(--fs-lg);
+  line-height: 24px;
+  font-weight: var(--fw-ui);
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-3);
+  white-space: nowrap;
+  transition: color var(--d-fast) var(--ease-out);
+}
+.wtab[aria-pressed='true'] > .wtab__label {
+  color: var(--ink-2);
+}
+.wtab[aria-pressed='true'] > .wtab__total {
+  color: var(--ink);
+}
+@media (hover: hover) and (pointer: fine) {
+  .wtab:hover > .wtab__total {
+    color: var(--ink);
+  }
+}
+/* The cents step back, so the size of the figure reads first. */
+.wtab__total .roll__sym[data-c='.'],
+.wtab__total .roll__sym[data-c='.'] ~ * {
+  color: var(--ink-3);
+}
+.wtab > .wtab__label > .shield {
+  opacity: 0.45;
+  filter: grayscale(1);
+  transition:
+    opacity var(--d-base) var(--ease-out),
+    filter var(--d-base) var(--ease-out);
+}
+.wtab[aria-pressed='true'] > .wtab__label > .shield {
+  opacity: 1;
+  filter: none;
+}
+.wtab .wtab__soft {
+  color: var(--ink-3);
+}
+.wtab__total .skel {
+  display: block;
+  width: 88px;
+  height: 14px;
+  margin-block: 5px;
+}
+.wside {
+  display: grid;
+  gap: 4px;
+  padding-inline: 4px;
+}
+/* It answers the press at once, without the drawer's opening delay. */
+.drawer__body > .wside {
+  animation-delay: 0ms;
+}
+.wside__note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-block: 6px;
+  font-size: var(--fs-sm);
+  line-height: 20px;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.wside__note svg {
+  flex: none;
+}
+.wsplit {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  margin-top: -8px;
+}
+.wsplit__bar {
+  position: relative;
+  flex: 1;
+  height: 6px;
+  border-radius: var(--r-pill);
+  background: var(--hairline);
+  overflow: hidden;
+  animation: wsplit-in 480ms var(--ease-out) 160ms backwards;
+}
+@keyframes wsplit-in {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+}
+/* Each layer brings the thin gap that parts it from the one before; the first one's falls outside the bar. */
+.wsplit__bar > i {
+  position: absolute;
+  inset: 0 0 0 -2px;
+  border-left: 2px solid var(--box);
+  background: var(--tone);
+  transition: transform 420ms var(--ease-settle);
+}
+.wsplit > .wsec__sync {
+  margin: 0 -6px 0 0;
+}
+.hold {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.hold {
+  position: relative;
+}
+.hold__row {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  font-variant-numeric: tabular-nums;
+}
+.hold__cell {
+  display: grid;
+  justify-items: start;
+}
+.hold__cell--end {
+  justify-items: end;
+}
+.hold__cell b {
+  font-size: var(--fs-ui);
+  line-height: 20px;
+  font-weight: var(--fw-ui);
+}
+.hold__cell > :not(b) {
+  font-size: var(--fs-xs);
+  line-height: 18px;
+  color: var(--ink-3);
+}
+.hold__row .skel {
+  width: 64px;
+  height: 14px;
+}
+.hold__row .skel--sm {
+  width: 44px;
+  height: 10px;
+  margin: 4px 0;
+}
+
+/* ---- A row of choices ---- */
+.dseg {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--box);
+}
+.dseg__opt {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 7px;
+  font-size: var(--fs-sm);
+  line-height: 18px;
+  font-weight: var(--fw-ui);
+  color: var(--ink-3);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color var(--d-fast) var(--ease-out);
+}
+/* The target reaches past the pill to a comfortable height. */
+.dseg__opt::after {
+  content: '';
+  position: absolute;
+  inset: -7px 0;
+}
+.dseg__opt:has(input:checked) {
+  color: var(--ink);
+}
+@media (hover: hover) and (pointer: fine) {
+  .dseg__opt:hover {
+    color: var(--ink);
+  }
+}
+.dseg__opt:has(input:focus-visible) {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+.dseg__thumb {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--act);
+}
+.dseg[data-fill] {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  background: var(--well);
+}
+.dseg[data-fill] > .dseg__opt {
+  flex: 1 1 auto;
+  height: 32px;
+  padding: 0 6px;
+}
+
+/* ---- History ---- */
+.hist {
+  gap: 20px;
+}
+.hist__bar {
+  margin: 0;
+}
+.hist__day {
+  margin: 0 0 8px;
+  padding-inline: 4px;
+  font-size: var(--fs-sm);
+  line-height: 18px;
+  font-weight: var(--fw-ui);
+  color: var(--ink-3);
+}
+/* A card per entry, close together, so a day still reads as one stack. */
+.hist__list {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.hist__row {
+  display: grid;
+  grid-template-columns: 40px minmax(max-content, 1fr) minmax(0, max-content);
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 64px;
+  padding: 10px 14px 10px 12px;
+  border-radius: 12px;
+  background: var(--well);
+  text-align: left;
+  transition: background-color var(--d-fast) var(--ease-out);
+}
+.hist__row:active {
+  background: var(--surface-hover);
+}
+@media (hover: hover) and (pointer: fine) {
+  .hist__row:hover {
+    background: var(--surface-hover);
+  }
+}
+/* On opening, the rows arrive one after another and each badge lands on its token a beat later. */
+.hist[data-enter] .hist__row {
+  animation: hist-row-in var(--d-slow) var(--ease-settle) backwards;
+  animation-delay: calc(60ms + var(--i) * var(--d-stagger));
+}
+.hist[data-enter] .entry-icon__badge {
+  animation: hist-badge-in var(--d-base) var(--ease-settle) backwards;
+  animation-delay: calc(200ms + var(--i) * var(--d-stagger));
+}
+@keyframes hist-row-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+@keyframes hist-badge-in {
+  from {
+    opacity: 0;
+    scale: 0.6;
+  }
+}
+.hist__icon {
+  display: grid;
+  place-items: center;
+}
+/* The badge is cut out of the token by a ring in the card's own colour. */
+.entry-icon {
+  position: relative;
+  display: grid;
+}
+.entry-icon__badge {
+  position: absolute;
+  right: -4px;
+  bottom: -3px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--bg);
+  box-shadow: 0 0 0 2px var(--well);
+}
+/* A network's mark is a rounded square, so its ring follows that shape; it sits on the panel, not on a card. */
+.entry-icon__badge--chain {
+  border-radius: 5px;
+  background: var(--box);
+  box-shadow: 0 0 0 2px var(--box);
+}
+.entry-icon__badge > [data-way='in'] {
+  transform: rotate(180deg);
+}
+.hist__main {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.hist__main b,
+.hist .hist__side b {
+  font-size: var(--fs-ui);
+  line-height: 20px;
+  font-weight: var(--fw-ui);
+}
+.hist__meta,
+.hist .hist__side span {
+  font-size: var(--fs-sm);
+  line-height: 18px;
+  color: var(--ink-3);
+}
+.hist__meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.hist__who {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hist__meta .status {
+  font-size: inherit;
+}
+.hist__net {
+  display: grid;
+  flex: none;
+}
+.hist .hist__side {
+  gap: 2px;
+}
+.hist .hist__side:not([data-status='failed']) [data-sign='in'] {
+  color: var(--ok);
+}
+.hist .hist__side:not([data-status='failed']) b[data-sign='out'],
+.hist-detail__amt:not([data-status='failed']) b[data-sign='out'] {
+  color: var(--ink);
+}
+
+/* One entry: what moved, then the facts in the same soft groups. */
+.hist-detail {
+  gap: 16px;
+}
+.hist-detail__hero {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 0 0 12px;
+  text-align: center;
+}
+.hist-detail__hero > :first-child {
+  margin-bottom: 12px;
+}
+.hist-detail__kind {
+  font-size: var(--fs-sm);
+  line-height: 18px;
+  color: var(--ink-3);
+}
+.hist-detail__facts {
+  display: grid;
+  gap: 8px;
+}
+.hist__detail {
+  display: grid;
+  margin: 0;
+  padding: 6px 14px;
+  border-radius: 16px;
+  background: var(--well);
+  font-size: var(--fs-sm);
+  line-height: 18px;
+}
+.hist-detail__facts > dl {
+  animation: hist-row-in var(--d-slow) var(--ease-settle) 60ms backwards;
+}
+.hist-detail__facts > :nth-child(2) {
+  animation-delay: 100ms;
+}
+.hist-detail__facts > :nth-child(3) {
+  animation-delay: 140ms;
+}
+.hist-detail .entry-icon__badge {
+  animation: hist-badge-in var(--d-base) var(--ease-settle) 180ms backwards;
+}
+.hist__detail:empty {
+  display: none;
+}
+.hist__detail div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 38px;
+}
+.hist__detail dt {
+  flex: none;
+  color: var(--ink-3);
+}
+.hist__detail dd {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-weight: var(--fw-ui);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---- Settings ---- */
+.setgroup h3 {
+  margin: 0 0 8px;
+  padding-inline: 4px;
+  font-size: var(--fs-xs);
+  line-height: 16px;
+  font-weight: var(--fw-ui);
+  color: var(--ink-3);
+}
+.setgroup__box {
+  border-radius: 16px;
+  background: var(--well);
+}
+.setrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 56px;
+  padding: 8px 12px 8px 16px;
+  font-size: var(--fs-ui);
+  line-height: 20px;
+  font-weight: var(--fw-body);
+}
+.setrow b {
+  font-weight: var(--fw-ui);
+  font-variant-numeric: tabular-nums;
+}
+.setrow__name {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+.setrow__soft {
+  padding-right: 4px;
+  font-size: var(--fs-sm);
+  color: var(--ink-3);
+}
+.setrow__note {
+  padding: 0 16px 12px;
+  font-size: var(--fs-sm);
+  line-height: 18px;
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+.setrow__block {
+  display: grid;
+  gap: 8px;
+  padding: 0 12px 12px;
+}
+.setrow__block > :is(p, div > p) {
+  padding-inline: 4px;
+}
+.setrow__block .field {
+  height: 44px;
+  background: var(--box);
+}
+.setrow.toggle input {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.uname-set {
+  overflow-wrap: anywhere;
+  padding-right: 4px;
+}

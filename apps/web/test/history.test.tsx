@@ -14,9 +14,6 @@ const short = (d: Date) =>
 const yesterday = new Date(now.getTime() - 86_400_000);
 
 const at = new Date(Date.UTC(2026, 11, 17, 8, 45, 12));
-const pad = (n: number) => String(n).padStart(2, '0');
-const utcDay = (d: Date) =>
-  `${pad(d.getUTCMonth() + 1)}/${pad(d.getUTCDate())}/${d.getUTCFullYear()}`;
 const hash = `0x${'ab'.repeat(32)}`;
 const relayer = '0x9965507D1a55bcC2695C58ba16FB37d819B0A4dc';
 const wallet = '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266';
@@ -121,34 +118,32 @@ const renderPanel = () =>
   );
 
 describe('History panel', () => {
-  it('groups entries by UTC day as MM/DD/YYYY', () => {
+  it('groups entries by UTC day, today first by name', () => {
     renderPanel();
-    const day = screen.getByRole('region', { name: '12/17/2026' });
-    expect(within(day).getByText('Withdraw')).toBeInTheDocument();
-    const today = screen.getByRole('region', { name: utcDay(now) });
+    const day = screen.getByRole('region', { name: 'Dec 17, 2026' });
+    expect(within(day).getByText('Withdrawn')).toBeInTheDocument();
+    const today = screen.getByRole('region', { name: 'Today' });
     expect(within(today).getByText('+9.9 USDC')).toBeInTheDocument();
-    expect(screen.queryByText('Today')).toBeNull();
-    expect(screen.queryByText('Yesterday')).toBeNull();
   });
 
-  it('shows the action and UTC time on each row, and filters by type', () => {
+  it('says on each row what happened and with whom, and filters by type', () => {
     renderPanel();
-    const row = screen.getByText('−5 USDC').closest('button')!;
-    expect(row.querySelector('.hist__meta')).toHaveTextContent(/^08:45$/);
-    expect(within(row).getByText('Withdraw')).toBeInTheDocument();
+    const row = screen.getByText('5 USDC').closest('button')!;
+    expect(row.querySelector('.hist__meta')).toHaveTextContent(/^To 0x7099…79C8$/);
+    expect(within(row).getByText('Withdrawn')).toBeInTheDocument();
     // One network in the history: no network mark on the rows and no filter for it.
     expect(row.querySelector('.hist__net')).toBeNull();
     expect(screen.queryByRole('button', { name: /network/i })).toBeNull();
     expect(screen.queryByText('Just now')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Deposit' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Deposit' }));
     expect(screen.getByText('+9.9 USDC')).toBeInTheDocument();
-    expect(screen.queryByText('−5 USDC')).toBeNull();
-    expect(screen.queryByText('−2 USDC')).toBeNull();
+    expect(screen.queryByText('5 USDC')).toBeNull();
+    expect(screen.queryByText('2 USDC')).toBeNull();
   });
 
   it('lists only the facts of an entry, with notes in tips', async () => {
     renderPanel();
-    fireEvent.click(screen.getByText('−5 USDC').closest('button')!);
+    fireEvent.click(screen.getByText('5 USDC').closest('button')!);
     await screen.findByRole('button', { name: 'Back to history' });
     expect(screen.getByText('Time')).toBeInTheDocument();
     expect(screen.getByText('Dec 17, 2026, 08:45:12 UTC')).toBeInTheDocument();
@@ -170,7 +165,7 @@ describe('History panel', () => {
 
   it('names the wallet, the relayer and the transaction of an entry', async () => {
     renderPanel();
-    fireEvent.click(screen.getByText('−5 USDC').closest('button')!);
+    fireEvent.click(screen.getByText('5 USDC').closest('button')!);
     await screen.findByRole('button', { name: 'Back to history' });
     expect(value('Wallet')).toHaveTextContent('0xf39F…2266');
     expect(value('Relayer')).toHaveTextContent('0x9965…A4dc');

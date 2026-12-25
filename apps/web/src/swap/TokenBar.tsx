@@ -5,8 +5,8 @@ import { segmentsOf } from '../lib/tokenTone';
 import { plainSymbol } from '../lib/tokens';
 
 /**
- * What one side of the balance is made of, a stretch per token in the token's colour. Pointing at a stretch, or
- * tapping it, names the token over the bar's right end with its value and its share of that side.
+ * What one side of the balance is made of: a stretch per token in the token's colour, and a line for each below it.
+ * Pointing at a stretch, or tapping it, picks out its line and turns the share there into the value.
  */
 export function TokenBar({
   name,
@@ -21,8 +21,6 @@ export function TokenBar({
 }) {
   const bar = useRef<HTMLDivElement>(null);
   const [picked, setPicked] = useState<number | null>(null);
-  // The line fades out with the words it last held.
-  const [last, setLast] = useState<number | null>(null);
   const segments = segmentsOf(parts);
   const total = segments.reduce((sum, x) => sum + x.v, 0);
   const textOf = (x: (typeof segments)[number]) => ({
@@ -35,12 +33,10 @@ export function TokenBar({
     const ends = [...(bar.current?.children ?? [])].map((x) => x.getBoundingClientRect().right);
     if (!ends.length) return;
     const under = ends.findIndex((right) => e.clientX < right);
-    const next = under < 0 ? ends.length - 1 : under;
-    setPicked(next);
-    setLast(next);
+    setPicked(under < 0 ? ends.length - 1 : under);
   };
 
-  // A finger has no way to leave the bar, so a tap anywhere else puts the line away.
+  // A finger has no way to leave the bar, so a tap anywhere else lets go of it.
   const open = picked !== null;
   useEffect(() => {
     if (!open) return;
@@ -51,22 +47,8 @@ export function TokenBar({
     return () => document.removeEventListener('pointerdown', away);
   }, [open]);
 
-  const shown = last === null ? undefined : segments[last];
-  const text = shown && textOf(shown);
   return (
     <div className="pfd__tbar">
-      <p className="pfd__tbar-read" data-on={open || undefined} aria-hidden="true">
-        {text && (
-          <>
-            <span className="pfd__tbar-token">
-              {shown.symbol && <TokenIcon symbol={shown.symbol} size={16} />}
-              {text.token}
-            </span>
-            <span>{text.value}</span>
-            <span className="pfd__split-pct">{text.share}</span>
-          </>
-        )}
-      </p>
       <div
         className="pfd__tbar-hit"
         {...(segments.length > 0 && {
@@ -82,11 +64,7 @@ export function TokenBar({
           if (e.pointerType === 'mouse') setPicked(null);
         }}
       >
-        <div
-          ref={bar}
-          className="pfd__split-bar pfd__split-bar--coins"
-          data-picked={open || undefined}
-        >
+        <div ref={bar} className="pfd__split-bar" data-picked={open || undefined}>
           {segments.map((x, i) => (
             <span
               key={x.key}
@@ -96,13 +74,30 @@ export function TokenBar({
                 {
                   flexGrow: x.v,
                   '--tone': x.tone,
-                  '--before': segments[i - 1]?.tone,
                 } as CSSProperties
               }
             />
           ))}
         </div>
       </div>
+      {segments.length > 0 && (
+        <ul className="pfd__mix" data-picked={open || undefined} aria-hidden="true">
+          {segments.map((x, i) => {
+            const text = textOf(x);
+            return (
+              <li key={x.key} data-on={i === picked || undefined}>
+                {x.symbol ? (
+                  <TokenIcon symbol={x.symbol} size={16} />
+                ) : (
+                  <span className="pfd__mix-rest" />
+                )}
+                <span className="pfd__mix-name">{text.token}</span>
+                <span className="pfd__mix-num">{i === picked ? text.value : text.share}</span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </div>
   );
 }

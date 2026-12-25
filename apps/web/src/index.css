@@ -1182,72 +1182,16 @@ p {
 .hist li {
   border-top: 1px solid var(--line);
 }
-.hist__row {
-  display: grid;
-  grid-template-columns: 64px 1fr auto;
-  gap: 12px;
-  align-items: center;
-  width: 100%;
-  padding: 12px 10px;
-  border-radius: var(--r-sm);
-  text-align: left;
-  transition:
-    background-color var(--d-fast) var(--ease-out),
-    color var(--d-fast) var(--ease-out),
-    transform var(--press);
-}
-.hist__row:active {
-  transform: scale(0.98);
-}
-.hist li[data-open='true'] .hist__row {
-  background: var(--well);
-}
-@media (hover: hover) and (pointer: fine) {
-  .hist__row:hover {
-    background: var(--well);
-  }
-}
-.hist__detail {
-  display: grid;
-  gap: 6px;
-  margin: 4px 0 12px;
-  padding: 12px 14px;
-  border-radius: var(--r-sm);
-  background: var(--well);
-  font-size: var(--fs-sm);
-}
-.hist__detail div {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-}
-.hist__detail dt {
-  color: var(--ink-2);
-}
-.hist__detail dd {
-  text-align: right;
-  font-weight: var(--fw-ui);
-}
-.hist__detail a {
-  color: inherit;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
 .hist__kind {
   font-size: var(--fs-xs);
   font-weight: var(--fw-ui);
   color: var(--ink-2);
 }
-.hist__main,
 .hist__side {
   display: grid;
   line-height: 1.35;
   font-size: var(--fs-ui);
   font-variant-numeric: tabular-nums;
-}
-.hist__main span {
-  font-size: var(--fs-xs);
-  color: var(--ink-2);
 }
 .hist__side {
   text-align: right;
@@ -2290,17 +2234,6 @@ p {
   color: var(--ink);
   box-shadow: inset 0 0 0 1px var(--warn);
 }
-
-/* Settings */
-.set {
-  display: grid;
-  gap: 10px;
-}
-.set h3 {
-  margin: 0;
-  font-size: var(--fs-base);
-  font-weight: var(--fw-head);
-}
 .set__sub {
   font-size: var(--fs-sm);
   line-height: var(--lh-ui);
@@ -2314,98 +2247,6 @@ p {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-}
-/* Theme picker: one track, the chosen option raised on it. */
-.seg {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 2px;
-  padding: 3px;
-  border-radius: var(--r-sm);
-  background: var(--well);
-  box-shadow: inset 0 0 0 1px var(--well-line);
-}
-.seg__opt {
-  /* Keeps the visually hidden radio inside its label, so focusing it never scrolls the drawer elsewhere. */
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-height: 38px;
-  padding: 0 8px;
-  border-radius: var(--r-xs);
-  font-size: var(--fs-sm);
-  font-weight: var(--fw-ui);
-  color: var(--ink-2);
-  cursor: pointer;
-  user-select: none;
-  white-space: nowrap;
-  transition:
-    box-shadow var(--d-fast) var(--ease-out),
-    color var(--d-fast) var(--ease-out),
-    transform var(--press);
-}
-@media (hover: hover) and (pointer: fine) {
-  .seg__opt:hover {
-    color: var(--ink);
-  }
-}
-.seg__opt:active {
-  transform: scale(0.98);
-}
-@media (pointer: coarse) {
-  .seg__opt {
-    min-height: 44px;
-  }
-}
-.seg__opt {
-  isolation: isolate;
-}
-.seg__opt:has(input:checked) {
-  color: var(--ink);
-}
-/* The selected option's background is one shared thumb that slides between options. */
-.seg__thumb {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  border-radius: inherit;
-  background: var(--pill);
-  box-shadow:
-    inset 0 0 0 1px var(--line),
-    0 1px 2px rgb(12 13 12 / 0.08);
-}
-.seg__opt:has(input:focus-visible) {
-  outline: 2px solid var(--ink);
-  outline-offset: 1px;
-}
-.seg__opt svg {
-  flex: none;
-}
-.set__custom {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  height: 32px;
-  padding: 0 12px;
-  border-radius: var(--r-pill);
-  background: var(--chip);
-  box-shadow: inset 0 0 0 1px var(--line);
-  font-size: var(--fs-sm);
-  font-weight: var(--fw-ui);
-}
-.set__custom[data-active='true'] {
-  box-shadow: inset 0 0 0 1.5px var(--ink);
-}
-.set__custom input {
-  width: 56px;
-  font-variant-numeric: tabular-nums;
-  border: 0;
-  background: none;
-  outline: none;
-  font-size: var(--fs-sm);
-  font-weight: var(--fw-ui);
 }
 .set__row {
   display: flex;
@@ -2423,128 +2264,15 @@ p {
   border-radius: var(--r-sm);
   font-size: var(--fs-ui);
 }
-.set .act--sm {
-  margin-top: 4px;
-}
-.opt {
-  display: flex;
-  gap: 12px;
-  align-items: flex-start;
-  padding: 12px 14px;
-  border-radius: var(--r-md);
-  box-shadow: inset 0 0 0 1px var(--line);
-  cursor: pointer;
-  transition:
-    box-shadow var(--d-fast) var(--ease-out),
-    background-color var(--d-fast) var(--ease-out),
-    transform var(--press);
-}
-.opt:active {
-  transform: scale(0.98);
-}
-.opt + .opt {
-  margin-top: 8px;
-}
-.opt:has(input:checked) {
-  background: var(--well);
-  box-shadow: inset 0 0 0 1.5px var(--ink);
-}
-.opt input {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 18px;
-  height: 18px;
-  margin: 1px 0 0;
-  border-radius: 50%;
-  background: var(--box);
-  box-shadow: inset 0 0 0 1.5px var(--hairline-strong);
-  appearance: none;
-  cursor: pointer;
-  transition: box-shadow var(--d-fast) var(--ease-out);
-}
-.opt input::after {
-  content: '';
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--accent-ink);
-  transform: scale(0);
-  transition: transform var(--d-fast) var(--ease-out);
-}
-@media (hover: hover) and (pointer: fine) {
-  .opt:hover input:not(:checked) {
-    box-shadow: inset 0 0 0 1.5px var(--ink-3);
-  }
-}
-.opt input:checked {
-  background: var(--accent);
-  box-shadow: var(--accent-edge);
-}
-.opt input:checked::after {
-  transform: scale(1);
-}
-.opt input:focus-visible {
-  outline: 2px solid var(--ink);
-  outline-offset: 2px;
-}
-.opt__body {
-  display: grid;
-  gap: 4px;
-  font-size: var(--fs-sm);
-  line-height: var(--lh-ui);
-  color: var(--ink-2);
-}
-.opt__body b {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: var(--fs-ui);
-  color: var(--ink);
-}
 .linkbtn {
   text-decoration: underline;
   text-underline-offset: 2px;
   color: var(--ink);
 }
-.relayers {
-  display: grid;
-  gap: 8px;
-  margin: 8px 0;
-  padding: 12px 14px;
-  border-radius: var(--r-md);
-  background: var(--well);
-}
 .relayers__label {
   font-size: var(--fs-sm);
   font-weight: var(--fw-ui);
   color: var(--ink-2);
-}
-.set__link {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  justify-self: start;
-  min-height: 32px;
-  font-size: var(--fs-sm);
-  font-weight: var(--fw-ui);
-  color: var(--ink);
-  text-decoration: underline;
-  text-decoration-color: var(--hairline-strong);
-  text-underline-offset: 3px;
-}
-@media (hover: hover) and (pointer: fine) {
-  .set__link:hover {
-    text-decoration-color: currentColor;
-  }
-}
-.set__link svg {
-  transition: transform var(--d-fast) var(--ease-out);
-}
-@media (hover: hover) and (pointer: fine) {
-  .set__link:hover svg {
-    transform: translateX(2px);
-  }
 }
 .lbox {
   position: relative;
@@ -2835,8 +2563,7 @@ p {
 }
 
 /* The amount inputs drop their own outline, so the whole well shows keyboard focus instead. */
-.well:has(.well__input:focus-visible),
-.set__custom:focus-within {
+.well:has(.well__input:focus-visible) {
   box-shadow: inset 0 0 0 1.5px var(--ink);
 }
 
