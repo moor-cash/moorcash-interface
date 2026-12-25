@@ -36,7 +36,14 @@ const THEMES: { value: ThemePref; label: string }[] = [
   { value: 'system', label: 'Auto' },
 ];
 
-export function SettingsPanel({ onClose }: { onClose: () => void }) {
+export function SettingsPanel({
+  toUsername = false,
+  onClose,
+}: {
+  /** Opened to set a username, so typing can start at once. */
+  toUsername?: boolean;
+  onClose: () => void;
+}) {
   const { settings, setSettings, unlocked, lock, chain } = useSession();
   const [theme, setTheme] = useTheme();
   const registry = useRegistry();
@@ -114,7 +121,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
 
   return (
     <Drawer title="Settings" onClose={onClose}>
-      <UsernameSetting />
+      <UsernameSetting focus={toUsername} />
       <section className="set">
         <h3>Who sends private transactions</h3>
         <div className="set__options" role="radiogroup" aria-label="Who sends private transactions">

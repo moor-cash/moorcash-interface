@@ -416,7 +416,6 @@ export function WalletPanel({
   const mask = useMask();
   const live = usePoolLive();
   const openSign = useOpenSign();
-  const mine = useAddressName(chain, unlocked && moorAddress ? moorAddress : null, unlocked);
   const [moving, setMoving] = useState<Direction | null>(startWith);
   const [done, flashDone] = useFlash('');
   const finish = (message: string) => {
@@ -461,7 +460,6 @@ export function WalletPanel({
           {unlocked ? (
             <>
               <span className="wcard__val" title={moorAddress}>
-                {mine.state === 'named' && <b className="wcard__name">@{mine.name}</b>}
                 {shortMoor(moorAddress)}
               </span>
               <span className="wcard__acts">

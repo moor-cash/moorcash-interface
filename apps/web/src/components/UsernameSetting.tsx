@@ -54,7 +54,7 @@ const reasonOf = (e: unknown) =>
   e instanceof NameRefused ? (REFUSED[e.code] ?? REFUSED.failed) : 'That didn’t work. Try again.';
 
 /** The optional name of this account's Moor address on the current chain (ADR-0059). */
-export function UsernameSetting() {
+export function UsernameSetting({ focus = false }: { focus?: boolean }) {
   const { chain, localPool, connected } = useSession();
   const mine = useAddressName(chain, localPool?.mainAddress ?? null);
   const live = usePoolLive();
@@ -76,7 +76,7 @@ export function UsernameSetting() {
         </InfoTip>
       </h3>
       {localPool ? (
-        <Username key={localPool.mainAddress} pool={localPool} />
+        <Username key={localPool.mainAddress} pool={localPool} focus={focus} />
       ) : (
         <>
           <p className="set__sub">A name people can check before they pay you.</p>
@@ -89,13 +89,13 @@ export function UsernameSetting() {
   );
 }
 
-function Username({ pool }: { pool: LocalPool }) {
+function Username({ pool, focus }: { pool: LocalPool; focus: boolean }) {
   const mine = useAddressName(pool.chain, pool.mainAddress);
   const names = useNames(pool.chain);
   if (mine.state === 'named') return <b className="uname-set">@{mine.name}</b>;
   if (mine.state === 'none' && names.status === 'ready')
     return names.open ? (
-      <SetName pool={pool} work={names.work} />
+      <SetName pool={pool} work={names.work} focus={focus} />
     ) : (
       <p className="set__sub">{REFUSED.closed}</p>
     );
@@ -108,7 +108,7 @@ function Username({ pool }: { pool: LocalPool }) {
   );
 }
 
-function SetName({ pool, work }: { pool: LocalPool; work: number }) {
+function SetName({ pool, work, focus }: { pool: LocalPool; work: number; focus: boolean }) {
   const { openPools } = useSession();
   const [typed, setTyped] = useState('');
   const [asking, setAsking] = useState<{ name: string; from?: LocalPool } | null>(null);
@@ -189,6 +189,7 @@ function SetName({ pool, work }: { pool: LocalPool; work: number }) {
             autoCapitalize="off"
             autoCorrect="off"
             aria-label="Username"
+            autoFocus={focus}
             aria-describedby="username-line"
             aria-invalid={!!wrong}
             value={typed}

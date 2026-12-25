@@ -325,9 +325,3 @@
   min-height: 32px;
   padding: 0;
 }
-
-/* The wallet card sets the name over the address it belongs to. */
-.wcard__name {
-  display: block;
-  font-weight: var(--fw-head);
-}

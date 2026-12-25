@@ -122,6 +122,48 @@
 .pfd__who:has(.pfd__username) {
   transform: translate(calc(var(--f) * -24px), calc(var(--f) * 10px));
 }
+/* Sits where the username will. */
+.pfd__add-name {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 4px;
+  height: 22px;
+  margin-bottom: 2px;
+  padding: 0 8px 0 6px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--ink) 9%, transparent);
+  font-size: var(--fs-xs);
+  line-height: 16px;
+  font-weight: var(--fw-ui);
+  color: var(--ink);
+  white-space: nowrap;
+  opacity: calc(1 - var(--f) * 2);
+  /* Clipped away as it fades, so the folded head has no unseen button; the edges leave room for ::after. */
+  clip-path: inset(-14px calc(var(--f) * 300% - 8px) 0 -8px);
+  transition: background-color var(--d-fast) var(--ease-out);
+}
+/* A taller target than the button looks. */
+.pfd__add-name::after {
+  content: '';
+  position: absolute;
+  inset: -14px -8px 0;
+}
+/* Reached by keyboard it always shows, with its whole ring. */
+.pfd__add-name:focus-visible {
+  opacity: 1;
+  clip-path: none;
+}
+/* The folded head has room for one line: the address moves up to it. */
+.pfd__who:has(.pfd__add-name) {
+  transform: translate(calc(var(--f) * -24px), calc(var(--f) * -12px));
+}
+@media (hover: hover) and (pointer: fine) {
+  .pfd__add-name:hover {
+    background: color-mix(in srgb, var(--ink) 14%, transparent);
+  }
+}
 .pfd__tools {
   display: flex;
   align-items: center;
@@ -1884,6 +1926,9 @@ li.pfd__row {
   }
   .pfd__who:has(.pfd__username) {
     transform: translate(calc(var(--f) * -16px), calc(var(--f) * 10px));
+  }
+  .pfd__who:has(.pfd__add-name) {
+    transform: translate(calc(var(--f) * -16px), calc(var(--f) * -12px));
   }
   .pfd__addr {
     font-size: var(--fs-ui);

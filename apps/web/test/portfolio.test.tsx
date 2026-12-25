@@ -9,6 +9,7 @@ import {
   type Activity,
   type ChainId,
 } from '../src/lib/market';
+import type * as Market from '../src/lib/market';
 import { recordSnapshot, type Move } from '../src/lib/portfolioHistory';
 import { clearPriceHistory } from '../src/lib/priceHistory';
 import { PRICE_IDS } from '../src/lib/prices';
@@ -35,15 +36,36 @@ vi.mock('../src/lib/session', () => ({
   useMask: () => (text: string) => (session.settings.hideBalances ? '••••' : text),
 }));
 
-const name: { now: { state: string; name?: string } } = vi.hoisted(() => ({
+const name: {
+  on: boolean;
+  now: { state: string; name?: string };
+  list: { status: string; open?: boolean };
+} = vi.hoisted(() => ({
+  on: false,
   now: { state: 'none' },
+  list: { status: 'ready', open: true },
 }));
-vi.mock('../src/lib/usernames', () => ({ useAddressName: () => name.now }));
+// Test builds have no pool on any chain, and a username belongs to a pool's address.
+vi.mock('../src/lib/market', async (importOriginal) => ({
+  ...(await importOriginal<typeof Market>()),
+  poolLive: () => name.on,
+}));
+vi.mock('../src/lib/usernames', () => ({
+  useAddressName: () => name.now,
+  useNames: () => name.list,
+  usernamesOn: () => name.on,
+}));
 
 const { Portfolio } = await import('../src/swap/Portfolio');
 
 function renderPage() {
-  const props = { onOpenPrivate: vi.fn(), onConnect: vi.fn(), onTab: vi.fn(), onMoveIn: vi.fn() };
+  const props = {
+    onOpenPrivate: vi.fn(),
+    onConnect: vi.fn(),
+    onTab: vi.fn(),
+    onMoveIn: vi.fn(),
+    onUsername: vi.fn(),
+  };
   render(<Portfolio {...props} />);
   return props;
 }
@@ -126,6 +148,38 @@ describe('portfolio dashboard', () => {
     cleanup();
     renderPage();
     expect(document.querySelector('.pfd__who')).toHaveTextContent(/^0x0000…00a1$/);
+  });
+
+  it('offers a username above a wallet without one, and only while one can be set', () => {
+    name.on = true;
+    name.now = { state: 'none' };
+    const { onUsername } = renderPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Add username' }));
+    expect(onUsername).toHaveBeenCalledOnce();
+    expect(document.querySelector('.pfd__who')).toHaveTextContent(/^Add username0x0000…00a1$/);
+
+    cleanup();
+    name.now = { state: 'off' };
+    renderPage();
+    expect(screen.getByRole('button', { name: 'Add or show username' })).toBeVisible();
+
+    const offers = () => screen.queryByRole('button', { name: /username/ });
+    cleanup();
+    name.now = { state: 'named', name: 'linh.tran' };
+    renderPage();
+    expect(offers()).toBeNull();
+
+    cleanup();
+    name.now = { state: 'none' };
+    name.list = { status: 'ready', open: false };
+    renderPage();
+    expect(offers()).toBeNull();
+
+    cleanup();
+    name.list = { status: 'ready', open: true };
+    name.on = false;
+    renderPage();
+    expect(offers()).toBeNull();
   });
 
   it('lists held tokens by value, with the networks each sits on', () => {

@@ -240,7 +240,7 @@ function Shell() {
     setTab(t);
     showPage('swap');
   };
-  const [panel, setPanel] = useState<'history' | 'wallet' | 'settings' | null>(null);
+  const [panel, setPanel] = useState<'history' | 'wallet' | 'settings' | 'username' | null>(null);
   // Set when the wallet panel opens from Portfolio's Deposit, so it lands on the move-in form.
   const [moveIn, setMoveIn] = useState(false);
   const [walletOpen, setWalletOpen] = useState(false);
@@ -367,6 +367,7 @@ function Shell() {
                                       onConnect={openWallet}
                                       onTab={openTab}
                                       onMoveIn={openMoveIn}
+                                      onUsername={() => setPanel('username')}
                                     />
                                   )}
                                 </OpenSign.Consumer>
@@ -493,7 +494,9 @@ function Shell() {
                 )}
               />
             )}
-            {panel === 'settings' && <SettingsPanel onClose={() => setPanel(null)} />}
+            {(panel === 'settings' || panel === 'username') && (
+              <SettingsPanel toUsername={panel === 'username'} onClose={() => setPanel(null)} />
+            )}
             <ConnectWallet open={walletOpen} onClose={() => setWalletOpen(false)} />
             <Toaster />
           </div>
