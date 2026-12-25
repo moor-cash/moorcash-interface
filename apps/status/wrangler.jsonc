@@ -13,7 +13,11 @@
   "assets": { "directory": "./public" },
   "triggers": { "crons": ["* * * * *"] },
   "d1_databases": [
-    { "binding": "DB", "database_name": "moor-status", "database_id": "not-created-yet" },
+    {
+      "binding": "DB",
+      "database_name": "moor-status",
+      "database_id": "f1c9e96c-d50b-4486-91fa-43b2c534273c",
+    },
   ],
   "env": {
     // On this computer: `pnpm dev`, then each `curl "http://127.0.0.1:8798/__scheduled"` is one check.

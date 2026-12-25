@@ -87,7 +87,8 @@ function lineRow({ name, parts }: Line, histories: Records['histories'], today: 
 ${strip(together(known.map(({ days }) => days)), share, today)}</section>`;
 }
 
-function summary(histories: Records['histories'], now: number) {
+/** The state of everything in one word and one sentence; `unknown` when the checks have not run or have stopped. */
+export function summary(histories: Records['histories'], now: number) {
   const seen = PARTS.flatMap((part) => {
     const history = histories.get(part.id);
     return history ? [{ part, history }] : [];

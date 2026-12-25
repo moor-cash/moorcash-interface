@@ -14,7 +14,7 @@ Moor is live on Robinhood Chain. The other chains are not open yet. This policy 
 
 <!-- with usernames -->
 
-- The Interface runs in your browser and keeps what it needs on your device. We run one server, for optional usernames, and plan to run one relayer, which has not started yet. Neither keeps your IP address.
+- The Interface runs in your browser and keeps what it needs on your device. We run two small servers, one for optional usernames and one that says whether Moor is working, and plan to run one relayer, which has not started yet. None of them keeps your IP address.
 - If you set a username, our server keeps the name, a fingerprint of your Moor address and a signature, and publishes them. It never keeps the address itself. Without a username, we hold nothing about you.
 - We have no accounts, no email list, no analytics in the app, no advertising and no cookies.
 - Your browser also talks directly to services we do not run: blockchain nodes, a price feed, a trading volume feed, other relayers and the web host that serves the files. Each of them can see your IP address.
@@ -23,7 +23,7 @@ Moor is live on Robinhood Chain. The other chains are not open yet. This policy 
 
 <!-- without usernames -->
 
-- The Interface runs in your browser and keeps what it needs on your device. The only server we plan to run is one relayer, which has not started yet. Once it does, it will see the IP address and timing of the requests it serves and keep no logs of them.
+- The Interface runs in your browser and keeps what it needs on your device. We run one small server, which says whether Moor is working and does not keep your IP address, and plan to run one relayer, which has not started yet. Once it does, it will see the IP address and timing of the requests it serves and keep no logs of them.
 - We have no accounts, no sign-up, no email list, no analytics in the app, no advertising and no cookies.
 - Your browser also talks directly to services we do not run: blockchain nodes, a price feed, a trading volume feed, other relayers and the web host that serves the files. Each of them can see your IP address.
 - Anything you do on a blockchain is public and permanent. Moor hides some links between transactions, not all of them.
@@ -49,11 +49,11 @@ The Services have no forms, no sign-up and no contact address that sends informa
 
 <!-- with usernames -->
 
-We collect nothing automatically. The Interface does not send your wallet address, balances, keys or transaction history to us. Our usernames server receives what section 1.5 describes. The relayer we plan to run will receive only what section 1.3 describes, when the Interface picks it to send a transaction for you.
+We collect nothing automatically. The Interface does not send your wallet address, balances, keys or transaction history to us. Our usernames server receives what section 1.5 describes, and our status server only what section 1.3 describes. So will the relayer we plan to run, when the Interface picks it to send a transaction for you.
 
 <!-- without usernames -->
 
-We collect nothing automatically. The Interface does not send your wallet address, balances, keys or transaction history to us. The one server we plan to run is a relayer, and it will receive only what section 1.3 describes, when the Interface picks it to send a transaction for you.
+We collect nothing automatically. The Interface does not send your wallet address, balances, keys or transaction history to us. Our status server receives only what section 1.3 describes. So will the relayer we plan to run, when the Interface picks it to send a transaction for you.
 
 <!-- end -->
 
@@ -80,11 +80,11 @@ The web host that serves the Interface can see your IP address and which files y
 
 <!-- with usernames -->
 
-The Interface contacts other parties to do its job. Apart from our own usernames server and relayer, none of them is run by Moor, and each follows its own privacy practices. The Interface sends no cookies with these requests and tells your browser not to pass on the page address.
+The Interface contacts other parties to do its job. Apart from our own usernames server, status server and relayer, none of them is run by Moor, and each follows its own privacy practices. The Interface sends no cookies with these requests and tells your browser not to pass on the page address.
 
 <!-- without usernames -->
 
-The Interface contacts other parties to do its job. Apart from our own relayer, none of them is run by Moor, and each follows its own privacy practices. The Interface sends no cookies with these requests and tells your browser not to pass on the page address.
+The Interface contacts other parties to do its job. Apart from our own status server and relayer, none of them is run by Moor, and each follows its own privacy practices. The Interface sends no cookies with these requests and tells your browser not to pass on the page address.
 
 <!-- end -->
 
@@ -92,6 +92,7 @@ The Interface contacts other parties to do its job. Apart from our own relayer, 
 - **Your wallet.** Your browser wallet (MetaMask, Rabby, Coinbase Wallet or another extension) is separate software with its own policy. When you deposit, or send a private transaction yourself, your wallet sends it through whatever node it is set up to use.
 - **The price feed.** About every 30 seconds the Interface asks DefiLlama (`coins.llama.fi`) for token prices in USD. The request names only the tokens Moor lists, never your address and never a token you added. When you open the token list with a mouse, it also asks for the last day of prices of that same whole list, to draw the small charts. DefiLlama sees your IP address.
 - **The trading volume feed.** When you open the token list, the Interface asks GeckoTerminal (`api.geckoterminal.com`) how much each listed token traded in the last 24 hours and how much its pools hold. It asks for the whole list, never for what you hold, search for or pick, and keeps the answer in your browser so it asks at most every five minutes. GeckoTerminal sees your IP address.
+- **Our status server.** While a page is open, the Interface now and then asks `status.moor.cash`, which we run on Cloudflare, whether Moor is working. The answer colours the dot beside Status in the footer. The request is the same for every visitor. The server sees your IP address while it answers and keeps nothing about the request.
 - **Relayers.** Relayers send private transactions to the chain for you. Anyone can run one. No relayer is running yet, so for now your own wallet sends them. We plan to run one on the same terms as the rest: the Interface will pick it by the same random draw and give it no preference. The Interface asks each listed relayer for its fee list, a request that is the same for every visitor. When you use a relayer, it receives your finished proof and the transaction data, and it sees your IP address. It never receives your keys. Our relayer will see the IP address and timing of each request it serves and keep no logs of them. The relayer list will mark it "Run by Moor"; to avoid it, pin another relayer or send from your own wallet in Settings.
 - **Block explorers.** If you open a transaction link, your browser goes to that chain's explorer. We do not open these for you.
 
@@ -188,11 +189,11 @@ We keep no personal data on our servers. Our relayer, once it runs, handles your
 
 <!-- with usernames -->
 
-Cloudflare hosts the usernames server and its database for us. The other parties your browser contacts are listed in section 1.3. They are not our processors, and we do not pass them anything about you.
+Cloudflare hosts the usernames server, the status server and their databases for us. The other parties your browser contacts are listed in section 1.3. They are not our processors, and we do not pass them anything about you.
 
 <!-- without usernames -->
 
-We have no service providers that receive your data. The parties your browser contacts are listed in section 1.3. They are not our processors, and we do not pass them anything about you.
+Cloudflare hosts the status server for us. The other parties your browser contacts are listed in section 1.3. They are not our processors, and we do not pass them anything about you.
 
 <!-- end -->
 
@@ -283,7 +284,7 @@ You can delete everything the Interface stores by clearing the Moor app's site d
 
 <!-- with usernames -->
 
-The usernames server runs on Cloudflare's network, so a request is handled in a data centre near you and the list is stored in one of Cloudflare's regions. The list is public everywhere. The RPC nodes, other relayers, price feed and web host your browser contacts may be in any country, and their own policies apply.
+The usernames server and the status server run on Cloudflare's network, so a request is handled in a data centre near you. The list of usernames is stored in one of Cloudflare's regions and is public everywhere. The RPC nodes, other relayers, price feed and web host your browser contacts may be in any country, and their own policies apply.
 
 <!-- without usernames -->
 

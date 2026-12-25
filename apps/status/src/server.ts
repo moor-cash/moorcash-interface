@@ -1,7 +1,7 @@
 import { checkAll } from './check';
-import { page } from './page';
+import { page, summary } from './page';
 import { PARTS } from './parts';
-import { load, save, type Database } from './store';
+import { load, save, type Database, type Records } from './store';
 
 export interface Env {
   DB: Database;
@@ -24,6 +24,25 @@ const HEADERS = {
   'permissions-policy': 'camera=(), microphone=(), geolocation=(), payment=()',
 };
 
+/** What each address answers. The state is for the link in the app's footer, so any site may read it. */
+const VIEWS = {
+  '/': {
+    type: 'text/html; charset=utf-8',
+    render: page,
+    headers: { 'cache-control': `public, max-age=0, must-revalidate, s-maxage=${SHARED_SECONDS}` },
+  },
+  '/state.json': {
+    type: 'application/json',
+    render: ({ histories }: Records, now: number) =>
+      JSON.stringify({ state: summary(histories, now).tone }),
+    headers: {
+      'access-control-allow-origin': '*',
+      'cache-control': `public, max-age=60, s-maxage=${SHARED_SECONDS}`,
+    },
+  },
+};
+const isView = (path: string): path is keyof typeof VIEWS => Object.hasOwn(VIEWS, path);
+
 const refuse = (text: string, status: number) =>
   new Response(text, {
     status,
@@ -43,19 +62,16 @@ export default {
     }
     if (request.method !== 'GET' && request.method !== 'HEAD')
       return refuse('Only GET works here.', 405);
-    if (url.pathname !== '/') return refuse('There is no such page.', 404);
+    if (!isView(url.pathname)) return refuse('There is no such page.', 404);
+    const { type, render, headers } = VIEWS[url.pathname];
 
     // Without the query, so nobody can get past the shared answer to the database by adding one.
-    const key = new Request(`${url.origin}/`);
+    const key = new Request(url.origin + url.pathname);
     const shared = await caches.default.match(key);
     if (shared) return shared;
     try {
-      const response = new Response(page(await load(env.DB), Date.now()), {
-        headers: {
-          ...HEADERS,
-          'content-type': 'text/html; charset=utf-8',
-          'cache-control': `public, max-age=0, must-revalidate, s-maxage=${SHARED_SECONDS}`,
-        },
+      const response = new Response(render(await load(env.DB), Date.now()), {
+        headers: { ...HEADERS, 'content-type': type, ...headers },
       });
       ctx.waitUntil(caches.default.put(key, response.clone()));
       return response;

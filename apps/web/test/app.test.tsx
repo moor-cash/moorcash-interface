@@ -134,7 +134,7 @@ describe('app without a deployed pool', () => {
     expect(dialog).not.toHaveTextContent('Connected');
   });
 
-  it('shows the one-row footer: the two legal pages, Docs and Support, nothing else', async () => {
+  it('shows the one-row footer: the two legal pages, Docs, Status and Support, nothing else', async () => {
     render(<App />);
     await act(() => Promise.resolve());
     const footer = screen.getByRole('contentinfo');
@@ -143,8 +143,13 @@ describe('app without a deployed pool', () => {
       'Privacy Policy',
       'Terms of Use',
       'Docs',
+      'Status (opens in a new tab)',
       'Support (opens in a new tab)',
     ]);
+    expect(within(footer).getByRole('link', { name: /Status/ })).toHaveAttribute(
+      'href',
+      'https://status.moor.cash',
+    );
     expect(within(footer).getByRole('link', { name: 'Docs' })).toHaveAttribute('href', '/docs');
     expect(within(footer).getByRole('link', { name: /Support/ })).toHaveAttribute(
       'href',

@@ -156,6 +156,21 @@ describe('the server', () => {
     expect(await (await get('/?x=2')).text()).toContain('All systems operational');
   });
 
+  it('gives the state in one word to any site, and not a stale one', async () => {
+    const state = async () =>
+      ((await (await get('/state.json')).json()) as { state: string }).state;
+    const at = await rounds({ website: 'down' });
+    vi.useFakeTimers({ now: at, toFake: ['Date'] });
+    const answer = await get('/state.json');
+    expect(answer.headers.get('content-type')).toBe('application/json');
+    expect(answer.headers.get('access-control-allow-origin')).toBe('*');
+    expect((await get('/')).headers.get('access-control-allow-origin')).toBeNull();
+    expect(await state()).toBe('down');
+    kept.clear();
+    vi.setSystemTime(at + 10 * MINUTE);
+    expect(await state()).toBe('unknown');
+  });
+
   it('says so, and keeps nothing, when the records cannot be read', async () => {
     db = {
       prepare: () => {

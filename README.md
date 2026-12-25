@@ -2,7 +2,7 @@
 
 The web app for MOOR: a private balance on each chain where a MOOR pool is deployed, with deposit, Private Send,
 Private Swap and withdraw, plus the governance vote, the relayer pages, the docs and the legal pages. It is a static
-React site. Keys, notes and proofs stay in the browser; nothing here runs a server.
+React site. Keys, notes and proofs stay in the browser. Two small Cloudflare Workers sit beside it, for usernames and for the status page.
 
 The contracts, the circuits and the trusted setup live in [moor-cash/moorcash-core](https://github.com/moor-cash/moorcash-core).
 This repository keeps a source copy of the client packages the app needs and the contract ABIs, nothing else.

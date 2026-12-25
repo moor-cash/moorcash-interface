@@ -45,11 +45,11 @@ No. The contracts offer no way to reverse, freeze or recover anything. A token-h
 
 <!-- with usernames -->
 
-Only a username, if you set one. The app uses no analytics or cookies. Moor runs a server for usernames: it keeps the name and a fingerprint of your Moor address, never the address, and no logs. The app searches the list of names on your device, so Moor never learns whom you pay. Moor also plans to run one relayer. If the draw gives you that relayer, it will see your IP address and when you sent, like any relayer, and keep no logs of either. Your browser also talks to blockchain nodes, a price feed and relayers run by others. See the [Privacy Policy](/privacy-policy).
+Only a username, if you set one. The app uses no analytics or cookies. Moor runs a server for usernames: it keeps the name and a fingerprint of your Moor address, never the address, and no logs. A second one tells the app whether Moor is working and learns nothing about you beyond your IP address, which it does not keep. The app searches the list of names on your device, so Moor never learns whom you pay. Moor also plans to run one relayer. If the draw gives you that relayer, it will see your IP address and when you sent, like any relayer, and keep no logs of either. Your browser also talks to blockchain nodes, a price feed and relayers run by others. See the [Privacy Policy](/privacy-policy).
 
 <!-- without usernames -->
 
-No. The app uses no analytics or cookies. The only server Moor plans to run is one relayer. If the draw gives you that relayer, it will see your IP address and when you sent, like any relayer, and keep no logs of either. Your browser also talks to blockchain nodes, a price feed and relayers run by others. See the [Privacy Policy](/privacy-policy).
+No. The app uses no analytics or cookies. Moor runs one server, which tells the app whether Moor is working; it sees your IP address when asked and does not keep it. Moor also plans to run one relayer. If the draw gives you that relayer, it will see your IP address and when you sent, like any relayer, and keep no logs of either. Your browser also talks to blockchain nodes, a price feed and relayers run by others. See the [Privacy Policy](/privacy-policy).
 
 <!-- end -->
 
