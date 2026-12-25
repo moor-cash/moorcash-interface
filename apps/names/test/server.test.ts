@@ -166,6 +166,19 @@ describe('setting a name', () => {
     expect(await post('/v1/claim', last)).toMatchObject({ status: 200 });
   });
 
+  it('allows for a device whose clock is up to an hour off, either way', async () => {
+    vi.useFakeTimers({ now: Date.UTC(2026, 11, 25, 13, 59, 30), toFake: ['Date'] });
+    const at = (hours: number) => {
+      const body = claimBody('linh.tran', linh(4663));
+      const hour = usernameWorkHour(Date.now()) + hours;
+      return post('/v1/claim', { ...body, work: work('linh.tran', body.address, hour) });
+    };
+    expect(await at(2)).toMatchObject({ error: 'work' });
+    expect(await at(-2)).toMatchObject({ error: 'work' });
+    // The device says 14:00:13 already.
+    expect(await at(1)).toMatchObject({ status: 200 });
+  });
+
   it('takes no new names while sign-ups are closed', async () => {
     await claim('linh.tran', linh(4663));
     env.DB.sql.exec('INSERT INTO closed (id) VALUES (1)');

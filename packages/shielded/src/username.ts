@@ -135,7 +135,7 @@ export function usernameOf(
   return null;
 }
 
-/** The hour a piece of work is made for; the server takes the current one and the one before. */
+/** The hour a piece of work is made for; the server takes the current one, the one before and the one after. */
 export const usernameWorkHour = (now: number) => Math.floor(now / 3_600_000);
 
 const workInput = (name: string, tag: string, hour: number) =>

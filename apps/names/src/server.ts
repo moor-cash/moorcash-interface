@@ -265,7 +265,10 @@ async function claim(env: Env, body: Body) {
   const bits = Number(env.WORK_BITS);
   const hour = usernameWorkHour(Date.now());
   const work = text(body, 'work');
-  if (![hour, hour - 1].some((h) => checkUsernameWork({ name, tag, hour: h, bits }, work)))
+  // The device names the hour, and its clock may run ahead of this one as well as behind.
+  if (
+    ![hour, hour - 1, hour + 1].some((h) => checkUsernameWork({ name, tag, hour: h, bits }, work))
+  )
     throw new Refused('work');
   if (!verifyUsername(address, { action: 'claim', name }, signature))
     throw new Refused('signature');
