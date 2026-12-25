@@ -23,6 +23,7 @@ import {
 } from '../lib/usernames';
 import type { LocalPool } from '../private/localPool';
 import { useOpenSign } from '../swap/connect';
+import { UserCircleBold } from './icons';
 import { InfoTip } from './InfoTip';
 import { Swap } from './Presence';
 
@@ -65,6 +66,7 @@ export function UsernameSetting({ focus = false }: { focus?: boolean }) {
       <div className="setgroup__box">
         <div className="setrow">
           <span className="setrow__name">
+            <UserCircleBold size={20} className="setrow__icon" data-hue="pink" aria-hidden="true" />
             Username
             <InfoTip label="Who sees my username?">
               Whoever pays your Moor address sees it before they send. Usernames are on a public

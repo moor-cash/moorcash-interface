@@ -11,6 +11,15 @@ import {
 } from '../lib/market';
 import { NETWORKS, rpcChainId } from '../lib/onchain';
 import { refreshRegistry, useRegistry } from '../lib/registry';
+import {
+  ClockCircleBold,
+  CoinsBold,
+  GlobalBold,
+  LockClosed,
+  MoonBold,
+  SendPlaneBold,
+  type Icon,
+} from './icons';
 import { Listbox } from './Listbox';
 import { Drawer } from './Panels';
 import { InfoTip } from './InfoTip';
@@ -116,6 +125,8 @@ export function SettingsPanel({
       <UsernameSetting focus={toUsername} />
       <Group title="Privacy">
         <SettingRow
+          icon={SendPlaneBold}
+          hue="blue"
           name="Private transactions"
           tip="A relayer sends them for a fixed fee, shown in each review, so your wallet doesn’t show up as the sender. If you send from your own wallet, every private action is linked to you."
         >
@@ -159,7 +170,10 @@ export function SettingsPanel({
           </Reveal>
         )}
         <label className="setrow toggle">
-          <span className="setrow__name">Hide balances</span>
+          <span className="setrow__name">
+            <CoinsBold size={20} className="setrow__icon" data-hue="teal" aria-hidden="true" />
+            Hide balances
+          </span>
           <input
             type="checkbox"
             role="switch"
@@ -168,7 +182,12 @@ export function SettingsPanel({
           />
           <span className="toggle__track" aria-hidden="true" />
         </label>
-        <SettingRow name="Auto-lock" tip="Locks the private balance after it sits idle this long.">
+        <SettingRow
+          icon={ClockCircleBold}
+          hue="amber"
+          name="Auto-lock"
+          tip="Locks the private balance after it sits idle this long."
+        >
           <Segmented
             label="Auto-lock"
             value={settings.autoLock}
@@ -176,7 +195,7 @@ export function SettingsPanel({
             onChange={(autoLock) => setSettings({ autoLock })}
           />
         </SettingRow>
-        <SettingRow name="Private balance">
+        <SettingRow icon={LockClosed} hue="green" name="Private balance">
           <button
             type="button"
             className="chip"
@@ -192,10 +211,12 @@ export function SettingsPanel({
       </Group>
 
       <Group title="App">
-        <SettingRow name="Theme">
+        <SettingRow icon={MoonBold} hue="orange" name="Theme">
           <Segmented label="Theme" value={theme} options={THEMES} onChange={setTheme} />
         </SettingRow>
         <SettingRow
+          icon={GlobalBold}
+          hue="sky"
           name="RPC endpoint"
           tip="The RPC operator sees your IP address and the addresses you look up. Your own node or a private RPC shows them less."
         />
@@ -268,11 +289,24 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-/** One setting on one line: its name, a tip when it needs explaining, and the control at the right end. */
-function SettingRow({ name, tip, children }: { name: string; tip?: string; children?: ReactNode }) {
+/** One setting on one line: its mark and name, a tip when it needs explaining, and the control at the right end. */
+function SettingRow({
+  icon: Mark,
+  hue,
+  name,
+  tip,
+  children,
+}: {
+  icon?: Icon;
+  hue?: string;
+  name: string;
+  tip?: string;
+  children?: ReactNode;
+}) {
   return (
     <div className="setrow">
       <span className="setrow__name">
+        {Mark && <Mark size={20} className="setrow__icon" data-hue={hue} aria-hidden="true" />}
         {name}
         {tip && <InfoTip label={`About ${name}`}>{tip}</InfoTip>}
       </span>

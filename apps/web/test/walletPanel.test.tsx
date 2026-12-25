@@ -70,13 +70,12 @@ describe('Wallet panel', () => {
 
   it('opens on the private balance and shows the public wallet when picked', () => {
     open();
-    const tab = (name: RegExp) => screen.getByRole('button', { name });
-    expect(tab(/^Private balance/)).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('radio', { name: 'Private' })).toBeChecked();
     expect(tokensIn('Private balance')).toEqual(['USDC']);
     expect(section('Private balance')).toHaveTextContent('250');
     expect(screen.getByRole('button', { name: 'Sync private balance' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /move to private/i })).toBeNull();
-    fireEvent.click(tab(/^Public wallet/));
+    fireEvent.click(screen.getByRole('radio', { name: 'Public' }));
     expect(tokensIn('Public wallet')).toEqual(['USDC']);
     expect(section('Public wallet')).toHaveTextContent('12');
     expect(screen.getByRole('button', { name: 'Refresh public wallet' })).toBeInTheDocument();
@@ -101,10 +100,7 @@ describe('Wallet panel', () => {
   it('starts on the public wallet where there is no private balance yet', () => {
     live = false;
     open();
-    expect(screen.getByRole('button', { name: /^Public wallet/ })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
+    expect(screen.getByRole('radio', { name: 'Public' })).toBeChecked();
     expect(screen.queryByRole('button', { name: /^Sign/ })).toBeNull();
   });
 

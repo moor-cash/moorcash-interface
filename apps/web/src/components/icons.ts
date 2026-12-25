@@ -68,6 +68,8 @@ import { TrashBinMinimalisticIcon as SolarTrashBinMinimalisticBold } from '@sola
 import { UploadMinimalisticIcon as SolarUploadMinimalisticBold } from '@solar-icons/react/bold/upload-minimalistic';
 import { UserCircleIcon as SolarUserCircleBold } from '@solar-icons/react/bold/user-circle';
 import { WalletIcon as SolarWalletBold } from '@solar-icons/react/bold/wallet';
+import LockClosedMini from '@heroicons/react/20/solid/LockClosedIcon';
+import LockClosedMicro from '@heroicons/react/16/solid/LockClosedIcon';
 import PowerMini from '@heroicons/react/20/solid/PowerIcon';
 import PowerMicro from '@heroicons/react/16/solid/PowerIcon';
 import ArrowPathMini from '@heroicons/react/20/solid/ArrowPathIcon';
@@ -181,6 +183,7 @@ export const MagnifierLinear = sized(
   MagnifyingGlassMini,
   MagnifyingGlassMicro,
 );
+export const LockClosed = sized(LockClosedMini, LockClosedMini, LockClosedMicro);
 export const Power = sized(PowerMini, PowerMini, PowerMicro);
 export const RefreshLinear = sized(SolarRefreshLinear, ArrowPathMini, ArrowPathMicro);
 export const SettingsLinear = sized(SolarSettingsLinear, Cog6ToothMini, Cog6ToothMicro);

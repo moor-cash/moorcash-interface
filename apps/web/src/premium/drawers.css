@@ -2,6 +2,73 @@
    One way to group things in all three: rows that belong together sit on one soft fill, without outlines, and a small
    heading names the group. */
 
+/* ---- Depth and weight ----
+   Controls read as real parts: a track is pressed into the box, and what moves or can be pressed stands up from it.
+   Only titles are heavier: the box's, a group's and a setting's. Figures, buttons and notes keep the page's weight. */
+.drawer__panel {
+  --sink: inset 0 2px 1px rgb(11 13 12 / 0.07), inset 0 0 0 1px rgb(11 13 12 / 0.04);
+  --rise:
+    inset 0 -2px 0 rgb(11 13 12 / 0.07), 0 0 0 1px rgb(11 13 12 / 0.06),
+    0 1px 2px rgb(11 13 12 / 0.12);
+  --rise-solid: inset 0 -2px 0 rgb(255 255 255 / 0.16), 0 1px 3px rgb(11 13 12 / 0.28);
+  --track: #dfe2dd;
+  --cap: #ffffff;
+}
+[data-theme='dark'] .drawer__panel {
+  --sink: inset 0 2px 2px rgb(0 0 0 / 0.38), inset 0 -1px 0 rgb(255 255 255 / 0.05);
+  --rise:
+    inset 0 1px 0 rgb(255 255 255 / 0.1), inset 0 -2px 0 rgb(0 0 0 / 0.24),
+    0 1px 3px rgb(0 0 0 / 0.45);
+  --rise-solid: inset 0 -2px 0 rgb(0 0 0 / 0.18), 0 1px 3px rgb(0 0 0 / 0.5);
+  --track: #0f1111;
+  --cap: #323637;
+}
+.drawer__panel :is(.drawer__head h2, .setgroup h3, .setrow__name, .hist__day) {
+  font-weight: 680;
+}
+.drawer__panel .dseg {
+  background: var(--track);
+  box-shadow: var(--sink);
+}
+.drawer__panel .dseg__thumb {
+  background: var(--cap);
+  box-shadow: var(--rise);
+}
+.drawer__panel .dseg[data-fill] .dseg__thumb {
+  background: var(--ink);
+  box-shadow: var(--rise-solid);
+}
+.drawer__panel
+  :is(.chip:not(.chip--solid, :disabled), .wcard__off, .wtotal > .wsec__sync, .lbox__btn) {
+  background: var(--cap);
+  box-shadow: var(--rise);
+}
+.drawer__panel .chip--solid {
+  box-shadow: var(--rise-solid);
+}
+.drawer__panel .toggle__track {
+  width: 48px;
+  height: 28px;
+  background: var(--track);
+  box-shadow: var(--sink);
+  transition: background-color var(--d-base) var(--ease-out);
+}
+.drawer__panel .toggle__track::after {
+  width: 22px;
+  height: 22px;
+  box-shadow:
+    inset 0 -2px 0 rgb(11 13 12 / 0.1),
+    0 1px 3px rgb(11 13 12 / 0.35);
+}
+.drawer__panel .toggle input:checked + .toggle__track {
+  background: #1fa463;
+  box-shadow: var(--sink);
+}
+.drawer__panel .toggle input:checked + .toggle__track::after {
+  transform: translateX(20px);
+  background: #ffffff;
+}
+
 /* ---- Wallet: the connected wallet and its two addresses ---- */
 .wcard {
   position: relative;
@@ -12,22 +79,6 @@
   padding: 16px;
   border-radius: 16px;
   background: var(--well);
-}
-/* A fine dot grid behind the wallet's name, fading out towards the addresses. */
-.wcard::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  border-radius: inherit;
-  background-image: radial-gradient(
-    circle,
-    color-mix(in oklab, var(--ink) 26%, transparent) 0.8px,
-    transparent 1.2px
-  );
-  background-position: 6px 6px;
-  background-size: 12px 12px;
-  mask-image: radial-gradient(120% 100px at 100% 0, #000, transparent);
 }
 .wcard__row {
   display: flex;
@@ -156,90 +207,6 @@
 
 /* ---- Wallet: the two balances ----
    Two tiles on one track; the picked one's fill glides across. Below, how that balance splits, then its tokens. */
-.wtabs {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 4px;
-  padding: 4px;
-  border-radius: 16px;
-  background: var(--well);
-}
-.wtab {
-  position: relative;
-  isolation: isolate;
-  display: grid;
-  gap: 4px;
-  min-width: 0;
-  padding: 12px;
-  border-radius: 12px;
-  text-align: left;
-  transition: transform var(--press);
-}
-.wtab:active {
-  transform: scale(0.98);
-}
-.wtab__thumb {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  border-radius: inherit;
-  background: var(--act);
-}
-.wtab__label {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: var(--fs-xs);
-  line-height: 16px;
-  color: var(--ink-3);
-}
-.wtab__total {
-  overflow: hidden;
-  font-size: var(--fs-lg);
-  line-height: 24px;
-  font-weight: var(--fw-ui);
-  letter-spacing: -0.01em;
-  font-variant-numeric: tabular-nums;
-  color: var(--ink-3);
-  white-space: nowrap;
-  transition: color var(--d-fast) var(--ease-out);
-}
-.wtab[aria-pressed='true'] > .wtab__label {
-  color: var(--ink-2);
-}
-.wtab[aria-pressed='true'] > .wtab__total {
-  color: var(--ink);
-}
-@media (hover: hover) and (pointer: fine) {
-  .wtab:hover > .wtab__total {
-    color: var(--ink);
-  }
-}
-/* The cents step back, so the size of the figure reads first. */
-.wtab__total .roll__sym[data-c='.'],
-.wtab__total .roll__sym[data-c='.'] ~ * {
-  color: var(--ink-3);
-}
-.wtab > .wtab__label > .shield {
-  opacity: 0.45;
-  filter: grayscale(1);
-  transition:
-    opacity var(--d-base) var(--ease-out),
-    filter var(--d-base) var(--ease-out);
-}
-.wtab[aria-pressed='true'] > .wtab__label > .shield {
-  opacity: 1;
-  filter: none;
-}
-.wtab .wtab__soft {
-  color: var(--ink-3);
-}
-.wtab__total .skel {
-  display: block;
-  width: 88px;
-  height: 14px;
-  margin-block: 5px;
-}
 .wside {
   display: grid;
   gap: 4px;
@@ -262,17 +229,38 @@
 .wside__note svg {
   flex: none;
 }
-.wsplit {
+/* The figure stands alone, clear of the words that pick it. The cents step back, so its size reads first. */
+.wtotal {
   display: flex;
   align-items: center;
-  gap: 8px;
-  height: 32px;
-  margin-top: -8px;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  font-size: var(--fs-amount);
+  line-height: 44px;
+  font-weight: var(--fw-ui);
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.wtotal .roll__sym[data-c='.'],
+.wtotal .roll__sym[data-c='.'] ~ * {
+  color: var(--ink-3);
+}
+.wtotal .skel {
+  width: 168px;
+  height: 28px;
+}
+.wtotal > .wsec__sync {
+  width: 36px;
+  height: 36px;
+  margin: 0;
+  color: var(--ink-2);
 }
 .wsplit__bar {
   position: relative;
-  flex: 1;
-  height: 6px;
+  height: 8px;
+  margin-block: 8px;
   border-radius: var(--r-pill);
   background: var(--hairline);
   overflow: hidden;
@@ -290,9 +278,6 @@
   border-left: 2px solid var(--box);
   background: var(--tone);
   transition: transform 420ms var(--ease-settle);
-}
-.wsplit > .wsec__sync {
-  margin: 0 -6px 0 0;
 }
 .hold {
   margin: 0;
@@ -327,6 +312,24 @@
   line-height: 18px;
   color: var(--ink-3);
 }
+.hold__share > * {
+  min-width: 6ch;
+  justify-content: flex-end;
+  text-align: right;
+}
+/* The dot names the token's stretch of the bar above. */
+.hold__share {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.hold__share::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 2px;
+  background: var(--tone);
+}
 .hold__row .skel {
   width: 64px;
   height: 14px;
@@ -353,7 +356,7 @@
   display: grid;
   place-items: center;
   height: 28px;
-  padding: 0 10px;
+  padding: 0 8px;
   border-radius: 7px;
   font-size: var(--fs-sm);
   line-height: 18px;
@@ -392,7 +395,13 @@
   display: flex;
   flex: 1;
   min-width: 0;
-  background: var(--well);
+}
+/* The switch that decides what a whole box shows is picked out in the same solid ink as the app's main button. */
+.dseg[data-fill] > .dseg__opt:has(input:checked) {
+  color: var(--bg);
+}
+.dseg[data-fill] .dseg__thumb {
+  background: var(--ink);
 }
 .dseg[data-fill] > .dseg__opt {
   flex: 1 1 auto;
@@ -625,9 +634,10 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 8px;
   min-height: 56px;
-  padding: 8px 12px 8px 16px;
+  padding: 8px 10px 8px 12px;
   font-size: var(--fs-ui);
   line-height: 20px;
   font-weight: var(--fw-body);
@@ -642,13 +652,59 @@
   gap: 4px;
   white-space: nowrap;
 }
+/* A control that no longer fits beside its name goes under it, still at the right end. */
+.setrow > :last-child:not(:first-child) {
+  margin-left: auto;
+}
+.setrow__icon {
+  flex: none;
+  margin-right: 8px;
+}
+.setrow__icon[data-hue='blue'] {
+  color: var(--hue-blue);
+}
+.setrow__icon[data-hue='orange'] {
+  color: var(--hue-orange);
+}
+.setrow__icon[data-hue='sky'] {
+  color: var(--hue-sky);
+}
+.setrow__icon[data-hue='amber'] {
+  color: var(--hue-amber);
+}
+.setrow__icon[data-hue='green'] {
+  color: var(--hue-green);
+}
+.setrow__icon[data-hue='teal'] {
+  color: var(--hue-teal);
+}
+.setrow__icon[data-hue='pink'] {
+  color: var(--hue-pink);
+}
+@media (max-width: 640px) {
+  .setrow {
+    column-gap: 4px;
+    padding-inline: 10px 8px;
+  }
+  .setrow__icon {
+    margin-right: 6px;
+  }
+  .setrow .dseg__opt {
+    padding-inline: 6px;
+  }
+}
+@media (min-width: 641px) {
+  .drawer__panel {
+    width: min(420px, calc(100% - 16px));
+  }
+}
 .setrow__soft {
   padding-right: 4px;
   font-size: var(--fs-sm);
   color: var(--ink-3);
 }
 .setrow__note {
-  padding: 0 16px 12px;
+  padding: 0 12px 12px 40px;
   font-size: var(--fs-sm);
   line-height: 18px;
   color: var(--ink-2);

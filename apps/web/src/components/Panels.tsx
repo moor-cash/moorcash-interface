@@ -58,7 +58,7 @@ import { Shield } from './Shield';
 import { IconChip, type Hue } from './IconChip';
 import type { ChipSize } from './chipSize';
 import { NAV_GLYPHS } from './navItems';
-import { Reveal, SlideThumb } from './Presence';
+import { Reveal } from './Presence';
 import { RollingNumber } from './RollingNumber';
 import { Segmented } from './Segmented';
 import { TestAccounts } from '../dev/DevWallet';
@@ -234,7 +234,12 @@ function Holdings({
                     <RollingNumber value={mask(usdText(value))} />
                   </b>
                   {!!total && !t.custom && value !== null && (
-                    <RollingNumber value={mask(percentText(value / total))} />
+                    <span
+                      className="hold__share"
+                      style={{ '--tone': tokenTone(t.symbol) } as CSSProperties}
+                    >
+                      <RollingNumber value={mask(percentText(value / total))} />
+                    </span>
                   )}
                 </span>
               )}
@@ -247,32 +252,10 @@ function Holdings({
 }
 
 type Side = 'private' | 'public';
-
-/** One of the two balances: its name over its total. The picked one is what the panel shows below. */
-function SideTab({
-  label,
-  kind,
-  picked,
-  onPick,
-  children,
-}: {
-  label: string;
-  kind: Side;
-  picked: boolean;
-  onPick: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <button type="button" className="wtab" aria-pressed={picked} onClick={onPick}>
-      {picked && <SlideThumb className="wtab__thumb" group="wallet-side" />}
-      <span className="wtab__label">
-        <Shield kind={kind} size={16} />
-        {label}
-      </span>
-      <span className="wtab__total">{children}</span>
-    </button>
-  );
-}
+const SIDES: { value: Side; label: string }[] = [
+  { value: 'private', label: 'Private' },
+  { value: 'public', label: 'Public' },
+];
 
 export function WalletPanel({ onClose }: { onClose: () => void }) {
   const {
@@ -354,36 +337,7 @@ export function WalletPanel({ onClose }: { onClose: () => void }) {
         </div>
       </section>
 
-      <div className="wtabs" role="group" aria-label="Balance to show">
-        <SideTab
-          label="Private balance"
-          kind="private"
-          picked={side === 'private'}
-          onPick={() => setSide('private')}
-        >
-          {!live ? (
-            <span className="wtab__soft">{COMING_SOON}</span>
-          ) : unlocked ? (
-            <RollingNumber value={mask(usdText(totalUsd(chain, privateBalance)))} />
-          ) : (
-            <span className="wtab__soft">Locked</span>
-          )}
-        </SideTab>
-        <SideTab
-          label="Public wallet"
-          kind="public"
-          picked={side === 'public'}
-          onPick={() => setSide('public')}
-        >
-          {publicKnown ? (
-            <RollingNumber value={mask(usdText(totalUsd(chain, publicBalance)))} />
-          ) : reading ? (
-            <span className="skel" role="img" aria-label="Loading" />
-          ) : (
-            <span className="wtab__soft">—</span>
-          )}
-        </SideTab>
-      </div>
+      <Segmented label="Balance to show" value={side} options={SIDES} onChange={setSide} fill />
 
       <section
         className="wside"
@@ -401,10 +355,19 @@ export function WalletPanel({ onClose }: { onClose: () => void }) {
         )}
         {shown && (
           <>
-            <div className="wsplit">
-              <SplitBar balances={shown} />
+            <div className="wtotal">
+              {side === 'public' && !publicKnown ? (
+                reading ? (
+                  <span className="skel" role="img" aria-label="Loading" />
+                ) : (
+                  <span>—</span>
+                )
+              ) : (
+                <RollingNumber value={mask(usdText(totalUsd(chain, shown)))} />
+              )}
               {side === 'private' ? <LocalSync /> : <PublicSync />}
             </div>
+            <SplitBar balances={shown} />
             <Reveal show={side === 'private' && !!due}>
               <p className="wside__note" role="status">
                 <ClockCircleBold size={16} aria-hidden="true" />
