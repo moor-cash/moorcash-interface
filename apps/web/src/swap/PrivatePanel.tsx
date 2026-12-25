@@ -724,9 +724,15 @@ export function PrivateSend() {
       <Reveal show={value > 0 && !isWallet}>
         <TradeSummary
           lead={
-            <>
-              They get <TokenAmount amount={Math.max(received, 0)} token={token} />
-            </>
+            <span className="payout">
+              <span className="payout__who">
+                {person ? `@${person}` : validTo ? `${prefix}…${typed.slice(-4)}` : 'They'}
+              </span>
+              <span className="payout__sum">
+                {' will receive '}
+                <TokenAmount amount={Math.max(received, 0)} token={token} />
+              </span>
+            </span>
           }
           fee={feeSummary([relayerFees], {
             pending: !!relay.noPool,

@@ -142,6 +142,7 @@ describe('who an address belongs to, in Send', () => {
     await waitFor(() => expect(sendingTo()).toBe('You’re sending to @linh.tran'));
     expect(document.querySelector('.addr__short')).toHaveTextContent(linh.mainAddress.slice(-4));
     expect(document.querySelector('.addr__short')).not.toHaveTextContent('@');
+    expect(document.querySelector('.payout')).toHaveTextContent(/^@linh\.tran will receive/);
     expect(screen.getByRole('button', { name: /Send( privately)?$/ })).toBeEnabled();
   });
 
@@ -159,6 +160,7 @@ describe('who an address belongs to, in Send', () => {
     );
     expect(sendingTo()).toBe('');
     expect(document.querySelector('.xfer-hint__text')).toBeNull();
+    expect(document.querySelector('.payout')).toHaveTextContent(/^moor1…\w{4} will receive/);
   });
 
   it('ignores a name the address did not sign', async () => {

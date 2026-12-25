@@ -257,6 +257,28 @@
 .fanout__who[data-tone='error'] .fanout__hint {
   color: var(--danger);
 }
+/* Who receives how much, always on one line. When it is too long the name gives way (it is whole in the line above),
+   never the amount. Its length must not push the form wider, so it takes no part in sizing it. */
+#panel .tsum__row:has(.payout),
+#panel .tsum__row:has(.payout) :is(.tsum__toggle, .tsum__fee) {
+  font-size: var(--fs-xs);
+}
+.tsum__lead:has(.payout) {
+  flex: 1;
+  contain: inline-size;
+}
+.payout {
+  display: flex;
+  white-space: pre;
+}
+.payout__who {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.payout__sum {
+  flex: none;
+}
 .hist__payee {
   display: inline-grid;
   justify-items: end;
