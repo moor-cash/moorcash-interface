@@ -52,7 +52,7 @@ Through the Interface you can:
 - **Private Swap** one token for another inside your private balance, through the Protocol's swap adapter, which trades on Uniswap v2, v3 and v4 pools and, through routes of calls, on other venues such as launchpad bonding curves on that chain. Any ERC-20 token that trades there can be swapped into, deposited, sent and withdrawn; a token without a reserve gets one the first time it is deposited or swapped into.
 - **Withdraw** to any wallet, your own included.
 
-The Interface offers private features only. Private Swap comes after Deposit, Private Send and Withdraw in the delivery plan.
+The Interface offers private features only.
 
 ### 2.3 Non-custodial nature
 

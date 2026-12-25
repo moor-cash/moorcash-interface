@@ -44,7 +44,9 @@ decision records in moor-core.
 
 ## Status
 
-Experimental. The proving keys in use are UNSAFE test keys until the setup ceremony finishes. Use at your own risk.
+Experimental. The app proves with the final key of the public setup ceremony, which finished on 17 December 2026;
+[the docs](https://moor.cash/docs/ceremony) say how to check it. The local chain from `dev:chain` uses a test key. Use at
+your own risk.
 
 ## License
 

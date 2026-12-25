@@ -68,8 +68,6 @@ Private Send only takes Moor addresses. To pay an ordinary 0x wallet, use Withdr
 
 Swap one token for another inside your private balance. The token list is ordered by what each token traded in the last 24 hours; to swap a token that is not on it, paste its contract address into the search. The swap goes through a Uniswap router fixed for that chain. The token pair and the amounts are public; who swapped is not. The Moor fee is 0.20%. Set price protection to limit how far the price may move before the swap fails.
 
-Private Swap comes after Deposit, Private Send and Withdraw in the delivery plan.
-
 ## 6. Withdraw
 
 Send funds from your private balance to any wallet, your own included. The Moor fee is 0.15% of the amount you enter, and the recipient gets the rest. The receiving address, the token and the amount are public.
