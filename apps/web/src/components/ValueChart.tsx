@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -8,13 +9,18 @@ import {
   type PointerEvent,
 } from 'react';
 import { animate, type AnimationPlaybackControls } from 'motion/react';
-import { cssEase, prefersReducedMotion, SPRING } from '../lib/motion';
+import { cssEase, prefersReducedMotion, SPRING, usePhone } from '../lib/motion';
 import { utcTime, type Point } from '../lib/portfolioHistory';
 
 export type Tone = 'up' | 'down' | 'flat';
 
 /** The right-hand column that holds the value labels, so they never sit over the line. */
 const AXIS_GUTTER = 64;
+/**
+ * Phones have no room for that column: the plot runs to both edges of the screen and names its high and low instead.
+ * The line stops this far short of the edge, so its end dot shows whole.
+ */
+const END_INSET = 8;
 /** Plot height and the strip under it for the time labels. */
 const H = 273;
 const AXIS = 28;
@@ -22,6 +28,8 @@ const AXIS = 28;
 const VALUE_STEP_PX = 26;
 /** Room above and below so the stroke, the end dot and its halo are never clipped. */
 const PAD = 16;
+/** The same on a phone, where the high and the low are written past the line. */
+const PHONE_PAD = 32;
 /**
  * The plot never spans less than this share of the value, so a price tick of a few dollars on a large balance draws
  * as the near-flat line it is instead of a cliff from top to bottom.
@@ -125,11 +133,15 @@ function valueTicks(lo: number, hi: number, room: number): number[] {
   return ticks;
 }
 
-const compact = (v: number) =>
-  `$${v.toLocaleString('en-US', {
+/** `apart` is how far the labels stand from each other: under a cent they need more decimals to read as different. */
+const compact = (v: number, apart: number) => {
+  const digits = apart > 0 && apart < 0.01 ? Math.min(8, 1 - Math.floor(Math.log10(apart))) : 2;
+  return `$${v.toLocaleString('en-US', {
     notation: Math.abs(v) >= 100_000 ? 'compact' : 'standard',
-    maximumFractionDigits: Math.abs(v) >= 100_000 ? 2 : Math.abs(v) >= 1000 ? 0 : 2,
+    minimumFractionDigits: digits > 2 ? digits : undefined,
+    maximumFractionDigits: Math.abs(v) >= 100_000 ? 2 : Math.abs(v) >= 1000 ? 0 : digits,
   })}`;
+};
 
 /** Widens [lo, hi] around its middle to at least MIN_SPAN of the value. */
 function domainOf(lo: number, hi: number): [number, number] {
@@ -281,8 +293,9 @@ function nearestIndex(points: Point[], t: number) {
 
 /**
  * Value over time, edge to edge across its box: a thin soft line through the points (lightly averaged where they
- * are dense), a faint flat fill under it, a dotted grid, round value labels down the right and UTC time labels below. The latest
- * point wears a round dot ringed in the page colour. Fewer than two points draw only a flat grey line.
+ * are dense), a fill that fades out under it, a dotted grid, round value labels down the right (on a phone, the high
+ * and the low beside the line) and UTC time labels below. The latest point wears a round dot ringed in the page
+ * colour. Fewer than two points draw only a flat grey line.
  *
  * Motion runs outside React: the first data sweeps in from the left, a new range or scope morphs the old line into
  * the new one on a spring, and the crosshair glides after the pointer on its own frame loop, so moving across the
@@ -311,10 +324,13 @@ export function ValueChart({
 }) {
   const [box, width] = useWidth(752);
   const enough = points.length >= 2;
+  const phone = usePhone();
+  const fillId = useId();
 
   const W = Math.max(0, width);
   // With value labels, they get their own column on the right and the line runs edge to edge across the rest.
-  const PW = valueAxis ? Math.max(0, W - AXIS_GUTTER) : W;
+  const PW = Math.max(0, W - (phone ? END_INSET : valueAxis ? AXIS_GUTTER : 0));
+  const room = phone ? PHONE_PAD : PAD;
   const t0 = points[0]?.t ?? 0;
   const t1 = points[points.length - 1]?.t ?? 0;
   const span = t1 - t0 || 1;
@@ -324,7 +340,7 @@ export function ValueChart({
   const range = hi - lo;
   const x = (t: number) => ((t - t0) / span) * PW;
   // A flat series sits in the middle instead of on the floor.
-  const y = (v: number) => (range ? PAD + (1 - (v - lo) / range) * (H - 2 * PAD) : H / 2);
+  const y = (v: number) => (range ? room + (1 - (v - lo) / range) * (H - 2 * room) : H / 2);
 
   const drawn = enough
     ? soften(
@@ -341,8 +357,21 @@ export function ValueChart({
   const target = lineOf(xy);
   const line = pathOf(target);
   const levels =
-    valueAxis && enough && showValues && range
+    valueAxis && !phone && enough && showValues && range
       ? valueTicks(lo, hi, H - 2 * PAD).filter((v) => y(v) > 8 && y(v) < H - 8)
+      : [];
+
+  const levelStep = levels.length > 1 ? levels[1]! - levels[0]! : 0;
+  // The highest and the lowest value, each written past the line at its own moment, so neither ever covers it.
+  const values = points.map((p) => p.v);
+  const top = Math.max(...values);
+  const low = Math.min(...values);
+  const extremes =
+    valueAxis && phone && enough && showValues && top > low
+      ? [
+          { side: 'high', v: top, at: drawn.indexOf(Math.max(...drawn)) },
+          { side: 'low', v: low, at: drawn.indexOf(Math.min(...drawn)) },
+        ]
       : [];
 
   // A label centred on its moment would hang past either end, so those near the edges give way.
@@ -365,9 +394,10 @@ export function ValueChart({
   const morph = useRef<AnimationPlaybackControls | null>(null);
   const hover = useRef({ on: false, cx: 0, tx: 0, px: 0, idx: -1, raf: 0, last: 0 });
   // The newest geometry and handlers, read by the effects and the frame loop without re-running them.
-  const latest = useRef({ target, points, W: PW, enough, onPick, format, x });
+  const fill = phone ? W : PW;
+  const latest = useRef({ target, points, W: PW, fill, enough, onPick, format, x });
   useLayoutEffect(() => {
-    latest.current = { target, points, W: PW, enough, onPick, format, x };
+    latest.current = { target, points, W: PW, fill, enough, onPick, format, x };
   });
 
   /** Puts the crosshair, the level line, the marker and the veil at the glide's current x, on the line as drawn. */
@@ -389,9 +419,11 @@ export function ValueChart({
     shown.current = l;
     const d = pathOf(l);
     lineRef.current?.setAttribute('d', d);
-    areaRef.current?.setAttribute('d', `${d}L${w},${H}L0,${H}Z`);
+    const edge = latest.current.fill;
+    const endY = l.ys[l.ys.length - 1] ?? H / 2;
+    areaRef.current?.setAttribute('d', `${d}L${edge},${endY}L${edge},${H}L0,${H}Z`);
     const end = endRef.current;
-    if (end) end.style.transform = `translate3d(${w}px, ${l.ys[l.ys.length - 1] ?? H / 2}px, 0)`;
+    if (end) end.style.transform = `translate3d(${w}px, ${endY}px, 0)`;
     if (hover.current.on) place();
   };
 
@@ -574,7 +606,13 @@ export function ValueChart({
         {enough && <span className="vchart__grid" aria-hidden="true" />}
         <svg ref={svgRef} width={W} height={H} viewBox={`0 0 ${W} ${H}`} aria-hidden="true">
           {enough && (
-            <path ref={areaRef} className="vchart__area" fill="currentColor" fillOpacity={0.07} />
+            <>
+              <linearGradient id={fillId} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stopColor="currentColor" stopOpacity={0.24} />
+                <stop offset="1" stopColor="currentColor" stopOpacity={0.02} />
+              </linearGradient>
+              <path ref={areaRef} className="vchart__area" fill={`url(#${fillId})`} />
+            </>
           )}
           <path ref={lineRef} className="vchart__line" />
         </svg>
@@ -593,7 +631,19 @@ export function ValueChart({
             style={{ '--y': `${y(v)}px` } as CSSProperties}
             aria-hidden="true"
           >
-            {compact(v)}
+            {compact(v, levelStep)}
+          </span>
+        ))}
+        {extremes.map((e) => (
+          <span
+            key={e.side}
+            className={`vchart__mark vchart__mark--${e.side}`}
+            style={
+              { '--x': `${x(points[e.at]!.t)}px`, '--y': `${xy[e.at]![1]}px` } as CSSProperties
+            }
+            aria-hidden="true"
+          >
+            {compact(e.v, top - low)}
           </span>
         ))}
         {enough && (

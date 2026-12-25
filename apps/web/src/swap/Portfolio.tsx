@@ -266,6 +266,17 @@ const rowIndex = (i: number) => ({ '--i': i }) as CSSProperties;
 const toneOf = (n: number | null): Tone =>
   n === null || Math.abs(n) < 0.005 ? 'flat' : n > 0 ? 'up' : 'down';
 
+/** A gain under a cent still has its colour when its percent shows: on a small balance that is the whole day's move. */
+const gainTone = (g: { usd: number; pct: number | null } | null): Tone => {
+  if (g === null) return 'flat';
+  if (Math.abs(g.pct ?? 0) < 0.00005) return toneOf(g.usd);
+  return g.usd > 0 ? 'up' : 'down';
+};
+const shareOf = (change: number, from: number) => ({
+  usd: change,
+  pct: from > 0 ? change / from : null,
+});
+
 /** A small filled triangle, up or down. */
 function Delta({ tone }: { tone: Tone }) {
   if (tone === 'flat') return null;
@@ -300,11 +311,13 @@ function nextIndex(key: string, index: number, count: number, vertical = true): 
   return step === undefined ? null : (index + step + count) % count;
 }
 
+const centsText = (n: number) => (n > 0 && n < 0.005 ? `<${usd(0.01)}` : usd(n));
+
 /** "$200.00 (22.22%)", unsigned: the triangle beside it carries the direction. No change yet reads "$0.00 (–)". */
 const moveText = (c: Change | Return | null) =>
   c === null
     ? `${usd(0)} (–)`
-    : `${usd(Math.abs(c.usd))} (${c.pct === null ? '–' : percentText(c.pct)})`;
+    : `${centsText(Math.abs(c.usd))} (${c.pct === null ? '–' : percentText(c.pct)})`;
 
 const pad = (n: number) => String(n).padStart(2, '0');
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -561,7 +574,7 @@ function PerfRow({
   hidden: boolean;
   mask: (s: string) => string;
 }) {
-  const tone = toneOf(r?.usd ?? null);
+  const tone = gainTone(r ?? null);
   const sign = tone === 'up' ? '+' : tone === 'down' ? '−' : '';
   return (
     <div>
@@ -764,9 +777,9 @@ function Figure({
         )}
       </p>
       <p className="pfd__pnl" aria-live={picked ? 'off' : undefined}>
-        <Delta tone={toneOf(shown?.usd ?? null)} />
+        <Delta tone={gainTone(shown)} />
         {/* The amount and percent take the move's colour; the date or range words keep the muted ink. */}
-        <span className="pfd__move" data-tone={toneOf(shown?.usd ?? null)}>
+        <span className="pfd__move" data-tone={gainTone(shown)}>
           {mask(moveText(shown))}
         </span>
         <span>{picked ? utcTime(picked.t) : rangeText}</span>
@@ -1256,7 +1269,7 @@ export function Portfolio({
           );
   const paidIn = recorded?.paidIn;
   const change = changeOf(series, inflow, paidIn);
-  const tone = toneOf(change?.usd ?? null);
+  const tone = gainTone(change ?? null);
   const scopeName = SCOPES.find((x) => x.value === scope)!.label;
 
   const returns = !showFigures
@@ -1446,10 +1459,12 @@ export function Portfolio({
         </div>
         <PickedChart
           pick={pick}
-          toneAt={(at) => toneOf(series[at]!.v - series[0]!.v)}
+          toneAt={(at) => gainTone(shareOf(series[at]!.v - series[0]!.v, series[0]!.v))}
           className="pfd__chart"
           points={showFigures ? series : []}
-          tone={showFigures ? toneOf(change?.change ?? null) : 'flat'}
+          tone={
+            showFigures && change ? gainTone(shareOf(change.change, series[0]?.v ?? 0)) : 'flat'
+          }
           label={`${scopeName} value over ${RANGE_NAME[range]}`}
           format={(v) => mask(usd(v))}
           showValues={!hidden}

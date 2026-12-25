@@ -363,6 +363,27 @@ describe('portfolio dashboard', () => {
     expect(chart()).toHaveClass('vchart--up');
   });
 
+  it('colours a move under a cent, and names the high and low of the chart on a phone', () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === '(max-width: 640px)',
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    const book = CHAINS.map((c) => c.id).join('+');
+    const t = Date.now() - 3_600_000;
+    recordSnapshot(session.walletAddress, book, { t, v: { public: 0.3365 }, p: { ETH: 1980 } });
+    session.publicByChain = Object.fromEntries(CHAINS.map((c) => [c.id, { ...ZERO_BALANCES }]));
+    session.publicByChain.base = { ...ZERO_BALANCES, ETH: 0.00017 };
+    renderPage();
+    fireEvent.click(screen.getByRole('radio', { name: 'Public' }));
+    expect(screen.getByText('<$0.01 (1.04%)')).toHaveAttribute('data-tone', 'up');
+    const chart = screen.getByRole('img', { name: 'Public value over the past day' });
+    expect(chart.closest('.vchart')).toHaveClass('vchart--up');
+    const marks = [...chart.querySelectorAll('.vchart__mark')].map((m) => m.textContent);
+    expect(marks).toEqual(['$0.3400', '$0.3365']);
+    expect(chart.querySelector('.vchart__y')).toBeNull();
+  });
+
   it('lists 20 tokens to a page on the Tokens tab, largest first', () => {
     setPrices(Object.fromEntries(TOKENS.map((t) => [t.symbol, 1])));
     session.publicByChain = {
