@@ -8,11 +8,19 @@
  * who can use this browser profile or copies all of it. The sealed bytes alone are useless.
  */
 
-const STORE_KEY = 'moor.keyRoots';
+const STORE_KEY = 'moor.keyRoots.v2';
+/** Roots of the message used until 2026-12-25. They open other, empty balances, so they go (ADR-0060 P4). */
+const OLD_STORE_KEY = 'moor.keyRoots';
 const DB_NAME = 'moor-session';
 const DB_STORE = 'keys';
 const SEAL_KEY_ID = 'key-root-seal';
 const SEAL_BYTES_ID = 'key-root-seal-bytes';
+
+try {
+  localStorage.removeItem(OLD_STORE_KEY);
+} catch {
+  // Storage is blocked, so there is nothing to remove.
+}
 
 interface Sealed {
   iv: string;

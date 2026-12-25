@@ -4,7 +4,6 @@ import {
   IndexedDbStore,
   InsufficientFundsError,
   InvalidAddressError,
-  KEY_ROOT_NOTICE,
   NATIVE_FEE_KEY,
   RelayClient,
   RelayError,
@@ -15,6 +14,7 @@ import {
   TransactionBuilder,
   PaidNames,
   WithdrawalLog,
+  KEY_ROOT_MESSAGE,
   accountImplementationOf,
   deriveShieldedKeys,
   depositReserve,
@@ -24,7 +24,6 @@ import {
   feePartOf,
   feeTermsJson,
   keyRootFromSignature,
-  keyRootTypedData,
   moorFeeOf,
   payFollowUps,
   poolReader,
@@ -103,7 +102,7 @@ import { fromUnits, toUnits } from '../lib/units';
 import { FeeNoteShort, smallerAmountHelps } from './feeNoteShort';
 import { depositLimit, POOL_ERRORS, poolError } from './poolErrors';
 import { isRootChecked, keyRootTag, rememberRootChecked } from './keyRootCheck';
-import { keyRootChainOf } from './keyRootChain';
+import { keyRootChainId } from './keyRootChain';
 import { loadKeyRoot, saveKeyRoot } from './keyRootSession';
 import { mainAddressOf, mainDiversifierOf } from './mainAddress';
 import { inPages, steadySource } from './scanSource';
@@ -118,7 +117,7 @@ import { inPages, steadySource } from './scanSource';
  * reload resumes where it stopped; the keys themselves are never stored and come back from the signature.
  */
 
-export { KEY_ROOT_NOTICE };
+export { KEY_ROOT_MESSAGE };
 
 export type Progress = (note: string) => void;
 /** The native coin's symbol, a listed token's, or the label of a token added by address (tokens.ts). */
@@ -426,34 +425,29 @@ export async function openLocalPool(
   /** Before every wallet request: the user can change the wallet's network at any time. */
   const onThisChain = () => matchWalletChain(provider, chain.id, chain.name, chain.native);
 
-  // One signature opens every chain (ADR-0055 K1): the root comes from the home chain's message and derives this
-  // chain's keys. A later visit, or another chain, opens from the sealed root without asking the wallet again.
-  const home = keyRootChainOf(chain);
-  const root = (await loadKeyRoot(home.chainId, account)) ?? (await openKeyRoot());
+  // One signature opens every chain (ADR-0055 K1): this chain's keys come from the same root as the others'. A later
+  // visit, or another chain, opens from the sealed root without asking the wallet again.
+  const rootChainId = keyRootChainId(chain);
+  const root = (await loadKeyRoot(rootChainId, account)) ?? (await openKeyRoot());
   const rootTag = keyRootTag(root);
   const keys = deriveShieldedKeys(root, evmChain(chain.chainId));
 
   async function openKeyRoot(): Promise<Uint8Array> {
     if (!mayAsk) throw new Error('Open your private balance to go on.');
     const fresh = await signForKeyRoot();
-    await saveKeyRoot(home.chainId, account, fresh);
+    await saveKeyRoot(rootChainId, account, fresh);
     return fresh;
   }
 
   async function signForKeyRoot(): Promise<Uint8Array> {
-    // Some wallets sign typed data only for the network they are on, so the signature is asked on the home chain.
-    await matchWalletChain(provider, home.id, home.name, home.native);
-    const typed = keyRootTypedData(home.chainId);
     let signature: Hex;
     try {
-      signature = await wallet.signTypedData(typed);
+      signature = await wallet.signMessage({ message: KEY_ROOT_MESSAGE });
     } catch (e) {
       if (isRejection(e)) throw new RejectedError('You rejected the signature in your wallet.');
       throw e;
     }
-    await verifyKeyRootSignature({ address: account, chainId: home.chainId, signature });
-    // Back to the network on screen; every later wallet request checks it again, so a refusal here is not fatal.
-    if (home.id !== chain.id) await onThisChain().catch(() => undefined);
+    await verifyKeyRootSignature({ address: account, signature });
     return keyRootFromSignature(signature);
   }
 
@@ -597,9 +591,9 @@ export async function openLocalPool(
    * Nothing hands the address out before the check, so a payment to it means an earlier signature gave this same root.
    */
   const keysChecked = () => {
-    if (isRootChecked(home.chainId, account, rootTag)) return true;
+    if (isRootChecked(rootChainId, account, rootTag)) return true;
     if (scanner.notes({ includeSpent: true }).length === 0) return false;
-    rememberRootChecked(home.chainId, account, rootTag);
+    rememberRootChecked(rootChainId, account, rootTag);
     return true;
   };
   let confirming: Promise<void> | null = null;
@@ -613,7 +607,7 @@ export async function openLocalPool(
           throw new WalletSignsDifferentlyError(
             'This wallet signs differently each time, so it could not open your private balance again. Use another wallet.',
           );
-        rememberRootChecked(home.chainId, account, rootTag);
+        rememberRootChecked(rootChainId, account, rootTag);
       })
       .finally(() => {
         confirming = null;

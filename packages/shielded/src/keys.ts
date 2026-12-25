@@ -11,7 +11,7 @@ import {
 import type { SpendingKey } from '@moor/circuits';
 import { blake2b } from '@noble/hashes/blake2';
 import { randomBytes } from '@noble/hashes/utils';
-import { isAddressEqual, recoverTypedDataAddress } from 'viem';
+import { isAddressEqual, recoverMessageAddress } from 'viem';
 import type { Address, Hex } from 'viem';
 
 import { bytesEqual, fromHex } from './bytes';
@@ -23,33 +23,21 @@ const encoder = new TextEncoder();
 /** secp256k1 group order; a signature's s must be at most half of it (EIP-2, no malleable twin). */
 const SECP256K1_N = 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n;
 
-export const KEY_ROOT_PURPOSE = 'MOOR account key v1';
-export const KEY_ROOT_NOTICE =
-  'Signing this creates your private MOOR keys for this network. It is not a transaction: it moves no funds and ' +
-  'costs no gas. Sign it only in the MOOR app. Anyone who gets this signature can spend your private balance.';
+/**
+ * The text whose signature (ERC-191, `personal_sign`) is the key root (ADR-0060). It names no chain, so a wallet signs it
+ * on any network, and one signature opens the private balance on every chain (ADR-0055 K1). It is fixed for good: another
+ * text gives another private balance and other Moor addresses.
+ *
+ * Plain text, because Phantom warned of a failed simulation on every typed message the app tried (2026-12-25).
+ */
+export const KEY_ROOT_MESSAGE = [
+  'Moor account key v2',
+  'Signing this opens your private balance in Moor. It is not a transaction: it moves no funds and costs no gas.',
+  'Only sign it in the Moor app. Anyone who gets this signature can see and spend your private balance on every chain.',
+].join('\n\n');
 
 /** BLAKE2b personalisation of the key root (ADR-0024 C4: 16 bytes, the proposal's 15-byte label with `_` added). */
 export const KEY_ROOT_PERSONALIZATION = 'MOOR_v1_SigSeed_';
-
-/**
- * The EIP-712 message whose signature is the key root (ADR-0012 D5, proposal T2). The chain id sits in the domain,
- * so each chain needs its own signature and gets unrelated keys. No verifyingContract: the keys belong to the
- * account on that chain, not to one pool deployment. The chain id is a number because a bigint reaches the wallet as
- * text, which its request scanner may not read; both hash, and so sign, the same.
- */
-export function keyRootTypedData(chainId: bigint | number) {
-  return {
-    domain: { name: 'MOOR', version: '1', chainId: Number(chainId) },
-    types: {
-      MoorAccountKey: [
-        { name: 'purpose', type: 'string' },
-        { name: 'notice', type: 'string' },
-      ],
-    },
-    primaryType: 'MoorAccountKey',
-    message: { purpose: KEY_ROOT_PURPOSE, notice: KEY_ROOT_NOTICE },
-  } as const;
-}
 
 /**
  * r || s of a 65-byte signature, with every malleable or degenerate form refused: s above n/2 (its twin n - s signs
@@ -69,7 +57,7 @@ export function parseKeyRootSignature(signature: Hex | Uint8Array): Uint8Array {
   return bytes.slice(0, 64);
 }
 
-/** m = BLAKE2b-512(personal "MOOR_v1_SigSeed_", r || s): the 64-byte root every key of this chain comes from. */
+/** m = BLAKE2b-512(personal "MOOR_v1_SigSeed_", r || s): the 64-byte root the keys of every chain come from. */
 export function keyRootFromSignature(signature: Hex | Uint8Array): Uint8Array {
   return blake2b(parseKeyRootSignature(signature), {
     dkLen: 64,
@@ -84,12 +72,11 @@ export function keyRootFromSignature(signature: Hex | Uint8Array): Uint8Array {
  */
 export async function verifyKeyRootSignature(params: {
   address: Address;
-  chainId: bigint | number;
   signature: Hex;
 }): Promise<void> {
   parseKeyRootSignature(params.signature);
-  const signer = await recoverTypedDataAddress({
-    ...keyRootTypedData(params.chainId),
+  const signer = await recoverMessageAddress({
+    message: KEY_ROOT_MESSAGE,
     signature: params.signature,
   });
   if (!isAddressEqual(signer, params.address)) {

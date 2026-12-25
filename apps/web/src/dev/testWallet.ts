@@ -1,4 +1,4 @@
-import { createWalletClient, defineChain, http, type Hex, type TypedDataDefinition } from 'viem';
+import { createWalletClient, defineChain, http, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import type { LocalChain } from '../lib/localChain';
 
@@ -67,24 +67,6 @@ export function createTestWallet(chain: LocalChain) {
       }
       case 'wallet_addEthereumChain':
         throw fail(4200, 'The local test wallet only knows the local test chain.');
-      case 'eth_signTypedData_v4': {
-        const [, json] = params as [string, string];
-        const { domain, types, primaryType, message } = JSON.parse(json) as TypedDataDefinition & {
-          domain?: { chainId?: string | number };
-        };
-        // viem derives the domain type itself; the JSON form carries chainId as a string.
-        const messageTypes = { ...types } as Record<string, unknown>;
-        delete messageTypes.EIP712Domain;
-        return wallet.account.signTypedData({
-          domain: {
-            ...domain,
-            ...(domain?.chainId !== undefined ? { chainId: BigInt(domain.chainId) } : {}),
-          },
-          types: messageTypes,
-          primaryType,
-          message,
-        } as TypedDataDefinition);
-      }
       case 'personal_sign':
         return wallet.account.signMessage({ message: { raw: (params as [Hex])[0] } });
       case 'eth_sendTransaction': {

@@ -13,11 +13,11 @@ Moor has no separate seed phrase. Your keys come from your normal wallet.
 
 ## How the keys are made
 
-1. When you unlock, the app asks your wallet to sign a message called "Moor account key". In the wallet it reads "Moor account key v1". It is not a transaction and costs nothing.
+1. When you unlock, the app asks your wallet to sign a message called "Moor account key". In the wallet it reads "Moor account key v2". It is not a transaction and costs nothing.
 2. One signature opens the private balance. Before a new balance can receive anything (your first deposit, or showing your Moor address), the app asks for the same signature again and checks that both give the same keys. A wallet that signs the same message differently each time cannot be used, because the keys would change. A private balance that has already received a payment skips this: an earlier signature gave the same keys. The app then keeps a domain-separated hash of the key root in the browser (never the signature or a key), so it does not ask again on that device.
 3. The app turns the signature into the keys that can see and spend your private balance.
 
-One message opens every chain: the app always asks for the Robinhood Chain message, and the keys of each chain come from that one signature with the chain mixed in, so keys on two chains have nothing in common. A wallet on another network may be asked to switch to Robinhood Chain for the signature. Each chain has one Moor address per wallet, the same in every browser. The same wallet always gives the same keys, so you can unlock from any browser.
+One message opens every chain. It is plain text and names no network, so your wallet can sign it on any of them. The keys of each chain come from that one signature with the chain mixed in, so keys on two chains have nothing in common. Each chain has one Moor address per wallet, the same in every browser. The same wallet always gives the same keys, so you can unlock from any browser.
 
 ## Where the keys live
 

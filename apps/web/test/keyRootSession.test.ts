@@ -11,7 +11,7 @@ import {
   setSealKeyForTests,
 } from '../src/private/keyRootSession';
 
-const STORE = 'moor.keyRoots';
+const STORE = 'moor.keyRoots.v2';
 const account = '0x00000000000000000000000000000000000000aA';
 const other = '0x00000000000000000000000000000000000000bb';
 const root = Uint8Array.from({ length: 64 }, (_, i) => i);
@@ -91,6 +91,13 @@ describe('key root kept between visits', () => {
     expect(await loadKeyRoot(46630, account)).toBeNull();
     setSealKeyForTests(held);
     expect(await loadKeyRoot(46630, account)).toEqual(root);
+  });
+
+  it('drops the roots of the message used before', async () => {
+    localStorage.setItem('moor.keyRoots', '{"4663:0xaa":{"iv":"","data":""}}');
+    vi.resetModules();
+    await import('../src/private/keyRootSession');
+    expect(localStorage.getItem('moor.keyRoots')).toBeNull();
   });
 
   it('is gone after a lock, for that wallet only', async () => {

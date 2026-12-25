@@ -74,8 +74,9 @@ export function PrivateGate({ onConnect }: { onConnect: () => void }) {
   useEffect(() => {
     if (!openLocal) return;
     import('../private/localPool').then(
-      (m) => setNotice(m.KEY_ROOT_NOTICE),
-      // The wallet shows the same notice when it asks for the signature.
+      // Without its first line, the title.
+      (m) => setNotice(m.KEY_ROOT_MESSAGE.split('\n\n').slice(1).join(' ')),
+      // The wallet shows the same text when it asks for the signature.
       () => undefined,
     );
   }, [openLocal]);

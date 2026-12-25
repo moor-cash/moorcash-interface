@@ -55,7 +55,7 @@ More detail: [Wallet keys](/docs/technical/wallet-keys).
 
 - Use the app from the official address announced at https://github.com/moor-cash, or build it yourself from the source.
 - Check that the contract addresses the app uses match the published ones.
-- Your wallet should never be asked to sign "Moor account key v1" on any other site.
+- Your wallet should never be asked to sign "Moor account key v2" on any other site.
 
 ## Reporting a vulnerability
 

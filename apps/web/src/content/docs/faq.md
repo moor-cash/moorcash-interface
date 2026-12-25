@@ -31,7 +31,7 @@ Deposits cost 0.15%, withdrawals 0.15% and Private Swaps 0.20%. Private Sends to
 
 ## Why do I have to sign a message?
 
-Your private balance's keys are derived from that signature, so there is nothing extra to back up and you can unlock from any browser with the same wallet. The message reads "Moor account key v1". It is not a transaction and costs nothing. One signature opens every chain. Only sign it in the Moor app.
+Your private balance's keys are derived from that signature, so there is nothing extra to back up and you can unlock from any browser with the same wallet. The message reads "Moor account key v2". It is not a transaction and costs nothing. One signature opens every chain. Only sign it in the Moor app.
 
 ## What if I lose my wallet?
 

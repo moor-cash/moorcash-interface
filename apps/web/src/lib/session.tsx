@@ -42,7 +42,7 @@ import {
 import { scannedPast, type Arriving } from './catchUp';
 import { forgetWallet, lastWalletAccount, rememberWallet } from './lastWallet';
 import { poolChain, poolChainIds } from './poolChains';
-import { keyRootChainOf } from '../private/keyRootChain';
+import { keyRootChainId } from '../private/keyRootChain';
 import {
   clearKeyRoot,
   hasKeyRoot,
@@ -742,16 +742,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       };
       // The chain on screen first: it asks for the signature if this browser holds no sealed root.
       if (!opened.current.has(first)) await openOne(first, ask);
-      // The rest open from that root in the background. Only chains signed by the same message, and only while the
-      // root is sealed here, so this never asks the wallet again.
-      const home = keyRootChainOf(poolChain(first)!).chainId;
+      // The rest open from that root in the background. Only chains that share the root, and only while it is
+      // sealed here, so this never asks the wallet again.
+      const home = keyRootChainId(poolChain(first)!);
       if (!hasKeyRoot(home, owner)) return;
       for (const id of poolChainIds) {
-        if (
-          id === first ||
-          opened.current.has(id) ||
-          keyRootChainOf(poolChain(id)!).chainId !== home
-        )
+        if (id === first || opened.current.has(id) || keyRootChainId(poolChain(id)!) !== home)
           continue;
         void openOne(id, false).catch(() => undefined);
       }
@@ -972,7 +968,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const target = poolChain(chain);
     if (!account || here || !target) return;
-    if (!hasKeyRoot(keyRootChainOf(target).chainId, account)) return;
+    if (!hasKeyRoot(keyRootChainId(target), account)) return;
     const id = `${chain}:${account.toLowerCase()}:${settings.rpc}`;
     if (reopened.current === id) return;
     reopened.current = id;

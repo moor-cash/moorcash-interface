@@ -36,13 +36,11 @@ export type { FollowUpOptions, SubmitPrepared } from './follow-up';
 export { FOLLOW_UP_MEMO_TAG, followUpMemo, parseFollowUpMemo } from './follow-up-memo';
 export { DIVERSIFIED_BASE_DST, GROUP_ORDER, diversifiedBase } from './group';
 export {
-  KEY_ROOT_NOTICE,
+  KEY_ROOT_MESSAGE,
   KEY_ROOT_PERSONALIZATION,
-  KEY_ROOT_PURPOSE,
   deriveShieldedKeys,
   isOwnAddress,
   keyRootFromSignature,
-  keyRootTypedData,
   newPaymentAddress,
   parseKeyRootSignature,
   verifyKeyRootSignature,

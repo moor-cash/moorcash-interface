@@ -1,19 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { keyRootChainOf } from '../src/private/keyRootChain';
+import { keyRootChainId } from '../src/private/keyRootChain';
 
-describe('key-root chain', () => {
-  it('signs the Robinhood Chain message for every live chain', () => {
+describe('where a chain keeps its key root', () => {
+  it('is one place for every live chain, so one signature opens them all', () => {
     for (const chain of [
-      { id: 'bnb', chainId: 56, name: 'BNB Chain', native: 'BNB' },
-      { id: 'base', chainId: 8453, name: 'Base', native: 'ETH' },
-      { id: 'robinhood', chainId: 4663, name: 'Robinhood Chain', native: 'ETH' },
+      { id: 'bnb', chainId: 56 },
+      { id: 'base', chainId: 8453 },
+      { id: 'robinhood', chainId: 4663 },
     ] as const) {
-      expect(keyRootChainOf(chain)).toMatchObject({ id: 'robinhood', chainId: 4663 });
+      expect(keyRootChainId(chain)).toBe(4663);
     }
   });
 
-  it('keeps the local dev chain on its own message', () => {
-    const local = { id: 'local', chainId: 31337, name: 'Local', native: 'ETH' } as const;
-    expect(keyRootChainOf(local)).toEqual(local);
+  it('is a place of its own for the local dev chain', () => {
+    expect(keyRootChainId({ id: 'local', chainId: 31337 })).toBe(31337);
   });
 });

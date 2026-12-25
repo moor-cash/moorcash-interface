@@ -62,7 +62,7 @@ We are not a bank, exchange, broker or money transmitter. We do not take deposit
 
 ### 2.4 No accounts and no identity checks
 
-There are no Moor accounts and no identity checks. Your access comes from your normal wallet. When you unlock, your wallet signs a message called "Moor account key" (in the wallet it reads "Moor account key v1") for the chain you are on, and the Interface derives your keys for that chain from that signature.
+There are no Moor accounts and no identity checks. Your access comes from your normal wallet. When you unlock, your wallet signs a message called "Moor account key" (in the wallet it reads "Moor account key v2"), and the Interface derives your keys for every chain from that signature.
 
 Nobody from Moor will ever ask for your recovery phrase, your private keys or your "Moor account key" signature. Anyone who asks is trying to steal from you.
 

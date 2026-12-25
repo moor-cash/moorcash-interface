@@ -140,7 +140,7 @@ Everything the Interface needs, it handles in your browser: your settings, your 
 
 ### 2.2 Your keys
 
-When you unlock your private balance, your wallet asks you to sign a message called "Moor account key" (in the wallet it reads "Moor account key v1"). It is not a transaction and costs nothing. The Interface turns that signature into the keys that can see and spend your private balance. One message gives the keys for every chain.
+When you unlock your private balance, your wallet asks you to sign a message called "Moor account key" (in the wallet it reads "Moor account key v2"). It is not a transaction and costs nothing. The Interface turns that signature into the keys that can see and spend your private balance. One message gives the keys for every chain.
 
 Those keys are never sent anywhere. The Interface keeps the secret they come from in your browser, encrypted under a key that the same browser holds, so your private balance opens again when the same wallet connects. It stays there until you press Lock now in Settings, clear the site's data, or auto-lock runs. Auto-lock is off by default. Anyone who can use your browser with your wallet connected can open your private balance.
 
