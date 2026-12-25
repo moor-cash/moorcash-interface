@@ -22,6 +22,17 @@ const rounds = async (...odd: Record<string, Result>[]) => {
 const shown = async (now: number) => page(await load(db), now);
 const title = (html: string) => /<h1>(.*?)<\/h1>/.exec(html)![1];
 
+it('a check that could not tell leaves the record of its part as it was', async () => {
+  const at = await rounds({ base: 'down' });
+  const before = (await load(db)).histories;
+  await save(
+    db,
+    PARTS.map(() => null),
+    at + MINUTE,
+  );
+  expect((await load(db)).histories).toEqual(before);
+});
+
 describe('the headline', () => {
   it('claims nothing before the first check', async () => {
     const html = await shown(START);

@@ -8,8 +8,8 @@ export interface Part {
   id: string;
   /** How a headline or an incident names it. */
   name: string;
-  /** Rejects when an answer never comes, which counts as down. */
-  check: () => Promise<Result>;
+  /** Rejects when an answer never comes, which counts as down. Null when nobody can tell, which counts as nothing. */
+  check: () => Promise<Result | null>;
 }
 /** A line of the page: one part, or several shown as one. */
 export interface Line {
@@ -38,6 +38,12 @@ const ANSWER_MS = 5_000;
 /** A node whose newest block is older than this has stopped following its chain. */
 const FRESH_MS = 3 * 60_000;
 
+/**
+ * A node turned the checker away for asking too often. Other Workers share its address, so this says nothing about how
+ * the node answers people.
+ */
+class TurnedAway extends Error {}
+
 async function ask(url: string, init: RequestInit = {}): Promise<Response> {
   const response = await fetch(url, {
     cache: 'no-store',
@@ -47,6 +53,7 @@ async function ask(url: string, init: RequestInit = {}): Promise<Response> {
   if (!response.ok) {
     // An answer nobody reads would keep one of the Worker's few connections busy.
     await response.body?.cancel();
+    if (response.status === 429) throw new TurnedAway(url);
     throw new Error(`${url} answered ${response.status}`);
   }
   return response;
@@ -71,11 +78,17 @@ async function rpc(node: string, method: string, params: unknown[]): Promise<unk
 async function firstThatWorks(
   nodes: readonly string[],
   works: (node: string) => Promise<boolean>,
-): Promise<Result> {
-  for (const [i, node] of nodes.entries()) {
-    if (await works(node).catch(() => false)) return i === 0 ? 'up' : 'backup';
+): Promise<Result | null> {
+  let failed = 0;
+  for (const node of nodes) {
+    try {
+      if (await works(node)) return failed === 0 ? 'up' : 'backup';
+      failed++;
+    } catch (error) {
+      if (!(error instanceof TurnedAway)) failed++;
+    }
   }
-  return 'down';
+  return failed === nodes.length ? 'down' : null;
 }
 
 async function followsItsChain(node: string) {

@@ -63,12 +63,14 @@ const opened = (db: Database, part: string, at: number) => [
 const closed = (db: Database, part: string, at: number) =>
   db.prepare('UPDATE incidents SET ended = ? WHERE part = ? AND ended IS NULL').bind(at, part);
 
-/** Adds one round of checks, with `results` in the order of `PARTS`. */
-export async function save(db: Database, results: Result[], at: number): Promise<void> {
+/** Adds one round of checks, with `results` in the order of `PARTS`. A part whose check could not tell stays as it was. */
+export async function save(db: Database, results: (Result | null)[], at: number): Promise<void> {
   const before = await loadHistories(db);
   const statements = PARTS.flatMap(({ id }, i) => {
+    const result = results[i] ?? null;
+    if (result === null) return [];
     const old = before.get(id) ?? null;
-    const now = record(old, results[i]!, at);
+    const now = record(old, result, at);
     return [
       db
         .prepare(
@@ -79,5 +81,5 @@ export async function save(db: Database, results: Result[], at: number): Promise
       ...(now.state !== 'down' && old?.state === 'down' ? [closed(db, id, now.since)] : []),
     ];
   });
-  await db.batch(statements);
+  if (statements.length > 0) await db.batch(statements);
 }

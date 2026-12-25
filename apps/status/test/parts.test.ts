@@ -96,6 +96,16 @@ describe('a network', () => {
     expect(await check('base')).toBe('down');
   });
 
+  it('is not on backup or down only because a node turned the checker away', async () => {
+    const busy = { status: 429, body: { error: { code: 429 } } };
+    net((url) => (url === NODES.base[0] ? busy : block(10)));
+    expect(await check('base')).toBe('up');
+    net((url) => (url === NODES.base[0] ? busy : null));
+    expect(await check('base')).toBeNull();
+    net((url) => (url === NODES.base[0] ? null : busy));
+    expect(await check('base')).toBeNull();
+  });
+
   it('is asked at the nodes the app uses, in its order', () => {
     const app = readFileSync(new URL('../../web/src/lib/onchain.ts', import.meta.url), 'utf8');
     for (const [id, nodes] of Object.entries(NODES)) {
@@ -123,7 +133,7 @@ describe('mainnet', () => {
 });
 
 describe('a round of checks', () => {
-  const part = (...results: Result[]): Part => {
+  const part = (...results: (Result | null)[]): Part => {
     const left = [...results];
     return { id: 'x', name: 'X', check: () => Promise.resolve(left.shift()!) };
   };
@@ -131,6 +141,11 @@ describe('a round of checks', () => {
   it('tries once more before it calls anything down', async () => {
     const parts = [part('up'), part('down', 'up'), part('down', 'down'), part('backup', 'down')];
     expect(await checkAll(parts, 0)).toEqual(['up', 'up', 'down', 'backup']);
+  });
+
+  it('makes no claim when the second try cannot tell', async () => {
+    const parts = [part(null, 'up'), part(null, null), part('down', null), part('backup', null)];
+    expect(await checkAll(parts, 0)).toEqual(['up', null, null, 'backup']);
   });
 
   it('waits for at most six answers at a time and keeps the order', async () => {
