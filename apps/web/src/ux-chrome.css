@@ -518,9 +518,9 @@
     padding: 0 12px 0 10px;
   }
 }
-/* The other pills drop their text on a narrow bar; this one keeps the username or address beside the mark. */
+/* On a narrow bar the address goes, as the other pills' words do; a username stays beside the mark. */
 @media (max-width: 980px) {
-  .top .wface__addr {
+  .top .wface__addr--name {
     display: block;
     max-width: 112px;
   }

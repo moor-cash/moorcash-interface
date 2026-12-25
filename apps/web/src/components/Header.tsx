@@ -114,7 +114,9 @@ const WalletFace = memo(function WalletFace({ name }: { name: string | null }) {
   return (
     <>
       <span className="wface__avatar" style={avatarStyle(walletAddress)} aria-hidden="true" />
-      <span className="pill__text wface__addr">{name ? `@${name}` : walletShort || 'Wallet'}</span>
+      <span className={`pill__text wface__addr${name ? ' wface__addr--name' : ''}`}>
+        {name ? `@${name}` : walletShort || 'Wallet'}
+      </span>
     </>
   );
 });
