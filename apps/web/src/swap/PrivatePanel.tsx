@@ -511,7 +511,8 @@ export function PrivateSend() {
   const local = useLocalAction();
   const prefix = moorPrefix(chain);
   const hints = {
-    wrong: `Enter a full Moor address, starting with ${prefix}.`,
+    wrong: `A Moor address starts with ${prefix} and looks complete.`,
+    valid: 'Private. Who got it and how much stay hidden.',
     wallet: 'Moor addresses only. Use Withdraw for a wallet.',
   };
   const [token, setToken] = useState<Symbol>(stableFor(chain));
@@ -680,11 +681,6 @@ export function PrivateSend() {
         id="send-to"
         label="To"
         tip={`A Moor address, which starts with ${prefix}. The payment stays inside the pool. To pay a 0x wallet, use Withdraw.`}
-        aside={
-          <Pop show={validTo} className="kind-row">
-            <span className="kind kind--moor">Private</span>
-          </Pop>
-        }
         placeholder={`${prefix}…`}
         value={to}
         onChange={(v) => {
@@ -695,7 +691,13 @@ export function PrivateSend() {
         person={person}
         invalid={!!typed && !validTo}
         refused={isWallet || !!check?.clash}
-        hint={!typed ? '' : isWallet ? hints.wallet : (check?.hint ?? (validTo ? '' : hints.wrong))}
+        hint={
+          !typed
+            ? ''
+            : isWallet
+              ? hints.wallet
+              : (check?.hint ?? (validTo ? hints.valid : hints.wrong))
+        }
         hints={
           usernamesOn()
             ? [hints.wrong, hints.wallet, ...recipientHints(chainOf(chain).name)]

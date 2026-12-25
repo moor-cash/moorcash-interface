@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { AnimatePresence, m } from 'motion/react';
 import { DURATION, EASE_OUT } from '../lib/motion';
+import { IconChip } from './IconChip';
+import { GlobalBold, ShieldCheckBold } from './icons';
 
 const KEY = 'moor.intro.seen';
 
@@ -31,15 +33,21 @@ export function Intro() {
           exit={{ opacity: 0, height: 0, marginTop: 0 }}
           transition={{ duration: DURATION.med, ease: EASE_OUT }}
         >
-          <dl className="intro__list">
-            <dt>Hidden</dt>
-            <dd>Who gets a private payment, and how much.</dd>
-            <dt>Public</dt>
-            <dd>
-              Deposits, withdrawals and swap amounts. Your wallet too, if you send without a
-              relayer.
-            </dd>
-          </dl>
+          <div className="intro__row">
+            <IconChip icon={ShieldCheckBold} hue="green" size={24} />
+            <p>
+              <b>Hidden.</b> Who sent a private payment, who got it and how much. With a relayer,
+              also which wallet paid and which wallet swapped.
+            </p>
+          </div>
+          <div className="intro__row">
+            <IconChip icon={GlobalBold} hue="brand" size={24} className="ic--public" />
+            <p>
+              <b>Public.</b> Deposits and withdrawals, with the wallet and amount, and each
+              swap&apos;s pair and size. A private transaction sent from your own wallet shows you
+              as the sender.
+            </p>
+          </div>
           <button type="button" className="intro__ok" onClick={dismiss}>
             Got it
           </button>

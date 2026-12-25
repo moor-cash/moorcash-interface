@@ -98,16 +98,7 @@
   opacity: 0.75;
 }
 
-/* Status tags read as quiet labels; the shield glyph carries the colour. */
-.xfer .kind {
-  height: 24px;
-  padding: 0 8px 0 6px;
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--ink) 6%, transparent);
-  color: var(--ink-2);
-}
-
-/* The label and its (?) sit together on the left; the status tag keeps the right side. */
+/* The label and its (?) sit together on the left; the field's own button keeps the right side. */
 .xfer__label {
   display: inline-flex;
   align-items: center;

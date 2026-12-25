@@ -82,12 +82,6 @@
 }
 
 /* ---- Recipient field ---- */
-#panel .xfer .kind--moor {
-  color: var(--hue-green);
-}
-#panel .xfer .kind--evm {
-  color: var(--hue-amber);
-}
 #panel .xfer .field__hint.xfer-hint {
   font-size: var(--fs-xs);
   line-height: 16px;
@@ -308,6 +302,11 @@
   }
 }
 
+/* Public is the normal state of a wallet, so its globe takes muted ink, not a warning hue. */
+.ic--public {
+  --ic-fg: var(--ink-2);
+}
+
 /* Addresses and hashes read in the UI font, same size as the text around them; tabular figures keep them steady.
    Code in the docs and raw calldata fields keep their monospace. */
 .mono,
@@ -410,7 +409,9 @@ body:not([data-home]) {
 }
 
 /* Public marks in blue across the app, private stays the green shield. */
+.ic--public,
 .shield--public {
+  --ic-fg: var(--hue-blue);
   --shield-tone: var(--hue-blue);
   color: var(--hue-blue);
 }

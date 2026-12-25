@@ -1943,31 +1943,6 @@ p {
 .well--field[data-locked='true'] .field__hint {
   color: var(--ink);
 }
-/* Status tags in a field's corner share the small chip's box (26px, 10px sides, 12px text), so a tag and the
-   "My wallet" chip in the same slot differ only by fill: tinted for a status, outlined for an action. */
-.kind {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 26px;
-  padding: 0 10px 0 8px;
-  border-radius: var(--r-pill);
-  font-size: var(--fs-xs);
-  font-weight: var(--fw-ui);
-}
-.kind--moor {
-  color: var(--hue-green);
-  background: var(--hue-green-bg);
-}
-.kind--evm {
-  color: var(--hue-amber);
-  background: var(--hue-amber-bg);
-}
-.kind-row {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
 .link {
   font-size: var(--fs-xs);
   font-weight: var(--fw-ui);
@@ -2891,6 +2866,19 @@ p {
   overflow: hidden;
   animation: rise-in var(--d-slow) var(--ease-out) both;
 }
+.intro__row {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+.intro__row .ic-chip {
+  margin-top: calc((1lh - var(--ic)) / 2);
+  margin-top: round(nearest, (1lh - var(--ic)) / 2, 1px);
+}
 .intro__ok {
   justify-self: start;
   height: 40px;
@@ -2914,6 +2902,10 @@ p {
   .intro__ok:hover {
     background: var(--surface-hover);
   }
+}
+.intro__row b {
+  color: var(--ink);
+  font-weight: var(--fw-ui);
 }
 .connect-err {
   margin-bottom: 14px;
