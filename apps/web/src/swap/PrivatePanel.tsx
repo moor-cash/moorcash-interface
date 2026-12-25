@@ -16,13 +16,7 @@ import { useChainReset } from '../lib/useChainReset';
 import { InfoTip, Term } from '../components/InfoTip';
 import { ActionButton, Details, TradeSummary, WalletWarning } from './parts';
 import { resultAmount, useInlineRun } from './inlineRun';
-import {
-  relayerRow,
-  useDepositFirst,
-  useDepositForFees,
-  useOpenWithdraw,
-  visibleRow,
-} from './rows';
+import { relayerRow, useDepositFirst, useDepositForFees, visibleRow } from './rows';
 import { TIPS } from './tips';
 import { AnimatePresence, m } from 'motion/react';
 import { DURATION, EASE_EXIT, SPRING, exitTween, tween } from '../lib/motion';
@@ -140,6 +134,8 @@ type AddressWellProps = {
   onChange: (value: string) => void;
   placeholder: string;
   invalid: boolean;
+  /** What is typed can never become right, so it shows as wrong at once, not when the user moves on. */
+  refused?: boolean;
   /** Shown only once something is typed; empty for none. */
   hint: string;
   /** Every hint this field can show, so its line keeps one height. */
@@ -159,6 +155,7 @@ export function AddressWell({
   onChange,
   placeholder,
   invalid,
+  refused = false,
   hint,
   hints,
   hintTone,
@@ -173,7 +170,7 @@ export function AddressWell({
     input.current?.focus();
   };
   return (
-    <div className="well well--field xfer" onClick={focusField}>
+    <div className="well well--field xfer" data-refused={refused || undefined} onClick={focusField}>
       <div className="well__top">
         <span className="xfer__label">
           <label className="well__label" htmlFor={id}>
@@ -365,7 +362,7 @@ export function PrivateSend() {
   const hints = {
     wrong: `A Moor address starts with ${prefix} and looks complete.`,
     valid: 'Private. Who got it and how much stay hidden.',
-    wallet: 'This is a wallet. Pay it from Withdraw.',
+    wallet: 'Moor addresses only. Use Withdraw for a wallet.',
   };
   const [token, setToken] = useState<Symbol>(stableFor(chain));
   const relay = useRelay();
@@ -407,7 +404,6 @@ export function PrivateSend() {
   const relayFees = ownFee ? 0 : swapRelayFees(relayFee, transactions);
   const depositFirst = useDepositFirst()(token);
   const depositForFees = useDepositForFees()(relayFees);
-  const openWithdraw = useOpenWithdraw();
   const maxSend = local.pool?.spendable('send', token, relayFee) ?? balance;
   const fromWallet = relay.relay !== 'network';
   const walletWarning = walletChoice(relay, walletShort)?.warning;
@@ -415,8 +411,8 @@ export function PrivateSend() {
   let label = fromWallet ? 'Send' : 'Send privately';
   let disabled = false;
   if (isWallet) {
-    label = 'Go to Withdraw';
-    disabled = !openWithdraw;
+    label = 'Enter a Moor address';
+    disabled = true;
   } else if (!value) {
     label = 'Enter an amount';
     disabled = true;
@@ -537,6 +533,7 @@ export function PrivateSend() {
         }}
         display={validTo ? shortTo : undefined}
         invalid={!!typed && !validTo}
+        refused={isWallet}
         hint={!typed ? '' : isWallet ? hints.wallet : validTo ? hints.valid : hints.wrong}
         hints={Object.values(hints)}
         hintTone={typed && !validTo ? 'error' : undefined}
@@ -593,14 +590,7 @@ export function PrivateSend() {
         disabled={action.disabled}
         primary={!action.disabled}
         run={run}
-        onClick={
-          (isWallet &&
-            openWithdraw &&
-            (() => openWithdraw({ symbol: token, amount, to: typed }))) ||
-          (value > balance && depositFirst) ||
-          (planned?.deposit && depositForFees) ||
-          send
-        }
+        onClick={(value > balance && depositFirst) || (planned?.deposit && depositForFees) || send}
       />
       <Reveal show={!!planned?.note && !isWallet && !pricing && run.phase !== 'running'}>
         <p className="rate__note rate__note--warn" role="status">

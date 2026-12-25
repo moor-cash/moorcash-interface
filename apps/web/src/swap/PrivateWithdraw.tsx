@@ -28,7 +28,6 @@ import { ActionButton, Details, FeeCell, TradeSummary, WalletWarning } from './p
 import { resultAmount, useInlineRun } from './inlineRun';
 import { relayerRow, useDepositFirst, useDepositForFees, visibleRow } from './rows';
 import { AddressWell } from './PrivatePanel';
-import { takeWithdrawPick } from './connect';
 import { WaitingWithdrawals } from './WaitingList';
 import { useWaitingWithdrawals } from './waitingWithdrawals';
 import { Reveal } from '../components/Presence';
@@ -53,10 +52,9 @@ import { TokenAmount } from '../components/figures/TokenAmount';
 export function PrivateWithdraw() {
   const { privateBalance, chain, walletAddress, walletShort, settings, connected } = useSession();
   const local = useLocalAction();
-  const [asked] = useState(takeWithdrawPick);
-  const [token, setToken] = useState<Symbol>(asked?.symbol ?? stableFor(chain));
-  const [amount, setAmount] = useState(asked?.amount ?? '');
-  const [to, setTo] = useState(asked?.to ?? '');
+  const [token, setToken] = useState<Symbol>(stableFor(chain));
+  const [amount, setAmount] = useState('');
+  const [to, setTo] = useState('');
   const liveRelay = useRelay();
   const run = useInlineRun();
   const waiting = useWaitingWithdrawals();

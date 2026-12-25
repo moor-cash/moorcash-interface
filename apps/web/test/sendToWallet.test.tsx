@@ -1,5 +1,4 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import { useState } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 vi.mock('../src/lib/pool', async (original) => ({
@@ -7,27 +6,8 @@ vi.mock('../src/lib/pool', async (original) => ({
   usePoolLive: () => true,
 }));
 
-import type { Tab } from '../src/components/navItems';
 import { SessionProvider } from '../src/lib/session';
-import { OpenTab } from '../src/swap/connect';
 import { PrivateSend } from '../src/swap/PrivatePanel';
-import { PrivateWithdraw } from '../src/swap/PrivateWithdraw';
-
-const WALLET = '0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266';
-
-function Trade() {
-  const [tab, setTab] = useState<Tab>('send');
-  return (
-    <SessionProvider>
-      <OpenTab.Provider value={setTab}>
-        {tab === 'send' ? <PrivateSend /> : <PrivateWithdraw />}
-        <button type="button" onClick={() => setTab(tab === 'send' ? 'withdraw' : 'send')}>
-          Other tab
-        </button>
-      </OpenTab.Provider>
-    </SessionProvider>
-  );
-}
 
 const type = (name: string, value: string) =>
   fireEvent.change(screen.getByRole('textbox', { name }), { target: { value } });
@@ -42,24 +22,22 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it('does not pay a wallet from Send, and carries what was typed over to Withdraw', () => {
-  render(<Trade />);
-  type('Send amount', '5');
-  type('To', WALLET);
-  expect(screen.getByRole('textbox', { name: 'To' })).toHaveAttribute('aria-invalid', 'true');
-  expect(screen.queryByRole('button', { name: /^Send( privately)?$/ })).toBeNull();
-  expect(screen.queryByText('Stays private')).toBeNull();
-
-  fireEvent.click(screen.getByRole('button', { name: 'Go to Withdraw' }));
-  expect(screen.getByRole('textbox', { name: 'Withdraw amount' })).toHaveValue('5');
-  expect(screen.getByRole('textbox', { name: 'To wallet' })).toHaveValue(WALLET);
-});
-
-it('starts Withdraw empty again the next time it is opened', () => {
-  render(<Trade />);
-  type('To', WALLET);
-  fireEvent.click(screen.getByRole('button', { name: 'Go to Withdraw' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Other tab' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Other tab' }));
-  expect(screen.getByRole('textbox', { name: 'To wallet' })).toHaveValue('');
+it('refuses a wallet from its first two characters, whatever the amount', () => {
+  render(
+    <SessionProvider>
+      <PrivateSend />
+    </SessionProvider>,
+  );
+  const to = screen.getByRole('textbox', { name: 'To' });
+  for (const amount of ['', '5']) {
+    type('Send amount', amount);
+    for (const address of ['0x', '0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266']) {
+      type('To', address);
+      expect(to).toHaveAttribute('aria-invalid', 'true');
+      expect(to.closest('.xfer')).toHaveAttribute('data-refused', 'true');
+      expect(screen.getByRole('button', { name: 'Enter a Moor address' })).toBeDisabled();
+    }
+  }
+  type('To', 'moor');
+  expect(to.closest('.xfer')).not.toHaveAttribute('data-refused');
 });

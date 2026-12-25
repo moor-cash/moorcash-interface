@@ -21,8 +21,9 @@
   background: var(--trade-frame, var(--box));
   box-shadow: inset 0 0 0 1px var(--line);
 }
-/* A bad address shows on the panel's edge once the user moves on, never while they are still typing it. */
-:root .box .well.xfer:not(:focus-within):has(.field[aria-invalid='true']) {
+/* A bad address shows on the panel's edge once the user moves on, not while they are still typing it. One that no
+   more typing can make right is refused at once. */
+:root .box .well.xfer:is(:not(:focus-within), [data-refused]):has(.field[aria-invalid='true']) {
   box-shadow: inset 0 0 0 1px var(--danger);
 }
 :root .box .well.xfer[data-locked='true'] {
@@ -130,7 +131,7 @@
 .xfer-hint__text {
   animation: xfer-in 140ms var(--ease-out);
 }
-.xfer:not(:focus-within) .xfer-hint[data-tone='error'] {
+.xfer:is(:not(:focus-within), [data-refused]) .xfer-hint[data-tone='error'] {
   color: var(--danger);
 }
 .xfer[data-locked='true'] .xfer-hint {
