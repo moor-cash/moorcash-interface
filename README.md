@@ -4,7 +4,9 @@ The web app for MOOR: a private balance on each chain where a MOOR pool is deplo
 Private Swap and withdraw, plus the governance vote, the relayer pages, the docs and the legal pages. It is a static
 React site. Keys, notes and proofs stay in the browser. Two small Cloudflare Workers sit beside it, for usernames and for the status page.
 
-The contracts, the circuits and the trusted setup live in [moor-cash/moorcash-core](https://github.com/moor-cash/moorcash-core).
+The circuits live in [moor-cash/moorcash-core](https://github.com/moor-cash/moorcash-core), the trusted setup in
+[moor-cash/moorcash-ceremony](https://github.com/moor-cash/moorcash-ceremony), and the source of the contracts on
+Robinhood Chain is verified on [Sourcify](https://repo.sourcify.dev/4663/0x00000000333a85a114daE0eC29c4A626caEcd1bd).
 This repository keeps a source copy of the client packages the app needs and the contract ABIs, nothing else.
 
 ## Run it

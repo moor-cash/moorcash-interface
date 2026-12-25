@@ -4,7 +4,7 @@ description: The Pool, the per-token Reserves, the swap adapter, and how a token
 slug: technical/contracts
 group: Technical
 order: 10
-updated: 2026-12-23
+updated: 2026-12-25
 ---
 
 # Contracts
@@ -20,7 +20,7 @@ The Pool checks proofs and keeps the record of notes: which notes exist and whic
 Each Reserve holds one token, and only its Pool can move it. Keeping tokens apart means a bug in one token, a token that cheats, or a freeze by its issuer does not reach the others.
 
 - **Any token gets one.** A token with no Reserve gets one the first time someone deposits it or swaps into it, created in that same transaction by a separate factory. Nobody approves it and there is no vote. Withdrawals and swaps out of a token never create one. The factory puts each Reserve at an address you can compute in advance, so you can approve a deposit before the Reserve exists.
-- **Per-deposit cap.** A Reserve created at deployment rejects a single deposit above a limit set then. A Reserve created later has no limit beyond the largest amount a note can hold, and on Robinhood Chain neither does USDG's.
+- **Per-deposit cap.** A Reserve created at deployment can have a limit for a single deposit, set then for good. No Reserve on Robinhood Chain has one, and a Reserve created later never does. What remains is the largest amount a note can hold.
 - **Amounts are measured.** A deposit counts only what actually arrived, so a token that takes a fee on transfer cannot be deposited. It can still arrive as a swap's output, which counts what came in.
 - **Fees kept apart.** Moor fees collect in the Reserve, counted apart from user funds. Anyone can call a sweep that sends them to one fixed address. If an issuer freezes that address, only the sweep stops; withdrawals keep working.
 - **Refund cap.** Each deployment fixes the most native coin a withdrawal can carry as a refund. It can be zero.
@@ -61,4 +61,4 @@ An upgrade can change anything in these contracts, including the code that holds
 
 ## Where the code is
 
-The contracts, the circuit and the app are developed in the open at https://github.com/moor-cash under the GNU General Public License, version 3. Contract addresses will be published there before any deployment is announced.
+The source of the contracts on Robinhood Chain is [verified on Sourcify](https://repo.sourcify.dev/4663/0x00000000333a85a114daE0eC29c4A626caEcd1bd). The app and the circuit are at https://github.com/moor-cash. All of it is under the GNU General Public License, version 3.

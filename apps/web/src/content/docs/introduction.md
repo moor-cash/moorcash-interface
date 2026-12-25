@@ -28,4 +28,4 @@ The **Technical** pages go one level deeper, into the [contracts](/docs/technica
 
 ## Source code
 
-All Moor code is public at https://github.com/moor-cash under the GNU General Public License, version 3. Report security problems privately through the repository's Security tab, not in a public issue.
+The app, the circuit and the relayer are at https://github.com/moor-cash. The source of the contracts on Robinhood Chain is [verified on Sourcify](https://repo.sourcify.dev/4663/0x00000000333a85a114daE0eC29c4A626caEcd1bd). All of it is under the GNU General Public License, version 3. Report security problems privately through the repository's Security tab, not in a public issue.
