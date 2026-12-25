@@ -1,0 +1,21 @@
+{
+  "name": "@moor/status",
+  "version": "0.0.0",
+  "private": true,
+  "license": "GPL-3.0-only",
+  "description": "The status page at status.moor.cash: a Cloudflare Worker that checks what the app needs every minute and shows what it found.",
+  "type": "module",
+  "scripts": {
+    "dev": "npx --yes wrangler@4.176.2 d1 migrations apply moor-status-local --local --env local && npx --yes wrangler@4.176.2 dev --env local --test-scheduled --ip 127.0.0.1 --port 8798",
+    "lint": "eslint .",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.runtime.json",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@moor/config": "workspace:*",
+    "@types/node": "^24.0.0",
+    "eslint": "^10.16.0",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.2"
+  }
+}

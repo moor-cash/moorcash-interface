@@ -1,0 +1,28 @@
+// The status page at status.moor.cash, apart from the website, so it still opens when the website does not.
+//   npx wrangler d1 create moor-status          once; its id goes below
+//   npx wrangler d1 migrations apply moor-status --remote
+//   npx wrangler deploy --env=""
+{
+  "name": "moor-status",
+  "main": "./src/worker.ts",
+  "compatibility_date": "2026-12-01",
+  "routes": [{ "pattern": "status.moor.cash", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": { "enabled": false },
+  "assets": { "directory": "./public" },
+  "triggers": { "crons": ["* * * * *"] },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "moor-status", "database_id": "not-created-yet" },
+  ],
+  "env": {
+    // On this computer: `pnpm dev`, then each `curl "http://127.0.0.1:8798/__scheduled"` is one check.
+    "local": {
+      "routes": [],
+      "triggers": { "crons": ["* * * * *"] },
+      "d1_databases": [
+        { "binding": "DB", "database_name": "moor-status-local", "database_id": "local" },
+      ],
+    },
+  },
+}

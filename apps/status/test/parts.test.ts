@@ -1,0 +1,152 @@
+import { readFileSync } from 'node:fs';
+
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { checkAll } from '../src/check';
+import { NODES, PARTS, type Part, type Result } from '../src/parts';
+
+type Answer = { body?: unknown; type?: string; status?: number };
+const block = (secondsAgo: number) => ({
+  body: { result: { timestamp: `0x${Math.floor(Date.now() / 1000 - secondsAgo).toString(16)}` } },
+});
+const leaves = { body: { result: `0x${'0'.repeat(63)}5` } };
+const html =
+  '<script type="module" crossorigin src="/assets/r1/index-abc.js"></script><div id="root"></div>';
+
+/** Answers each request with what `reply` gives for its address and JSON-RPC method, or fails it for null. */
+function net(reply: (url: string, method?: string) => Answer | null) {
+  const asked: string[] = [];
+  vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+    asked.push(url);
+    const { method } = JSON.parse((init?.body as string | undefined) ?? '{}') as {
+      method?: string;
+    };
+    const answer = reply(url, method);
+    if (!answer) return Promise.reject(new Error('no answer'));
+    const { body = '', type = 'application/json', status = 200 } = answer;
+    return Promise.resolve(
+      new Response(typeof body === 'string' ? body : JSON.stringify(body), {
+        status,
+        headers: { 'content-type': type },
+      }),
+    );
+  });
+  return asked;
+}
+afterEach(() => vi.unstubAllGlobals());
+
+const check = async (id: string) => (await checkAll([PARTS.find((part) => part.id === id)!], 0))[0];
+
+describe('the app and the website', () => {
+  /** The site as it should be, except for the addresses `odd` answers. */
+  const site = (odd: (url: string) => Answer | null | undefined = () => undefined) =>
+    net((url) => {
+      const answer = odd(url);
+      if (answer !== undefined) return answer;
+      if (url.endsWith('.js')) return { type: 'text/javascript' };
+      return url.includes('/proving/') ? { type: 'application/octet-stream' } : { body: html };
+    });
+  const both = async () => [await check('app'), await check('website')];
+
+  it('are up when the page, its code and the proving files load', async () => {
+    const asked = site();
+    expect(await both()).toEqual(['up', 'up']);
+    expect(asked.map((url) => url.replace(/[0-9a-f]{8}-/, ''))).toEqual([
+      'https://moor.cash/',
+      'https://moor.cash/assets/r1/index-abc.js',
+      'https://moor.cash/proving/joinsplit.wasm.0',
+      'https://moor.cash/proving/joinsplit.zkey.0',
+      'https://moor.cash/',
+    ]);
+  });
+
+  it('part ways when a file of the app comes back as the HTML page', async () => {
+    site((url) => (url.endsWith('.js') ? { type: 'text/html' } : undefined));
+    expect(await both()).toEqual(['down', 'up']);
+    site((url) => (url.includes('.zkey') ? { type: 'text/html' } : undefined));
+    expect(await both()).toEqual(['down', 'up']);
+  });
+
+  it('are both down when the site does not answer, or not with its page', async () => {
+    net(() => ({ status: 503, body: html }));
+    expect(await both()).toEqual(['down', 'down']);
+    net(() => ({ body: 'Parked' }));
+    expect(await both()).toEqual(['down', 'down']);
+  });
+});
+
+describe('a network', () => {
+  it('is up on its first node, without asking the second', async () => {
+    const asked = net(() => block(10));
+    expect(await check('base')).toBe('up');
+    expect(asked).toEqual([NODES.base[0]]);
+  });
+
+  it('is on backup when the first node is silent or behind', async () => {
+    net((url) => (url === NODES.base[0] ? null : block(10)));
+    expect(await check('base')).toBe('backup');
+    net((url) => block(url === NODES.base[0] ? 600 : 10));
+    expect(await check('base')).toBe('backup');
+  });
+
+  it('is down when no node follows the chain', async () => {
+    net(() => block(600));
+    expect(await check('base')).toBe('down');
+    net(() => ({ body: { error: { code: -32000 } } }));
+    expect(await check('base')).toBe('down');
+  });
+
+  it('is asked at the nodes the app uses, in its order', () => {
+    const app = readFileSync(new URL('../../web/src/lib/onchain.ts', import.meta.url), 'utf8');
+    for (const [id, nodes] of Object.entries(NODES)) {
+      const [, rest = ''] = app.split(`\n  ${id}: {`);
+      const [settings = ''] = rest.split('\n  },');
+      expect([...settings.matchAll(/(?:rpc|spareRpc): '([^']+)'/g)].map((m) => m[1])).toEqual(
+        nodes,
+      );
+    }
+  });
+});
+
+describe('mainnet', () => {
+  it('is up when the Pool answers, on backup when only the second node reads it', async () => {
+    net(() => leaves);
+    expect(await check('mainnet')).toBe('up');
+    net((url) => (url === NODES.robinhood[0] ? null : leaves));
+    expect(await check('mainnet')).toBe('backup');
+  });
+
+  it('is down when there is no Pool to read', async () => {
+    net(() => ({ body: { result: '0x' } }));
+    expect(await check('mainnet')).toBe('down');
+  });
+});
+
+describe('a round of checks', () => {
+  const part = (...results: Result[]): Part => {
+    const left = [...results];
+    return { id: 'x', name: 'X', check: () => Promise.resolve(left.shift()!) };
+  };
+
+  it('tries once more before it calls anything down', async () => {
+    const parts = [part('up'), part('down', 'up'), part('down', 'down'), part('backup', 'down')];
+    expect(await checkAll(parts, 0)).toEqual(['up', 'up', 'down', 'backup']);
+  });
+
+  it('waits for at most six answers at a time and keeps the order', async () => {
+    const state = { underWay: 0, most: 0 };
+    const parts = Array.from({ length: 15 }, (_, i): Part => ({
+      id: String(i),
+      name: String(i),
+      check: async () => {
+        state.most = Math.max(state.most, ++state.underWay);
+        await new Promise((resolve) => setTimeout(resolve, 1));
+        state.underWay--;
+        return i === 7 ? 'backup' : 'up';
+      },
+    }));
+    const results = await checkAll(parts, 0);
+    expect(state.most).toBe(6);
+    expect(results.indexOf('backup')).toBe(7);
+  });
+});

@@ -30,6 +30,8 @@ repository (or `MOOR_CORE` set to one) with its dependencies installed, plus Fou
 | Path                  | What it is                                                                        |
 | --------------------- | --------------------------------------------------------------------------------- |
 | `apps/web`            | The app (Vite, React). Deploy notes are in its README.                             |
+| `apps/names`          | The usernames server at names.moor.cash, a Cloudflare Worker.                      |
+| `apps/status`         | The status page at status.moor.cash, a Cloudflare Worker that checks every minute. |
 | `packages/shielded`   | Client side of the shielded pool: keys, addresses, scanning, transactions, prover. |
 | `packages/circuits`   | TypeScript reference for the circuit hash, Merkle tree, notes and swap data.       |
 | `packages/contracts`  | The contract ABIs, copied from moor-core. No Solidity.                             |

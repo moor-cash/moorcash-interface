@@ -1,0 +1,83 @@
+import { MINUTE, record, type History } from './history';
+import { PARTS, type Result } from './parts';
+
+/** The parts of Cloudflare's D1 this Worker uses. */
+export interface Statement {
+  bind(...values: (string | number)[]): Statement;
+  all<T>(): Promise<{ results: T[] }>;
+}
+export interface Database {
+  prepare(sql: string): Statement;
+  /** One transaction: a statement that fails undoes the ones before it. */
+  batch(statements: Statement[]): Promise<unknown>;
+}
+
+export interface Incident {
+  id: number;
+  part: string;
+  started: number;
+  ended: number | null;
+}
+
+export interface Records {
+  histories: ReadonlyMap<string, History>;
+  /** Newest first. */
+  incidents: Incident[];
+}
+
+const INCIDENTS_SHOWN = 5;
+
+/** A part that goes down again this soon is still in the same incident. */
+const SAME_INCIDENT_MS = 10 * MINUTE;
+
+async function loadHistories(db: Database) {
+  const { results } = await db
+    .prepare('SELECT part, history FROM parts')
+    .all<{ part: string; history: string }>();
+  return new Map(results.map((row) => [row.part, JSON.parse(row.history) as History]));
+}
+
+export async function load(db: Database): Promise<Records> {
+  const { results } = await db
+    .prepare(
+      'SELECT id, part, started, ended FROM incidents ORDER BY started DESC, id DESC LIMIT ?',
+    )
+    .bind(INCIDENTS_SHOWN)
+    .all<Incident>();
+  return { histories: await loadHistories(db), incidents: results };
+}
+
+const opened = (db: Database, part: string, at: number) => [
+  db
+    .prepare(
+      'UPDATE incidents SET ended = NULL WHERE id = (SELECT id FROM incidents WHERE part = ? AND ended >= ? ORDER BY ended DESC LIMIT 1)',
+    )
+    .bind(part, at - SAME_INCIDENT_MS),
+  db
+    .prepare(
+      'INSERT INTO incidents (part, started) SELECT ?, ? WHERE NOT EXISTS (SELECT 1 FROM incidents WHERE part = ? AND ended IS NULL)',
+    )
+    .bind(part, at, part),
+];
+
+const closed = (db: Database, part: string, at: number) =>
+  db.prepare('UPDATE incidents SET ended = ? WHERE part = ? AND ended IS NULL').bind(at, part);
+
+/** Adds one round of checks, with `results` in the order of `PARTS`. */
+export async function save(db: Database, results: Result[], at: number): Promise<void> {
+  const before = await loadHistories(db);
+  const statements = PARTS.flatMap(({ id }, i) => {
+    const old = before.get(id) ?? null;
+    const now = record(old, results[i]!, at);
+    return [
+      db
+        .prepare(
+          'INSERT INTO parts (part, history) VALUES (?, ?) ON CONFLICT (part) DO UPDATE SET history = excluded.history',
+        )
+        .bind(id, JSON.stringify(now)),
+      ...(now.state === 'down' && old?.state !== 'down' ? opened(db, id, now.since) : []),
+      ...(now.state !== 'down' && old?.state === 'down' ? [closed(db, id, now.since)] : []),
+    ];
+  });
+  await db.batch(statements);
+}
