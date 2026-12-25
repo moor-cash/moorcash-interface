@@ -56,6 +56,8 @@ export function steadySource(
     },
     events: (fromBlock, toBlock) => read((from) => from.events(fromBlock, toBlock)),
     isKnownRoot: (root) => read((from) => from.isKnownRoot(root)),
+    // A node that has dropped old state still serves its logs, so a miss here does not count against it.
+    leafCount: (block) => node.leafCount(block),
     onSpare: () => node === spare,
   };
 }

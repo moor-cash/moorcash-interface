@@ -355,6 +355,97 @@ describe('scanner', () => {
     expect((await store.load())?.nextBlock).toBe(103n);
   });
 
+  describe('with a source that counts the leaves at a block', () => {
+    /** A pool on a long chain, with every request the scan makes of it. */
+    function counted({ keepsState = true } = {}) {
+      const pool = new FakePool();
+      const asked = { counts: 0, logs: [] as [bigint, bigint][] };
+      const source: PoolEventSource = {
+        latestBlock: () => pool.latestBlock(),
+        isKnownRoot: (root) => pool.isKnownRoot(root),
+        events: (from, to) => {
+          asked.logs.push([from, to]);
+          return pool.events(from, to);
+        },
+        leafCount: (block) => {
+          asked.counts++;
+          if (!keepsState && block < pool.block) return Promise.reject(new Error('missing trie'));
+          return Promise.resolve(
+            pool.log.filter((e) => e.type === 'commitment' && e.blockNumber <= block).length,
+          );
+        },
+      };
+      const store = new MemoryStore();
+      const open = () =>
+        Scanner.open({
+          confirmations: 0n,
+          keys: alice,
+          domain,
+          source,
+          store,
+          startBlock: 100n,
+          pageSize: 100n,
+        });
+      return { pool, asked, store, open };
+    }
+
+    it('reads no logs of a pool nobody has paid into, and remembers how far that holds', async () => {
+      const { pool, asked, store, open } = counted();
+      pool.block = 1_000_000n;
+      const scanner = await open();
+      await scanner.sync();
+      expect(scanner.next).toBe(1_000_001n);
+      expect(await scanner.incoming()).toEqual([]);
+      expect((await store.load())?.nextBlock).toBe(1_000_001n);
+
+      pool.transact([[toAlice(), 5n, USDC]]);
+      await scanner.sync();
+      expect(scanner.balance(USDC)).toBe(5n);
+      expect(asked.logs).toEqual([[1_000_001n, 1_000_001n]]);
+    });
+
+    it('starts reading next to the first payment', async () => {
+      const { pool, asked, open } = counted();
+      pool.block = 700_000n;
+      pool.transact([[toAlice(), 5n, USDC]]);
+      pool.block = 700_150n;
+      pool.transact([[toAlice(), 6n, USDC]]);
+      pool.block = 700_400n;
+      const scanner = await open();
+      await scanner.sync();
+      expect(scanner.balance(USDC)).toBe(11n);
+      expect(scanner.tree.root).toBe(pool.tree.root);
+      expect(asked.logs[0]![0]).toBeGreaterThan(699_900n);
+      expect(asked.logs.length).toBeLessThan(7);
+    });
+
+    it('reads from the start when the node has dropped the old state', async () => {
+      const { pool, asked, open } = counted({ keepsState: false });
+      pool.block = 250n;
+      pool.transact([[toAlice(), 5n, USDC]]);
+      pool.block = 350n;
+      const scanner = await open();
+      await scanner.sync();
+      expect(scanner.balance(USDC)).toBe(5n);
+      expect(asked.logs[0]).toEqual([100n, 199n]);
+    });
+
+    it('reads every block after the first payment, since a payout adds no leaf', async () => {
+      const { pool, asked, open } = counted();
+      pool.transact([[toAlice(), 5n, USDC]]);
+      const scanner = await open();
+      await scanner.sync();
+      asked.logs.length = 0;
+      pool.block += 250n;
+      await scanner.sync();
+      expect(asked.logs).toEqual([
+        [102n, 201n],
+        [202n, 301n],
+        [302n, 351n],
+      ]);
+    });
+  });
+
   it('defaults to DEFAULT_CONFIRMATIONS behind the head', () => {
     expect(DEFAULT_CONFIRMATIONS).toBe(10n);
   });

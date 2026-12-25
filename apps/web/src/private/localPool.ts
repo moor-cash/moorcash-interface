@@ -313,6 +313,9 @@ const TEST_FEE = 3000;
 /** Blocks per request the spare history nodes serve; they refuse more. */
 const SPARE_PAGE = 10_000n;
 
+/** What the main node gets before the spare one takes over the scan: when it is up, a page takes well under a second. */
+const BEFORE_SPARE = { timeout: 5_000, retryCount: 1 };
+
 /** How long to wait for a transaction to be deep enough for the scanner to see it, about a minute on Robinhood Chain. */
 const SEEN_TIMEOUT_MS = 300_000;
 
@@ -406,13 +409,14 @@ export async function openLocalPool(
     }),
   });
   const byDefault = rpcUrl === chain.rpc;
+  const spare = byDefault ? chain.spareHistoryRpc : null;
   const logClient = createPublicClient({
     chain: network,
     transport:
       chain.historyRpc && byDefault
         ? // A free node turns away a long first scan now and then, so it waits longer between tries.
           http(chain.historyRpc, { retryCount: 6, retryDelay: 500 })
-        : http(rpcUrl),
+        : http(rpcUrl, spare === null ? {} : BEFORE_SPARE),
   });
   // A route quote asks about twenty pools at once, so it goes in a few batched requests, each given time for a node
   // that has to fetch pool state first (a fork, a cold public node).
@@ -459,7 +463,6 @@ export async function openLocalPool(
   // The configured forwarder, not this session's router: a payout missed by the scan would look unpaid for good.
   const eventsFrom = (node: PublicClient) =>
     rpcEventSource(node, pool.address, chain.feeForwarder ?? undefined);
-  const spare = byDefault ? chain.spareHistoryRpc : null;
   const source = steadySource(
     eventsFrom(logClient),
     spare === null

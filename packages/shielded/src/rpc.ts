@@ -20,9 +20,9 @@ const feeAccrued = getAbiItem({ abi: moorReserveAbi, name: 'FeeAccrued' });
 const BLOCKS_AT_ONCE = 10;
 
 /**
- * The pool's events over plain JSON-RPC (eth_blockNumber, eth_getLogs, one eth_call for the root check), with the
- * payouts of the chain's FeeForwarder in the same request. Where the pool logged anything, a second request reads all
- * of its reserves over the same blocks. Every request has the same shape whoever is scanning: the contracts and a block
+ * The pool's events over plain JSON-RPC (eth_blockNumber, eth_getLogs, eth_call for the root and the leaf count), with
+ * the payouts of the chain's FeeForwarder in the same request. Where the pool logged anything, a second request reads
+ * all of its reserves over the same blocks. Every request has the same shape whoever is scanning: the contracts and a block
  * range, never a key or an address of the account's own, nor which token it holds.
  */
 export function rpcEventSource(
@@ -171,6 +171,11 @@ export function rpcEventSource(
         functionName: 'isKnownRoot',
         args: [root],
       }),
+
+    leafCount: async (blockNumber) =>
+      Number(
+        await client.readContract({ ...readPool, functionName: 'nextLeafIndex', blockNumber }),
+      ),
   };
 }
 

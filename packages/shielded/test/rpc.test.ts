@@ -1,6 +1,6 @@
 import { getAddress, numberToHex, zeroAddress } from 'viem';
 import type { Address, PublicClient } from 'viem';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { rpcEventSource } from '../src/index';
 import type { PoolEvent } from '../src/index';
@@ -65,6 +65,17 @@ function node(logs: Log[]) {
 }
 
 const timesOf = (events: PoolEvent[]) => events.map((e) => [e.blockNumber, e.blockTimestamp]);
+
+describe('the leaf count over RPC', () => {
+  it("is the pool's own as of the block asked for", async () => {
+    const readContract = vi.fn(() => Promise.resolve(15n));
+    const source = rpcEventSource({ readContract } as unknown as PublicClient, POOL);
+    expect(await source.leafCount(42n)).toBe(15);
+    expect(readContract).toHaveBeenCalledWith(
+      expect.objectContaining({ address: POOL, functionName: 'nextLeafIndex', blockNumber: 42n }),
+    );
+  });
+});
 
 describe('events over RPC', () => {
   it('get the time of every block the pool logged in when the node sends zero', async () => {

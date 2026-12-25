@@ -17,6 +17,7 @@ function node(name: string, head: bigint) {
     latestBlock: vi.fn(() => answer(head)),
     events,
     isKnownRoot: vi.fn(() => answer(true)),
+    leafCount: vi.fn(() => answer(0)),
   };
   return { source, state, events };
 }
@@ -50,6 +51,17 @@ describe('steadySource', () => {
     await source.latestBlock();
     expect(source.onSpare()).toBe(true);
     await vi.advanceTimersByTimeAsync(61_000);
+    await source.latestBlock();
+    expect(source.onSpare()).toBe(false);
+  });
+
+  it('keeps a node that only cannot say how many leaves there were', async () => {
+    const [main, spare] = [node('main', 100n), node('spare', 100n)];
+    const source = steadySource(main.source, spare.source);
+    await source.latestBlock();
+    main.state.down = true;
+    await expect(source.leafCount(1n)).rejects.toThrow('main is down');
+    main.state.down = false;
     await source.latestBlock();
     expect(source.onSpare()).toBe(false);
   });

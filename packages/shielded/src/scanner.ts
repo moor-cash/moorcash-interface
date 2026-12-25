@@ -119,6 +119,8 @@ export interface PoolEventSource {
   events(fromBlock: bigint, toBlock: bigint): Promise<PoolEvent[]>;
   /** When present, the scanner checks its mirror's root against the pool before saving each page. */
   isKnownRoot?(root: bigint): Promise<boolean>;
+  /** Leaves in the pool's tree after `block`. When present, blocks from before the first payment are not read. */
+  leafCount?(block: bigint): Promise<number>;
 }
 
 /** Ten blocks is about 20 s on Base: balances lag slightly but a shallow reorg never reaches a saved page. */
@@ -337,6 +339,7 @@ export class Scanner {
     const head = await source.latestBlock();
     // Further behind than a page, the scan itself has not caught up yet.
     if (head < from || head - from >= pageSize) return [];
+    if (this.tree.size === 0 && (await this.leavesAt(head)) === 0) return [];
     const payments: IncomingPayment[] = [];
     let nullifiers: bigint[] = [];
     let output = 0;
@@ -400,8 +403,7 @@ export class Scanner {
   }
 
   private async scan(toBlock?: bigint): Promise<SyncResult> {
-    const { source, store } = this.options;
-    const pageSize = this.options.pageSize ?? 2_000n;
+    const { source, pageSize = 2_000n } = this.options;
     if (!this.storeChecked) {
       await this.checkResumedScan();
       this.storeChecked = true;
@@ -419,6 +421,11 @@ export class Scanner {
       swaps: [],
       transfers: [],
     };
+    const from = await this.firstPaidPage(last);
+    if (from - this.savedBlock >= pageSize) {
+      await this.save(this.applyPage([], from));
+    }
+    this.nextBlock = from;
     while (this.nextBlock <= last) {
       const pageEnd = this.nextBlock + pageSize - 1n < last ? this.nextBlock + pageSize - 1n : last;
       const events = await source.events(this.nextBlock, pageEnd);
@@ -444,11 +451,7 @@ export class Scanner {
         this.failed = true;
         throw error;
       }
-      // The mirror already holds this page; a store that refuses it (another tab saved first) leaves them apart.
-      await store.apply(update).catch((error: unknown) => {
-        this.failed = true;
-        throw error;
-      });
+      await this.save(update);
       result.found.push(...update.notes);
       result.spent.push(...update.spent.map((s) => this.byNullifier.get(s.nullifier)!));
       result.sent.push(...update.sent);
@@ -458,9 +461,43 @@ export class Scanner {
       this.swapRecords.push(...update.swaps);
       this.publicTransfers.push(...update.transfers);
       this.nextBlock = pageEnd + 1n;
-      this.savedBlock = this.nextBlock;
     }
     return result;
+  }
+
+  /** The mirror already holds this page; a store that refuses it (another tab saved first) leaves them apart. */
+  private async save(update: ScanUpdate): Promise<void> {
+    await this.options.store.apply(update).catch((error: unknown) => {
+      this.failed = true;
+      throw error;
+    });
+    this.savedBlock = update.nextBlock;
+  }
+
+  /**
+   * Where an empty mirror starts reading: at most a page before the pool's first payment, or past `last` when there is
+   * none yet. Only an empty mirror can skip, since later on a forwarder's payout adds no leaf. It asks the same of the
+   * node for every wallet.
+   */
+  private async firstPaidPage(last: bigint): Promise<bigint> {
+    const pageSize = this.options.pageSize ?? 2_000n;
+    let from = this.nextBlock;
+    if (this.tree.size > 0 || from > last) return from;
+    if ((await this.leavesAt(last)) === 0) return last + 1n;
+    let paid = last;
+    while (paid - from >= pageSize) {
+      const middle = from + (paid - from) / 2n;
+      const leaves = await this.leavesAt(middle);
+      if (leaves === undefined) break;
+      if (leaves === 0) from = middle + 1n;
+      else paid = middle;
+    }
+    return from;
+  }
+
+  /** Undefined from a node that cannot say, such as one that dropped the state of old blocks: the logs still can. */
+  private async leavesAt(block: bigint): Promise<number | undefined> {
+    return this.options.source.leafCount?.(block).catch(() => undefined);
   }
 
   /**
