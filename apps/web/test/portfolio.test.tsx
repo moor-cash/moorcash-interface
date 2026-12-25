@@ -363,6 +363,17 @@ describe('portfolio dashboard', () => {
     expect(chart()).toHaveClass('vchart--up');
   });
 
+  it('fills the whole token bar when the balance is under a dollar', () => {
+    session.publicByChain = { base: { ...ZERO_BALANCES, ETH: 0.0001, USDC: 0.14 } };
+    renderPage();
+    const bar = screen.getByRole('img', { name: /^Public by token/ });
+    const grow = [...bar.querySelectorAll<HTMLElement>('.pfd__coin-seg')].map((x) =>
+      Number(x.style.flexGrow),
+    );
+    expect(grow).toHaveLength(2);
+    expect(grow[0]! + grow[1]!).toBeCloseTo(1, 6);
+  });
+
   it('colours a move under a cent, and names the high and low of the chart on a phone', () => {
     vi.stubGlobal('matchMedia', (query: string) => ({
       matches: query === '(max-width: 640px)',

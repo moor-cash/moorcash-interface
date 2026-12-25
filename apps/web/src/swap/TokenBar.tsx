@@ -72,7 +72,8 @@ export function TokenBar({
               data-on={i === picked || undefined}
               style={
                 {
-                  flexGrow: x.v,
+                  // Shares, not amounts: grow factors that add up to less than 1 leave the rest of the bar empty.
+                  flexGrow: x.v / total,
                   '--tone': x.tone,
                 } as CSSProperties
               }
