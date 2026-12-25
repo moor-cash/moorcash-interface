@@ -64,7 +64,6 @@ import {
   BaseError,
   createPublicClient,
   createWalletClient,
-  custom,
   defineChain,
   erc20Abi,
   getAddress,
@@ -88,6 +87,7 @@ import type { PoolChain, PoolToken } from '../lib/poolChains';
 import type { Move } from '../lib/portfolioHistory';
 import { addCustomToken, customTokenAt, customTokens, readToken } from '../lib/tokens';
 import { gasWithRoom } from './gasLimit';
+import { LEAST_GAS, needGasMoney } from './gasMoney';
 import { launchpadRoute } from './launchpads';
 import {
   feeSaleOf,
@@ -102,7 +102,7 @@ import { bestRoute, quoteLegs, type Route } from './route';
 import { markBypassing, wentThroughRouter } from '../lib/bypass';
 import { waitText } from '../lib/catchUp';
 import { countDown, scanDelay } from '../lib/countdown';
-import { sendFrom } from '../lib/walletSender';
+import { senderNow, sendFrom, walletTransport } from '../lib/walletSender';
 import { fromUnits, toUnits } from '../lib/units';
 import { FeeNoteShort, smallerAmountHelps } from './feeNoteShort';
 import { depositLimit, POOL_ERRORS, poolError } from './poolErrors';
@@ -461,7 +461,11 @@ export async function openLocalPool(
     chain: network,
     transport: nodes(asked, { batch: { batchSize: 8 }, timeout: 30_000 }),
   });
-  const wallet = createWalletClient({ account, chain: network, transport: custom(provider) });
+  const wallet = createWalletClient({
+    account,
+    chain: network,
+    transport: walletTransport(provider),
+  });
 
   /** Before every wallet request: the user can change the wallet's network at any time. */
   const onThisChain = () => matchWalletChain(provider, chain.id, chain.name, chain.native);
@@ -1029,9 +1033,10 @@ export async function openLocalPool(
       const gas = tx.value === 0n ? await gasWithRoom(client, account, call) : undefined;
       progress('Confirm in your wallet');
       await onThisChain();
-      const hash = await fromWallet((from) =>
-        wallet.sendTransaction({ account: from, ...call, ...(gas && { gas }) }),
-      );
+      const hash = await fromWallet(async (from) => {
+        if (gas) await needGasMoney(client, chain, from, gas);
+        return wallet.sendTransaction({ account: from, ...call, ...(gas && { gas }) });
+      });
       progress('Waiting for the network');
       let replaced = false;
       let status: 'success' | 'reverted';
@@ -1056,6 +1061,11 @@ export async function openLocalPool(
       }
       throw e;
     }
+  };
+
+  /** Before an action that no relayer pays for: a proof the wallet cannot send is seconds wasted. */
+  const walletPays = async (relay: LocalRelay | null | undefined, gas: bigint) => {
+    if (!relay) await needGasMoney(client, chain, await senderNow(provider, account), gas);
   };
 
   /** From the connected wallet: the wallet is the public sender. */
@@ -1799,6 +1809,7 @@ export async function openLocalPool(
       await throughSilence(progress, () =>
         Promise.all([feeForAction(params.from, fee), feeForAction(params.to, fee)]),
       );
+      await walletPays(relay, LEAST_GAS.swap);
       // Read before the first proof, so a swap without its quote's route is refused at once.
       const swap = swapParams(params, true);
       const { tx, ...done } = await pay(
@@ -1857,6 +1868,7 @@ export async function openLocalPool(
       const params = { token: tokenAddress(token), amount: spendUnits(token, amount) };
       const fee = firstFee(relay);
       await throughSilence(progress, () => feeForAction(token, fee));
+      await walletPays(relay, LEAST_GAS.payment);
       const { tx: _tx, ...done } = await pay(
         progress,
         () => planPayment('send', token, params.amount, fee),
@@ -1879,6 +1891,7 @@ export async function openLocalPool(
       const params = { token: tokenAddress(token), amount: spendUnits(token, amount) };
       const fee = firstFee(relay);
       await throughSilence(progress, () => feeForAction(token, fee));
+      await walletPays(relay, LEAST_GAS.payment);
       const { tx, ...done } = await pay(
         progress,
         () => planPayment('withdraw', token, params.amount, fee),

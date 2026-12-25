@@ -92,8 +92,8 @@ describe('formatting', () => {
   });
 
   it('keeps gas back when all the native coin is deposited', () => {
-    expect(depositable('robinhood', 'ETH', 0.01)).toBeCloseTo(0.0099);
-    expect(depositable('robinhood', 'ETH', 0.00005)).toBe(0);
+    expect(depositable('robinhood', 'ETH', 0.01)).toBeCloseTo(0.0095);
+    expect(depositable('robinhood', 'ETH', 0.0004)).toBe(0);
     expect(depositable('robinhood', 'USDG', 5)).toBe(5);
     expect(depositable('bnb', 'BNB', 0.01)).toBeCloseTo(0.0095);
     expect(depositable('bnb', 'USDT', 5)).toBe(5);

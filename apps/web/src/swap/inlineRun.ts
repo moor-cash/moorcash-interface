@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { fmt } from '../lib/market';
 import { unanswered } from '../lib/keepAsking';
 import { useSession } from '../lib/session';
-import { isUserRejection } from '../lib/onchain';
+import { errorWords, isShortOfFunds, isUserRejection } from '../lib/onchain';
 import { haptic } from '../lib/haptics';
 import { prefersReducedMotion } from '../lib/motion';
 import { useSteps, type Step, type StepsState } from '../components/steps';
@@ -66,15 +66,18 @@ export function resultAmount(n: number) {
 /** Wallet and node errors carry raw hex and library versions; the line under the button says only what to do. */
 export function runErrorText(e: unknown) {
   if (isUserRejection(e)) return 'You said no in your wallet. Nothing was sent.';
-  const err = e as { shortMessage?: string; message?: string } | null;
-  const text = err?.shortMessage || err?.message || '';
-  if (/insufficient funds/i.test(text))
+  const text = errorWords(e);
+  if (isShortOfFunds(e))
     return 'Your wallet does not have enough for this plus network gas. Nothing was sent.';
   if (/custom error|0x[0-9a-f]{64}/i.test(text))
     return 'The network refused this transaction. Nothing was sent.';
   // The app's own reads wait for an answer and its own errors have no short message, so this is the wallet's, whose
   // node may still have passed the transaction on. Wallets use an internal error for almost anything, so not that one.
-  if (err?.shortMessage && unanswered(e) && !/internal error/i.test(text))
+  if (
+    (e as { shortMessage?: string } | null)?.shortMessage &&
+    unanswered(e) &&
+    !/internal error/i.test(text)
+  )
     return 'Can’t reach the network right now. If your wallet lists no new transaction, try again.';
   return text ? text.split('\n')[0]! : 'Something went wrong. Nothing was sent.';
 }

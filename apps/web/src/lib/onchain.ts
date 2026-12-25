@@ -357,6 +357,22 @@ export async function gasPrice(chain: ChainId, rpcOverride?: string) {
   return toAmount(await rpc(await rpcFor(chain, rpcOverride), 'eth_gasPrice', []), 18);
 }
 
+/**
+ * The words of a wallet's or node's error. The library calls some refusals invalid parameters whatever the wallet said,
+ * so there the wallet's own words are taken.
+ */
+export function errorWords(e: unknown): string {
+  const err = e as { shortMessage?: string; details?: string; message?: string } | null;
+  const text = err?.shortMessage || err?.message || '';
+  return /^(Missing or i|I)nvalid parameters/.test(text) ? err?.details || text : text;
+}
+
+/** True when the account cannot pay for the transaction: its amount, its gas, or both. */
+export const isShortOfFunds = (e: unknown) =>
+  /insufficient funds|exceeds the balance of the account/i.test(
+    `${errorWords(e)} ${(e as { details?: string } | null)?.details ?? ''}`,
+  );
+
 /** True when the wallet says the user turned the request down, as opposed to it failing. */
 export const isUserRejection = (e: unknown) =>
   (e as { code?: number })?.code === 4001 ||

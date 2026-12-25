@@ -2,7 +2,6 @@ import {
   BaseError,
   ContractFunctionRevertedError,
   createWalletClient,
-  custom,
   getAddress,
   type Address,
   type TransactionReceipt,
@@ -12,6 +11,7 @@ import { chainClient, type ChainTarget } from './chainClient';
 import { landed } from './landed';
 import { chainOf } from './market';
 import { isUserRejection, matchWalletChain, WalletNetworkError, type Eip1193 } from './onchain';
+import { walletTransport } from './walletSender';
 
 /**
  * One contract call from the connected wallet: switch the wallet to the right network, dry-run the call so a refusal
@@ -69,7 +69,7 @@ async function onChain(ctx: WalletContext) {
   const wallet = createWalletClient({
     account: getAddress(ctx.account),
     chain: client.chain,
-    transport: custom(ctx.provider),
+    transport: walletTransport(ctx.provider),
   });
   return { client, wallet };
 }

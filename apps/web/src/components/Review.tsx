@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useDialogFocus, useExit } from '../lib/hooks';
 import { chainOf, fmt, priceOf, usd } from '../lib/market';
 import { useSession } from '../lib/session';
-import { gasPrice, isUserRejection } from '../lib/onchain';
+import { errorWords, gasPrice, isShortOfFunds, isUserRejection } from '../lib/onchain';
 import { createPortal } from 'react-dom';
 import { Shield } from './Shield';
 import { InfoTip, Term } from './InfoTip';
@@ -61,9 +61,8 @@ const PRIVACY_HEADLINE = {
 
 /** Wallet and node errors carry raw hex and library versions; people need the one line that says what to do. */
 const plainError = (e: unknown): string => {
-  const err = e as { shortMessage?: string; message?: string } | null;
-  const text = err?.shortMessage || err?.message || '';
-  if (/insufficient funds/i.test(text))
+  const text = errorWords(e);
+  if (isShortOfFunds(e))
     return 'Your wallet does not have enough for this amount plus network gas. Nothing was sent.';
   return text ? text.split('\n')[0]! : 'Something went wrong. Nothing was sent.';
 };

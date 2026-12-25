@@ -389,13 +389,15 @@ export function allText(n: number) {
 }
 
 /**
- * What Max leaves in the wallet for the deposit's own gas. Ethereum's price can rise tenfold within a day, so it keeps
- * more; the others cost a fraction of a cent.
+ * What Max leaves in the wallet for gas. On Robinhood Chain that is the deposit's own and about twenty transactions
+ * after it: without a relayer the wallet pays for its withdrawals and swaps too, and a private balance cannot help it.
+ * Ethereum's price can rise tenfold within a day, so it keeps more. The other chains are to be measured before their
+ * pools open.
  */
 export const DEPOSIT_GAS_RESERVE: Record<ChainId, number> = {
   ethereum: 0.003,
   bnb: 0.0005,
-  robinhood: 0.0001,
+  robinhood: 0.0005,
   base: 0.0001,
   arbitrum: 0.0001,
   optimism: 0.0001,
