@@ -1,15 +1,15 @@
 import { useState } from 'react';
 import {
+  chainOf,
+  depositable,
   FEE,
   feePct,
-  depositable,
   fmt,
   paid,
   poolAction,
   PRIVATE_BALANCE,
-  stableFor,
-  usdOf,
   type Symbol,
+  usdOf,
 } from '../lib/market';
 import { depositedText } from '../lib/catchUp';
 import { plainSymbol } from '../lib/tokens';
@@ -45,11 +45,11 @@ export function PrivateDeposit() {
   const local = useLocalAction();
   // Opened from another tab's "Deposit USDC first": start on the token that ran short.
   const [asked] = useState(takeDepositPick);
-  const [token, setToken] = useState<Symbol>((asked?.symbol as Symbol) ?? stableFor(chain));
+  const [token, setToken] = useState<Symbol>((asked?.symbol as Symbol) ?? chainOf(chain).native);
   const [amount, setAmount] = useState(asked?.amount ?? '');
   const run = useInlineRun();
   useChainReset((c) => {
-    setToken(stableFor(c));
+    setToken(chainOf(c).native);
     setAmount('');
   });
   const sanctions = sanctionsBlock(

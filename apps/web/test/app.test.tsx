@@ -43,9 +43,13 @@ describe('app without a deployed pool', () => {
     render(<App />);
     await act(() => Promise.resolve());
     expect(screen.queryByText(/Not available on this chain yet/)).toBeNull();
-    for (const name of ['Swap', 'Send', 'Withdraw']) {
+    for (const name of ['Deposit', 'Swap', 'Send', 'Withdraw']) {
       fireEvent.click(screen.getByRole('tab', { name }));
       expect(screen.getByRole('tab', { name })).toHaveAttribute('aria-selected', 'true');
+      // Every form starts on the network's own coin.
+      expect(
+        screen.getAllByRole('button', { name: /token: ETH on Robinhood Chain$/ })[0],
+      ).toBeInTheDocument();
       // No wallet yet: the main button is the next step, not a dead "Coming soon".
       expect(screen.queryByRole('button', { name: 'Coming soon' })).toBeNull();
       const panel = screen.getByRole('tabpanel');

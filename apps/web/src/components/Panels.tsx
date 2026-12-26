@@ -298,7 +298,7 @@ export function WalletPanel({ onClose }: { onClose: () => void }) {
           </span>
           <span className="wcard__who">
             <b>{walletName}</b>
-            <span>{network}</span>
+            <span>EVM: {network}</span>
           </span>
           <button
             type="button"

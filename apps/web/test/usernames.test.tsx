@@ -44,7 +44,7 @@ const session = {
   chain: 'robinhood',
   walletShort: '0x70…79C8',
   moorAddress: me.mainAddress,
-  privateBalance: { USDG: 100, ETH: 1 },
+  privateBalance: { USDG: 100, ETH: 100 },
   localPool: null as object | null,
   openPools: [] as object[],
   paidNames: {} as Partial<Record<string, PaidName[]>>,

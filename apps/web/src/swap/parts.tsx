@@ -11,7 +11,7 @@ import {
   type ReactNode,
 } from 'react';
 import { cssEase, DURATION, prefersReducedMotion } from '../lib/motion';
-import { chainOf, COMING_SOON, decimalsOf, fmt, type Symbol } from '../lib/market';
+import { COMING_SOON, decimalsOf, fmt, type Symbol } from '../lib/market';
 import { plainSymbol } from '../lib/tokens';
 import { useSession } from '../lib/session';
 import type { InlineRun } from './inlineRun';
@@ -101,12 +101,10 @@ export function ActionButton({
   run?: InlineRun;
 }) {
   const openConnect = useContext(OpenConnect);
-  const { connected, chain } = useSession();
-  const noteId = useId();
+  const { connected } = useSession();
   const soon = label === COMING_SOON;
-  // On a chain with no pool the next step is still the wallet: connect first, and only then explain the wait.
+  // On a chain with no pool the next step is still the wallet.
   const connectFirst = soon && !connected && !!openConnect;
-  const where = chainOf(chain).name;
   const phase = run?.phase ?? 'idle';
 
   const after = run && (
@@ -147,7 +145,6 @@ export function ActionButton({
         type="button"
         className={`act ${tone}`}
         disabled={soon ? !connectFirst : disabled}
-        aria-describedby={soon && !connectFirst ? noteId : undefined}
         aria-disabled={busy && !connectFirst ? true : undefined}
         data-busy={busy && !connectFirst ? '' : undefined}
         onClick={
@@ -171,11 +168,6 @@ export function ActionButton({
         </Swap>
       </button>
       {after}
-      <Reveal show={soon && !connectFirst}>
-        <p className="act__note" id={noteId}>
-          Private trading opens here once the Moor pool on {where} is live.
-        </p>
-      </Reveal>
     </>
   );
 }

@@ -1,14 +1,14 @@
 import { useState } from 'react';
 import {
+  chainOf,
   FEE,
   feePct,
   fmt,
   paid,
   poolAction,
   PRIVATE_BALANCE,
-  stableFor,
-  usdOf,
   type Symbol,
+  usdOf,
 } from '../lib/market';
 import { plainSymbol } from '../lib/tokens';
 import { usePoolLive } from '../lib/pool';
@@ -55,7 +55,7 @@ const NO_PLAN: Plan = { merges: 0, mixesLabels: false, ownFee: null, problem: nu
 export function PrivateWithdraw() {
   const { privateBalance, chain, walletAddress, walletShort, settings, connected } = useSession();
   const local = useLocalAction();
-  const [token, setToken] = useState<Symbol>(stableFor(chain));
+  const [token, setToken] = useState<Symbol>(chainOf(chain).native);
   const [amount, setAmount] = useState('');
   const [to, setTo] = useState('');
   const liveRelay = useRelay();
@@ -65,7 +65,7 @@ export function PrivateWithdraw() {
   // are taken from then on, and planning over the rest would show other figures.
   const [drawn, setDrawn] = useState<{ relay: Relay; plan: Plan } | null>(null);
   useChainReset((c) => {
-    setToken(stableFor(c));
+    setToken(chainOf(c).native);
     setAmount('');
     setDrawn(null);
     run.reset();

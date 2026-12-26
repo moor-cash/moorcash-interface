@@ -9,16 +9,7 @@ import {
   type ReactNode,
   type Ref,
 } from 'react';
-import {
-  chainOf,
-  stableFor,
-  fmt,
-  usdOf,
-  type Symbol,
-  poolAction,
-  paid,
-  PRIVATE_BALANCE,
-} from '../lib/market';
+import { chainOf, fmt, usdOf, type Symbol, poolAction, paid, PRIVATE_BALANCE } from '../lib/market';
 import { plainSymbol } from '../lib/tokens';
 import { usePoolLive } from '../lib/pool';
 import { shortMoor } from '../lib/address';
@@ -547,7 +538,7 @@ export function PrivateSend() {
     valid: 'Private. Who got it and how much stay hidden.',
     wallet: 'Moor addresses only. Use Withdraw for a wallet.',
   };
-  const [token, setToken] = useState<Symbol>(stableFor(chain));
+  const [token, setToken] = useState<Symbol>(chainOf(chain).native);
   const relay = useRelay();
   const run = useInlineRun();
   const [amount, setAmount] = useState('');
@@ -555,7 +546,7 @@ export function PrivateSend() {
   // The plan of the send on its way: its notes are taken, and planning over the rest would show other figures.
   const [sending, setSending] = useState<LocalPlan | null>(null);
   useChainReset((c) => {
-    setToken(stableFor(c));
+    setToken(chainOf(c).native);
     setAmount('');
     setTo('');
     setSending(null);
