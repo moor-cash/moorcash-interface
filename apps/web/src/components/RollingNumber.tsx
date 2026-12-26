@@ -49,12 +49,18 @@ export function RollingNumber({ value, className }: { value: string; className?:
     return () => window.clearTimeout(done);
   }, [rolling, value]);
 
-  if (reduced) return <span className={className}>{value}</span>;
+  if (reduced)
+    return (
+      <span className={className} translate="no">
+        {value}
+      </span>
+    );
 
   const before = new Set(cellsOf(seen.prev).map((c) => c.key));
   return (
     <span
       className={className ? `roll ${className}` : 'roll'}
+      translate="no"
       data-rolling={rolling ? '' : undefined}
     >
       <span className="sr-only">{value}</span>

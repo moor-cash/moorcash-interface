@@ -66,6 +66,6 @@ describe('RollingNumber', () => {
     );
     const { container } = render(<RollingNumber value="$12.00" className="x" />);
     const root = container.firstElementChild as HTMLElement;
-    expect(root.outerHTML).toBe('<span class="x">$12.00</span>');
+    expect(root.outerHTML).toBe('<span class="x" translate="no">$12.00</span>');
   });
 });
