@@ -883,6 +883,21 @@ describe('RelayClient', () => {
     expect(refused.released).toEqual([100n]);
   });
 
+  it.each(['rate_limited', 'paused'])(
+    'keeps the notes reserved when a relayer that went silent then says %s without a look',
+    async (code) => {
+      let asked = 0;
+      const unread = await relayer(100n, (_req, _body, res) => {
+        if (++asked > 1) json(res, 429, { error: { code, message: 'not now' } });
+      });
+      const req = request();
+      await expect(client([unread], [], 200).submit(req)).rejects.toMatchObject({
+        code: 'unknown_outcome',
+      });
+      expect(req.released).toEqual([]);
+    },
+  );
+
   it('treats a missing or failing confirmation as a no', async () => {
     const cheap = await relayer(100n, down);
     const dear = await relayer(150n, accepting());

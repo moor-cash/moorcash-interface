@@ -2200,6 +2200,8 @@ function relayMessage(e: RelayError): string {
     case 'gas_price_too_high':
     case 'paused':
       return `The relayer cannot send anything right now. Nothing was sent. ${FROM_WALLET}`;
+    case 'rate_limited':
+      return 'The relayer is busy. Nothing was sent. Try again in a minute.';
     case 'fee_too_low':
       return 'Gas went up past the relayer fee. Nothing was sent. Try again.';
     case 'deadline_too_soon':

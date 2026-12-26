@@ -420,8 +420,8 @@ export class RelayClient {
 
   /**
    * Once nobody is left to try, hands the relayers that never answered the same transaction again. One that has it
-   * answers with the job it already runs, so it is not sent twice, and a no means it was never sent. The error is
-   * `unknown_outcome` while any of them stays silent.
+   * answers with the job it already runs, so it is not sent twice, and a no means it was never sent, unless it came
+   * without a look at the transaction. The error is `unknown_outcome` while any of them has not said.
    */
   private async askSilent(attempts: readonly Attempt[]): Promise<RelayResult | RelayError> {
     let last: RelayError | undefined;
@@ -435,7 +435,7 @@ export class RelayClient {
           return { relayer: attempt.relayer, id: attempt.ack.id, txHash, tx: attempt.tx };
         } catch (error) {
           last = asRelayError(error);
-          attempt.silent = !attempt.ack && isSilence(last);
+          attempt.silent = !attempt.ack && (isSilence(last) || isUnread(last));
         }
       }
     }
@@ -876,6 +876,11 @@ const QUICK_POLL_MS = 250;
 
 function isSilence({ code }: RelayError): boolean {
   return code === 'timeout' || code === 'network';
+}
+
+/** A relayer gives these answers before it reads the request, so they say nothing about a transaction it already has. */
+function isUnread({ code }: RelayError): boolean {
+  return code === 'rate_limited' || code === 'paused';
 }
 
 function asRelayError(error: unknown): RelayError {
