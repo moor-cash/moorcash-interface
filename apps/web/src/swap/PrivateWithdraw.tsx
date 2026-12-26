@@ -14,12 +14,13 @@ import { plainSymbol } from '../lib/tokens';
 import { usePoolLive } from '../lib/pool';
 import { useSession, type NewActivity } from '../lib/session';
 import { planProblem, type PlanProblem } from '../private/feeNoteShort';
-import type { OwnFee } from '../private/localPool';
+import type { LocalPlan } from '../private/localPool';
 import { useChainReset } from '../lib/useChainReset';
 import { sanctionsBlock, useSanctions } from '../lib/sanctions';
 import { getAddress } from 'viem';
 import { EVM_ADDRESS_HINT, evmAddressProblem, shortHex } from '../lib/address';
 import { localToken, relayerFeeFacts, useLocalAction, useProvingFiles } from '../lib/localAction';
+import { useProofAhead } from './proofAhead';
 import { FeeIncrease } from '../components/FeeIncrease';
 import { Term } from '../components/InfoTip';
 import { TIPS } from './tips';
@@ -33,7 +34,6 @@ import { useWaitingWithdrawals } from './waitingWithdrawals';
 import { Reveal } from '../components/Presence';
 import { Well } from '../components/Well';
 import {
-  drawRelay,
   feeSummary,
   relayerPart,
   senderNote,
@@ -44,6 +44,9 @@ import {
   withdrawFeeNote,
 } from './privacy';
 import { TokenAmount } from '../components/figures/TokenAmount';
+
+type Plan = Pick<LocalPlan, 'merges' | 'mixesLabels' | 'ownFee'> & { problem: PlanProblem | null };
+const NO_PLAN: Plan = { merges: 0, mixesLabels: false, ownFee: null, problem: null };
 
 /**
  * Takes a token out of the private balance to any 0x address, the connected wallet included. Public onchain: the
@@ -58,15 +61,16 @@ export function PrivateWithdraw() {
   const liveRelay = useRelay();
   const run = useInlineRun();
   const waiting = useWaitingWithdrawals();
-  // Drawn on the press and kept while it runs, so the fee shown is the fee charged.
-  const [drawn, setDrawn] = useState<Relay | null>(null);
+  // Drawn on the press and kept while it runs, so the fee shown is the fee charged. Its plan is kept as well: the notes
+  // are taken from then on, and planning over the rest would show other figures.
+  const [drawn, setDrawn] = useState<{ relay: Relay; plan: Plan } | null>(null);
   useChainReset((c) => {
     setToken(stableFor(c));
     setAmount('');
     setDrawn(null);
     run.reset();
   });
-  const relay = drawn ?? liveRelay;
+  const relay = drawn?.relay ?? liveRelay;
 
   const value = parseFloat(amount) || 0;
   useProvingFiles(local.pool, value);
@@ -85,21 +89,15 @@ export function PrivateWithdraw() {
   const relayFee = relay.relay === 'network' ? relay.fee : 0;
   const pricing = useFeePricing(relayFee, token);
   // Planned with its relay terms: merges before it each pay a relayer fee, out of the amount or from a private note.
-  let merges = 0;
-  let ownFee: OwnFee | null = null;
-  let mixesLabels = false;
-  let planned: PlanProblem | null = null;
-  if (local.pool && value > 0 && value <= balance) {
+  const planWith = (fee: number): Plan => {
+    if (!local.pool || !(value > 0 && value <= balance)) return NO_PLAN;
     try {
-      ({ merges, mixesLabels, ownFee } = local.pool.planWithdraw(
-        localToken(token),
-        amount,
-        relayFee,
-      ));
+      return { ...local.pool.planWithdraw(localToken(token), amount, fee), problem: null };
     } catch (e) {
-      planned = planProblem(e, 'Can’t withdraw this amount');
+      return { ...NO_PLAN, problem: planProblem(e, 'Can’t withdraw this amount') };
     }
-  }
+  };
+  const { merges, mixesLabels, ownFee, problem: planned } = drawn?.plan ?? planWith(relayFee);
   const received = value - value * FEE.withdraw - (ownFee?.fromPaid ?? 0);
   const own = ownFee && { fee: ownFee, token, plannedFee: relayFee };
   const relayerFees = relayerPart(relay, merges + 1, own);
@@ -141,8 +139,17 @@ export function PrivateWithdraw() {
   const action = poolAction(live, label, disabled);
   const shortTo = destValid ? shortHex(dest) : '';
 
+  const drawTerms = useProofAhead(
+    local,
+    liveRelay,
+    !disabled && !planned && value <= balance && merges === 0
+      ? { kind: 'withdraw', to: dest, token, amount }
+      : null,
+    run.phase === 'running',
+  );
+
   const withdraw = () => {
-    const terms = drawRelay(liveRelay);
+    const terms = drawTerms();
     const entry: NewActivity = {
       scope: 'public',
       kind: 'Withdraw',
@@ -154,7 +161,10 @@ export function PrivateWithdraw() {
       moorFee: paid(value * FEE.withdraw, token),
       ...relayerFeeFacts(terms, relayerPart(terms, merges + 1, own)),
     };
-    setDrawn(terms);
+    setDrawn({
+      relay: terms,
+      plan: planWith(terms.relay === 'network' ? terms.fee : 0),
+    });
     run.start(
       async (progress) => {
         try {

@@ -92,19 +92,15 @@ export function useInlineRun(): InlineRun {
   const { notify } = useSession();
   const [phase, setPhase] = useState<RunPhase>('idle');
   const { steps, note: addNote, clear: clearSteps } = useSteps();
-  // Notes queue here and reach the list one per STEP_MS; the run reports done only once the queue has drained, so the
-  // button, toast and form never get ahead of the steps on screen.
+  // Notes queue here and reach the list one per STEP_MS while the run is on its way; once it went through, the rest
+  // follow at once, since nobody should wait for a list.
   const queue = useRef<string[]>([]);
   const lastShown = useRef(0);
   const pump = useRef<number | undefined>(undefined);
-  const drained = useRef<(() => void)[]>([]);
   const flush = useCallback(() => {
     pump.current = undefined;
     const next = queue.current.shift();
-    if (next === undefined) {
-      drained.current.splice(0).forEach((resolve) => resolve());
-      return;
-    }
+    if (next === undefined) return;
     addNote(next);
     lastShown.current = Date.now();
     pump.current = window.setTimeout(flush, STEP_MS);
@@ -121,28 +117,19 @@ export function useInlineRun(): InlineRun {
     },
     [flush],
   );
-  const drain = useCallback(
-    () =>
-      new Promise<void>((resolve) => {
-        if (pump.current === undefined && queue.current.length === 0) {
-          // Give the last step its own moment with a spinner before it ticks.
-          window.setTimeout(resolve, Math.max(0, lastShown.current + STEP_MS - Date.now()));
-          return;
-        }
-        drained.current.push(resolve);
-      }),
-    [],
-  );
+  const showRest = useCallback(() => {
+    window.clearTimeout(pump.current);
+    pump.current = undefined;
+    queue.current.splice(0).forEach(addNote);
+  }, [addNote]);
   const clear = useCallback(() => {
     window.clearTimeout(pump.current);
     pump.current = undefined;
     queue.current = [];
     lastShown.current = 0;
-    drained.current.splice(0).forEach((resolve) => resolve());
     clearSteps();
   }, [clearSteps]);
-  // A form can go while its transaction is still on the way (a closed dialog, another tab). The list goes with it, but
-  // the run must not wait for steps nobody sees, or its result would never reach the toast.
+  // A form can go while its transaction is still on the way (a closed dialog, another tab). The list goes with it.
   const gone = useRef(false);
   useEffect(() => {
     gone.current = false;
@@ -151,7 +138,6 @@ export function useInlineRun(): InlineRun {
       window.clearTimeout(pump.current);
       pump.current = undefined;
       queue.current = [];
-      drained.current.splice(0).forEach((resolve) => resolve());
     };
   }, []);
   const [outcome, setOutcome] = useState<StepsState>('running');
@@ -186,9 +172,9 @@ export function useInlineRun(): InlineRun {
       // Starting it once the button has become a spinner keeps that turn smooth instead of freezing on the press.
       const whole = afterMorph()
         .then(() => task(note))
-        .then(async (text) => {
-          note('Done');
-          await drain();
+        .then((text) => {
+          showRest();
+          addNote('Done');
           finishedAt.current = Date.now();
           setResult(text);
           setOutcome('done');
@@ -213,7 +199,7 @@ export function useInlineRun(): InlineRun {
         });
       void busyWith(whole);
     },
-    [notify, note, clear, drain],
+    [notify, note, addNote, clear, showRest],
   );
 
   return { phase, steps, outcome, result, error, start, setError, reset };

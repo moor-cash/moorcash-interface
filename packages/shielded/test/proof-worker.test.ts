@@ -9,6 +9,7 @@ import { serveProver } from '../src/proof-worker';
 import type { ProveFn } from '../src/proof-worker';
 import { workerProver } from '../src/index';
 import type {
+  CancelRequest,
   LoadRequest,
   ProveStage,
   ProverRequest,
@@ -19,7 +20,7 @@ import type {
 
 /** A worker and its scope wired together in one thread, with structured-clone hops and transfer lists recorded. */
 function pair(prove: ProveFn, fetchFile: typeof fetch) {
-  const toWorker: ((e: { data: ProverRequest | LoadRequest }) => void)[] = [];
+  const toWorker: ((e: { data: ProverRequest | LoadRequest | CancelRequest }) => void)[] = [];
   const toPage: ((e: { data: ProverResponse }) => void)[] = [];
   const transfers: Transferable[][] = [];
   let terminated = false;
@@ -82,6 +83,40 @@ describe('workerProver', () => {
       { input: { root: '5', extDataHash: '9' }, wasm: 3, zkey: 7 },
     ]);
     expect(stages).toEqual(['loading', 'witness', 'proving', 'loading', 'witness', 'proving']);
+  });
+
+  it('stops a proof nobody waits for, so the next one starts', async () => {
+    const begun: string[] = [];
+    const prove: ProveFn = async ({ root }, _wasm, _zkey, { checkWanted }) => {
+      begun.push(String(root));
+      // Only a cancelled proof ends here: the test would time out if the worker finished it first.
+      while (root === '1') {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        checkWanted();
+      }
+      return { proof, publicSignals: [String(root)] };
+    };
+    const { worker } = pair(prove, () => Promise.resolve(new Response(new Uint8Array(1))));
+    const stages: ProveStage[] = [];
+    const prover = workerProver({
+      worker,
+      wasm: '/c.wasm',
+      zkey: '/c.zkey',
+      onProgress: (s) => stages.push(s),
+    });
+    const of = (root: bigint) => ({ root }) as unknown as CircuitInput;
+    const [running, queued] = [new AbortController(), new AbortController()];
+    const first = prover.prove(of(1n), running);
+    const second = prover.prove(of(2n), queued);
+    const third = prover.prove(of(3n));
+    await vi.waitFor(() => expect(begun).toEqual(['1']));
+    queued.abort();
+    running.abort();
+    await expect(first).rejects.toThrow(/abort/i);
+    await expect(second).rejects.toThrow(/abort/i);
+    expect((await third).publicSignals).toEqual([3n]);
+    expect(begun).toEqual(['1', '3']);
+    await expect(prover.prove(of(4n), running)).rejects.toThrow(/abort/i);
   });
 
   it('fetches the files ahead of a proof when asked, once, and again after a failure', async () => {

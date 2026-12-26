@@ -482,6 +482,14 @@ describe('relayBody', () => {
 });
 
 describe('RelayClient', () => {
+  it('asks often at first, so a transaction that confirmed is not waited for', async () => {
+    const r = await relayer(100n, accepting(['submitted', 'submitted']));
+    const started = Date.now();
+    await client([r], [], 2_000, { pollIntervalMs: 30_000 }).submit(request());
+    expect(r.statusCalls).toBe(3);
+    expect(Date.now() - started).toBeLessThan(2_000);
+  });
+
   it('sends to the only relayer in the band and polls until confirmed', async () => {
     const cheap = await relayer(10n, accepting(['pending', 'submitted']));
     const dear = await relayer(20n, accepting());

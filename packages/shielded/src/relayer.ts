@@ -541,8 +541,8 @@ export class RelayClient {
     tx: PreparedTransaction,
   ): Promise<Hex> {
     const deadline = Date.now() + (this.options.confirmTimeoutMs ?? 120_000);
-    const interval = this.options.pollIntervalMs ?? 1_000;
-    for (;;) {
+    const slow = this.options.pollIntervalMs ?? 1_000;
+    for (let asked = 1; ; asked++) {
       // A status request that fails is retried until the deadline; the transaction may still confirm.
       const status = await this.status(relayer, ack.id).catch(() => undefined);
       if (status?.status === 'confirmed' && (await this.spent(tx))) {
@@ -563,7 +563,7 @@ export class RelayClient {
           'unverified',
         );
       }
-      await sleep(interval);
+      await sleep(asked <= QUICK_POLLS ? Math.min(QUICK_POLL_MS, slow) : slow);
     }
   }
 
@@ -870,6 +870,9 @@ function errorFrom(status: number, json: unknown): RelayError {
 }
 
 const SILENT_RETRIES = 2;
+/** Most chains confirm within a second or two, so the first questions come close together. */
+const QUICK_POLLS = 12;
+const QUICK_POLL_MS = 250;
 
 function isSilence({ code }: RelayError): boolean {
   return code === 'timeout' || code === 'network';

@@ -19,7 +19,8 @@ export interface ProofResult {
  * snarkjs over the circuit's wasm and zkey, and a test or a worker can supply another.
  */
 export interface Prover {
-  prove(input: CircuitInput): Promise<ProofResult>;
+  /** Aborting `signal` gives the proof up: it fails with the signal's reason, and the prover stops when it can. */
+  prove(input: CircuitInput, options?: { signal?: AbortSignal }): Promise<ProofResult>;
 }
 
 /** URLs or paths (fetched or read by snarkjs), or the bytes already in memory. */
@@ -41,7 +42,8 @@ export function snarkjsProver(
   options: { singleThread?: boolean } = {},
 ): Prover {
   return {
-    async prove(input) {
+    async prove(input, { signal } = {}) {
+      signal?.throwIfAborted();
       const { proof, publicSignals } = await snarkjs.groth16.fullProve(
         stringifyInput(input),
         source(artifacts.wasm),
@@ -50,6 +52,7 @@ export function snarkjsProver(
         undefined,
         { singleThread: options.singleThread ?? false },
       );
+      signal?.throwIfAborted();
       return { proof, publicSignals: publicSignals.map(BigInt) };
     },
   };
@@ -94,6 +97,12 @@ export interface ProverRequest {
   singleThread?: boolean;
 }
 
+/** Main thread -> proving worker: nobody waits for this proof any more, so the next one need not either. Never answered. */
+export interface CancelRequest {
+  type: 'cancel';
+  id: number;
+}
+
 /** Proving worker -> main thread, for the request with the same id. */
 export type ProverResponse =
   | { type: 'progress'; id: number; stage: ProveStage }
@@ -102,7 +111,7 @@ export type ProverResponse =
 
 /** The part of a Worker the prover uses; a test can pass any object that behaves the same. */
 export interface ProverWorker {
-  postMessage(message: ProverRequest | LoadRequest, transfer: Transferable[]): void;
+  postMessage(message: ProverRequest | LoadRequest | CancelRequest, transfer: Transferable[]): void;
   addEventListener(type: 'message', listener: (event: { data: ProverResponse }) => void): void;
   addEventListener(type: 'error', listener: (event: { message?: string }) => void): void;
   terminate(): void;
@@ -193,8 +202,9 @@ export function workerProver(options: {
       const transfer: Transferable[] = [];
       worker.postMessage({ type: 'load', ...files(transfer) }, transfer);
     },
-    prove(input) {
+    prove(input, { signal } = {}) {
       if (stopped) return Promise.reject(stopped);
+      if (signal?.aborted) return Promise.reject(signal.reason as Error);
       const id = nextId++;
       const transfer: Transferable[] = [];
       const request: ProverRequest = {
@@ -207,6 +217,11 @@ export function workerProver(options: {
       return new Promise<ProofResult>((resolve, reject) => {
         pending.set(id, { resolve, reject });
         worker.postMessage(request, transfer);
+        signal?.addEventListener('abort', () => {
+          if (!pending.delete(id)) return;
+          worker.postMessage({ type: 'cancel', id }, []);
+          reject(signal.reason as Error);
+        });
       });
     },
     terminate() {

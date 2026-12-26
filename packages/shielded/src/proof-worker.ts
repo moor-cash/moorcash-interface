@@ -5,6 +5,7 @@ import * as snarkjs from 'snarkjs';
 
 import type {
   ArtifactRef,
+  CancelRequest,
   LoadRequest,
   ProveStage,
   ProverRequest,
@@ -16,7 +17,7 @@ import type {
 export interface ProverScope {
   addEventListener(
     type: 'message',
-    listener: (event: { data: ProverRequest | LoadRequest }) => void,
+    listener: (event: { data: ProverRequest | LoadRequest | CancelRequest }) => void,
   ): void;
   postMessage(message: ProverResponse): void;
 }
@@ -26,19 +27,27 @@ export type ProveFn = (
   input: Record<string, unknown>,
   wasm: Uint8Array,
   zkey: Uint8Array,
-  options: { singleThread?: boolean; stage: (stage: ProveStage) => void },
+  options: {
+    singleThread?: boolean;
+    stage: (stage: ProveStage) => void;
+    /** Throws once nobody waits for this proof. */
+    checkWanted: () => void;
+  },
 ) => Promise<{ proof: snarkjs.Groth16Proof; publicSignals: string[] }>;
 
-const snarkjsProve: ProveFn = async (input, wasm, zkey, { singleThread, stage }) => {
+const snarkjsProve: ProveFn = async (input, wasm, zkey, { singleThread, stage, checkWanted }) => {
+  // snarkjs has no way to stop a proof, but it logs between its steps and lets what the logger throws end it.
+  const logger = { debug: checkWanted, info: checkWanted, warn: checkWanted, error: checkWanted };
   const witness: { type: 'mem'; data?: Uint8Array } = { type: 'mem' };
   stage('witness');
   await snarkjs.wtns.calculate(input, { type: 'mem', data: wasm }, witness);
   if (!witness.data) throw new Error('the witness calculator returned nothing');
+  checkWanted();
   stage('proving');
   return snarkjs.groth16.prove(
     { type: 'mem', data: zkey },
     { type: 'mem', data: witness.data },
-    undefined,
+    logger,
     { singleThread: singleThread ?? false },
   );
 };
@@ -88,7 +97,8 @@ async function fetchSplit(fetchFile: typeof fetch, file: SplitFile): Promise<Uin
 /**
  * Answers ProverRequests one at a time. Circuit files are kept for the worker's lifetime, by URL or by the key the
  * page sent bytes under, so only the first proof pays for fetching the proving key, and not even that one when a
- * LoadRequest came well before it. A failed fetch is not kept, so the next request tries again.
+ * LoadRequest came well before it. A failed fetch is not kept, so the next request tries again. A cancelled proof ends at
+ * its next step, or never starts.
  */
 export function serveProver(
   scope: ProverScope,
@@ -98,6 +108,8 @@ export function serveProver(
   const fetchFile = options.fetch ?? globalThis.fetch.bind(globalThis);
   const files = new Map<string, Promise<Uint8Array>>();
   let queue: Promise<void> = Promise.resolve();
+  /** The proofs asked for and not done; one taken out again is no longer wanted. */
+  const wanted = new Set<number>();
 
   const load = (ref: ArtifactRef): Promise<Uint8Array> => {
     const sent = typeof ref !== 'string' && 'key' in ref ? ref : null;
@@ -122,16 +134,23 @@ export function serveProver(
   const handle = async (request: ProverRequest) => {
     const { id } = request;
     const post = (message: ProverResponse) => scope.postMessage(message);
+    const checkWanted = () => {
+      if (!wanted.has(id)) throw new Error('nobody waits for this proof');
+    };
+    if (!wanted.has(id)) return;
     try {
       post({ type: 'progress', id, stage: 'loading' });
       const [wasm, zkey] = await Promise.all([load(request.wasm), load(request.zkey)]);
       const { proof, publicSignals } = await prove(request.input, wasm, zkey, {
         ...(request.singleThread === undefined ? {} : { singleThread: request.singleThread }),
         stage: (stage) => post({ type: 'progress', id, stage }),
+        checkWanted,
       });
       post({ type: 'result', id, proof, publicSignals });
     } catch (error) {
       post({ type: 'error', id, message: error instanceof Error ? error.message : String(error) });
+    } finally {
+      wanted.delete(id);
     }
   };
 
@@ -141,7 +160,9 @@ export function serveProver(
       for (const file of [data.wasm, data.zkey]) load(file).catch(() => undefined);
       return;
     }
+    if (data?.type === 'cancel') wanted.delete(data.id);
     if (data?.type !== 'prove') return;
+    wanted.add(data.id);
     // One proof at a time: snarkjs already uses every core for one, and the files load once.
     queue = queue.then(() => handle(data));
   });

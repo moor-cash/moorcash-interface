@@ -153,7 +153,7 @@ describe('transaction builder', () => {
     expect(txn.proof).toHaveLength(2 + 1024);
     expect(ext.extAmount).toBe(25_000_000n);
     expect(ext.token).toBe(USDC);
-    expect(ext.deadline).toBe(4_600n);
+    expect(ext.deadline).toBe(4_560n);
     expect(new Set(ciphertexts.map((c) => c.length)).size).toBe(1);
     ciphertexts.forEach((c, i) => expect(ext.ciphertextHashes[i]).toBe(keccak256(c)));
     expect(tx.spends).toHaveLength(0);
@@ -251,7 +251,28 @@ describe('transaction builder', () => {
     // No MOOR fee on the relayer fee (ADR-0033 F1): the fee lane pays exactly the relayer fee.
     expect(tx.spends.map((n) => n.note.assetId)).toEqual([usdcAsset, feeAsset]);
     // Ten minutes, where one sent from the wallet gets an hour: a silent relayer holds the notes no longer than that.
-    expect(tx.extData.deadline).toBe(1_600n);
+    // Down to a whole two minutes, so the public deadline does not say when the proof was made.
+    expect(tx.extData.deadline).toBe(1_560n);
+  });
+
+  it('leaves the notes of a payment built ahead free until it is held', async () => {
+    const b = await builder();
+    const to = newPaymentAddress(bob);
+    const early = await b.send({ to, token: USDC, amount: 500_000_000n, ahead: {} });
+    expect(b.holds.size).toBe(0);
+    expect(b.hold(early)).toBe(true);
+    expect([...b.holds]).toEqual([[early.spends[0]!.nullifier, early.extData.deadline]]);
+    b.release(early);
+    expect(b.holds.size).toBe(0);
+  });
+
+  it('refuses a payment built ahead once another one took its note', async () => {
+    const b = await builder();
+    const to = newPaymentAddress(bob);
+    const early = await b.send({ to, token: USDC, amount: 500_000_000n, ahead: {} });
+    const other = await b.send({ to, token: USDC, amount: 500_000_000n });
+    expect(b.hold(early)).toBe(false);
+    expect([...b.holds.keys()]).toEqual(other.spends.map((n) => n.nullifier));
   });
 
   it('refuses amounts the notes cannot cover', async () => {

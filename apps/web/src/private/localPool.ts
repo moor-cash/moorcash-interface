@@ -68,6 +68,8 @@ import {
   erc20Abi,
   getAddress,
   http,
+  isAddressEqual,
+  parseEventLogs,
   zeroAddress,
   type Address,
   type Hex,
@@ -86,6 +88,7 @@ import {
 import type { PoolChain, PoolToken } from '../lib/poolChains';
 import type { Move } from '../lib/portfolioHistory';
 import { addCustomToken, customTokenAt, customTokens, readToken } from '../lib/tokens';
+import { aheadSlot } from './ahead';
 import { gasWithRoom } from './gasLimit';
 import { LEAST_GAS, needGasMoney } from './gasMoney';
 import { launchpadRoute } from './launchpads';
@@ -535,11 +538,15 @@ export async function openLocalPool(
 
   // The worker keeps the proving key after its first proof; the progress line follows the step it is on.
   let onStage: (stage: ProveStage) => void = () => {};
+  let stageNow: ProveStage = 'loading';
   const prover = workerProver({
     worker: new Worker(new URL('./prover.worker.ts', import.meta.url), { type: 'module' }),
     wasm: chain.proving.wasm,
     zkey: chain.proving.zkey,
-    onProgress: (stage) => onStage(stage),
+    onProgress: (stage) => {
+      stageNow = stage;
+      onStage(stage);
+    },
   });
   const builder = new TransactionBuilder({
     keys,
@@ -951,6 +958,50 @@ export async function openLocalPool(
     return listing?.feeByChain[String(chain.chainId)]?.[NATIVE_FEE_KEY] ?? 0n;
   };
 
+  const ahead = aheadSlot();
+  const madeAhead = new WeakSet<PreparedTransaction>();
+  type Payment = {
+    kind: 'send' | 'withdraw';
+    to: string;
+    token: LocalToken;
+    /** As entered, in units. */
+    amount: bigint;
+  };
+
+  const buildPayment = async (
+    { kind, to, token, amount }: Payment,
+    from: PaidFrom,
+    terms: FeeLaneTerms | undefined,
+    signal?: AbortSignal,
+  ) => {
+    const params = {
+      token: tokenAddress(token),
+      amount,
+      ...(await paidFrom(from, token, terms)),
+      ...(signal && { ahead: { signal } }),
+    };
+    signal?.throwIfAborted();
+    return kind === 'send'
+      ? builder.send({ ...params, to })
+      : builder.withdraw({ ...params, recipient: getAddress(to) });
+  };
+  const aheadKey = (p: Payment, from: PaidFrom, terms: FeeLaneTerms | undefined) =>
+    [p.kind, p.to, tokenAddress(p.token), p.amount, from, terms?.relayerFee ?? 'wallet'].join();
+
+  /** Proves the payment, or takes the proof its form already had made for exactly these terms. */
+  const provePayment = async (p: Payment, from: PaidFrom, terms: FeeLaneTerms | undefined) => {
+    const early = ahead.take(aheadKey(p, from, terms));
+    if (early) {
+      if (!early.ready) onStage(stageNow);
+      const tx = await early.tx.catch(() => null);
+      if (tx && builder.hold(tx)) {
+        madeAhead.add(tx);
+        return tx;
+      }
+    }
+    return buildPayment(p, from, terms);
+  };
+
   const prepare = async (progress: Progress, build: () => Promise<PreparedTransaction>) => {
     try {
       return await timed(progress, build);
@@ -1084,10 +1135,13 @@ export async function openLocalPool(
       if (!(e instanceof UnconfirmedError)) builder.release(tx);
       throw e;
     }
-    progress('Syncing your balance');
-    // Sent and mined: failing to read it back is not a failure to send, and the caller scans again.
-    await scanner.sync().catch(() => undefined);
     return { proofSeconds, ...sent, relayer: null, proofs: 1, tx };
+  };
+
+  /** Reads the balance back. What was sent is mined by now, so failing here is not a failure to send. */
+  const readBack = async (progress: Progress) => {
+    progress('Syncing your balance');
+    await scanner.sync().catch(() => undefined);
   };
 
   /** Notes a relayer that sent around the relay router, so its stake burn was skipped (ADR-0043 F3). */
@@ -1139,6 +1193,20 @@ export async function openLocalPool(
     await forgetPassedOn();
     return withdrawals.waiting(heldAt, scanner.openWithdrawals());
   };
+  /** The one-time address where a relayed withdrawal stayed, by what its own transaction logged; undefined once it went on. */
+  const leftBehind = async (hash: Hex, terms: FeeTerms): Promise<Address | undefined> => {
+    if (!forwarder) return undefined;
+    const account = feeAccountAddress(forwarder, terms);
+    // A failed read is no answer; the next time the balance opens asks again.
+    const receipt = await client.getTransactionReceipt({ hash }).catch(() => null);
+    if (!receipt) return undefined;
+    const passedOn = parseEventLogs({
+      abi: moorRelayFeesAbi,
+      eventName: ['Released', 'Claimed'],
+      logs: receipt.logs,
+    }).some((log) => isAddressEqual(log.args.account, account));
+    return passedOn ? undefined : account;
+  };
   const shownWaiting = ({ account: id, terms, forwarder: at, paidOut }: OpenWithdrawal) => {
     const token = tokenOf(terms.token);
     const own = terms.recipient === account;
@@ -1173,9 +1241,12 @@ export async function openLocalPool(
       return listing && fee !== undefined ? [{ relayer: listing, fee }] : [];
     });
     const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
+    let handedOver = false;
     const onProgress = (e: RelayProgress) => {
-      if (e.type === 'sending') progress(`Sending through relayer ${short(e.relayer.address)}`);
-      else if (e.type === 'submitted') progress('Waiting for the network');
+      if (e.type === 'sending') {
+        handedOver = true;
+        progress(`Sending through relayer ${short(e.relayer.address)}`);
+      } else if (e.type === 'submitted') progress('Waiting for the network');
       else if (e.type === 'failover') {
         progress(`Relayer ${short(e.relayer.address)} did not send it`);
         const seconds = CANNOT_SEND[e.error.code];
@@ -1196,12 +1267,14 @@ export async function openLocalPool(
       onProgress,
     });
     let proofSeconds = 0;
-    try {
-      const result = await relayClient.submit(
+    let early = false;
+    const submitTo = () =>
+      relayClient.submit(
         {
           prepare: async (terms) => {
             const step = await timed(progress, () => build(terms));
             proofSeconds = step.proofSeconds;
+            early = madeAhead.has(step.tx);
             await keepTerms(step.tx);
             return step.tx;
           },
@@ -1209,9 +1282,13 @@ export async function openLocalPool(
         },
         order,
       );
-      progress('Syncing your balance');
-      // As in selfRun: an error now would invite sending the same payment twice.
-      await scanner.sync().catch(() => undefined);
+    try {
+      const result = await submitTo().catch((e: unknown) => {
+        // Prices and the chain can move after a proof is made ahead. Nobody has seen this one, so make it again now.
+        const stale = early && !handedOver && e instanceof RelayError;
+        if (stale && e.code === 'simulation_failed') return submitTo();
+        throw e;
+      });
       void checkRoute(result.txHash, result.relayer.address);
       return {
         proofSeconds,
@@ -1258,6 +1335,7 @@ export async function openLocalPool(
 
   /** Waits until the note a merge made can be spent. The scanner stays behind the head, so it is not there at once. */
   const settled = async (progress: Progress, tx: PreparedTransaction, fromWallet: boolean) => {
+    await readBack(progress);
     const spends = new Set(tx.spends.map((n) => n.nullifier));
     if (!scanner.notes().some((n) => spends.has(n.nullifier))) return;
     // Said here, since the wallet asking a second time would otherwise look like a mistake.
@@ -1399,6 +1477,7 @@ export async function openLocalPool(
   ): Promise<Done> => {
     const owed = swapTx.swap?.followUps ?? [];
     if (owed.length === 0) return swapDone;
+    await readBack(progress);
     const total = Math.ceil(owed.length / 3);
     let done = swapDone;
     let sent = 0;
@@ -1460,6 +1539,7 @@ export async function openLocalPool(
               },
               relay,
             );
+            await readBack(progressNow);
             done = {
               ...done,
               proofSeconds: done.proofSeconds + step.proofSeconds,
@@ -1869,6 +1949,33 @@ export async function openLocalPool(
       }
       return selfRun(progress, () => builder.deposit(params));
     },
+    /**
+     * Proves a filled-in payment before the press, which then sends it at once; `send` or `withdraw` with the same terms
+     * takes it. One at a time: the next call or `dropAhead` stops the last. Nothing leaves this device before the press.
+     */
+    proveAhead: (
+      kind: 'send' | 'withdraw',
+      to: string,
+      token: LocalToken,
+      amount: string,
+      relay: LocalRelay | null,
+    ) => {
+      ahead.drop();
+      try {
+        const payment = { kind, to: to.trim(), token, amount: spendUnits(token, amount) };
+        const fee = firstFee(relay);
+        const plan = planPayment(kind, token, payment.amount, fee);
+        // The notes have to be combined first, and the payment is proved over the note that makes.
+        if (plan.merges > 0) return;
+        const terms = relay ? { relayerFee: fee } : undefined;
+        ahead.start(aheadKey(payment, plan.from, terms), (signal) =>
+          buildPayment(payment, plan.from, terms, signal),
+        );
+      } catch {
+        // The form says what is wrong with it, and so does the press.
+      }
+    },
+    dropAhead: () => ahead.drop(),
     send: async (
       to: string,
       token: LocalToken,
@@ -1885,8 +1992,8 @@ export async function openLocalPool(
         () => planPayment('send', token, params.amount, fee),
         async ({ needs, from }, terms) =>
           builder.merge({ ...params, amount: needs, ...(await paidFrom(from, token, terms)) }),
-        async ({ from }, terms) =>
-          builder.send({ ...params, to: to.trim(), ...(await paidFrom(from, token, terms)) }),
+        ({ from }, terms) =>
+          provePayment({ kind: 'send', to: to.trim(), token, amount: params.amount }, from, terms),
         relay,
       );
       return done;
@@ -1908,19 +2015,17 @@ export async function openLocalPool(
         () => planPayment('withdraw', token, params.amount, fee),
         async ({ needs, from }, terms) =>
           builder.merge({ ...params, amount: needs, ...(await paidFrom(from, token, terms)) }),
-        async ({ from }, terms) =>
-          builder.withdraw({
-            ...params,
-            recipient: getAddress(recipient.trim()),
-            ...(await paidFrom(from, token, terms)),
-          }),
+        ({ from }, terms) =>
+          provePayment(
+            { kind: 'withdraw', to: recipient.trim(), token, amount: params.amount },
+            from,
+            terms,
+          ),
         relay,
       );
       const { terms } = tx;
       const received = -tx.extData.extAmount - (terms ? takenBy(terms) : 0n);
-      // A failed read is no answer; the next time the balance opens asks again.
-      const left = terms ? await waitingNow().catch(() => []) : [];
-      const waiting = left.find((w) => w.terms.salt === terms?.salt)?.account;
+      const waiting = terms && (await leftBehind(done.txHash, terms));
       return {
         ...done,
         received: fromUnits(received, decimalsOf(token)),
@@ -1969,6 +2074,7 @@ export async function openLocalPool(
     /** Stops the proving worker and closes the stores; the keys go with this object. */
     close: () => {
       closed = true;
+      ahead.drop();
       prover.terminate();
       notes.close();
       store.close();

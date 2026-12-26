@@ -271,7 +271,15 @@ interface SwapTerms {
   followUps: readonly PlannedPayment[];
 }
 
-interface Plan {
+/** For a transaction built before its owner asked for it. */
+export interface BuildOptions {
+  /**
+   * Leaves the notes free until `hold` takes them, since it may never be sent. Aborting `signal` stops the proof.
+   */
+  ahead?: { signal?: AbortSignal };
+}
+
+interface Plan extends BuildOptions {
   kind: PreparedTransaction['kind'];
   assetId: bigint;
   mainInputs: OwnedNote[];
@@ -312,6 +320,8 @@ const MAX_MAIN_INPUTS = 2;
 const SELF_SENT_SECONDS = 3600n;
 /** A relayer sends within seconds. One that goes silent keeps the notes held until then, since it may still send. */
 const RELAYED_SECONDS = 600n;
+/** The deadline is public and says when a transaction was built. Whole steps keep that rough for one built ahead. */
+const DEADLINE_STEP = 120n;
 const randomField = () => bytesToBigIntLE(randomBytes(64)) % BLS12_381_R;
 
 /**
@@ -377,6 +387,7 @@ export class TransactionBuilder {
     amount: bigint;
     memo?: Uint8Array;
     relay?: FeeLaneTerms;
+    ahead?: BuildOptions['ahead'];
   }): Promise<PreparedTransaction> {
     const { to, amount, memo, ...rest } = params;
     return this.sendMany({ ...rest, payments: [{ to, amount, ...(memo ? { memo } : {}) }] });
@@ -392,6 +403,7 @@ export class TransactionBuilder {
     token: Address;
     relay?: FeeLaneTerms;
     followUpOf?: number;
+    ahead?: BuildOptions['ahead'];
   }): Promise<PreparedTransaction> {
     const { payments } = params;
     if (payments.length === 0 || payments.length > PAYMENTS_PER_SEND) {
@@ -414,6 +426,7 @@ export class TransactionBuilder {
       mainInputs: inputs,
       mainOutputs: [...planned.map(paymentOutput), change],
       ...fee.plan,
+      ...(params.ahead && { ahead: params.ahead }),
     });
   }
 
@@ -625,6 +638,7 @@ export class TransactionBuilder {
     amount: bigint;
     relay?: FeeLaneTerms;
     associationSet?: IncrementalMerkleTree;
+    ahead?: BuildOptions['ahead'];
   }): Promise<PreparedTransaction> {
     assertAmount(params.amount);
     if (!isAddress(params.recipient) || getAddress(params.recipient) === zeroAddress) {
@@ -680,6 +694,7 @@ export class TransactionBuilder {
       ...(terms ? { feeFromAmount: relayerFee, terms } : {}),
       ...(memos ? { memos } : {}),
       ...(set ? { associationSet: set } : {}),
+      ...(params.ahead && { ahead: params.ahead }),
     });
   }
 
@@ -980,8 +995,7 @@ export class TransactionBuilder {
     const ext: ExtData = {
       ...plan.ext,
       relayer: 0n,
-      deadline:
-        this.now() + (this.options.validFor ?? (relayed ? RELAYED_SECONDS : SELF_SENT_SECONDS)),
+      deadline: this.deadline(relayed ? RELAYED_SECONDS : SELF_SENT_SECONDS),
       ciphertextHashes: ciphertexts.map(ciphertextHash) as unknown as ExtData['ciphertextHashes'],
       swapDataHash: swap ? swapDataHash(swap.data) : 0n,
     };
@@ -1039,7 +1053,7 @@ export class TransactionBuilder {
     }
     const assocRoot = witness.publicSignals[PUBLIC_INPUTS.indexOf('assocRoot')]!;
 
-    const { proof, publicSignals } = await prover.prove(witness.input);
+    const { proof, publicSignals } = await prover.prove(witness.input, plan.ahead);
     if (publicSignals.join() !== witness.publicSignals.join()) {
       throw new Error('the prover returned other public signals than the witness');
     }
@@ -1087,13 +1101,9 @@ export class TransactionBuilder {
           args: [txnArg, extArg, ciphertextArgs],
         });
 
-    for (const note of [...plan.mainInputs, ...feeSpend])
-      this.pending.set(note.nullifier, ext.deadline);
-    this.holdsChanged();
-
     const token = addressOf(ext.token);
     const isDeposit = plan.kind === 'deposit';
-    return {
+    const tx: PreparedTransaction = {
       kind: plan.kind,
       to: pool.address,
       data,
@@ -1123,6 +1133,8 @@ export class TransactionBuilder {
           },
         }),
     };
+    if (!plan.ahead) this.take(tx);
+    return tx;
   }
 
   /**
@@ -1150,6 +1162,22 @@ export class TransactionBuilder {
       surplusCiphertextHash: ciphertextHash(surplusCiphertext),
     };
     return { data, surplusCiphertext, owner: { owner: recipient.ownerD, rseed } };
+  }
+
+  /**
+   * Takes the notes of a transaction built ahead, right before it is sent. False when another transaction has spent or
+   * taken one of them since: it can no longer go, and has to be built again.
+   */
+  hold(tx: PreparedTransaction): boolean {
+    const free = new Set(this.spendable().map((n) => n.nullifier));
+    if (!tx.spends.every((n) => free.has(n.nullifier))) return false;
+    this.take(tx);
+    return true;
+  }
+
+  private take(tx: PreparedTransaction): void {
+    for (const note of tx.spends) this.pending.set(note.nullifier, tx.extData.deadline);
+    this.holdsChanged();
   }
 
   /** Frees the notes of a transaction that was never submitted, or whose submission failed. */
@@ -1181,6 +1209,13 @@ export class TransactionBuilder {
 
   private holdsChanged(): void {
     this.options.onHoldsChange?.(this.holds);
+  }
+
+  private deadline(seconds: bigint): bigint {
+    const { validFor } = this.options;
+    if (validFor !== undefined) return this.now() + validFor;
+    const latest = this.now() + seconds;
+    return latest - (latest % DEADLINE_STEP);
   }
 
   private now(): bigint {

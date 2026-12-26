@@ -52,6 +52,7 @@ export { inTurns } from './pace';
 export { encodeProof, releaseProver, snarkjsProver, stringifyInput, workerProver } from './proof';
 export type {
   ArtifactRef,
+  CancelRequest,
   Groth16Proof,
   LoadRequest,
   ProofResult,
@@ -132,6 +133,7 @@ export {
   tokenAssetId,
 } from './tx';
 export type {
+  BuildOptions,
   FeeLaneTerms,
   Payment,
   PlannedPayment,

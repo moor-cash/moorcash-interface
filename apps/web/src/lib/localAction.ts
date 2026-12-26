@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { waitingEntryId } from './activityFacts';
+import { busyWith } from './busy';
 import { scannedPast, waitIsLong, waitText } from './catchUp';
 import { LOCAL_CHAIN } from './localChain';
 import { useSession, type ActivityFacts, type NewActivity } from './session';
@@ -25,8 +26,8 @@ export type EngineEntry = {
 };
 
 /**
- * Runs one real action on the local chain's pool: proves and sends it, syncs the private and wallet balances, then
- * records it.
+ * Runs one real action on the local chain's pool: proves and sends it, and is done once it is on the chain. The private
+ * and wallet balances and the history entry follow on their own.
  */
 export function useLocalAction() {
   const {
@@ -62,6 +63,15 @@ export function useLocalAction() {
     const before = entry && 'engine' in entry ? entry.engine(localPool) : undefined;
     const result = await act(localPool);
     setDone(result);
+    void busyWith(readBack(localPool, result, entry, before)).catch(() => undefined);
+  };
+  /** Brings the balances and the history up to an action that went through. */
+  const readBack = async (
+    localPool: LocalPool,
+    result: Done,
+    entry: NewActivity | EngineEntry | null,
+    before: string | undefined,
+  ) => {
     // Sent already: a read that fails here must not make it look as if it was not. The scan below tries again.
     await syncLocal().catch(() => 0);
     refreshBalance();

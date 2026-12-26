@@ -37,7 +37,6 @@ import { Pop, Reveal } from '../components/Presence';
 import { Well } from '../components/Well';
 import { Shield } from '../components/Shield';
 import {
-  drawRelay,
   feeSummary,
   relayerPart,
   senderNote,
@@ -54,6 +53,7 @@ import {
   useProvingFiles,
   type EngineEntry,
 } from '../lib/localAction';
+import { useProofAhead } from './proofAhead';
 import { OpenSign } from './connect';
 import { FeeIncrease } from '../components/FeeIncrease';
 import { planProblem, type PlanProblem } from '../private/feeNoteShort';
@@ -552,10 +552,13 @@ export function PrivateSend() {
   const run = useInlineRun();
   const [amount, setAmount] = useState('');
   const [to, setTo] = useState('');
+  // The plan of the send on its way: its notes are taken, and planning over the rest would show other figures.
+  const [sending, setSending] = useState<LocalPlan | null>(null);
   useChainReset((c) => {
     setToken(stableFor(c));
     setAmount('');
     setTo('');
+    setSending(null);
   });
 
   const value = parseFloat(amount) || 0;
@@ -576,9 +579,9 @@ export function PrivateSend() {
   const pricing = useFeePricing(relayFee, token);
   // Planned as the form changes, with the relay terms: more than two notes means merges first, each with its own
   // relayer fee, paid from an ETH note while there is one.
-  let merge: LocalPlan | null = null;
+  let merge: LocalPlan | null = sending;
   let planned: PlanProblem | null = null;
-  if (local.pool && value > 0 && value <= balance) {
+  if (!sending && local.pool && value > 0 && value <= balance) {
     try {
       merge = local.pool.planSend(localToken(token), amount, relayFee);
     } catch (e) {
@@ -642,9 +645,17 @@ export function PrivateSend() {
   const shortTo = `${typed.slice(0, 9)}…${typed.slice(-4)}`;
   const extra = merge?.merges ?? 0;
 
+  const drawTerms = useProofAhead(
+    local,
+    relay,
+    !disabled && !planned && value <= balance && extra === 0
+      ? { kind: 'send', to: typed, token, amount }
+      : null,
+    run.phase === 'running',
+  );
+
   const send = () => {
-    // Fixed at the press, so the relayer that sends it is the one whose fee the details showed.
-    const drawn = drawRelay(relay);
+    const drawn = drawTerms();
     const sentTo = person ? `@${person}` : shortTo;
     const fees = {
       moorFee: paid(0, token),
@@ -667,21 +678,26 @@ export function PrivateSend() {
       facts: fees,
       fallback: row,
     };
+    setSending(merge);
     run.start(
       async (progress) => {
         let arrived = received;
-        await local.run(async (pool) => {
-          const done = await pool.send(
-            typed,
-            localToken(token),
-            amount,
-            progress,
-            local.relayFor(drawn),
-          );
-          arrived = done.received ?? arrived;
-          if (person) keepPaidName(pool, typed, person);
-          return done;
-        }, entry);
+        try {
+          await local.run(async (pool) => {
+            const done = await pool.send(
+              typed,
+              localToken(token),
+              amount,
+              progress,
+              local.relayFor(drawn),
+            );
+            arrived = done.received ?? arrived;
+            if (person) keepPaidName(pool, typed, person);
+            return done;
+          }, entry);
+        } finally {
+          setSending(null);
+        }
         return `Sent ${resultAmount(arrived)} ${token} privately to ${sentTo}.`;
       },
       {
