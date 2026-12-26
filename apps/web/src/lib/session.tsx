@@ -345,6 +345,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     reopened.current = '';
     inFlight.current = {};
     opened.current = new Set();
+    setOpening({});
     setPools({});
     setAddresses({});
     setPaidNames({});
@@ -734,8 +735,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         const place = `${id} ${settings.rpc}`;
         const running = inFlight.current[place];
         if (running) return running;
-        const onStep = (step: OpeningStep | null) =>
+        // The engine goes on reporting each answer while the pool is open; past the opening, or a lock, that would
+        // leave the button on "Opening…" with nothing opening.
+        let settled = false;
+        const onStep = (step: OpeningStep | null) => {
+          if (settled || epoch.current !== started) return;
           setOpening((all) => (all[id] === step ? all : { ...all, [id]: step }));
+        };
         const run = (async () => {
           const target = poolChain(id)!;
           const [rpcUrl, relayRouter] = await Promise.all([
@@ -789,6 +795,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
             .catch(() => undefined);
         })().finally(() => {
           onStep(null);
+          settled = true;
           if (inFlight.current[place] === run) delete inFlight.current[place];
           // The engine seals the root once the wallet signs; a lock that came first must win.
           if (locks.current !== locksBefore) clearKeyRoot(owner);

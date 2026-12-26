@@ -12,6 +12,8 @@ const state = vi.hoisted(() => ({
   hold: null as Promise<void> | null,
   // Runs as soon as a pool has opened, before React has rendered it.
   onOpened: null as (() => void) | null,
+  // The engine's report that a node answered, which it also sends for every read after the opening.
+  answered: [] as (() => void)[],
 }));
 
 vi.mock('../src/lib/poolChains', async (importOriginal) => {
@@ -52,8 +54,10 @@ vi.mock('../src/private/localPool', () => ({
     _relayers: unknown,
     _rpc: unknown,
     _router: unknown,
-    { mayAsk }: { mayAsk: boolean },
+    { mayAsk, onStep }: { mayAsk: boolean; onStep: (step: 'reading') => void },
   ) => {
+    state.answered.push(() => onStep('reading'));
+    onStep('reading');
     if (state.hold) await state.hold;
     if (!state.sealed) {
       if (!mayAsk) throw new Error('asked the wallet without a press');
@@ -119,6 +123,7 @@ function Probe() {
     <div>
       <span data-testid="connected">{String(s.connected)}</span>
       <span data-testid="returning">{String(s.returning)}</span>
+      <span data-testid="opening">{String(s.opening)}</span>
       <span data-testid="coming">{String(s.privateComing)}</span>
       <span data-testid="chains">{Object.keys(s.privateByChain).sort().join(',')}</span>
       <button type="button" onClick={() => void s.openLocal?.()}>
@@ -138,7 +143,14 @@ function Probe() {
 }
 
 beforeEach(() => {
-  Object.assign(state, { sealed: false, signs: 0, opened: [], hold: null, onOpened: null });
+  Object.assign(state, {
+    sealed: false,
+    signs: 0,
+    opened: [],
+    hold: null,
+    onOpened: null,
+    answered: [],
+  });
   (window as unknown as { ethereum: unknown }).ethereum = wallet;
   vi.stubGlobal(
     'fetch',
@@ -176,6 +188,42 @@ describe('one signature, every chain', () => {
     act(() => screen.getByRole('button', { name: 'Lock' }).click());
     expect(screen.getByTestId('chains').textContent).toBe('');
     expect(state.sealed).toBe(false);
+  });
+
+  it('asks for the signature after a lock, however often the open balance was read again', async () => {
+    render(
+      <SessionProvider>
+        <Probe />
+      </SessionProvider>,
+    );
+    await waitFor(() => expect(screen.getByTestId('connected').textContent).toBe('true'));
+    fireEvent.click(screen.getByRole('button', { name: 'Open' }));
+    await waitFor(() => expect(screen.getByTestId('chains').textContent).toBe('base,robinhood'));
+    act(() => state.answered.forEach((answer) => answer()));
+    expect(screen.getByTestId('opening').textContent).toBe('null');
+    act(() => screen.getByRole('button', { name: 'Lock' }).click());
+    act(() => state.answered.forEach((answer) => answer()));
+    expect(screen.getByTestId('opening').textContent).toBe('null');
+  });
+
+  it('stops saying it opens the moment the app locks', async () => {
+    let release = () => {};
+    state.hold = new Promise((resolve) => (release = resolve));
+    render(
+      <SessionProvider>
+        <Probe />
+      </SessionProvider>,
+    );
+    await waitFor(() => expect(screen.getByTestId('connected').textContent).toBe('true'));
+    fireEvent.click(screen.getByRole('button', { name: 'Open' }));
+    await waitFor(() => expect(screen.getByTestId('opening').textContent).toBe('reading'));
+    act(() => screen.getByRole('button', { name: 'Lock' }).click());
+    expect(screen.getByTestId('opening').textContent).toBe('null');
+    await act(() => {
+      release();
+      return Promise.resolve();
+    });
+    expect(screen.getByTestId('opening').textContent).toBe('null');
   });
 
   it('opens again without a signature when the same wallet comes back', async () => {
