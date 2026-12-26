@@ -13,7 +13,8 @@ export function provingFiles(base: string) {
         { length: Math.ceil(size / files.partSize) },
         (_, i) => `${base}/${sha256.slice(0, 8)}-${name}${kind}.${i}`,
       );
-    return { parts: named(''), gzipped: named('.gz'), size, sha256 };
+    const { partSize } = files;
+    return { parts: named(''), gzipped: named('.gz'), partSize, size, sha256 };
   };
   return { wasm: split(files.wasm), zkey: split(files.zkey) };
 }

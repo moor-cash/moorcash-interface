@@ -57,40 +57,59 @@ async function sha256(bytes: Uint8Array<ArrayBuffer>): Promise<string> {
   return Array.from(digest, (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-async function fetchBytes(fetchFile: typeof fetch, url: string, init?: RequestInit) {
+async function ask(fetchFile: typeof fetch, url: string, init?: RequestInit) {
   const res = await fetchFile(url, init);
   if (!res.ok) throw new Error(`could not fetch ${url} (${res.status})`);
-  return new Uint8Array(await res.arrayBuffer());
+  return res;
 }
 
-/** The unpacked bytes, or null when they are not gzip. */
-const gunzip = (bytes: Uint8Array<ArrayBuffer>) =>
-  new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip')))
-    .arrayBuffer()
-    .then(
-      (b) => new Uint8Array(b),
-      () => null,
-    );
+/** Puts a part in its place while it arrives. False when it broke off or is not the part that belongs there. */
+async function fill(body: ReadableStream<Uint8Array>, place: Uint8Array): Promise<boolean> {
+  const reader = body.getReader();
+  let at = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return at === place.length;
+      // Longer than its place: set() refuses it.
+      place.set(value, at);
+      at += value.length;
+    }
+  } catch {
+    reader.cancel().catch(() => undefined);
+    return false;
+  }
+}
 
-/** The joined file, or null when what came back is not it. Parts load one by one, to hold only one extra in memory. */
+const PAST_CACHE: RequestInit = { cache: 'reload' };
+const BROKEN = 'a proving file did not download correctly';
+
+/**
+ * The joined file, or null when its parts make another one. All parts come at once, each straight into its place. One
+ * that came broken is asked for once more by itself.
+ */
 async function join(fetchFile: typeof fetch, file: SplitFile, init?: RequestInit) {
   const gzipped = typeof DecompressionStream === 'undefined' ? undefined : file.gzipped;
   const bytes = new Uint8Array(file.size);
-  let at = 0;
-  for (const url of gzipped ?? file.parts) {
-    const body = await fetchBytes(fetchFile, url, init);
-    const part = gzipped ? await gunzip(body) : body;
-    if (!part || at + part.length > file.size) return null;
-    bytes.set(part, at);
-    at += part.length;
-  }
-  return at === file.size && (await sha256(bytes)) === file.sha256 ? bytes : null;
+  const get = async (url: string, i: number, init?: RequestInit) => {
+    const { body } = await ask(fetchFile, url, init);
+    const place = bytes.subarray(i * file.partSize, (i + 1) * file.partSize);
+    if (!body) return false;
+    return fill(gzipped ? body.pipeThrough(new DecompressionStream('gzip')) : body, place);
+  };
+  const came = await Promise.all(
+    (gzipped ?? file.parts).map(
+      async (url, i) => (await get(url, i, init)) || get(url, i, PAST_CACHE),
+    ),
+  );
+  if (!came.every(Boolean)) throw new Error(BROKEN);
+  return (await sha256(bytes)) === file.sha256 ? bytes : null;
 }
 
-/** A wrong file may be a bad copy in the browser's cache, so it is fetched once more past the cache. */
+/** A wrong file may be made of bad copies in the browser's cache, so it is fetched once more past the cache. */
 async function fetchSplit(fetchFile: typeof fetch, file: SplitFile): Promise<Uint8Array> {
-  const bytes = (await join(fetchFile, file)) ?? (await join(fetchFile, file, { cache: 'reload' }));
-  if (!bytes) throw new Error('a proving file did not download correctly');
+  const bytes = (await join(fetchFile, file)) ?? (await join(fetchFile, file, PAST_CACHE));
+  if (!bytes) throw new Error(BROKEN);
   return bytes;
 }
 
@@ -122,7 +141,8 @@ export function serveProver(
     if (sent?.bytes) files.set(key, Promise.resolve(new Uint8Array(sent.bytes)));
     let file = files.get(key);
     if (!file) {
-      if (typeof ref === 'string') file = fetchBytes(fetchFile, ref);
+      if (typeof ref === 'string')
+        file = ask(fetchFile, ref).then(async (res) => new Uint8Array(await res.arrayBuffer()));
       else if ('key' in ref) return Promise.reject(new Error(`no bytes were sent for ${ref.key}`));
       else file = fetchSplit(fetchFile, ref);
       file.catch(() => files.delete(key));

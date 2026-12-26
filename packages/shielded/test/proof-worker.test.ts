@@ -178,6 +178,7 @@ describe('workerProver', () => {
     const file = new Uint8Array([1, 2, 3, 4, 5]);
     const split = {
       parts: ['/z.0', '/z.1'],
+      partSize: 3,
       size: 5,
       sha256: createHash('sha256').update(file).digest('hex'),
     };
@@ -187,7 +188,10 @@ describe('workerProver', () => {
     };
 
     /** Proves once with the split file as both circuit files, `serve` answering each request. */
-    const run = (serve: (url: string, reload: boolean) => BodyInit, file: SplitFile = split) => {
+    const run = (
+      serve: (url: string, reload: boolean) => BodyInit | Promise<BodyInit>,
+      file: SplitFile = split,
+    ) => {
       const got: number[][] = [];
       const asked: string[] = [];
       const { worker } = pair(
@@ -195,10 +199,10 @@ describe('workerProver', () => {
           got.push([...wasm]);
           return Promise.resolve({ proof, publicSignals: [] });
         },
-        ((url: string, init?: RequestInit) => {
+        (async (url: string, init?: RequestInit) => {
           const reload = init?.cache === 'reload';
           asked.push(reload ? `${url} reload` : url);
-          return Promise.resolve(new Response(serve(url, reload)));
+          return new Response(await serve(url, reload));
         }) as typeof fetch,
       );
       const prover = workerProver({ worker, wasm: file, zkey: file });
@@ -216,13 +220,35 @@ describe('workerProver', () => {
       expect(asked).toEqual(['/z.0', '/z.1']);
     });
 
-    it('fetches past the cache when a cached part is wrong', async () => {
+    it('fetches all the parts at the same time', async () => {
+      let answerFirst = () => {};
+      const first = new Promise<void>((resolve) => (answerFirst = resolve));
+      const { prover, got, asked } = run(async (url) => {
+        if (url === '/z.0') await first;
+        else answerFirst();
+        return good[url]!;
+      });
+      await prover.prove(input);
+      expect(got).toEqual([[1, 2, 3, 4, 5]]);
+      expect(asked).toEqual(['/z.0', '/z.1']);
+    });
+
+    it('fetches every part past the cache when together they are another file', async () => {
       const { prover, got, asked } = run((url, reload) =>
-        url === '/z.1' && !reload ? new Uint8Array([9, 9]) : good[url]!,
+        url === '/z.1' && !reload ? new Uint8Array([4, 6]) : good[url]!,
       );
       await prover.prove(input);
       expect(got).toEqual([[1, 2, 3, 4, 5]]);
       expect(asked).toEqual(['/z.0', '/z.1', '/z.0 reload', '/z.1 reload']);
+    });
+
+    it('fetches only a broken part again, past the cache', async () => {
+      const { prover, got, asked } = run((url, reload) =>
+        url === '/z.1' && !reload ? new Uint8Array([9]) : good[url]!,
+      );
+      await prover.prove(input);
+      expect(got).toEqual([[1, 2, 3, 4, 5]]);
+      expect(asked).toEqual(['/z.0', '/z.1', '/z.1 reload']);
     });
 
     it('never proves with a file that is not the expected one', async () => {
@@ -257,7 +283,7 @@ describe('workerProver', () => {
         );
         await prover.prove(input);
         expect(got).toEqual([[1, 2, 3, 4, 5]]);
-        expect(asked).toEqual(['/z.gz.0', '/z.gz.0 reload', '/z.gz.1 reload']);
+        expect(asked).toEqual(['/z.gz.0', '/z.gz.1', '/z.gz.0 reload']);
       });
 
       it('never proves with parts that unpack to another file', async () => {

@@ -62,13 +62,14 @@ export function snarkjsProver(
 export type ProveStage = 'loading' | 'witness' | 'proving';
 
 /**
- * A file served in parts, for hosts that limit file sizes. The worker joins the parts in order and uses the result only
- * if its size and SHA-256 (lowercase hex) are these. `gzipped` names the same parts, each gzipped on its own; they are
+ * A file served in parts of `partSize` bytes (the last may be shorter), for hosts that limit file sizes. The worker joins
+ * the parts in order and uses the result only if its size and SHA-256 (lowercase hex) are these. `gzipped` names the same parts, each gzipped on its own; they are
  * fetched instead wherever the browser can unpack them.
  */
 export interface SplitFile {
   parts: string[];
   gzipped?: string[];
+  partSize: number;
   size: number;
   sha256: string;
 }
