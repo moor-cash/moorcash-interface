@@ -36,9 +36,9 @@ const randomField = () =>
  * test leaves out are zero-value notes to Bob.
  */
 class FakePool implements PoolEventSource {
-  readonly log: PoolEvent[] = [];
-  readonly tree = new IncrementalMerkleTree();
-  private readonly roots = new Set<bigint>([this.tree.root]);
+  log: PoolEvent[] = [];
+  tree = new IncrementalMerkleTree();
+  private roots = new Set<bigint>([this.tree.root]);
   block = 100n;
 
   transact(
@@ -78,6 +78,31 @@ class FakePool implements PoolEventSource {
         ciphertext: encryptNote({ note, recipient: to, domain, ovk: bob.ovk }),
       });
     });
+  }
+
+  /** Takes back every transaction from `block` on, as a chain does that replaces those blocks. Returns their logs. */
+  undo(block: bigint) {
+    const undone = this.log.filter((e) => e.blockNumber >= block);
+    const kept = this.log.filter((e) => e.blockNumber < block);
+    this.log = [];
+    this.tree = new IncrementalMerkleTree();
+    this.roots = new Set([this.tree.root]);
+    this.replay(kept);
+    return undone;
+  }
+
+  /** Puts logs of whole transactions on the chain, in `block` when given. */
+  replay(events: PoolEvent[], block?: bigint) {
+    for (const event of events) {
+      this.log.push({ ...event, blockNumber: block ?? event.blockNumber });
+      if (event.type !== 'commitment') continue;
+      this.tree.insert(event.commitment);
+      this.roots.add(this.tree.root);
+    }
+  }
+
+  leavesAt(block: bigint) {
+    return this.log.filter((e) => e.type === 'commitment' && e.blockNumber <= block).length;
   }
 
   /** A transaction between other people, too many of which would take long to encrypt. */
@@ -637,6 +662,190 @@ describe('scanner', () => {
     ]);
     await scanner.sync();
     expect(scanner.balance(USDC)).toBe(3n);
+  });
+
+  describe('with blocks too new to save', () => {
+    /** Reads up to the head and saves what is ten blocks old. */
+    function young() {
+      const pool = new FakePool();
+      const store = new MemoryStore();
+      const asked: [bigint, bigint][] = [];
+      const source = {
+        latestBlock: () => pool.latestBlock(),
+        isKnownRoot: (root: bigint) => pool.isKnownRoot(root),
+        leafCount: (block: bigint) => Promise.resolve(pool.leavesAt(block)),
+        events: (from: bigint, to: bigint) => {
+          asked.push([from, to]);
+          return pool.events(from, to);
+        },
+      };
+      const open = () =>
+        Scanner.open({
+          keys: alice,
+          domain,
+          source,
+          store,
+          startBlock: 100n,
+          pageSize: 1_000n,
+          confirmations: 0n,
+          settledAfter: 10n,
+        });
+      return { pool, store, source, asked, open };
+    }
+    const saved = async (store: MemoryStore) => {
+      const state = await store.load();
+      return { next: state?.nextBlock, notes: state?.notes ?? [], leaves: state?.leaves.length };
+    };
+
+    it('counts a payment at once and saves it only when it is old enough', async () => {
+      const { pool, store, open } = young();
+      const scanner = await open();
+      pool.transact([[toAlice(), 5n, USDC]]);
+      expect((await scanner.sync()).found).toHaveLength(1);
+      expect(scanner.balance(USDC)).toBe(5n);
+      expect((await saved(store)).notes).toHaveLength(0);
+
+      pool.block += 9n;
+      expect((await scanner.sync()).found).toHaveLength(0);
+      expect((await saved(store)).notes).toHaveLength(0);
+
+      pool.block += 1n;
+      await scanner.sync();
+      expect(await saved(store)).toMatchObject({
+        next: 102n,
+        notes: [{ spent: false }],
+        leaves: 5,
+      });
+      expect(scanner.tree.root).toBe(pool.tree.root);
+      expect((await open()).balance(USDC)).toBe(5n);
+    });
+
+    it('drops a payment the chain undid', async () => {
+      const { pool, store, open } = young();
+      const scanner = await open();
+      pool.transact([[toAlice(), 5n, USDC]]);
+      pool.transact([[toAlice(), 7n, USDC]]);
+      await scanner.sync();
+      expect(scanner.balance(USDC)).toBe(12n);
+
+      expect(scanner.rewinds).toBe(0);
+      pool.undo(102n);
+      pool.block += 1n;
+      await scanner.sync();
+      expect(scanner.balance(USDC)).toBe(5n);
+      expect(scanner.rewinds).toBe(1);
+      expect(scanner.tree.root).toBe(pool.tree.root);
+
+      pool.block += 20n;
+      await scanner.sync();
+      expect((await saved(store)).notes).toHaveLength(1);
+    });
+
+    it('finds a payment that landed again in a block it had read as empty', async () => {
+      const { pool, open } = young();
+      const scanner = await open();
+      pool.transact([[toAlice(), 5n, USDC]]);
+      pool.transact([[toAlice(), 7n, USDC]]);
+      const undone = pool.undo(102n);
+      pool.block = 105n;
+      await scanner.sync();
+      expect(scanner.balance(USDC)).toBe(5n);
+
+      pool.replay(undone, 104n);
+      pool.block = 106n;
+      await scanner.sync();
+      expect(scanner.balance(USDC)).toBe(12n);
+      expect(scanner.notes().map((n) => n.blockNumber)).toEqual([101n, 104n]);
+    });
+
+    it('sees the same number of leaves with others in their place', async () => {
+      const { pool, open } = young();
+      const scanner = await open();
+      pool.transact([[toAlice(), 5n, USDC]]);
+      await scanner.sync();
+
+      pool.undo(101n);
+      pool.block = 100n;
+      pool.transact([[toAlice(), 9n, USDC]]);
+      pool.block += 1n;
+      await scanner.sync();
+      expect(scanner.balance(USDC)).toBe(9n);
+    });
+
+    it('unspends a note when the payment that spent it was undone', async () => {
+      const { pool, store, open } = young();
+      const scanner = await open();
+      pool.transact([[toAlice(), 5n, USDC]]);
+      pool.block += 5n;
+      await scanner.sync();
+      const [note] = scanner.notes();
+      pool.transact([], [note!.nullifier, randomField(), randomField()]);
+      await scanner.sync();
+      expect(scanner.balance(USDC)).toBe(0n);
+
+      // The note is old enough to save, the payment is not: it must not be saved as spent.
+      pool.block += 9n;
+      await scanner.sync();
+      expect((await saved(store)).notes).toMatchObject([{ spent: false }]);
+
+      pool.undo(107n);
+      pool.block += 1n;
+      await scanner.sync();
+      expect(scanner.balance(USDC)).toBe(5n);
+    });
+
+    it('saves the old part of a long scan at once', async () => {
+      const { pool, store, asked, open } = young();
+      pool.transact([[toAlice(), 5n, USDC]]);
+      pool.block = 150n;
+      pool.transact([[toAlice(), 7n, USDC]]);
+      const scanner = await open();
+      await scanner.sync();
+      expect(asked).toEqual([
+        [100n, 141n],
+        [142n, 151n],
+      ]);
+      expect(scanner.balance(USDC)).toBe(12n);
+      expect(await saved(store)).toMatchObject({ next: 142n, leaves: 5 });
+    });
+
+    it('takes a node that leaves out the newest logs for one that has not caught up', async () => {
+      const { pool, source, open } = young();
+      const scanner = await open();
+      pool.transact([[toAlice(), 5n, USDC]]);
+      const { events } = source;
+      let short = 1;
+      source.events = (from, to) => (short-- > 0 ? Promise.resolve([]) : events(from, to));
+      await scanner.sync();
+      expect(scanner.balance(USDC)).toBe(5n);
+    });
+
+    it('gives up after a few tries when what it saved is not of this chain', async () => {
+      const { pool, store, open } = young();
+      const scanner = await open();
+      pool.transact([[toAlice(), 5n, USDC]]);
+      pool.block += 20n;
+      await scanner.sync();
+      expect((await saved(store)).leaves).toBe(5);
+      pool.undo(101n);
+      pool.block += 1n;
+      await expect(scanner.sync()).rejects.toThrow(ScanIntegrityError);
+    });
+
+    it('reads no logs of a pool nobody has paid into, and saves only what is old enough', async () => {
+      const { pool, store, asked, open } = young();
+      pool.block = 5_000n;
+      const scanner = await open();
+      await scanner.sync();
+      expect(asked).toHaveLength(0);
+      expect((await saved(store)).next).toBe(4_991n);
+
+      // The first payment lands in a block already passed over.
+      pool.transact([[toAlice(), 5n, USDC]]);
+      pool.replay(pool.undo(5_001n), 4_998n);
+      await scanner.sync();
+      expect(scanner.balance(USDC)).toBe(5n);
+    });
   });
 
   describe('ahead of the scan', () => {

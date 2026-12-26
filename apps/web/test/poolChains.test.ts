@@ -45,16 +45,19 @@ describe('pool chains', () => {
     expect(poolChain('bnb')?.historyRpc).toBe('https://node.example/key');
   });
 
-  it('keeps the scan ten blocks behind on Robinhood Chain and about a minute elsewhere', async () => {
-    const { poolChain, open } = await builtWith(
-      pools('ROBINHOOD', 'ETHEREUM', 'BASE', 'OPTIMISM', 'ARBITRUM'),
-    );
-    expect(poolChain('robinhood')?.confirmations).toBe(10n);
-    const others = open.filter((id) => id !== 'robinhood').map((id) => poolChain(id)!);
-    expect(others).toHaveLength(4);
-    for (const c of others) {
-      const seconds = Number(c.confirmations) / c.blocksPerSecond;
-      expect(seconds).toBeGreaterThan(55);
+  it('lets new money be spent after about two seconds, one block on Ethereum, and saves a minute later', async () => {
+    const { poolChain, open } = await builtWith({
+      ...pools('ROBINHOOD', 'ETHEREUM', 'BASE', 'OPTIMISM', 'ARBITRUM', 'BNB'),
+      VITE_MOOR_HISTORY_RPC_BNB: 'https://node.example/key',
+    });
+    expect(open).toHaveLength(6);
+    expect(poolChain('ethereum')?.confirmations).toBe(1n);
+    for (const id of open) {
+      const { confirmations, settledAfter, blocksPerSecond } = poolChain(id)!;
+      expect(confirmations).toBeGreaterThan(0n);
+      if (id !== 'ethereum') expect(Number(confirmations) / blocksPerSecond).toBeLessThan(2.5);
+      const seconds = Number(settledAfter) / blocksPerSecond;
+      expect(seconds).toBeGreaterThan(60);
       expect(seconds).toBeLessThan(75);
     }
   });

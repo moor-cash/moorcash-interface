@@ -333,7 +333,7 @@ const HEADERS_AT_ONCE = 100;
 /** Threads that look for the account's notes in a long scan; one is left for the page. */
 const NOTE_WORKERS = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1));
 
-/** How long to wait for a transaction to be deep enough for the scanner to see it: seconds to about a minute (poolChains.ts). */
+/** How long to wait for the scanner to see a transaction: normally seconds (poolChains.ts), longer when blocks are late. */
 const SEEN_TIMEOUT_MS = 300_000;
 
 /** How long a priced sale for the relayer fee stands before it is quoted again. */
@@ -1127,6 +1127,8 @@ export async function openLocalPool(
    */
   /** Payments seen ahead of the scan by the last `watch`. */
   let incoming: IncomingPayment[] = [];
+  /** The scan's `rewinds` by then: when it has gone up, a balance may be lower. */
+  let rewinds = 0;
   const forgetPassedOn = () =>
     Promise.all(scanner.passedOn().map((account) => withdrawals.remove(account))).catch(
       () => undefined,
@@ -1545,8 +1547,10 @@ export async function openLocalPool(
       const moved =
         ahead.length !== known.size ||
         ahead.some((p) => !known.has(p.position)) ||
+        scanner.rewinds !== rewinds ||
         [found, spent, sent, swaps, transfers].some((list) => list.length > 0);
       incoming = ahead;
+      rewinds = scanner.rewinds;
       await forgetPassedOn();
       return moved;
     },
@@ -2026,6 +2030,7 @@ async function openScan(
         source,
         store,
         confirmations: chain.confirmations,
+        settledAfter: chain.settledAfter,
         startBlock: chain.fromBlock,
         saveEvery: chain.saveEvery,
         findNotes,

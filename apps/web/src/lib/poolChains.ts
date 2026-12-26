@@ -68,8 +68,10 @@ export type PoolChain = {
   swap: SwapVenue | null;
   /** The circuit's witness generator and the ceremony's final proving key. */
   proving: { wasm: string | SplitFile; zkey: string | SplitFile };
-  /** Blocks the scan stays behind the head, so a reorg cannot undo a page it saved. */
+  /** Blocks the scan stays behind the head: how long new money takes before it can be spent. */
   confirmations: bigint;
+  /** Blocks behind the head from which the scan saves what it read; newer ones it can still take back. */
+  settledAfter: bigint;
   blocksPerSecond: number;
   /** Blocks per eth_getLogs request. */
   pageSize: bigint;
@@ -104,13 +106,18 @@ const provingBase = (() => {
  * serve logs back to the pool's deployment, so those two read them elsewhere. The spare ones were checked on
  * 2026-12-24 to serve every pool's first blocks, at most 10,000 of them a request. No free node does it for BNB Chain at a
  * usable pace (500 blocks a request, and few requests), so its history RPC comes from the build.
+ *
+ * `confirmations` is what a person waits for, so it is as short as the chain allows: about two seconds where one
+ * sequencer orders the blocks or, on BNB Chain, validators make a block final after one more (seen on 2026-12-26), and
+ * one block more on Ethereum, where about one in a thousand is replaced. A block undone after that is read again
+ * (`settledAfter`).
  */
 const SCAN: Record<
   LiveChainId,
   {
     blocksPerSecond: number;
     pageSize: bigint;
-    confirmations?: bigint;
+    confirmations: bigint;
     historyRpc?: string | null;
     spareHistoryRpc?: string;
   }
@@ -118,43 +125,43 @@ const SCAN: Record<
   robinhood: {
     blocksPerSecond: 9.3,
     pageSize: 2_000_000n,
-    // About a second. One sequencer orders the blocks here, and its public nodes were never seen to step back. A scan the
-    // chain has left behind is thrown away and read again when the balance opens (openScan).
     confirmations: 10n,
     spareHistoryRpc: 'https://robinhood.api.pocket.network',
   },
   ethereum: {
     blocksPerSecond: 1 / 12,
     pageSize: 1_000n,
+    confirmations: 1n,
     historyRpc: 'https://eth.api.pocket.network',
   },
   base: {
     blocksPerSecond: 5,
     pageSize: 50_000n,
+    confirmations: 10n,
     spareHistoryRpc: 'https://base.api.pocket.network',
   },
   optimism: {
     blocksPerSecond: 0.5,
     pageSize: 10_000n,
+    confirmations: 1n,
     spareHistoryRpc: 'https://op.api.pocket.network',
   },
   arbitrum: {
     blocksPerSecond: 4,
     pageSize: 2_000_000n,
+    confirmations: 8n,
     spareHistoryRpc: 'https://arb-one.api.pocket.network',
   },
   bnb: {
     blocksPerSecond: 2.2,
     pageSize: 10_000n,
+    confirmations: 4n,
     historyRpc: httpsUrl(env.VITE_MOOR_HISTORY_RPC_BNB),
   },
 };
 
-/**
- * Where a chain sets no depth of its own, the scan stays about a minute behind the head, since the newest blocks can be
- * undone.
- */
-const CONFIRM_SECONDS = 64;
+/** What the scan saves is about a minute old. A wallet closed before that reads the minute again. */
+const SETTLED_SECONDS = 64;
 
 /** A reload reads the blocks since the last save again; three hours of them are one request to most nodes. */
 const SAVE_SECONDS = 3 * 3600;
@@ -171,7 +178,7 @@ function deployed(id: LiveChainId): PoolChain | null {
   const {
     blocksPerSecond,
     pageSize,
-    confirmations = BigInt(Math.ceil(CONFIRM_SECONDS * blocksPerSecond)),
+    confirmations,
     historyRpc = null,
     spareHistoryRpc = null,
   } = SCAN[id];
@@ -191,6 +198,7 @@ function deployed(id: LiveChainId): PoolChain | null {
     swap: { kind: 'uniswap', ...UNISWAP[id] },
     proving: provingFiles(provingBase),
     confirmations,
+    settledAfter: BigInt(Math.ceil(SETTLED_SECONDS * blocksPerSecond)),
     blocksPerSecond,
     pageSize,
     saveEvery: BigInt(Math.ceil(SAVE_SECONDS * blocksPerSecond)),
@@ -224,6 +232,7 @@ function local(chain: LocalChain): PoolChain {
     proving: { wasm: '/__moor/proving/joinsplit.wasm', zkey: '/__moor/proving/joinsplit.zkey' },
     // A local node does not reorg.
     confirmations: 0n,
+    settledAfter: 0n,
     blocksPerSecond: 1,
     pageSize: 100_000n,
     saveEvery: 100_000n,

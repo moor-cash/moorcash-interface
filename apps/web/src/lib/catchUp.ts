@@ -16,7 +16,7 @@ export type Arriving = {
 };
 
 /** A wait shorter than this needs no notice of its own. */
-const SHORT_WAIT_SECONDS = 15;
+const SHORT_WAIT_SECONDS = 5;
 
 /** Seconds the scan stays behind the chain's head, so that new money shows after them (poolChains.ts). */
 const waitOn = (chain: ChainId) => {
@@ -26,7 +26,7 @@ const waitOn = (chain: ChainId) => {
 export const waitIsLong = (chain: ChainId) => waitOn(chain) > SHORT_WAIT_SECONDS;
 /** How long new money takes to show, to end a sentence with. */
 export const waitText = (chain: ChainId) =>
-  waitIsLong(chain) ? 'about a minute' : 'a few seconds';
+  waitIsLong(chain) ? 'about 15 seconds' : 'a few seconds';
 
 /** The result line of a deposit. */
 export const depositedText = (amount: string, chain: ChainId) =>
