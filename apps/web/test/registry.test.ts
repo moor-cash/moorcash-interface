@@ -68,7 +68,7 @@ describe('a relayer that answers but cannot send', () => {
     vi.unstubAllGlobals();
   });
 
-  it('is not offered for five minutes, then is again', async () => {
+  it('is not offered for the time given, then is again', async () => {
     vi.useFakeTimers();
     const body = JSON.stringify({ version: 1, fees: { '4663': { [token]: '1' } } });
     vi.stubGlobal('fetch', () => Promise.resolve(new Response(body)));
@@ -76,11 +76,11 @@ describe('a relayer that answers but cannot send', () => {
     const other = { ...relayer, address: `0x${'d'.repeat(40)}` };
     expect(await offeredFees(relayer)).not.toBeNull();
 
-    setRelayerAside(relayer.address.toLowerCase());
+    setRelayerAside(relayer.address.toLowerCase(), 60);
     expect(await offeredFees(relayer)).toBeNull();
     expect(await offeredFees(other)).not.toBeNull();
 
-    vi.advanceTimersByTime(5 * 60_000);
+    vi.advanceTimersByTime(60_000);
     expect(await offeredFees(relayer)).not.toBeNull();
   });
 });

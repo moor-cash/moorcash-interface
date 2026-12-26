@@ -1178,7 +1178,8 @@ export async function openLocalPool(
       else if (e.type === 'submitted') progress('Waiting for the network');
       else if (e.type === 'failover') {
         progress(`Relayer ${short(e.relayer.address)} did not send it`);
-        if (CANNOT_SEND.has(e.error.code)) setRelayerAside(e.relayer.address);
+        const seconds = CANNOT_SEND[e.error.code];
+        if (seconds) setRelayerAside(e.relayer.address, seconds);
       }
     };
     const relayClient = new RelayClient({
@@ -2065,13 +2066,16 @@ async function openScan(
   }
 }
 
-/** A relayer that answers this way will turn the next transaction down too. */
-const CANNOT_SEND: ReadonlySet<RelayError['code']> = new Set([
-  'unavailable',
-  'insufficient_relayer_balance',
-  'gas_price_too_high',
-  'paused',
-]);
+/**
+ * Answers after which a relayer will turn the next transaction down too, with the seconds that is likely to last. A
+ * node that is out of reach is often back within the minute; a wallet waits for someone to fill it.
+ */
+const CANNOT_SEND: Partial<Record<RelayError['code'], number>> = {
+  unavailable: 60,
+  insufficient_relayer_balance: 300,
+  gas_price_too_high: 300,
+  paused: 300,
+};
 
 const FROM_WALLET = 'You can send it from your wallet, which then shows as the sender.';
 

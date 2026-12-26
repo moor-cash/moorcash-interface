@@ -4,7 +4,7 @@ description: A private balance next to your normal wallet, run by contracts nobo
 slug: what-is-moor
 group:
 order: 2
-updated: 2026-12-24
+updated: 2026-12-26
 ---
 
 # What is Moor

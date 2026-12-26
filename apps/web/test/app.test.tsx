@@ -193,7 +193,7 @@ describe('pages inside the app', () => {
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Terms of Use' }),
     ).toBeInTheDocument();
-    expect(screen.getByText('Last Updated: December 25, 2026')).toBeInTheDocument();
+    expect(screen.getByText('Last Updated: December 26, 2026')).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /Risk Policy/ })).toBeNull();
     expect(document.title).toBe('Terms of Use');
 

@@ -324,13 +324,11 @@ export async function readActiveRelayers(
 let stakedListings: LocalRelayer[] = [];
 export const registryRelayers = () => stakedListings;
 
-/** How long a relayer that answers but cannot send, with an empty wallet or paused, is not offered. */
-const ASIDE_MS = 5 * 60_000;
 const asideUntil = new Map<string, number>();
 
 /** Leaves a relayer out for a while, so the next try goes to another one or to the user's own wallet. */
-export function setRelayerAside(address: string) {
-  asideUntil.set(address.toLowerCase(), Date.now() + ASIDE_MS);
+export function setRelayerAside(address: string, seconds: number) {
+  asideUntil.set(address.toLowerCase(), Date.now() + seconds * 1000);
 }
 
 /** The fees `relayer` publishes; null when they cannot be read or it is set aside. */

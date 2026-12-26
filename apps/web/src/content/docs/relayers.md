@@ -4,7 +4,7 @@ description: Who sends your private transaction to the chain, how the app picks 
 slug: relayers
 group:
 order: 6
-updated: 2026-12-21
+updated: 2026-12-26
 ---
 
 # Relayers
@@ -23,7 +23,7 @@ This is how it works once the registry is deployed. Until then the app asks Moor
 4. Your browser builds the proof with that relayer's fee in it and sends the proof to the relayer.
 5. The app checks the chain to confirm the transaction went through. It does not take the relayer's word for it.
 
-If that relayer fails, the app tries the next one in the draw. If the next one charges more, the app shows you the old and the new fee and waits for you to agree.
+If that relayer fails, the app tries the next one in the draw. If the next one charges more, the app shows you the old and the new fee and waits for you to agree. If none is left to try, nothing is sent, and the app offers to send from your own wallet.
 
 You can also pin a relayer by hand in Settings.
 

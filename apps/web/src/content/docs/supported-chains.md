@@ -4,7 +4,7 @@ description: The six EVM chains Moor is planned for, the order they come in, and
 slug: supported-chains
 group:
 order: 7
-updated: 2026-12-24
+updated: 2026-12-26
 ---
 
 # Supported chains
