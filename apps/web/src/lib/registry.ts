@@ -324,9 +324,25 @@ export async function readActiveRelayers(
 let stakedListings: LocalRelayer[] = [];
 export const registryRelayers = () => stakedListings;
 
-/** `active` with the fees each one publishes; one whose fees cannot be read is left out. */
+/** How long a relayer that answers but cannot send, with an empty wallet or paused, is not offered. */
+const ASIDE_MS = 5 * 60_000;
+const asideUntil = new Map<string, number>();
+
+/** Leaves a relayer out for a while, so the next try goes to another one or to the user's own wallet. */
+export function setRelayerAside(address: string) {
+  asideUntil.set(address.toLowerCase(), Date.now() + ASIDE_MS);
+}
+
+/** The fees `relayer` publishes; null when they cannot be read or it is set aside. */
+export const offeredFees = async (
+  { address, url }: Pick<ActiveRelayer, 'address' | 'url'>,
+  allowHttp = false,
+): Promise<FeeDoc | null> =>
+  Date.now() < (asideUntil.get(address.toLowerCase()) ?? 0) ? null : fetchFees(url, allowHttp);
+
+/** `active` with the fees each one publishes; one without any to offer is left out. */
 async function withFees(active: ActiveRelayer[]): Promise<StakedRelayer[]> {
-  const docs = await Promise.all(active.map((r) => fetchFees(r.url)));
+  const docs = await Promise.all(active.map((r) => offeredFees(r)));
   stakedListings = active.flatMap((r, i) => {
     const doc = docs[i];
     return doc
@@ -369,7 +385,7 @@ async function loadLocalRelayers() {
     : relayer
       ? [{ ...relayer, staked: 0n }]
       : [];
-  const docs = await Promise.all(active.map((r) => fetchFees(r.url, true)));
+  const docs = await Promise.all(active.map((r) => offeredFees(r, true)));
   const chainKey = String(LOCAL_CHAIN.chainId);
   localListings = active.flatMap((r, i) => {
     const doc = docs[i];
@@ -398,10 +414,22 @@ let lastAttempt = 0;
 let localAttempt = 0;
 let inFlight = false;
 const listeners = new Set<() => void>();
+/** Fees follow the gas price and relayers come and go, so a page in front of someone keeps up with both. */
+const keepUp = () => {
+  if (document.visibilityState === 'visible') void refreshRegistry();
+};
+let ticking: ReturnType<typeof setInterval> | undefined;
 const subscribe = (l: () => void) => {
+  if (listeners.size === 0) {
+    ticking = setInterval(keepUp, REFRESH_MS / 4);
+    document.addEventListener('visibilitychange', keepUp);
+  }
   listeners.add(l);
   return () => {
     listeners.delete(l);
+    if (listeners.size > 0) return;
+    clearInterval(ticking);
+    document.removeEventListener('visibilitychange', keepUp);
   };
 };
 const publish = (next: typeof state) => {
@@ -409,8 +437,12 @@ const publish = (next: typeof state) => {
   listeners.forEach((l) => l());
 };
 
-/** Reads the relayers and their fees again, at most once a minute. A failed refresh keeps the last list it read. */
-export async function refreshRegistry() {
+/**
+ * Reads the relayers and their fees again, at most once a minute unless one of them just proved the last list wrong.
+ * A failed refresh keeps the last list it read.
+ */
+export async function refreshRegistry({ now = false } = {}) {
+  if (now) lastAttempt = localAttempt = 0;
   if (
     import.meta.env.DEV &&
     (LOCAL_CHAIN?.registry || LOCAL_CHAIN?.relayer) &&

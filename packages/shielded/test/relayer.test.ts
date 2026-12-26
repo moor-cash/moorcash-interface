@@ -162,6 +162,7 @@ async function relayer(
     let body = '';
     req.on('data', (chunk: Buffer) => (body += chunk.toString()));
     req.on('end', () => {
+      if (req.url === '/base/health') return json(res, 200, { status: 'ok' });
       inFlight++;
       maxInFlight = Math.max(maxInFlight, inFlight);
       res.on('close', () => inFlight--);
@@ -219,6 +220,12 @@ function scripted(picks: bigint[], bounds: bigint[] = []) {
 /** A relayer whose POST always fails with a 503, so the client fails over without the notes being exposed. */
 const down: Handler = (_req, _body, res) =>
   json(res, 503, { error: { code: 'unavailable', message: 'down' } });
+
+/** Refuses the fee offered and names the one asked for now. */
+const tooLow =
+  (requiredFee: string): Handler =>
+  (_req, _body, res) =>
+    json(res, 400, { error: { code: 'fee_too_low', message: 'gas has risen', requiredFee } });
 
 /** `versions` gives each successive prepare() its nullifiers; the last one repeats. */
 function request(versions: (readonly [bigint, bigint, bigint])[] = [[1n, 2n, 3n]]) {
@@ -782,6 +789,90 @@ describe('RelayClient', () => {
     expect(dear.posts).toHaveLength(0);
     expect(req.prepares).toEqual([100n]);
     expect(req.released).toEqual([100n]);
+  });
+
+  it('asks a relayer again at the fee it names once gas has risen, after the others and with a yes', async () => {
+    const accept = accepting();
+    let refusals = 0;
+    const risen = await relayer(100n, (req, body, res) =>
+      refusals++ === 0 ? tooLow('130')(req, body, res) : accept(req, body, res),
+    );
+    const other = await relayer(110n, down);
+    const asked: FeeIncrease[] = [];
+    const req = request();
+    const result = await client([risen, other], [], 2_000, {
+      randomBelow: scripted([0n]),
+      confirmFeeIncrease: (increase) => {
+        asked.push(increase);
+        return Promise.resolve(true);
+      },
+    }).submit(req);
+    expect(result.relayer).toBe(risen.listing);
+    expect(req.prepares).toEqual([100n, 110n, 130n]);
+    expect(asked.map(({ previousFee, newFee }) => [previousFee, newFee])).toEqual([
+      [100n, 110n],
+      [110n, 130n],
+    ]);
+  });
+
+  it('asks a relayer again once only, and never above what the pool allows', async () => {
+    let fee = 100;
+    const greedy = await relayer(100n, (...call) => tooLow(String((fee += 50)))(...call));
+    const req = request();
+    await expect(client([greedy], [], 2_000).submit(req)).rejects.toMatchObject({
+      code: 'fee_too_low',
+    });
+    expect(req.prepares).toEqual([100n, 150n]);
+
+    const capped = await relayer(100n, tooLow('201'));
+    const once = request();
+    await expect(
+      client([capped], [], 2_000, { maxRelayerFee: 200n }).submit(once),
+    ).rejects.toMatchObject({ code: 'fee_too_low' });
+    expect(once.prepares).toEqual([100n]);
+  });
+
+  it('hands nothing to a relayer that does not answer, and frees the notes when none does', async () => {
+    const gone = await relayer(100n, accepting());
+    const server = servers.at(-1)!;
+    server.closeAllConnections();
+    await new Promise((closed) => server.close(closed));
+    const up = await relayer(110n, accepting());
+    const both = request();
+    const order = client([gone, up], [], 2_000, { randomBelow: scripted([0n]) });
+    expect((await order.submit(both)).relayer).toBe(up.listing);
+
+    const alone = request();
+    await expect(client([gone], [], 2_000).submit(alone)).rejects.toMatchObject({
+      code: 'network',
+    });
+    expect(gone.posts).toHaveLength(0);
+    expect(alone.released).toEqual([100n]);
+  });
+
+  it('asks a relayer that went silent again before it gives up', async () => {
+    const accept = accepting();
+    let posts = 0;
+    const slow = await relayer(100n, (req, body, res) => {
+      if (req.method === 'POST' && ++posts === 1) return;
+      accept(req, body, res);
+    });
+    const req = request();
+    const result = await client([slow], [], 200).submit(req);
+    expect(result.relayer).toBe(slow.listing);
+    expect(req.prepares).toEqual([100n]);
+  });
+
+  it('frees the notes when a relayer that went silent says no the second time', async () => {
+    let asked = 0;
+    const refuses = await relayer(100n, (r, b, res) => {
+      if (++asked > 1) down(r, b, res);
+    });
+    const refused = request();
+    await expect(client([refuses], [], 200).submit(refused)).rejects.toMatchObject({
+      code: 'unavailable',
+    });
+    expect(refused.released).toEqual([100n]);
   });
 
   it('treats a missing or failing confirmation as a no', async () => {

@@ -100,6 +100,7 @@ import {
 } from './feeRoute';
 import { bestRoute, quoteLegs, type Route } from './route';
 import { markBypassing, wentThroughRouter } from '../lib/bypass';
+import { refreshRegistry, setRelayerAside } from '../lib/registry';
 import { waitText } from '../lib/catchUp';
 import { countDown, scanDelay } from '../lib/countdown';
 import { senderNow, sendFrom, walletTransport } from '../lib/walletSender';
@@ -1175,8 +1176,10 @@ export async function openLocalPool(
     const onProgress = (e: RelayProgress) => {
       if (e.type === 'sending') progress(`Sending through relayer ${short(e.relayer.address)}`);
       else if (e.type === 'submitted') progress('Waiting for the network');
-      else if (e.type === 'failover')
-        progress(`Relayer ${short(e.relayer.address)} missed it, trying the next one`);
+      else if (e.type === 'failover') {
+        progress(`Relayer ${short(e.relayer.address)} did not send it`);
+        if (CANNOT_SEND.has(e.error.code)) setRelayerAside(e.relayer.address);
+      }
     };
     const relayClient = new RelayClient({
       relayers,
@@ -1217,7 +1220,10 @@ export async function openLocalPool(
         tx: result.tx,
       };
     } catch (e) {
-      if (e instanceof RelayError && e.reason) await scanner.sync().catch(() => undefined);
+      if (e instanceof RelayError) {
+        void refreshRegistry({ now: true });
+        if (e.reason) await scanner.sync().catch(() => undefined);
+      }
       throw readable(e);
     }
   };
@@ -2059,12 +2065,35 @@ async function openScan(
   }
 }
 
+/** A relayer that answers this way will turn the next transaction down too. */
+const CANNOT_SEND: ReadonlySet<RelayError['code']> = new Set([
+  'unavailable',
+  'insufficient_relayer_balance',
+  'gas_price_too_high',
+  'paused',
+]);
+
+const FROM_WALLET = 'You can send it from your wallet, which then shows as the sender.';
+
 function relayMessage(e: RelayError): string {
   switch (e.code) {
     case 'fee_increase_declined':
       return 'Stopped before a pricier relayer. Nothing was sent.';
     case 'unknown_outcome':
-      return 'A relayer may still send this. Check your balance in a minute before you try again.';
+      return e.reason
+        ? 'This went through, but the relayer never confirmed it. Your balance will catch up shortly.'
+        : 'The relayer went silent and may still send this. If it does not, the money is free again in 10 minutes.';
+    case 'network':
+      return `The relayer is not answering. Nothing was sent. ${FROM_WALLET}`;
+    case 'unavailable':
+    case 'insufficient_relayer_balance':
+    case 'gas_price_too_high':
+    case 'paused':
+      return `The relayer cannot send anything right now. Nothing was sent. ${FROM_WALLET}`;
+    case 'fee_too_low':
+      return 'Gas went up past the relayer fee. Nothing was sent. Try again.';
+    case 'deadline_too_soon':
+      return 'The clock on this device is wrong. Nothing was sent. Set the clock, then try again.';
     case 'conflict':
       return 'Your notes changed while this was being sent. Try again.';
     default:

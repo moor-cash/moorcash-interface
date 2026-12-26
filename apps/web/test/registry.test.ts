@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { encodeAggregate3, decodeAggregate3, hexWord } from '../src/lib/onchain';
 import {
@@ -6,7 +6,9 @@ import {
   decodeRelayerInfo,
   feeUrl,
   firstRelayer,
+  offeredFees,
   parseFees,
+  setRelayerAside,
 } from '../src/lib/registry';
 
 const token = '0x' + 'a'.repeat(40);
@@ -57,6 +59,29 @@ describe("Moor's own relayer before the registry", () => {
     expect(firstRelayer(null, token, '')).toBeNull();
     expect(firstRelayer(null, token, undefined)).toBeNull();
     expect(firstRelayer(null, 'relay', url)).toBeNull();
+  });
+});
+
+describe('a relayer that answers but cannot send', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('is not offered for five minutes, then is again', async () => {
+    vi.useFakeTimers();
+    const body = JSON.stringify({ version: 1, fees: { '4663': { [token]: '1' } } });
+    vi.stubGlobal('fetch', () => Promise.resolve(new Response(body)));
+    const relayer = { address: `0x${'C'.repeat(40)}`, url: 'https://relay.example' };
+    const other = { ...relayer, address: `0x${'d'.repeat(40)}` };
+    expect(await offeredFees(relayer)).not.toBeNull();
+
+    setRelayerAside(relayer.address.toLowerCase());
+    expect(await offeredFees(relayer)).toBeNull();
+    expect(await offeredFees(other)).not.toBeNull();
+
+    vi.advanceTimersByTime(5 * 60_000);
+    expect(await offeredFees(relayer)).not.toBeNull();
   });
 });
 

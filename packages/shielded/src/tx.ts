@@ -298,7 +298,7 @@ export interface TransactionBuilderOptions {
   /** A synced scanner for this account and pool: the tree to prove against and the notes to spend. */
   scanner: Scanner;
   prover: Prover;
-  /** Seconds a prepared transaction stays valid (ExtData.deadline); default one hour. */
+  /** Seconds a prepared transaction stays valid (ExtData.deadline); by default SELF_SENT_SECONDS or RELAYED_SECONDS. */
   validFor?: bigint;
   now?: () => bigint;
   /** Holds saved before a reload (ShieldedStore.loadHolds), so notes still in flight are not picked again. */
@@ -308,6 +308,10 @@ export interface TransactionBuilderOptions {
 }
 
 const MAX_MAIN_INPUTS = 2;
+/** Long enough to find the wallet and confirm there. */
+const SELF_SENT_SECONDS = 3600n;
+/** A relayer sends within seconds. One that goes silent keeps the notes held until then, since it may still send. */
+const RELAYED_SECONDS = 600n;
 const randomField = () => bytesToBigIntLE(randomBytes(64)) % BLS12_381_R;
 
 /**
@@ -972,10 +976,12 @@ export class TransactionBuilder {
 
     const swap = plan.swap && this.surplus(plan.swap, nullifiers, mainLabel);
 
+    const relayed = plan.ext.relayerFee > 0n || plan.feeFromAmount !== undefined;
     const ext: ExtData = {
       ...plan.ext,
       relayer: 0n,
-      deadline: this.now() + (this.options.validFor ?? 3600n),
+      deadline:
+        this.now() + (this.options.validFor ?? (relayed ? RELAYED_SECONDS : SELF_SENT_SECONDS)),
       ciphertextHashes: ciphertexts.map(ciphertextHash) as unknown as ExtData['ciphertextHashes'],
       swapDataHash: swap ? swapDataHash(swap.data) : 0n,
     };

@@ -15,8 +15,9 @@ type Props = {
 };
 
 /**
- * Asked when the relayer for a transaction fails and the next one in the drawn order charges more (ADR-0029 S2,
- * RelayClient's confirmFeeIncrease). The wallet goes on only after a yes; an equal or lower fee never asks.
+ * Asked when a transaction goes on at a higher fee than the one accepted: the relayer failed and the next in the drawn
+ * order charges more, or gas has risen and the same one asks for more (ADR-0029 S2, RelayClient's confirmFeeIncrease).
+ * The wallet goes on only after a yes; an equal or lower fee never asks.
  */
 export function FeeIncrease({ native, previousFee, newFee, relayer, onContinue, onCancel }: Props) {
   const panel = useRef<HTMLDivElement>(null);
@@ -60,11 +61,11 @@ export function FeeIncrease({ native, previousFee, newFee, relayer, onContinue, 
         aria-describedby="fee-up-text"
       >
         <header className="sheet__head">
-          <h2 id="fee-up-title">The next relayer costs more</h2>
+          <h2 id="fee-up-title">Sending this now costs more</h2>
         </header>
         <p className="sheet__lead" id="fee-up-text">
-          The relayer for this transaction didn’t get it through. The next one in line charges a
-          higher fee.
+          The fee you accepted no longer gets it sent. Either gas went up, or the next relayer in
+          line charges more.
         </p>
         <dl className="sheet__rows">
           <div>
@@ -90,9 +91,7 @@ export function FeeIncrease({ native, previousFee, newFee, relayer, onContinue, 
         <button type="button" className="act act--quiet" onClick={leave} autoFocus>
           Stop here
         </button>
-        <p className="sheet__gas">
-          If you stop, no other relayer is tried. The fee comes from your private {native}.
-        </p>
+        <p className="sheet__gas">If you stop, nobody else is asked to send it.</p>
       </div>
     </div>,
     document.body,

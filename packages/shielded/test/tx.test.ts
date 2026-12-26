@@ -250,6 +250,8 @@ describe('transaction builder', () => {
     expect(tx.fees.relayerFee).toBe(2n * 10n ** 15n);
     // No MOOR fee on the relayer fee (ADR-0033 F1): the fee lane pays exactly the relayer fee.
     expect(tx.spends.map((n) => n.note.assetId)).toEqual([usdcAsset, feeAsset]);
+    // Ten minutes, where one sent from the wallet gets an hour: a silent relayer holds the notes no longer than that.
+    expect(tx.extData.deadline).toBe(1_600n);
   });
 
   it('refuses amounts the notes cannot cover', async () => {

@@ -175,6 +175,7 @@ export type RelayErrorCode =
   | 'rate_limited'
   | 'gas_price_too_high'
   | 'insufficient_relayer_balance'
+  | 'paused'
   | 'unavailable'
   | 'not_found'
   | 'internal'
@@ -193,6 +194,8 @@ export class RelayError extends Error {
     message: string,
     /** For `simulation_failed` and `reverted`: the Pool's custom error name when it could be decoded. */
     readonly reason?: string,
+    /** For `fee_too_low`: the fee the relayer asks for now. */
+    readonly requiredFee?: bigint,
   ) {
     super(message);
   }
@@ -265,6 +268,8 @@ export interface RelayResult {
 interface Attempt {
   relayer: RelayerListing;
   tx: PreparedTransaction;
+  /** It never answered, so it may have the transaction. */
+  silent?: boolean;
   /** Set once the relayer accepted the transaction. */
   ack?: { id: string; txHash: Hex };
 }
@@ -272,7 +277,8 @@ interface Attempt {
 /**
  * Sends a private send or withdrawal through one relayer at a time, picked at random within the price band, weighted
  * by stake, and then from the lowest fee up (`orderRelayers`). A failover relayer that charges more than the fee the user accepted is used
- * only after `confirmFeeIncrease` says yes. A relayer that does not accept the
+ * only after `confirmFeeIncrease` says yes. One that refuses because gas has risen is asked again after all the others,
+ * at the fee it names and under the same question. A relayer that does not accept the
  * transaction within `ackTimeoutMs`, answers with any error, or does not get it on chain within `confirmTimeoutMs`,
  * is dropped for the next one: a relayer cannot end the attempt, only the client's own checks can. Success is read
  * from the pool (the nullifiers are spent), never from a relayer's status.
@@ -306,7 +312,7 @@ export class RelayClient {
     request: RelayRequest,
     order: readonly RankedRelayer[] = this.candidates(),
   ): Promise<RelayResult> {
-    const candidates = order;
+    const candidates = [...order];
     if (candidates.length === 0) {
       throw new RelayError(
         'unsupported_chain',
@@ -357,7 +363,16 @@ export class RelayClient {
       // Nobody has seen it yet, so a refusal that would meet every relayer ends the attempt before any of them does.
       if (attempts.length === 0) {
         try {
-          await this.options.pool.simulate?.(tx, relayer);
+          // Found out before it is handed over, a dead relayer costs nothing: afterwards the notes would stay held.
+          const [answers] = await Promise.all([
+            this.answers(relayer),
+            this.options.pool.simulate?.(tx, relayer),
+          ]);
+          if (!answers) {
+            last = new RelayError('network', 'the relayer does not answer');
+            this.emit({ type: 'failover', relayer, error: last });
+            continue;
+          }
         } catch (error) {
           if (error instanceof RelayError && RELAYER_FAULTS.has(error.reason ?? '')) {
             last = error;
@@ -381,17 +396,71 @@ export class RelayClient {
       } catch (error) {
         const relayError = asRelayError(error);
         // No answer is not a no: the relayer may have the transaction and send it.
-        if (relayError.code === 'timeout' || relayError.code === 'network') maybeSent = true;
+        current.silent = !current.ack && isSilence(relayError);
+        if (current.silent) maybeSent = true;
         if (maybeSent) {
           const landed = await this.landed(attempts);
           if (landed) return landed;
         }
         last = relayError;
         this.emit({ type: 'failover', relayer, error: relayError });
+        const raised = this.raisedFee(relayError, fee);
+        const askedBefore = attempts.filter((a) => a.relayer === relayer).length > 1;
+        if (raised !== undefined && !askedBefore) candidates.push({ relayer, fee: raised });
       }
     }
-    if (tx && !maybeSent) request.release?.(tx);
+    if (attempts.some((a) => a.silent)) {
+      const answer = await this.askSilent(attempts);
+      if ('txHash' in answer) return answer;
+      last = answer;
+    }
+    if (tx && !attempts.some((a) => a.silent || a.ack)) request.release?.(tx);
     throw last ?? new RelayError('unknown', 'no relayer accepted the transaction');
+  }
+
+  /**
+   * Once nobody is left to try, hands the relayers that never answered the same transaction again. One that has it
+   * answers with the job it already runs, so it is not sent twice, and a no means it was never sent. The error is
+   * `unknown_outcome` while any of them stays silent.
+   */
+  private async askSilent(attempts: readonly Attempt[]): Promise<RelayResult | RelayError> {
+    let last: RelayError | undefined;
+    for (const attempt of attempts) {
+      for (let tries = 0; attempt.silent && tries < SILENT_RETRIES; tries++) {
+        await sleep(this.options.pollIntervalMs ?? 1_000);
+        try {
+          attempt.ack = await this.post(attempt.relayer, attempt.tx);
+          attempt.silent = false;
+          const txHash = await this.awaitConfirmation(attempt.relayer, attempt.ack, attempt.tx);
+          return { relayer: attempt.relayer, id: attempt.ack.id, txHash, tx: attempt.tx };
+        } catch (error) {
+          last = asRelayError(error);
+          attempt.silent = !attempt.ack && isSilence(last);
+        }
+      }
+    }
+    const landed = await this.landed(attempts);
+    if (landed) return landed;
+    if (last && !attempts.some((a) => a.silent)) return last;
+    return new RelayError('unknown_outcome', 'a silent relayer may still send the transaction');
+  }
+
+  /** Whether the relayer answers at all, whatever it says. */
+  private async answers(relayer: RelayerListing): Promise<boolean> {
+    try {
+      const url = endpoint(relayer.url, '/health', this.options.allowHttp);
+      await this.request(url, { method: 'GET' }, this.options.requestTimeoutMs ?? 5_000);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /** The higher fee a relayer asks for in place of `fee`, unless the pool would refuse it. */
+  private raisedFee({ code, requiredFee }: RelayError, fee: bigint): bigint | undefined {
+    if (code !== 'fee_too_low' || requiredFee === undefined || requiredFee <= fee) return undefined;
+    const { maxRelayerFee } = this.options;
+    return maxRelayerFee === undefined || requiredFee <= maxRelayerFee ? requiredFee : undefined;
   }
 
   private emit(event: RelayProgress): void {
@@ -792,7 +861,18 @@ function errorFrom(status: number, json: unknown): RelayError {
   const message =
     typeof error?.message === 'string' ? error.message : `the relayer answered HTTP ${status}`;
   const reason = typeof error?.reason === 'string' ? error.reason : undefined;
-  return new RelayError(code, message, reason);
+  const { requiredFee } = error ?? {};
+  const required =
+    typeof requiredFee === 'string' && /^[0-9]{1,39}$/.test(requiredFee)
+      ? BigInt(requiredFee)
+      : undefined;
+  return new RelayError(code, message, reason, required);
+}
+
+const SILENT_RETRIES = 2;
+
+function isSilence({ code }: RelayError): boolean {
+  return code === 'timeout' || code === 'network';
 }
 
 function asRelayError(error: unknown): RelayError {
