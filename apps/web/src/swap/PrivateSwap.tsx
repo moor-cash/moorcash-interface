@@ -96,8 +96,8 @@ function PrivateSwapForm() {
   const live = usePoolLive();
   const native = chainOf(chain).native;
   const resume = kept?.chain === chain ? kept : null;
-  const [from, setFrom] = useState<Symbol>(resume?.from ?? stableFor(chain));
-  const [to, setTo] = useState<Symbol>(resume?.to ?? native);
+  const [from, setFrom] = useState<Symbol>(resume?.from ?? native);
+  const [to, setTo] = useState<Symbol>(resume?.to ?? stableFor(chain));
   // The Buy side starts empty; `to` only holds a placeholder until the first pick.
   const [toPicked, setToPicked] = useState(resume?.toPicked ?? false);
   const [amount, setAmount] = useState(resume?.amount ?? '');
@@ -119,11 +119,11 @@ function PrivateSwapForm() {
   // Who that swap pays by username, remembered once each has the money.
   const owed = useRef<{ address: string; name: string }[]>([]);
   useChainReset((c) => {
-    const stable = stableFor(c);
+    const sold = chainOf(c).native;
     const picked = carriedPick(c, 'Buy token');
-    setFrom(stable);
-    setTo(picked && picked !== stable ? picked : chainOf(c).native);
-    setToPicked(!!picked && picked !== stable);
+    setFrom(sold);
+    setTo(picked && picked !== sold ? picked : stableFor(c));
+    setToPicked(!!picked && picked !== sold);
     setAmount('');
     setSendOn(false);
     setRecipients([{ address: '', amount: '' }]);

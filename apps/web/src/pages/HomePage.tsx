@@ -37,9 +37,9 @@ import '../home/phone.css';
 const HEADLINE = ['Swap', 'anything,', 'privately.'];
 
 function SwapCard() {
-  // Same opening pair as the app on Robinhood Chain: its stable in, its native coin out.
-  const [from, setFrom] = useState<Symbol>('USDG');
-  const [to, setTo] = useState<Symbol>('ETH');
+  // Same opening pair as the app on Robinhood Chain: its native coin in, its stable out.
+  const [from, setFrom] = useState<Symbol>('ETH');
+  const [to, setTo] = useState<Symbol>('USDG');
   // The Buy side starts empty, as in the app; `to` only holds a placeholder until the first pick.
   const [toPicked, setToPicked] = useState(false);
   const [amount, setAmount] = useState('');

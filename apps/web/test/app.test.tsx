@@ -108,6 +108,7 @@ describe('app without a deployed pool', () => {
     render(<App />);
     await act(() => Promise.resolve());
     fireEvent.click(screen.getByRole('tab', { name: 'Swap' }));
+    expect(screen.getByRole('button', { name: /^Sell token:/ })).toHaveTextContent('ETH');
     expect(screen.queryByRole('switch', { name: /mode/i })).toBeNull();
     expect(screen.queryByRole('tab', { name: 'Limit' })).toBeNull();
     expect(screen.queryByText(/Public swap/i)).toBeNull();
