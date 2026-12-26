@@ -61,7 +61,11 @@ export function useLocalAction() {
     // A send to one's own Moor address is change to the engine and adds no history entry, so the newest one is
     // only this action's when it changed.
     const before = entry && 'engine' in entry ? entry.engine(localPool) : undefined;
-    const result = await act(localPool);
+    const result = await act(localPool).catch((e: unknown) => {
+      // It can have gone through all the same, and then the balance on screen has to say so.
+      void syncLocal().catch(() => 0);
+      throw e;
+    });
     setDone(result);
     void busyWith(readBack(localPool, result, entry, before)).catch(() => undefined);
   };

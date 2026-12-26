@@ -445,12 +445,13 @@ export class RelayClient {
     return new RelayError('unknown_outcome', 'a silent relayer may still send the transaction');
   }
 
-  /** Whether the relayer answers at all, whatever it says. */
+  /** Whether the relayer answers at all, whatever it says. An error page of the server in front of it is no answer. */
   private async answers(relayer: RelayerListing): Promise<boolean> {
     try {
       const url = endpoint(relayer.url, '/health', this.options.allowHttp);
-      await this.request(url, { method: 'GET' }, this.options.requestTimeoutMs ?? 5_000);
-      return true;
+      const timeout = this.options.requestTimeoutMs ?? 5_000;
+      const response = await this.request(url, { method: 'GET' }, timeout);
+      return response.status < 500 || isHealth(await readJson(response));
     } catch {
       return false;
     }
@@ -501,7 +502,8 @@ export class RelayClient {
     const json = await readJson(response);
     if (!response.ok) throw errorFrom(response.status, json);
     if (!isRecord(json) || typeof json.id !== 'string' || !isHash(json.txHash)) {
-      throw new RelayError('unknown', 'the relayer answered without an id and transaction hash');
+      // Taken in, by the look of it, so this must not read as a no.
+      throw new RelayError('network', 'the relayer answered without an id and transaction hash');
     }
     return { id: json.id, txHash: json.txHash };
   }
@@ -568,8 +570,8 @@ export class RelayClient {
   }
 
   /**
-   * After a failure, while a relayer may still hold an earlier version: did one of them land after all? A version
-   * that landed through a relayer that never accepted it (it timed out) has no known hash, so the client reports
+   * After a failure, while a relayer may still hold an earlier version: did one of them land after all? A version whose
+   * answer was lost has no known hash, so its relayer is asked for it. Where that stays silent, the client reports
    * `unknown_outcome` and the app rescans instead of offering a retry.
    */
   private async landed(attempts: readonly Attempt[]): Promise<RelayResult | undefined> {
@@ -579,6 +581,11 @@ export class RelayClient {
       const accepted = attempts.find((a) => a.tx === version && a.ack);
       if (accepted?.ack) {
         return { relayer: accepted.relayer, ...accepted.ack, tx: version };
+      }
+      // Whoever sent it still knows its hash, and answers the same transaction with the job it had.
+      for (const { relayer } of attempts.filter((a) => a.tx === version && a.silent)) {
+        const ack = await this.post(relayer, version).catch(() => undefined);
+        if (ack) return { relayer, ...ack, tx: version };
       }
       throw new RelayError(
         'unknown_outcome',
@@ -850,13 +857,22 @@ async function readJson(response: Response): Promise<unknown> {
   }
 }
 
+/** What a relayer says at /health, in good shape or not. */
+function isHealth(json: unknown): boolean {
+  return isRecord(json) && (typeof json.status === 'string' || isRecord(json.error));
+}
+
+/**
+ * A relayer names a code in every refusal. A server error without one comes from the server in front of it, which may
+ * have passed the request on before it lost the answer: that counts as silence.
+ */
 function errorFrom(status: number, json: unknown): RelayError {
   const error = isRecord(json) && isRecord(json.error) ? json.error : undefined;
   const code =
     typeof error?.code === 'string'
       ? (error.code as RelayErrorCode)
       : status >= 500
-        ? 'unavailable'
+        ? 'network'
         : 'unknown';
   const message =
     typeof error?.message === 'string' ? error.message : `the relayer answered HTTP ${status}`;
@@ -878,9 +894,12 @@ function isSilence({ code }: RelayError): boolean {
   return code === 'timeout' || code === 'network';
 }
 
-/** A relayer gives these answers before it reads the request, so they say nothing about a transaction it already has. */
+/**
+ * These answers come before the relayer reads the request, or from the server in front of it (`unknown`), so they say
+ * nothing about a transaction the relayer already has.
+ */
 function isUnread({ code }: RelayError): boolean {
-  return code === 'rate_limited' || code === 'paused';
+  return code === 'rate_limited' || code === 'paused' || code === 'unknown';
 }
 
 function asRelayError(error: unknown): RelayError {

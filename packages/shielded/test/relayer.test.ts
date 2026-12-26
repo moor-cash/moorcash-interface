@@ -98,6 +98,7 @@ interface MockRelayer {
   listing: RelayerListing;
   posts: unknown[];
   statusCalls: number;
+  health: Handler;
 }
 
 const servers: Server[] = [];
@@ -157,12 +158,13 @@ async function relayer(
     listing: { address: zeroAddress, url: '', stake, feeByChain: {} },
     posts: [],
     statusCalls: 0,
+    health: (_req, _body, res) => json(res, 200, { status: 'ok' }),
   };
   const server = createServer((req, res) => {
     let body = '';
     req.on('data', (chunk: Buffer) => (body += chunk.toString()));
     req.on('end', () => {
-      if (req.url === '/base/health') return json(res, 200, { status: 'ok' });
+      if (req.url === '/base/health') return mock.health(req, body, res);
       inFlight++;
       maxInFlight = Math.max(maxInFlight, inFlight);
       res.on('close', () => inFlight--);
@@ -484,10 +486,9 @@ describe('relayBody', () => {
 describe('RelayClient', () => {
   it('asks often at first, so a transaction that confirmed is not waited for', async () => {
     const r = await relayer(100n, accepting(['submitted', 'submitted']));
-    const started = Date.now();
+    // At the slow pace alone this would run into the test's time limit.
     await client([r], [], 2_000, { pollIntervalMs: 30_000 }).submit(request());
     expect(r.statusCalls).toBe(3);
-    expect(Date.now() - started).toBeLessThan(2_000);
   });
 
   it('sends to the only relayer in the band and polls until confirmed', async () => {
@@ -897,6 +898,73 @@ describe('RelayClient', () => {
       expect(req.released).toEqual([]);
     },
   );
+
+  describe('behind a server that puts up its own error page', () => {
+    const page =
+      (status: number): Handler =>
+      (_req, _body, res) => {
+        res.writeHead(status, { 'content-type': 'text/html' });
+        res.end('<h1>Not the relayer</h1>');
+      };
+    /** A relayer whose first answer is lost to that page, and which gives `later` from then on. */
+    const lost = (status: number, later: Handler) => {
+      let posts = 0;
+      return relayer(100n, (req, body, res) =>
+        (req.method === 'POST' && ++posts === 1 ? page(status) : later)(req, body, res),
+      );
+    };
+
+    it.each([502, 504, 200])(
+      'finds a transaction whose answer was lost to a %i',
+      async (status) => {
+        const behind = await lost(status, accepting());
+        const req = request();
+        const result = await client([behind]).submit(req);
+        expect(result.relayer).toBe(behind.listing);
+        expect(behind.posts).toHaveLength(2);
+        expect(behind.posts[1]).toEqual(behind.posts[0]);
+        expect(req.prepares).toEqual([100n]);
+        expect(req.released).toEqual([]);
+      },
+    );
+
+    it('finds the hash of a transaction that landed before the page came up', async () => {
+      const answer = accepting();
+      let posts = 0;
+      const behind = await relayer(100n, (req, body, res) => {
+        if (req.method !== 'POST' || ++posts > 1) return answer(req, body, res);
+        land(body);
+        page(504)(req, body, res);
+      });
+      const req = request();
+      const result = await client([behind]).submit(req);
+      expect(result).toMatchObject({ relayer: behind.listing, txHash: HASH });
+      expect(behind.posts).toHaveLength(2);
+      expect(req.released).toEqual([]);
+    });
+
+    it.each([502, 403])('keeps the notes reserved while it only gets a %i', async (status) => {
+      const behind = await lost(502, page(status));
+      const req = request();
+      await expect(client([behind]).submit(req)).rejects.toMatchObject({ code: 'unknown_outcome' });
+      expect(req.released).toEqual([]);
+    });
+
+    it('is told before it hands anything over that the relayer is gone', async () => {
+      const gone = await relayer(100n, accepting());
+      gone.health = page(502);
+      const req = request();
+      await expect(client([gone]).submit(req)).rejects.toMatchObject({ code: 'network' });
+      expect(gone.posts).toHaveLength(0);
+      expect(req.released).toEqual([100n]);
+    });
+
+    it('still asks a relayer that says itself that it is in bad shape', async () => {
+      const weak = await relayer(100n, accepting());
+      weak.health = (_req, _body, res) => json(res, 503, { status: 'degraded' });
+      expect((await client([weak]).submit(request())).relayer).toBe(weak.listing);
+    });
+  });
 
   it('treats a missing or failing confirmation as a no', async () => {
     const cheap = await relayer(100n, down);
