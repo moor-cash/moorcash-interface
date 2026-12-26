@@ -1,6 +1,6 @@
 # Terms of Use
 
-Last Updated: December 26, 2026
+Last Updated: December 27, 2026
 
 ## Introduction
 
@@ -186,11 +186,11 @@ The text, design and graphics of the Interface belong to the Moor contributors u
 
 <!-- with usernames -->
 
-Our [Privacy Policy](/privacy-policy) explains what happens to information about you. In short, we run a server that keeps and publishes the usernames people choose to set and one that says whether Moor is working, and plan to run one relayer. None of them keeps logs of the requests it serves.
+Our [Privacy Policy](/privacy-policy) explains what happens to information about you. In short, we run a server that keeps and publishes the usernames people choose to set and one that says whether Moor is working, and one relayer. None of them keeps logs of the requests it serves.
 
 <!-- without usernames -->
 
-Our [Privacy Policy](/privacy-policy) explains what happens to information about you. In short, we run one server, which says whether Moor is working, and plan to run one relayer. Neither keeps logs of the requests it serves.
+Our [Privacy Policy](/privacy-policy) explains what happens to information about you. In short, we run one server, which says whether Moor is working, and one relayer. Neither keeps logs of the requests it serves.
 
 <!-- end -->
 

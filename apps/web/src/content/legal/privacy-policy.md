@@ -1,6 +1,6 @@
 # Privacy Policy
 
-Last Updated: December 26, 2026
+Last Updated: December 27, 2026
 
 ## Introduction
 
@@ -14,7 +14,7 @@ Moor is live on Robinhood Chain. The other chains are not open yet. This policy 
 
 <!-- with usernames -->
 
-- The Interface runs in your browser and keeps what it needs on your device. We run two small servers, one for optional usernames and one that says whether Moor is working, and plan to run one relayer, which has not started yet. None of them keeps your IP address.
+- The Interface runs in your browser and keeps what it needs on your device. We run two small servers, one for optional usernames and one that says whether Moor is working, and one relayer. None of them keeps your IP address.
 - If you set a username, our server keeps the name, a fingerprint of your Moor address and a signature, and publishes them. It never keeps the address itself. Without a username, we hold nothing about you.
 - We have no accounts, no email list, no analytics in the app, no advertising and no cookies.
 - Your browser also talks directly to services we do not run: blockchain nodes, a price feed, a trading volume feed, other relayers and the web host that serves the files. Each of them can see your IP address.
@@ -23,7 +23,7 @@ Moor is live on Robinhood Chain. The other chains are not open yet. This policy 
 
 <!-- without usernames -->
 
-- The Interface runs in your browser and keeps what it needs on your device. We run one small server, which says whether Moor is working and does not keep your IP address, and plan to run one relayer, which has not started yet. Once it does, it will see the IP address and timing of the requests it serves and keep no logs of them.
+- The Interface runs in your browser and keeps what it needs on your device. We run one small server, which says whether Moor is working, and one relayer. The relayer sees the IP address and timing of the requests it serves. Neither keeps your IP address.
 - We have no accounts, no sign-up, no email list, no analytics in the app, no advertising and no cookies.
 - Your browser also talks directly to services we do not run: blockchain nodes, a price feed, a trading volume feed, other relayers and the web host that serves the files. Each of them can see your IP address.
 - Anything you do on a blockchain is public and permanent. Moor hides some links between transactions, not all of them.
@@ -49,11 +49,11 @@ The Services have no forms, no sign-up and no contact address that sends informa
 
 <!-- with usernames -->
 
-We collect nothing automatically. The Interface does not send your wallet address, balances, keys or transaction history to us. Our usernames server receives what section 1.5 describes, and our status server only what section 1.3 describes. So will the relayer we plan to run, when the Interface picks it to send a transaction for you.
+We collect nothing automatically. The Interface does not send your wallet address, balances, keys or transaction history to us. Our usernames server receives what section 1.5 describes, and our status server only what section 1.3 describes. So does our relayer, when it sends a transaction for you.
 
 <!-- without usernames -->
 
-We collect nothing automatically. The Interface does not send your wallet address, balances, keys or transaction history to us. Our status server receives only what section 1.3 describes. So will the relayer we plan to run, when the Interface picks it to send a transaction for you.
+We collect nothing automatically. The Interface does not send your wallet address, balances, keys or transaction history to us. Our status server receives only what section 1.3 describes. So does our relayer, when it sends a transaction for you.
 
 <!-- end -->
 
