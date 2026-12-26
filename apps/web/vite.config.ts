@@ -80,15 +80,20 @@ function preloadFont(): Plugin {
 }
 
 /**
- * Build only: stops when the app is set to load the proving files from this site and they are not there. The host
- * answers a missing file with the app's own page, so a deploy without them would only fail at someone's first proof.
+ * Build only: stops when the address of the proving files is neither a path here nor an https URL, or when they should
+ * load from this site and are not there. The host answers a missing file with the app's own page, so a deploy without
+ * them would only fail at someone's first proof.
  */
 function requireProvingFiles(base: string | undefined): Plugin {
   return {
     name: 'moor-require-proving-files',
     apply: 'build',
     buildStart() {
-      if (!base?.startsWith('/')) return;
+      if (!base || base.startsWith('https://')) return;
+      // Git Bash turns "/proving" in a variable into a folder on this computer. The app would drop such a value and show
+      // every pool as not open yet.
+      if (!base.startsWith('/'))
+        this.error(`VITE_MOOR_PROVING_URL is ${base}. Use a path on this site or an https URL.`);
       const { wasm, zkey } = provingFiles(base.replace(/\/+$/, ''));
       for (const { parts, gzipped, sha256 } of [wasm, zkey]) {
         const whole = (urls: string[], read: (path: string) => Buffer) => {
