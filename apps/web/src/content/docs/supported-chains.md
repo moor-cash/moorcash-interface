@@ -54,7 +54,7 @@ Each new pool starts empty, so early users on a chain have less cover. See [How 
 
 ## The relayer registry
 
-The list of relayers for every chain lives in one registry contract on Robinhood Chain. The app reads it from there whichever chain you use. See [Relayers](/docs/relayers).
+The list of relayers for every chain will live in one registry contract on Robinhood Chain, which the app reads whichever chain you use. Until it is deployed, Moor's own relayer sends private transactions on Robinhood Chain. See [Relayers](/docs/relayers).
 
 ## Chain powers
 

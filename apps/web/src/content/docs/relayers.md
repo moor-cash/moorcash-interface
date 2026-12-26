@@ -11,9 +11,11 @@ updated: 2026-12-21
 
 A relayer sends your private transaction to the chain for you and pays its gas. Because the relayer's address appears as the sender, your own wallet stays off the transaction.
 
-Anyone can run a Relayer Agent, an agent that sends transactions and looks after itself unattended. Moor will run one too, on the same terms as everyone else: it will register and stake, burn part of its stake on every transaction, and be picked by the same random draw as the rest, with no preference. The [list](/relayers) will mark it "Run by Moor", so you can choose another one or send from your own wallet.
+For now there is one relayer, run by Moor. The others can join once the relayer registry is deployed, which needs the Moor token. Moor's relayer then registers and stakes like everyone else, burns part of its stake on every transaction, and is picked by the same random draw as the rest. You won't have to change anything. The [list](/relayers) will mark it "Run by Moor", so you can choose another one or send from your own wallet.
 
 ## How the app picks one
+
+This is how it works once the registry is deployed. Until then the app asks Moor's relayer for its fee and sends through it.
 
 1. The app reads the [relayer registry](/relayers), a contract on Robinhood Chain that lists active relayers for every chain Moor is on. To be listed, a relayer puts up a stake in the registry. On Robinhood Chain, relayers send through the registry's relay router, which burns a small part of that stake for every transaction they relay. If the app sees a relayer send around the router, it stops offering that relayer on your device.
 2. It asks each listed relayer for its fee list. That request is the same for every visitor and carries nothing about you.

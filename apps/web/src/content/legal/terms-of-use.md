@@ -362,9 +362,9 @@ The Moor contributors help where they can through public issues at https://githu
 
 ### 16.1 Who runs relayers
 
-Relayers send private transactions to the chain for you, so your own wallet does not appear as the sender. Anyone can run one. No relayer is running yet; until one is, your own wallet sends your private transactions (section 16.5). We plan to run one on the same terms as every other relayer: it will be registered and staked, burn part of its stake on every transaction, and the Interface will pick it by the same random draw, with no preference. Every other relayer is an independent operator, not our agent or partner.
+Relayers send private transactions to the chain for you, so your own wallet does not appear as the sender. We run one, and for now it is the only one. Others can join once the relayer registry is deployed (section 16.3). Ours will then be on the same terms as every other relayer: registered and staked, burning part of its stake on every transaction, and picked by the same random draw, with no preference. Every other relayer is an independent operator, not our agent or partner.
 
-Using our relayer is optional. The relayer list will mark it "Run by Moor". You can pin another relayer in Settings or send from your own wallet (section 16.5).
+Using our relayer is optional. You can send from your own wallet instead (section 16.5), or pin another relayer in Settings once there is one. The relayer list will mark ours "Run by Moor".
 
 ### 16.2 Relayer fees
 
@@ -372,7 +372,7 @@ Each relayer sets its own fee and publishes it. The relayer receives the fee in 
 
 ### 16.3 The relayer registry
 
-The Interface finds relayers in a registry contract on Robinhood Chain, where relayers put up a stake to be listed. Being listed is not an endorsement by us, and we do not check who runs a relayer.
+Once it is deployed, the Interface finds relayers in a registry contract on Robinhood Chain, where relayers put up a stake to be listed. Until then it uses ours alone. Being listed is not an endorsement by us, and we do not check who runs a relayer.
 
 ### 16.4 Relayer operators' obligations
 

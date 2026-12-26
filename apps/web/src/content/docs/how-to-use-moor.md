@@ -78,9 +78,7 @@ Moor lets you withdraw any token in your private balance, including one you got 
 
 Look at the button first. "Withdraw privately" means a relayer sends it. "Withdraw" alone means your own wallet does, and the transaction then shows that wallet next to the one that gets the money, even a brand new one.
 
-No relayer is running yet, so for now every withdrawal shows the wallet that sent it, and none of the tips below can hide that. If that matters to you, wait for a relayer before you withdraw.
-
-Once a relayer sends for you, these habits make it harder to tell which deposit the money came from:
+When a relayer sends for you, these habits make it harder to tell which deposit the money came from:
 
 - **Use a new wallet and keep it apart.** Withdrawing to the wallet you deposited from joins the two ends, and so does moving funds between the two wallets later. The new wallet needs a little ETH for gas (BNB on BNB Chain) before it can send anything. Withdraw that from Moor too.
 - **Wait a few days after a deposit or a swap.** That leaves time for other people to deposit and withdraw the same token. If few people use it, wait longer.
@@ -92,7 +90,7 @@ Once a relayer sends for you, these habits make it harder to tell which deposit 
 
 ## Who sends your transaction
 
-Once relayers run, the app picks one by default to send private transactions for you, so your wallet does not appear on chain. The relayer charges a fee, which on Robinhood Chain comes out of what you swap, send or withdraw, so you do not need to deposit ETH first. You can turn this off in Settings and send from your own wallet instead. Your wallet then shows up as the sender.
+By default a relayer sends your private transactions, so your wallet does not appear on chain and does not open to confirm them. The relayer charges a fee, which on Robinhood Chain comes out of what you swap, send or withdraw, so you do not need to deposit ETH first. You can turn this off in Settings and send from your own wallet instead. Your wallet then shows up as the sender.
 
 If no relayer takes fees on that chain, or the fee can be paid neither from the token nor from private native coin, the app sends from your own wallet, and anyone can see that wallet as the sender. The button then leaves out the word "privately", and Visibility in the fees above it says so. Wait for a relayer if you don't want that. See [Relayers](/docs/relayers).
 

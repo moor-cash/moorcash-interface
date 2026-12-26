@@ -33,7 +33,7 @@ import { nowSeconds } from '../components/chain/useNow';
 import { useUnstakeState } from './hooks';
 
 const SUB =
-  'They send private transactions for you. Anyone can run a Relayer Agent; Moor will run one on the same terms as everyone else.';
+  'They send private transactions for you. Moor runs one, and anyone can run a Relayer Agent on the same terms.';
 
 function Head({ mine }: { mine: RelayerAccount | null }) {
   return (

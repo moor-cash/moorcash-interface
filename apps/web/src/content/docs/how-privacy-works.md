@@ -45,7 +45,7 @@ These help:
 
 - Wait, and let other activity pass between deposit and withdrawal.
 - Use round, common amounts.
-- Withdraw to a fresh wallet, once a relayer runs to send it. If your own wallet sends the withdrawal, the transaction names both wallets.
+- Withdraw to a fresh wallet, and let a relayer send it. If your own wallet sends the withdrawal, the transaction names both wallets.
 - Go through [Before you withdraw](/docs/how-to-use-moor#before-you-withdraw).
 - Use a relayer. Before you send, open the fees above the button: Visibility says whether a relayer or your own wallet sends the transaction.
 - Use your own RPC node or a VPN. The node sees your IP address next to the transactions you send, even when a relayer sends them.

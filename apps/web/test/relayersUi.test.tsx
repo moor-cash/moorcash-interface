@@ -60,7 +60,7 @@ describe('relayer pages before the registry exists', () => {
       '/relayers/join',
     );
     expect(
-      screen.getByText(/Moor will run one on the same terms as everyone else/),
+      screen.getByText(/anyone can run a Relayer Agent on the same terms/),
     ).toBeInTheDocument();
     expect(
       screen.getByText(/Spend your funds or change the amount or recipient/),
