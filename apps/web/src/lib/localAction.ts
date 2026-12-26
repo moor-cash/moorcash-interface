@@ -167,9 +167,16 @@ export function useLocalAction() {
   };
 }
 
-/** Fetches the proving files once an amount is typed: they are 37 MB, and the action would otherwise wait for them. */
+/** Whether the browser was asked to save data. Only Chromium says; the DOM types do not have it. */
+const savesData = () =>
+  !!(navigator as { connection?: { saveData?: boolean } }).connection?.saveData;
+
+/**
+ * Fetches the proving files when a form that needs them opens. They are 37 MB on the first visit, and the action would
+ * otherwise wait for them. A browser asked to save data gets them once an amount is typed.
+ */
 export function useProvingFiles(pool: LocalPool | null, amount: number) {
-  const wanted = amount > 0;
+  const wanted = amount > 0 || !savesData();
   useEffect(() => {
     if (wanted) pool?.loadProver();
   }, [pool, wanted]);

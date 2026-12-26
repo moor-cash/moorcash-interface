@@ -35,7 +35,7 @@ Your private balance's keys are derived from that signature, so there is nothing
 
 ## Why does the app download a 37 MB file?
 
-Your browser builds each proof itself, so nobody else sees which funds you spend. It needs the proving key from the [ceremony](/ceremony) for that, about 37 MB. The download starts the first time you enter an amount, and browsers usually keep the file for later visits. Everyone gets the same file, and the app checks it against a known hash before using it. Nothing is installed on your device.
+Your browser builds each proof itself, so nobody else sees which funds you spend. It needs the proving key from the [ceremony](/ceremony) for that, about 37 MB. With your private balance open, the download starts when you go to deposit, send, swap or withdraw, and browsers usually keep the file for later visits. If your browser is set to save data, the download waits until you enter an amount. Everyone gets the same file, and the app checks it against a known hash before using it. Nothing is installed on your device.
 
 ## What if I lose my wallet?
 
