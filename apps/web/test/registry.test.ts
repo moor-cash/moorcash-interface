@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
 import { encodeAggregate3, decodeAggregate3, hexWord } from '../src/lib/onchain';
-import { decodeAddresses, decodeRelayerInfo, feeUrl, parseFees } from '../src/lib/registry';
+import {
+  decodeAddresses,
+  decodeRelayerInfo,
+  feeUrl,
+  firstRelayer,
+  parseFees,
+} from '../src/lib/registry';
 
 const token = '0x' + 'a'.repeat(40);
 
@@ -29,6 +35,28 @@ describe('relayer fee documents', () => {
     expect(feeUrl('http://relay.example')).toBeNull();
     expect(feeUrl('https://user:pw@relay.example')).toBeNull();
     expect(feeUrl('http://127.0.0.1:9000', true)).toBe('http://127.0.0.1:9000/fees');
+  });
+});
+
+describe("Moor's own relayer before the registry", () => {
+  const url = 'https://relay.example';
+
+  it('is offered while no registry is set, with no stake', () => {
+    expect(firstRelayer(null, ` ${token} `, ` ${url} `)).toEqual({
+      address: token,
+      url,
+      staked: 0n,
+    });
+  });
+
+  it('gives way to the registry, which lists it with the others', () => {
+    expect(firstRelayer(token, token, url)).toBeNull();
+  });
+
+  it('needs both an address and a URL', () => {
+    expect(firstRelayer(null, token, '')).toBeNull();
+    expect(firstRelayer(null, token, undefined)).toBeNull();
+    expect(firstRelayer(null, 'relay', url)).toBeNull();
   });
 });
 

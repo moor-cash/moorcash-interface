@@ -30,11 +30,36 @@ import { trimTrailingSlashes } from './text';
 const isAddress = (v: unknown): v is string =>
   typeof v === 'string' && /^0x[0-9a-fA-F]{40}$/.test(v.trim());
 
+const env = (import.meta.env ?? {}) as Record<string, unknown>;
+
 /** RelayerRegistry on Robinhood Chain, from VITE_MOOR_REGISTRY; null until it is deployed. */
 export const MOOR_REGISTRY: string | null = (() => {
-  const v = (import.meta.env as Record<string, unknown> | undefined)?.VITE_MOOR_REGISTRY;
+  const v = env.VITE_MOOR_REGISTRY;
   return isAddress(v) ? v.trim() : null;
 })();
+
+/** An active relayer: where it answers and what it has staked. */
+type ActiveRelayer = { address: string; url: string; staked: bigint };
+
+/**
+ * Moor's own relayer, named by the build. It is the one offered until the registry exists (ADR-0065); from then on
+ * the registry alone says who relays, and Moor's relayer is in it on the same terms as every other.
+ */
+export function firstRelayer(
+  registry: string | null,
+  address: unknown,
+  url: unknown,
+): ActiveRelayer | null {
+  if (registry || !isAddress(address) || typeof url !== 'string' || !url.trim()) return null;
+  return { address: address.trim(), url: url.trim(), staked: 0n };
+}
+
+/** Set while Moor's own relayer is the only one there is. */
+export const FIRST_RELAYER = firstRelayer(
+  MOOR_REGISTRY,
+  env.VITE_MOOR_RELAYER_ADDRESS,
+  env.VITE_MOOR_RELAYER_URL,
+);
 
 /** Selectors checked with `cast sig`. */
 const SEL = { relayerCount: '0xcf1a7a21', activeRelayers: '0x9c327b9a', relayerInfo: '6fa192ff' };
@@ -235,17 +260,18 @@ const call = (url: string, to: string, data: string) =>
 const SEL_ROUTER = '0xf887ea40';
 
 /**
- * The relay router the registry deployed (ADR-0043 F3), which serves Robinhood Chain's pools; null without a
- * registry, without a router, or on any other chain. The local chain has its own.
+ * The relay router the relayers offered on `chain` send through: the one the registry deployed (ADR-0043 F3), or the
+ * one the build names while there is no registry. Null without a router. Only Robinhood Chain and the local one have any.
  */
 export async function readRelayRouter(chain: string): Promise<string | null> {
-  const [url, registry] =
+  const [url, registry, named] =
     chain === 'local'
-      ? [LOCAL_CHAIN?.rpc, LOCAL_CHAIN?.registry]
+      ? [LOCAL_CHAIN?.rpc, LOCAL_CHAIN?.registry, LOCAL_CHAIN?.relayRouter]
       : chain === 'robinhood'
-        ? [NETWORKS.robinhood.rpc, MOOR_REGISTRY]
+        ? [NETWORKS.robinhood.rpc, MOOR_REGISTRY, env.VITE_MOOR_RELAY_ROUTER_ROBINHOOD]
         : [];
-  if (!url || !registry) return null;
+  if (!registry) return isAddress(named) ? named.trim() : null;
+  if (!url) return null;
   const word = String(await call(url, registry, SEL_ROUTER));
   const address = `0x${word.slice(-40)}`;
   return /^0x0{40}$/.test(address) ? null : address;
@@ -255,7 +281,11 @@ export async function readRelayRouter(chain: string): Promise<string | null> {
  * Every active relayer with its URL and stake, read from the registry. Throws when the registry cannot be read.
  * `multicall` false reads each relayer with its own call, for a chain without Multicall3 (the local test chain).
  */
-export async function readActiveRelayers(registry: string, rpcUrl: string, multicall = true) {
+export async function readActiveRelayers(
+  registry: string,
+  rpcUrl: string,
+  multicall = true,
+): Promise<ActiveRelayer[]> {
   const count = decodeCount(await call(rpcUrl, registry, SEL.relayerCount));
   const scanned = Number(count < BigInt(MAX_SCANNED) ? count : BigInt(MAX_SCANNED));
   const pages = await Promise.all(
@@ -290,18 +320,13 @@ export async function readActiveRelayers(registry: string, rpcUrl: string, multi
   });
 }
 
-/** The shared registry's relayers with their fee documents, as the engine takes them; every chain reads these. */
+/** The relayers every chain is offered, with their fee documents, as the engine takes them. */
 let stakedListings: LocalRelayer[] = [];
 export const registryRelayers = () => stakedListings;
 
-/** Active relayers with the fees they publish; one whose fees cannot be read is left out. */
-export async function loadStakedRelayers(
-  registry: string,
-  rpcUrl: string,
-  allowHttp = false,
-): Promise<StakedRelayer[]> {
-  const active = await readActiveRelayers(registry, rpcUrl);
-  const docs = await Promise.all(active.map((r) => fetchFees(r.url, allowHttp)));
+/** `active` with the fees each one publishes; one whose fees cannot be read is left out. */
+async function withFees(active: ActiveRelayer[]): Promise<StakedRelayer[]> {
+  const docs = await Promise.all(active.map((r) => fetchFees(r.url)));
   stakedListings = active.flatMap((r, i) => {
     const doc = docs[i];
     return doc
@@ -323,7 +348,7 @@ export async function loadStakedRelayers(
 }
 
 /**
- * Dev only: the relayers in the local test chain's own registry (`pnpm dev:chain` runs one), with their fee
+ * Dev only: the relayers in the local test chain's own registry, or the one its settings name, with their fee
  * documents as the engine's RelayClient takes them. Plain http is allowed here because the URLs are on localhost.
  */
 export type LocalRelayer = {
@@ -337,8 +362,13 @@ let localListings: LocalRelayer[] = [];
 export const localRelayers = () => localListings;
 
 async function loadLocalRelayers() {
-  if (!LOCAL_CHAIN?.registry) return;
-  const active = await readActiveRelayers(LOCAL_CHAIN.registry, LOCAL_CHAIN.rpc, false);
+  if (!LOCAL_CHAIN) return;
+  const { registry, relayer, rpc: rpcUrl } = LOCAL_CHAIN;
+  const active = registry
+    ? await readActiveRelayers(registry, rpcUrl, false)
+    : relayer
+      ? [{ ...relayer, staked: 0n }]
+      : [];
   const docs = await Promise.all(active.map((r) => fetchFees(r.url, true)));
   const chainKey = String(LOCAL_CHAIN.chainId);
   localListings = active.flatMap((r, i) => {
@@ -361,7 +391,7 @@ async function loadLocalRelayers() {
 export type RegistryStatus = 'off' | 'loading' | 'ready' | 'failed';
 
 let state: { status: RegistryStatus; relayers: StakedRelayer[] } = {
-  status: MOOR_REGISTRY ? 'loading' : 'off',
+  status: MOOR_REGISTRY || FIRST_RELAYER ? 'loading' : 'off',
   relayers: [],
 };
 let lastAttempt = 0;
@@ -379,11 +409,11 @@ const publish = (next: typeof state) => {
   listeners.forEach((l) => l());
 };
 
-/** Reads the registry again, at most once a minute. A failed refresh keeps the last list it read. */
+/** Reads the relayers and their fees again, at most once a minute. A failed refresh keeps the last list it read. */
 export async function refreshRegistry() {
   if (
     import.meta.env.DEV &&
-    LOCAL_CHAIN?.registry &&
+    (LOCAL_CHAIN?.registry || LOCAL_CHAIN?.relayer) &&
     !(localAttempt && Date.now() - localAttempt < REFRESH_MS)
   ) {
     localAttempt = Date.now();
@@ -395,11 +425,17 @@ export async function refreshRegistry() {
       },
     );
   }
-  if (!MOOR_REGISTRY || inFlight || (lastAttempt && Date.now() - lastAttempt < REFRESH_MS)) return;
+  if (state.status === 'off' || inFlight) return;
+  if (lastAttempt && Date.now() - lastAttempt < REFRESH_MS) return;
   inFlight = true;
   lastAttempt = Date.now();
   try {
-    const relayers = await loadStakedRelayers(MOOR_REGISTRY, NETWORKS.robinhood.rpc);
+    const active = MOOR_REGISTRY
+      ? await readActiveRelayers(MOOR_REGISTRY, NETWORKS.robinhood.rpc)
+      : FIRST_RELAYER
+        ? [FIRST_RELAYER]
+        : [];
+    const relayers = await withFees(active);
     setStakedRelayers(relayers);
     publish({ status: 'ready', relayers });
   } catch {
@@ -410,7 +446,7 @@ export async function refreshRegistry() {
   }
 }
 
-/** The registry as last read; the first caller starts the read. */
+/** The relayers as last read; the first caller starts the read. */
 export function useRegistry() {
   const snapshot = useSyncExternalStore(subscribe, () => state);
   useEffect(() => {

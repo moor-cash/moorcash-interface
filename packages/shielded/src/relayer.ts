@@ -11,6 +11,7 @@ import {
   decodeFunctionData,
   encodeFunctionData,
   getAddress,
+  maxUint256,
 } from 'viem';
 import type { Address, Hex, PublicClient } from 'viem';
 
@@ -547,15 +548,18 @@ function needsRouter(tx: PreparedTransaction): boolean {
   return tx.terms !== undefined || tx.feeInRoute === true;
 }
 
-/** The RelayRouter call a relayer sends for `tx`, refusing any fee below the one agreed. */
+/**
+ * The relay router call a relayer sends for `tx`, refusing any fee below the one agreed. How much of its stake it lets
+ * the relay burn is the relayer's own affair, so this sets no limit on that.
+ */
 export function relayRouterCalldata(tx: PreparedTransaction): Hex {
-  const minFee = tx.fees.relayerFee;
+  const limits = [tx.fees.relayerFee, maxUint256] as const;
   const { functionName, args } = decodeFunctionData({ abi: moorPoolAbi, data: tx.data });
   if (functionName === 'swap') {
     return encodeFunctionData({
       abi: moorRelayAbi,
       functionName,
-      args: [tx.to, ...args, minFee],
+      args: [...args, ...limits],
     });
   }
   if (functionName !== 'transact') {
@@ -565,9 +569,9 @@ export function relayRouterCalldata(tx: PreparedTransaction): Hex {
     ? encodeFunctionData({
         abi: moorRelayAbi,
         functionName: 'withdraw',
-        args: [tx.to, ...args, tx.terms, minFee],
+        args: [...args, tx.terms, ...limits],
       })
-    : encodeFunctionData({ abi: moorRelayAbi, functionName, args: [tx.to, ...args, minFee] });
+    : encodeFunctionData({ abi: moorRelayAbi, functionName, args: [...args, ...limits] });
 }
 
 /**

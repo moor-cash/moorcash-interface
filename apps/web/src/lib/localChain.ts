@@ -12,6 +12,9 @@ export type LocalChain = {
   usdc: `0x${string}`;
   /** The chain's own RelayerRegistry, set when `pnpm dev:chain` also runs a local relayer; null otherwise. */
   registry: `0x${string}` | null;
+  /** The one relayer of a chain without a registry, and the router it sends through (ADR-0065); null otherwise. */
+  relayer: { address: `0x${string}`; url: string } | null;
+  relayRouter: `0x${string}` | null;
   /** The relay router's FeeForwarder; null keeps relayer fees on private ETH notes (ADR-0049). */
   feeForwarder: `0x${string}` | null;
   /** A second mock token, so a swap between two stablecoins can be tried; null on an older dev chain. */
@@ -52,6 +55,8 @@ function read(): LocalChain | null {
   const pool = address(env.VITE_MOOR_POOL_LOCAL);
   const usdc = address(env.VITE_MOOR_USDC_LOCAL);
   if (!pool || !usdc) return null;
+  const relayer = address(env.VITE_MOOR_RELAYER_ADDRESS_LOCAL);
+  const relayerUrl = env.VITE_MOOR_RELAYER_URL_LOCAL;
   return {
     rpc: String(env.VITE_MOOR_LOCAL_RPC || 'http://127.0.0.1:8545'),
     chainId: Number(env.VITE_MOOR_LOCAL_CHAIN_ID || 31337),
@@ -61,6 +66,8 @@ function read(): LocalChain | null {
       : 0n,
     usdc,
     registry: address(env.VITE_MOOR_REGISTRY_LOCAL),
+    relayer: relayer && relayerUrl ? { address: relayer, url: relayerUrl } : null,
+    relayRouter: address(env.VITE_MOOR_RELAY_ROUTER_LOCAL),
     feeForwarder: address(env.VITE_MOOR_FEE_FORWARDER_LOCAL),
     dai: address(env.VITE_MOOR_DAI_LOCAL),
     swap: swapVenue(),

@@ -1,8 +1,11 @@
 /// <reference types="vite/client" />
 
 interface ImportMetaEnv {
-  /** RelayerRegistry on Robinhood Chain; empty until it is deployed, and then no relayer is offered. */
+  /** RelayerRegistry on Robinhood Chain; empty until it is deployed. */
   readonly VITE_MOOR_REGISTRY?: string;
+  /** Moor's own relayer, offered while VITE_MOOR_REGISTRY is empty (ADR-0065): its address and its https origin. */
+  readonly VITE_MOOR_RELAYER_ADDRESS?: string;
+  readonly VITE_MOOR_RELAYER_URL?: string;
   /** Optional: the registry's deployment block. Set, the relayer pages count each relayer's relays from the chain. */
   readonly VITE_MOOR_REGISTRY_BLOCK?: string;
   /** The usernames server's origin (ADR-0059); unset means the app has no usernames. */
@@ -46,6 +49,9 @@ interface ImportMetaEnv {
   readonly VITE_MOOR_V4_QUOTER_LOCAL?: string;
   readonly VITE_MOOR_WETH_LOCAL?: string;
   readonly VITE_MOOR_REGISTRY_LOCAL?: string;
+  readonly VITE_MOOR_RELAYER_ADDRESS_LOCAL?: string;
+  readonly VITE_MOOR_RELAYER_URL_LOCAL?: string;
+  readonly VITE_MOOR_RELAY_ROUTER_LOCAL?: string;
   readonly VITE_MOOR_GOVERNANCE_LOCAL?: string;
 }
 

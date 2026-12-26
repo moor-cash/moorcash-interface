@@ -60,6 +60,13 @@ export const moorRelayersAbi = [
   },
   {
     type: 'function',
+    name: 'activeRelayerCount',
+    inputs: [],
+    outputs: [{ name: '', type: 'uint256', internalType: 'uint256' }],
+    stateMutability: 'view',
+  },
+  {
+    type: 'function',
     name: 'activeRelayers',
     inputs: [
       { name: 'offset', type: 'uint256', internalType: 'uint256' },
@@ -108,6 +115,7 @@ export const moorRelayersAbi = [
           { name: 'wrappedNative', type: 'address', internalType: 'address' },
           { name: 'burnBps', type: 'uint16', internalType: 'uint16' },
           { name: 'twapWindow', type: 'uint32', internalType: 'uint32' },
+          { name: 'maxBurnPerNative', type: 'uint256', internalType: 'uint256' },
         ],
       },
       { name: 'routerImplementation', type: 'address', internalType: 'address' },
@@ -357,6 +365,7 @@ export const moorRelayersAbi = [
     inputs: [{ name: 'delay', type: 'uint64', internalType: 'uint64' }],
   },
   { type: 'error', name: 'InvalidUrl', inputs: [] },
+  { type: 'error', name: 'MulDivOverflow', inputs: [] },
   {
     type: 'error',
     name: 'NotGovernance',
@@ -371,11 +380,24 @@ export const moorRelayersAbi = [
   { type: 'error', name: 'NothingPending', inputs: [] },
   { type: 'error', name: 'NothingReceived', inputs: [] },
   { type: 'error', name: 'OnlyRouter', inputs: [] },
+  {
+    type: 'error',
+    name: 'PriceHistoryTooShort',
+    inputs: [
+      { name: 'cardinality', type: 'uint16', internalType: 'uint16' },
+      { name: 'window', type: 'uint32', internalType: 'uint32' },
+    ],
+  },
   { type: 'error', name: 'Reentrancy', inputs: [] },
   {
     type: 'error',
     name: 'StillLocked',
     inputs: [{ name: 'unlockAt', type: 'uint64', internalType: 'uint64' }],
+  },
+  {
+    type: 'error',
+    name: 'TickOutOfRange',
+    inputs: [{ name: 'tick', type: 'int24', internalType: 'int24' }],
   },
   {
     type: 'error',
@@ -395,7 +417,10 @@ export const moorRelayersAbi = [
 export const moorRelayAbi = [
   {
     type: 'constructor',
-    inputs: [{ name: 'feeForwarder_', type: 'address', internalType: 'contract MoorRelayFees' }],
+    inputs: [
+      { name: 'pool_', type: 'address', internalType: 'contract MoorPoolV1' },
+      { name: 'feeForwarder_', type: 'address', internalType: 'contract MoorRelayFees' },
+    ],
     stateMutability: 'nonpayable',
   },
   { type: 'receive', stateMutability: 'payable' },
@@ -444,10 +469,25 @@ export const moorRelayAbi = [
       { name: 'wrappedNative_', type: 'address', internalType: 'address' },
       { name: 'burnBps_', type: 'uint16', internalType: 'uint16' },
       { name: 'twapWindow_', type: 'uint32', internalType: 'uint32' },
+      { name: 'maxBurnPerNative_', type: 'uint256', internalType: 'uint256' },
       { name: 'governance_', type: 'address', internalType: 'address' },
     ],
     outputs: [],
     stateMutability: 'nonpayable',
+  },
+  {
+    type: 'function',
+    name: 'maxBurnPerNative',
+    inputs: [],
+    outputs: [{ name: '', type: 'uint256', internalType: 'uint256' }],
+    stateMutability: 'view',
+  },
+  {
+    type: 'function',
+    name: 'pool',
+    inputs: [],
+    outputs: [{ name: '', type: 'address', internalType: 'contract MoorPoolV1' }],
+    stateMutability: 'view',
   },
   {
     type: 'function',
@@ -481,7 +521,6 @@ export const moorRelayAbi = [
     type: 'function',
     name: 'swap',
     inputs: [
-      { name: 'pool', type: 'address', internalType: 'contract MoorPoolV1' },
       {
         name: 'txn',
         type: 'tuple',
@@ -526,6 +565,7 @@ export const moorRelayAbi = [
       { name: 'ciphertexts', type: 'bytes[5]', internalType: 'bytes[5]' },
       { name: 'surplusCiphertext', type: 'bytes', internalType: 'bytes' },
       { name: 'minFee', type: 'uint256', internalType: 'uint256' },
+      { name: 'maxBurn', type: 'uint256', internalType: 'uint256' },
     ],
     outputs: [],
     stateMutability: 'nonpayable',
@@ -534,7 +574,6 @@ export const moorRelayAbi = [
     type: 'function',
     name: 'transact',
     inputs: [
-      { name: 'pool', type: 'address', internalType: 'contract MoorPoolV1' },
       {
         name: 'txn',
         type: 'tuple',
@@ -566,6 +605,7 @@ export const moorRelayAbi = [
       },
       { name: 'ciphertexts', type: 'bytes[5]', internalType: 'bytes[5]' },
       { name: 'minFee', type: 'uint256', internalType: 'uint256' },
+      { name: 'maxBurn', type: 'uint256', internalType: 'uint256' },
     ],
     outputs: [],
     stateMutability: 'nonpayable',
@@ -591,7 +631,6 @@ export const moorRelayAbi = [
     type: 'function',
     name: 'withdraw',
     inputs: [
-      { name: 'pool', type: 'address', internalType: 'contract MoorPoolV1' },
       {
         name: 'txn',
         type: 'tuple',
@@ -636,6 +675,7 @@ export const moorRelayAbi = [
         ],
       },
       { name: 'minFee', type: 'uint256', internalType: 'uint256' },
+      { name: 'maxBurn', type: 'uint256', internalType: 'uint256' },
     ],
     outputs: [],
     stateMutability: 'nonpayable',
@@ -658,7 +698,6 @@ export const moorRelayAbi = [
     name: 'Relayed',
     inputs: [
       { name: 'relayer', type: 'address', indexed: true, internalType: 'address' },
-      { name: 'pool', type: 'address', indexed: true, internalType: 'address' },
       { name: 'relayerFee', type: 'uint256', indexed: false, internalType: 'uint256' },
       { name: 'burned', type: 'uint256', indexed: false, internalType: 'uint256' },
     ],
@@ -674,6 +713,22 @@ export const moorRelayAbi = [
     type: 'error',
     name: 'AddressEmptyCode',
     inputs: [{ name: 'target', type: 'address', internalType: 'address' }],
+  },
+  {
+    type: 'error',
+    name: 'AmountMismatch',
+    inputs: [
+      { name: 'expected', type: 'uint256', internalType: 'uint256' },
+      { name: 'given', type: 'uint256', internalType: 'uint256' },
+    ],
+  },
+  {
+    type: 'error',
+    name: 'BurnAboveMaximum',
+    inputs: [
+      { name: 'maxBurn', type: 'uint256', internalType: 'uint256' },
+      { name: 'burned', type: 'uint256', internalType: 'uint256' },
+    ],
   },
   {
     type: 'error',
@@ -702,6 +757,7 @@ export const moorRelayAbi = [
     inputs: [{ name: 'governance', type: 'address', internalType: 'address' }],
   },
   { type: 'error', name: 'InvalidInitialization', inputs: [] },
+  { type: 'error', name: 'InvalidPool', inputs: [] },
   { type: 'error', name: 'MulDivOverflow', inputs: [] },
   {
     type: 'error',

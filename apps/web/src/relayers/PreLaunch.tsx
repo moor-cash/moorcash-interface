@@ -12,6 +12,7 @@ import { Link } from '../components/Link';
 import { Mark } from '../components/Mark';
 import { RELAYERS_PATH } from '../content/pages';
 import { shortHex } from '../lib/address';
+import { FIRST_RELAYER } from '../lib/registry';
 import { Card } from '../components/chain/parts';
 import { EXAMPLE_PATH } from './example';
 
@@ -21,7 +22,9 @@ export function StatusLine() {
     <p className="rl-status" role="status">
       <Mark tone="info" chip={24} />
       <span>
-        The relayer registry isn’t deployed yet, so private transactions send from your own wallet.
+        {FIRST_RELAYER
+          ? 'Moor’s own relayer sends private transactions for now. Others can join once the registry is deployed.'
+          : 'The relayer registry isn’t deployed yet, so private transactions send from your own wallet.'}
       </span>
     </p>
   );

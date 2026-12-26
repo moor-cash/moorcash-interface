@@ -4,6 +4,7 @@ import {
   decodeFunctionData,
   encodeErrorResult,
   getAddress,
+  maxUint256,
   numberToHex,
   zeroAddress,
 } from 'viem';
@@ -302,9 +303,9 @@ describe('handing it to a relayer', () => {
       data: calls[0]!.data,
     });
     expect(functionName).toBe('withdraw');
-    expect(args[0]).toBe(getAddress(POOL));
-    expect(args[4]).toEqual(tx.terms);
-    expect(args[5]).toBe(FEE);
+    expect(args[3]).toEqual(tx.terms);
+    expect(args[4]).toBe(FEE);
+    expect(args[5]).toBe(maxUint256);
     await expect(poolReader(client as never, POOL).simulate!(tx, listing)).rejects.toThrow(
       'router',
     );
