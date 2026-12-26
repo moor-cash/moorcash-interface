@@ -190,11 +190,11 @@ We keep no personal data on our servers. Our relayer handles your IP address onl
 
 <!-- with usernames -->
 
-Cloudflare hosts the usernames server, the status server and their databases for us. The other parties your browser contacts are listed in section 1.3. They are not our processors, and we do not pass them anything about you.
+Cloudflare hosts the usernames server, the status server and their databases for us. Our relayer runs on a server we rent from a hosting company in the European Union, and requests reach it through Cloudflare. The other parties your browser contacts are listed in section 1.3. They are not our processors, and we do not pass them anything about you.
 
 <!-- without usernames -->
 
-Cloudflare hosts the status server for us. The other parties your browser contacts are listed in section 1.3. They are not our processors, and we do not pass them anything about you.
+Cloudflare hosts the status server for us. Our relayer runs on a server we rent from a hosting company in the European Union, and requests reach it through Cloudflare. The other parties your browser contacts are listed in section 1.3. They are not our processors, and we do not pass them anything about you.
 
 <!-- end -->
 
@@ -285,11 +285,11 @@ You can delete everything the Interface stores by clearing the Moor app's site d
 
 <!-- with usernames -->
 
-The usernames server and the status server run on Cloudflare's network, so a request is handled in a data centre near you. The list of usernames is stored in one of Cloudflare's regions and is public everywhere. The RPC nodes, other relayers, price feed and web host your browser contacts may be in any country, and their own policies apply.
+The usernames server and the status server run on Cloudflare's network, so a request is handled in a data centre near you. The list of usernames is stored in one of Cloudflare's regions and is public everywhere. Our relayer runs on a server in the European Union, so your IP address passes through there when it sends a transaction for you. The relayer does not keep it. The RPC nodes, other relayers, price feed and web host your browser contacts may be in any country, and their own policies apply.
 
 <!-- without usernames -->
 
-We do not transfer your data anywhere, because we keep none of it. The RPC nodes, other relayers, price feed and web host your browser contacts may be in any country, and their own policies apply.
+We keep none of your data. Our relayer runs on a server in the European Union, so your IP address passes through there when it sends a transaction for you. The relayer does not keep it. The RPC nodes, other relayers, price feed and web host your browser contacts may be in any country, and their own policies apply.
 
 <!-- end -->
 
