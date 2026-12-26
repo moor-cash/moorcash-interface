@@ -1,5 +1,5 @@
 import { decodeFunctionData, getAddress, keccak256, zeroAddress } from 'viem';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   BLS12_381_R,
@@ -264,6 +264,16 @@ describe('transaction builder', () => {
     expect([...b.holds]).toEqual([[early.spends[0]!.nullifier, early.extData.deadline]]);
     b.release(early);
     expect(b.holds.size).toBe(0);
+  });
+
+  it('lets a deposit built ahead be stopped', async () => {
+    const prove = vi.spyOn(stubProver, 'prove');
+    const { signal } = new AbortController();
+    const b = await builder();
+    const early = await b.deposit({ token: USDC, amount: 500_000_000n, ahead: { signal } });
+    expect(prove.mock.lastCall?.[1]?.signal).toBe(signal);
+    expect(b.hold(early)).toBe(true);
+    prove.mockRestore();
   });
 
   it('refuses a payment built ahead once another one took its note', async () => {

@@ -961,12 +961,20 @@ export async function openLocalPool(
   const ahead = aheadSlot();
   const madeAhead = new WeakSet<PreparedTransaction>();
   type Payment = {
-    kind: 'send' | 'withdraw';
+    kind: 'deposit' | 'send' | 'withdraw';
+    /** Empty for a deposit. */
     to: string;
     token: LocalToken;
     /** As entered, in units. */
     amount: bigint;
   };
+
+  const depositOf = (token: LocalToken, amount: string): Payment => ({
+    kind: 'deposit',
+    to: '',
+    token,
+    amount: units(token, amount),
+  });
 
   const buildPayment = async (
     { kind, to, token, amount }: Payment,
@@ -981,6 +989,7 @@ export async function openLocalPool(
       ...(signal && { ahead: { signal } }),
     };
     signal?.throwIfAborted();
+    if (kind === 'deposit') return builder.deposit(params);
     return kind === 'send'
       ? builder.send({ ...params, to })
       : builder.withdraw({ ...params, recipient: getAddress(to) });
@@ -1937,17 +1946,17 @@ export async function openLocalPool(
         localPlan(planPayment('withdraw', token, spendUnits(token, amount), wei(relayFee))),
       ),
     deposit: async (token: LocalToken, amount: string, progress: Progress) => {
-      const params = { token: tokenAddress(token), amount: units(token, amount) };
+      const payment = depositOf(token, amount);
       // Checked before the proof, so an amount the reserve cannot take is refused at once.
-      const cap = await depositCap(params.token);
+      const cap = await depositCap(tokenAddress(token));
       const tooMuch =
-        cap === null ? null : depositLimit(params.amount, cap, decimalsOf(token), token);
+        cap === null ? null : depositLimit(payment.amount, cap, decimalsOf(token), token);
       if (tooMuch) throw new Error(tooMuch);
       if (!keysChecked()) {
         progress('Sign once more in your wallet');
         await confirmKeys();
       }
-      return selfRun(progress, () => builder.deposit(params));
+      return selfRun(progress, () => provePayment(payment, 'note', undefined));
     },
     /**
      * Proves a filled-in payment before the press, which then sends it at once; `send` or `withdraw` with the same terms
@@ -1973,6 +1982,18 @@ export async function openLocalPool(
         );
       } catch {
         // The form says what is wrong with it, and so does the press.
+      }
+    },
+    /** The same for a deposit. The wallet's second signature can still be missing: the press asks for it. */
+    proveDepositAhead: (token: LocalToken, amount: string) => {
+      ahead.drop();
+      try {
+        const payment = depositOf(token, amount);
+        ahead.start(aheadKey(payment, 'note', undefined), (signal) =>
+          buildPayment(payment, 'note', undefined, signal),
+        );
+      } catch {
+        // As above.
       }
     },
     dropAhead: () => ahead.drop(),

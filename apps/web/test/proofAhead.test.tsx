@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { useLocalAction } from '../src/lib/localAction';
 import type { Relay } from '../src/swap/privacy';
-import { useProofAhead, type AheadPayment } from '../src/swap/proofAhead';
+import { useDepositAhead, useProofAhead, type AheadPayment } from '../src/swap/proofAhead';
 
 type Local = Pick<ReturnType<typeof useLocalAction>, 'pool' | 'relayFor'>;
 
@@ -68,6 +68,20 @@ describe('proving a filled-in form ahead', () => {
     expect(dropAhead).toHaveBeenCalledTimes(1);
     unmount();
     expect(dropAhead).toHaveBeenCalledTimes(2);
+  });
+
+  it('proves a filled-in deposit too', () => {
+    const pool = { proveDepositAhead: vi.fn(), dropAhead: vi.fn() };
+    const { rerender } = renderHook(
+      (p: { deposit: { token: string; amount: string } | null }) =>
+        useDepositAhead(pool as unknown as Local['pool'], p.deposit, false),
+      { initialProps: { deposit: null as { token: string; amount: string } | null } },
+    );
+    wait(1_000);
+    expect(pool.proveDepositAhead).not.toHaveBeenCalled();
+    rerender({ deposit: { token: 'ETH', amount: '1' } });
+    wait(500);
+    expect(pool.proveDepositAhead.mock.calls).toEqual([['ETH', '1']]);
   });
 
   it('proves again after a run that failed', () => {

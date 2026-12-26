@@ -357,6 +357,7 @@ export class TransactionBuilder {
     token: Address;
     amount: bigint;
     memo?: Uint8Array;
+    ahead?: BuildOptions['ahead'];
   }): Promise<PreparedTransaction> {
     const token = getAddress(params.token);
     assertAmount(params.amount);
@@ -374,6 +375,7 @@ export class TransactionBuilder {
         moorFee,
         token: addressInt(token),
       },
+      ...(params.ahead && { ahead: params.ahead }),
     });
   }
 

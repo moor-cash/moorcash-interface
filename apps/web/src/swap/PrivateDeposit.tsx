@@ -21,6 +21,7 @@ import { localToken, useLocalAction, useProvingFiles } from '../lib/localAction'
 import { Well } from '../components/Well';
 import { Reveal } from '../components/Presence';
 import { feeSummary } from './privacy';
+import { useDepositAhead } from './proofAhead';
 import { ActionButton, Details, FeeCell, TradeSummary } from './parts';
 import { resultAmount, useInlineRun } from './inlineRun';
 import { visibleRow, walletGasRow } from './rows';
@@ -84,6 +85,11 @@ export function PrivateDeposit() {
     disabled = true;
   }
   const action = poolAction(usePoolLive(), label, disabled);
+  useDepositAhead(
+    local.pool,
+    value > 0 && !disabled && !readFailed ? { token, amount } : null,
+    run.phase === 'running',
+  );
 
   const deposit = () => {
     const entry: NewActivity = {

@@ -7,6 +7,33 @@ import { drawRelay, type Relay } from './privacy';
 /** A form untouched for this long counts as filled in. */
 const SETTLED_MS = 400;
 
+type Pool = ReturnType<typeof useLocalAction>['pool'];
+
+/** Starts the proof of a filled-in form once `key`, all it says, has settled. An empty key is a form that cannot be sent. */
+function useSettled(pool: Pool, key: string, running: boolean, prove: () => void) {
+  const start = useEffectEvent(prove);
+  useEffect(() => {
+    // The run has taken the proof by now, or makes its own.
+    if (running) return;
+    pool?.dropAhead();
+    if (!key) return;
+    const timer = window.setTimeout(start, SETTLED_MS);
+    return () => window.clearTimeout(timer);
+  }, [pool, key, running]);
+  useEffect(() => () => pool?.dropAhead(), [pool]);
+}
+
+/** Has the deposit proved as soon as its form is filled in. `deposit` is null while the form cannot be sent. */
+export function useDepositAhead(
+  pool: Pool,
+  deposit: { token: Symbol; amount: string } | null,
+  running: boolean,
+) {
+  useSettled(pool, deposit ? JSON.stringify(deposit) : '', running, () => {
+    if (deposit) pool?.proveDepositAhead(localToken(deposit.token), deposit.amount);
+  });
+}
+
 export type AheadPayment = { kind: 'send' | 'withdraw'; to: string; token: Symbol; amount: string };
 
 /**
@@ -23,7 +50,7 @@ export function useProofAhead(
   const terms = [relay.relay, relay.relayerId, relay.fee, relay.feeFrom];
   const key = payment ? JSON.stringify([payment, terms]) : '';
 
-  const prove = useEffectEvent(() => {
+  useSettled(pool, key, running, () => {
     if (!pool || !payment) return;
     const first = drawRelay(relay);
     drawn.current = { key, relay: first };
@@ -34,16 +61,10 @@ export function useProofAhead(
       // No relayer is left to pay: the press says so.
     }
   });
-  useEffect(() => {
-    // The run has taken the proof by now, or makes its own.
-    if (running) return;
-    drawn.current = null;
-    pool?.dropAhead();
-    if (!key) return;
-    const timer = window.setTimeout(prove, SETTLED_MS);
-    return () => window.clearTimeout(timer);
-  }, [pool, key, running]);
-  useEffect(() => () => pool?.dropAhead(), [pool]);
 
-  return () => (drawn.current?.key === key ? drawn.current.relay : drawRelay(relay));
+  return () => {
+    const ahead = drawn.current;
+    drawn.current = null;
+    return ahead?.key === key ? ahead.relay : drawRelay(relay);
+  };
 }
