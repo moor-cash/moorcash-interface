@@ -123,6 +123,10 @@ test('the value chart takes the colour of the change at the point under the poin
   const chart = page.locator('.pfd__chart');
   const change = page.locator('.pfd__pnl').first();
   await expect(chart).toHaveClass(/vchart--(up|down)/);
+  // The chart moves until the fonts are in and the figures have stopped, and the pointer would miss it.
+  await expect(page.locator('html')).not.toHaveClass(/fonts-pending/);
+  await page.evaluate(() => document.fonts.ready);
+  await expect(page.locator('.roll[data-rolling]')).toHaveCount(0);
   const whole = (await chart.getAttribute('class'))!;
   const plot = (await chart.locator('.vchart__plot').boundingBox())!;
 
