@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 
+import { CopyChip } from '../components/CopyChip';
 import { Link } from '../components/Link';
 import { Mark } from '../components/Mark';
 import type { Block } from './parse';
@@ -61,6 +62,8 @@ const figureColumns = (rows: string[][]) =>
       .filter((j) => j > 0 && rows.every((row) => FIGURE.test((row[j] ?? '').trim()))),
   );
 
+const LANGUAGES: Record<string, string> = { sh: 'Terminal', ts: 'TypeScript', js: 'JavaScript' };
+
 export function Markdown({ blocks }: { blocks: Block[] }) {
   return blocks.map((block, i) => {
     switch (block.type) {
@@ -99,6 +102,28 @@ export function Markdown({ blocks }: { blocks: Block[] }) {
               <Inline text={block.text} />
             </p>
           </aside>
+        );
+      }
+      case 'code': {
+        const label = LANGUAGES[block.language] ?? 'Code';
+        const command = block.language === 'sh';
+        return (
+          <figure key={i} className="md-code">
+            <figcaption>
+              {label}
+              <CopyChip what="Code" text={block.text} />
+            </figcaption>
+            {/* Commands wrap; code scrolls sideways, so the keyboard has to reach it. */}
+            {command ? (
+              <pre className="md-code__wrap">
+                <code>{block.text}</code>
+              </pre>
+            ) : (
+              <pre role="group" aria-label={label} tabIndex={0}>
+                <code>{block.text}</code>
+              </pre>
+            )}
+          </figure>
         );
       }
       case 'table': {

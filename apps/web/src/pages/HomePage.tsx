@@ -13,6 +13,7 @@ import { AltArrowDownLinear } from '../components/icons';
 import { AutoHeight } from '../components/AutoHeight';
 import { MoorMark } from '../components/Brand';
 import { Link } from '../components/Link';
+import { SDK_HREF } from '../components/navItems';
 import { NetworkLink } from '../components/NetworkLink';
 import { Socials } from '../components/Socials';
 import { APP_PATH } from '../content/pages';
@@ -238,6 +239,7 @@ const FOOTER: { title: string; links: [string, string][] }[] = [
       ['Relayers', '/docs/relayers'],
       ['Fees', '/docs/fees'],
       ['Ceremony', '/ceremony'],
+      ['SDK', SDK_HREF],
     ],
   },
   {

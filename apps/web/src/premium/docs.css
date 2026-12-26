@@ -101,6 +101,42 @@
   font-weight: var(--fw-body);
 }
 
+/* Code sits on a panel of its own, with its language and a copy button above it. */
+.md-code {
+  margin-inline: 0;
+  margin-bottom: 0;
+  border-radius: var(--r-sm);
+  background: var(--well);
+}
+.md-code figcaption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 8px 0 16px;
+  font-size: var(--fs-xs);
+  color: var(--ink-3);
+}
+.md-code pre {
+  margin: 0;
+  padding: 8px 16px 16px;
+  overflow-x: auto;
+  border-radius: var(--r-sm);
+}
+.md-code code {
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  font-size: var(--fs-sm);
+  line-height: 20px;
+  overflow-wrap: normal;
+}
+.md-code .md-code__wrap {
+  white-space: pre-wrap;
+}
+.md-code__wrap code {
+  overflow-wrap: anywhere;
+}
+
 /* Tables read as a ledger: no outer frame, a firmer rule under the header and faint rules between rows. The first
    and last columns line up with the text above them. */
 .md-table {

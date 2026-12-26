@@ -4,7 +4,7 @@ description: What these docs cover and where to start.
 slug: introduction
 group:
 order: 1
-updated: 2026-12-24
+updated: 2026-12-26
 ---
 
 # Introduction
@@ -24,8 +24,8 @@ Moor is open-source privacy software for EVM blockchains. It gives you a private
 - **[Security](/docs/security):** how Moor is built, what it depends on, and where things stand.
 - **[FAQ](/docs/faq):** short answers to common questions.
 
-The **Technical** pages go one level deeper, into the [contracts](/docs/technical/contracts), the [cryptography](/docs/technical/cryptography) and [how your keys are made](/docs/technical/wallet-keys).
+The **Technical** pages go one level deeper, into the [contracts](/docs/technical/contracts), the [cryptography](/docs/technical/cryptography) and [how your keys are made](/docs/technical/wallet-keys). Developers can use a private balance from their own programs with the [SDK](/docs/sdk).
 
 ## Source code
 
-The app, the circuit and the relayer are at https://github.com/moor-cash. The source of the contracts on Robinhood Chain is [verified on Sourcify](https://repo.sourcify.dev/4663/0x00000000333a85a114daE0eC29c4A626caEcd1bd). All of it is under the GNU General Public License, version 3. Report security problems privately through the repository's Security tab, not in a public issue.
+The app, the circuit, the relayer and the SDK are at https://github.com/moor-cash. The source of the contracts on Robinhood Chain is [verified on Sourcify](https://repo.sourcify.dev/4663/0x00000000333a85a114daE0eC29c4A626caEcd1bd). The SDK is under the MIT license, and everything else under the GNU General Public License, version 3. Report security problems privately through the repository's Security tab, not in a public issue.

@@ -1,17 +1,15 @@
 import { PORTFOLIO_PATH } from '../content/pages';
+import { CopyChip } from './CopyChip';
 import { Link } from './Link';
 import { AllNetworksMark } from './AllNetworksMark';
 import { waitText } from '../lib/catchUp';
-import { copyText } from '../lib/copy';
 import {
   AltArrowDownLinear,
   ArrowLeftLinear,
   ArrowRightUpBold,
   ArrowRightUpLinear,
-  CheckLinear,
   ClockCircleBold,
   CloseLinear,
-  CopyLinear,
   HandMoneyBold,
   Power,
   RefreshLinear,
@@ -30,7 +28,7 @@ import { AnimatePresence, m } from 'motion/react';
 import type { PaidName } from '@moor/shielded';
 import { DURATION, exitTween, POPOVER, SPRING, tween } from '../lib/motion';
 import { useListFlip } from '../lib/listFlip';
-import { useDialogFocus, useExit, useFlash, usePopover } from '../lib/hooks';
+import { useDialogFocus, useExit, usePopover } from '../lib/hooks';
 import {
   chainOf,
   COMING_SOON,
@@ -512,29 +510,6 @@ function MoorAddress() {
         {shortMoor(moorAddress)}
       </span>
       <CopyChip what="Moor address" text={moorAddress} />
-    </>
-  );
-}
-
-function CopyChip({ what, text }: { what: string; text: string }) {
-  const [copied, flash] = useFlash<boolean>(false);
-  return (
-    <>
-      <button
-        type="button"
-        className="chip copy-chip copy-chip--icon"
-        aria-label={`Copy ${what}`}
-        data-copied={copied || undefined}
-        onClick={() => void copyText(text).then((ok) => ok && flash(true))}
-      >
-        <span className="copy-chip__icon" aria-hidden="true">
-          <CopyLinear size={16} />
-          <CheckLinear size={16} />
-        </span>
-      </button>
-      <span className="sr-only" aria-live="polite">
-        {copied ? `${what} copied` : ''}
-      </span>
     </>
   );
 }

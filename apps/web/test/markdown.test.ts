@@ -42,6 +42,18 @@ describe('markdown subset', () => {
     ]);
   });
 
+  it('keeps the lines, blanks and marks of fenced code', () => {
+    const { blocks } = parseMarkdown(
+      'Run\n```ts\n# one\n\n  - `two` | **three**\n``` \nafter\n\n```\nno end',
+    );
+    expect(blocks).toEqual([
+      { type: 'paragraph', text: 'Run' },
+      { type: 'code', language: 'ts', text: '# one\n\n  - `two` | **three**' },
+      { type: 'paragraph', text: 'after' },
+      { type: 'code', language: '', text: 'no end' },
+    ]);
+  });
+
   it('gives repeated headings distinct ids', () => {
     const ids = parseMarkdown('## Fees\n\n## Fees\n\n### `code` and **bold**').blocks.map((b) =>
       b.type === 'heading' ? b.id : '',

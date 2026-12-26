@@ -1,6 +1,6 @@
 /**
  * A deliberately small Markdown subset: the legal pages and docs only use front matter, headings, paragraphs, flat
- * lists, blockquotes, pipe tables and inline code, bold and links. Anything else renders as a paragraph.
+ * lists, blockquotes, pipe tables, fenced code and inline code, bold and links. Anything else renders as a paragraph.
  */
 
 export type Block =
@@ -8,6 +8,7 @@ export type Block =
   | { type: 'paragraph'; text: string }
   | { type: 'list'; ordered: boolean; items: string[] }
   | { type: 'quote'; text: string }
+  | { type: 'code'; language: string; text: string }
   | { type: 'table'; head: string[]; rows: string[][] };
 
 export interface Doc {
@@ -49,8 +50,13 @@ const cells = (row: string) =>
 
 const HEADING = /^(#{1,6}) (.*)$/;
 const LIST_ITEM = /^ *(-|\d+\.) (.*)$/;
+const FENCE = '```';
 const startsBlock = (line: string) =>
-  HEADING.test(line) || line.startsWith('>') || line.startsWith('|') || LIST_ITEM.test(line);
+  HEADING.test(line) ||
+  line.startsWith('>') ||
+  line.startsWith('|') ||
+  line.startsWith(FENCE) ||
+  LIST_ITEM.test(line);
 
 export function parseMarkdown(source: string): Doc {
   const { meta, body } = splitFrontMatter(source.replaceAll('\r', ''));
@@ -76,6 +82,16 @@ export function parseMarkdown(source: string): Doc {
       const level = (heading[1] ?? '#').length;
       blocks.push({ type: 'heading', level, text, id: count ? `${base}-${count}` : base });
       i++;
+      continue;
+    }
+
+    if (line.startsWith(FENCE)) {
+      const code: string[] = [];
+      i++;
+      while (i < lines.length && at(i).trimEnd() !== FENCE) code.push(at(i++));
+      i++;
+      const language = line.slice(FENCE.length).trim();
+      blocks.push({ type: 'code', language, text: code.join('\n') });
       continue;
     }
 
