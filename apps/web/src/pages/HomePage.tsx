@@ -11,6 +11,7 @@ import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { AltArrowDownLinear } from '../components/icons';
 import { AutoHeight } from '../components/AutoHeight';
+import { MoorMark } from '../components/Brand';
 import { Link } from '../components/Link';
 import { NetworkLink } from '../components/NetworkLink';
 import { Socials } from '../components/Socials';
@@ -263,8 +264,10 @@ function HomeFooter() {
       <div className="home-wrap">
         <div className="home-footer__grid">
           <div className="home-footer__brand">
-            <p className="home-footer__word">moor</p>
-            <p>Private swaps, sends and withdrawals from one shared pool.</p>
+            <span role="img" aria-label="Moor">
+              <MoorMark size={32} />
+            </span>
+            <p>Hold, trade and swap assets and interact with DeFi privately crosschain.</p>
             <Socials size={20} className="socials socials--footer" />
           </div>
           <div className="home-footer__cols">

@@ -12,7 +12,7 @@ export function Products() {
     <section id="products" aria-labelledby="products-title" className="fr-products">
       <div className="hm-wrap fr-open">
         <h2 id="products-title" className="hx-title">
-          Move money privately, <span>all from one balance</span>
+          Hold, trade and swap assets <span>privately</span>
         </h2>
         <p className="hx-lede">
           Pay anyone with a Moor address. The payment moves inside the shared pool, so the chain
