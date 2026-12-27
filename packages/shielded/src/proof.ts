@@ -129,9 +129,8 @@ export interface WorkerProver extends Prover {
 }
 
 /**
- * A prover that runs snarkjs in a worker (proof-worker.ts), so the page stays responsive while it proves. The
- * worker keeps the circuit files after the first proof. The proof is still made on this device (ADR-0018 R3); only
- * the thread changes. Under Vite:
+ * A prover that runs in a worker (proof-worker.ts), so the page stays responsive while it proves. The worker keeps the
+ * circuit files after the first proof. The proof is still made on this device (ADR-0018 R3); only the thread changes. Under Vite:
  *
  *   workerProver({
  *     worker: new Worker(new URL('./prover.worker.ts', import.meta.url), { type: 'module' }),

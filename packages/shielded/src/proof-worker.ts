@@ -3,6 +3,9 @@
 /// <reference path="./snarkjs.d.ts" />
 import * as snarkjs from 'snarkjs';
 
+import { Groth16Team } from './groth16';
+import type { Groth16Result, JobWorker } from './groth16';
+import { readWitness } from './groth16-key';
 import type {
   ArtifactRef,
   CancelRequest,
@@ -27,30 +30,99 @@ export type ProveFn = (
   input: Record<string, unknown>,
   wasm: Uint8Array,
   zkey: Uint8Array,
-  options: {
-    singleThread?: boolean;
-    stage: (stage: ProveStage) => void;
-    /** Throws once nobody waits for this proof. */
-    checkWanted: () => void;
-  },
-) => Promise<{ proof: snarkjs.Groth16Proof; publicSignals: string[] }>;
+  options: ProveOptions,
+) => Promise<Groth16Result>;
 
-const snarkjsProve: ProveFn = async (input, wasm, zkey, { singleThread, stage, checkWanted }) => {
-  // snarkjs has no way to stop a proof, but it logs between its steps and lets what the logger throws end it.
-  const logger = { debug: checkWanted, info: checkWanted, warn: checkWanted, error: checkWanted };
+interface ProveOptions {
+  singleThread?: boolean;
+  stage: (stage: ProveStage) => void;
+  /** Throws once nobody waits for this proof. */
+  checkWanted: () => void;
+}
+
+async function witnessFile(
+  input: Record<string, unknown>,
+  wasm: Uint8Array,
+  { stage, checkWanted }: ProveOptions,
+): Promise<Uint8Array> {
   const witness: { type: 'mem'; data?: Uint8Array } = { type: 'mem' };
   stage('witness');
   await snarkjs.wtns.calculate(input, { type: 'mem', data: wasm }, witness);
   if (!witness.data) throw new Error('the witness calculator returned nothing');
   checkWanted();
   stage('proving');
+  return witness.data;
+}
+
+function proveWithSnarkjs(
+  witness: Uint8Array,
+  zkey: Uint8Array,
+  { singleThread, checkWanted }: ProveOptions,
+): Promise<Groth16Result> {
+  // snarkjs has no way to stop a proof, but it logs between its steps and lets what the logger throws end it.
+  const logger = { debug: checkWanted, info: checkWanted, warn: checkWanted, error: checkWanted };
   return snarkjs.groth16.prove(
     { type: 'mem', data: zkey },
-    { type: 'mem', data: witness.data },
+    { type: 'mem', data: witness },
     logger,
     { singleThread: singleThread ?? false },
   );
-};
+}
+
+const snarkjsProve: ProveFn = async (input, wasm, zkey, options) =>
+  proveWithSnarkjs(await witnessFile(input, wasm, options), zkey, options);
+
+export interface ThreadedProve {
+  prove: ProveFn;
+  /** Starts the threads ahead of the first proof. */
+  prepare: () => void;
+}
+
+/** How often in a row the kernel may fail before snarkjs takes over for good. */
+const KERNEL_TRIES = 2;
+
+/**
+ * Proves with Moor's own kernel (groth16.ts), several times faster than snarkjs. It starts afresh after a failure, such as a
+ * thread whose script did not arrive. Where it fails twice in a row, because the browser has no vector instructions or stops
+ * the threads, or because the proof it made does not hold, snarkjs makes that proof and all later ones.
+ */
+export function threadedProve(options: {
+  kernel: () => Promise<WebAssembly.Module>;
+  startWorker: () => JobWorker;
+  threads: number;
+}): ThreadedProve {
+  let team: Promise<Groth16Team> | undefined;
+  let tries = KERNEL_TRIES;
+  const start = () =>
+    (team ??= options
+      .kernel()
+      .then((kernel) => new Groth16Team(kernel, options.startWorker, options.threads)));
+  const drop = () => {
+    team?.then((team) => team.dismiss()).catch(() => undefined);
+    team = undefined;
+  };
+  return {
+    prepare() {
+      // A failure is the proof's to deal with.
+      if (tries > 0) start().catch(() => undefined);
+    },
+    async prove(input, wasm, zkey, given) {
+      const witness = await witnessFile(input, wasm, given);
+      while (tries > 0) {
+        try {
+          const made = await (await start()).prove(readWitness(witness), zkey, given.checkWanted);
+          tries = KERNEL_TRIES;
+          return made;
+        } catch {
+          given.checkWanted();
+          tries -= 1;
+          drop();
+        }
+      }
+      return proveWithSnarkjs(witness, zkey, given);
+    },
+  };
+}
 
 async function sha256(bytes: Uint8Array<ArrayBuffer>): Promise<string> {
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
@@ -121,7 +193,7 @@ async function fetchSplit(fetchFile: typeof fetch, file: SplitFile): Promise<Uin
  */
 export function serveProver(
   scope: ProverScope,
-  options: { prove?: ProveFn; fetch?: typeof fetch } = {},
+  options: { prove?: ProveFn; prepare?: () => void; fetch?: typeof fetch } = {},
 ): void {
   const prove = options.prove ?? snarkjsProve;
   const fetchFile = options.fetch ?? globalThis.fetch.bind(globalThis);
@@ -176,6 +248,7 @@ export function serveProver(
 
   scope.addEventListener('message', ({ data }) => {
     if (data?.type === 'load') {
+      options.prepare?.();
       // A failure is the proof's to report.
       for (const file of [data.wasm, data.zkey]) load(file).catch(() => undefined);
       return;
@@ -183,7 +256,7 @@ export function serveProver(
     if (data?.type === 'cancel') wanted.delete(data.id);
     if (data?.type !== 'prove') return;
     wanted.add(data.id);
-    // One proof at a time: snarkjs already uses every core for one, and the files load once.
+    // One proof at a time: it already uses every core, and the files load once.
     queue = queue.then(() => handle(data));
   });
 }

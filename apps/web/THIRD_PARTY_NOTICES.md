@@ -2,6 +2,16 @@
 
 The Moor web app includes the third-party assets below. Code dependencies keep their own licenses in their packages.
 
+## arkworks
+
+- Author: the arkworks contributors
+- Source: [arkworks-rs/algebra](https://github.com/arkworks-rs/algebra), the crates `ark-bls12-381`, `ark-ec` and `ark-ff`
+  at 0.6.0, with the crates they need. The exact versions are in `packages/shielded/prover/Cargo.lock`.
+- License: [MIT](https://github.com/arkworks-rs/algebra/blob/master/LICENSE-MIT) or
+  [Apache-2.0](https://github.com/arkworks-rs/algebra/blob/master/LICENSE-APACHE)
+- Use: compiled into `packages/shielded/src/groth16-kernel.wasm`, which makes the proofs. It does the last steps of a proof
+  and checks it. No changes to the crates.
+
 ## Solar icon set
 
 - Author: 480 Design

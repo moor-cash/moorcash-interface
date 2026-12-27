@@ -31,6 +31,23 @@ jobs:
       - run: pnpm test
       - run: pnpm build
 
+  kernel:
+    name: Proving kernel (Rust tests, same bytes when built again)
+    # Error messages in the kernel hold file paths, which Windows writes its own way. It is built there.
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: packages/shielded/prover
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version-file: .nvmrc
+      - run: cargo test --release --locked
+      - run: node build.ts
+      - run: git diff --exit-code -- ../src/groth16-kernel.wasm
+
   e2e:
     name: Playwright smoke (Chromium)
     runs-on: ubuntu-latest

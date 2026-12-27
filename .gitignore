@@ -30,3 +30,6 @@ Thumbs.db
 
 # Local database of the usernames server
 .wrangler/
+
+# Rust build of the proving kernel
+packages/shielded/prover/target/

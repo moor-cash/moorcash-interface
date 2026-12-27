@@ -5,8 +5,9 @@
 # server (src/lib/usernames.ts) and each staked relayer's fee list at its own registered URL (src/lib/registry.ts). Plain http and wss stay blocked.
 # img-src allows data: for the icons wallets announce over EIP-6963; src/lib/wallets.ts (safeIcon) only passes
 # data:image URLs, so nothing is loaded from another host.
-# 'wasm-unsafe-eval' lets snarkjs compile its WebAssembly to prove and to check ceremony keys; it does not allow eval.
-# worker-src blob: is for snarkjs's own proving threads, which it starts from blob: URLs it builds itself.
+# 'wasm-unsafe-eval' lets the app compile WebAssembly, to prove and to check ceremony keys; it does not allow eval.
+# worker-src blob: is for the threads snarkjs starts from blob: URLs it builds itself. It checks ceremony keys, and proves
+# where the browser cannot run the app's own prover.
 # The style-src hash is the empty string's: it admits only an empty <style> element, which motion's popLayout adds
 # before filling it through CSSOM insertRule (not covered by CSP). The second hash is ":root{}", the empty rule cobe
 # (the home page's globe) writes. Any <style> with other text in it stays blocked.

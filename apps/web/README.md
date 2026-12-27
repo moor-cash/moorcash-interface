@@ -28,7 +28,8 @@ from its public release, checks it and writes the parts to `public/proving`, eac
 a file whose SHA-256 is not the one in `proving/files.json`.
 
 `public/_headers` carries the Content-Security-Policy. It allows `'wasm-unsafe-eval'` and `blob:` workers because
-snarkjs compiles WebAssembly and starts its proving threads from `blob:` URLs; without them no proof can be made.
+the prover compiles WebAssembly, and snarkjs, which checks the ceremony keys and proves in browsers without vector
+instructions, starts its threads from `blob:` URLs.
 
 ## Credits
 
