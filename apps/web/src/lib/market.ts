@@ -220,10 +220,10 @@ export const feeTopUp = (fee: number, price: number | null) =>
 /** A fee rate as shown everywhere in the app, e.g. 0.0015 as "0.15%". */
 export const feePct = (rate: number) => `${(rate * 100).toFixed(2)}%`;
 
-/** settings.relayerId for the stake-weighted random pick within the price band (ADR-0029). */
+/** settings.relayerId for a relayer drawn anew for each transaction (ADR-0067). */
 export const AUTO_RELAYER = 'auto';
 
-/** A relayer staked in a Moor registry, with the fixed fee it publishes per chain and token, in token units. */
+/** A relayer staked in a Moor registry, with what it is paid per chain and token, in token units. */
 export type StakedRelayer = {
   address: string;
   short: string;
@@ -235,14 +235,19 @@ export type StakedRelayer = {
 
 // Set by registry.ts once it reads the registry; empty until then and when no registry is configured.
 let staked: StakedRelayer[] = [];
-export const setStakedRelayers = (list: StakedRelayer[]) => {
+/** The chains whose common price is known. `fees` then never holds less than it (registry.ts). */
+let priced: ReadonlySet<ChainId> = new Set();
+export const setStakedRelayers = (list: StakedRelayer[], chains: Iterable<ChainId> = []) => {
   staked = list;
+  priced = new Set(chains);
 };
 
 // Dev only: the local test chain's own registry (registry.ts); empty when no local relayer runs.
 let localStaked: StakedRelayer[] = [];
-export const setLocalRelayers = (list: StakedRelayer[]) => {
+let localPriced = false;
+export const setLocalRelayers = (list: StakedRelayer[], hasPrice = false) => {
   localStaked = list;
+  localPriced = hasPrice;
 };
 
 /** A relayer as offered for one token on one chain. `id` is what settings.relayerId stores. */
@@ -251,7 +256,6 @@ export type RelayerChoice = {
   address: string;
   host: string;
   fee: number;
-  stake: bigint;
 };
 
 /** Relayers that can submit `s` on `chain`, cheapest first. */
@@ -263,7 +267,7 @@ export function relayerChoices(chain: ChainId, s: Symbol): RelayerChoice[] {
       const fee = r.fees[chain]?.[s];
       return fee === undefined
         ? []
-        : [{ id: r.address.toLowerCase(), address: r.short, host: r.host, fee, stake: r.staked }];
+        : [{ id: r.address.toLowerCase(), address: r.short, host: r.host, fee }];
     })
     .sort((a, b) => a.fee - b.fee);
 }
@@ -280,12 +284,16 @@ export const relayerFee = (chain: ChainId, s: Symbol, relayerId: string) =>
 /** A token-unit fee in whole 1e-12 units, so the band bound compares integers: in floats 0.0003 * 1.2 < 0.00036. */
 const picoUnits = (fee: number) => Math.round(fee * 1e12);
 
-/** Relayers quoting at most 1.2 times the cheapest fee, bound included, cheapest first (ADR-0028). */
+/**
+ * The relayers that go first, cheapest first. Those that take the common price are all paid the same, so they are the
+ * ones at the lowest fee. Without a common price it is everyone within 1.2 times the cheapest, bound included.
+ */
 export function relayerBand(chain: ChainId, s: Symbol): RelayerChoice[] {
   const list = relayerChoices(chain, s);
   const cheapest = list[0];
   if (!cheapest) return [];
-  const ceiling = picoUnits(cheapest.fee) * 12;
+  const hasPrice = chain === 'local' ? localPriced : priced.has(chain);
+  const ceiling = picoUnits(cheapest.fee) * (hasPrice ? 10 : 12);
   return list.filter((r) => picoUnits(r.fee) * 10 <= ceiling);
 }
 
@@ -301,39 +309,26 @@ function randomBelow(bound: bigint): bigint {
   }
 }
 
-/** The relayer whose share of the stake total holds `point`. */
-function indexByStake(band: RelayerChoice[], point: bigint): number {
-  let left = point;
-  return band.findIndex((r) => {
-    if (left < r.stake) return true;
-    left -= r.stake;
-    return false;
-  });
+/** Every order equally likely. */
+function shuffle<T>(items: readonly T[], random: (bound: bigint) => bigint): T[] {
+  const left = [...items];
+  const drawn: T[] = [];
+  while (left.length > 1) drawn.push(...left.splice(Number(random(BigInt(left.length))), 1));
+  return [...drawn, ...left];
 }
 
 /**
- * The order the wallet tries relayers in, drawn once per transaction: the price band by stake, without replacement,
- * then the rest from the lowest fee up. The same rule as orderRelayers in @moor/shielded (ADR-0029). A relayer with
- * no stake is drawn only after every staked one in the band; a band with no stake at all is drawn uniformly.
+ * The order the wallet tries relayers in, drawn once per transaction: the ones that go first in an even draw, whatever
+ * they stake, then the rest from the lowest fee up. The same rule as orderRelayers in @moor/shielded (ADR-0067).
  */
 export function drawRelayers(
   chain: ChainId,
   s: Symbol,
   random: (bound: bigint) => bigint = randomBelow,
 ): RelayerChoice[] {
-  const band = relayerBand(chain, s);
-  const rest = relayerChoices(chain, s).slice(band.length);
-  const order: RelayerChoice[] = [];
-  while (band.length > 1) {
-    const total = band.reduce((sum, r) => sum + r.stake, 0n);
-    order.push(
-      ...band.splice(
-        total > 0n ? indexByStake(band, random(total)) : Number(random(BigInt(band.length))),
-        1,
-      ),
-    );
-  }
-  return [...order, ...band, ...rest];
+  const first = new Set(relayerBand(chain, s).map((r) => r.id));
+  const place = (r: RelayerChoice) => (first.has(r.id) ? -1 : picoUnits(r.fee));
+  return shuffle(relayerChoices(chain, s), random).sort((a, b) => place(a) - place(b));
 }
 
 export const decimalsOf = (s: Symbol) => tokenInfo(s).decimals;

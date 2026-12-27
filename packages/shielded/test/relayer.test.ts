@@ -149,13 +149,9 @@ function accepting(statuses: string[] = ['submitted']): Handler {
   };
 }
 
-async function relayer(
-  fee: bigint | undefined,
-  handler: Handler,
-  stake = 1n,
-): Promise<MockRelayer> {
+async function relayer(fee: bigint | undefined, handler: Handler): Promise<MockRelayer> {
   const mock: MockRelayer = {
-    listing: { address: zeroAddress, url: '', stake, feeByChain: {} },
+    listing: { address: zeroAddress, url: '', feeByChain: {} },
     posts: [],
     statusCalls: 0,
     health: (_req, _body, res) => json(res, 200, { status: 'ok' }),
@@ -181,7 +177,6 @@ async function relayer(
   mock.listing = {
     address: getAddress(`0x${index.toString(16).padStart(40, '0')}`),
     url: `http://127.0.0.1:${address.port}/base/`,
-    stake,
     feeByChain: fee === undefined ? {} : { [String(CHAIN)]: { [NATIVE_FEE_KEY]: fee } },
   };
   return mock;
@@ -202,7 +197,7 @@ function client(
     pollIntervalMs: 10,
     confirmTimeoutMs: 2_000,
     onProgress: (e) => events.push(e),
-    // Unless a test says otherwise: cheapest first within the band (equal stakes), and every fee increase confirmed.
+    // Unless a test says otherwise: cheapest first within the band, and every fee increase confirmed.
     randomBelow: () => 0n,
     confirmFeeIncrease: () => Promise.resolve(true),
     ...options,
@@ -252,7 +247,6 @@ describe('rankRelayers', () => {
   ): RelayerListing => ({
     address: getAddress(address),
     url: 'https://relay.example',
-    stake: 1n,
     feeByChain: fees,
   });
 
@@ -275,144 +269,100 @@ describe('rankRelayers', () => {
       [e, 10n],
       [a, 30n],
     ]);
-    expect(rankRelayers([a, c], CHAIN, 20n).map((r) => r.relayer)).toEqual([c]);
+    expect(rankRelayers([a, c], CHAIN, { maxFee: 20n }).map((r) => r.relayer)).toEqual([c]);
+  });
+
+  it('pays the common price to a relayer that asks for less, and its own fee to one that asks for more', () => {
+    const quoting = (n: number, fee: bigint) =>
+      listing(`0x${String(n).padStart(40, '0')}`, { '31337': { [NATIVE_FEE_KEY]: fee } });
+    const all = [quoting(1, 1n), quoting(2, 48n), quoting(3, 58n), quoting(4, 59n)];
+    expect(rankRelayers(all, CHAIN, { price: 58n }).map((r) => r.fee)).toEqual([
+      58n,
+      58n,
+      58n,
+      59n,
+    ]);
+    expect(rankRelayers(all, CHAIN, { price: 58n, maxFee: 57n })).toEqual([]);
   });
 });
 
 describe('orderRelayers', () => {
-  /** Relayers with these fees; every stake is 1 unless `stakes` says otherwise. */
-  const ranked = (fees: bigint[], stakes: bigint[] = []): RankedRelayer[] =>
+  const ranked = (fees: bigint[]): RankedRelayer[] =>
     fees.map((fee, i) => ({
       relayer: {
         address: getAddress(`0x${(i + 1).toString(16).padStart(40, '0')}`),
         url: 'https://relay.example',
-        stake: stakes[i] ?? 1n,
         feeByChain: {},
       },
       fee,
     }));
   const fees = (order: RankedRelayer[]) => order.map((r) => r.fee);
-  const stakes = (order: RankedRelayer[]) => order.map((r) => r.relayer.stake);
+  const places = (input: RankedRelayer[], order: RankedRelayer[]) =>
+    order.map((r) => input.indexOf(r));
 
-  it('puts the 1.2x bound inside the band: floor(cheapest * 12 / 10), inclusive', () => {
+  /** How often each relayer of `input` came first over `runs` draws. */
+  const firsts = (input: RankedRelayer[], runs: number, price?: bigint) => {
+    const count = input.map(() => 0);
+    for (let i = 0; i < runs; i++) count[input.indexOf(orderRelayers(input, { price })[0]!)]!++;
+    return count;
+  };
+
+  it('draws those that take the common price, then tries the others from the lowest fee up', () => {
+    const input = ranked([61n, 58n, 58n, 59n, 58n]);
+    const bounds: bigint[] = [];
+    // Of five: the third, then the last, then the first two left in place.
+    const order = orderRelayers(input, {
+      price: 58n,
+      randomBelow: scripted([2n, 3n, 0n, 0n], bounds),
+    });
+    expect(places(input, order)).toEqual([2, 4, 1, 3, 0]);
+    expect(bounds).toEqual([5n, 4n, 3n, 2n]);
+  });
+
+  it('gives each relayer at the common price the same share, and none to one that asks for more', () => {
+    const count = firsts(ranked([58n, 58n, 59n, 58n, 58n]), 8_000, 58n);
+    expect(count[2]).toBe(0);
+    // Expected 2000 each with a standard deviation of about 39; 250 is more than 6 of them.
+    for (const n of [0, 1, 3, 4]) expect(Math.abs(count[n]! - 2_000)).toBeLessThan(250);
+  });
+
+  it('starts at the lowest fee when nobody takes the common price, with equal fees in random order', () => {
+    const input = ranked([61n, 60n, 61n, 60n]);
+    const orders = new Set<string>();
+    for (let i = 0; i < 300; i++) {
+      const order = orderRelayers(input, { price: 58n });
+      expect(fees(order)).toEqual([60n, 60n, 61n, 61n]);
+      orders.add(places(input, order).join());
+    }
+    expect([...orders].sort()).toEqual(['1,3,0,2', '1,3,2,0', '3,1,0,2', '3,1,2,0']);
+  });
+
+  it('without a common price, puts the 1.2x bound inside the band: floor(cheapest * 12 / 10), inclusive', () => {
     expect(bandCeiling(100n)).toBe(120n);
     expect(bandCeiling(7n)).toBe(8n);
     expect(bandCeiling(0n)).toBe(0n);
-    expect(fees(orderRelayers(ranked([121n, 120n, 100n]), () => 0n))).toEqual([100n, 120n, 121n]);
-    // 9 is above 1.2 * 7 = 8.4, so it stays out of the band even though 9 < 7 * 1.3.
-    const draw = orderRelayers(ranked([9n, 7n, 8n]), () => 1n);
-    expect(fees(draw)).toEqual([8n, 7n, 9n]);
-    expect(fees(orderRelayers(ranked([1n, 0n, 0n]), () => 1n))).toEqual([0n, 0n, 1n]);
-  });
-
-  it('draws the band by stake without replacement, then tries the rest from the lowest fee up', () => {
-    const input = ranked([130n, 120n, 110n, 125n, 100n, 121n]);
-    // Sorted band [100, 110, 120], one stake each: 2 of 3 takes 120, then 0 of 2 takes 100.
-    const bounds: bigint[] = [];
-    expect(fees(orderRelayers(input, scripted([2n, 0n], bounds)))).toEqual([
-      120n,
-      100n,
-      110n,
-      121n,
-      125n,
-      130n,
-    ]);
-    expect(bounds).toEqual([3n, 2n]);
-    expect(fees(orderRelayers(input, scripted([0n, 1n])))).toEqual([
-      100n,
-      120n,
-      110n,
-      121n,
-      125n,
-      130n,
-    ]);
-    const tied = ranked([150n, 100n, 150n]);
-    expect(orderRelayers(tied, () => 0n).map((r) => r.relayer)).toEqual([
-      tied[1]!.relayer,
-      tied[0]!.relayer,
-      tied[2]!.relayer,
-    ]);
-  });
-
-  it('maps a draw below the total stake onto the relayer whose share holds it', () => {
-    // Sorted band [100 (stake 5), 110 (stake 2), 120 (stake 3)]: points 0-4, 5-6 and 7-9.
-    const input = ranked([110n, 120n, 100n], [2n, 3n, 5n]);
-    const first = (point: bigint) => {
-      const bounds: bigint[] = [];
-      const order = orderRelayers(input, scripted([point, 0n], bounds));
-      expect(bounds[0]).toBe(10n);
-      return order[0]!.fee;
-    };
-    expect([0n, 4n, 5n, 6n, 7n, 9n].map(first)).toEqual([100n, 100n, 110n, 110n, 120n, 120n]);
-    // After 110 is taken the total is 8: point 5 is past 100's share of 5, so 120 is next.
-    const bounds: bigint[] = [];
-    expect(fees(orderRelayers(input, scripted([5n, 5n], bounds)))).toEqual([110n, 120n, 100n]);
-    expect(bounds).toEqual([10n, 8n]);
-  });
-
-  it('gives a relayer with no stake weight 0 while any relayer left in the band has stake', () => {
-    // Band [100 (stake 0), 110 (stake 4), 115 (stake 0)]; outside it, 200 with a large stake.
-    const input = ranked([100n, 110n, 115n, 200n], [0n, 4n, 0n, 1_000n]);
-    const bounds: bigint[] = [];
-    // Every point below 4 lands on 110; the two unstaked relayers are then drawn uniformly.
-    const order = orderRelayers(input, scripted([3n, 1n], bounds));
-    expect(fees(order)).toEqual([110n, 115n, 100n, 200n]);
-    expect(bounds).toEqual([4n, 2n]);
-    for (let i = 0; i < 200; i++) expect(orderRelayers(input)[0]!.fee).toBe(110n);
-  });
-
-  it('draws uniformly when no relayer in the band has stake, never one outside it', () => {
-    const input = ranked([100n, 110n, 120n, 130n], [0n, 0n, 0n, 9n]);
-    const bounds: bigint[] = [];
-    expect(fees(orderRelayers(input, scripted([2n, 0n], bounds)))).toEqual([
-      120n,
-      100n,
-      110n,
-      130n,
-    ]);
-    expect(bounds).toEqual([3n, 2n]);
-    const firsts = new Map<bigint, number>();
-    for (let i = 0; i < 3_000; i++) {
-      const fee = orderRelayers(input)[0]!.fee;
-      firsts.set(fee, (firsts.get(fee) ?? 0) + 1);
+    for (let i = 0; i < 50; i++) {
+      expect(fees(orderRelayers(ranked([121n, 120n, 100n]))).at(-1)).toBe(121n);
+      // 9 is above 1.2 * 7 = 8.4, so it stays out of the band even though 9 < 7 * 1.3.
+      expect(fees(orderRelayers(ranked([9n, 7n, 8n]))).at(-1)).toBe(9n);
+      expect(fees(orderRelayers(ranked([1n, 0n, 0n])))).toEqual([0n, 0n, 1n]);
     }
-    expect([...firsts.keys()].sort()).toEqual([100n, 110n, 120n]);
-    // About 1000 each; 800 is far outside chance for a fair draw.
-    for (const count of firsts.values()) expect(count).toBeGreaterThan(800);
   });
 
-  it('picks every staked band member first over many draws, and never one outside the band', () => {
+  it('without a common price, draws the band evenly and never one outside it', () => {
     const input = ranked([200n, 120n, 100n, 121n, 119n, 110n]);
-    const firsts = new Map<bigint, number>();
-    for (let i = 0; i < 4_000; i++) {
-      const order = orderRelayers(input);
-      expect(fees(order.slice(0, 4)).sort()).toEqual([100n, 110n, 119n, 120n].sort());
-      expect(fees(order.slice(4))).toEqual([121n, 200n]);
-      firsts.set(order[0]!.fee, (firsts.get(order[0]!.fee) ?? 0) + 1);
-    }
-    expect([...firsts.keys()].sort()).toEqual([100n, 110n, 119n, 120n].sort());
-    // Equal stakes mean about 1000 each; 700 is far outside chance for a fair draw.
-    for (const count of firsts.values()) expect(count).toBeGreaterThan(700);
+    for (let i = 0; i < 200; i++) expect(fees(orderRelayers(input)).slice(4)).toEqual([121n, 200n]);
+    const count = firsts(input, 8_000);
+    expect([count[0], count[3]]).toEqual([0, 0]);
+    for (const n of [1, 2, 4, 5]) expect(Math.abs(count[n]! - 2_000)).toBeLessThan(250);
   });
 
-  it('picks in proportion to stake: 1 to 3 gives about 25% and 75%', () => {
-    const input = ranked([100n, 110n], [10n ** 24n, 3n * 10n ** 24n]);
-    const runs = 20_000;
-    let small = 0;
-    for (let i = 0; i < runs; i++) {
-      const order = orderRelayers(input);
-      if (order[0]!.fee === 100n) small++;
-      expect(stakes(order).sort()).toEqual([10n ** 24n, 3n * 10n ** 24n]);
-    }
-    // Expected 5000 with a standard deviation of about 61; 400 is more than 6 of them.
-    expect(Math.abs(small - runs / 4)).toBeLessThan(400);
-  });
-
-  it('refuses a draw out of range and a negative stake', () => {
-    expect(() => orderRelayers(ranked([100n, 110n]), () => 2n)).toThrow(RangeError);
-    expect(() => orderRelayers(ranked([100n, 110n]), () => -1n)).toThrow(RangeError);
-    expect(() => orderRelayers(ranked([100n, 110n]), (() => 0) as never)).toThrow(RangeError);
-    expect(() => orderRelayers(ranked([100n, 110n], [1n, -1n]), () => 0n)).toThrow(RangeError);
+  it('refuses a draw out of range', () => {
+    const two = ranked([100n, 110n]);
+    expect(() => orderRelayers(two, { randomBelow: () => 2n })).toThrow(RangeError);
+    expect(() => orderRelayers(two, { randomBelow: () => -1n })).toThrow(RangeError);
+    expect(() => orderRelayers(two, { randomBelow: (() => 0) as never })).toThrow(RangeError);
+    expect(orderRelayers([])).toEqual([]);
   });
 });
 
@@ -710,22 +660,17 @@ describe('RelayClient', () => {
     expect(cheap.posts).toHaveLength(0);
   });
 
-  it('weights the first pick by stake and never picks an unstaked relayer while a staked one is in the band', async () => {
-    const unstaked = await relayer(100n, accepting(), 0n);
-    const small = await relayer(105n, accepting(), 1n);
-    const large = await relayer(110n, accepting(), 3n);
-    const bounds: bigint[] = [];
-    // Total stake 4; point 1 is past the small relayer's share of 1.
-    const relay = client([unstaked, small, large], [], 2_000, {
-      randomBelow: scripted([1n, 0n], bounds),
-    });
-    const order = relay.candidates();
-    expect(order.map((r) => r.relayer)).toEqual([large.listing, small.listing, unstaked.listing]);
-    expect(bounds).toEqual([4n, 1n]);
+  it('proves the common price for a relayer that asks for less', async () => {
+    const low = await relayer(48n, accepting());
+    const dear = await relayer(70n, accepting());
     const req = request();
-    expect((await relay.submit(req, order)).relayer).toBe(large.listing);
-    expect(req.prepares).toEqual([110n]);
-    expect(unstaked.posts).toHaveLength(0);
+    const relay = client([dear, low], [], 2_000, { price: 58n });
+    expect(relay.candidates().map((r) => [r.relayer, r.fee])).toEqual([
+      [low.listing, 58n],
+      [dear.listing, 70n],
+    ]);
+    expect((await relay.submit(req)).relayer).toBe(low.listing);
+    expect(req.prepares).toEqual([58n]);
   });
 
   it('follows a draw the app made earlier, so the fee it showed is the fee proved', async () => {
@@ -747,9 +692,9 @@ describe('RelayClient', () => {
     const d = await relayer(150n, accepting());
     const asked: FeeIncrease[] = [];
     const req = request();
-    // Band [100, 110, 120] drawn as [120, 110, 100]; 150 is outside it.
+    // Drawn from [100, 110, 120, 150] as [120, 110, 100, 150]; 150 is outside the band anyway.
     const result = await client([a, b, c, d], [], 2_000, {
-      randomBelow: scripted([2n, 1n]),
+      randomBelow: scripted([2n, 1n, 0n]),
       confirmFeeIncrease: (increase) => {
         asked.push(increase);
         return Promise.resolve(true);
@@ -766,9 +711,9 @@ describe('RelayClient', () => {
     const c = await relayer(110n, down);
     const d = await relayer(130n, accepting());
     const asked: [bigint, bigint][] = [];
-    // Band drawn as [100, 120, 110], then 130.
+    // Drawn from [100, 110, 120, 130] as [100, 120, 110, 130].
     const result = await client([a, b, c, d], [], 2_000, {
-      randomBelow: scripted([0n, 1n]),
+      randomBelow: scripted([0n, 1n, 0n]),
       confirmFeeIncrease: ({ previousFee, newFee }) => {
         asked.push([previousFee, newFee]);
         return Promise.resolve(true);

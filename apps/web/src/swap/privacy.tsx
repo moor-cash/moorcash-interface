@@ -31,11 +31,11 @@ export type Relay = Pick<Settings, 'relay' | 'relayerId'> & {
   native: Symbol;
   /**
    * Native coin the relayer takes for the whole action (every transaction); 0 when the wallet sends. With the automatic
-   * pick before its draw, the highest fee in the price band, so balance checks hold whichever relayer is drawn.
+   * pick before its draw, the highest fee among those drawn from, so balance checks hold whichever relayer it is.
    */
   fee: number;
   transactions: number;
-  /** The setting is "Choose automatically": the relayer is drawn per transaction, weighted by stake. */
+  /** The setting is "Choose automatically": the relayer is drawn per transaction, each with the same chance. */
   auto: boolean;
   /** Lowest fee per transaction the action may cost; below fee / transactions only for an automatic pick not yet drawn. */
   feeFrom: number;
@@ -83,10 +83,10 @@ export function useRelay(transactions = 1): Relay {
 }
 
 /**
- * Fixes the relayer for one action when the review opens: with the automatic pick, a fresh stake-weighted draw whose
- * first relayer sets the fee shown and charged. The order is kept, so submitting tries the relayer that was shown
- * first (RelayClient.submit(request, order)). An action priced as several transactions is not drawn here, so its
- * review shows the band and checks the balance at its top.
+ * Fixes the relayer for one action when the review opens: with the automatic pick, a fresh draw whose first relayer
+ * sets the fee shown and charged. The order is kept, so submitting tries the relayer that was shown first
+ * (RelayClient.submit(request, order)). An action priced as several transactions is not drawn here, so its review
+ * shows the band and checks the balance at its top.
  */
 export function drawRelay(relay: Relay): Relay {
   if (relay.relay !== 'network' || !relay.auto || relay.transactions > 1) return relay;
@@ -225,7 +225,7 @@ export function feeNote(relay: Relay, { moorRate = 0, pool = false, transactions
   if (relay.noPool)
     return `${moor ? `${moor} ` : ''}Relayer fee: quoted once this chain has a Moor pool.`;
   const each = relay.fee / transactions;
-  // An automatic pick not yet drawn can land anywhere in the price band.
+  // An automatic pick not yet drawn can land on any of those that go first.
   const undrawn = relay.auto && !relay.order && relay.feeFrom < each;
   const per = undrawn
     ? `${fmt(relay.feeFrom, 6)}–${fmt(each, 6)} ${relay.native}`
@@ -252,7 +252,7 @@ type FeePart = { amount: number; token: Symbol };
 
 /**
  * The summary's fee: every known fee in dollars. `pending` marks a relayer fee not quoted yet, `upTo` one that is the
- * top of a price band until the relayer is drawn.
+ * highest fee among those drawn from until the relayer is known.
  */
 export function feeSummary(
   parts: FeePart[],

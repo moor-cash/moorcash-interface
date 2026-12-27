@@ -1,14 +1,25 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import {
   CHAINS,
+  poolLive,
   setLocalRelayers,
   type Chain,
+  type ChainId,
   setStakedRelayers,
   type StakedRelayer,
   type Symbol,
 } from './market';
-import { MULTICALL3, NETWORKS, decodeAggregate3, encodeAggregate3, hexWord, rpc } from './onchain';
+import {
+  MULTICALL3,
+  NETWORKS,
+  decodeAggregate3,
+  encodeAggregate3,
+  gasPriceWei,
+  hexWord,
+  rpc,
+} from './onchain';
 import { LOCAL_CHAIN } from './localChain';
+import { commonPrice } from './relayPrice';
 import { trimTrailingSlashes } from './text';
 
 /**
@@ -21,7 +32,8 @@ import { trimTrailingSlashes } from './text';
  *
  *   GET {url}/fees  ->  {"version":1,"fees":{"<chainId>":{"<tokenAddressLowercase>":"<fee in base units, decimal string>"}}}
  *
- * The fee is fixed per transaction for that token on that chain. The native coin uses
+ * The fee is the least that relayer takes per transaction for that token on that chain; what it is paid is the common
+ * price (relayPrice.ts), or its own fee where that is higher. The native coin uses
  * 0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee. A relayer whose document is missing, malformed or larger than
  * FEE_DOC_MAX_BYTES is skipped, and so is a token or chain it does not list. Relayers must serve /fees over https with
  * "Access-Control-Allow-Origin: *" (no cookies are sent), or browsers cannot read it.
@@ -310,6 +322,49 @@ export async function readRelayRouter(chain: string): Promise<string | null> {
   return /^0x0{40}$/.test(address) ? null : address;
 }
 
+/** `burnBps()`, checked with `cast sig`. */
+const SEL_BURN_BPS = '0x53deb3d6';
+
+/** The share of a relayer's fee that is burned on `chain`; it can only change with a vote, so it is read once. */
+const burnShares = new Map<string, Promise<number>>();
+function burnShare(chain: ChainId): Promise<number> {
+  const read = async () => {
+    const hasRegistry = chain === 'local' ? LOCAL_CHAIN?.registry : MOOR_REGISTRY;
+    // The router of the time before the registry burns nothing.
+    const router = hasRegistry ? await readRelayRouter(chain) : null;
+    return router ? Number(decodeCount(await call(NETWORKS[chain].rpc, router, SEL_BURN_BPS))) : 0;
+  };
+  let share = burnShares.get(chain);
+  if (!share) {
+    share = read();
+    share.catch(() => burnShares.delete(chain));
+    burnShares.set(chain, share);
+  }
+  return share;
+}
+
+/** What the common price is worked out from; null when the chain does not say, and relayers are paid their own fee. */
+const gasTerms = (chain: ChainId) =>
+  Promise.all([gasPriceWei(chain), burnShare(chain)]).catch(() => null);
+
+/** `docs` with every fee below the common price of `chain` raised to it, and whether there is such a price. */
+export function atCommonPrice(
+  docs: (FeeDoc | null)[],
+  chain: ChainId,
+  terms: readonly [gasPrice: bigint, burnBps: number] | null,
+): { docs: (FeeDoc | null)[]; hasPrice: boolean } {
+  const id = String(NETWORKS[chain].chainId);
+  const quotes = docs.flatMap((doc) => doc?.[id]?.[NATIVE_FEE_KEY] ?? []);
+  const price = terms ? commonPrice(...terms, quotes) : undefined;
+  if (price === undefined) return { docs, hasPrice: false };
+  const raised = docs.map((doc) => {
+    const quote = doc?.[id]?.[NATIVE_FEE_KEY];
+    if (!doc || quote === undefined || quote >= price) return doc;
+    return { ...doc, [id]: { ...doc[id], [NATIVE_FEE_KEY]: price } };
+  });
+  return { docs: raised, hasPrice: true };
+}
+
 /**
  * Every active relayer with its URL and stake, read from the registry. Throws when the registry cannot be read.
  * `multicall` false reads each relayer with its own call, for a chain without Multicall3 (the local test chain).
@@ -371,16 +426,26 @@ export const offeredFees = async (
 ): Promise<FeeDoc | null> =>
   Date.now() < (asideUntil.get(address.toLowerCase()) ?? 0) ? null : fetchFees(url, allowHttp);
 
-/** `active` with the fees each one publishes; one without any to offer is left out. */
-async function withFees(active: ActiveRelayer[]): Promise<StakedRelayer[]> {
-  const docs = await Promise.all(active.map((r) => offeredFees(r)));
+/** `active` with what each one is paid; one without any fee to offer is left out. `priced` names the chains with a common price. */
+async function withFees(
+  active: ActiveRelayer[],
+): Promise<{ relayers: StakedRelayer[]; priced: ChainId[] }> {
+  const chains = CHAINS.map((c) => c.id).filter((id) => id !== 'local' && poolLive(id));
+  const [quoted, terms] = await Promise.all([
+    Promise.all(active.map((r) => offeredFees(r))),
+    Promise.all(chains.map(gasTerms)),
+  ]);
+  const priced: ChainId[] = [];
+  const docs = chains.reduce((before, chain, i) => {
+    const { docs: raised, hasPrice } = atCommonPrice(before, chain, terms[i] ?? null);
+    if (hasPrice) priced.push(chain);
+    return raised;
+  }, quoted);
   stakedListings = active.flatMap((r, i) => {
     const doc = docs[i];
-    return doc
-      ? [{ address: r.address as `0x${string}`, url: r.url, stake: r.staked, feeByChain: doc }]
-      : [];
+    return doc ? [{ address: r.address as `0x${string}`, url: r.url, feeByChain: doc }] : [];
   });
-  return active.flatMap((r, i) => {
+  const relayers = active.flatMap((r, i) => {
     const doc = docs[i];
     if (!doc) return [];
     return [
@@ -392,6 +457,7 @@ async function withFees(active: ActiveRelayer[]): Promise<StakedRelayer[]> {
       },
     ];
   });
+  return { relayers, priced };
 }
 
 /**
@@ -401,7 +467,6 @@ async function withFees(active: ActiveRelayer[]): Promise<StakedRelayer[]> {
 export type LocalRelayer = {
   address: `0x${string}`;
   url: string;
-  stake: bigint;
   feeByChain: FeeDoc;
 };
 
@@ -416,12 +481,17 @@ async function loadLocalRelayers() {
     : relayer
       ? [{ ...relayer, staked: 0n }]
       : [];
-  const docs = await Promise.all(active.map((r) => offeredFees(r, true)));
+  const [quoted, terms] = await Promise.all([
+    Promise.all(active.map((r) => offeredFees(r, true))),
+    gasTerms('local'),
+  ]);
+  const { docs, hasPrice } = atCommonPrice(quoted, 'local', terms);
   const chainKey = String(LOCAL_CHAIN.chainId);
+  const stakes = new Map(active.map((r) => [r.address, r.staked]));
   localListings = active.flatMap((r, i) => {
     const doc = docs[i];
     if (!doc?.[chainKey]?.[NATIVE_FEE_KEY]) return [];
-    return [{ address: r.address as `0x${string}`, url: r.url, stake: r.staked, feeByChain: doc }];
+    return [{ address: r.address as `0x${string}`, url: r.url, feeByChain: doc }];
   });
   setLocalRelayers(
     localListings.map((r) => ({
@@ -429,9 +499,10 @@ async function loadLocalRelayers() {
       short: `${r.address.slice(0, 6)}…${r.address.slice(-4)}`,
       url: r.url,
       host: new URL(r.url).host,
-      staked: r.stake,
+      staked: stakes.get(r.address) ?? 0n,
       fees: { local: { ETH: Number(r.feeByChain[chainKey]?.[NATIVE_FEE_KEY] ?? 0n) / 1e18 } },
     })),
+    hasPrice,
   );
 }
 
@@ -498,8 +569,8 @@ export async function refreshRegistry({ now = false } = {}) {
       : FIRST_RELAYER
         ? [FIRST_RELAYER]
         : [];
-    const relayers = await withFees(active);
-    setStakedRelayers(relayers);
+    const { relayers, priced } = await withFees(active);
+    setStakedRelayers(relayers, priced);
     publish({ status: 'ready', relayers });
   } catch {
     // Unreadable before any success: no relayer is offered, as when no registry is set.

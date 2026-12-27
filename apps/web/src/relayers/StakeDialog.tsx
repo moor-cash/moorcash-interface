@@ -68,6 +68,8 @@ export const StakeDialog = memo(function StakeDialog({
   const needsAllow = mode === 'stake' && amount > allowed;
   const after =
     mode === 'stake' ? account.staked + amount : account.staked - (tooMuch ? 0n : amount);
+  // More stake never delists; taking some out does unless a full seat is left.
+  const active = after >= rules.minStake || (account.active && after >= account.staked);
   const warnings = mode === 'unstake' ? unstakeWarnings(account, rules, amount, now) : null;
   const showTooMuch = useSettled(tooMuch, SETTLE_MS);
   const showDrop = useSettled(!!warnings?.drop && amount > 0n && !tooMuch, SETTLE_MS);
@@ -167,7 +169,7 @@ export const StakeDialog = memo(function StakeDialog({
               <strong>
                 <Figure value={amountText(after, decimals)} unit={symbol} />
               </strong>
-              <RelayerChip status={relayerStatus({ staked: after, pending: 0n }, rules.minStake)} />
+              <RelayerChip status={relayerStatus({ active, pending: 0n })} />
             </span>
           </p>
           {warnings && (

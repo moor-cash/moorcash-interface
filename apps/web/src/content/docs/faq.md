@@ -27,7 +27,7 @@ No tool can promise that. Moor hides who sent to whom inside the pool, how much 
 
 ## What does it cost?
 
-Deposits cost 0.15%, withdrawals 0.15% and Private Swaps 0.20%. Private Sends to a Moor address are free. A relayer, if you use one, charges its own fee in the native coin, and Moor takes no share of it. See [Fees](/docs/fees).
+Deposits cost 0.15%, withdrawals 0.15% and Private Swaps 0.20%. Private Sends to a Moor address are free. A relayer, if you use one, is paid a separate fee in the native coin, and Moor takes no share of what other relayers earn. See [Fees](/docs/fees).
 
 ## Why do I have to sign a message?
 

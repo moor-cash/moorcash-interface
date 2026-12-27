@@ -9,7 +9,6 @@ import { RELAYERS_PATH, type RelayersView } from '../content/pages';
 import { chainOf } from '../lib/market';
 import { DURATION, EASE_OUT } from '../lib/motion';
 import {
-  fractionOf,
   hostOf,
   isHttps,
   RELAYER_REGISTRY,
@@ -118,7 +117,6 @@ function ExampleRelayer() {
 
 /** The connected wallet's own listing as a row, for a relayer past the 500 entries the list reads. */
 function rowOf(live: LiveRegistry, a: RelayerAccount): RelayerRow {
-  const status = relayerStatus(a, live.rules.minStake);
   return {
     address: a.address,
     url: a.url,
@@ -128,8 +126,7 @@ function rowOf(live: LiveRegistry, a: RelayerAccount): RelayerRow {
     pending: a.pending,
     unlockAt: a.unlockAt,
     index: live.total - 1,
-    status,
-    share: status === 'active' ? fractionOf(a.staked, live.totalActiveStake + a.staked) : null,
+    status: relayerStatus(a),
     bypassing: isBypassing(a.address),
   };
 }

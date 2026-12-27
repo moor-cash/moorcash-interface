@@ -37,7 +37,7 @@ const STEPS = [
   },
   {
     icon: <IconChip icon={ShuffleLinear} hue="robin" />,
-    title: 'The app picks one at random among the cheapest, weighted by stake.',
+    title: 'The app picks one at random. Each has the same chance and is paid the same fee.',
   },
   {
     icon: <IconChip icon={FireBold} hue="orange" />,

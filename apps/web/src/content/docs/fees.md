@@ -30,13 +30,13 @@ There are three kinds of cost in Moor: the Moor fee, the relayer fee and network
 
 ## Relayer fee
 
-If a relayer sends your transaction, it charges its own fee. Each relayer sets a fixed amount per transaction and publishes it. The app shows the fee in the review before you confirm.
+If a relayer sends your transaction, it is paid a fixed fee per transaction. The app works it out from the current gas price, and it is the same for every relayer that takes that price. One that asks for more is only tried when the others fail. The app shows the fee in the review before you confirm.
 
 - The relayer is always paid in the chain's native coin (ETH, or BNB on BNB Chain).
 - On Robinhood Chain you do not need to deposit ETH for it. A swap or a withdrawal pays the fee out of the amount. A Private Send uses your private ETH when you have enough, and otherwise sells just enough of the token you send.
 - That sale happens in the same transaction, through a public pool. The app sells about 3% more than the fee needs, in case the price moves; whatever the sale brings goes to the relayer.
 - If no pool trades your token for the native coin, or the chain has no relay router, the fee comes from your private native coin.
-- The relayer receives the whole fee. Moor takes no share of other relayers' fees. The only relayer so far is Moor's. Its fee covers the gas it pays plus a small margin, and later the stake it burns. Once others join, the app picks it no more often than any other.
+- The relayer receives the whole fee. Moor takes no share of other relayers' fees. The only relayer so far is Moor's. The fee covers the gas, with room for the gas price to rise before the transaction is mined. Once the relayer registry is deployed it also covers the stake that is burned. Once others join, the app picks Moor's relayer no more often than any other.
 - If the relayer you were given fails and the next one charges more, the app asks you before using it.
 
 Example: a relayed Private Send of 50 USDC with a relayer fee of 0.001 ETH. You pay no Moor fee on the 50 USDC. The relayer gets 0.001 ETH from your private ETH, or from a small part of your remaining USDC if you hold none.

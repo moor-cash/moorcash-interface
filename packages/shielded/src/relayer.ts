@@ -25,38 +25,38 @@ export const NATIVE_FEE_KEY = '0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee';
 export const RELAY_API_VERSION = 'v1';
 
 /**
- * One active relayer as the app resolves it from RelayerRegistry: its address, the URL it registered, its staked MOOR
- * (`relayerInfo(address).staked`, in base units), and its fee document (`GET {url}/fees`), chain id -> lowercase token
- * address -> fee in base units.
+ * One active relayer as the app resolves it from RelayerRegistry: its address, the URL it registered, and its fee
+ * document (`GET {url}/fees`), chain id -> lowercase token address -> fee in base units.
  */
 export interface RelayerListing {
   address: Address;
   url: string;
-  /** Weight of this relayer in the random pick within the price band (ADR-0029). Active relayers have at least minStake. */
-  stake: bigint;
   feeByChain: Readonly<Record<string, Readonly<Record<string, bigint>>>>;
 }
 
 export interface RankedRelayer {
   relayer: RelayerListing;
-  /** Fixed fee in wei of the pool chain's native coin. */
+  /** What it is paid, in wei of the pool chain's native coin. */
   fee: bigint;
 }
 
 /**
  * Relayers that quote the native coin on `chainId`, cheapest first. The relayer fee is always paid in the native coin
- * (ADR-0022 D8), so a relayer that quotes only tokens for this chain cannot be used. Equal fees keep the input order.
+ * (ADR-0022 D8), so a relayer that quotes only tokens for this chain cannot be used. A quote is the least a relayer
+ * takes: with a common `price`, one that asks for less is paid the price all the same (ADR-0067). Equal fees keep the
+ * input order.
  */
 export function rankRelayers(
   relayers: readonly RelayerListing[],
   chainId: number,
-  maxFee?: bigint,
+  { maxFee, price = 0n }: { maxFee?: bigint | undefined; price?: bigint | undefined } = {},
 ): RankedRelayer[] {
   return relayers
     .flatMap((relayer) => {
-      const fee = relayer.feeByChain[String(chainId)]?.[NATIVE_FEE_KEY];
-      if (fee === undefined || fee < 0n || (maxFee !== undefined && fee > maxFee)) return [];
-      return [{ relayer, fee }];
+      const quote = relayer.feeByChain[String(chainId)]?.[NATIVE_FEE_KEY];
+      if (quote === undefined || quote < 0n) return [];
+      const fee = quote > price ? quote : price;
+      return maxFee !== undefined && fee > maxFee ? [] : [{ relayer, fee }];
     })
     .sort((a, b) => (a.fee === b.fee ? 0 : a.fee < b.fee ? -1 : 1));
 }
@@ -98,50 +98,37 @@ function draw(randomBelow: RandomBelow, bound: bigint): bigint {
   return value;
 }
 
-/**
- * Removes and returns one relayer from `pool`, with probability proportional to its stake. A relayer with no stake has
- * weight 0 and is drawn only once every relayer left has no stake; those are then drawn uniformly.
- */
-function takeByStake(pool: RankedRelayer[], randomBelow: RandomBelow): RankedRelayer {
-  if (pool.length === 1) return pool.pop()!;
-  const total = pool.reduce((sum, r) => sum + r.relayer.stake, 0n);
-  let index: number;
-  if (total === 0n) {
-    index = Number(draw(randomBelow, BigInt(pool.length)));
-  } else {
-    let point = draw(randomBelow, total);
-    index = pool.findIndex((r) => {
-      if (point < r.relayer.stake) return true;
-      point -= r.relayer.stake;
-      return false;
-    });
+/** Every order equally likely. */
+function shuffle<T>(items: readonly T[], randomBelow: RandomBelow): T[] {
+  const left = [...items];
+  const drawn: T[] = [];
+  while (left.length > 1) {
+    drawn.push(...left.splice(Number(draw(randomBelow, BigInt(left.length))), 1));
   }
-  return pool.splice(index, 1)[0]!;
+  return [...drawn, ...left];
 }
 
 /**
- * The order in which to try relayers (ADR-0028, ADR-0029). The band is every relayer quoting at most 1.2 times the
- * cheapest fee. The first relayer is drawn from the band with probability proportional to its staked MOOR, then the
- * rest of the band is drawn the same way without replacement, then those above the band follow from the lowest fee up
- * (equal fees keep the input order). A relayer outside the band is never first, whatever its stake. A fresh draw per
- * transaction, so no wallet is pinned to one relayer. Weighting by stake sends more transactions to relayers that stake
- * more, so a large staker sees a larger share of them (not measured).
+ * The order in which to try relayers (ADR-0067). With the common price known, those that take it are drawn evenly and
+ * the ones asking for more follow from the lowest fee up. Without it, those within 1.2 times the cheapest fee are drawn
+ * evenly first. Equal fees are in random order everywhere, and neither stake nor a lower fee brings more work.
+ * A fresh draw per transaction, so no wallet is pinned to one relayer.
  */
 export function orderRelayers(
   ranked: readonly RankedRelayer[],
-  randomBelow: RandomBelow = secureRandomBelow,
+  {
+    price,
+    randomBelow = secureRandomBelow,
+  }: { price?: bigint | undefined; randomBelow?: RandomBelow | undefined } = {},
 ): RankedRelayer[] {
   if (ranked.length === 0) return [];
-  for (const r of ranked) {
-    if (r.relayer.stake < 0n) throw new RangeError(`negative stake for ${r.relayer.address}`);
-  }
-  const sorted = [...ranked].sort((a, b) => (a.fee === b.fee ? 0 : a.fee < b.fee ? -1 : 1));
-  const ceiling = bandCeiling(sorted[0]!.fee);
-  const band = sorted.filter((r) => r.fee <= ceiling);
-  const rest = sorted.filter((r) => r.fee > ceiling);
-  const drawn: RankedRelayer[] = [];
-  while (band.length > 0) drawn.push(takeByStake(band, randomBelow));
-  return [...drawn, ...rest];
+  const cheapest = ranked.reduce((low, { fee }) => (fee < low ? fee : low), ranked[0]!.fee);
+  const firstUpTo = price ?? bandCeiling(cheapest);
+  const place = ({ fee }: RankedRelayer) => (fee <= firstUpTo ? 0n : fee);
+  return shuffle(ranked, randomBelow).sort((a, b) => {
+    const [x, y] = [place(a), place(b)];
+    return x === y ? 0 : x < y ? -1 : 1;
+  });
 }
 
 /** What the app shows the user before a failover relayer may charge more than the fee they accepted. */
@@ -227,6 +214,8 @@ export interface RelayClientOptions {
   pool: PoolReader;
   /** The pool's maxRelayerFee; relayers quoting more are skipped, since the pool would refuse their fee. */
   maxRelayerFee?: bigint;
+  /** What every relayer that takes it is paid on this chain now, in wei; without it each is paid its own quote. */
+  price?: bigint;
   /** Allows plain http to localhost and 127.0.0.1, for local development. Off by default: https only. */
   allowHttp?: boolean;
   /** How long a relayer has to accept a transaction (the POST answer). Default 8 s. */
@@ -275,13 +264,13 @@ interface Attempt {
 }
 
 /**
- * Sends a private send or withdrawal through one relayer at a time, picked at random within the price band, weighted
- * by stake, and then from the lowest fee up (`orderRelayers`). A failover relayer that charges more than the fee the user accepted is used
- * only after `confirmFeeIncrease` says yes. One that refuses because gas has risen is asked again after all the others,
- * at the fee it names and under the same question. A relayer that does not accept the
- * transaction within `ackTimeoutMs`, answers with any error, or does not get it on chain within `confirmTimeoutMs`,
- * is dropped for the next one: a relayer cannot end the attempt, only the client's own checks can. Success is read
- * from the pool (the nullifiers are spent), never from a relayer's status.
+ * Sends a private send or withdrawal through one relayer at a time, drawn evenly among those that take the common
+ * price, and then from the lowest fee up (`orderRelayers`). A failover relayer that charges more than the fee the user
+ * accepted is used only after `confirmFeeIncrease` says yes. One that refuses because gas has risen is asked again
+ * after all the others, at the fee it names and under the same question. A relayer that does not accept the
+ * transaction within `ackTimeoutMs`, answers with any error, or does not get it on chain within `confirmTimeoutMs`, is
+ * dropped for the next one: a relayer cannot end the attempt, only the client's own checks can. Success is read from
+ * the pool (the nullifiers are spent), never from a relayer's status.
  *
  * The relayer fee is bound in the proof, so the transaction is proved again when the next relayer's fee differs and
  * the same one is resent when it does not. A relayer that was given a version may still submit it later, so every new
@@ -295,12 +284,13 @@ export class RelayClient {
     this.fetch = options.fetch ?? globalThis.fetch.bind(globalThis);
   }
 
-  /** The relayers this client would try, in order. Each call is a new stake-weighted draw within the price band. */
+  /** The relayers this client would try, in order. Each call is a new draw. */
   candidates(): RankedRelayer[] {
-    const ordered = orderRelayers(
-      rankRelayers(this.options.relayers, this.options.chainId, this.options.maxRelayerFee),
-      this.options.randomBelow,
-    );
+    const { relayers, chainId, maxRelayerFee: maxFee, price, randomBelow } = this.options;
+    const ordered = orderRelayers(rankRelayers(relayers, chainId, { maxFee, price }), {
+      price,
+      randomBelow,
+    });
     return ordered.slice(0, this.options.maxAttempts ?? ordered.length);
   }
 

@@ -45,7 +45,7 @@ export function cleanAmount(text: string, decimals: number) {
 
 /** What an unstake of `amount` would do, as the warnings the dialog shows. Pure, so it is unit-tested. */
 export function unstakeWarnings(
-  account: Pick<RelayerAccount, 'staked' | 'pending'>,
+  account: Pick<RelayerAccount, 'active' | 'pending' | 'staked'>,
   rules: Pick<RegistryRules, 'minStake' | 'unstakeDelay' | 'token'>,
   amount: bigint,
   now: number,
@@ -55,7 +55,7 @@ export function unstakeWarnings(
   const wait = durationText(rules.unstakeDelay);
   return {
     drop:
-      account.staked >= rules.minStake && after < rules.minStake
+      account.active && amount > 0n && after < rules.minStake
         ? 'You’ll drop under the minimum and stop being offered from the moment this lands.'
         : null,
     restart:
@@ -91,24 +91,21 @@ export function stakeHint(
   };
 }
 
-/** Each burn takes from the stake, so a relayer this close to the minimum is warned. */
-const HEADROOM_NUM = 11n;
-const HEADROOM_DEN = 10n;
-
 export function relayerWarnings(
-  account: Pick<RelayerAccount, 'staked' | 'url'>,
+  account: Pick<RelayerAccount, 'active' | 'staked' | 'url'>,
   live: Pick<LiveRegistry, 'rules'>,
   https: boolean,
 ): { below: string | null; headroom: string | null; https: string | null } {
-  const { minStake, token, router } = live.rules;
-  const active = account.staked >= minStake;
+  const { minStake, keepStake, token } = live.rules;
+  const { active, staked } = account;
+  const text = (v: bigint) => `${amountText(v, token.decimals)} ${token.symbol}`;
   return {
     below: active
       ? null
-      : `Your stake is under the ${amountText(minStake, token.decimals)} ${token.symbol} minimum, so the app doesn’t offer you. Add ${amountText(minStake - account.staked, token.decimals)} ${token.symbol} to be listed again.`,
+      : `Your stake is under the ${text(minStake)} minimum, so the app doesn’t offer you. Add ${text(minStake - staked)} to be listed again.`,
     headroom:
-      active && router && account.staked * HEADROOM_DEN < minStake * HEADROOM_NUM
-        ? 'Each relay burns part of your stake. You’re within 10% of the minimum.'
+      active && staked < minStake
+        ? `Burns have taken your stake under the ${text(minStake)} minimum. You’re still offered until it falls below ${text(keepStake)}. Add ${text(minStake - staked)} to fill it up.`
         : null,
     https: https ? null : 'Your URL isn’t https, so the app can’t reach you. Change it.',
   };

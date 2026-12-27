@@ -14,6 +14,7 @@ import {
   SORTS,
   filterRows,
   hostOf,
+  randomPlaces,
   relayerStatus,
   runByMoor,
   sortRows,
@@ -23,7 +24,7 @@ import {
   type RelayerSort,
 } from '../lib/relayers';
 import { feesBySymbol, type FirstRelayer } from '../lib/registry';
-import { EXAMPLE_FEES, EXAMPLE_REGISTRY, exampleRelayer } from './example';
+import { EXAMPLE_CHANCE, EXAMPLE_FEES, EXAMPLE_REGISTRY, exampleRelayer } from './example';
 import { Figure } from './Figure';
 import { FirstRelayerTable } from './FirstRelayer';
 import { Notes } from './parts';
@@ -34,7 +35,7 @@ import { SortMenu } from './SortMenu';
 import { SummaryGhost, SummaryStrip } from './SummaryStrip';
 import { Countdown } from '../components/chain/Countdown';
 import { nowSeconds } from '../components/chain/useNow';
-import { useOfferedFees, useUnstakeState } from './hooks';
+import { useChances, useOfferedFees, useUnstakeState } from './hooks';
 
 const PAGE_ROWS = 10;
 
@@ -71,7 +72,7 @@ function MineStrip({ live, mine }: { live: LiveRegistry; mine: RelayerAccount })
     <div className="vcard rl-mine-strip">
       <p className="rl-mine-strip__line">
         <strong>{hostOf(mine.url) ?? 'Your relayer'}</strong>
-        <RelayerChip status={relayerStatus(mine, live.rules.minStake)} />
+        <RelayerChip status={relayerStatus(mine)} />
         <span>
           <Figure value={amountText(mine.staked, decimals)} unit={symbol} /> staked
         </span>
@@ -105,6 +106,7 @@ function ExampleRow() {
           token={EXAMPLE_REGISTRY.rules.token}
           fee={feesBySymbol(EXAMPLE_FEES).robinhood?.ETH}
           feeToken="ETH"
+          chance={EXAMPLE_CHANCE}
           relays={null}
           example
         />
@@ -153,16 +155,20 @@ function RegisteredRelayers({
   account: RelayerAccount | null;
 }) {
   const [filter, setFilter] = useState<RelayerFilter>('active');
-  const [sort, setSort] = useState<RelayerSort>('stake');
+  const [sort, setSort] = useState<RelayerSort>('random');
+  const [placeOf] = useState(randomPlaces);
   const [query, setQuery] = useState('');
   const [at, setAt] = useState<PageAt>({ key: '', page: 1 });
   const listTop = useRef<HTMLDivElement>(null);
   const reduce = useReducedMotion();
-  const { native, feeOf } = useOfferedFees(live?.config.chain ?? 'robinhood');
+  const chain = live?.config.chain ?? 'robinhood';
+  const { native, feeOf } = useOfferedFees(chain);
+  const chanceOf = useChances(chain);
   const relayers = live?.relayers ?? [];
   const relays = live?.relays ?? null;
   const activeCount = relayers.filter((r) => r.status === 'active').length;
-  const found = sortRows(filterRows(relayers, filter, query), sort, (a) => feeOf(a) ?? null);
+  const matching = filterRows(relayers, filter, query);
+  const found = sortRows(matching, sort, (a) => feeOf(a) ?? null, placeOf);
   const pageKey = `${filter}|${sort}|${query.trim().toLowerCase()}`;
   const { page, pages, rows: shown, note } = pageOf(found, PAGE_ROWS, at, pageKey);
   const openPage = (next: number) => {
@@ -237,7 +243,7 @@ function RegisteredRelayers({
                 <span>Relayer</span>
                 <span>Fee</span>
                 <span>Stake</span>
-                <span>Share</span>
+                <span>Chance</span>
                 <span>Status</span>
                 <span>Verified</span>
                 {relays && <span>Last relay</span>}
@@ -265,6 +271,7 @@ function RegisteredRelayers({
                           token={live.rules.token}
                           fee={feeOf(r.address)}
                           feeToken={native}
+                          chance={chanceOf(r.address)}
                           relays={relays}
                           moor={runByMoor(live.config, r.address)}
                         />
@@ -302,9 +309,9 @@ function RegisteredRelayers({
           </Reveal>
           <Reveal show={activeCount > 0}>
             <p className="rl-foot">
-              Share of active stake. Among relayers whose fees are within 20% of the cheapest, it’s
-              the chance of being picked first. A relayer outside that range isn’t picked first,
-              whatever its stake.
+              Chance of being picked first. It’s the same for every relayer at the going price, and
+              more stake doesn’t raise it. One that asks for more is only tried when the others
+              fail.
             </p>
           </Reveal>
           {live && live.total > live.scanned && (
@@ -344,7 +351,7 @@ export function RelayerListLoading() {
             <span>Relayer</span>
             <span>Fee</span>
             <span>Stake</span>
-            <span>Share</span>
+            <span>Chance</span>
             <span>Status</span>
             <span>Verified</span>
             <span />

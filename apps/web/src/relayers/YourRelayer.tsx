@@ -36,7 +36,7 @@ export function YourRelayer({
   demo?: boolean;
 }) {
   const { symbol, decimals } = live.rules.token;
-  const status = relayerStatus(account, live.rules.minStake);
+  const status = relayerStatus(account);
   const unstake = useUnstakeState(account);
   const warn = relayerWarnings(account, live, https);
   const withdraw = useTx(REGISTRY_FAILED);
@@ -56,7 +56,7 @@ export function YourRelayer({
       <h2 id="rl-mine-title" className="vcard__title rl-mine__title">
         Your relayer
       </h2>
-      {/* Stake and share have their own card below; this one is about what the owner can do. */}
+      {/* The stake has its own card below; this one is about what the owner can do. */}
       <dl className="vlock__rows">
         <div>
           <dt>Status</dt>

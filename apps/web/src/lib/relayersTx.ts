@@ -127,9 +127,12 @@ export const REGISTRY_CALLS = [
   'withdraw',
   'stakeToken',
   'minStake',
+  'keepStake',
   'unstakeDelay',
   'router',
   'relayerCount',
   'relayerAt',
   'relayerInfo',
+  'activeRelayers',
+  'isActive',
 ] as const;

@@ -3,7 +3,7 @@ import { AltArrowRightLinear } from '../components/icons';
 import { Link } from '../components/Link';
 import { RELAYERS_PATH } from '../content/pages';
 import { shortHex } from '../lib/address';
-import { amountText, dateText } from '../lib/format';
+import { amountText, dateText, fractionText } from '../lib/format';
 import type { ChainId, Symbol } from '../lib/market';
 import type { RelayLog, RelayerRow as Row, StakeToken } from '../lib/relayers';
 import { EXAMPLE_PATH } from './example';
@@ -12,15 +12,17 @@ import { RowFee, RowVerified, RowWho } from './RowParts';
 import { STATUS_LABEL } from './rules';
 import { ExampleChip, FlagChip, MoorChip, RelayerChip } from './StatusChip';
 
-const pct = (share: number) => (share * 100).toFixed(2).replace(/\.?0+$/, '');
-
-/** One relayer in the list: who it is, its fee, its stake and share, its status and whether it is verified. Opens its page. */
+/**
+ * One relayer in the list: who it is, its fee, its stake, how likely it is to be picked, its status and whether it is
+ * verified. Opens its page.
+ */
 export function RelayerRow({
   row,
   chain = 'robinhood',
   token,
   fee,
   feeToken,
+  chance,
   relays,
   moor = false,
   example = false,
@@ -32,6 +34,8 @@ export function RelayerRow({
   fee: RowFeeValue;
   /** The coin the fee is paid in. */
   feeToken: Symbol;
+  /** Of being picked first, from 0 to 1; undefined while the fee lists are being read. */
+  chance: number | undefined;
   /** Null when the relay log is off; then the column is not drawn at all. */
   relays: RelayLog | null;
   /** Listed in MOOR_RELAYERS for this chain: labelled, and otherwise shown like any other row. */
@@ -73,8 +77,8 @@ export function RelayerRow({
         {stake} {token.symbol}
       </span>
       <span className="rl-row__share">
-        <span className="rl-row__label">Share </span>
-        {row.share === null ? '—' : `${pct(row.share)}%`}
+        <span className="rl-row__label">Chance </span>
+        {row.status !== 'active' || chance === undefined ? '—' : `${fractionText(chance)}%`}
       </span>
       <span className="rl-row__status">
         <RelayerChip status={row.status} />

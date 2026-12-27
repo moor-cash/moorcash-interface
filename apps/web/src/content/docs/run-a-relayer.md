@@ -17,7 +17,7 @@ A relayer sends other people's private transactions to the chain, pays the gas, 
 
 You receive the whole relayer fee, in ETH, in the relayer's own wallet. Moor takes no share of it.
 
-You pay for the server and the gas. The agent sets the fee from the current gas price, inside a range you choose, and the relayer refuses a transaction whose fee would not cover its gas. A transaction that fails on the chain still costs gas and pays nothing. Once the registry is live, each transaction also burns a small part of your stake, and the fee is set to cover that too.
+You pay for the server and the gas. The app pays every relayer the same price, worked out from the current gas price. Your agent publishes the least it takes, inside a range you choose. If that is more than the common price, you are only asked when the others fail. The relayer refuses a transaction whose fee would not cover its gas. A transaction that fails on the chain still costs gas and pays nothing. Once the registry is live, each transaction also burns tokens worth 10% of its fee from your stake, and the price covers that too.
 
 ## What you need
 

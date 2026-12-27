@@ -9,7 +9,7 @@ import { Mark } from '../components/Mark';
 import { AutoWidth, Reveal, Swap } from '../components/Presence';
 import { RELAYERS_PATH } from '../content/pages';
 import { shortHex } from '../lib/address';
-import { amountText, dateText, pctText } from '../lib/format';
+import { amountText, dateText, fractionText } from '../lib/format';
 import { useFlash } from '../lib/hooks';
 import {
   isHttps,
@@ -19,10 +19,10 @@ import {
   type RelayerRow,
 } from '../lib/relayers';
 import { useSession } from '../lib/session';
-import { EXAMPLE_NOTE, exampleProbe } from './example';
+import { EXAMPLE_CHANCE, EXAMPLE_NOTE, exampleProbe } from './example';
 import { FeeList } from './FeeList';
 import { Figure } from './Figure';
-import { useFeeDoc, useUnstakeState } from './hooks';
+import { useChances, useFeeDoc, useUnstakeState } from './hooks';
 import { Back, CopyUrl } from './parts';
 import { ShareBar } from './ShareBar';
 import { ExampleChip, FlagChip, MoorChip, RelayerChip } from './StatusChip';
@@ -80,7 +80,7 @@ function ExampleBanner({ children }: { children: ReactNode }) {
   );
 }
 
-/** One relayer: who it is, its stake and share, and its own fee list. */
+/** One relayer: who it is, its stake, how likely it is to be picked, and its own fee list. */
 export function RelayerDetail({
   live,
   row,
@@ -102,6 +102,8 @@ export function RelayerDetail({
   const mine = account?.registered && account.address === row.address ? account : null;
   const meElsewhere = account?.registered && !mine ? account.address : null;
   const unstake = useUnstakeState(row);
+  const chanceOf = useChances(live.config.chain);
+  const chance = example ? EXAMPLE_CHANCE : chanceOf(row.address);
   const stats = live.relays?.get(row.address.toLowerCase());
 
   return (
@@ -169,18 +171,20 @@ export function RelayerDetail({
           </div>
           <div>
             <dt>
-              <Term tip={TIPS.share} label="What is the share of active stake?">
-                Share of active stake
+              <Term tip={TIPS.chance} label="What is the chance of being picked?">
+                Chance of being picked
               </Term>
             </dt>
             <dd>
-              {row.share !== null ? (
-                <span className="rl-stats__share">
-                  <ShareBar share={row.share} wide />
-                  <Figure value={`${pctText(row.staked, live.totalActiveStake)}%`} />
-                </span>
-              ) : (
+              {row.status !== 'active' ? (
                 'Not active, so never picked'
+              ) : chance === undefined ? (
+                '—'
+              ) : (
+                <span className="rl-stats__share">
+                  <ShareBar share={chance} wide />
+                  <Figure value={`${fractionText(chance)}%`} />
+                </span>
               )}
             </dd>
           </div>

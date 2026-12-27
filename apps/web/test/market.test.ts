@@ -234,21 +234,50 @@ describe('relayer selection', () => {
     expect(relayerBand('robinhood', 'ETH').map((r) => r.id)).toEqual(['0xaaa', '0xbbb']);
   });
 
-  it('draws the band by stake, then appends the rest by fee', () => {
-    setStakedRelayers([
-      relayer('0xaaa', 0.001, 1n),
-      relayer('0xbbb', 0.0011, 3n),
-      relayer('0xccc', 0.005, 10n),
-    ]);
-    // A point of 1 falls past the first relayer's stake of 1, inside the second one's share.
-    const order = drawRelayers('robinhood', 'ETH', () => 1n);
-    expect(order.map((r) => r.id)).toEqual(['0xbbb', '0xaaa', '0xccc']);
-    const other = drawRelayers('robinhood', 'ETH', () => 0n);
-    expect(other.map((r) => r.id)).toEqual(['0xaaa', '0xbbb', '0xccc']);
+  /** How often each relayer came first over `runs` draws. */
+  const firsts = (runs: number) => {
+    const count = new Map<string, number>();
+    for (let i = 0; i < runs; i++) {
+      const id = drawRelayers('robinhood', 'ETH')[0]!.id;
+      count.set(id, (count.get(id) ?? 0) + 1);
+    }
+    return count;
+  };
+
+  it('draws evenly whatever is staked, and never starts with one that asks for more', () => {
+    setStakedRelayers(
+      [
+        relayer('0xaaa', 0.001, 1n),
+        relayer('0xbbb', 0.001, 500n),
+        relayer('0xccc', 0.001, 0n),
+        relayer('0xddd', 0.0011, 9_000n),
+      ],
+      ['robinhood'],
+    );
+    const count = firsts(6_000);
+    expect([...count.keys()].sort()).toEqual(['0xaaa', '0xbbb', '0xccc']);
+    // Expected 2000 each with a standard deviation of about 37; 230 is more than 6 of them.
+    for (const n of count.values()) expect(Math.abs(n - 2_000)).toBeLessThan(230);
   });
 
-  it('draws uniformly when nobody in the band has stake', () => {
-    setStakedRelayers([relayer('0xaaa', 0.001, 0n), relayer('0xbbb', 0.001, 0n)]);
-    expect(drawRelayers('robinhood', 'ETH', () => 1n).map((r) => r.id)).toEqual(['0xbbb', '0xaaa']);
+  it('tries the ones that ask for more last, from the lowest fee up', () => {
+    setStakedRelayers(
+      [relayer('0xddd', 0.005, 1n), relayer('0xccc', 0.0011, 1n), relayer('0xaaa', 0.001, 1n)],
+      ['robinhood'],
+    );
+    for (let i = 0; i < 20; i++) {
+      const order = drawRelayers('robinhood', 'ETH').map((r) => r.id);
+      expect(order).toEqual(['0xaaa', '0xccc', '0xddd']);
+    }
+  });
+
+  it('draws from everyone within 1.2 times the lowest fee where no common price is known', () => {
+    setStakedRelayers(
+      [relayer('0xaaa', 0.001, 1n), relayer('0xbbb', 0.0012, 1n), relayer('0xccc', 0.005, 1n)],
+      ['base'],
+    );
+    const count = firsts(400);
+    expect([...count.keys()].sort()).toEqual(['0xaaa', '0xbbb']);
+    expect(drawRelayers('robinhood', 'ETH').at(-1)!.id).toBe('0xccc');
   });
 });

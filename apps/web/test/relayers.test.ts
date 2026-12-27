@@ -3,13 +3,14 @@ import { getAddress } from 'viem';
 
 import { LINK_GROUPS } from '../src/components/navItems';
 import { resolveRoute } from '../src/content/pages';
-import { pctText } from '../src/lib/format';
+import { fractionText, pctText } from '../src/lib/format';
 import { setPrices } from '../src/lib/market';
 import {
   MAX_SCANNED,
   filterRows,
   moorRelayAbi,
   moorRelayersAbi,
+  randomPlaces,
   relayerStatus,
   scannedOf,
   sortRows,
@@ -35,6 +36,7 @@ const addr = (n: number) => getAddress(`0x${n.toString(16).padStart(40, 'a')}`);
 const raw = (n: number, over: Partial<RawRelayer> = {}): RawRelayer => ({
   address: addr(n),
   url: `https://relay-${n}.test`,
+  active: false,
   staked: 0n,
   pending: 0n,
   unlockAt: 0,
@@ -73,18 +75,15 @@ describe('the copied RelayerRegistry and RelayRouter ABIs', () => {
   });
 });
 
-describe('status, like isActive', () => {
-  const min = 100n * UNIT;
-
-  it('is active at or above the minimum, whatever is pending', () => {
-    expect(relayerStatus({ staked: min, pending: 0n }, min)).toBe('active');
-    expect(relayerStatus({ staked: min + 1n, pending: 5n }, min)).toBe('active');
+describe('status', () => {
+  it('is active when the registry says so, whatever is pending', () => {
+    expect(relayerStatus({ active: true, pending: 0n })).toBe('active');
+    expect(relayerStatus({ active: true, pending: 5n })).toBe('active');
   });
 
-  it('is unstaking below the minimum with something pending, else below minimum', () => {
-    expect(relayerStatus({ staked: min - 1n, pending: 1n }, min)).toBe('leaving');
-    expect(relayerStatus({ staked: 0n, pending: 0n }, min)).toBe('below');
-    expect(relayerStatus({ staked: min - 1n, pending: 0n }, min)).toBe('below');
+  it('is unstaking with something pending once it is off the list, else below minimum', () => {
+    expect(relayerStatus({ active: false, pending: 1n })).toBe('leaving');
+    expect(relayerStatus({ active: false, pending: 0n })).toBe('below');
   });
 });
 
@@ -97,25 +96,27 @@ describe('unstake countdown', () => {
   });
 });
 
-describe('share of stake', () => {
-  const min = 10n * UNIT;
+describe('rows', () => {
   const { rows, totalActiveStake } = toRows(
     [
-      raw(1, { staked: 30n * UNIT }),
-      raw(2, { staked: 10n * UNIT }),
+      raw(1, { active: true, staked: 30n * UNIT }),
+      // Burns took this one a little under the minimum; the registry still lists it.
+      raw(2, { active: true, staked: 9n * UNIT }),
       raw(3, { staked: 9n * UNIT }),
       raw(4, { staked: 0n, pending: 50n * UNIT, unlockAt: 5 }),
     ],
-    min,
     (a) => a === addr(2),
   );
 
   it('counts only active stake, in bigint', () => {
-    expect(totalActiveStake).toBe(40n * UNIT);
-    expect(rows.map((r) => r.share)).toEqual([0.75, 0.25, null, null]);
+    expect(totalActiveStake).toBe(39n * UNIT);
     expect(rows.map((r) => r.status)).toEqual(['active', 'active', 'below', 'leaving']);
     expect(rows[1]!.bypassing).toBe(true);
     expect(rows[0]!.bypassing).toBe(false);
+  });
+
+  it('prints a chance as a percentage, to two places', () => {
+    expect([1, 1 / 3, 1 / 4, 0].map(fractionText)).toEqual(['100', '33.33', '25', '0']);
   });
 
   it('prints shares to two places without float drift on large stakes', () => {
@@ -128,7 +129,6 @@ describe('share of stake', () => {
   it('reads the host and https from the URL', () => {
     const [plain, broken] = toRows(
       [raw(1, { url: 'http://relay.test' }), raw(2, { url: 'not-a-url' })],
-      min,
       () => false,
     ).rows;
     expect(plain).toMatchObject({ host: 'relay.test', https: false });
@@ -139,12 +139,11 @@ describe('share of stake', () => {
 describe('list sort, filter and search', () => {
   const { rows } = toRows(
     [
-      raw(1, { url: 'https://b.test', staked: 5n }),
-      raw(2, { url: 'https://a.test', staked: 9n }),
-      raw(3, { url: 'bad', staked: 9n }),
+      raw(1, { url: 'https://b.test', active: true, staked: 5n }),
+      raw(2, { url: 'https://a.test', active: true, staked: 9n }),
+      raw(3, { url: 'bad', active: true, staked: 9n }),
       raw(4, { url: 'https://c.test', staked: 1n }),
     ],
-    5n,
     () => false,
   );
   const order = (list: { index: number }[]) => list.map((r) => r.index);
@@ -154,6 +153,21 @@ describe('list sort, filter and search', () => {
     expect(order(sortRows(rows, 'newest'))).toEqual([4, 3, 2, 1]);
     expect(order(sortRows(rows, 'oldest'))).toEqual([1, 2, 3, 4]);
     expect(order(sortRows(rows, 'host'))).toEqual([2, 1, 4, 3]);
+  });
+
+  it('keeps one random order for as long as the page does, and draws every order as often', () => {
+    const placeOf = randomPlaces();
+    const first = order(sortRows(rows, 'random', undefined, placeOf));
+    expect([...first].sort()).toEqual([1, 2, 3, 4]);
+    expect(order(sortRows([...rows].reverse(), 'random', undefined, placeOf))).toEqual(first);
+
+    const onTop = new Map<number, number>();
+    for (let i = 0; i < 4_000; i++) {
+      const top = sortRows(rows, 'random', undefined, randomPlaces())[0]!.index;
+      onTop.set(top, (onTop.get(top) ?? 0) + 1);
+    }
+    // Expected 1000 each with a standard deviation of about 27; 170 is more than 6 of them.
+    for (const index of [1, 2, 3, 4]) expect(Math.abs(onTop.get(index)! - 1_000)).toBeLessThan(170);
   });
 
   it('sorts by fee, with the relayers that name none at the end', () => {
@@ -275,10 +289,20 @@ describe('revert copy', () => {
 });
 
 describe('dialog and form warnings', () => {
-  const rules = { minStake: 100n * UNIT, unstakeDelay: 7 * DAY, token };
+  const rules = {
+    minStake: 100n * UNIT,
+    keepStake: 90n * UNIT,
+    unstakeDelay: 7 * DAY,
+    token,
+  };
 
   it('warns when an unstake drops an active relayer under the minimum', () => {
-    const w = unstakeWarnings({ staked: 120n * UNIT, pending: 0n }, rules, 30n * UNIT, 0);
+    const w = unstakeWarnings(
+      { active: true, staked: 120n * UNIT, pending: 0n },
+      rules,
+      30n * UNIT,
+      0,
+    );
     expect(w.drop).toBe(
       'You’ll drop under the minimum and stop being offered from the moment this lands.',
     );
@@ -287,16 +311,23 @@ describe('dialog and form warnings', () => {
       /^You can withdraw it 7 days after this lands, around .+\. Until then you can cancel\.$/,
     );
     expect(
-      unstakeWarnings({ staked: 120n * UNIT, pending: 0n }, rules, 20n * UNIT, 0).drop,
+      unstakeWarnings({ active: true, staked: 120n * UNIT, pending: 0n }, rules, 20n * UNIT, 0)
+        .drop,
     ).toBeNull();
     // Already under the minimum: nothing new to lose.
     expect(
-      unstakeWarnings({ staked: 50n * UNIT, pending: 0n }, rules, 10n * UNIT, 0).drop,
+      unstakeWarnings({ active: false, staked: 50n * UNIT, pending: 0n }, rules, 10n * UNIT, 0)
+        .drop,
     ).toBeNull();
   });
 
   it('warns that a new request restarts the wait for everything pending', () => {
-    const w = unstakeWarnings({ staked: 120n * UNIT, pending: 5n * UNIT }, rules, 1n, 0);
+    const w = unstakeWarnings(
+      { active: true, staked: 120n * UNIT, pending: 5n * UNIT },
+      rules,
+      1n,
+      0,
+    );
     expect(w.restart).toBe(
       'You already have 5 TEST waiting. A new request restarts the wait for all of it: 7 days again from when this lands.',
     );
@@ -320,16 +351,23 @@ describe('dialog and form warnings', () => {
 
   it('warns a relayer below the minimum, near it, or off https', () => {
     const live = { rules: { ...rules, router: addr(9), burnBps: 100 } };
-    expect(relayerWarnings({ staked: 40n * UNIT, url: '' }, live, true).below).toBe(
+    const warn = (active: boolean, staked: bigint, https = true) =>
+      relayerWarnings({ active, staked: staked * UNIT, url: '' }, live, https);
+    expect(warn(false, 40n).below).toBe(
       'Your stake is under the 100 TEST minimum, so the app doesn’t offer you. Add 60 TEST to be listed again.',
     );
-    expect(relayerWarnings({ staked: 105n * UNIT, url: '' }, live, true).headroom).toBe(
-      'Each relay burns part of your stake. You’re within 10% of the minimum.',
-    );
-    expect(relayerWarnings({ staked: 110n * UNIT, url: '' }, live, true).headroom).toBeNull();
-    const noBurn = { rules: { ...rules, router: null, burnBps: null } };
-    expect(relayerWarnings({ staked: 105n * UNIT, url: '' }, noBurn, true).headroom).toBeNull();
-    expect(relayerWarnings({ staked: 105n * UNIT, url: '' }, live, false).https).toBe(
+    // Between the two lines: still offered, and told what brings it back to a full stake.
+    expect(warn(true, 95n)).toEqual({
+      below: null,
+      headroom:
+        'Burns have taken your stake under the 100 TEST minimum. You’re still offered until it falls below 90 TEST. Add 5 TEST to fill it up.',
+      https: null,
+    });
+    expect(warn(true, 100n).headroom).toBeNull();
+    // Off the list again only a full stake brings it back, so the 90 mark is not mentioned.
+    expect(warn(false, 95n)).toMatchObject({ headroom: null });
+    expect(warn(false, 95n).below).toMatch(/Add 5 TEST to be listed again\.$/);
+    expect(warn(true, 105n, false).https).toBe(
       'Your URL isn’t https, so the app can’t reach you. Change it.',
     );
   });

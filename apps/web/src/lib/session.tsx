@@ -79,7 +79,7 @@ export type Settings = {
   slippage: number;
   /** 'network' hands the transaction to a relayer; 'self' submits it from the connected wallet. */
   relay: 'network' | 'self';
-  /** Which relayer submits when relay is 'network': AUTO_RELAYER for a stake-weighted random pick per transaction, or a staked relayer's address. */
+  /** Which relayer submits when relay is 'network': AUTO_RELAYER for one drawn anew for each transaction, or a staked relayer's address. */
   relayerId: string;
   /** Empty means the default public RPC. */
   rpc: string;

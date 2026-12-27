@@ -82,7 +82,7 @@ Moor is live on Robinhood Chain. Base, Ethereum, Arbitrum, Optimism and BNB Chai
 
 The Moor fee is written into the contracts. Changing it takes a contract upgrade approved by a vote of Moor token holders, which then waits 5 days before it applies. Fees collect in each token's reserve, apart from user funds, and anyone can send them on to one fixed fee address. Nobody can redirect them.
 
-If a relayer sends your transaction, you also pay that relayer's own fee. The relayer sets it and is paid in the chain's native coin, from your private balance or out of the amount you move (section 16.2). Moor takes no share of other relayers' fees. If you send a transaction from your own wallet, you pay network gas. The Interface shows every fee before you confirm. The [Fees](/docs/fees) page has the details.
+If a relayer sends your transaction, you also pay a relayer fee. The Interface works it out from the gas price, or uses the relayer's own fee where that is higher. The relayer is paid in the chain's native coin, from your private balance or out of the amount you move (section 16.2). Moor takes no share of other relayers' fees. If you send a transaction from your own wallet, you pay network gas. The Interface shows every fee before you confirm. The [Fees](/docs/fees) page has the details.
 
 ## 3.0 Assumption of risk
 
@@ -362,13 +362,13 @@ The Moor contributors help where they can through public issues at https://githu
 
 ### 16.1 Who runs relayers
 
-Relayers send private transactions to the chain for you, so your own wallet does not appear as the sender. We run one, and for now it is the only one. Others can join once the relayer registry is deployed (section 16.3). Ours will then be on the same terms as every other relayer: registered and staked, burning part of its stake on every transaction, and picked by the same random draw, with no preference. Every other relayer is an independent operator, not our agent or partner.
+Relayers send private transactions to the chain for you, so your own wallet does not appear as the sender. We run one, and for now it is the only one. Others can join once the relayer registry is deployed (section 16.3). Ours will then be on the same terms as every other relayer: registered and staked, burning part of its stake on every transaction, and drawn at random with the same chance as the rest. Every other relayer is an independent operator, not our agent or partner.
 
 Using our relayer is optional. You can send from your own wallet instead (section 16.5), or pin another relayer in Settings once there is one. The relayer list will mark ours "Run by Moor".
 
 ### 16.2 Relayer fees
 
-Each relayer sets its own fee and publishes it. The relayer receives the fee in the chain's native coin and in full. It is taken from your private native coin, or out of the amount you swap, send or withdraw. In the second case the Interface sells a small part of the token on a public pool in the same transaction, slightly more than the fee needs in case the price moves, and the relayer receives what the sale brings. The review shows the fee before you confirm. Moor takes no share of other relayers' fees.
+Each relayer publishes the lowest fee it takes. The Interface works out one price from the current gas price and pays it to every relayer that takes it. A relayer that asks for more is paid its own fee, and the Interface tries it only when the others fail. The relayer receives the fee in the chain's native coin and in full. It is taken from your private native coin, or out of the amount you swap, send or withdraw. In the second case the Interface sells a small part of the token on a public pool in the same transaction, slightly more than the fee needs in case the price moves, and the relayer receives what the sale brings. The review shows the fee before you confirm. Moor takes no share of other relayers' fees.
 
 ### 16.3 The relayer registry
 

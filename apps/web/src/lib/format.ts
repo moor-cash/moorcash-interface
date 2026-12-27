@@ -10,6 +10,9 @@ const DAY = 86_400;
 /** Basis points as a percentage without trailing zeros: 100 → "1", 1050 → "10.5", 1 → "0.01". */
 export const bpsText = (bps: number) => (bps / 100).toFixed(2).replace(/\.?0+$/, '');
 
+/** A fraction from 0 to 1 as a percentage without trailing zeros: 0.25 → "25", 1/3 → "33.33". */
+export const fractionText = (fraction: number) => (fraction * 100).toFixed(2).replace(/\.?0+$/, '');
+
 /** `part` as a percentage of `whole`, to two places at most; "0" when there is no whole. */
 export function pctText(part: bigint, whole: bigint): string {
   if (whole <= 0n) return '0';

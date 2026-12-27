@@ -25,14 +25,24 @@ const relayer = (address: string, staked: bigint): StakedRelayer => ({
 afterEach(() => setStakedRelayers([]));
 
 describe('selection with a relayer Moor runs', () => {
-  it('draws it by stake alone, like any other relayer', async () => {
+  it('draws it as often as any other relayer, whatever the two have staked', async () => {
     const { MOOR_RELAYERS } = await import('../src/lib/relayers');
     expect(MOOR_RELAYERS.robinhood).toEqual([MOOR]);
 
-    setStakedRelayers([relayer(OTHER, 3n), relayer(MOOR, 1n)]);
-    // Stake 3 to 1 with OTHER first: points 0..2 land on OTHER and only point 3 on MOOR, a quarter of the draws.
-    const firsts = [0n, 1n, 2n, 3n].map((p) => drawRelayers('robinhood', 'ETH', () => p)[0]?.id);
-    expect(firsts).toEqual([OTHER, OTHER, OTHER, MOOR]);
+    for (const [moor, other] of [
+      [1n, 3n],
+      [3n, 1n],
+    ] as const) {
+      setStakedRelayers([relayer(OTHER, other), relayer(MOOR, moor)]);
+      const bounds: bigint[] = [];
+      const first = (pick: bigint) =>
+        drawRelayers('robinhood', 'ETH', (bound) => {
+          bounds.push(bound);
+          return pick;
+        })[0]?.id;
+      expect([first(0n), first(1n)]).toEqual([OTHER, MOOR]);
+      expect(bounds).toEqual([2n, 2n]);
+    }
   });
 
   it('is never the default pick on a tied fee', () => {

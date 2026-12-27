@@ -161,9 +161,9 @@ export function SettingsPanel({
             </div>
             <SettingRow
               name="Fee per transaction"
-              tip={`Each relayer sets a fixed fee, paid from your private ${native}, so the fee never shows which token you move.${
+              tip={`Paid from your private ${native}, so the fee never shows which token you move. It follows the gas price and is the same for every relayer that takes the going price.${
                 auto
-                  ? ' Choose automatically picks a staked relayer at random for each transaction, among those within 20% of the lowest fee. If it fails and the next one costs more, you’re asked first.'
+                  ? ' Choose automatically picks one of them at random for each transaction, each with the same chance. If it fails and the next one costs more, you’re asked first.'
                   : ''
               }`}
             >

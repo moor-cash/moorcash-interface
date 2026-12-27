@@ -11,7 +11,7 @@ updated: 2026-12-27
 
 A relayer sends your private transaction to the chain for you and pays its gas. Because the relayer's address appears as the sender, your own wallet stays off the transaction.
 
-For now there is one relayer, run by Moor. The others can join once the relayer registry is deployed, which needs the Moor token. Moor's relayer then registers and stakes like everyone else, burns part of its stake on every transaction, and is picked by the same random draw as the rest. You won't have to change anything. The [list](/relayers) will mark it "Run by Moor", so you can choose another one or send from your own wallet.
+For now there is one relayer, run by Moor. The others can join once the relayer registry is deployed, which needs the Moor token. Moor's relayer then registers and stakes like everyone else, burns part of its stake on every transaction, and is picked no more often than any other. You won't have to change anything. The [list](/relayers) will mark it "Run by Moor", so you can choose another one or send from your own wallet.
 
 A green tick under "Verified" on the list means the relayer's server answered with the same wallet address it is listed under. It shows that the server and the address belong together, and says nothing about how well the relayer behaves.
 
@@ -19,13 +19,13 @@ A green tick under "Verified" on the list means the relayer's server answered wi
 
 This is how it works once the registry is deployed. Until then the app asks Moor's relayer for its fee and sends through it.
 
-1. The app reads the [relayer registry](/relayers), a contract on Robinhood Chain that lists active relayers for every chain Moor is on. To be listed, a relayer puts up a stake in the registry. On Robinhood Chain, relayers send through the registry's relay router, which burns a small part of that stake for every transaction they relay. If the app sees a relayer send around the router, it stops offering that relayer on your device.
+1. The app reads the [relayer registry](/relayers), a contract on Robinhood Chain that lists active relayers for every chain Moor is on. To be listed, a relayer puts up a stake in the registry: 0.1% of the token's total supply, the same for everyone. On Robinhood Chain, relayers send through the registry's relay router, which burns a small part of that stake for every transaction they relay. If the app sees a relayer send around the router, it stops offering that relayer on your device.
 2. It asks each listed relayer for its fee list. That request is the same for every visitor and carries nothing about you.
-3. It keeps the relayers within a band of the cheapest fee, then draws one at random, weighted by stake.
+3. It works out one price for all of them from the current gas price, then draws one at random. Every relayer that takes that price has the same chance. Staking more, or asking for less, does not get a relayer picked more often.
 4. Your browser builds the proof with that relayer's fee in it and sends the proof to the relayer.
 5. The app checks the chain to confirm the transaction went through. It does not take the relayer's word for it.
 
-If that relayer fails, the app tries the next one in the draw. If the next one charges more, the app shows you the old and the new fee and waits for you to agree. If none is left to try, nothing is sent, and the app offers to send from your own wallet.
+If that relayer fails, the app tries the next one in the draw. Relayers that ask for more than the common price come last, starting with the lowest fee. If the next one charges more, the app shows you the old and the new fee and waits for you to agree. If none is left to try, nothing is sent, and the app offers to send from your own wallet.
 
 You can also pin a relayer by hand in Settings.
 
@@ -49,7 +49,15 @@ Relayers are paid in the chain's native coin. On Robinhood Chain the fee comes o
 
 When a private send pays from the token, the size of that small sale and the token are public. The recipient and the amount you send are not.
 
-If no pool trades your token for the native coin, or the chain has no relay router, keep a little private native coin for the fee. The relayer gets the whole fee. Moor takes no share of other relayers' fees, and its own relayer charges what its gas and stake burn cost, plus a small margin. See [Fees](/docs/fees).
+If no pool trades your token for the native coin, or the chain has no relay router, keep a little private native coin for the fee. The relayer gets the whole fee. Moor takes no share of other relayers' fees, and its own relayer is paid the same price as the rest. See [Fees](/docs/fees).
+
+## Stake and burn
+
+This starts with the registry. A stake is one seat in the draw, and more tokens on the same seat do not change the odds. Someone who wants a second seat has to stake the full amount again.
+
+For every transaction a relayer sends on Robinhood Chain, the relay router burns tokens worth 10% of the relayer fee from that relayer's stake. They are gone for good, and nobody receives them, Moor included. The fee is set to cover the burn, so a relayer that sends more also burns more without losing money on it.
+
+Burns lower the stake over time. A relayer stays in the draw until its stake is below 90% of a seat, which leaves time to top it up. Taking tokens out is different: a relayer that unstakes below a full seat leaves the draw at once.
 
 ## Sending without a relayer
 

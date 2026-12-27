@@ -56,7 +56,7 @@ describe('relayer pages before the registry exists', () => {
     expect(screen.getByRole('tab', { name: 'Active' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('tab', { name: 'All' })).toBeInTheDocument();
     expect(screen.getByRole('searchbox', { name: 'Search relayers' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Sort relayers: Most stake' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Sort relayers: Random order' })).toBeInTheDocument();
     expect(screen.getByText('No relayers registered yet')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Run an agent/ })).toHaveAttribute(
       'href',
@@ -167,6 +167,26 @@ describe("Moor's own relayer before the registry exists", () => {
     expect(await screen.findByText('Not sending')).toBeInTheDocument();
   });
 
+  it('shows what the app pays, not the lower fee it asks for itself', async () => {
+    setStakedRelayers(
+      [
+        {
+          address: first.address,
+          short: '',
+          url: first.url,
+          host: 'relay.test',
+          staked: 0n,
+          fees: { robinhood: { ETH: 0.00007 } },
+        },
+      ],
+      ['robinhood'],
+    );
+    await says(health(true));
+    showList();
+    expect(await screen.findByText('$0.21')).toBeInTheDocument();
+    setStakedRelayers([]);
+  });
+
   it('shows no fee when it does not answer', async () => {
     await says(null);
     showList();
@@ -249,6 +269,7 @@ function fixture(moorRun: Address[] = []): { live: LiveRegistry; account: Relaye
       {
         address: A,
         url: 'https://alpha.test',
+        active: true,
         staked: 300n * UNIT,
         pending: 0n,
         unlockAt: 0,
@@ -257,6 +278,7 @@ function fixture(moorRun: Address[] = []): { live: LiveRegistry; account: Relaye
       {
         address: B,
         url: 'https://beta.test',
+        active: true,
         staked: 100n * UNIT,
         pending: 0n,
         unlockAt: 0,
@@ -265,13 +287,13 @@ function fixture(moorRun: Address[] = []): { live: LiveRegistry; account: Relaye
       {
         address: C,
         url: 'http://gamma.test',
+        active: false,
         staked: 10n * UNIT,
         pending: 90n * UNIT,
         unlockAt: now + 3 * DAY,
         index: 2,
       },
     ],
-    minStake,
     () => false,
   );
   const live: LiveRegistry = {
@@ -286,6 +308,7 @@ function fixture(moorRun: Address[] = []): { live: LiveRegistry; account: Relaye
     rules: {
       token: { address: TOKEN, symbol: 'TEST', decimals: 18 },
       minStake,
+      keepStake: (minStake * 9n) / 10n,
       unstakeDelay: 7 * DAY,
       router: null,
       burnBps: null,
@@ -300,6 +323,7 @@ function fixture(moorRun: Address[] = []): { live: LiveRegistry; account: Relaye
     address: B,
     registered: true,
     url: 'https://beta.test',
+    active: true,
     staked: 100n * UNIT,
     pending: 5n * UNIT,
     unlockAt: now + 2 * DAY,
@@ -308,6 +332,20 @@ function fixture(moorRun: Address[] = []): { live: LiveRegistry; account: Relaye
   };
   return { live, account };
 }
+
+/** The fees the app holds for picking a relayer, in ETH by address. */
+const offer = (fees: Record<Address, number>) =>
+  setStakedRelayers(
+    Object.entries(fees).map(([address, fee]) => ({
+      address,
+      short: '',
+      url: '',
+      host: '',
+      staked: 1n,
+      fees: { robinhood: { ETH: fee } },
+    })),
+    ['robinhood'],
+  );
 
 const noActions: RelayerActions = {
   approve: vi.fn(),
@@ -328,8 +366,9 @@ describe('relayer list, fed a fixture', () => {
     expect(screen.getByRole('searchbox', { name: 'Search relayers' })).toBeInTheDocument();
   });
 
-  it('shows the summary, active relayers by stake, and the share caveat', () => {
+  it('shows the summary, the active relayers in random order, and what the chance means', () => {
     const { live } = fixture();
+    offer({ [A]: 0.001, [B]: 0.001 });
     const { container } = render(<RelayerList live={live} account={null} />);
     const summary = within(container.querySelector<HTMLElement>('.rl-summary')!);
     expect(summary.getByText('of 3 registered')).toBeInTheDocument();
@@ -340,13 +379,18 @@ describe('relayer list, fed a fixture', () => {
     expect(screen.queryByText('Burn per relay')).toBeNull();
     expect(screen.queryByText('Last relay')).toBeNull();
     const rows = screen.getAllByRole('link', { name: /TEST staked$/ });
-    expect(rows.map((r) => r.getAttribute('aria-label'))).toEqual([
-      'alpha.test, Active, 300 TEST staked',
-      'beta.test, Active, 100 TEST staked',
+    expect(rows.map((r) => r.getAttribute('aria-label')).sort()).toEqual([
+      'alpha.test, Active, fee $3.00, 300 TEST staked',
+      'beta.test, Active, fee $3.00, 100 TEST staked',
     ]);
-    expect(rows[0]).toHaveAttribute('href', `/relayers/${A}`);
-    expect(within(rows[0]!).getByText('75%')).toBeInTheDocument();
-    expect(screen.getByText(/A relayer outside that range isn’t picked first/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /^alpha\.test/ })).toHaveAttribute(
+      'href',
+      `/relayers/${A}`,
+    );
+    // Three times the stake, and still the same chance.
+    for (const row of rows) expect(within(row).getByText('50%')).toBeInTheDocument();
+    expect(screen.getByText(/more stake doesn’t raise it/)).toBeInTheDocument();
+    setStakedRelayers([]);
     expect(screen.getByRole('link', { name: /Run an agent/ })).toHaveAttribute(
       'href',
       '/relayers/join',
@@ -395,9 +439,7 @@ describe('relayer list, fed a fixture', () => {
 
     fireEvent.click(within(pages).getByRole('button', { name: 'Page 3' }));
     expect(within(pages).getByText('21–23 of 23')).toBeInTheDocument();
-    await waitFor(() =>
-      expect(hosts()).toEqual(['relay-20.test', 'relay-21.test', 'relay-22.test']),
-    );
+    await waitFor(() => expect(hosts()).toHaveLength(3));
 
     fireEvent.click(screen.getByRole('button', { name: /Sort relayers/ }));
     fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Lowest fee' }));
@@ -442,8 +484,9 @@ describe('relayer list, fed a fixture', () => {
 describe('relayer detail, fed a fixture', () => {
   const doc: FeeDoc = { '1': {} };
 
-  it('shows stake, share, its own fee claim and what it can’t do', async () => {
+  it('shows its stake, its chance and its own fee claim', async () => {
     const { live } = fixture();
+    offer({ [A]: 0.001, [B]: 0.002 });
     const probe = vi.fn(() => Promise.resolve(doc));
     render(
       <SessionProvider>
@@ -459,13 +502,14 @@ describe('relayer detail, fed a fixture', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'alpha.test' })).toBeInTheDocument();
     expect(screen.getByText('https://alpha.test')).toBeInTheDocument();
     expect(screen.getByText('Registered #1')).toBeInTheDocument();
-    expect(screen.getByText('75%')).toBeInTheDocument();
+    expect(screen.getByText('100%')).toBeInTheDocument();
     expect(probe).toHaveBeenCalledWith('https://alpha.test');
     expect(
       await screen.findByText(/Read from the relayer’s own server just now/),
     ).toBeInTheDocument();
     expect(screen.queryByText('Your relayer')).toBeNull();
     expect(await screen.findByRole('button', { name: 'Use this relayer' })).toBeInTheDocument();
+    setStakedRelayers([]);
   });
 
   it('says when its fee list doesn’t answer, and offers no pin', async () => {

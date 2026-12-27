@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 
 import { nowSeconds } from '../components/chain/useNow';
 import { NETWORKS } from '../lib/onchain';
-import { chainOf, relayerChoices, type ChainId, type Symbol } from '../lib/market';
+import { chainOf, relayerBand, relayerChoices, type ChainId, type Symbol } from '../lib/market';
 import { usePrices } from '../lib/prices';
 import { fetchHealth, useRegistry, type FeeDoc, type RelayerHealth } from '../lib/registry';
 import { unstakeState } from '../lib/relayers';
@@ -80,6 +80,19 @@ export function useOfferedFees(chain: ChainId) {
   const fees = new Map(relayerChoices(chain, native).map((r) => [r.id, r.fee]));
   const missing = status === 'loading' ? undefined : null;
   return { native, feeOf: (address: string) => fees.get(address.toLowerCase()) ?? missing };
+}
+
+/**
+ * How likely each relayer on `chain` is to be drawn first, from 0 to 1: the same for all that go first, and 0 for one
+ * the app asks only after them or not at all. Undefined while the fee lists are being read.
+ */
+export function useChances(chain: ChainId) {
+  const { status } = useRegistry();
+  const first = new Set(relayerBand(chain, chainOf(chain).native).map((r) => r.id));
+  return (address: string) => {
+    if (status === 'loading') return undefined;
+    return first.has(address.toLowerCase()) ? 1 / first.size : 0;
+  };
 }
 
 /** What a relayer charges for one transaction: undefined while it is being asked, null when it names no fee. */

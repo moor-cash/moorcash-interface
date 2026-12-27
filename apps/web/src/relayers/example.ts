@@ -42,6 +42,7 @@ export const EXAMPLE_REGISTRY: LiveRegistry = {
       decimals: 18,
     },
     minStake: 10_000n * UNIT,
+    keepStake: 9_000n * UNIT,
     unstakeDelay: 4 * DAY,
     router: null,
     burnBps: null,
@@ -52,6 +53,9 @@ export const EXAMPLE_REGISTRY: LiveRegistry = {
   totalActiveStake: 100_000n * UNIT,
   relays: null,
 };
+
+/** One of four, had there been any. */
+export const EXAMPLE_CHANCE = 0.25;
 
 export type ExampleUnstake = 'waiting' | 'ready';
 
@@ -68,13 +72,13 @@ export function exampleRelayer(unstake: ExampleUnstake, now: number) {
     unlockAt,
     index: 0,
     status: 'active',
-    share: 0.25,
     bypassing: false,
   };
   const account: RelayerAccount = {
     address: ADDRESS,
     registered: true,
     url: URL,
+    active: true,
     staked: STAKED,
     pending: PENDING,
     unlockAt,

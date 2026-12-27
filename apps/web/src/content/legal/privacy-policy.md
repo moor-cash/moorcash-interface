@@ -414,6 +414,6 @@ Wallet addresses and Moor addresses do not carry your name, but they are not ano
 
 ### 15.2 Automated decision-making
 
-We make no automated decisions about you. For now our own relayer sends every relayed transaction. Once others join, the Interface draws one at random from those near the cheapest fee, weighted by stake, with ours in the draw on the same terms as every other. Nothing about you goes into it. Chain operators and relayers make their own decisions about which transactions to send. On Robinhood Chain, for example, the chain operator screens transactions and can block or delay them. That is outside our control.
+We make no automated decisions about you. For now our own relayer sends every relayed transaction. Once others join, the Interface draws one at random from those that take the common price, each with the same chance, ours included. Nothing about you goes into it. Chain operators and relayers make their own decisions about which transactions to send. On Robinhood Chain, for example, the chain operator screens transactions and can block or delay them. That is outside our control.
 
 Questions about this policy go to https://github.com/moor-cash.

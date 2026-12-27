@@ -263,7 +263,7 @@ describe('merges that pay their relayer', () => {
 });
 
 describe('handing it to a relayer', () => {
-  const listing: RelayerListing = { address: PAYEE, url: '', stake: 1n, feeByChain: {} };
+  const listing: RelayerListing = { address: PAYEE, url: '', feeByChain: {} };
 
   it('puts the terms in the request, and nothing extra when there are none', async () => {
     const { builder } = await setup([100_000_000n, 100_000_000n]);

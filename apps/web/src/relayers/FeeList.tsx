@@ -75,8 +75,9 @@ export function FeeList({ read, example = false }: { read: FeeRead; example?: bo
             )}
             {!example && (
               <p className="rl-fees__note">
-                Read from the relayer’s own server just now. It can change them at any time, but the
-                fee you agree to is fixed in each transaction’s proof.
+                Read from the relayer’s own server just now. This is the least it takes. The app
+                pays every relayer the same price, or this fee where it is higher, and what you
+                agree to is fixed in each transaction’s proof.
               </p>
             )}
           </>

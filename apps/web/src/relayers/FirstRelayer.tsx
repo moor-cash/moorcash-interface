@@ -10,7 +10,15 @@ import { chainOf } from '../lib/market';
 import type { FirstRelayer } from '../lib/registry';
 import { hostOf } from '../lib/relayers';
 import { FeeList } from './FeeList';
-import { answersAs, useFeeDoc, useFeeText, useHealth, type HealthRead } from './hooks';
+import {
+  answersAs,
+  useFeeDoc,
+  useFeeText,
+  useHealth,
+  useOfferedFees,
+  type HealthRead,
+  type RowFeeValue,
+} from './hooks';
 import { Back, CopyUrl, ReadMore } from './parts';
 import { RowFee, RowVerified, RowWho } from './RowParts';
 import { STATUS_LABEL, healthStatus, type AnswerStatus } from './rules';
@@ -24,15 +32,18 @@ import type { FeeProbe } from './useRelayers';
 
 const { native } = chainOf('robinhood');
 
-const feeOf = (health: HealthRead) => {
-  if (health.kind === 'loading') return undefined;
-  return health.kind === 'ok' ? Number(health.fee) / 1e18 : null;
+/** What the app pays it; its own word for the fee stands in until the app has one, as it can be a little less. */
+const feeOf = (health: HealthRead, paid: RowFeeValue): RowFeeValue => {
+  if (health.kind === 'fail') return null;
+  if (health.kind === 'loading' || paid === undefined) return undefined;
+  return paid ?? Number(health.fee) / 1e18;
 };
 
 export function FirstRelayerTable({ relayer }: { relayer: FirstRelayer }) {
   const health = useHealth(relayer.url);
   const status = healthStatus(health);
-  const fee = useFeeText(feeOf(health), native);
+  const offered = useOfferedFees('robinhood');
+  const fee = useFeeText(feeOf(health, offered.feeOf(relayer.address)), native);
   const verified = answersAs(health, relayer.address);
   const name = hostOf(relayer.url) ?? shortHex(relayer.address);
   const label = [

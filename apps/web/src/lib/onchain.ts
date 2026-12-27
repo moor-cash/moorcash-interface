@@ -352,6 +352,19 @@ export async function matchWalletChain(p: Eip1193, chain: ChainId, name: string,
   );
 }
 
+/** The chain's gas price in wei, from its default node or the spare one behind it. */
+export async function gasPriceWei(chain: ChainId): Promise<bigint> {
+  let failed: unknown;
+  for (const url of nodesOf(chain, NETWORKS[chain].rpc)) {
+    try {
+      return BigInt(await rpc(url, 'eth_gasPrice', []));
+    } catch (e) {
+      failed = e;
+    }
+  }
+  throw failed;
+}
+
 /** Current gas price in native units per gas, for rough cost estimates. */
 export async function gasPrice(chain: ChainId, rpcOverride?: string) {
   return toAmount(await rpc(await rpcFor(chain, rpcOverride), 'eth_gasPrice', []), 18);

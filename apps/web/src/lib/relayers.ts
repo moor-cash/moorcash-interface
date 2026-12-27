@@ -27,8 +27,8 @@ export type RegistryConfig = ChainTarget & {
 };
 
 /**
- * The relayers Moor runs, per chain (ADR-0048). They register, stake and burn like any other relayer, and the app picks
- * them by the same draw, so this list only labels them; selection never reads it.
+ * The relayers Moor runs, per chain (ADR-0048). They register, stake and burn like any other relayer, and the app draws
+ * them no more often than another, so this list only labels them; selection never reads it.
  */
 export const MOOR_RELAYERS: Record<ChainId, readonly Address[]> = {
   // Filled in when Moor's relayer registers on that chain.
@@ -82,7 +82,10 @@ export type StakeToken = { address: Address; symbol: string; decimals: number };
 
 export type RegistryRules = {
   token: StakeToken;
+  /** One seat: what it takes to become active. More brings no more work (ADR-0067). */
   minStake: bigint;
+  /** How far burns can take the stake of an active relayer before it stops being offered. */
+  keepStake: bigint;
   /** Seconds. */
   unstakeDelay: number;
   /** Null when no burn is configured. */
@@ -106,8 +109,6 @@ export type RelayerRow = {
   /** Registration order, from 0. */
   index: number;
   status: RelayerStatus;
-  /** Share of all active stake; null when not active. */
-  share: number | null;
   /** Seen sending around the relay router on this device, so the app skips it here. */
   bypassing: boolean;
 };
@@ -137,6 +138,8 @@ export type RelayerAccount = {
   address: Address;
   registered: boolean;
   url: string;
+  /** The registry offers it now. */
+  active: boolean;
   staked: bigint;
   pending: bigint;
   unlockAt: number;
@@ -146,12 +149,9 @@ export type RelayerAccount = {
 
 // ---------- Pure rules (unit-tested) ----------
 
-/** Mirrors `isActive`: registered (implied by being listed) and staked at least the minimum. */
-export function relayerStatus(
-  r: { staked: bigint; pending: bigint },
-  minStake: bigint,
-): RelayerStatus {
-  if (r.staked >= minStake) return 'active';
+/** The registry says who is active: the stake alone does not, since burns may take it a little under the minimum. */
+export function relayerStatus(r: { active: boolean; pending: bigint }): RelayerStatus {
+  if (r.active) return 'active';
   return r.pending > 0n ? 'leaving' : 'below';
 }
 
@@ -180,46 +180,39 @@ export function isHttps(url: string): boolean {
   }
 }
 
-/** `part` of `whole` as a fraction from 0 to 1, exact to a hundredth of a percent. */
-export const fractionOf = (part: bigint, whole: bigint) =>
-  whole > 0n ? Number((part * 10_000n) / whole) / 10_000 : 0;
-
 export type RawRelayer = {
   address: Address;
   url: string;
+  active: boolean;
   staked: bigint;
   pending: bigint;
   unlockAt: number;
   index: number;
 };
 
-/** Rows with status and share worked out; `bypassing` is this device's own list. */
+/** Rows with the status worked out; `bypassing` is this device's own list. */
 export function toRows(
   raw: readonly RawRelayer[],
-  minStake: bigint,
   bypassing: (a: string) => boolean = isBypassing,
 ): { rows: RelayerRow[]; totalActiveStake: bigint } {
-  const withStatus = raw.map((r) => ({ ...r, status: relayerStatus(r, minStake) }));
-  const totalActiveStake = withStatus.reduce(
-    (sum, r) => (r.status === 'active' ? sum + r.staked : sum),
-    0n,
-  );
-  const rows = withStatus.map((r): RelayerRow => ({
+  const totalActiveStake = raw.reduce((sum, r) => (r.active ? sum + r.staked : sum), 0n);
+  const rows = raw.map(({ active, ...r }): RelayerRow => ({
     ...r,
+    status: relayerStatus({ active, pending: r.pending }),
     host: hostOf(r.url),
     https: isHttps(r.url),
-    share: r.status === 'active' ? fractionOf(r.staked, totalActiveStake) : null,
     bypassing: bypassing(r.address),
   }));
   return { rows, totalActiveStake };
 }
 
 export type RelayerFilter = 'active' | 'all';
-export type RelayerSort = 'stake' | 'fee' | 'newest' | 'oldest' | 'host';
+export type RelayerSort = 'random' | 'fee' | 'stake' | 'newest' | 'oldest' | 'host';
 
 export const SORTS: { id: RelayerSort; label: string }[] = [
-  { id: 'stake', label: 'Most stake' },
+  { id: 'random', label: 'Random order' },
   { id: 'fee', label: 'Lowest fee' },
+  { id: 'stake', label: 'Most stake' },
   { id: 'newest', label: 'Newest' },
   { id: 'oldest', label: 'Oldest' },
   { id: 'host', label: 'Host A–Z' },
@@ -227,14 +220,30 @@ export const SORTS: { id: RelayerSort; label: string }[] = [
 
 const byIndex = (a: RelayerRow, b: RelayerRow) => a.index - b.index;
 
-/** `feeOf` gives a relayer's fee, or null when it names none: those sort after every one that does. */
+/** A random place for every relayer, kept for as long as the caller keeps the function, so nobody is always on top. */
+export function randomPlaces(random: () => number = Math.random): (address: string) => number {
+  const places = new Map<string, number>();
+  return (address) => {
+    const place = places.get(address) ?? random();
+    places.set(address, place);
+    return place;
+  };
+}
+
+/**
+ * `feeOf` gives a relayer's fee, or null when it names none: those sort after every one that does. `placeOf` is the
+ * random order.
+ */
 export function sortRows(
   rows: readonly RelayerRow[],
   sort: RelayerSort,
   feeOf: (address: string) => number | null = () => null,
+  placeOf: (address: string) => number = () => 0,
 ): RelayerRow[] {
   const out = [...rows];
   switch (sort) {
+    case 'random':
+      return out.sort((a, b) => placeOf(a.address) - placeOf(b.address) || byIndex(a, b));
     case 'stake':
       return out.sort((a, b) =>
         a.staked === b.staked ? byIndex(a, b) : a.staked > b.staked ? -1 : 1,
@@ -312,13 +321,20 @@ async function readStakeMeta(
 export async function readRegistry(config: RegistryConfig, rpcUrl: string): Promise<LiveRegistry> {
   const client = registryClient(config, rpcUrl);
   const reg = { address: config.address, abi: moorRelayersAbi };
-  const [token, minStake, unstakeDelay, router, count] = (await readMany(client, config, [
-    { ...reg, functionName: 'stakeToken' },
-    { ...reg, functionName: 'minStake' },
-    { ...reg, functionName: 'unstakeDelay' },
-    { ...reg, functionName: 'router' },
-    { ...reg, functionName: 'relayerCount' },
-  ])) as [Address, bigint, bigint, Address, bigint];
+  const [token, minStake, keepStake, unstakeDelay, router, count, listed] = (await readMany(
+    client,
+    config,
+    [
+      { ...reg, functionName: 'stakeToken' },
+      { ...reg, functionName: 'minStake' },
+      { ...reg, functionName: 'keepStake' },
+      { ...reg, functionName: 'unstakeDelay' },
+      { ...reg, functionName: 'router' },
+      { ...reg, functionName: 'relayerCount' },
+      { ...reg, functionName: 'activeRelayers', args: [0n, BigInt(MAX_SCANNED)] },
+    ],
+  )) as [Address, bigint, bigint, bigint, Address, bigint, readonly Address[]];
+  const active = new Set(listed.map((a) => getAddress(a)));
   const scanned = scannedOf(count);
   const hasRouter = router !== zeroAddress;
   const [[symbol, decimals], second] = await Promise.all([
@@ -337,6 +353,7 @@ export async function readRegistry(config: RegistryConfig, rpcUrl: string): Prom
   const rules: RegistryRules = {
     token: { address: token, symbol, decimals },
     minStake,
+    keepStake,
     unstakeDelay: Number(unstakeDelay),
     router: hasRouter ? router : null,
     burnBps,
@@ -352,18 +369,19 @@ export async function readRegistry(config: RegistryConfig, rpcUrl: string): Prom
       : Promise.resolve(null),
   ]);
   const { rows, totalActiveStake } = toRows(
-    addresses.map((address, index) => {
+    addresses.map((raw, index) => {
       const info = infos[index]!;
+      const address = getAddress(raw);
       return {
-        address: getAddress(address),
+        address,
         url: info.url,
+        active: active.has(address),
         staked: info.staked,
         pending: info.pending,
         unlockAt: Number(info.unlockAt),
         index,
       };
     }),
-    minStake,
   );
   return {
     config,
@@ -383,8 +401,9 @@ export async function readRelayerAccount(
 ): Promise<RelayerAccount> {
   const { config, rules } = live;
   const client = registryClient(config, rpcUrl);
-  const [info, wallet, allowance] = (await readMany(client, config, [
+  const [info, active, wallet, allowance] = (await readMany(client, config, [
     { address: config.address, abi: moorRelayersAbi, functionName: 'relayerInfo', args: [me] },
+    { address: config.address, abi: moorRelayersAbi, functionName: 'isActive', args: [me] },
     { address: rules.token.address, abi: erc20Abi, functionName: 'balanceOf', args: [me] },
     {
       address: rules.token.address,
@@ -392,11 +411,12 @@ export async function readRelayerAccount(
       functionName: 'allowance',
       args: [me, config.address],
     },
-  ])) as [RawInfo, bigint, bigint];
+  ])) as [RawInfo, boolean, bigint, bigint];
   return {
     address: me,
     registered: info.registered,
     url: info.url,
+    active,
     staked: info.staked,
     pending: info.pending,
     unlockAt: Number(info.unlockAt),
