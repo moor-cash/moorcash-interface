@@ -22,7 +22,7 @@ import {
   type Balances,
   type ChainId,
 } from './market';
-import { alertOutside, arrivalText, watchPool } from './arrivals';
+import { alertOutside, arrivalText, watchPool, watchWallet } from './arrivals';
 import { startSeeing, useNewMoney } from './newMoney';
 import { keepAsking, untilAnswered } from './keepAsking';
 import type { Move } from './portfolioHistory';
@@ -435,6 +435,19 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       clearTimeout(slow);
     };
   }, [account, chain, settings.rpc, balanceRead, added]);
+
+  // Money can reach the wallet from anywhere, so its balance is read on for as long as it is on screen.
+  useEffect(() => {
+    if (!account) return;
+    return watchWallet(
+      chain,
+      () => readBalances(chain, chainOf(chain).native, account, settings.rpc || undefined),
+      (b) => {
+        setPublic((m) => withBalances(m, chain, b));
+        setBalanceStatus('live');
+      },
+    );
+  }, [account, chain, settings.rpc, added]);
 
   // The wallet can switch or drop accounts on its own; follow it.
   useEffect(() => {

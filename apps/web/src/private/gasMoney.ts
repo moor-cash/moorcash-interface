@@ -34,6 +34,6 @@ export async function needGasMoney(
   // Wallets offer more than the current price, and one transaction is rarely the last.
   const enough = Math.max(DEPOSIT_GAS_RESERVE[chain.id], Number(formatEther(need * 3n)));
   throw new GasMoneyError(
-    `Your wallet ${shortHex(from)} has ${fmt(Number(formatEther(balance)), 6)} ${chain.native}, too little for network gas. Add about ${fmt(enough, 4)} ${chain.native} on ${chain.name}, then try again.`,
+    `Your wallet ${shortHex(from)} has ${fmt(Number(formatEther(balance)), 6)} ${chain.native}, too little for network gas. Add about ${fmt(enough, 5)} ${chain.native} on ${chain.name}, then try again.`,
   );
 }

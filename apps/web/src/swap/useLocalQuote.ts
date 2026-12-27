@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
-import { NO_ROUTE, TOO_LARGE, tokenInfo, type ChainId, type Symbol } from '../lib/market';
+import { NO_ROUTE, TOO_LARGE, type Symbol } from '../lib/market';
 import { untilAnswered } from '../lib/keepAsking';
 import { localToken, useLocalAction } from '../lib/localAction';
-import { NETWORKS } from '../lib/onchain';
 import { useSession } from '../lib/session';
 import type { LocalQuote } from '../private/localPool';
 
@@ -11,10 +10,6 @@ export const QUOTE_REFRESH_MS = 60_000;
 
 /** Reasons a quote gives that the button can say as they are. */
 const KNOWN = new Set<string>([NO_ROUTE, TOO_LARGE]);
-
-/** A token's base-unit decimals on a chain; market.ts decimals are display places. Native coins have 18. */
-export const baseUnits = (chain: ChainId, s: Symbol) =>
-  NETWORKS[chain].tokens[s]?.decimals ?? tokenInfo(s).custom?.decimals ?? 18;
 
 /** The router's price for what is typed, read again when the pair or amount changes or the ring runs out. */
 export function useLocalQuote(from: Symbol, to: Symbol, amount: string, relayFee: number) {

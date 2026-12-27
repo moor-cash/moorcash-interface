@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { alertOutside, arrivalText, watchPool } from '../src/lib/arrivals';
+import { alertOutside, arrivalText, watchPool, watchWallet } from '../src/lib/arrivals';
 import type { ChainId } from '../src/lib/market';
 
 let hidden = false;
@@ -65,6 +65,34 @@ describe('watchPool', () => {
     hidden = false;
     document.dispatchEvent(new Event('visibilitychange'));
     expect(p.watch).toHaveBeenCalledTimes(1);
+    stop();
+  });
+});
+
+describe('watchWallet', () => {
+  it('reads the balance on by itself, and at once when a wallet window gives the focus back', async () => {
+    const read = vi.fn(() => Promise.resolve(1));
+    const shown = vi.fn();
+    const stop = watchWallet('robinhood', read, shown);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(shown.mock.calls).toEqual([[1]]);
+    read.mockResolvedValue(2);
+    window.dispatchEvent(new Event('focus'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(shown.mock.calls).toEqual([[1], [2]]);
+    stop();
+    window.dispatchEvent(new Event('focus'));
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the last balance while the node is silent', async () => {
+    const read = vi.fn(() => Promise.reject(new Error('down')));
+    const shown = vi.fn();
+    const stop = watchWallet('robinhood', read, shown);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(shown).not.toHaveBeenCalled();
     stop();
   });
 });

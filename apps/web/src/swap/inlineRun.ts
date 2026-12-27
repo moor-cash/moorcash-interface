@@ -152,6 +152,7 @@ export function useInlineRun(): InlineRun {
   const finishedAt = useRef(0);
   const reset = useCallback(() => {
     if (running.current) return;
+    setError('');
     if (Date.now() - finishedAt.current < 1500) return;
     window.clearTimeout(timer.current);
     setPhase('idle');

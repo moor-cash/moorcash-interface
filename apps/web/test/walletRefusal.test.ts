@@ -71,7 +71,7 @@ describe('gas money', () => {
     const short = needGasMoney(node(29_359_227_503_513n), chain, ME, 2_256_699n);
     await expect(short).rejects.toBeInstanceOf(GasMoneyError);
     await expect(short).rejects.toThrow(
-      'Your wallet 0x7099…79C8 has 0.000029 ETH, too little for network gas. Add about 0.0005 ETH on Robinhood Chain, then try again.',
+      'Your wallet 0x7099…79C8 has 0.000029 ETH, too little for network gas. Add about 0.00015 ETH on Robinhood Chain, then try again.',
     );
   });
 

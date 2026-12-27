@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   FEE,
+  baseUnits,
   chainOf,
   feePct,
   decimalsOf,
@@ -47,7 +48,7 @@ import {
 import { resultAmount, useInlineRun } from './inlineRun';
 import { relayerRow, useDepositFirst, useDepositForFees, visibleRow } from './rows';
 import { TIPS } from './tips';
-import { baseUnits, QUOTE_REFRESH_MS, useLocalQuote } from './useLocalQuote';
+import { QUOTE_REFRESH_MS, useLocalQuote } from './useLocalQuote';
 import { minOutFor, splitProblem, swapRelayFees } from '../lib/split';
 import {
   drawRelay,

@@ -45,6 +45,18 @@ describe('a page is busy', () => {
     },
   );
 
+  it('no longer shows why the last try failed once the form changes', async () => {
+    const trade = pending();
+    const { result } = renderHook(() => useInlineRun(), { wrapper: SessionProvider });
+    act(() => result.current.start(() => trade.work));
+    await settle();
+    trade.fail(new Error('refused'));
+    await settle();
+    expect(result.current.error).not.toBe('');
+    act(() => result.current.reset());
+    expect(result.current.error).toBe('');
+  });
+
   it.each(['end', 'fail'] as const)('while a vote or a stake is sent (%s)', async (how) => {
     const vote = pending();
     const { result } = renderHook(() => useTx('It failed.'));

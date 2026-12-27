@@ -5495,6 +5495,15 @@ body:not([data-home])
     scale: none;
   }
 }
+/* Someone typing an amount keeps the shortcuts, wherever the pointer went. */
+.well:has(.well__input:focus) .well__reveal {
+  pointer-events: auto;
+}
+.well:has(.well__input:focus) .well__reveal > .chip {
+  opacity: 1;
+  translate: none;
+  scale: none;
+}
 /* The button keeps its size and only the disc inside grows, so the pointer never slips off its edge. */
 .well__pick {
   position: relative;

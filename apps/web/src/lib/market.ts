@@ -338,6 +338,10 @@ export function drawRelayers(
 
 export const decimalsOf = (s: Symbol) => tokenInfo(s).decimals;
 
+/** A token's base-unit decimals on a chain, where `decimalsOf` gives display places. Native coins have 18. */
+export const baseUnits = (chain: ChainId, s: Symbol) =>
+  NETWORKS[chain].tokens[s]?.decimals ?? tokenInfo(s).custom?.decimals ?? 18;
+
 export function fmt(n: number, max = 6) {
   if (!Number.isFinite(n) || n === 0) return '0';
   return n.toLocaleString('en-US', { maximumFractionDigits: max });
@@ -371,11 +375,18 @@ export const floorTo = (n: number, decimals: number) =>
 
 /** Figures kept of a share. A balance reaches the page as a number good for about 15; past that it can say too much. */
 const SHARE_DIGITS = 12;
+/** And at the least, as many as the balance line shows, or a quarter of a small balance would round down to nothing. */
+const LEAST_DIGITS = 4;
 
-/** Input text for a share of a balance, rounded down. */
-export function shareText(n: number, decimals: number) {
+/** Input text for a share of a balance, rounded down; a small one may take up to `most` decimals. */
+export function shareText(n: number, decimals: number, most = decimals) {
   if (!(n > 0)) return '';
-  const places = Math.min(decimals, Math.max(SHARE_DIGITS - 1 - Math.floor(Math.log10(n)), 0));
+  const placesFor = (digits: number) => Math.max(digits - 1 - Math.floor(Math.log10(n)), 0);
+  const places = Math.min(
+    Math.max(decimals, placesFor(LEAST_DIGITS)),
+    placesFor(SHARE_DIGITS),
+    most,
+  );
   return toInput(floorTo(n, places), places);
 }
 
@@ -389,15 +400,15 @@ export function allText(n: number) {
 }
 
 /**
- * What Max leaves in the wallet for gas. On Robinhood Chain that is the deposit's own and about twenty transactions
- * after it: without a relayer the wallet pays for its withdrawals and swaps too, and a private balance cannot help it.
+ * What Max leaves in the wallet for gas. A deposit on Robinhood Chain costs about 0.00002 ETH (2026-12-27), but wallets
+ * turn one down unless it can cover their own highest offer, which is up to 0.0001. A relayer pays for what follows.
  * Ethereum's price can rise tenfold within a day, so it keeps more. The other chains are to be measured before their
  * pools open.
  */
 export const DEPOSIT_GAS_RESERVE: Record<ChainId, number> = {
   ethereum: 0.003,
   bnb: 0.0005,
-  robinhood: 0.0005,
+  robinhood: 0.00015,
   base: 0.0001,
   arbitrum: 0.0001,
   optimism: 0.0001,

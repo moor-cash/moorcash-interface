@@ -89,11 +89,19 @@ describe('formatting', () => {
     }
     expect(shareText(0.00733797650000001, 18)).toBe('0.0073379765');
     expect(shareText(1.5, 6)).toBe('1.5');
+    expect(shareText(5123.375, 2, 6)).toBe('5123.37');
+  });
+
+  it('keeps a share of a small balance from rounding down to nothing', () => {
+    expect(shareText(0.00001382, 6, 18)).toBe('0.00001382');
+    expect(shareText(0.00001382 / 4, 6, 18)).toBe('0.000003455');
+    expect(shareText(0.005, 2, 6)).toBe('0.005');
+    expect(shareText(0.0000004, 2, 6)).toBe('');
   });
 
   it('keeps gas back when all the native coin is deposited', () => {
-    expect(depositable('robinhood', 'ETH', 0.01)).toBeCloseTo(0.0095);
-    expect(depositable('robinhood', 'ETH', 0.0004)).toBe(0);
+    expect(depositable('robinhood', 'ETH', 0.01)).toBeCloseTo(0.00985, 10);
+    expect(depositable('robinhood', 'ETH', 0.0001)).toBe(0);
     expect(depositable('robinhood', 'USDG', 5)).toBe(5);
     expect(depositable('bnb', 'BNB', 0.01)).toBeCloseTo(0.0095);
     expect(depositable('bnb', 'USDT', 5)).toBe(5);

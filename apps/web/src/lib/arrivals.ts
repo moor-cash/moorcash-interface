@@ -5,56 +5,93 @@ import { chainOf, fmt } from './market';
 /** Between two looks at a pool: the one on screen, the others, and any while the page is out of sight. */
 const NEAR_MS = 6_000;
 const FAR_MS = 30_000;
+/** Between two looks at the wallet's own balance, which mostly moves through this page or right before a visit to it. */
+const WALLET_MS = 10_000;
 /** The local test chain is asked for nothing else and has no limits. */
 const LOCAL_MS = 2_000;
 const MAX_WAIT_MS = 120_000;
 
 /**
- * Keeps a private balance reading new blocks by itself, so a payment shows without anyone pressing Sync. Calls
- * `onChange` when something of this account's moved. A node that fails is asked less often until it answers. Returns
- * the way to stop.
+ * Looks again and again by itself, less often while a node fails, and hands on what it saw. Coming back to the page is
+ * when the answer is wanted most, so that looks at once. Returns the way to stop.
  */
-export function watchPool(
-  pool: Pick<LocalPool, 'watch' | 'chain' | 'isClosed'>,
-  onScreen: boolean,
-  onChange: () => void,
+function keepLooking<T>(
+  look: () => Promise<T>,
+  onSeen: (seen: T) => void,
+  { every, over = () => false }: { every: () => number; over?: () => boolean },
 ): () => void {
   let live = true;
   let busy = false;
   let misses = 0;
   let timer: ReturnType<typeof setTimeout>;
-  const wait = () => {
-    if (pool.chain === 'local') return LOCAL_MS;
-    const every = onScreen && !document.hidden ? NEAR_MS : FAR_MS;
-    return Math.min(every * 2 ** misses, MAX_WAIT_MS);
+  const next = () => {
+    timer = setTimeout(() => void step(), Math.min(every() * 2 ** misses, MAX_WAIT_MS));
   };
-  const look = async () => {
+  const step = async () => {
     if (busy) return;
     clearTimeout(timer);
     busy = true;
     try {
-      const moved = await pool.watch();
+      const seen = await look();
       misses = 0;
-      if (moved && live) onChange();
+      if (live) onSeen(seen);
     } catch {
       // Nobody asked for this read, so nothing is said; the next one tries again.
       misses = Math.min(misses + 1, 8);
     }
     busy = false;
-    if (live && !pool.isClosed()) timer = setTimeout(() => void look(), wait());
+    if (live && !over()) next();
   };
-  // Coming back to the page is when the answer is wanted most.
   const back = () => {
-    if (!document.hidden) void look();
+    if (!document.hidden) void step();
   };
   document.addEventListener('visibilitychange', back);
-  timer = setTimeout(() => void look(), wait());
+  // A wallet's own window takes the focus without hiding the page.
+  window.addEventListener('focus', back);
+  next();
   return () => {
     live = false;
     clearTimeout(timer);
     document.removeEventListener('visibilitychange', back);
+    window.removeEventListener('focus', back);
   };
 }
+
+/**
+ * Keeps a private balance reading new blocks by itself, so a payment shows without anyone pressing Sync. Calls
+ * `onChange` when something of this account's moved.
+ */
+export const watchPool = (
+  pool: Pick<LocalPool, 'watch' | 'chain' | 'isClosed'>,
+  onScreen: boolean,
+  onChange: () => void,
+) =>
+  keepLooking(
+    () => pool.watch(),
+    (moved) => {
+      if (moved) onChange();
+    },
+    {
+      every: () => {
+        if (pool.chain === 'local') return LOCAL_MS;
+        return onScreen && !document.hidden ? NEAR_MS : FAR_MS;
+      },
+      over: () => pool.isClosed(),
+    },
+  );
+
+/** Keeps the wallet's own balance on `chain` up to date: money sent to it shows without a reload. */
+export const watchWallet = <T>(
+  chain: ChainId,
+  read: () => Promise<T>,
+  onRead: (balance: T) => void,
+) =>
+  keepLooking(read, onRead, {
+    every: () => {
+      if (chain === 'local') return LOCAL_MS;
+      return document.hidden ? FAR_MS : WALLET_MS;
+    },
+  });
 
 /** What a notice says about payments that just came in, on `chain` while the page shows `current`. */
 export function arrivalText(
