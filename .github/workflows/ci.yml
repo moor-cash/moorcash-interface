@@ -44,6 +44,8 @@ jobs:
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version-file: .nvmrc
+          # The job installs no packages, and the cache would look for pnpm.
+          package-manager-cache: false
       - run: cargo test --release --locked
       - run: node build.ts
       - run: git diff --exit-code -- ../src/groth16-kernel.wasm
