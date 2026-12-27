@@ -618,8 +618,8 @@ function silentText(silent: ChainId[]) {
 type PrivState = 'ok' | 'loading' | 'locked' | 'soon';
 
 /**
- * The balance in the public wallet and the one in the private pool, a card each: its total and share, over a ring of
- * the tokens it is made of.
+ * The balance in the public wallet and the one in the private pool, a card each: its total over a ring of the tokens
+ * it is made of.
  */
 function BalanceCards({
   id,
@@ -645,25 +645,12 @@ function BalanceCards({
   /** Each side's tokens by value, largest first, for its ring. */
   parts: Record<Side, { symbol: Symbol; v: number }[]>;
 }) {
-  const sum = priv !== null && pub !== null ? priv + pub : null;
-  const share = privState === 'ok' && sum ? priv! / sum : null;
   const valueOf = (side: Side) => {
     const v = side === 'private' ? priv : pub;
     if (loading || (side === 'private' && privState === 'loading'))
       return <span className="skel skel--sm" role="img" aria-label="Loading" />;
     if (v === null) return <span className="pfd__soft">—</span>;
     return hidden ? mask(usd(v)) : <RollMoney text={usd(v)} className="pfd__split-num" />;
-  };
-  const pctOf = (side: Side) => {
-    if (loading || privState === 'loading')
-      return <span className="skel pfd__skel-pct" aria-hidden="true" />;
-    if (share === null) return '—';
-    const text = percentText(side === 'private' ? share : 1 - share);
-    return (
-      <>
-        {hidden ? mask(text) : <RollingNumber value={text} />} <span>of total</span>
-      </>
-    );
   };
   const noteOf = (side: Side) => {
     if (loading || (side === 'private' && privState === 'loading')) return null;
@@ -697,7 +684,7 @@ function BalanceCards({
           style={secIndex(2)}
           aria-labelledby={`${id}-${side}`}
         >
-          <header className="pfd__split-head">
+          <header>
             {/* The ring carries the name for the eye. */}
             <h2 id={`${id}-${side}`} className="sr-only">
               {SIDE_NAME[side]}
@@ -706,7 +693,6 @@ function BalanceCards({
               <SecMark />
               {valueOf(side)}
             </p>
-            <p className="pfd__split-pct">{pctOf(side)}</p>
           </header>
           <TokenRing
             name={SIDE_NAME[side]}

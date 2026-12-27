@@ -782,7 +782,7 @@ describe('portfolio before a wallet is connected', () => {
     expect(namesIn('Private')).toContain('Ethereum');
     for (const side of ['Private', 'Public'])
       expect(screen.getByRole('region', { name: side })).toHaveTextContent(
-        new RegExp(`^${side}\\$[\\d,.]+% of total`),
+        new RegExp(`^${side}\\$[\\d,.]+`),
       );
     const perf = screen.getByRole('region', { name: 'Performance' });
     expect(perf).not.toHaveTextContent('—');

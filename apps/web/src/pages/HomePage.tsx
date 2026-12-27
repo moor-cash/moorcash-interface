@@ -14,7 +14,6 @@ import { AutoHeight } from '../components/AutoHeight';
 import { MoorMark } from '../components/Brand';
 import { Link } from '../components/Link';
 import { SDK_HREF } from '../components/navItems';
-import { NetworkLink } from '../components/NetworkLink';
 import { Socials } from '../components/Socials';
 import { APP_PATH } from '../content/pages';
 import { Explore, Privacy } from '../home/Closing';
@@ -286,11 +285,8 @@ function HomeFooter() {
           </div>
         </div>
         <div className="home-footer__bar">
-          <div className="home-footer__start">
-            <NetworkLink />
-            <span>© 2026 Moor</span>
-          </div>
-          <span>Only you hold the keys to your private balance.</span>
+          <span>© 2026 Moor</span>
+          <span>No sign-up. All you need is a wallet.</span>
         </div>
       </div>
     </footer>

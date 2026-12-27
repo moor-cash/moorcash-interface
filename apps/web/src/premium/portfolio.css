@@ -42,28 +42,12 @@
 }
 
 /* ---- Public and Private, a card each ----
-   The total and its share on one line, then a ring of the tokens with the side's name in it and a line for the
-   largest three.
+   The total, then a ring of the tokens with the side's name in it and a line for the largest three.
    Every part sits at the same height in both, so the two read across. */
 .pfd__sides {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
-}
-.pfd__split-head {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-  width: 100%;
-}
-.pfd__split-pct {
-  margin: 0 0 0 auto;
-  font-size: var(--fs-ui);
-  line-height: 28px;
-  color: var(--ink-3);
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
 }
 .pfd__split-val {
   display: flex;
@@ -259,12 +243,6 @@
 @media (max-width: 1240px) {
   .pfd__mixed {
     gap: 16px;
-  }
-}
-/* Three cards on a small laptop: the share stays on the line with the total and drops its words. */
-@media (min-width: 1081px) and (max-width: 1240px) {
-  .pfd__split-pct > span:last-child {
-    display: none;
   }
 }
 @media (max-width: 359px) {
@@ -487,10 +465,6 @@
 }
 
 /* ---- Skeletons hold each figure's place until it arrives ---- */
-.pfd__skel-pct {
-  width: 40px;
-  height: 11px;
-}
 .pfd__skel-name {
   width: 96px;
 }

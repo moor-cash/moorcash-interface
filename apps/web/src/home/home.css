@@ -330,12 +330,13 @@
   align-content: start;
   justify-items: start;
   gap: 14px;
-  max-width: 280px;
+  max-width: 320px;
 }
 .home-footer__brand img {
   display: block;
 }
 .home-footer__brand p {
+  text-wrap: balance;
   font-size: var(--fs-base);
   line-height: var(--lh-ui);
   color: var(--ink-2);
@@ -391,33 +392,13 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0 16px;
+  gap: 4px 16px;
   margin-top: 40px;
+  padding-block: 20px;
+  border-block: 1px solid var(--hairline);
   font-size: var(--fs-ui);
   line-height: 18px;
   color: var(--ink-3);
-}
-.home-footer__start {
-  display: flex;
-  align-items: center;
-  gap: 20px;
-}
-.home-footer__start a {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 32px;
-  transition: color var(--d-fast) var(--ease-out);
-}
-@media (hover: hover) and (pointer: fine) {
-  .home-footer__start a:hover {
-    color: var(--ink);
-  }
-}
-@media (pointer: coarse) {
-  .home-footer__start a {
-    min-height: 44px;
-  }
 }
 /* Shared bits: a white pill, a soft chip, a solid badge. */
 
