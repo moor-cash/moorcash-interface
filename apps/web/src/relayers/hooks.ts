@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 
 import { nowSeconds } from '../components/chain/useNow';
-import type { FeeDoc } from '../lib/registry';
+import { NETWORKS } from '../lib/onchain';
+import { fetchHealth, type FeeDoc, type RelayerHealth } from '../lib/registry';
 import { unstakeState } from '../lib/relayers';
 import { URL_COPY, hostTaken, probeOk, urlProblem } from '../lib/relayerUrl';
 import type { FeeProbe } from './useRelayers';
@@ -24,6 +25,37 @@ export function useFeeDoc(url: string, probe: FeeProbe): FeeRead {
     };
   }, [url, probe]);
   return read.url === url ? read.read : { kind: 'loading' };
+}
+
+export type HealthRead = { kind: 'loading' } | ({ kind: 'ok' } & RelayerHealth) | { kind: 'fail' };
+
+const HEALTH_MS = 30_000;
+
+/** Asks a relayer how it is on Robinhood Chain, and again every 30 seconds while the page is in front. */
+export function useHealth(url: string | null): HealthRead {
+  const [read, setRead] = useState<HealthRead>({ kind: 'loading' });
+  useEffect(() => {
+    if (!url) return;
+    let live = true;
+    const ask = () => fetchHealth(url, NETWORKS.robinhood.chainId);
+    const refresh = async () => {
+      // One lost request is more often the visitor's connection than the relayer.
+      const health = (await ask()) ?? (await ask());
+      if (live) setRead(health ? { kind: 'ok', ...health } : { kind: 'fail' });
+    };
+    const keepUp = () => {
+      if (document.visibilityState === 'visible') void refresh();
+    };
+    void refresh();
+    const t = setInterval(keepUp, HEALTH_MS);
+    document.addEventListener('visibilitychange', keepUp);
+    return () => {
+      live = false;
+      clearInterval(t);
+      document.removeEventListener('visibilitychange', keepUp);
+    };
+  }, [url]);
+  return read;
 }
 
 export const PROBE_IDLE_MS = 600;

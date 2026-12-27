@@ -6,6 +6,7 @@ import App from '../src/App';
 import { SessionProvider } from '../src/lib/session';
 import { toRows, type LiveRegistry, type RelayerAccount } from '../src/lib/relayers';
 import type { FeeDoc } from '../src/lib/registry';
+import { FirstRelayerDetail } from '../src/relayers/FirstRelayer';
 import { RelayerDetail } from '../src/relayers/RelayerDetail';
 import { RelayerList } from '../src/relayers/RelayerList';
 import { StakeDialog } from '../src/relayers/StakeDialog';
@@ -113,6 +114,60 @@ describe('relayer pages before the registry exists', () => {
       await screen.findByText(/Nothing was sent: the registry isn’t deployed yet/),
     ).toBeInTheDocument();
     expect(fetch).not.toHaveBeenCalledWith(expect.stringContaining('rpc'), expect.anything());
+  });
+});
+
+describe("Moor's own relayer before the registry exists", () => {
+  const first = { address: A.toLowerCase(), url: 'https://relay.test' };
+  const says = (body: object) =>
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(new Response(JSON.stringify(body)))),
+    );
+  const health = (ready: boolean) => ({
+    chains: [{ chainId: 4663, fee: '58000000000000', ready }],
+  });
+  const showList = () => render(<RelayerList live={null} account={null} first={first} />);
+  const working = () => document.querySelector('.rl-tile__value')!.textContent;
+
+  it('is listed with the fee it asks and whether it is sending, and no example beside it', async () => {
+    says(health(true));
+    showList();
+    const row = await screen.findByRole('link', {
+      name: 'relay.test, run by Moor, Online, fee 0.000058 ETH',
+    });
+    expect(row).toHaveAttribute('href', `/relayers/${A}`);
+    expect(within(row).getByText('Run by Moor')).toBeInTheDocument();
+    expect(await screen.findByText('1')).toBeInTheDocument();
+    expect(document.querySelector('.rl-row--example')).toBeNull();
+    expect(screen.queryByText('No relayers registered yet')).toBeNull();
+  });
+
+  it('is not counted as active while it cannot send', async () => {
+    says(health(false));
+    showList();
+    expect(await screen.findByText('Not sending')).toBeInTheDocument();
+    expect(await screen.findByText('0')).toBeInTheDocument();
+  });
+
+  it('shows no fee and no count when it does not answer', async () => {
+    showList();
+    const row = await screen.findByRole('link', { name: 'relay.test, run by Moor, No answer' });
+    expect(within(row).getByText('—')).toBeInTheDocument();
+    expect(working()).toBe('—');
+  });
+
+  it('has a page that says what happens while it is down', async () => {
+    render(<FirstRelayerDetail relayer={first} probe={() => Promise.resolve(null)} />);
+    expect(screen.getByRole('heading', { level: 1, name: 'relay.test' })).toBeInTheDocument();
+    expect(await screen.findByText(/It didn’t answer from this browser/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/None yet, because there is no registry to stake in/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'How to run one' })).toHaveAttribute(
+      'href',
+      '/docs/run-a-relayer',
+    );
   });
 });
 
@@ -247,6 +302,14 @@ const noActions: RelayerActions = {
 };
 
 describe('relayer list, fed a fixture', () => {
+  it('takes over from the relayer the build names', () => {
+    const { live } = fixture();
+    const first = { address: B, url: 'https://relay.test' };
+    render(<RelayerList live={live} account={null} first={first} />);
+    expect(screen.queryByText('relay.test')).toBeNull();
+    expect(screen.getByRole('searchbox', { name: 'Search relayers' })).toBeInTheDocument();
+  });
+
   it('shows the summary, active relayers by stake, and the share caveat', () => {
     const { live } = fixture();
     const { container } = render(<RelayerList live={live} account={null} />);

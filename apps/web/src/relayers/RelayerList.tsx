@@ -20,8 +20,10 @@ import {
   type RelayerFilter,
   type RelayerSort,
 } from '../lib/relayers';
+import type { FirstRelayer } from '../lib/registry';
 import { EXAMPLE_REGISTRY, exampleRelayer } from './example';
 import { Figure } from './Figure';
+import { FirstRelayerTable } from './FirstRelayer';
 import { Notes } from './parts';
 import { StatusLine } from './PreLaunch';
 import { RelayerRow } from './RelayerRow';
@@ -30,7 +32,8 @@ import { SortMenu } from './SortMenu';
 import { SummaryGhost, SummaryStrip } from './SummaryStrip';
 import { Countdown } from '../components/chain/Countdown';
 import { nowSeconds } from '../components/chain/useNow';
-import { useUnstakeState } from './hooks';
+import { useHealth, useUnstakeState } from './hooks';
+import { healthStatus } from './rules';
 
 const SUB =
   'They send private transactions for you. Moor runs one, and anyone can run a Relayer Agent on the same terms.';
@@ -98,8 +101,41 @@ function ExampleRow() {
   );
 }
 
-/** The registry's relayers: summary, Active / All filter, sort and search, and one row each. */
+/** Before the registry: Moor's own relayer alone, with what it answers right now. */
+function FirstRelayerList({ first }: { first: FirstRelayer }) {
+  const health = useHealth(first.url);
+  const status = healthStatus(health);
+  const working = status === 'online' ? 1 : status === 'stopped' ? 0 : null;
+  return (
+    <div className="rl-list">
+      <StatusLine />
+      <Head mine={null} />
+      <SummaryStrip live={null} working={working} />
+      <FirstRelayerTable relayer={first} health={health} />
+      <Notes steps />
+    </div>
+  );
+}
+
+/** What /relayers lists: the registry's relayers, or the one Moor runs while there is no registry. */
 export function RelayerList({
+  first = null,
+  ...list
+}: {
+  live: LiveRegistry | null;
+  account: RelayerAccount | null;
+  /** Moor's own relayer, while it is the only one there is. */
+  first?: FirstRelayer | null;
+}) {
+  return !list.live && first ? (
+    <FirstRelayerList first={first} />
+  ) : (
+    <RegisteredRelayers {...list} />
+  );
+}
+
+/** The registry's relayers: summary, Active / All filter, sort and search, and one row each. */
+function RegisteredRelayers({
   live,
   account,
 }: {

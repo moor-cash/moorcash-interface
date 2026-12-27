@@ -373,6 +373,11 @@
 .rl-table[data-relays] {
   --rl-cols: minmax(0, 1.5fr) minmax(0, 1fr) 72px minmax(0, 1.1fr) minmax(0, 0.8fr) 20px;
 }
+/* Moor's own relayer before the registry: no stake yet, so its fee takes the middle column. */
+.rl-table--first {
+  --rl-cols: minmax(0, 1.6fr) minmax(0, 1.1fr) minmax(0, 1.2fr) 20px;
+  margin-top: 8px;
+}
 .rl-table__head,
 .rl-row {
   display: grid;
@@ -469,6 +474,9 @@
   font-size: var(--fs-ui);
   color: var(--ink-3);
   font-variant-numeric: tabular-nums;
+}
+.rl-row__label {
+  display: none;
 }
 /* Chips start on the column's left edge, under the Status header, like every other column. */
 .rl-row__status {
@@ -621,7 +629,7 @@
 .rl-detail__meta {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: baseline;
   gap: 4px 16px;
   margin: 0;
   font-size: var(--fs-ui);
@@ -970,6 +978,9 @@
     align-items: baseline;
     gap: 12px;
   }
+  .rl-row__label {
+    display: inline;
+  }
   .rl-row__bar {
     grid-area: bar;
   }
@@ -1120,8 +1131,11 @@ dd.rl-rules__unset {
   gap: 12px;
   margin-top: 16px;
 }
-.rl-notes > .vlink {
-  justify-self: start;
+.rl-more {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin: 0;
 }
 .rl-how .vsteps {
   margin: 0;

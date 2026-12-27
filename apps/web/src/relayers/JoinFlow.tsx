@@ -16,6 +16,7 @@ import { toUnits } from '../lib/units';
 import { cleanAmount, plainAmount, stakeHint } from './rules';
 import { DemoNote } from './DemoNote';
 import { useUrlCheck } from './hooks';
+import { RUN_GUIDE_PATH } from './parts';
 import { StatusLine } from './PreLaunch';
 import { UrlField } from './UrlField';
 import type { FeeProbe, RelayerActions } from './useRelayers';
@@ -109,16 +110,13 @@ function Rules({ live }: { live: LiveRegistry | null }) {
   );
 }
 
-const AGENT_GUIDE_URL =
-  'https://github.com/moor-cash/moorcash-relayer/blob/main/docs/operations.md';
-
 function Before({ burn }: { burn: boolean }) {
   return (
     <Card title="Before you register" className="rl-before">
       <ul className="vdlg__notes">
         <li>
           Install the Relayer Agent on a server you control, following the{' '}
-          <Link className="vlink" href={AGENT_GUIDE_URL}>
+          <Link className="vlink" href={RUN_GUIDE_PATH}>
             setup guide
           </Link>
           . It runs the relayer, restarts it when it stops, and alerts you when gas money or stake

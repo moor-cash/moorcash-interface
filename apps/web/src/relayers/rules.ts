@@ -1,16 +1,30 @@
 import { amountText, dateTimeText, durationText } from '../lib/format';
 import type { LiveRegistry, RegistryRules, RelayerAccount, RelayerStatus } from '../lib/relayers';
+import type { HealthRead } from './hooks';
 
 /** Pure rules behind the relayer screens' warnings and hints, kept apart from the components so they are unit-tested. */
 
-export type ChipStatus = RelayerStatus | 'ready';
+/** What a relayer says of itself, when there is no registry to say more. */
+export type AnswerStatus = 'online' | 'stopped' | 'silent';
+
+export type ChipStatus = RelayerStatus | 'ready' | AnswerStatus;
 
 export const STATUS_LABEL: Record<ChipStatus, string> = {
   active: 'Active',
   below: 'Below minimum',
   leaving: 'Unstaking',
   ready: 'Ready to withdraw',
+  online: 'Online',
+  stopped: 'Not sending',
+  silent: 'No answer',
 };
+
+/** Null while the first answer is on its way. */
+export function healthStatus(read: HealthRead): AnswerStatus | null {
+  if (read.kind === 'loading') return null;
+  if (read.kind === 'fail') return 'silent';
+  return read.ready ? 'online' : 'stopped';
+}
 
 /** The amount typed, cleaned to digits and one dot, cut to the token's decimals. */
 export function cleanAmount(text: string, decimals: number) {

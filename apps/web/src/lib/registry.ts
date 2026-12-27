@@ -41,6 +41,8 @@ export const MOOR_REGISTRY: string | null = (() => {
 /** An active relayer: where it answers and what it has staked. */
 type ActiveRelayer = { address: string; url: string; staked: bigint };
 
+export type FirstRelayer = Pick<ActiveRelayer, 'address' | 'url'>;
+
 /**
  * Moor's own relayer, named by the build. It is the one offered until the registry exists (ADR-0065); from then on
  * the registry alone says who relays, and Moor's relayer is in it on the same terms as every other.
@@ -73,8 +75,8 @@ const FEE_TIMEOUT_MS = 4000;
 const FEE_DOC_MAX_BYTES = 16_384;
 const MAX_FEE_CHAINS = 64;
 const MAX_FEE_TOKENS = 64;
-/** 2^128 has 39 digits; anything longer is not a fee. */
-const MAX_FEE_DIGITS = 39;
+/** A fee in base units. 2^128 has 39 digits; anything longer is not a fee. */
+const FEE_AMOUNT = /^(0|[1-9]\d{0,38})$/;
 const REFRESH_MS = 60_000;
 
 const strip = (hex: string) => hex.replace(/^0x/, '');
@@ -148,11 +150,7 @@ export function parseFees(text: string): FeeDoc | null {
     const fees: Record<string, bigint> = {};
     for (const [token, amount] of entries) {
       if (!/^0x[0-9a-f]{40}$/.test(token)) return null;
-      if (
-        typeof amount !== 'string' ||
-        !new RegExp(`^(0|[1-9]\\d{0,${MAX_FEE_DIGITS - 1}})$`).test(amount)
-      )
-        return null;
+      if (typeof amount !== 'string' || !FEE_AMOUNT.test(amount)) return null;
       fees[token] = BigInt(amount);
     }
     out[chainId] = fees;
@@ -164,7 +162,7 @@ export function parseFees(text: string): FeeDoc | null {
  * Only https, no credentials in the URL. `allowHttp` lets plain http through to a loopback host, for the dev-only local
  * relayer; a production build drops that branch.
  */
-export function feeUrl(url: string, allowHttp = false) {
+const relayerUrl = (url: string, path: `/${string}`, allowHttp: boolean) => {
   let u: URL;
   try {
     u = new URL(url);
@@ -179,9 +177,11 @@ export function feeUrl(url: string, allowHttp = false) {
   if ((u.protocol !== 'https:' && !local) || u.username || u.password) return null;
   u.search = '';
   u.hash = '';
-  u.pathname = `${trimTrailingSlashes(u.pathname)}/fees`;
+  u.pathname = `${trimTrailingSlashes(u.pathname)}${path}`;
   return u.toString();
-}
+};
+
+export const feeUrl = (url: string, allowHttp = false) => relayerUrl(url, '/fees', allowHttp);
 
 /** Reads at most `max` bytes, so a relayer cannot stall the page with a huge reply. */
 async function readCapped(res: Response, max: number) {
@@ -209,8 +209,8 @@ async function readCapped(res: Response, max: number) {
   return new TextDecoder('utf-8', { fatal: true }).decode(all);
 }
 
-export async function fetchFees(url: string, allowHttp = false): Promise<FeeDoc | null> {
-  const target = feeUrl(url, allowHttp);
+/** What a relayer answers at `target`; null when it does not, or answers with an error or too much. */
+async function askRelayer(target: string | null): Promise<string | null> {
   if (!target) return null;
   try {
     const res = await fetch(target, {
@@ -221,12 +221,38 @@ export async function fetchFees(url: string, allowHttp = false): Promise<FeeDoc 
       headers: { accept: 'application/json' },
       signal: AbortSignal.timeout(FEE_TIMEOUT_MS),
     });
-    if (!res.ok) return null;
-    const text = await readCapped(res, FEE_DOC_MAX_BYTES);
-    return text === null ? null : parseFees(text);
+    return res.ok ? await readCapped(res, FEE_DOC_MAX_BYTES) : null;
   } catch {
     return null;
   }
+}
+
+export async function fetchFees(url: string, allowHttp = false): Promise<FeeDoc | null> {
+  const text = await askRelayer(feeUrl(url, allowHttp));
+  return text === null ? null : parseFees(text);
+}
+
+/** Whether a relayer would send a transaction on one chain right now, and the fee it asks for in the native coin. */
+export type RelayerHealth = { ready: boolean; fee: bigint };
+
+/** Strict check of a relayer's /health answer for one chain; null when anything about it is off. */
+export function parseHealth(text: string, chainId: number): RelayerHealth | null {
+  let doc: unknown;
+  try {
+    doc = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (!isPlainObject(doc) || !Array.isArray(doc.chains)) return null;
+  const chain: unknown = doc.chains.find((c) => isPlainObject(c) && c.chainId === chainId);
+  if (!isPlainObject(chain) || typeof chain.fee !== 'string' || !FEE_AMOUNT.test(chain.fee))
+    return null;
+  return { ready: chain.ready === true && doc.paused !== true, fee: BigInt(chain.fee) };
+}
+
+export async function fetchHealth(url: string, chainId: number): Promise<RelayerHealth | null> {
+  const text = await askRelayer(relayerUrl(url, '/health', false));
+  return text === null ? null : parseHealth(text, chainId);
 }
 
 /** Fees in token units per app chain and symbol, for the chains and tokens the app knows. */

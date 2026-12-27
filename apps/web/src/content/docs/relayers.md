@@ -4,7 +4,7 @@ description: Who sends your private transaction to the chain, how the app picks 
 slug: relayers
 group:
 order: 6
-updated: 2026-12-26
+updated: 2026-12-27
 ---
 
 # Relayers
@@ -59,6 +59,6 @@ Sending from your own wallet always works. No relayer can stop you from using Mo
 
 ## Running a Relayer Agent
 
-Anyone can run one, on the same terms as Moor's, and nobody has to approve you. You need a server, a public https address, a wallet with a little gas money, and a stake in the registry on Robinhood Chain. The server can be in any country. We recommend one in the European Union, where the law protects personal data strictly. The agent runs the relayer for you: it publishes your fee list at `{your url}/fees`, sends the transactions it receives through the relay router, which burns part of your stake per transaction, and restarts the relayer when it stops. It pauses when something looks wrong and alerts you when gas money or stake runs low. It cannot move your funds. Follow the [setup guide](https://github.com/moor-cash/moorcash-relayer/blob/main/docs/operations.md). If you run one, you are responsible for following the law that applies to you.
+Anyone can run one, on the same terms as Moor's, and nobody has to approve you. It gets transactions to send once the registry is deployed and it has a stake there. You need a server, a public https address, a wallet with a little gas money, and a stake in the registry on Robinhood Chain. The server can be in any country. We recommend one in the European Union, where the law protects personal data strictly. The agent runs the relayer for you: it publishes your fee list at `{your url}/fees`, sends the transactions it receives through the relay router, which burns part of your stake per transaction, and restarts the relayer when it stops. It pauses when something looks wrong and alerts you when gas money or stake runs low. It cannot move your funds. [Run a relayer](/docs/run-a-relayer) takes you through the setup. If you run one, you are responsible for following the law that applies to you.
 
 Register, add stake and manage your listing on the [Relayer Agent page](/relayers/join).

@@ -1,5 +1,4 @@
-import { copyText } from '../lib/copy';
-import { ArrowLeftLinear, CopyLinear, ShieldWarningBold } from '../components/icons';
+import { ShieldWarningBold } from '../components/icons';
 import { Term } from '../components/InfoTip';
 import { TIPS } from './tips';
 import type { ReactNode } from 'react';
@@ -24,39 +23,13 @@ import { EXAMPLE_NOTE, exampleProbe } from './example';
 import { FeeList } from './FeeList';
 import { Figure } from './Figure';
 import { useFeeDoc, useUnstakeState } from './hooks';
+import { Back, CopyUrl } from './parts';
 import { ShareBar } from './ShareBar';
 import { ExampleChip, FlagChip, MoorChip, RelayerChip } from './StatusChip';
 import type { FeeProbe, RelayerActions } from './useRelayers';
 import { YourRelayer } from './YourRelayer';
 import { Addr, Card } from '../components/chain/parts';
 import { Countdown } from '../components/chain/Countdown';
-
-function Back() {
-  return (
-    <Link className="vback" href={RELAYERS_PATH}>
-      <ArrowLeftLinear size={16} aria-hidden="true" />
-      All relayers
-    </Link>
-  );
-}
-
-function CopyUrl({ url }: { url: string }) {
-  const [copied, flash] = useFlash('');
-  return (
-    <button
-      type="button"
-      className="vaddr__btn"
-      aria-label={copied ? 'Copied' : 'Copy URL'}
-      onClick={() => {
-        void copyText(url).then((ok) => ok && flash('yes', 1400));
-      }}
-    >
-      <Swap k={copied ? 'done' : 'copy'} y={0} scale={0.7}>
-        {copied ? <Mark tone="ok" size={16} /> : <CopyLinear size={16} aria-hidden="true" />}
-      </Swap>
-    </button>
-  );
-}
 
 /** "Use this relayer": pins it in Settings. Choosing automatically stays the default; this is an explicit choice. */
 function Pin({ address }: { address: Address }) {

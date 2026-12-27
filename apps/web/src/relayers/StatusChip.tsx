@@ -1,12 +1,15 @@
 import { Swap } from '../components/Presence';
 import { STATUS_LABEL, type ChipStatus } from './rules';
 
-/** Reuses the vote chip tones: lime for active, amber while unstaking, green when stake can be withdrawn. */
+/** Reuses the vote chip tones: green for working, amber for a wait, neutral when there is nothing to vouch for. */
 const TONE: Record<ChipStatus, string> = {
   active: 'active',
   below: 'none',
   leaving: 'timelocked',
   ready: 'executable',
+  online: 'active',
+  stopped: 'timelocked',
+  silent: 'none',
 };
 
 /** A relayer's status; the tone eases between colours and the label crossfades when it changes. */

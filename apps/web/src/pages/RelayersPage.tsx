@@ -19,9 +19,11 @@ import {
   type RelayerRow,
 } from '../lib/relayers';
 import { isBypassing } from '../lib/bypass';
+import { FIRST_RELAYER } from '../lib/registry';
 import { useSession } from '../lib/session';
 import { OpenConnect } from '../swap/connect';
 import { JoinFlow } from '../relayers/JoinFlow';
+import { FirstRelayerDetail } from '../relayers/FirstRelayer';
 import { NotLiveRelayer } from '../relayers/PreLaunch';
 import {
   demoActions,
@@ -150,7 +152,12 @@ export default function RelayersPage({
       ? (state.relayers.find((r) => r.address === view.address) ??
         (account?.registered && account.address === view.address ? rowOf(state, account) : null))
       : null;
-  const fullTitle = row?.host ? `Relayer ${row.host}` : null;
+  const first =
+    view.view === 'relayer' && view.address.toLowerCase() === FIRST_RELAYER?.address.toLowerCase()
+      ? FIRST_RELAYER
+      : null;
+  const host = first ? hostOf(first.url) : row?.host;
+  const fullTitle = host ? `Relayer ${host}` : null;
   useEffect(() => {
     onTitle(fullTitle);
   }, [fullTitle, onTitle]);
@@ -166,7 +173,11 @@ export default function RelayersPage({
   } else if (state.kind === 'off') {
     if (view.view === 'relayer') {
       key = `off:${view.address}`;
-      content = <NotLiveRelayer address={view.address} />;
+      content = first ? (
+        <FirstRelayerDetail relayer={first} probe={probeFees} />
+      ) : (
+        <NotLiveRelayer address={view.address} />
+      );
     } else if (view.view === 'join') {
       key = 'join';
       content = (
@@ -181,7 +192,7 @@ export default function RelayersPage({
       );
     } else {
       key = 'list';
-      content = <RelayerList live={null} account={null} />;
+      content = <RelayerList live={null} account={null} first={FIRST_RELAYER} />;
     }
   } else if (state.kind === 'error') {
     key = 'error';

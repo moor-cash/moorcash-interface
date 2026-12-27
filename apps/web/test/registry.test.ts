@@ -7,7 +7,9 @@ import {
   feeUrl,
   firstRelayer,
   offeredFees,
+  fetchHealth,
   parseFees,
+  parseHealth,
   setRelayerAside,
 } from '../src/lib/registry';
 
@@ -59,6 +61,45 @@ describe("Moor's own relayer before the registry", () => {
     expect(firstRelayer(null, token, '')).toBeNull();
     expect(firstRelayer(null, token, undefined)).toBeNull();
     expect(firstRelayer(null, 'relay', url)).toBeNull();
+  });
+});
+
+describe('what a relayer says of itself', () => {
+  const answer = (chain: object, more: object = {}) =>
+    JSON.stringify({
+      status: 'ok',
+      chains: [{ chainId: 4663, fee: '58', ready: true, ...chain }],
+      ...more,
+    });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('is ready only while the chain is and nobody has paused it', () => {
+    expect(parseHealth(answer({}), 4663)).toEqual({ ready: true, fee: 58n });
+    expect(parseHealth(answer({ ready: false }), 4663)).toEqual({ ready: false, fee: 58n });
+    expect(parseHealth(answer({}, { paused: true }), 4663)).toEqual({ ready: false, fee: 58n });
+  });
+
+  it('counts as no answer without the chain, or with a fee that is no amount', () => {
+    expect(parseHealth(answer({}), 1)).toBeNull();
+    expect(parseHealth(answer({ fee: '0.1' }), 4663)).toBeNull();
+    expect(parseHealth(answer({ fee: 58 }), 4663)).toBeNull();
+    expect(parseHealth('{"chains":null}', 4663)).toBeNull();
+    expect(parseHealth('<html>', 4663)).toBeNull();
+  });
+
+  it('is asked at /health over https only, without cookies', async () => {
+    const ask = vi.fn(() => Promise.resolve(new Response(answer({}))));
+    vi.stubGlobal('fetch', ask);
+    expect(await fetchHealth('https://relay.example', 4663)).toEqual({ ready: true, fee: 58n });
+    expect(ask).toHaveBeenCalledWith(
+      'https://relay.example/health',
+      expect.objectContaining({ credentials: 'omit', referrerPolicy: 'no-referrer' }),
+    );
+    expect(await fetchHealth('http://relay.example', 4663)).toBeNull();
+    expect(ask).toHaveBeenCalledTimes(1);
   });
 });
 

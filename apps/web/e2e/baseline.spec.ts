@@ -14,6 +14,7 @@ const PAGES: { path: string; tab?: string; shows: string }[] = [
   { path: '/vote', shows: '.vhead__title' },
   { path: '/relayers', shows: '.vhead__title' },
   { path: '/docs/sdk', shows: '.md-code' },
+  { path: '/docs/run-a-relayer', shows: '.md-code' },
 ];
 
 /** Two texts this far apart were meant to share a line and miss it; further apart, they sit on lines of their own. */
