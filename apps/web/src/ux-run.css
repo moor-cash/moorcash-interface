@@ -23,7 +23,7 @@
 .runmark__arc {
   stroke-dasharray: 28 100;
   transition:
-    stroke-dasharray var(--d-slow) var(--ease-settle),
+    stroke-dasharray var(--d-exit) var(--ease-settle),
     opacity var(--d-base) var(--ease-out);
 }
 .runmark:is([data-state='done'], [data-state='failed']) .runmark__arc {
@@ -39,8 +39,8 @@
   stroke-dashoffset: 1;
   opacity: 0;
   transition:
-    stroke-dashoffset var(--d-move) var(--ease-settle) 120ms,
-    opacity var(--d-fast) var(--ease-out) 120ms;
+    stroke-dashoffset var(--d-exit) var(--ease-settle) 40ms,
+    opacity var(--d-press) var(--ease-out) 40ms;
 }
 .runmark[data-state='done'] .runmark__check,
 .runmark[data-state='failed'] .runmark__cross {
@@ -99,6 +99,10 @@
   display: grid;
   animation: steplist-row var(--d-move) var(--ease-settle) backwards;
 }
+/* Its words wait until the step before it is ticked, so the list never reads ahead of its marks. */
+.steplist__row:not(:first-child) {
+  animation-delay: var(--d-exit);
+}
 .steplist__in {
   display: flex;
   align-items: flex-start;
@@ -111,7 +115,7 @@
   /* Centred on the first 20px line of text. */
   margin-top: 2px;
   color: var(--ink-3);
-  transition: color var(--d-base) var(--ease-out);
+  transition: color var(--d-exit) var(--ease-out);
 }
 .steplist__row[data-state='done'] .runmark {
   color: color-mix(in oklab, var(--ok) 75%, transparent);
@@ -179,8 +183,8 @@
   stroke: currentColor;
   stroke-width: 2;
   transition:
-    fill var(--d-base) var(--ease-out),
-    stroke-dasharray var(--d-slow) var(--ease-settle);
+    fill var(--d-exit) var(--ease-out),
+    stroke-dasharray var(--d-exit) var(--ease-settle);
 }
 .steplist__row[data-state='done'] .runmark__check {
   stroke: #fff;

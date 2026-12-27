@@ -21,17 +21,17 @@ const LIFE_MS = 5000;
 /** Never more than this many notices at once; a new one pushes the oldest out. */
 const MAX_SHOWN = 3;
 
-// A notice rises 12px from 97% on a long-tailed ease-out; the others glide to their new places on the shared layout
+// A notice drops in 12px from 97% on a long-tailed ease-out; the others glide to their new places on the shared layout
 // spring rather than jumping. Leaving is shorter than arriving: the notice shrinks a little as it fades, so it recedes
 // instead of blinking out. Transform and opacity only, so a notice landing mid-swap never drops a frame.
-const enter = { opacity: 0, y: 12, scale: 0.97 };
+const enter = { opacity: 0, y: -12, scale: 0.97 };
 const shown = {
   opacity: 1,
   y: 0,
   scale: 1,
   transition: { duration: 0.24, ease: [0.16, 1, 0.3, 1] as const },
 };
-const leave = { opacity: 0, y: 6, scale: 0.96, transition: exitTween() };
+const leave = { opacity: 0, y: -6, scale: 0.96, transition: exitTween() };
 const reflow = { layout: SPRING.layout };
 
 /**
@@ -125,7 +125,7 @@ const onVisibility = (changed: () => void) => {
 };
 
 /**
- * Short notices at the bottom of the screen for things that finish or fail while the user is looking elsewhere, and
+ * Short notices at the top of the screen for things that finish or fail while the user is looking elsewhere, and
  * the quiet "Switching to …" status while a network loads. Pointing at or focusing the stack holds every notice.
  */
 export function Toaster() {
