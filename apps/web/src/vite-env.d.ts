@@ -1,6 +1,8 @@
 /// <reference types="vite/client" />
 
 interface ImportMetaEnv {
+  /** The app's version, from package.json (vite.config.ts). Every release has its own. */
+  readonly VITE_MOOR_VERSION: string;
   /** RelayerRegistry on Robinhood Chain; empty until it is deployed. */
   readonly VITE_MOOR_REGISTRY?: string;
   /** Moor's own relayer, offered while VITE_MOOR_REGISTRY is empty (ADR-0065): its address and its https origin. */

@@ -3,7 +3,7 @@ import { Fragment, useEffect, useRef, useState } from 'react';
 import { usePhone } from '../lib/motion';
 import { AltArrowDownLinear, ChatRoundDotsBold, LightbulbBold } from './icons';
 import { Link } from './Link';
-import { SDK_HREF, TIPS_HREF } from './navItems';
+import { TIPS_HREF } from './navItems';
 import { NetworkLink } from './NetworkLink';
 import { Reveal } from './Presence';
 
@@ -12,18 +12,28 @@ const SUPPORT_URL = 'https://github.com/moor-cash';
 const PAGES = [
   { label: 'Privacy Policy', href: '/privacy-policy' },
   { label: 'Terms of Use', href: '/terms-of-use' },
-  { label: 'Docs', href: '/docs' },
-  { label: 'SDK', href: SDK_HREF },
+  { label: 'Guide', href: '/docs' },
 ];
 
-/** The link to the page on screen. The SDK is a page of the docs, so its own link, the later one, wins there. */
+/** The link to the page on screen. */
 const currentHref = (path: string) =>
-  PAGES.filter(({ href }) => path === href || path.startsWith(`${href}/`)).at(-1)?.href;
+  PAGES.find(({ href }) => path === href || path.startsWith(`${href}/`))?.href;
+
+/** Which release this is, so that someone reporting a problem can say. */
+function Version() {
+  return (
+    <span className="sitefoot__version">
+      <span className="sr-only">Version </span>
+      <span aria-hidden="true">v</span>
+      {import.meta.env.VITE_MOOR_VERSION}
+    </span>
+  );
+}
 
 /** Longer than the links take to open. */
 const FOLLOW_MS = 600;
 
-/** A phone keeps Network in the row; the pages open under it. */
+/** A phone keeps Network and the version in the row; the pages open under it. */
 function PhoneFooter({ path }: { path: string }) {
   const current = currentHref(path);
   const [open, setOpen] = useState(false);
@@ -47,6 +57,7 @@ function PhoneFooter({ path }: { path: string }) {
       <nav aria-label="Footer">
         <div className="sitefoot__row">
           <NetworkLink />
+          <Version />
           <button
             type="button"
             className="sitefoot__more"
@@ -78,7 +89,7 @@ function PhoneFooter({ path }: { path: string }) {
   );
 }
 
-/** One thin row: Network and the pages on the left, Tips and Support on the right. */
+/** One thin row: Network and the pages on the left, Tips and Support on the right, with the version over them. */
 export function Footer({ path }: { path: string }) {
   const phone = usePhone();
   if (phone) return <PhoneFooter path={path} />;
@@ -107,6 +118,7 @@ export function Footer({ path }: { path: string }) {
           <span className="sr-only"> (opens in a new tab)</span>
         </Link>
       </div>
+      <Version />
     </footer>
   );
 }

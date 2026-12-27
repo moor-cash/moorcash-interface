@@ -116,6 +116,8 @@ function requireProvingFiles(base: string | undefined): Plugin {
 // The env files sit next to this config; reading them from here works whichever folder the server is started in.
 const root = fileURLToPath(new URL('.', import.meta.url));
 
+const { version } = JSON.parse(readFileSync(`${root}package.json`, 'utf8')) as { version: string };
+
 export default defineConfig(({ mode }) => ({
   plugins: [
     react(),
@@ -125,6 +127,7 @@ export default defineConfig(({ mode }) => ({
     localProvingFiles(loadEnv(mode, root, 'MOOR_')),
     requireProvingFiles(loadEnv(mode, root, 'VITE_MOOR_PROVING_URL').VITE_MOOR_PROVING_URL),
   ],
+  define: { 'import.meta.env.VITE_MOOR_VERSION': JSON.stringify(version) },
   // The app and @moor/shielded must share one viem, so a client made here is the one the engine reads with.
   resolve: { dedupe: ['viem'] },
   server: { port: 5173, strictPort: true },

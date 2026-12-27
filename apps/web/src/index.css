@@ -3364,6 +3364,7 @@ p {
 
 /* ---- Footer (src/components/Footer.tsx): one thin row; a phone keeps Network and opens the pages under it ---- */
 .sitefoot {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -3391,9 +3392,21 @@ p {
   min-height: 32px;
   white-space: nowrap;
 }
+/* In the corner of the screen, over Support. */
+.sitefoot__version {
+  position: absolute;
+  right: 16px;
+  bottom: calc(100% + 8px);
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+}
 .sitefoot--phone {
   display: block;
   scroll-margin-bottom: var(--tabbar);
+}
+.sitefoot--phone .sitefoot__version {
+  position: static;
+  margin-left: auto;
 }
 .sitefoot__row {
   display: flex;

@@ -139,7 +139,7 @@ describe('app without a deployed pool', () => {
     expect(dialog).not.toHaveTextContent('Connected');
   });
 
-  it('shows the footer: Network, the two legal pages, Docs, SDK, Tips and Support, nothing else', async () => {
+  it('shows the footer: Network, the two legal pages, the guide, Tips, Support and the version, nothing else', async () => {
     render(<App />);
     await act(() => Promise.resolve());
     const footer = screen.getByRole('contentinfo');
@@ -148,8 +148,7 @@ describe('app without a deployed pool', () => {
       'Network (opens in a new tab)',
       'Privacy Policy',
       'Terms of Use',
-      'Docs',
-      'SDK',
+      'Guide',
       'Tips',
       'Support (opens in a new tab)',
     ]);
@@ -161,8 +160,8 @@ describe('app without a deployed pool', () => {
       'href',
       '/docs/how-to-use-moor#before-you-withdraw',
     );
-    expect(within(footer).getByRole('link', { name: 'Docs' })).toHaveAttribute('href', '/docs');
-    expect(within(footer).getByRole('link', { name: 'SDK' })).toHaveAttribute('href', '/docs/sdk');
+    expect(within(footer).getByRole('link', { name: 'Guide' })).toHaveAttribute('href', '/docs');
+    expect(footer).toHaveTextContent(/Version v\d+\.\d+\.\d+$/);
     expect(within(footer).getByRole('link', { name: /Support/ })).toHaveAttribute(
       'href',
       'https://github.com/moor-cash',

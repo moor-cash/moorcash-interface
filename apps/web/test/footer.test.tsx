@@ -27,17 +27,11 @@ describe('the footer on a phone', () => {
 
     fireEvent.click(more);
     expect(more).toHaveAttribute('aria-expanded', 'true');
-    expect(links().slice(1)).toEqual(['Privacy Policy', 'Terms of Use', 'Docs', 'SDK']);
-    expect(screen.getByRole('link', { name: 'Docs' })).toHaveAttribute('aria-current', 'page');
+    expect(links().slice(1)).toEqual(['Privacy Policy', 'Terms of Use', 'Guide']);
+    expect(screen.getByRole('link', { name: 'Guide' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('contentinfo')).toHaveTextContent(/Version v\d+\.\d+\.\d+/);
 
     fireEvent.click(more);
     await waitFor(() => expect(links()).toHaveLength(1));
-  });
-
-  it('marks the SDK, not the docs around it, on the SDK page', () => {
-    render(<Footer path="/docs/sdk" />);
-    fireEvent.click(screen.getByRole('button', { name: 'More links' }));
-    expect(screen.getByRole('link', { name: 'SDK' })).toHaveAttribute('aria-current', 'page');
-    expect(screen.getByRole('link', { name: 'Docs' })).not.toHaveAttribute('aria-current');
   });
 });
