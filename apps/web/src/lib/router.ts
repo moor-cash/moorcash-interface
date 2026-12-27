@@ -91,14 +91,30 @@ export function useNavigation(): { path: string; entrance: Entrance } {
   return at;
 }
 
-/** How long a new page may take to show the heading its link names. */
-const HEADING_WAIT_MS = 2000;
+/** How long a new page may take to show the heading its link names; a first visit on a phone still loads the page then. */
+const HEADING_WAIT_MS = 5000;
+
+/**
+ * The heading in the address the app was opened at. The browser looks for it before the page is drawn and finds
+ * nothing. A reload keeps the reader's own place, so that one stays with the browser.
+ */
+function openedAtHeading(): string | null {
+  const [entry] = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[];
+  return (entry?.type === 'navigate' && window.location.hash.slice(1)) || null;
+}
 
 /** Where the next rendered page should scroll to: its top, a heading id, or nowhere (back and forward). */
-let pendingScroll: string | null = null;
+let pendingScroll = openedAtHeading();
 
-const headingOf = (hash: string) =>
-  hash ? document.getElementById(decodeURIComponent(hash)) : null;
+function headingOf(hash: string) {
+  if (!hash) return null;
+  try {
+    return document.getElementById(decodeURIComponent(hash));
+  } catch {
+    // Anyone can type an address whose % is no valid escape.
+    return null;
+  }
+}
 
 /** Text rises into place as it comes on screen; this is where the heading comes to rest, which the rise does not move. */
 function restingTop(heading: HTMLElement) {

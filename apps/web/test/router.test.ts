@@ -57,6 +57,34 @@ describe('a link to a heading on another page', () => {
     expect(tops).toEqual([0, 2904]);
   });
 
+  /** The router as it starts when the app is opened at `address`. */
+  const openAt = async (address: string, type: 'navigate' | 'reload') => {
+    window.history.replaceState(null, '', address);
+    vi.spyOn(performance, 'getEntriesByType').mockReturnValue([{ type } as never]);
+    vi.resetModules();
+    const fresh = await import('../src/lib/router');
+    renderHook(() => fresh.useNavigationScroll('/docs/b'));
+  };
+
+  it('goes to the heading when the app is opened at its address', async () => {
+    const tops = watchScroll();
+    await openAt('/docs/b#late', 'navigate');
+    addHeading('late', 3000);
+    await waitFor(() => expect(tops.at(-1)).toBe(2904));
+  });
+
+  it('leaves the place to the browser after a reload', async () => {
+    const tops = watchScroll();
+    addHeading('late', 3000);
+    await openAt('/docs/b#late', 'reload');
+    expect(tops).toEqual([]);
+  });
+
+  it('opens at an address whose heading cannot be read', async () => {
+    watchScroll();
+    await expect(openAt('/docs/b#%E0', 'navigate')).resolves.toBeUndefined();
+  });
+
   it('forgets the heading when the visitor moves on first', async () => {
     const tops = watchScroll();
     const { rerender } = renderHook(({ path }) => useNavigationScroll(path), {
