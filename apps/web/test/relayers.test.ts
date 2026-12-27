@@ -4,6 +4,7 @@ import { getAddress } from 'viem';
 import { LINK_GROUPS } from '../src/components/navItems';
 import { resolveRoute } from '../src/content/pages';
 import { pctText } from '../src/lib/format';
+import { setPrices } from '../src/lib/market';
 import {
   MAX_SCANNED,
   filterRows,
@@ -18,7 +19,7 @@ import {
 } from '../src/lib/relayers';
 import { REGISTRY_CALLS, REGISTRY_FAILED, relayerRevertText } from '../src/lib/relayersTx';
 import { URL_COPY, hostTaken, passesContractRule, urlProblem } from '../src/lib/relayerUrl';
-import { relayerWarnings, stakeHint, unstakeWarnings } from '../src/relayers/rules';
+import { feeText, relayerWarnings, stakeHint, unstakeWarnings } from '../src/relayers/rules';
 
 // Every relayer, URL and stake below is a made-up fixture for the pure helpers; the pages only show what they read
 // from the registry onchain.
@@ -153,6 +154,22 @@ describe('list sort, filter and search', () => {
     expect(order(sortRows(rows, 'newest'))).toEqual([4, 3, 2, 1]);
     expect(order(sortRows(rows, 'oldest'))).toEqual([1, 2, 3, 4]);
     expect(order(sortRows(rows, 'host'))).toEqual([2, 1, 4, 3]);
+  });
+
+  it('sorts by fee, with the relayers that name none at the end', () => {
+    const fees = new Map<string, number>([
+      [rows[0]!.address, 0.0003],
+      [rows[2]!.address, 0.0001],
+    ]);
+    const byFee = sortRows(rows, 'fee', (address) => fees.get(address) ?? null);
+    expect(order(byFee)).toEqual([3, 1, 2, 4]);
+  });
+
+  it('gives a fee in dollars, or in its coin while there is no price', () => {
+    expect(feeText(0.000058, 'ETH')).toBe('0.000058 ETH');
+    setPrices({ ETH: 3000 });
+    expect(feeText(0.000058, 'ETH')).toBe('$0.17');
+    expect(feeText(0.000001, 'ETH')).toBe('<$0.01');
   });
 
   it('filters to active and searches host or address, case-insensitively', () => {

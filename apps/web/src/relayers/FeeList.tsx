@@ -1,15 +1,18 @@
 import { Swap } from '../components/Presence';
-import { CHAINS, chainOf, fmt, type ChainId, type Symbol } from '../lib/market';
+import { CHAINS, chainOf, usdOf, type ChainId, type Symbol } from '../lib/market';
 import { feesBySymbol } from '../lib/registry';
 import { RELAYER_REGISTRY } from '../lib/relayers';
 import type { FeeRead } from './hooks';
+import { usePrices } from '../lib/prices';
 import { Card } from '../components/chain/parts';
+import { coinText, feeText } from './rules';
 
 /** The public chains, plus the local test chain when the registry being read lives there. */
 const FEE_CHAINS = RELAYER_REGISTRY?.chain === 'local' ? [...CHAINS, chainOf('local')] : CHAINS;
 
 /** The fees the relayer publishes, for the chains and tokens the app knows; labelled as its own claim. */
 export function FeeList({ read, example = false }: { read: FeeRead; example?: boolean }) {
+  usePrices();
   const rows =
     read.kind === 'ok'
       ? (
@@ -25,6 +28,7 @@ export function FeeList({ read, example = false }: { read: FeeRead; example?: bo
           })),
         )
       : [];
+  const manyChains = new Set(rows.map((r) => r.chain)).size > 1;
   return (
     <Card title={example ? 'Example fee list' : 'Fees this relayer publishes'} className="rl-fees">
       <Swap k={read.kind} y={3} as="div">
@@ -44,7 +48,7 @@ export function FeeList({ read, example = false }: { read: FeeRead; example?: bo
               <table className="rl-fees__table">
                 <thead>
                   <tr>
-                    <th scope="col">Chain</th>
+                    {manyChains && <th scope="col">Chain</th>}
                     <th scope="col">Token</th>
                     <th scope="col">Fee</th>
                   </tr>
@@ -52,10 +56,13 @@ export function FeeList({ read, example = false }: { read: FeeRead; example?: bo
                 <tbody>
                   {rows.map((r) => (
                     <tr key={`${r.chain}:${r.symbol}`}>
-                      <td>{chainOf(r.chain).name}</td>
+                      {manyChains && <td>{chainOf(r.chain).name}</td>}
                       <td>{r.symbol}</td>
                       <td>
-                        {fmt(r.fee, 8)} {r.symbol}
+                        {usdOf(r.fee, r.symbol) !== null && (
+                          <span className="rl-fees__coin">{coinText(r.fee, r.symbol)}</span>
+                        )}
+                        {feeText(r.fee, r.symbol)}
                       </td>
                     </tr>
                   ))}

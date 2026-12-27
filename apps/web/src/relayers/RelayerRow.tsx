@@ -4,24 +4,31 @@ import { Link } from '../components/Link';
 import { RELAYERS_PATH } from '../content/pages';
 import { shortHex } from '../lib/address';
 import { amountText, dateText } from '../lib/format';
+import type { Symbol } from '../lib/market';
 import type { RelayLog, RelayerRow as Row, StakeToken } from '../lib/relayers';
 import { EXAMPLE_PATH } from './example';
-import { ShareBar } from './ShareBar';
+import { useFeeText, type RowFeeValue } from './hooks';
+import { RowFee, RowWho } from './RowParts';
 import { STATUS_LABEL } from './rules';
-import { ExampleChip, FlagChip, MoorChip, RelayerChip } from './StatusChip';
+import { ExampleChip, FlagChip, RelayerChip } from './StatusChip';
 
 const pct = (share: number) => (share * 100).toFixed(2).replace(/\.?0+$/, '');
 
-/** One relayer in the list: host and address, stake and share, status. Opens its page. */
+/** One relayer in the list: who it is, its fee, its stake and share, its status. Opens its page. */
 export function RelayerRow({
   row,
   token,
+  fee,
+  feeToken,
   relays,
   moor = false,
   example = false,
 }: {
   row: Row;
   token: StakeToken;
+  fee: RowFeeValue;
+  /** The coin the fee is paid in. */
+  feeToken: Symbol;
   /** Null when the relay log is off; then the column is not drawn at all. */
   relays: RelayLog | null;
   /** Listed in MOOR_RELAYERS for this chain: labelled, and otherwise shown like any other row. */
@@ -31,6 +38,7 @@ export function RelayerRow({
 }) {
   const stake = amountText(row.staked, token.decimals);
   const name = row.host ?? shortHex(row.address);
+  const feeShown = useFeeText(fee, feeToken);
   const stats = relays?.get(row.address.toLowerCase());
   return (
     <Link
@@ -39,31 +47,31 @@ export function RelayerRow({
       aria-label={
         example
           ? `Example relayer ${name}, not a real relayer`
-          : `${name}, ${moor ? 'run by Moor, ' : ''}${STATUS_LABEL[row.status]}, ${stake} ${token.symbol} staked`
+          : [
+              name,
+              moor && 'run by Moor',
+              STATUS_LABEL[row.status],
+              feeShown && feeShown !== '—' && `fee ${feeShown}`,
+              `${stake} ${token.symbol} staked`,
+            ]
+              .filter(Boolean)
+              .join(', ')
       }
       data-relays={relays ? '' : undefined}
     >
-      <span className="rl-row__who">
-        <span className="rl-row__host" title={row.url}>
-          {example && <ExampleChip />}
-          {name}
-        </span>
-        <span className="rl-row__addr">
-          <code>{shortHex(row.address)}</code>
-        </span>
-      </span>
+      <RowWho name={name} address={row.address} url={row.url} moor={moor} />
+      <RowFee text={feeShown} />
       <span className="rl-row__stake">
-        <span className="rl-row__amount">
-          {stake} {token.symbol}
-        </span>
-        <span className="rl-row__share">
-          {row.share !== null ? `${pct(row.share)}% of active stake` : '—'}
-        </span>
+        <span className="rl-row__label">Stake </span>
+        {stake} {token.symbol}
       </span>
-      <span className="rl-row__bar">{row.share !== null && <ShareBar share={row.share} />}</span>
+      <span className="rl-row__share">
+        <span className="rl-row__label">Share </span>
+        {row.share === null ? '—' : `${pct(row.share)}%`}
+      </span>
       <span className="rl-row__status">
         <RelayerChip status={row.status} />
-        {moor && <MoorChip />}
+        {example && <ExampleChip />}
         {!row.https && <FlagChip>Not https</FlagChip>}
         {row.bypassing && <FlagChip>Skipped on this device</FlagChip>}
       </span>

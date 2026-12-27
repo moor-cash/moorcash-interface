@@ -1,5 +1,6 @@
 import { pageSteps } from '../lib/pages';
 import { AltArrowRightLinear } from './icons';
+import './pager.css';
 
 export function Pager({
   page,

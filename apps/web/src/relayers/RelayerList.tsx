@@ -1,13 +1,15 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { AnimatePresence, m } from 'motion/react';
 import { AddLinear, LayersMinimalisticLinear, MagnifierLinear } from '../components/icons';
 
 import { Link } from '../components/Link';
+import { Pager } from '../components/Pager';
 import { Reveal, SlideThumb } from '../components/Presence';
 import { RollingNumber } from '../components/RollingNumber';
 import { RELAYERS_PATH } from '../content/pages';
 import { amountText } from '../lib/format';
 import { rowVariants, SPRING, useReducedMotion } from '../lib/motion';
+import { pageOf, type PageAt } from '../lib/pages';
 import {
   SORTS,
   filterRows,
@@ -20,8 +22,8 @@ import {
   type RelayerFilter,
   type RelayerSort,
 } from '../lib/relayers';
-import type { FirstRelayer } from '../lib/registry';
-import { EXAMPLE_REGISTRY, exampleRelayer } from './example';
+import { feesBySymbol, type FirstRelayer } from '../lib/registry';
+import { EXAMPLE_FEES, EXAMPLE_REGISTRY, exampleRelayer } from './example';
 import { Figure } from './Figure';
 import { FirstRelayerTable } from './FirstRelayer';
 import { Notes } from './parts';
@@ -32,8 +34,9 @@ import { SortMenu } from './SortMenu';
 import { SummaryGhost, SummaryStrip } from './SummaryStrip';
 import { Countdown } from '../components/chain/Countdown';
 import { nowSeconds } from '../components/chain/useNow';
-import { useHealth, useUnstakeState } from './hooks';
-import { healthStatus } from './rules';
+import { useOfferedFees, useUnstakeState } from './hooks';
+
+const PAGE_ROWS = 10;
 
 const SUB =
   'They send private transactions for you. Moor runs one, and anyone can run a Relayer Agent on the same terms.';
@@ -96,22 +99,31 @@ function ExampleRow() {
   return (
     <div className="rl-example">
       <p className="rl-example__cap">Example relayer, not a real one and not counted anywhere.</p>
-      <RelayerRow row={row} token={EXAMPLE_REGISTRY.rules.token} relays={null} example />
+      <div className="rl-box">
+        <RelayerRow
+          row={row}
+          token={EXAMPLE_REGISTRY.rules.token}
+          fee={feesBySymbol(EXAMPLE_FEES).robinhood?.ETH}
+          feeToken="ETH"
+          relays={null}
+          example
+        />
+      </div>
     </div>
   );
 }
 
 /** Before the registry: Moor's own relayer alone, with what it answers right now. */
 function FirstRelayerList({ first }: { first: FirstRelayer }) {
-  const health = useHealth(first.url);
-  const status = healthStatus(health);
-  const working = status === 'online' ? 1 : status === 'stopped' ? 0 : null;
   return (
     <div className="rl-list">
-      <StatusLine />
       <Head mine={null} />
-      <SummaryStrip live={null} working={working} />
-      <FirstRelayerTable relayer={first} health={health} />
+      <div className="rl-box">
+        <FirstRelayerTable relayer={first} />
+        <p className="rl-box__foot">
+          Moor’s own relayer is the only one for now. Others can join once the registry is deployed.
+        </p>
+      </div>
       <Notes steps />
     </div>
   );
@@ -146,11 +158,20 @@ function RegisteredRelayers({
   const [filter, setFilter] = useState<RelayerFilter>('active');
   const [sort, setSort] = useState<RelayerSort>('stake');
   const [query, setQuery] = useState('');
+  const [at, setAt] = useState<PageAt>({ key: '', page: 1 });
+  const listTop = useRef<HTMLDivElement>(null);
   const reduce = useReducedMotion();
+  const { native, feeOf } = useOfferedFees(live?.config.chain ?? 'robinhood');
   const relayers = live?.relayers ?? [];
   const relays = live?.relays ?? null;
   const activeCount = relayers.filter((r) => r.status === 'active').length;
-  const shown = sortRows(filterRows(relayers, filter, query), sort);
+  const found = sortRows(filterRows(relayers, filter, query), sort, (a) => feeOf(a) ?? null);
+  const pageKey = `${filter}|${sort}|${query.trim().toLowerCase()}`;
+  const { page, pages, rows: shown, note } = pageOf(found, PAGE_ROWS, at, pageKey);
+  const openPage = (next: number) => {
+    setAt({ key: pageKey, page: next });
+    listTop.current?.scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' });
+  };
   const mine = live && account?.registered ? account : null;
   const counts: Record<RelayerFilter, number> = { active: activeCount, all: relayers.length };
   const empty = relayers.length === 0;
@@ -213,45 +234,61 @@ function RegisteredRelayers({
         </>
       ) : (
         <>
-          <div className="rl-table" data-relays={relays ? '' : undefined}>
-            <div className="rl-table__head" aria-hidden="true">
-              <span>Relayer</span>
-              <span>Stake</span>
-              <span>Share</span>
-              <span>Status</span>
-              {relays && <span>Last relay</span>}
-              <span />
+          <div className="rl-box" ref={listTop}>
+            <div className="rl-table" data-relays={relays ? '' : undefined}>
+              <div className="rl-table__head" aria-hidden="true">
+                <span>Relayer</span>
+                <span>Fee</span>
+                <span>Stake</span>
+                <span>Share</span>
+                <span>Status</span>
+                {relays && <span>Last relay</span>}
+                <span />
+              </div>
+              <ul className="rl-rows" data-paged={pages > 1 || undefined}>
+                {/* Rows rise in top to bottom once per visit, landing where the loading rows stood. */}
+                <AnimatePresence mode="popLayout">
+                  {shown.map((r, i) => (
+                    <m.li
+                      key={r.address}
+                      // Motion's reducedMotion setting doesn't cover layout moves; a reordered row just fades.
+                      layout={!reduce}
+                      transition={SPRING.snappy}
+                      custom={i}
+                      variants={rowVariants}
+                      initial="initial"
+                      animate="animate"
+                      exit="exit"
+                    >
+                      {live && (
+                        <RelayerRow
+                          row={r}
+                          token={live.rules.token}
+                          fee={feeOf(r.address)}
+                          feeToken={native}
+                          relays={relays}
+                          moor={runByMoor(live.config, r.address)}
+                        />
+                      )}
+                    </m.li>
+                  ))}
+                </AnimatePresence>
+              </ul>
             </div>
-            <ul className="rl-rows">
-              {/* Rows rise in top to bottom once per visit, landing where the loading rows stood. */}
-              <AnimatePresence mode="popLayout">
-                {shown.map((r, i) => (
-                  <m.li
-                    key={r.address}
-                    // Motion's reducedMotion setting doesn't cover layout moves; a reordered row just fades.
-                    layout={!reduce}
-                    transition={SPRING.snappy}
-                    custom={i}
-                    variants={rowVariants}
-                    initial="initial"
-                    animate="animate"
-                    exit="exit"
-                  >
-                    {live && (
-                      <RelayerRow
-                        row={r}
-                        token={live.rules.token}
-                        relays={relays}
-                        moor={runByMoor(live.config, r.address)}
-                      />
-                    )}
-                  </m.li>
-                ))}
-              </AnimatePresence>
-            </ul>
+            {pages > 1 && (
+              <div className="rl-box__foot">
+                <Pager
+                  page={page}
+                  pages={pages}
+                  label="Relayer pages"
+                  note={note}
+                  onPage={openPage}
+                />
+              </div>
+            )}
           </div>
 
-          <Reveal show={shown.length === 0}>
+          <Reveal show={found.length === 0}>
             <p className="vempty__line">
               No relayers match.{' '}
               {query && (
@@ -302,28 +339,36 @@ export function RelayerListLoading() {
           <span className="vghost rl-ghost--sort" />
         </span>
       </div>
-      <div className="rl-table" aria-hidden="true">
-        <div className="rl-table__head">
-          <span>Relayer</span>
-          <span>Stake</span>
-          <span>Share</span>
-          <span>Status</span>
-          <span />
+      <div className="rl-box" aria-hidden="true">
+        <div className="rl-table">
+          <div className="rl-table__head">
+            <span>Relayer</span>
+            <span>Fee</span>
+            <span>Stake</span>
+            <span>Share</span>
+            <span>Status</span>
+            <span />
+          </div>
+          <ul className="rl-rows rl-rows--ghost">
+            {[0, 1, 2, 3, 4].map((i) => (
+              <li key={i} className="rl-ghostrow">
+                <span className="rl-row__who">
+                  <span className="vghost rl-ghostrow__mark" />
+                  <span className="vghost vghost--title" />
+                  <span className="vghost vghost--meta" />
+                </span>
+                <span className="rl-row__fee">
+                  <span className="vghost rl-ghost--fee" />
+                </span>
+                <span className="vghost rl-ghostrow__stake" />
+                <span className="vghost rl-ghostrow__share" />
+                <span className="rl-row__status">
+                  <span className="vghost vghost--chip" />
+                </span>
+              </li>
+            ))}
+          </ul>
         </div>
-        <ul className="rl-rows rl-rows--ghost">
-          {[0, 1, 2, 3, 4].map((i) => (
-            <li key={i} className="rl-ghostrow">
-              <span className="rl-ghostrow__who">
-                <span className="vghost vghost--title" />
-                <span className="vghost vghost--meta" />
-              </span>
-              <span className="vghost rl-ghostrow__stake" />
-              <span className="vghost rl-ghostrow__bar" />
-              <span className="vghost vghost--chip" />
-              <span className="rl-ghostrow__end" />
-            </li>
-          ))}
-        </ul>
       </div>
       <Notes steps={false} />
     </div>

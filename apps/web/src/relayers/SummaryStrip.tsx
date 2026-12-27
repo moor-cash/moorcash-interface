@@ -74,26 +74,13 @@ function Tile({
   );
 }
 
-/**
- * The registry at a glance, every figure read from the chain. Before it exists each tile holds a dash, except how many
- * relayers are at work when `working` says so.
- */
-export function SummaryStrip({
-  live,
-  working = null,
-}: {
-  live: LiveRegistry | null;
-  working?: number | null;
-}) {
+/** The registry at a glance, every figure read from the chain. Before it exists each tile holds a dash. */
+export function SummaryStrip({ live }: { live: LiveRegistry | null }) {
   if (!live)
     return (
       <dl className="rl-summary">
         {LABELS.map((label) => (
-          <Tile
-            key={label}
-            label={label}
-            value={label === 'Active relayers' && working !== null ? String(working) : '—'}
-          />
+          <Tile key={label} label={label} value="—" />
         ))}
       </dl>
     );

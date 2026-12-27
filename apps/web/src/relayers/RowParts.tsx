@@ -1,0 +1,78 @@
+import { MoorMark } from '../components/Brand';
+import { shortHex } from '../lib/address';
+
+const GRID = 8;
+const CELLS = Array.from({ length: GRID * GRID }, (_, i) => ({
+  x: i % GRID,
+  y: Math.floor(i / GRID),
+}));
+
+/**
+ * The filled cells of an address's pattern, read off its first digits. It is the same from all four sides and in a
+ * mirror, so no address draws a face or a turning figure.
+ */
+function patternOf(address: string) {
+  const digits = address.slice(2);
+  const fold = (n: number) => Math.min(n, GRID - 1 - n);
+  return CELLS.filter(({ x, y }) => {
+    const [near, far] = [fold(x), fold(y)].sort((a, b) => a - b) as [number, number];
+    return parseInt(digits[(near * GRID) / 2 + far] ?? '0', 16) % 2 === 1;
+  });
+}
+
+/** Tells rows apart at a glance: Moor's mark on its own relayer, a pattern drawn from the address on any other. */
+function RowMark({ address, moor }: { address: string; moor: boolean }) {
+  return (
+    <span className="rl-row__mark" aria-hidden="true">
+      {moor ? (
+        <MoorMark size={18} />
+      ) : (
+        <svg viewBox={`0 0 ${GRID} ${GRID}`} width={24} height={24} shapeRendering="crispEdges">
+          {patternOf(address).map(({ x, y }) => (
+            <rect key={`${x}:${y}`} x={x} y={y} width={1} height={1} />
+          ))}
+        </svg>
+      )}
+    </span>
+  );
+}
+
+export function RowWho({
+  name,
+  address,
+  url,
+  moor = false,
+}: {
+  name: string;
+  address: string;
+  url: string;
+  moor?: boolean;
+}) {
+  return (
+    <span className="rl-row__who">
+      <RowMark address={address} moor={moor} />
+      <span className="rl-row__host" title={url}>
+        {name}
+      </span>
+      <span className="rl-row__addr">
+        <code>{shortHex(address)}</code>
+        {moor && <span>Run by Moor</span>}
+      </span>
+    </span>
+  );
+}
+
+export function RowFee({ text }: { text: string | null }) {
+  return (
+    <span className="rl-row__fee">
+      {text === null ? (
+        <span className="vghost rl-ghost--fee" />
+      ) : (
+        <>
+          {text}
+          {text !== '—' && <span className="rl-row__label"> fee</span>}
+        </>
+      )}
+    </span>
+  );
+}

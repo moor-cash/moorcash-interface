@@ -215,10 +215,11 @@ export function toRows(
 }
 
 export type RelayerFilter = 'active' | 'all';
-export type RelayerSort = 'stake' | 'newest' | 'oldest' | 'host';
+export type RelayerSort = 'stake' | 'fee' | 'newest' | 'oldest' | 'host';
 
 export const SORTS: { id: RelayerSort; label: string }[] = [
   { id: 'stake', label: 'Most stake' },
+  { id: 'fee', label: 'Lowest fee' },
   { id: 'newest', label: 'Newest' },
   { id: 'oldest', label: 'Oldest' },
   { id: 'host', label: 'Host A–Z' },
@@ -226,13 +227,23 @@ export const SORTS: { id: RelayerSort; label: string }[] = [
 
 const byIndex = (a: RelayerRow, b: RelayerRow) => a.index - b.index;
 
-export function sortRows(rows: readonly RelayerRow[], sort: RelayerSort): RelayerRow[] {
+/** `feeOf` gives a relayer's fee, or null when it names none: those sort after every one that does. */
+export function sortRows(
+  rows: readonly RelayerRow[],
+  sort: RelayerSort,
+  feeOf: (address: string) => number | null = () => null,
+): RelayerRow[] {
   const out = [...rows];
   switch (sort) {
     case 'stake':
       return out.sort((a, b) =>
         a.staked === b.staked ? byIndex(a, b) : a.staked > b.staked ? -1 : 1,
       );
+    case 'fee':
+      return out.sort((a, b) => {
+        const [x, y] = [feeOf(a.address) ?? Infinity, feeOf(b.address) ?? Infinity];
+        return x === y ? byIndex(a, b) : x - y;
+      });
     case 'newest':
       return out.sort((a, b) => b.index - a.index);
     case 'oldest':

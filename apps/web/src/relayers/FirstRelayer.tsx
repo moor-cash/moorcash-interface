@@ -6,12 +6,13 @@ import { Link } from '../components/Link';
 import { Reveal } from '../components/Presence';
 import { RELAYERS_PATH } from '../content/pages';
 import { shortHex } from '../lib/address';
-import { amountText } from '../lib/format';
+import { chainOf } from '../lib/market';
 import type { FirstRelayer } from '../lib/registry';
 import { hostOf } from '../lib/relayers';
 import { FeeList } from './FeeList';
-import { useFeeDoc, useHealth, type HealthRead } from './hooks';
+import { useFeeDoc, useFeeText, useHealth, type HealthRead } from './hooks';
 import { Back, CopyUrl, ReadMore } from './parts';
+import { RowFee, RowWho } from './RowParts';
 import { STATUS_LABEL, healthStatus, type AnswerStatus } from './rules';
 import { MoorChip, RelayerChip } from './StatusChip';
 import type { FeeProbe } from './useRelayers';
@@ -21,28 +22,24 @@ import type { FeeProbe } from './useRelayers';
  * what it answers for itself. The registry's list and detail page take over once the registry exists.
  */
 
-const feeText = (fee: bigint) => `${amountText(fee, 18, 8)} ETH`;
+const { native } = chainOf('robinhood');
 
-function Chips({ status }: { status: AnswerStatus | null }) {
-  return (
-    <>
-      {status ? <RelayerChip status={status} /> : <span className="vghost vghost--chip" />}
-      <MoorChip />
-    </>
-  );
-}
+const feeOf = (health: HealthRead) => {
+  if (health.kind === 'loading') return undefined;
+  return health.kind === 'ok' ? Number(health.fee) / 1e18 : null;
+};
 
-export function FirstRelayerTable({
-  relayer,
-  health,
-}: {
-  relayer: FirstRelayer;
-  health: HealthRead;
-}) {
+export function FirstRelayerTable({ relayer }: { relayer: FirstRelayer }) {
+  const health = useHealth(relayer.url);
   const status = healthStatus(health);
-  const fee = health.kind === 'ok' ? feeText(health.fee) : null;
+  const fee = useFeeText(feeOf(health), native);
   const name = hostOf(relayer.url) ?? shortHex(relayer.address);
-  const label = [name, 'run by Moor', status && STATUS_LABEL[status], fee && `fee ${fee}`];
+  const label = [
+    name,
+    'run by Moor',
+    status && STATUS_LABEL[status],
+    fee && fee !== '—' && `fee ${fee}`,
+  ];
   return (
     <div className="rl-table rl-table--first">
       <div className="rl-table__head" aria-hidden="true">
@@ -58,28 +55,10 @@ export function FirstRelayerTable({
             href={`${RELAYERS_PATH}/${getAddress(relayer.address)}`}
             aria-label={label.filter(Boolean).join(', ')}
           >
-            <span className="rl-row__who">
-              <span className="rl-row__host" title={relayer.url}>
-                {name}
-              </span>
-              <span className="rl-row__addr">
-                <code>{shortHex(relayer.address)}</code>
-              </span>
-            </span>
-            <span className="rl-row__stake">
-              {health.kind === 'loading' ? (
-                <span className="vghost vghost--title" />
-              ) : (
-                <span className="rl-row__amount">{fee ?? '—'}</span>
-              )}
-              <span className="rl-row__share">
-                {/* The column's header says it on wider screens. */}
-                <span className="rl-row__label">Fee on </span>
-                Robinhood Chain
-              </span>
-            </span>
+            <RowWho name={name} address={relayer.address} url={relayer.url} moor />
+            <RowFee text={fee} />
             <span className="rl-row__status">
-              <Chips status={status} />
+              {status ? <RelayerChip status={status} /> : <span className="vghost vghost--chip" />}
             </span>
             <AltArrowRightLinear size={16} className="rl-row__chev" aria-hidden="true" />
           </Link>
@@ -105,7 +84,8 @@ export function FirstRelayerDetail({ relayer, probe }: { relayer: FirstRelayer; 
       <Back />
       <header className="vcard rl-detail__head">
         <div className="rl-detail__chips">
-          <Chips status={status} />
+          {status ? <RelayerChip status={status} /> : <span className="vghost vghost--chip" />}
+          <MoorChip />
         </div>
         <h1 className="vdetail__title rl-detail__title">
           {hostOf(relayer.url) ?? shortHex(relayer.address)}
@@ -116,7 +96,6 @@ export function FirstRelayerDetail({ relayer, probe }: { relayer: FirstRelayer; 
         </p>
         <p className="rl-detail__meta">
           <Addr address={getAddress(relayer.address)} chain="robinhood" />
-          <span>Robinhood Chain</span>
         </p>
         <Reveal show={trouble !== null}>
           <p className="rl-foot">{trouble}</p>

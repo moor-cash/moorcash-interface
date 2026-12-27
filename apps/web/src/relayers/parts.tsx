@@ -98,13 +98,15 @@ export function ReadMore() {
   );
 }
 
-/** Under the list: how listing works and what a relayer can see. */
+/** Under the list: how listing works and what a relayer can see, side by side where there is room. */
 export function Notes({ steps }: { steps: boolean }) {
   return (
-    <div className="rl-notes">
+    <div className="rl-notes" data-steps={steps || undefined}>
       {steps && <HowItWorks />}
-      <CanCant />
-      <ReadMore />
+      <div className="rl-notes__terms">
+        <CanCant />
+        <ReadMore />
+      </div>
     </div>
   );
 }

@@ -85,27 +85,6 @@ body:not([data-home]) .rl-page .rl-tile {
 .rl-page .rl-row:focus-visible {
   background: var(--surface-hover);
 }
-.rl-page .rl-row__host,
-.rl-page .rl-row__amount {
-  line-height: 20px;
-}
-/* The Example chip makes its name's line taller, and the amount beside it keeps to the same line. */
-.rl-page .rl-row--example .rl-row__amount {
-  line-height: 24px;
-}
-.rl-page .rl-row__addr,
-.rl-page .rl-row__share,
-.rl-page .rl-row__last {
-  font-size: var(--fs-xs);
-  line-height: 16px;
-}
-.rl-page .rl-row__status {
-  align-items: center;
-}
-.rl-page .rl-table__head {
-  padding-bottom: 8px;
-}
-
 /* Can and can't: two columns split by one hairline instead of two boxes inside a card. */
 .rl-page .rl-cancan__cols {
   gap: 0;

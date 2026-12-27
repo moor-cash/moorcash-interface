@@ -365,39 +365,62 @@
   font-weight: var(--fw-ui);
 }
 
+/* The list: one white box around the header strip, the rows and the pages. Inner corners follow its padding. */
+.rl-box {
+  padding: 8px;
+  border-radius: var(--r-md);
+  background: var(--box);
+  box-shadow: inset 0 0 0 1px var(--soft-line, var(--hairline));
+  scroll-margin-top: 88px;
+}
+.rl-box__foot {
+  margin: 4px 0 0;
+  padding: 12px 16px;
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
+  color: var(--ink-3);
+  text-wrap: pretty;
+}
+.rl-box__foot:has(.pager) {
+  padding-block: 4px;
+}
+.rl-box .pager {
+  margin: 0;
+}
+
 /* Table: a header row and one link per relayer, on a shared grid */
 .rl-table,
 .rl-example {
-  --rl-cols: minmax(0, 1.6fr) minmax(0, 1.1fr) 72px minmax(0, 1.2fr) 20px;
+  --rl-cols: minmax(0, 1.7fr) minmax(0, 0.7fr) minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1.2fr) 20px;
 }
 .rl-table[data-relays] {
-  --rl-cols: minmax(0, 1.5fr) minmax(0, 1fr) 72px minmax(0, 1.1fr) minmax(0, 0.8fr) 20px;
+  --rl-cols: minmax(0, 1.7fr) minmax(0, 0.7fr) minmax(0, 1fr) minmax(0, 0.9fr) minmax(0, 1.1fr)
+    minmax(0, 0.8fr) 20px;
 }
-/* Moor's own relayer before the registry: no stake yet, so its fee takes the middle column. */
+/* Moor's own relayer before the registry: no stake to show yet. */
 .rl-table--first {
-  --rl-cols: minmax(0, 1.6fr) minmax(0, 1.1fr) minmax(0, 1.2fr) 20px;
-  margin-top: 8px;
+  --rl-cols: minmax(0, 1.7fr) minmax(0, 1fr) minmax(0, 1fr) 20px;
 }
 .rl-table__head,
-.rl-row {
+.rl-row,
+.rl-ghostrow {
   display: grid;
   grid-template-columns: var(--rl-cols);
   align-items: center;
   gap: 16px;
 }
-/* The header sits on the rows' content edge, with one hairline under it as the table's top. */
 .rl-table__head {
-  padding: 0 16px 10px;
+  height: 36px;
+  padding: 0 16px;
+  border-radius: var(--r-xs);
+  background: var(--well);
   font-size: var(--fs-xs);
-  font-weight: var(--fw-body);
-  letter-spacing: 0.01em;
   color: var(--ink-3);
-  box-shadow: inset 0 -1px 0 var(--hairline);
 }
 /* Rows carry no frame of their own: inset hairlines split them and a soft fill marks the one under the pointer. */
-.rl-page .rl-table .rl-rows,
 .rl-page .rl-rows {
   display: grid;
+  align-content: start;
   margin: 4px 0 0;
   padding: 0;
   list-style: none;
@@ -416,15 +439,24 @@
   pointer-events: none;
   transition: opacity var(--d-fast) var(--ease-out);
 }
-.rl-row {
-  min-height: 64px;
+.rl-row,
+.rl-ghostrow {
+  min-height: 72px;
   padding: 12px 16px;
-  border-radius: var(--r-sm);
+}
+.rl-row {
+  border-radius: var(--r-xs);
   color: inherit;
   text-decoration: none;
   transition:
     background-color var(--d-fast) var(--ease-out),
     transform var(--press);
+}
+/* A short last page keeps the height of a full one, so the page buttons stay under the pointer. */
+@media (min-width: 641px) {
+  .rl-page .rl-rows[data-paged] {
+    min-height: 720px;
+  }
 }
 /* A full-width row only needs a breath of press; 0.98 would pull its edges in by several pixels. */
 .rl-row:active {
@@ -448,41 +480,73 @@
     color: var(--ink);
   }
 }
-/* The example sits outside the list, so it keeps its own card. */
-.rl-row--example {
-  border-radius: var(--r-md);
-  background: var(--box);
-  box-shadow: inset 0 0 0 1px var(--soft-line, var(--hairline));
-}
-.rl-row__who,
-.rl-row__stake {
+/* Who it is: the mark beside two lines, the host over its address. */
+.rl-row__who {
   display: grid;
-  gap: 2px;
+  grid-template-columns: 40px minmax(0, 1fr);
+  column-gap: 12px;
+  align-content: center;
   min-width: 0;
 }
+.rl-row__mark,
+.rl-ghostrow__mark {
+  grid-row: span 2;
+  align-self: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--r-sm);
+}
+.rl-row__mark {
+  display: grid;
+  place-items: center;
+  background: var(--well);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+  fill: var(--ink-2);
+}
+.rl-row__mark .brand__mark {
+  animation: none;
+}
 .rl-row__host,
-.rl-row__amount {
+.rl-row__fee,
+.rl-row__stake,
+.rl-row__share {
   overflow: hidden;
-  font-weight: var(--fw-ui);
+  line-height: 20px;
   white-space: nowrap;
   text-overflow: ellipsis;
   font-variant-numeric: tabular-nums;
 }
-.rl-row__addr,
+.rl-row__host,
+.rl-row__fee {
+  font-weight: var(--fw-ui);
+}
+.rl-row__stake,
 .rl-row__share,
 .rl-row__last {
   font-size: var(--fs-ui);
-  color: var(--ink-3);
-  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
 }
+.rl-row__addr {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  overflow: hidden;
+  font-size: var(--fs-xs);
+  line-height: 20px;
+  white-space: nowrap;
+  color: var(--ink-3);
+}
+/* The column headers name these; phones have no header, so the words come back there. */
 .rl-row__label {
   display: none;
+  font-weight: var(--fw-body);
+  color: var(--ink-3);
 }
 /* Chips start on the column's left edge, under the Status header, like every other column. */
 .rl-row__status {
   display: flex;
   flex-wrap: wrap;
-  justify-content: flex-start;
+  align-items: center;
   gap: 6px;
   min-width: 0;
 }
@@ -492,27 +556,33 @@
     transform var(--d-fast) var(--ease-out),
     color var(--d-fast) var(--ease-out);
 }
-
-/* Loading rows on the real list's surface and grid */
-.rl-ghostrow {
-  display: grid;
-  grid-template-columns: var(--rl-cols);
-  align-items: center;
-  gap: 16px;
-  min-height: 64px;
-  padding: 12px 16px;
+/* Narrower screens give the names the room; a relayer's own page still has its last relay. */
+@media (max-width: 1000px) {
+  .rl-table,
+  .rl-table[data-relays] {
+    --rl-cols: minmax(0, 2fr) minmax(0, 0.7fr) minmax(0, 1.2fr) minmax(0, 0.7fr) 152px 20px;
+  }
+  .rl-table--first {
+    --rl-cols: minmax(0, 1.7fr) minmax(0, 1fr) minmax(0, 1fr) 20px;
+  }
+  .rl-row__last,
+  .rl-table[data-relays] .rl-table__head > :nth-child(6) {
+    display: none;
+  }
 }
-.rl-ghostrow__who {
-  display: grid;
-  gap: 8px;
+
+/* Loading rows: the same grid and cells as the real ones. */
+.rl-ghost--fee {
+  display: block;
+  width: 48px;
+  height: 16px;
+  margin-block: 2px;
 }
 .rl-ghostrow__stake {
   width: 64%;
 }
-.rl-ghostrow__bar {
-  width: 64px;
-  height: 6px;
-  border-radius: var(--r-pill);
+.rl-ghostrow__share {
+  width: 48px;
 }
 .rl-ghost--btn {
   width: 140px;
@@ -669,6 +739,10 @@
 .rl-fees__table th:last-child,
 .rl-fees__table td:last-child {
   text-align: right;
+}
+.rl-fees__coin {
+  margin-right: 12px;
+  color: var(--ink-3);
 }
 .rl-fees__note {
   margin: 12px 0 0;
@@ -942,60 +1016,54 @@
   .rl-table__head {
     display: none;
   }
+  .rl-row,
   .rl-ghostrow {
     grid-template-columns: minmax(0, 1fr) auto;
-  }
-  .rl-ghostrow__stake {
-    grid-row: 2;
-    grid-column: 1 / -1;
-  }
-  .rl-ghostrow__bar,
-  .rl-ghostrow__end {
-    display: none;
-  }
-  .rl-row,
-  .rl-table[data-relays] .rl-row {
-    grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas:
+      'who fee'
       'who status'
-      'stake stake'
-      'bar bar'
-      'last last';
-    gap: 8px 12px;
+      'stake share';
+    gap: 0 12px;
+    align-items: start;
+    padding: 14px 8px;
   }
   .rl-row__who {
     grid-area: who;
   }
+  .rl-row__fee {
+    grid-area: fee;
+    justify-self: end;
+  }
   .rl-row__status {
     grid-area: status;
     justify-content: flex-end;
-    align-self: start;
+    max-width: 150px;
+    padding-top: 2px;
   }
-  .rl-row__stake {
+  .rl-row__stake,
+  .rl-ghostrow__stake {
     grid-area: stake;
-    grid-auto-flow: column;
-    justify-content: space-between;
-    align-items: baseline;
-    gap: 12px;
+    margin-top: 12px;
+  }
+  .rl-row__share,
+  .rl-ghostrow__share {
+    grid-area: share;
+    justify-self: end;
+    margin-top: 12px;
   }
   .rl-row__label {
     display: inline;
-  }
-  .rl-row__bar {
-    grid-area: bar;
-  }
-  .rl-row__bar:empty {
-    display: none;
-  }
-  .rl-row__bar .rl-bar {
-    width: 100%;
-    height: 4px;
-  }
-  .rl-row__last {
-    grid-area: last;
+    white-space: pre;
   }
   .rl-row__chev {
     display: none;
+  }
+  .rl-rows > li + li::before {
+    right: 8px;
+    left: 8px;
+  }
+  .rl-box__foot {
+    padding-inline: 8px;
   }
   .rl-cancan__cols {
     grid-template-columns: minmax(0, 1fr);
@@ -1068,12 +1136,6 @@ dd.rl-rules__unset {
   font-size: var(--fs-xs);
   color: var(--ink-3);
 }
-/* The Example chip says what the row is, so it keeps the real rows' card and full-strength text. */
-.rl-row--example .rl-row__host {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
 /* Same caution surface as the example proposal's banner, with the example's one control labelled under it. */
 .rl-banner {
   display: grid;
@@ -1125,11 +1187,36 @@ dd.rl-rules__unset {
   gap: 8px;
 }
 
-/* Under the list: how listing works and what a relayer can see. */
+/* Under the list: how listing works and what a relayer can see, as two open columns; only the list has a box. */
 .rl-notes {
   display: grid;
-  gap: 12px;
-  margin-top: 16px;
+  gap: 40px 64px;
+  margin-top: 24px;
+}
+.rl-notes__terms {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+}
+.rl-notes .rl-how {
+  padding: 0;
+  background: none;
+  box-shadow: none;
+}
+.rl-notes .vsteps__row {
+  padding: 12px 0;
+  font-size: var(--fs-ui);
+}
+.rl-notes .vsteps__row:first-child {
+  padding-top: 0;
+}
+.rl-notes .vsteps__row:last-child {
+  padding-bottom: 0;
+}
+@media (min-width: 901px) {
+  .rl-notes[data-steps] {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  }
 }
 .rl-more {
   display: flex;

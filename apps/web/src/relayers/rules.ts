@@ -1,4 +1,5 @@
 import { amountText, dateTimeText, durationText } from '../lib/format';
+import { fmt, usd, usdOf, type Symbol } from '../lib/market';
 import type { LiveRegistry, RegistryRules, RelayerAccount, RelayerStatus } from '../lib/relayers';
 import type { HealthRead } from './hooks';
 
@@ -24,6 +25,15 @@ export function healthStatus(read: HealthRead): AnswerStatus | null {
   if (read.kind === 'loading') return null;
   if (read.kind === 'fail') return 'silent';
   return read.ready ? 'online' : 'stopped';
+}
+
+export const coinText = (amount: number, token: Symbol) => `${fmt(amount, 8)} ${token}`;
+
+/** A relayer's fee in dollars, or in its own coin while that has no price. */
+export function feeText(fee: number, token: Symbol) {
+  const dollars = usdOf(fee, token);
+  if (dollars === null) return coinText(fee, token);
+  return dollars < 0.01 ? '<$0.01' : usd(dollars);
 }
 
 /** The amount typed, cleaned to digits and one dot, cut to the token's decimals. */

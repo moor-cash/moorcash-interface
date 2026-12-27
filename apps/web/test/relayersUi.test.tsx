@@ -1,9 +1,11 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getAddress, type Address } from 'viem';
 
 import App from '../src/App';
 import { SessionProvider } from '../src/lib/session';
+import { setStakedRelayers } from '../src/lib/market';
+import { refreshPrices } from '../src/lib/prices';
 import { toRows, type LiveRegistry, type RelayerAccount } from '../src/lib/relayers';
 import type { FeeDoc } from '../src/lib/registry';
 import { FirstRelayerDetail } from '../src/relayers/FirstRelayer';
@@ -119,42 +121,49 @@ describe('relayer pages before the registry exists', () => {
 
 describe("Moor's own relayer before the registry exists", () => {
   const first = { address: A.toLowerCase(), url: 'https://relay.test' };
-  const says = (body: object) =>
+  const ETH_PRICE = { coins: { 'coingecko:ethereum': { price: 3000 } } };
+  /** The relayer's /health answer, or none at all, with ETH at $3,000. */
+  const says = async (body: object | null) => {
     vi.stubGlobal(
       'fetch',
-      vi.fn(() => Promise.resolve(new Response(JSON.stringify(body)))),
+      vi.fn((url: string) => {
+        const answer = url.startsWith('https://coins.llama.fi') ? ETH_PRICE : body;
+        return answer
+          ? Promise.resolve(new Response(JSON.stringify(answer)))
+          : Promise.reject(new TypeError('Failed to fetch'));
+      }),
     );
+    await refreshPrices();
+  };
   const health = (ready: boolean) => ({
     chains: [{ chainId: 4663, fee: '58000000000000', ready }],
   });
   const showList = () => render(<RelayerList live={null} account={null} first={first} />);
-  const working = () => document.querySelector('.rl-tile__value')!.textContent;
 
-  it('is listed with the fee it asks and whether it is sending, and no example beside it', async () => {
-    says(health(true));
+  it('is listed with its fee in dollars and whether it is sending, and no example beside it', async () => {
+    await says(health(true));
     showList();
     const row = await screen.findByRole('link', {
-      name: 'relay.test, run by Moor, Online, fee 0.000058 ETH',
+      name: 'relay.test, run by Moor, Online, fee $0.17',
     });
     expect(row).toHaveAttribute('href', `/relayers/${A}`);
     expect(within(row).getByText('Run by Moor')).toBeInTheDocument();
-    expect(await screen.findByText('1')).toBeInTheDocument();
+    expect(screen.queryByText(/Robinhood/)).toBeNull();
     expect(document.querySelector('.rl-row--example')).toBeNull();
     expect(screen.queryByText('No relayers registered yet')).toBeNull();
   });
 
-  it('is not counted as active while it cannot send', async () => {
-    says(health(false));
+  it('says so while it cannot send', async () => {
+    await says(health(false));
     showList();
     expect(await screen.findByText('Not sending')).toBeInTheDocument();
-    expect(await screen.findByText('0')).toBeInTheDocument();
   });
 
-  it('shows no fee and no count when it does not answer', async () => {
+  it('shows no fee when it does not answer', async () => {
+    await says(null);
     showList();
     const row = await screen.findByRole('link', { name: 'relay.test, run by Moor, No answer' });
     expect(within(row).getByText('—')).toBeInTheDocument();
-    expect(working()).toBe('—');
   });
 
   it('has a page that says what happens while it is down', async () => {
@@ -327,7 +336,7 @@ describe('relayer list, fed a fixture', () => {
       'beta.test, Active, 100 TEST staked',
     ]);
     expect(rows[0]).toHaveAttribute('href', `/relayers/${A}`);
-    expect(screen.getByText('75% of active stake')).toBeInTheDocument();
+    expect(within(rows[0]!).getByText('75%')).toBeInTheDocument();
     expect(screen.getByText(/A relayer outside that range isn’t picked first/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Run an agent/ })).toHaveAttribute(
       'href',
@@ -347,6 +356,47 @@ describe('relayer list, fed a fixture', () => {
       target: { value: 'nothing-matches' },
     });
     expect(await screen.findByText(/No relayers match\./)).toBeInTheDocument();
+  });
+
+  it('shows ten relayers a page, and starts over when the order changes', async () => {
+    const { live } = fixture();
+    const relayers = Array.from({ length: 23 }, (_, i) => {
+      const host = `relay-${i}.test`;
+      const address: Address = `0x${String(i + 1).padStart(40, '0')}`;
+      return { ...live.relayers[0]!, address, host, url: `https://${host}`, index: i };
+    });
+    // The last one asks the least, and the first names no fee at all.
+    setStakedRelayers(
+      relayers.slice(1).map((r) => ({
+        address: r.address,
+        short: '',
+        url: r.url,
+        host: r.host,
+        staked: r.staked,
+        fees: { robinhood: { ETH: 0.001 - r.index * 0.00001 } },
+      })),
+    );
+    render(<RelayerList live={{ ...live, relayers, total: 23, scanned: 23 }} account={null} />);
+    Element.prototype.scrollIntoView = vi.fn();
+    const pages = screen.getByRole('navigation', { name: 'Relayer pages' });
+    const hosts = () =>
+      screen.getAllByRole('link', { name: /TEST staked$/ }).map((r) => r.ariaLabel!.split(',')[0]);
+    expect(hosts()).toHaveLength(10);
+    expect(within(pages).getByText('1–10 of 23')).toBeInTheDocument();
+
+    fireEvent.click(within(pages).getByRole('button', { name: 'Page 3' }));
+    expect(within(pages).getByText('21–23 of 23')).toBeInTheDocument();
+    await waitFor(() =>
+      expect(hosts()).toEqual(['relay-20.test', 'relay-21.test', 'relay-22.test']),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Sort relayers/ }));
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Lowest fee' }));
+    expect(within(pages).getByText('1–10 of 23')).toBeInTheDocument();
+    await waitFor(() => expect(hosts()[0]).toBe('relay-22.test'));
+    fireEvent.click(within(pages).getByRole('button', { name: 'Page 3' }));
+    await waitFor(() => expect(hosts().at(-1)).toBe('relay-0.test'));
+    setStakedRelayers([]);
   });
 
   it('says so when the registry is live but empty', () => {

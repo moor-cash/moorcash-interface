@@ -2,9 +2,12 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 
 import { nowSeconds } from '../components/chain/useNow';
 import { NETWORKS } from '../lib/onchain';
-import { fetchHealth, type FeeDoc, type RelayerHealth } from '../lib/registry';
+import { chainOf, relayerChoices, type ChainId, type Symbol } from '../lib/market';
+import { usePrices } from '../lib/prices';
+import { fetchHealth, useRegistry, type FeeDoc, type RelayerHealth } from '../lib/registry';
 import { unstakeState } from '../lib/relayers';
 import { URL_COPY, hostTaken, probeOk, urlProblem } from '../lib/relayerUrl';
+import { feeText } from './rules';
 import type { FeeProbe } from './useRelayers';
 
 export type FeeRead = { kind: 'loading' } | { kind: 'ok'; doc: FeeDoc } | { kind: 'fail' };
@@ -56,6 +59,30 @@ export function useHealth(url: string | null): HealthRead {
     };
   }, [url]);
   return read;
+}
+
+/**
+ * What each relayer on `chain` charges in the native coin, from the fee lists the app already holds to pick one:
+ * undefined while those are being read, null for a relayer it has no fee from.
+ */
+export function useOfferedFees(chain: ChainId) {
+  const { status } = useRegistry();
+  const { native } = chainOf(chain);
+  const fees = new Map(relayerChoices(chain, native).map((r) => [r.id, r.fee]));
+  const missing = status === 'loading' ? undefined : null;
+  return { native, feeOf: (address: string) => fees.get(address.toLowerCase()) ?? missing };
+}
+
+/** What a relayer charges for one transaction: undefined while it is being asked, null when it names no fee. */
+export type RowFeeValue = number | null | undefined;
+
+/** The fee as the row shows it, for its label too; null while there is nothing to say yet. */
+export function useFeeText(fee: RowFeeValue, token: Symbol): string | null {
+  const { status } = usePrices();
+  if (fee === null) return '—';
+  // The coin amount would only flash by before its dollar value.
+  if (fee === undefined || status === 'loading') return null;
+  return feeText(fee, token);
 }
 
 export const PROBE_IDLE_MS = 600;
