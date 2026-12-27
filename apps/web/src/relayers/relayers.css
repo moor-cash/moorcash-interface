@@ -398,9 +398,9 @@
   --rl-cols: minmax(0, 1.7fr) minmax(0, 0.7fr) minmax(0, 1fr) minmax(0, 0.7fr) minmax(0, 1.2fr) 64px
     minmax(0, 0.8fr) 20px;
 }
-/* Moor's own relayer before the registry: no stake to show yet. */
+/* Moor's own relayer before the registry: no stake to show yet, and four columns the same distance apart. */
 .rl-table--first {
-  --rl-cols: minmax(0, 1.7fr) minmax(0, 0.9fr) minmax(160px, 1.3fr) minmax(64px, 0.6fr) 20px;
+  --rl-cols: repeat(4, minmax(0, 1fr)) 20px;
 }
 .rl-table__head,
 .rl-row,
