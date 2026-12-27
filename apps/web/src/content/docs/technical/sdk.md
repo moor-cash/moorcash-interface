@@ -4,7 +4,7 @@ description: Deposit, send, withdraw and swap from your own program, with the pr
 slug: sdk
 group: Technical
 order: 13
-updated: 2026-12-26
+updated: 2026-12-27
 ---
 
 # SDK

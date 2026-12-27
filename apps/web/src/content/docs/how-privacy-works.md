@@ -4,7 +4,7 @@ description: What Moor hides, what stays public, and the habits that decide how 
 slug: how-privacy-works
 group:
 order: 4
-updated: 2026-12-26
+updated: 2026-12-27
 ---
 
 # How privacy works
@@ -47,7 +47,7 @@ These help:
 - Use round, common amounts.
 - Withdraw to a fresh wallet, and let a relayer send it. If your own wallet sends the withdrawal, the transaction names both wallets.
 - Go through [Before you withdraw](/docs/how-to-use-moor#before-you-withdraw).
-- Use a relayer. Before you send, open the fees above the button: Visibility says whether a relayer or your own wallet sends the transaction.
+- Leave the sending to the relayer, as the app does by default. The button says "privately" when a relayer sends the transaction, and leaves the word out when your own wallet does.
 - Use your own RPC node or a VPN. The node sees your IP address next to the transactions you send, even when a relayer sends them.
 
 Moor does not measure your privacy for you and does not promise anonymity. Treat it as a tool that removes some links, and assume that a determined observer with enough data can still guess some of them.

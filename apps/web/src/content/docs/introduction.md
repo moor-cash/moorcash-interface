@@ -4,7 +4,7 @@ description: What these docs cover and where to start.
 slug: introduction
 group:
 order: 1
-updated: 2026-12-26
+updated: 2026-12-27
 ---
 
 # Introduction
