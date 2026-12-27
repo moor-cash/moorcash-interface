@@ -132,6 +132,36 @@ describe('mainnet', () => {
   });
 });
 
+describe('the relayer', () => {
+  const says = (health: object, status = 200) =>
+    net(() => ({ body: { status: 'ok', api: 'v1', ...health }, status }));
+  const chain = (chainId: number, ready: boolean) => ({ chainId, pools: [], fee: '1', ready });
+
+  it('is up when it can send on Robinhood Chain', async () => {
+    const asked = says({ chains: [chain(8453, false), chain(4663, true)] });
+    expect(await check('relayer')).toBe('up');
+    expect(asked).toEqual(['https://relay.moor.cash/health']);
+  });
+
+  it('is down when it answers but could not send', async () => {
+    says({ status: 'degraded', chains: [chain(4663, false)] });
+    expect(await check('relayer')).toBe('down');
+    says({ status: 'degraded', paused: true, chains: [chain(4663, true)] });
+    expect(await check('relayer')).toBe('down');
+    says({ chains: [chain(8453, true)] });
+    expect(await check('relayer')).toBe('down');
+  });
+
+  it('is down when it does not answer, or something else answers for it', async () => {
+    net(() => null);
+    expect(await check('relayer')).toBe('down');
+    net(() => ({ status: 530, body: 'error code: 1033', type: 'text/plain' }));
+    expect(await check('relayer')).toBe('down');
+    net(() => ({ body: '<html></html>', type: 'text/html' }));
+    expect(await check('relayer')).toBe('down');
+  });
+});
+
 describe('a round of checks', () => {
   const part = (...results: (Result | null)[]): Part => {
     const left = [...results];

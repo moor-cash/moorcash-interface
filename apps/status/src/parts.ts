@@ -18,6 +18,8 @@ export interface Line {
 }
 
 const SITE = 'https://moor.cash';
+const RELAYER = 'https://relay.moor.cash';
+const ROBINHOOD_CHAIN_ID = 4663;
 const POOL = '0x00000000333a85a114daE0eC29c4A626caEcd1bd';
 /** nextLeafIndex(), which every wallet asks the Pool before it reads its private balance. */
 const NEXT_LEAF_INDEX = '0x0be4f422';
@@ -103,6 +105,18 @@ async function readsThePool(node: string) {
   return typeof leaves === 'string' && /^0x[0-9a-f]{64}$/i.test(leaves);
 }
 
+/** What a relayer says at /health. A chain is ready while its node answers, gas is affordable and the wallet can pay it. */
+interface Health {
+  paused?: boolean;
+  chains?: { chainId: number; ready: boolean }[];
+}
+
+/** Whether Moor's relayer would send a transaction right now, not only whether it answers. */
+async function relays() {
+  const { paused, chains } = (await (await ask(`${RELAYER}/health`)).json()) as Health;
+  return !paused && !!chains?.some(({ chainId, ready }) => chainId === ROBINHOOD_CHAIN_ID && ready);
+}
+
 const only = (id: string, name: string, check: Part['check']): Line => ({
   name,
   parts: [{ id, name, check }],
@@ -127,6 +141,7 @@ export const LINES: Line[] = [
       network('bnb', 'BNB Chain'),
     ],
   },
+  only('relayer', 'Relayer', async () => ((await relays()) ? 'up' : 'down')),
   only('app', 'App', async () => {
     const page = await (await ask(`${SITE}/`)).text();
     const script = /<script type="module"[^>]* src="(\/assets\/[^"]+)"/.exec(page)?.[1];

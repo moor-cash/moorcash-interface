@@ -151,7 +151,7 @@ export function page({ histories, incidents }: Records, now: number): string {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title} | Moor status</title>
-<meta name="description" content="Whether Moor's contracts, its networks, its app and its website are working right now, and how they did over the last 60 days.">
+<meta name="description" content="Whether Moor's contracts, its networks, its relayer, its app and its website are working right now, and how they did over the last 60 days.">
 <meta name="theme-color" content="#ffffff">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="preload" href="/inter.woff2" as="font" type="font/woff2" crossorigin>
