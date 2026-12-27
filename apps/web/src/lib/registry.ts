@@ -232,8 +232,11 @@ export async function fetchFees(url: string, allowHttp = false): Promise<FeeDoc 
   return text === null ? null : parseFees(text);
 }
 
-/** Whether a relayer would send a transaction on one chain right now, and the fee it asks for in the native coin. */
-export type RelayerHealth = { ready: boolean; fee: bigint };
+/**
+ * Whether a relayer would send a transaction on one chain right now, the fee it asks for in the native coin, and the
+ * address it says it sends from, in lowercase.
+ */
+export type RelayerHealth = { ready: boolean; fee: bigint; relayer: string | null };
 
 /** Strict check of a relayer's /health answer for one chain; null when anything about it is off. */
 export function parseHealth(text: string, chainId: number): RelayerHealth | null {
@@ -247,7 +250,11 @@ export function parseHealth(text: string, chainId: number): RelayerHealth | null
   const chain: unknown = doc.chains.find((c) => isPlainObject(c) && c.chainId === chainId);
   if (!isPlainObject(chain) || typeof chain.fee !== 'string' || !FEE_AMOUNT.test(chain.fee))
     return null;
-  return { ready: chain.ready === true && doc.paused !== true, fee: BigInt(chain.fee) };
+  return {
+    ready: chain.ready === true && doc.paused !== true,
+    fee: BigInt(chain.fee),
+    relayer: isAddress(doc.relayer) ? doc.relayer.trim().toLowerCase() : null,
+  };
 }
 
 export async function fetchHealth(url: string, chainId: number): Promise<RelayerHealth | null> {

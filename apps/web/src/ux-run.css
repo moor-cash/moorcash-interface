@@ -632,22 +632,6 @@ section.box {
   box-shadow: none;
   border: 0;
 }
-.rl-cancan,
-.rl-cancan .vcard,
-.rl-cancan section,
-.rl-cancan > div > * {
-  border: 0;
-  box-shadow: none;
-}
-.rl-cancan,
-.rl-cancan__col {
-  background: transparent;
-  border: 0;
-  box-shadow: none;
-}
-.rl-cancan {
-  padding-inline: 0;
-}
 /* Stronger: these frames come from shared tint and card rules. */
 body .rl-summary .rl-tile,
 body .rl-summary .rl-tile.tint {
@@ -661,12 +645,6 @@ body .rl-table .rl-rows {
   border: 0;
   box-shadow: none;
   background: transparent;
-}
-body .vcard.rl-cancan {
-  border: 0;
-  box-shadow: none;
-  background: transparent;
-  padding: 0;
 }
 
 /* The running row: the label on its own line with the shimmer, the sub-step under it in plain grey, and
@@ -726,11 +704,6 @@ body .vrow--example {
 body .rl-summary .rl-tile,
 body .rl-summary .rl-tile.tint {
   box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--ink) 7%, transparent);
-}
-body .rl-cancan__col {
-  background: var(--box);
-  border: 0;
-  box-shadow: inset 0 0 0 1px var(--soft-line);
 }
 
 /* ---- Trade menu: the compact list of grey rows, one per action. ---- */

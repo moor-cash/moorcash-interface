@@ -10,9 +10,9 @@ import { chainOf } from '../lib/market';
 import type { FirstRelayer } from '../lib/registry';
 import { hostOf } from '../lib/relayers';
 import { FeeList } from './FeeList';
-import { useFeeDoc, useFeeText, useHealth, type HealthRead } from './hooks';
+import { answersAs, useFeeDoc, useFeeText, useHealth, type HealthRead } from './hooks';
 import { Back, CopyUrl, ReadMore } from './parts';
-import { RowFee, RowWho } from './RowParts';
+import { RowFee, RowVerified, RowWho } from './RowParts';
 import { STATUS_LABEL, healthStatus, type AnswerStatus } from './rules';
 import { MoorChip, RelayerChip } from './StatusChip';
 import type { FeeProbe } from './useRelayers';
@@ -33,10 +33,12 @@ export function FirstRelayerTable({ relayer }: { relayer: FirstRelayer }) {
   const health = useHealth(relayer.url);
   const status = healthStatus(health);
   const fee = useFeeText(feeOf(health), native);
+  const verified = answersAs(health, relayer.address);
   const name = hostOf(relayer.url) ?? shortHex(relayer.address);
   const label = [
     name,
     'run by Moor',
+    verified && 'verified',
     status && STATUS_LABEL[status],
     fee && fee !== '—' && `fee ${fee}`,
   ];
@@ -46,20 +48,29 @@ export function FirstRelayerTable({ relayer }: { relayer: FirstRelayer }) {
         <span>Relayer</span>
         <span>Fee</span>
         <span>Status</span>
+        <span>Verified</span>
         <span />
       </div>
       <ul className="rl-rows">
         <li>
           <Link
-            className="rl-row"
+            className="rl-row rl-row--moor"
             href={`${RELAYERS_PATH}/${getAddress(relayer.address)}`}
             aria-label={label.filter(Boolean).join(', ')}
           >
-            <RowWho name={name} address={relayer.address} url={relayer.url} moor />
+            <RowWho
+              name={name}
+              address={relayer.address}
+              url={relayer.url}
+              verified={verified}
+              moor
+            />
             <RowFee text={fee} />
             <span className="rl-row__status">
               {status ? <RelayerChip status={status} /> : <span className="vghost vghost--chip" />}
+              <MoorChip />
             </span>
+            <RowVerified verified={verified} />
             <AltArrowRightLinear size={16} className="rl-row__chev" aria-hidden="true" />
           </Link>
         </li>

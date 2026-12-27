@@ -120,9 +120,6 @@ function FirstRelayerList({ first }: { first: FirstRelayer }) {
       <Head mine={null} />
       <div className="rl-box">
         <FirstRelayerTable relayer={first} />
-        <p className="rl-box__foot">
-          Moor’s own relayer is the only one for now. Others can join once the registry is deployed.
-        </p>
       </div>
       <Notes steps />
     </div>
@@ -242,6 +239,7 @@ function RegisteredRelayers({
                 <span>Stake</span>
                 <span>Share</span>
                 <span>Status</span>
+                <span>Verified</span>
                 {relays && <span>Last relay</span>}
                 <span />
               </div>
@@ -263,6 +261,7 @@ function RegisteredRelayers({
                       {live && (
                         <RelayerRow
                           row={r}
+                          chain={live.config.chain}
                           token={live.rules.token}
                           fee={feeOf(r.address)}
                           feeToken={native}
@@ -347,6 +346,7 @@ export function RelayerListLoading() {
             <span>Stake</span>
             <span>Share</span>
             <span>Status</span>
+            <span>Verified</span>
             <span />
           </div>
           <ul className="rl-rows rl-rows--ghost">
@@ -364,6 +364,9 @@ export function RelayerListLoading() {
                 <span className="vghost rl-ghostrow__share" />
                 <span className="rl-row__status">
                   <span className="vghost vghost--chip" />
+                </span>
+                <span className="rl-row__verified">
+                  <span className="vghost rl-ghost--tick" />
                 </span>
               </li>
             ))}

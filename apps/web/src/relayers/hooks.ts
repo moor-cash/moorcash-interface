@@ -34,13 +34,13 @@ export type HealthRead = { kind: 'loading' } | ({ kind: 'ok' } & RelayerHealth) 
 
 const HEALTH_MS = 30_000;
 
-/** Asks a relayer how it is on Robinhood Chain, and again every 30 seconds while the page is in front. */
-export function useHealth(url: string | null): HealthRead {
+/** Asks a relayer how it is on `chain`, and again every 30 seconds while the page is in front. */
+export function useHealth(url: string | null, chain: ChainId = 'robinhood'): HealthRead {
   const [read, setRead] = useState<HealthRead>({ kind: 'loading' });
   useEffect(() => {
     if (!url) return;
     let live = true;
-    const ask = () => fetchHealth(url, NETWORKS.robinhood.chainId);
+    const ask = () => fetchHealth(url, NETWORKS[chain].chainId);
     const refresh = async () => {
       // One lost request is more often the visitor's connection than the relayer.
       const health = (await ask()) ?? (await ask());
@@ -57,8 +57,17 @@ export function useHealth(url: string | null): HealthRead {
       clearInterval(t);
       document.removeEventListener('visibilitychange', keepUp);
     };
-  }, [url]);
+  }, [url, chain]);
   return read;
+}
+
+/**
+ * Whether the server at a relayer's URL gives the address it is listed under as its own. The listing names the server and
+ * the server names the address back, so neither can borrow the other's name. Undefined until it has answered.
+ */
+export function answersAs(health: HealthRead, address: string): boolean | undefined {
+  if (health.kind === 'loading') return undefined;
+  return health.kind === 'ok' && health.relayer === address.toLowerCase();
 }
 
 /**

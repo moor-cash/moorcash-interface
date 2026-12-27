@@ -5056,7 +5056,7 @@ body :is(.vexbanner, .rl-banner, .vdlg__demo) {
 }
 
 /* Boxes nested inside a card are white with a hairline, never a third grey surface. */
-body :is(.rl-cancan__col, .vcall__diff, .ceremony__note) {
+body :is(.vcall__diff, .ceremony__note) {
   background: var(--n-box);
   box-shadow: inset 0 0 0 1px var(--hairline);
 }

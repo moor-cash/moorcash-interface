@@ -77,9 +77,16 @@ describe('what a relayer says of itself', () => {
   });
 
   it('is ready only while the chain is and nobody has paused it', () => {
-    expect(parseHealth(answer({}), 4663)).toEqual({ ready: true, fee: 58n });
-    expect(parseHealth(answer({ ready: false }), 4663)).toEqual({ ready: false, fee: 58n });
-    expect(parseHealth(answer({}, { paused: true }), 4663)).toEqual({ ready: false, fee: 58n });
+    expect(parseHealth(answer({}), 4663)).toMatchObject({ ready: true, fee: 58n });
+    expect(parseHealth(answer({ ready: false }), 4663)).toMatchObject({ ready: false, fee: 58n });
+    expect(parseHealth(answer({}, { paused: true }), 4663)).toMatchObject({ ready: false });
+  });
+
+  it('names the address it sends from, or none when it is no address', () => {
+    const relayer = '0x1272bDa450aab2b9c333d90E190A21D63DCDb989';
+    expect(parseHealth(answer({}, { relayer }), 4663)?.relayer).toBe(relayer.toLowerCase());
+    expect(parseHealth(answer({}, { relayer: 'relay' }), 4663)?.relayer).toBeNull();
+    expect(parseHealth(answer({}), 4663)?.relayer).toBeNull();
   });
 
   it('counts as no answer without the chain, or with a fee that is no amount', () => {
@@ -93,7 +100,7 @@ describe('what a relayer says of itself', () => {
   it('is asked at /health over https only, without cookies', async () => {
     const ask = vi.fn(() => Promise.resolve(new Response(answer({}))));
     vi.stubGlobal('fetch', ask);
-    expect(await fetchHealth('https://relay.example', 4663)).toEqual({ ready: true, fee: 58n });
+    expect(await fetchHealth('https://relay.example', 4663)).toMatchObject({ ready: true });
     expect(ask).toHaveBeenCalledWith(
       'https://relay.example/health',
       expect.objectContaining({ credentials: 'omit', referrerPolicy: 'no-referrer' }),

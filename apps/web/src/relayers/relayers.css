@@ -391,15 +391,16 @@
 /* Table: a header row and one link per relayer, on a shared grid */
 .rl-table,
 .rl-example {
-  --rl-cols: minmax(0, 1.7fr) minmax(0, 0.7fr) minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1.2fr) 20px;
+  --rl-cols: minmax(0, 1.7fr) minmax(0, 0.7fr) minmax(0, 1.1fr) minmax(0, 0.8fr) minmax(0, 1.3fr)
+    64px 20px;
 }
 .rl-table[data-relays] {
-  --rl-cols: minmax(0, 1.7fr) minmax(0, 0.7fr) minmax(0, 1fr) minmax(0, 0.9fr) minmax(0, 1.1fr)
+  --rl-cols: minmax(0, 1.7fr) minmax(0, 0.7fr) minmax(0, 1fr) minmax(0, 0.7fr) minmax(0, 1.2fr) 64px
     minmax(0, 0.8fr) 20px;
 }
 /* Moor's own relayer before the registry: no stake to show yet. */
 .rl-table--first {
-  --rl-cols: minmax(0, 1.7fr) minmax(0, 1fr) minmax(0, 1fr) 20px;
+  --rl-cols: minmax(0, 1.7fr) minmax(0, 0.9fr) minmax(160px, 1.3fr) minmax(64px, 0.6fr) 20px;
 }
 .rl-table__head,
 .rl-row,
@@ -506,6 +507,22 @@
 .rl-row__mark .brand__mark {
   animation: none;
 }
+.rl-row__name {
+  display: flex;
+  align-items: center;
+  align-self: start;
+  gap: 6px;
+  min-width: 0;
+}
+.rl-row__tick {
+  display: none;
+  flex: none;
+}
+.rl-row__verified {
+  display: flex;
+  align-items: center;
+  color: var(--ink-3);
+}
 .rl-row__host,
 .rl-row__fee,
 .rl-row__stake,
@@ -563,11 +580,17 @@
     --rl-cols: minmax(0, 2fr) minmax(0, 0.7fr) minmax(0, 1.2fr) minmax(0, 0.7fr) 152px 20px;
   }
   .rl-table--first {
-    --rl-cols: minmax(0, 1.7fr) minmax(0, 1fr) minmax(0, 1fr) 20px;
+    --rl-cols: minmax(0, 1.7fr) minmax(0, 0.9fr) minmax(160px, 1.3fr) minmax(64px, 0.6fr) 20px;
   }
   .rl-row__last,
-  .rl-table[data-relays] .rl-table__head > :nth-child(6) {
+  .rl-table:not(.rl-table--first) .rl-row__verified,
+  .rl-example .rl-row__verified,
+  .rl-table:not(.rl-table--first) .rl-table__head > :nth-child(6),
+  .rl-table[data-relays] .rl-table__head > :nth-child(7) {
     display: none;
+  }
+  .rl-table:not(.rl-table--first) .rl-row__tick {
+    display: inline-flex;
   }
 }
 
@@ -577,6 +600,11 @@
   width: 48px;
   height: 16px;
   margin-block: 2px;
+}
+.rl-ghost--tick {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
 }
 .rl-ghostrow__stake {
   width: 64%;
@@ -756,43 +784,6 @@
 .rl-fees__ghost {
   display: grid;
   gap: 10px;
-}
-
-/* Can and can't */
-.rl-cancan__cols {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
-}
-/* A soft fill alone sets each column apart inside its card; a second frame would only add noise. */
-.rl-cancan__col {
-  padding: var(--s-4);
-  border-radius: var(--r-sm);
-  background: var(--surface-soft);
-}
-.rl-cancan__head {
-  margin: 0 0 8px;
-  font-size: var(--fs-ui);
-  font-weight: var(--fw-head);
-  color: var(--ink-2);
-}
-.rl-cancan ul {
-  display: grid;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  font-size: var(--fs-ui);
-  line-height: var(--lh-ui);
-}
-.rl-cancan li {
-  display: grid;
-  grid-template-columns: 24px minmax(0, 1fr);
-  gap: 10px;
-}
-.rl-cancan li > .mark {
-  margin-top: calc((1lh - var(--mark)) / 2);
-  margin-top: round(nearest, (1lh - var(--mark)) / 2, 1px);
 }
 
 /* Your relayer */
@@ -1055,8 +1046,24 @@
     display: inline;
     white-space: pre;
   }
-  .rl-row__chev {
+  .rl-row__chev,
+  .rl-table .rl-row__verified {
     display: none;
+  }
+  .rl-table .rl-row__tick {
+    display: inline-flex;
+  }
+  /* Two chips do not fit beside the name, so Moor's row gives them a line of their own. */
+  .rl-row--moor {
+    grid-template-areas:
+      'who fee'
+      'status status'
+      'stake share';
+  }
+  .rl-row--moor .rl-row__status {
+    justify-content: flex-start;
+    max-width: none;
+    padding: 8px 0 0 52px;
   }
   .rl-rows > li + li::before {
     right: 8px;
@@ -1064,9 +1071,6 @@
   }
   .rl-box__foot {
     padding-inline: 8px;
-  }
-  .rl-cancan__cols {
-    grid-template-columns: minmax(0, 1fr);
   }
   .rl-mine__acts > * {
     flex: 1 1 calc(50% - 4px);
@@ -1187,36 +1191,11 @@ dd.rl-rules__unset {
   gap: 8px;
 }
 
-/* Under the list: how listing works and what a relayer can see, as two open columns; only the list has a box. */
+/* Under the list: how listing works, and where to read on. */
 .rl-notes {
   display: grid;
-  gap: 40px 64px;
-  margin-top: 24px;
-}
-.rl-notes__terms {
-  display: grid;
-  align-content: start;
-  gap: 16px;
-}
-.rl-notes .rl-how {
-  padding: 0;
-  background: none;
-  box-shadow: none;
-}
-.rl-notes .vsteps__row {
-  padding: 12px 0;
-  font-size: var(--fs-ui);
-}
-.rl-notes .vsteps__row:first-child {
-  padding-top: 0;
-}
-.rl-notes .vsteps__row:last-child {
-  padding-bottom: 0;
-}
-@media (min-width: 901px) {
-  .rl-notes[data-steps] {
-    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-  }
+  gap: 12px;
+  margin-top: 16px;
 }
 .rl-more {
   display: flex;
@@ -1232,9 +1211,6 @@ dd.rl-rules__unset {
 .vchip[data-tone='moor'] {
   background: transparent;
   color: var(--ink-2);
-}
-.rl-cancan__foot {
-  margin-top: 14px;
 }
 
 @media (prefers-reduced-motion: reduce) {

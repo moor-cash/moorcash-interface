@@ -80,7 +80,7 @@ function ExampleBanner({ children }: { children: ReactNode }) {
   );
 }
 
-/** One relayer: who it is, its stake and share, its own fee list, and what it can and can't do. */
+/** One relayer: who it is, its stake and share, and its own fee list. */
 export function RelayerDetail({
   live,
   row,

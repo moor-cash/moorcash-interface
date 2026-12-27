@@ -1,4 +1,5 @@
 import { MoorMark } from '../components/Brand';
+import { Mark } from '../components/Mark';
 import { shortHex } from '../lib/address';
 
 const GRID = 8;
@@ -42,21 +43,25 @@ export function RowWho({
   address,
   url,
   moor = false,
+  verified,
 }: {
   name: string;
   address: string;
   url: string;
   moor?: boolean;
+  verified: boolean | undefined;
 }) {
   return (
     <span className="rl-row__who">
       <RowMark address={address} moor={moor} />
-      <span className="rl-row__host" title={url}>
-        {name}
+      <span className="rl-row__name">
+        <span className="rl-row__host" title={url}>
+          {name}
+        </span>
+        {verified && <Mark tone="ok" size={16} className="rl-row__tick" />}
       </span>
       <span className="rl-row__addr">
         <code>{shortHex(address)}</code>
-        {moor && <span>Run by Moor</span>}
       </span>
     </span>
   );
@@ -72,6 +77,24 @@ export function RowFee({ text }: { text: string | null }) {
           {text}
           {text !== '—' && <span className="rl-row__label"> fee</span>}
         </>
+      )}
+    </span>
+  );
+}
+
+/** The Verified column; screens too narrow for it show the same tick beside the name. */
+export function RowVerified({ verified }: { verified: boolean | undefined }) {
+  return (
+    <span
+      className="rl-row__verified"
+      title={verified ? 'Its server answers with this wallet address' : undefined}
+    >
+      {verified === undefined ? (
+        <span className="vghost rl-ghost--tick" />
+      ) : verified ? (
+        <Mark tone="ok" size={20} />
+      ) : (
+        '—'
       )}
     </span>
   );

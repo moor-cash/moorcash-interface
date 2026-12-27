@@ -13,6 +13,8 @@ A relayer sends your private transaction to the chain for you and pays its gas. 
 
 For now there is one relayer, run by Moor. The others can join once the relayer registry is deployed, which needs the Moor token. Moor's relayer then registers and stakes like everyone else, burns part of its stake on every transaction, and is picked by the same random draw as the rest. You won't have to change anything. The [list](/relayers) will mark it "Run by Moor", so you can choose another one or send from your own wallet.
 
+A green tick under "Verified" on the list means the relayer's server answered with the same wallet address it is listed under. It shows that the server and the address belong together, and says nothing about how well the relayer behaves.
+
 ## How the app picks one
 
 This is how it works once the registry is deployed. Until then the app asks Moor's relayer for its fee and sends through it.

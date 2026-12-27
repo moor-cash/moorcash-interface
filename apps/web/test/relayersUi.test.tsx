@@ -65,9 +65,7 @@ describe('relayer pages before the registry exists', () => {
     expect(
       screen.getByText(/anyone can run a Relayer Agent on the same terms/),
     ).toBeInTheDocument();
-    expect(
-      screen.getByText(/Spend your funds or change the amount or recipient/),
-    ).toBeInTheDocument();
+    expect(screen.queryByText(/What a relayer can and can’t do/)).toBeNull();
     expect(screen.getByRole('link', { name: /Read how relayers work/ })).toHaveAttribute(
       'href',
       '/docs/relayers',
@@ -135,7 +133,8 @@ describe("Moor's own relayer before the registry exists", () => {
     );
     await refreshPrices();
   };
-  const health = (ready: boolean) => ({
+  const health = (ready: boolean, relayer: string = A) => ({
+    relayer,
     chains: [{ chainId: 4663, fee: '58000000000000', ready }],
   });
   const showList = () => render(<RelayerList live={null} account={null} first={first} />);
@@ -144,13 +143,22 @@ describe("Moor's own relayer before the registry exists", () => {
     await says(health(true));
     showList();
     const row = await screen.findByRole('link', {
-      name: 'relay.test, run by Moor, Online, fee $0.17',
+      name: 'relay.test, run by Moor, verified, Online, fee $0.17',
     });
     expect(row).toHaveAttribute('href', `/relayers/${A}`);
     expect(within(row).getByText('Run by Moor')).toBeInTheDocument();
     expect(screen.queryByText(/Robinhood/)).toBeNull();
     expect(document.querySelector('.rl-row--example')).toBeNull();
     expect(screen.queryByText('No relayers registered yet')).toBeNull();
+  });
+
+  it('is not verified when its server answers for another address', async () => {
+    await says(health(true, B));
+    showList();
+    const row = await screen.findByRole('link', {
+      name: 'relay.test, run by Moor, Online, fee $0.17',
+    });
+    expect(row.querySelector('.rl-row__verified')).toHaveTextContent('—');
   });
 
   it('says so while it cannot send', async () => {
@@ -163,7 +171,8 @@ describe("Moor's own relayer before the registry exists", () => {
     await says(null);
     showList();
     const row = await screen.findByRole('link', { name: 'relay.test, run by Moor, No answer' });
-    expect(within(row).getByText('—')).toBeInTheDocument();
+    expect(row.querySelector('.rl-row__fee')).toHaveTextContent('—');
+    expect(row.querySelector('.rl-row__verified')).toHaveTextContent('—');
   });
 
   it('has a page that says what happens while it is down', async () => {

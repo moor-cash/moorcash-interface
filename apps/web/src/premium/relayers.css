@@ -85,28 +85,6 @@ body:not([data-home]) .rl-page .rl-tile {
 .rl-page .rl-row:focus-visible {
   background: var(--surface-hover);
 }
-/* Can and can't: two columns split by one hairline instead of two boxes inside a card. */
-.rl-page .rl-cancan__cols {
-  gap: 0;
-}
-/* The shared nested-box rule rounds these at 12px; with the box gone, the curve would bend the divider into arcs. */
-.rl-page .rl-cancan__col {
-  padding: 0;
-  border-radius: 0;
-  background: none;
-  box-shadow: none;
-}
-.rl-page .rl-cancan__col + .rl-cancan__col {
-  margin-left: 20px;
-  padding-left: 20px;
-  box-shadow: inset 1px 0 0 var(--hairline);
-}
-.rl-page .rl-cancan__head {
-  margin-bottom: 10px;
-  font-size: var(--fs-xs);
-  font-weight: var(--fw-ui);
-  color: var(--ink-3);
-}
 
 /* The example banner is a white box, so its divider is the plain hairline, not an amber one. */
 .rl-page .rl-banner__ctl {
@@ -137,11 +115,6 @@ body:not([data-home]) .rl-page .rl-tile {
 @media (max-width: 640px) {
   body:not([data-home]) .rl-page .rl-tile {
     padding: 12px;
-  }
-  .rl-page .rl-cancan__col + .rl-cancan__col {
-    margin: 16px 0 0;
-    padding: 16px 0 0;
-    box-shadow: inset 0 1px 0 var(--hairline);
   }
 }
 
