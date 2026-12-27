@@ -13,8 +13,6 @@ updated: 2026-12-26
 
 Proofs are made on your machine and payments go to the chain through the RPC you choose. The only thing the SDK fetches from Moor is the proving files: 37 MB, checked against hashes in the package.
 
-> No independent cryptographic review has been done yet, so a flaw nobody has found could lose funds. Do not put in more than you can afford to lose.
-
 ## Install
 
 ```sh

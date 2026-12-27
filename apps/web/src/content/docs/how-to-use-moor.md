@@ -9,7 +9,7 @@ updated: 2026-12-26
 
 # How to use Moor
 
-> Moor is live on Robinhood Chain, at https://moor.cash. The other chains are not open yet. No independent cryptographic review has been done yet, so a flaw nobody has found could lose funds. Do not put in more than you can afford to lose.
+> Moor is live on Robinhood Chain, at https://moor.cash. The other chains are not open yet.
 
 ## What you need
 
