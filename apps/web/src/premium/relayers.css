@@ -6,8 +6,6 @@ body:not([data-home]) .rl-page .rl-tile {
   --ink-2: var(--n-ink-2);
   --ink-3: var(--n-ink-3);
   --well: var(--n-well);
-  gap: 6px;
-  padding: 14px 14px 12px;
   background: var(--n-box);
   box-shadow: inset 0 0 0 1px rgb(11 13 12 / 0.08);
 }
@@ -15,17 +13,7 @@ body:not([data-home]) .rl-page .rl-tile {
   background: var(--n-box);
   box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.075);
 }
-.rl-page .rl-tile dd {
-  grid-template-columns: minmax(0, 1fr) 20px;
-  row-gap: 4px;
-}
-.rl-page .rl-tile__value {
-  line-height: 24px;
-}
 .rl-page .rl-tile__disc {
-  width: 20px;
-  height: 20px;
-  border-radius: 0;
   background: none;
   color: var(--ic-fg);
 }
@@ -41,13 +29,6 @@ body:not([data-home]) .rl-page .rl-tile {
 .rl-page .vghost {
   background: var(--rl-ghost-fill);
   box-shadow: none;
-}
-.rl-page .rl-tile__sub {
-  line-height: 16px;
-}
-.rl-page .rl-ghost--figure {
-  height: 16px;
-  margin-block: 4px;
 }
 /* The tiles settle on the menu curve: a short rise and fade, left to right, once per visit. */
 .rl-page .rl-summary:not(.rl-summary--ghost) > .rl-tile {
@@ -110,12 +91,6 @@ body:not([data-home]) .rl-page .rl-tile {
 /* Fee list: the right-hand figures line up on their digits and never wrap mid-amount. */
 .rl-page .rl-fees__table td:last-child {
   white-space: nowrap;
-}
-
-@media (max-width: 640px) {
-  body:not([data-home]) .rl-page .rl-tile {
-    padding: 12px;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {

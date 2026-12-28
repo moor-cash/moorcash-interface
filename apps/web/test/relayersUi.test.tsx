@@ -371,7 +371,7 @@ describe('relayer list, fed a fixture', () => {
     offer({ [A]: 0.001, [B]: 0.001 });
     const { container } = render(<RelayerList live={live} account={null} />);
     const summary = within(container.querySelector<HTMLElement>('.rl-summary')!);
-    expect(summary.getByText('of 3 registered')).toBeInTheDocument();
+    expect(summary.getByText('2 of 3 registered')).toBeInTheDocument();
     expect(summary.getByText('400 TEST')).toBeInTheDocument();
     expect(summary.getByText('100 TEST')).toBeInTheDocument();
     expect(summary.getByText('7 days')).toBeInTheDocument();
@@ -395,6 +395,22 @@ describe('relayer list, fed a fixture', () => {
       'href',
       '/relayers/join',
     );
+  });
+
+  it('shortens a large stake on screen and keeps the full number for hover and screen readers', () => {
+    const { live } = fixture();
+    const relayers = live.relayers.map((r) => ({ ...r, staked: 1_254_321n * 10n ** 18n }));
+    const { container } = render(
+      <RelayerList
+        live={{ ...live, relayers, totalActiveStake: 2_508_642n * 10n ** 18n }}
+        account={null}
+      />,
+    );
+    const summary = within(container.querySelector<HTMLElement>('.rl-summary')!);
+    expect(summary.getByTitle('2,508,642 TEST')).toHaveTextContent('2,508,642 TEST');
+    expect(summary.getByTitle('2 of 3 registered')).toBeInTheDocument();
+    for (const row of screen.getAllByRole('link', { name: /, 1,254,321 TEST staked$/ }))
+      expect(within(row).getByTitle('1,254,321 TEST')).toHaveTextContent('1.25M TEST');
   });
 
   it('shows every registered relayer under All, with its flags, and searches them', async () => {
@@ -467,7 +483,7 @@ describe('relayer list, fed a fixture', () => {
     );
     expect(screen.getByRole('tab', { name: 'Active 0' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'All 0' })).toBeInTheDocument();
-    expect(screen.getByText('of 0 registered')).toBeInTheDocument();
+    expect(screen.getByText('0 of 0 registered')).toBeInTheDocument();
   });
 
   it('links a registered wallet to its own page instead of the join page', () => {

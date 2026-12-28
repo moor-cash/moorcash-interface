@@ -9,7 +9,7 @@ import { Mark } from '../components/Mark';
 import { AutoWidth, Reveal, Swap } from '../components/Presence';
 import { RELAYERS_PATH } from '../content/pages';
 import { shortHex } from '../lib/address';
-import { amountText, dateText, fractionText } from '../lib/format';
+import { amountShort, amountText, dateText, fractionText } from '../lib/format';
 import { useFlash } from '../lib/hooks';
 import {
   isHttps,
@@ -100,6 +100,7 @@ export function RelayerDetail({
 }) {
   const fees = useFeeDoc(row.url, example ? exampleProbe : probe);
   const { symbol, decimals } = live.rules.token;
+  const stake = `${amountText(row.staked, decimals)} ${symbol}`;
   const mine = account?.registered && account.address === row.address ? account : null;
   const meElsewhere = account?.registered && !mine ? account.address : null;
   const unstake = useUnstakeState(row);
@@ -170,8 +171,8 @@ export function RelayerDetail({
         <dl className="vlock__rows">
           <div>
             <dt>Staked</dt>
-            <dd>
-              <Figure value={amountText(row.staked, decimals)} unit={symbol} />
+            <dd title={stake}>
+              <Figure value={amountShort(row.staked, decimals)} unit={symbol} said={stake} />
             </dd>
           </div>
           <div>

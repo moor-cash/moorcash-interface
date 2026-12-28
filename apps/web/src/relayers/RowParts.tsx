@@ -61,7 +61,7 @@ export function RowWho({
         {verified && <Mark tone="ok" size={16} className="rl-row__tick" />}
       </span>
       <span className="rl-row__addr">
-        {shortHex(address)}
+        <span>{shortHex(address)}</span>
         {moor && <span className="rl-row__moor">Run by Moor</span>}
       </span>
     </span>

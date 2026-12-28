@@ -29,6 +29,25 @@ export function amountText(v: bigint, decimals: number, places = 2): string {
   return cut ? `${grouped}.${cut}` : grouped;
 }
 
+const SCALES = [
+  [10n ** 12n, 'T'],
+  [10n ** 9n, 'B'],
+  [10n ** 6n, 'M'],
+  [10n ** 3n, 'K'],
+] as const;
+
+/**
+ * An amount to read at a glance: 1M, 1.25M, 25K. Always rounded down, so a stake just under the minimum never reads as
+ * the minimum. Under 10,000 the digits are as short, and stay. Anything a person acts on shows `amountText`.
+ */
+export function amountShort(v: bigint, decimals: number): string {
+  const whole = v / 10n ** BigInt(decimals);
+  const scale = whole >= 10_000n && SCALES.find(([size]) => whole >= size);
+  if (!scale) return amountText(v, decimals);
+  const [size, letter] = scale;
+  return amountText((whole * 100n) / size, 2) + letter;
+}
+
 const plural = (n: number, unit: string) => `${n} ${unit}${n === 1 ? '' : 's'}`;
 
 /**

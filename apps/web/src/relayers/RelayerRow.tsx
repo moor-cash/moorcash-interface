@@ -3,7 +3,7 @@ import { AltArrowRightLinear } from '../components/icons';
 import { Link } from '../components/Link';
 import { RELAYERS_PATH } from '../content/pages';
 import { shortHex } from '../lib/address';
-import { amountText, dateText, fractionText } from '../lib/format';
+import { amountShort, amountText, dateText, fractionText } from '../lib/format';
 import type { ChainId, Symbol } from '../lib/market';
 import type { RelayLog, RelayerRow as Row, StakeToken } from '../lib/relayers';
 import { EXAMPLE_PATH } from './example';
@@ -43,7 +43,7 @@ export function RelayerRow({
   /** The illustrative relayer: badged, muted, and opening /relayers/example. */
   example?: boolean;
 }) {
-  const stake = amountText(row.staked, token.decimals);
+  const stake = `${amountText(row.staked, token.decimals)} ${token.symbol}`;
   const name = row.host ?? shortHex(row.address);
   const feeShown = useFeeText(fee, feeToken);
   // The example's made-up host is never asked, and nothing vouches for it.
@@ -63,7 +63,7 @@ export function RelayerRow({
               verified && 'verified',
               STATUS_LABEL[row.status],
               feeShown && feeShown !== '—' && `fee ${feeShown}`,
-              `${stake} ${token.symbol} staked`,
+              `${stake} staked`,
             ]
               .filter(Boolean)
               .join(', ')
@@ -72,9 +72,9 @@ export function RelayerRow({
     >
       <RowWho name={name} address={row.address} url={row.url} moor={moor} verified={verified} />
       <RowFee text={feeShown} />
-      <span className="rl-row__stake">
+      <span className="rl-row__stake" title={stake}>
         <RowLabel>Stake</RowLabel>
-        {stake} {token.symbol}
+        {amountShort(row.staked, token.decimals)} {token.symbol}
       </span>
       <span className="rl-row__share">
         <RowLabel>Chance</RowLabel>

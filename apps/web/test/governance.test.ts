@@ -31,6 +31,7 @@ import {
   type Tally,
   type VoteComment,
 } from '../src/lib/governance';
+import { amountShort } from '../src/lib/format';
 import { revertText } from '../src/lib/governanceTx';
 
 // Fixture addresses and numbers are made up for these tests; none of them exist onchain.
@@ -242,6 +243,17 @@ describe('numbers', () => {
     expect(amountText(5n * 10n ** 17n, 18)).toBe('0.5');
     expect(amountText(1n, 18)).toBe('<0.01');
     expect(amountText(0n, 18)).toBe('0');
+  });
+
+  it('shortens large amounts, and never up', () => {
+    const short = (whole: bigint) => amountShort(whole * 10n ** 18n, 18);
+    expect(short(1_000_000n)).toBe('1M');
+    expect(short(1_250_000n)).toBe('1.25M');
+    expect(short(999_999n)).toBe('999.99K');
+    expect(short(25_000n)).toBe('25K');
+    expect(short(9_999n)).toBe('9,999');
+    expect(short(1_000_000_000n)).toBe('1B');
+    expect(amountShort(5n * 10n ** 17n, 18)).toBe('0.5');
   });
 });
 

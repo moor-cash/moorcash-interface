@@ -12,7 +12,7 @@ import {
 
 import type { Hue } from '../components/IconChip';
 import { Swap } from '../components/Presence';
-import { amountText, bpsText, durationText } from '../lib/format';
+import { amountShort, amountText, bpsText, durationText } from '../lib/format';
 import type { LiveRegistry } from '../lib/relayers';
 import { Figure } from './Figure';
 
@@ -37,35 +37,35 @@ function Tile({
   label,
   value,
   unit,
-  sub,
+  said,
   roll = false,
   className,
 }: {
   label: Label;
   value: string;
-  /** The token symbol, set smaller and lighter after the figure so the digits carry the weight. */
+  /** The token symbol or a short note, set smaller and lighter after the figure so the digits carry the weight. */
   unit?: string;
-  sub?: string;
+  /** The figure in full: read out in its place, and shown on hover. */
+  said?: string;
   /** Digits roll to a new value in place; text values like "7 days" crossfade instead. */
   roll?: boolean;
   className?: string;
 }) {
   const { icon: Glyph, hue } = TILE[label];
-  // Label top-left, figure under it, a bare coloured glyph bottom-right: a figure, not a button.
+  // Two short lines and a bare coloured glyph at the end of them: a figure, not a button.
   return (
     <div className={`rl-tile tint${className ? ` ${className}` : ''}`}>
       <dt>{label}</dt>
       <dd>
         {roll ? (
-          <span className="rl-tile__value">
-            <Figure value={value} unit={unit} unitClassName="rl-tile__unit" />
+          <span className="rl-tile__value" title={said}>
+            <Figure value={value} unit={unit} said={said} unitClassName="rl-tile__unit" />
           </span>
         ) : (
           <Swap k={value} y={3} className="rl-tile__value">
             {value}
           </Swap>
         )}
-        {sub && <span className="rl-tile__sub">{sub}</span>}
         <span className={`rl-tile__disc ic--${hue}`} aria-hidden="true">
           <Glyph size={20} />
         </span>
@@ -89,21 +89,34 @@ export function SummaryStrip({ live }: { live: LiveRegistry | null }) {
   const active = relayers.filter((r) => r.status === 'active').length;
   return (
     <dl className="rl-summary" data-burn={rules.burnBps !== null || undefined}>
-      <Tile label="Active relayers" value={String(active)} sub={`of ${total} registered`} roll />
       <Tile
-        label="Active stake"
-        value={amountText(totalActiveStake, decimals)}
-        unit={symbol}
+        label="Active relayers"
+        value={`${active}/${total}`}
+        said={`${active} of ${total} registered`}
         roll
       />
-      <Tile label="Minimum stake" value={amountText(rules.minStake, decimals)} unit={symbol} roll />
+      <Tile
+        label="Active stake"
+        value={amountShort(totalActiveStake, decimals)}
+        unit={symbol}
+        said={`${amountText(totalActiveStake, decimals)} ${symbol}`}
+        roll
+      />
+      <Tile
+        label="Minimum stake"
+        value={amountShort(rules.minStake, decimals)}
+        unit={symbol}
+        said={`${amountText(rules.minStake, decimals)} ${symbol}`}
+        roll
+      />
       <Tile label="Unstake wait" value={durationText(rules.unstakeDelay)} />
       {rules.burnBps !== null && (
         <Tile
           className="rl-tile--burn"
           label="Burn per relay"
           value={`${bpsText(rules.burnBps)}%`}
-          sub="of the fee"
+          unit="of the fee"
+          roll
         />
       )}
     </dl>
