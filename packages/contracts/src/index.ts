@@ -11,6 +11,13 @@ export const moorRelayersAbi = [
   },
   {
     type: 'function',
+    name: 'BURN_MARGIN_DIVISOR',
+    inputs: [],
+    outputs: [{ name: '', type: 'uint256', internalType: 'uint256' }],
+    stateMutability: 'view',
+  },
+  {
+    type: 'function',
     name: 'MAX_BURN_BPS',
     inputs: [],
     outputs: [{ name: '', type: 'uint16', internalType: 'uint16' }],
@@ -33,6 +40,13 @@ export const moorRelayersAbi = [
   {
     type: 'function',
     name: 'MAX_URL_LENGTH',
+    inputs: [],
+    outputs: [{ name: '', type: 'uint256', internalType: 'uint256' }],
+    stateMutability: 'view',
+  },
+  {
+    type: 'function',
+    name: 'MIN_STAKE_DIVISOR',
     inputs: [],
     outputs: [{ name: '', type: 'uint256', internalType: 'uint256' }],
     stateMutability: 'view',
@@ -104,7 +118,6 @@ export const moorRelayersAbi = [
     name: 'initialize',
     inputs: [
       { name: 'stakeToken_', type: 'address', internalType: 'address' },
-      { name: 'minStake_', type: 'uint256', internalType: 'uint256' },
       { name: 'unstakeDelay_', type: 'uint64', internalType: 'uint64' },
       {
         name: 'burn',
@@ -129,6 +142,13 @@ export const moorRelayersAbi = [
     name: 'isActive',
     inputs: [{ name: 'relayer', type: 'address', internalType: 'address' }],
     outputs: [{ name: '', type: 'bool', internalType: 'bool' }],
+    stateMutability: 'view',
+  },
+  {
+    type: 'function',
+    name: 'keepStake',
+    inputs: [],
+    outputs: [{ name: '', type: 'uint256', internalType: 'uint256' }],
     stateMutability: 'view',
   },
   {
