@@ -358,23 +358,29 @@ export function RelayerListLoading() {
           </div>
           <ul className="rl-rows rl-rows--ghost">
             {[0, 1, 2, 3, 4].map((i) => (
-              <li key={i} className="rl-ghostrow">
-                <span className="rl-row__who">
-                  <span className="vghost rl-ghostrow__mark" />
-                  <span className="vghost vghost--title" />
-                  <span className="vghost vghost--meta" />
-                </span>
-                <span className="rl-row__fee">
-                  <span className="vghost rl-ghost--fee" />
-                </span>
-                <span className="vghost rl-ghostrow__stake" />
-                <span className="vghost rl-ghostrow__share" />
-                <span className="rl-row__status">
-                  <span className="vghost vghost--chip" />
-                </span>
-                <span className="rl-row__verified">
-                  <span className="vghost rl-ghost--tick" />
-                </span>
+              <li key={i}>
+                <div className="rl-ghostrow">
+                  <span className="rl-row__who">
+                    <span className="vghost rl-ghostrow__mark" />
+                    <span className="vghost vghost--title" />
+                    <span className="vghost vghost--meta" />
+                  </span>
+                  <span className="rl-row__fee">
+                    <span className="vghost rl-ghost--fee" />
+                  </span>
+                  <span className="rl-row__stake">
+                    <span className="vghost rl-ghost--stake" />
+                  </span>
+                  <span className="rl-row__share">
+                    <span className="vghost rl-ghost--fee" />
+                  </span>
+                  <span className="rl-row__status">
+                    <span className="vghost vghost--chip" />
+                  </span>
+                  <span className="rl-row__verified">
+                    <span className="vghost rl-ghost--tick" />
+                  </span>
+                </div>
               </li>
             ))}
           </ul>

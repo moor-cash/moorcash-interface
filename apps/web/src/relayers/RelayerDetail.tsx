@@ -24,6 +24,7 @@ import { FeeList } from './FeeList';
 import { Figure } from './Figure';
 import { useChances, useFeeDoc, useUnstakeState } from './hooks';
 import { Back, CopyUrl } from './parts';
+import { RelayerMark, RowLabel } from './RowParts';
 import { ShareBar } from './ShareBar';
 import { ExampleChip, FlagChip, MoorChip, RelayerChip } from './StatusChip';
 import type { FeeProbe, RelayerActions } from './useRelayers';
@@ -111,6 +112,7 @@ export function RelayerDetail({
       <Back />
       {example && <ExampleBanner>{example.controls}</ExampleBanner>}
       <header className="vcard rl-detail__head">
+        <RelayerMark address={row.address} moor={runByMoor(live.config, row.address)} />
         <div className="rl-detail__chips">
           <RelayerChip status={row.status} />
           {runByMoor(live.config, row.address) && <MoorChip />}
@@ -129,17 +131,20 @@ export function RelayerDetail({
           {example ? 'Example relayer' : (row.host ?? shortHex(row.address))}
         </h1>
         <p className="rl-detail__url">
-          <code>{row.url}</code>
+          <RowLabel>URL</RowLabel>
+          <span className="rl-detail__value">{row.url}</span>
           <CopyUrl url={row.url} />
         </p>
         {example ? (
           <p className="rl-detail__meta">
-            <code>{shortHex(row.address)}</code>
+            <RowLabel>Wallet</RowLabel>
+            <span>{shortHex(row.address)}</span>
           </p>
         ) : (
           <p className="rl-detail__meta">
+            <RowLabel>Wallet</RowLabel>
             <Addr address={row.address} chain={live.config.chain} />
-            <span>Registered #{row.index + 1}</span>
+            <span className="rl-detail__nth">Registered #{row.index + 1}</span>
           </p>
         )}
         {/* The button waits on the fee list; it opens into place instead of pushing the card down in one jump. */}

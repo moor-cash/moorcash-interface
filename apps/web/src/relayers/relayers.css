@@ -33,15 +33,10 @@
   margin: 0 0 4px;
   color: var(--ink-2);
 }
-.rl-pre__addr code,
-.rl-row__addr code,
-.rl-detail__url code {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-}
-/* Its line takes its height and baseline from the interface font, as the share beside it does. */
-.rl-row__addr code {
+/* Wallet addresses read in the interface font, at the size of the text around them. */
+.rl-page :is(.vaddr, .vhead__title, .rl-pre__addr) code {
+  font-family: inherit;
   font-size: inherit;
-  line-height: 1;
 }
 
 /* Flags beside a status: quiet amber outline, never the solid warning tone. */
@@ -418,6 +413,14 @@
   font-size: var(--fs-xs);
   color: var(--ink-3);
 }
+/* Names start on the left; every other column centres under its header. */
+.rl-table__head > :not(:first-child),
+.rl-row__fee,
+.rl-row__stake,
+.rl-row__share,
+.rl-row__last {
+  text-align: center;
+}
 /* Rows carry no frame of their own: inset hairlines split them and a soft fill marks the one under the pointer. */
 .rl-page .rl-rows {
   display: grid;
@@ -521,6 +524,7 @@
 .rl-row__verified {
   display: flex;
   align-items: center;
+  justify-content: center;
   color: var(--ink-3);
 }
 .rl-row__host,
@@ -537,6 +541,10 @@
 .rl-row__fee {
   font-weight: var(--fw-ui);
 }
+/* A name holds no figures to line up, and tabular spacing pulls its hyphens apart. */
+.rl-row__host {
+  font-variant-numeric: normal;
+}
 .rl-row__stake,
 .rl-row__share,
 .rl-row__last {
@@ -546,24 +554,33 @@
 .rl-row__addr {
   display: flex;
   align-items: baseline;
-  gap: 8px;
+  gap: 6px;
   overflow: hidden;
   font-size: var(--fs-xs);
   line-height: 20px;
   white-space: nowrap;
   color: var(--ink-3);
 }
-/* The column headers name these; phones have no header, so the words come back there. */
+/* Said beside the address, so the status keeps its column to itself. */
+.rl-row__moor {
+  color: var(--ink-2);
+}
+.rl-row__moor::before {
+  content: '·';
+  margin-right: 6px;
+  color: var(--ink-3);
+}
+/* The column headers name the figures; phones have no header, so the words come back there. */
 .rl-row__label {
   display: none;
   font-weight: var(--fw-body);
   color: var(--ink-3);
 }
-/* Chips start on the column's left edge, under the Status header, like every other column. */
 .rl-row__status {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: center;
   gap: 6px;
   min-width: 0;
 }
@@ -595,22 +612,20 @@
 }
 
 /* Loading rows: the same grid and cells as the real ones. */
-.rl-ghost--fee {
+.rl-ghost--fee,
+.rl-ghost--stake {
   display: block;
   width: 48px;
   height: 16px;
-  margin-block: 2px;
+  margin: 2px auto;
 }
 .rl-ghost--tick {
   width: 20px;
   height: 20px;
   border-radius: 50%;
 }
-.rl-ghostrow__stake {
+.rl-ghost--stake {
   width: 64%;
-}
-.rl-ghostrow__share {
-  width: 48px;
 }
 .rl-ghost--btn {
   width: 140px;
@@ -683,6 +698,10 @@
   display: grid;
   gap: 10px;
 }
+/* The mark opens the header on phones, where the row it was tapped from is gone from view. */
+.rl-detail__head > .rl-row__mark {
+  display: none;
+}
 .rl-detail__chips {
   display: flex;
   flex-wrap: wrap;
@@ -705,7 +724,7 @@
   font-size: var(--fs-ui);
   color: var(--ink-2);
 }
-.rl-detail__url code {
+.rl-detail__value {
   min-width: 0;
   line-height: 20px;
   overflow-wrap: anywhere;
@@ -1004,79 +1023,225 @@
   .rl-ghost--filter {
     width: 100%;
   }
+  /* The title keeps to one line beside its button. */
+  .rl-list > .vhead {
+    column-gap: 12px;
+  }
+  .rl-list .vhead__title {
+    font-size: 26px;
+  }
+  .rl-list .vhead__sub {
+    font-size: 15px;
+    line-height: 22px;
+  }
+  .rl-list > .vhead > .vbtn {
+    padding-inline: 12px 14px;
+  }
   .rl-table__head {
     display: none;
   }
+  /* A relayer is a card: who it is on top, three figures under it on the soft strip the wide table has for a header. */
+  .rl-box {
+    padding: 4px;
+  }
+  .rl-page .rl-rows {
+    margin: 0;
+  }
   .rl-row,
   .rl-ghostrow {
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas:
-      'who fee'
-      'who status'
-      'stake share';
-    gap: 0 12px;
-    align-items: start;
-    padding: 14px 8px;
+    --rl-strip: 64px;
+    position: relative;
+    isolation: isolate;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0;
+    padding: 12px;
+  }
+  .rl-row::before,
+  .rl-ghostrow::before {
+    content: '';
+    order: 2;
+    flex: 0 0 100%;
+    height: 14px;
+  }
+  .rl-row::after,
+  .rl-ghostrow::after {
+    content: '';
+    position: absolute;
+    right: 12px;
+    bottom: 12px;
+    left: 12px;
+    z-index: -1;
+    height: var(--rl-strip);
+    border-radius: var(--r-xs);
+    background: var(--well);
   }
   .rl-row__who {
-    grid-area: who;
+    flex: 1 1 0;
+    grid-template-columns: 44px minmax(0, 1fr);
   }
-  .rl-row__fee {
-    grid-area: fee;
-    justify-self: end;
+  .rl-row__mark,
+  .rl-ghostrow__mark {
+    width: 44px;
+    height: 44px;
   }
-  .rl-row__status {
-    grid-area: status;
-    justify-content: flex-end;
-    max-width: 150px;
-    padding-top: 2px;
+  .rl-table--first .rl-row__addr {
+    font-size: var(--fs-sm);
+  }
+  .rl-row__chev {
+    flex: none;
+    order: 1;
+  }
+  .rl-row :is(.rl-row__fee, .rl-row__stake, .rl-row__share, .rl-row__verified),
+  .rl-ghostrow :is(.rl-row__fee, .rl-row__stake, .rl-row__share),
+  .rl-table--first .rl-row__status {
+    display: flex;
+    flex: 1 1 0;
+    flex-flow: column nowrap;
+    align-items: center;
+    justify-content: center;
+    order: 3;
+    gap: 2px;
+    min-width: 0;
+    height: var(--rl-strip);
+    padding-inline: 4px;
+    font-size: 15px;
+    line-height: 24px;
+    color: var(--ink);
   }
   .rl-row__stake,
-  .rl-ghostrow__stake {
-    grid-area: stake;
-    margin-top: 12px;
+  .rl-row__share {
+    font-weight: var(--fw-ui);
   }
-  .rl-row__share,
-  .rl-ghostrow__share {
-    grid-area: share;
-    justify-self: end;
-    margin-top: 12px;
+  /* A stake is the longest of the three figures. */
+  .rl-row .rl-row__stake,
+  .rl-ghostrow .rl-row__stake {
+    flex-grow: 1.7;
+  }
+  /* Beside the name on a registered row, whose three figures are the fee, the stake and the chance. */
+  .rl-row__status {
+    flex-flow: column nowrap;
+    flex: none;
+    order: 1;
+    align-items: flex-end;
+    margin-left: 8px;
+  }
+  .rl-table--first .rl-row__status {
+    margin: 0;
   }
   .rl-row__label {
-    display: inline;
-    white-space: pre;
+    display: block;
+    font-size: var(--fs-xs);
+    line-height: 16px;
   }
-  .rl-row__chev,
-  .rl-table .rl-row__verified {
+  /* Four pixels shorter than the line the other figures sit on. */
+  .rl-row__verified > :is(.mark, .vghost) {
+    margin-block: 2px;
+  }
+  .rl-table:not(.rl-table--first) .rl-row__chev,
+  .rl-example .rl-row__chev {
     display: none;
   }
-  .rl-table .rl-row__tick {
-    display: inline-flex;
-  }
-  /* Two chips do not fit beside the name, so Moor's row gives them a line of their own. */
-  .rl-row--moor {
-    grid-template-areas:
-      'who fee'
-      'status status'
-      'stake share';
-  }
-  .rl-row--moor .rl-row__status {
-    justify-content: flex-start;
-    max-width: none;
-    padding: 8px 0 0 52px;
-  }
   .rl-rows > li + li::before {
-    right: 8px;
-    left: 8px;
+    right: 12px;
+    left: 12px;
   }
   .rl-box__foot {
-    padding-inline: 8px;
+    padding-inline: 12px;
+  }
+  .rl-how .vsteps__row {
+    padding: 12px 0;
+    font-size: 15px;
+  }
+
+  /* A relayer's own page opens the same way: its mark and name, then where it answers and its wallet, a line each. */
+  .rl-detail__head {
+    grid-template-columns: 48px minmax(0, 1fr);
+    grid-template-areas:
+      'mark name'
+      'mark state'
+      'url url'
+      'wallet wallet';
+    gap: 0 12px;
+    padding-bottom: 4px;
+  }
+  .rl-detail__head > * {
+    grid-column: 1 / -1;
+  }
+  .rl-detail__head > .rl-row__mark {
+    display: grid;
+    grid-area: mark;
+    align-self: start;
+    width: 48px;
+    height: 48px;
+  }
+  .rl-detail__head > .rl-detail__title {
+    grid-area: name;
+    font-size: var(--fs-xl);
+    line-height: 28px;
+  }
+  .rl-detail__head > .rl-detail__chips {
+    grid-area: state;
+    margin: 6px 0 14px;
+  }
+  .rl-detail__head > .rl-detail__url,
+  .rl-detail__head > .rl-detail__meta {
+    align-items: center;
+    justify-content: space-between;
+    gap: 0 12px;
+    min-height: 48px;
+    border-top: 1px solid var(--hairline);
+  }
+  .rl-detail__head > .rl-detail__url {
+    grid-area: url;
+  }
+  .rl-detail__head > .rl-detail__meta {
+    grid-area: wallet;
+    align-items: baseline;
+    align-content: center;
+  }
+  .rl-detail__head .rl-row__label {
+    flex: 1 0 auto;
+    font-size: var(--fs-ui);
+    line-height: 20px;
+    color: var(--ink-2);
+  }
+  .rl-detail__value,
+  .rl-detail__meta > :not(.rl-row__label) {
+    color: var(--ink);
+    text-align: right;
+  }
+  /* The icon, not the larger area around it, ends on the card's right edge. */
+  .rl-detail__url .vaddr__btn,
+  .rl-detail__meta .vaddr {
+    margin-right: -12px;
+  }
+  .rl-detail__url .vaddr__btn {
+    margin-left: -8px;
+  }
+  .rl-detail__meta > .rl-detail__nth {
+    flex: 0 0 100%;
+    padding-bottom: 12px;
+    color: var(--ink-3);
+  }
+  .rl-detail__pin {
+    padding: 4px 0 12px;
+  }
+  .rl-detail__pin .vbtn {
+    width: 100%;
   }
   .rl-mine__acts > * {
     flex: 1 1 calc(50% - 4px);
   }
   .rl-mine__acts .vbtn {
     width: 100%;
+  }
+}
+
+@media (max-width: 350px) {
+  .rl-row .rl-row__stake {
+    font-size: var(--fs-sm);
   }
 }
 

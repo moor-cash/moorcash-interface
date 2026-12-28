@@ -21,8 +21,8 @@ function patternOf(address: string) {
   });
 }
 
-/** Tells rows apart at a glance: Moor's mark on its own relayer, a pattern drawn from the address on any other. */
-function RowMark({ address, moor }: { address: string; moor: boolean }) {
+/** Tells relayers apart at a glance: Moor's mark on its own, a pattern drawn from the address on any other. */
+export function RelayerMark({ address, moor }: { address: string; moor: boolean }) {
   return (
     <span className="rl-row__mark" aria-hidden="true">
       {moor ? (
@@ -53,7 +53,7 @@ export function RowWho({
 }) {
   return (
     <span className="rl-row__who">
-      <RowMark address={address} moor={moor} />
+      <RelayerMark address={address} moor={moor} />
       <span className="rl-row__name">
         <span className="rl-row__host" title={url}>
           {name}
@@ -61,23 +61,23 @@ export function RowWho({
         {verified && <Mark tone="ok" size={16} className="rl-row__tick" />}
       </span>
       <span className="rl-row__addr">
-        <code>{shortHex(address)}</code>
+        {shortHex(address)}
+        {moor && <span className="rl-row__moor">Run by Moor</span>}
       </span>
     </span>
   );
 }
 
+/** What a figure is. The column headers say it on wide screens; phones have no header, so it stands over the figure. */
+export function RowLabel({ children }: { children: string }) {
+  return <span className="rl-row__label">{children}</span>;
+}
+
 export function RowFee({ text }: { text: string | null }) {
   return (
     <span className="rl-row__fee">
-      {text === null ? (
-        <span className="vghost rl-ghost--fee" />
-      ) : (
-        <>
-          {text}
-          {text !== '—' && <span className="rl-row__label"> fee</span>}
-        </>
-      )}
+      <RowLabel>Fee</RowLabel>
+      {text ?? <span className="vghost rl-ghost--fee" />}
     </span>
   );
 }
@@ -89,6 +89,7 @@ export function RowVerified({ verified }: { verified: boolean | undefined }) {
       className="rl-row__verified"
       title={verified ? 'Its server answers with this wallet address' : undefined}
     >
+      <RowLabel>Verified</RowLabel>
       {verified === undefined ? (
         <span className="vghost rl-ghost--tick" />
       ) : verified ? (

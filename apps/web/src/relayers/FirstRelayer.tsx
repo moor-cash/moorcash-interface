@@ -20,7 +20,7 @@ import {
   type RowFeeValue,
 } from './hooks';
 import { Back, CopyUrl, ReadMore } from './parts';
-import { RowFee, RowVerified, RowWho } from './RowParts';
+import { RelayerMark, RowFee, RowLabel, RowVerified, RowWho } from './RowParts';
 import { STATUS_LABEL, healthStatus, type AnswerStatus } from './rules';
 import { MoorChip, RelayerChip } from './StatusChip';
 import type { FeeProbe } from './useRelayers';
@@ -65,7 +65,7 @@ export function FirstRelayerTable({ relayer }: { relayer: FirstRelayer }) {
       <ul className="rl-rows">
         <li>
           <Link
-            className="rl-row rl-row--moor"
+            className="rl-row"
             href={`${RELAYERS_PATH}/${getAddress(relayer.address)}`}
             aria-label={label.filter(Boolean).join(', ')}
           >
@@ -78,8 +78,8 @@ export function FirstRelayerTable({ relayer }: { relayer: FirstRelayer }) {
             />
             <RowFee text={fee} />
             <span className="rl-row__status">
+              <RowLabel>Status</RowLabel>
               {status ? <RelayerChip status={status} /> : <span className="vghost vghost--chip" />}
-              <MoorChip />
             </span>
             <RowVerified verified={verified} />
             <AltArrowRightLinear size={16} className="rl-row__chev" aria-hidden="true" />
@@ -105,6 +105,7 @@ export function FirstRelayerDetail({ relayer, probe }: { relayer: FirstRelayer; 
     <article className="rl-detail">
       <Back />
       <header className="vcard rl-detail__head">
+        <RelayerMark address={relayer.address} moor />
         <div className="rl-detail__chips">
           {status ? <RelayerChip status={status} /> : <span className="vghost vghost--chip" />}
           <MoorChip />
@@ -113,10 +114,12 @@ export function FirstRelayerDetail({ relayer, probe }: { relayer: FirstRelayer; 
           {hostOf(relayer.url) ?? shortHex(relayer.address)}
         </h1>
         <p className="rl-detail__url">
-          <code>{relayer.url}</code>
+          <RowLabel>URL</RowLabel>
+          <span className="rl-detail__value">{relayer.url}</span>
           <CopyUrl url={relayer.url} />
         </p>
         <p className="rl-detail__meta">
+          <RowLabel>Wallet</RowLabel>
           <Addr address={getAddress(relayer.address)} chain="robinhood" />
         </p>
         <Reveal show={trouble !== null}>

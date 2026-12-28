@@ -8,9 +8,9 @@ import type { ChainId, Symbol } from '../lib/market';
 import type { RelayLog, RelayerRow as Row, StakeToken } from '../lib/relayers';
 import { EXAMPLE_PATH } from './example';
 import { answersAs, useFeeText, useHealth, type RowFeeValue } from './hooks';
-import { RowFee, RowVerified, RowWho } from './RowParts';
+import { RowFee, RowLabel, RowVerified, RowWho } from './RowParts';
 import { STATUS_LABEL } from './rules';
-import { ExampleChip, FlagChip, MoorChip, RelayerChip } from './StatusChip';
+import { ExampleChip, FlagChip, RelayerChip } from './StatusChip';
 
 /**
  * One relayer in the list: who it is, its fee, its stake, how likely it is to be picked, its status and whether it is
@@ -52,7 +52,7 @@ export function RelayerRow({
   const stats = relays?.get(row.address.toLowerCase());
   return (
     <Link
-      className={`rl-row${example ? ' rl-row--example' : ''}${moor ? ' rl-row--moor' : ''}`}
+      className={`rl-row${example ? ' rl-row--example' : ''}`}
       href={example ? EXAMPLE_PATH : `${RELAYERS_PATH}/${row.address}`}
       aria-label={
         example
@@ -73,16 +73,15 @@ export function RelayerRow({
       <RowWho name={name} address={row.address} url={row.url} moor={moor} verified={verified} />
       <RowFee text={feeShown} />
       <span className="rl-row__stake">
-        <span className="rl-row__label">Stake </span>
+        <RowLabel>Stake</RowLabel>
         {stake} {token.symbol}
       </span>
       <span className="rl-row__share">
-        <span className="rl-row__label">Chance </span>
+        <RowLabel>Chance</RowLabel>
         {row.status !== 'active' || chance === undefined ? '—' : `${fractionText(chance)}%`}
       </span>
       <span className="rl-row__status">
         <RelayerChip status={row.status} />
-        {moor && <MoorChip />}
         {example && <ExampleChip />}
         {!row.https && <FlagChip>Not https</FlagChip>}
         {row.bypassing && <FlagChip>Skipped on this device</FlagChip>}
