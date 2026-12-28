@@ -4,7 +4,7 @@ description: What a relayer earns and costs, what you need, and how to set one u
 slug: run-a-relayer
 group:
 order: 6.5
-updated: 2026-12-27
+updated: 2026-12-28
 ---
 
 # Run a relayer
