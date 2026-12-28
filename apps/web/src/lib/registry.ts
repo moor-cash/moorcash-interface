@@ -306,15 +306,18 @@ const SEL_ROUTER = '0xf887ea40';
 
 /**
  * The relay router the relayers offered on `chain` send through: the one the registry deployed (ADR-0043 F3), or the
- * one the build names while there is no registry. Null without a router. Only Robinhood Chain and the local one have any.
+ * one the build names. The registry is on Robinhood Chain and so is its router, so the other chains go by the build
+ * alone. Null without a router.
  */
 export async function readRelayRouter(chain: string): Promise<string | null> {
   const [url, registry, named] =
     chain === 'local'
       ? [LOCAL_CHAIN?.rpc, LOCAL_CHAIN?.registry, LOCAL_CHAIN?.relayRouter]
-      : chain === 'robinhood'
-        ? [NETWORKS.robinhood.rpc, MOOR_REGISTRY, env.VITE_MOOR_RELAY_ROUTER_ROBINHOOD]
-        : [];
+      : [
+          NETWORKS.robinhood.rpc,
+          chain === 'robinhood' ? MOOR_REGISTRY : null,
+          env[`VITE_MOOR_RELAY_ROUTER_${chain.toUpperCase()}`],
+        ];
   if (!registry) return isAddress(named) ? named.trim() : null;
   if (!url) return null;
   const word = String(await call(url, registry, SEL_ROUTER));

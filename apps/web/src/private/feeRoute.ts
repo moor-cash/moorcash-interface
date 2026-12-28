@@ -2,6 +2,7 @@ import { encodeSwapPath, type SwapHop } from '@moor/circuits';
 import {
   decodeAbiParameters,
   encodeFunctionData,
+  maxUint256,
   pad,
   parseAbi,
   toHex,
@@ -32,6 +33,7 @@ import { bestLeg, type Leg, type Route } from './route';
  */
 export type FeeVenue = Pick<LaunchpadVenue, 'weth' | 'universalRouter' | 'permit2'> & {
   swapRouter: Address;
+  v2Router: Address;
 };
 
 /** A sale of `sold` units of a token, through one v2 or v3 pool, that raises the relayer fee. */
@@ -43,10 +45,18 @@ export type RouteFee = { from: 'weth' } | { from: 'sale'; sale: FeeSale; fee: bi
 const SWAP_ROUTER_ABI = parseAbi([
   'struct SingleParams { address tokenIn; address tokenOut; uint24 fee; address recipient; uint256 amountIn; uint256 amountOutMinimum; uint160 sqrtPriceLimitX96; }',
   'function exactInputSingle(SingleParams params) payable returns (uint256)',
-  'function swapExactTokensForTokens(uint256 amountIn, uint256 amountOutMin, address[] path, address to) payable returns (uint256)',
   'function unwrapWETH9(uint256 amountMinimum, address recipient) payable',
   'function multicall(bytes[] data) payable returns (bytes[])',
 ]);
+/** The v2 router's own swaps, which also trade a token that takes a cut of each transfer. */
+const V2_ROUTER_ABI = parseAbi([
+  'function swapExactTokensForTokensSupportingFeeOnTransferTokens(uint256 amountIn, uint256 amountOutMin, address[] path, address to, uint256 deadline)',
+  'function swapExactTokensForETHSupportingFeeOnTransferTokens(uint256 amountIn, uint256 amountOutMin, address[] path, address to, uint256 deadline)',
+]);
+/** Where `to` stands in a v2 swap: the fourth word after the selector. */
+const V2_RECIPIENT = BigInt(4 + 3 * 32);
+/** The pool holds the whole transaction to its deadline already. */
+const NO_DEADLINE = maxUint256;
 /** SwapRouter02 reads these two recipients as its caller and as itself. */
 const TO_CALLER: Address = '0x0000000000000000000000000000000000000001';
 const TO_ROUTER: Address = '0x0000000000000000000000000000000000000002';
@@ -59,7 +69,7 @@ const SALE_MARGIN = 3n;
 
 const same = (a: Address, b: Address) => a.toLowerCase() === b.toLowerCase();
 
-/** One v2 or v3 hop as a SwapRouter02 call. */
+/** One v3 hop as a SwapRouter02 call. A v2 one goes to the v2 router: on four chains SwapRouter02 has no v2 pools. */
 function routerSwap(
   hop: SwapHop,
   tokenIn: Address,
@@ -67,14 +77,7 @@ function routerSwap(
   amountIn: bigint,
   recipient: Address,
 ): Hex {
-  if (hop.version === 2) {
-    return encodeFunctionData({
-      abi: SWAP_ROUTER_ABI,
-      functionName: 'swapExactTokensForTokens',
-      args: [amountIn, 0n, [tokenIn, tokenOut], recipient],
-    });
-  }
-  if (hop.version !== 3) throw new Error('SwapRouter02 trades v2 and v3 pools only');
+  if (hop.version !== 3) throw new Error('SwapRouter02 trades v3 pools here');
   return encodeFunctionData({
     abi: SWAP_ROUTER_ABI,
     functionName: 'exactInputSingle',
@@ -114,6 +117,20 @@ function hopCalls(
         hooks: zeroAddress,
       }),
       paysNative: hop.native === true,
+    };
+  }
+  if (hop.version === 2) {
+    const data = encodeFunctionData({
+      abi: V2_ROUTER_ABI,
+      functionName: 'swapExactTokensForTokensSupportingFeeOnTransferTokens',
+      args: [AMOUNT_MARKER, 0n, [tokenIn, tokenOut], zeroAddress, NO_DEADLINE],
+    });
+    return {
+      calls: [
+        approve(tokenIn, venue.v2Router),
+        { ...call(venue.v2Router, data, true, false), selfOffset: V2_RECIPIENT },
+      ],
+      paysNative: false,
     };
   }
   return {
@@ -163,26 +180,37 @@ const payFee = (venue: FeeVenue, relayRouter: Address, fee: bigint, fromNative: 
 ];
 
 /** Sells for the fee and sends all it raises to the relay router, in one call that reverts below `fee`. */
-const sellForFee = (venue: FeeVenue, relayRouter: Address, sale: FeeSale, fee: bigint): Call[] => [
-  ...withAmount([approve(sale.token, venue.swapRouter)], sale.sold),
-  plainCall(
-    venue.swapRouter,
-    encodeFunctionData({
-      abi: SWAP_ROUTER_ABI,
-      functionName: 'multicall',
-      args: [
-        [
-          routerSwap(sale.leg, sale.token, venue.weth, sale.sold, TO_ROUTER),
+function sellForFee(venue: FeeVenue, relayRouter: Address, sale: FeeSale, fee: bigint): Call[] {
+  const { token, sold, leg } = sale;
+  const [router, data] =
+    leg.version === 2
+      ? [
+          venue.v2Router,
+          encodeFunctionData({
+            abi: V2_ROUTER_ABI,
+            functionName: 'swapExactTokensForETHSupportingFeeOnTransferTokens',
+            args: [sold, fee, [token, venue.weth], relayRouter, NO_DEADLINE],
+          }),
+        ]
+      : [
+          venue.swapRouter,
           encodeFunctionData({
             abi: SWAP_ROUTER_ABI,
-            functionName: 'unwrapWETH9',
-            args: [fee, relayRouter],
+            functionName: 'multicall',
+            args: [
+              [
+                routerSwap(leg, token, venue.weth, sold, TO_ROUTER),
+                encodeFunctionData({
+                  abi: SWAP_ROUTER_ABI,
+                  functionName: 'unwrapWETH9',
+                  args: [fee, relayRouter],
+                }),
+              ],
+            ],
           }),
-        ],
-      ],
-    }),
-  ),
-];
+        ];
+  return [...withAmount([approve(token, router)], sold), plainCall(router, data)];
+}
 
 /** The route's hops with one of them also paying `fee` to the relay router. */
 export function hopsPayingFee(params: {
