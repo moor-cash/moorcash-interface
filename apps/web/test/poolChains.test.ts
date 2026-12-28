@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const POOL = '0x00000000333a85a114daE0eC29c4A626caEcd1bd';
+const FORWARDER = '0xB33e6b2CF664b53870C94F6414Fc2Bd20214fe4C';
 
 /** The app's chains as a build with these settings has them. */
 async function builtWith(env: Record<string, string>) {
@@ -43,6 +44,17 @@ describe('pool chains', () => {
       VITE_MOOR_HISTORY_RPC_BNB: 'https://node.example/key',
     });
     expect(poolChain('bnb')?.historyRpc).toBe('https://node.example/key');
+  });
+
+  it('gives each chain the fee forwarder the build names for it, and only that one', async () => {
+    const { poolChain } = await builtWith({
+      ...pools('ROBINHOOD', 'BASE', 'ARBITRUM'),
+      VITE_MOOR_FEE_FORWARDER_ROBINHOOD: FORWARDER,
+      VITE_MOOR_FEE_FORWARDER_BASE: POOL,
+    });
+    expect(poolChain('robinhood')?.feeForwarder).toBe(FORWARDER);
+    expect(poolChain('base')?.feeForwarder).toBe(POOL);
+    expect(poolChain('arbitrum')?.feeForwarder).toBeNull();
   });
 
   it('lets new money be spent after about two seconds, one block on Ethereum, and saves a minute later', async () => {

@@ -27,6 +27,17 @@ interface ImportMetaEnv {
   readonly VITE_MOOR_POOL_ARBITRUM_BLOCK?: string;
   readonly VITE_MOOR_POOL_BNB?: string;
   readonly VITE_MOOR_POOL_BNB_BLOCK?: string;
+  /** Each other chain's relay router and the fee forwarder it uses (ADR-0065); without them the wallet sends itself. */
+  readonly VITE_MOOR_RELAY_ROUTER_ETHEREUM?: string;
+  readonly VITE_MOOR_FEE_FORWARDER_ETHEREUM?: string;
+  readonly VITE_MOOR_RELAY_ROUTER_BASE?: string;
+  readonly VITE_MOOR_FEE_FORWARDER_BASE?: string;
+  readonly VITE_MOOR_RELAY_ROUTER_OPTIMISM?: string;
+  readonly VITE_MOOR_FEE_FORWARDER_OPTIMISM?: string;
+  readonly VITE_MOOR_RELAY_ROUTER_ARBITRUM?: string;
+  readonly VITE_MOOR_FEE_FORWARDER_ARBITRUM?: string;
+  readonly VITE_MOOR_RELAY_ROUTER_BNB?: string;
+  readonly VITE_MOOR_FEE_FORWARDER_BNB?: string;
   /** The node BNB Chain's history is read from; without one that chain stays closed (poolChains.ts). */
   readonly VITE_MOOR_HISTORY_RPC_BNB?: string;
   /** Governance on Robinhood Chain and its deployment block (ADR-0046); unset shows the vote pages' pre-launch state. */

@@ -13,8 +13,8 @@ const PERMIT2 = '0x000000000022D473030F116dDEE9F6B43aC78BA3';
  * wrapped native coin.
  *
  * SwapRouter02 has no v2 factory on Base and BNB Chain and Ethereum's on OP Mainnet and Arbitrum, so it cannot trade a
- * v2 pool on those four. It only trades the leg that pays a relayer (feeRoute.ts): give it v3 legs alone there before
- * any of them gets a FeeForwarder.
+ * v2 pool on those four. The leg that pays a relayer (feeRoute.ts) therefore trades v2 pools through `v2Router`, and
+ * v3 ones alone through `swapRouter`.
  */
 export const UNISWAP: Record<Exclude<ChainId, 'local'>, UniswapVenue> = {
   robinhood: ROBINHOOD_UNISWAP,

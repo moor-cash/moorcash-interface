@@ -29,7 +29,7 @@ export type SwapVenue =
       quoter: `0x${string}`;
       v2Router: `0x${string}`;
       v4Quoter: `0x${string}`;
-      /** Uniswap's SwapRouter02, which trades the leg of a swap that also pays the relayer (feeRoute.ts). */
+      /** Uniswap's SwapRouter02, which trades the v3 leg of a swap that also pays the relayer (feeRoute.ts). */
       swapRouter: `0x${string}`;
       /** Launchpad routes (launchpads.ts): Pons V2, reached on its curve or, once graduated, through these two. */
       universalRouter: `0x${string}`;
@@ -194,7 +194,7 @@ function deployed(id: LiveChainId): PoolChain | null {
     fromBlock,
     tokens: tokensOn(id),
     registry: null,
-    feeForwarder: id === 'robinhood' ? address(env.VITE_MOOR_FEE_FORWARDER_ROBINHOOD) : null,
+    feeForwarder: address(env[`VITE_MOOR_FEE_FORWARDER_${key}`]),
     swap: { kind: 'uniswap', ...UNISWAP[id] },
     proving: provingFiles(provingBase),
     confirmations,

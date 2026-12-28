@@ -5,6 +5,7 @@ import {
   erc20Abi,
   parseAbi,
   toHex,
+  zeroAddress,
   type Address,
   type Hex,
 } from 'viem';
@@ -27,6 +28,7 @@ const ROUTER = '0x00000000000000000000000000000000000000fe';
 const venue = {
   weth: WETH,
   swapRouter: '0xCaf681a66D020601342297493863E78C959E5cb2',
+  v2Router: '0x89e5DB8B5aA49aA85AC63f691524311AEB649eba',
   universalRouter: '0x8876789976decbfcbbbe364623c63652db8c0904',
   permit2: '0x000000000022D473030F116dDEE9F6B43aC78BA3',
 } as const;
@@ -35,6 +37,10 @@ const abi = parseAbi([
   'function exactInputSingle(SingleParams params) payable returns (uint256)',
   'function unwrapWETH9(uint256 amountMinimum, address recipient) payable',
   'function multicall(bytes[] data) payable returns (bytes[])',
+]);
+const v2Abi = parseAbi([
+  'function swapExactTokensForTokensSupportingFeeOnTransferTokens(uint256 amountIn, uint256 amountOutMin, address[] path, address to, uint256 deadline)',
+  'function swapExactTokensForETHSupportingFeeOnTransferTokens(uint256 amountIn, uint256 amountOutMin, address[] path, address to, uint256 deadline)',
 ]);
 
 const callsOf = (hop: SwapHop) => {
@@ -134,6 +140,40 @@ describe('a swap route that pays its relayer', () => {
     expect(callsOf(hops[1]!)).toHaveLength(4);
   });
 
+  it('trades a v2 pool through the v2 router, which leaves the output with the clone', () => {
+    const [approve, swap] = callsOf(pay({ route: { hops: [{ version: 2 }], via: [] } })[0]!);
+    expect(decodeFunctionData({ abi: erc20Abi, data: approve!.data }).args?.[0]).toBe(
+      venue.v2Router,
+    );
+    expect(swap!.target).toBe(venue.v2Router);
+    const { args } = decodeFunctionData({ abi: v2Abi, data: swap!.data });
+    expect(args[2].map((t) => t.toLowerCase())).toEqual([USDG, WETH.toLowerCase()]);
+    // The clone writes the amount and its own address where the call left room for them.
+    expect(args[3]).toBe(zeroAddress);
+    const word = (at: bigint) => swap!.data.slice(2 + Number(at) * 2, 66 + Number(at) * 2);
+    expect(BigInt(`0x${word(swap!.selfOffset)}`)).toBe(0n);
+    expect(BigInt(`0x${word(swap!.amountOffset)}`)).toBe(args[0]);
+    expect(swap!.selfOffset).toBe(100n);
+  });
+
+  it('sells for the fee in a v2 pool through the v2 router, which pays the relay router itself', () => {
+    const how: RouteFee = {
+      from: 'sale',
+      sale: { token: USDG, sold: 100n, leg: { version: 2 } },
+      fee: 7n,
+    };
+    const [approve, sell] = callsOf(pay({ tokenOut: AAPL, how })[0]!);
+    expect(decodeFunctionData({ abi: erc20Abi, data: approve!.data }).args).toEqual([
+      venue.v2Router,
+      101n,
+    ]);
+    expect(sell!.target).toBe(venue.v2Router);
+    const { functionName, args } = decodeFunctionData({ abi: v2Abi, data: sell!.data });
+    expect(functionName).toBe('swapExactTokensForETHSupportingFeeOnTransferTokens');
+    expect(args.slice(0, 2)).toEqual([101n, 7n]);
+    expect(args[3]).toBe(ROUTER);
+  });
+
   it('scales the sale to the fee of the relayer that sends it', () => {
     const how: RouteFee = {
       from: 'sale',
@@ -183,7 +223,7 @@ describe('pricing the sale for a fee', () => {
     expect(await priceSale(10n, 20n, () => Promise.resolve({ amountOut: 1n }))).toBeNull();
   });
 
-  it('only uses pools SwapRouter02 can trade', async () => {
+  it('only uses v2 and v3 pools', async () => {
     const v4 = { hop: { version: 4, fee: 500, tickSpacing: 10 } as const, amountOut: 10_000n };
     const v2 = { hop: { version: 2 } as const, amountOut: 5_000n };
     const legs = (both: boolean) => () => Promise.resolve(both ? [v4, v2] : [v4]);
