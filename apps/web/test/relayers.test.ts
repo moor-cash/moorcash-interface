@@ -6,8 +6,8 @@ import { resolveRoute } from '../src/content/pages';
 import { fractionText, pctText } from '../src/lib/format';
 import { setPrices } from '../src/lib/market';
 import {
+  activeRows,
   MAX_SCANNED,
-  filterRows,
   moorRelayAbi,
   moorRelayersAbi,
   randomPlaces,
@@ -186,12 +186,11 @@ describe('list sort, filter and search', () => {
     expect(feeText(0.000001, 'ETH')).toBe('<$0.01');
   });
 
-  it('filters to active and searches host or address, case-insensitively', () => {
-    expect(order(filterRows(rows, 'active', ''))).toEqual([1, 2, 3]);
-    expect(order(filterRows(rows, 'all', ''))).toEqual([1, 2, 3, 4]);
-    expect(order(filterRows(rows, 'all', 'C.TEST'))).toEqual([4]);
-    expect(order(filterRows(rows, 'all', addr(2).slice(-6).toUpperCase()))).toEqual([2]);
-    expect(filterRows(rows, 'active', 'c.test')).toEqual([]);
+  it('lists active relayers only, and searches host or address in any letter case', () => {
+    expect(order(activeRows(rows))).toEqual([1, 2, 3]);
+    expect(order(activeRows(rows, addr(2).slice(-6).toUpperCase()))).toEqual([2]);
+    expect(order(activeRows(rows, rows[0]!.host!.toUpperCase()))).toContain(1);
+    expect(activeRows(rows, 'c.test')).toEqual([]);
   });
 
   it('reads at most 500 entries, as the swap engine does', () => {

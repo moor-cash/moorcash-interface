@@ -206,7 +206,6 @@ export function toRows(
   return { rows, totalActiveStake };
 }
 
-export type RelayerFilter = 'active' | 'all';
 export type RelayerSort = 'random' | 'fee' | 'stake' | 'newest' | 'oldest' | 'host';
 
 export const SORTS: { id: RelayerSort; label: string }[] = [
@@ -267,16 +266,12 @@ export function sortRows(
   }
 }
 
-/** Active / All, then a case-insensitive search over host, URL and address. */
-export function filterRows(
-  rows: readonly RelayerRow[],
-  filter: RelayerFilter,
-  query: string,
-): RelayerRow[] {
+/** The active relayers whose host, URL or address holds the query, in any letter case. */
+export function activeRows(rows: readonly RelayerRow[], query = ''): RelayerRow[] {
   const q = query.trim().toLowerCase();
   return rows.filter(
     (r) =>
-      (filter === 'all' || r.status === 'active') &&
+      r.status === 'active' &&
       (!q || r.url.toLowerCase().includes(q) || r.address.toLowerCase().includes(q)),
   );
 }

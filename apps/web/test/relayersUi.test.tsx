@@ -53,8 +53,6 @@ describe('relayer pages before the registry exists', () => {
     const summary = document.querySelector('.rl-summary') as HTMLElement;
     expect(within(summary).getAllByText('—')).toHaveLength(4);
     expect(summary.textContent).not.toMatch(/\d/);
-    expect(screen.getByRole('tab', { name: 'Active' })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('tab', { name: 'All' })).toBeInTheDocument();
     expect(screen.getByRole('searchbox', { name: 'Search relayers' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Sort relayers: Random order' })).toBeInTheDocument();
     expect(screen.getByText('No relayers registered yet')).toBeInTheDocument();
@@ -80,8 +78,7 @@ describe('relayer pages before the registry exists', () => {
     expect(example).toHaveAttribute('href', '/relayers/example');
     expect(within(example).getByText('Example')).toBeInTheDocument();
     expect(document.querySelectorAll('.rl-rows .rl-row')).toHaveLength(0);
-    // No count beside the filter and nothing but dashes in the summary.
-    expect(screen.getByRole('tab', { name: 'All' }).textContent).toBe('All');
+    // Nothing but dashes in the summary.
     expect(document.querySelector('.rl-summary')!.textContent).not.toMatch(/25,000|STAKE/);
   });
 
@@ -413,18 +410,35 @@ describe('relayer list, fed a fixture', () => {
       expect(within(row).getByTitle('1,254,321 TEST')).toHaveTextContent('1.25M TEST');
   });
 
-  it('shows every registered relayer under All, with its flags, and searches them', async () => {
+  it('lists active relayers only, with their flags, and searches among them', async () => {
     const { live } = fixture();
-    render(<RelayerList live={live} account={null} />);
-    fireEvent.click(screen.getByRole('tab', { name: /All/ }));
-    const gamma = await screen.findByRole('link', {
-      name: 'gamma.test, Unstaking, 10 TEST staked',
-    });
-    expect(within(gamma).getByText('Not https')).toBeInTheDocument();
-    fireEvent.change(screen.getByRole('searchbox', { name: 'Search relayers' }), {
-      target: { value: 'nothing-matches' },
-    });
-    expect(await screen.findByText(/No relayers match\./)).toBeInTheDocument();
+    const relayers = live.relayers.map((r) => (r.address === B ? { ...r, https: false } : r));
+    render(<RelayerList live={{ ...live, relayers }} account={null} />);
+    expect(screen.queryByRole('tab')).toBeNull();
+    expect(screen.getAllByRole('link', { name: /TEST staked$/ })).toHaveLength(2);
+    expect(screen.queryByRole('link', { name: /^gamma\.test/ })).toBeNull();
+    const beta = screen.getByRole('link', { name: /^beta\.test/ });
+    expect(within(beta).getByText('Not https')).toBeInTheDocument();
+
+    const search = screen.getByRole('searchbox', { name: 'Search relayers' });
+    fireEvent.change(search, { target: { value: 'gamma' } });
+    expect(await screen.findByText(/No active relayers match\./)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
+    await waitFor(() =>
+      expect(screen.getAllByRole('link', { name: /TEST staked$/ })).toHaveLength(2),
+    );
+  });
+
+  it('says so when relayers are registered and none of them is active', () => {
+    const { live } = fixture();
+    const relayers = live.relayers.filter((r) => r.status !== 'active');
+    render(
+      <RelayerList live={{ ...live, relayers, total: 1, totalActiveStake: 0n }} account={null} />,
+    );
+    expect(screen.getByText('No active relayers right now')).toBeInTheDocument();
+    expect(screen.getByText('0 of 1 registered')).toBeInTheDocument();
+    expect(screen.queryByText('No relayers registered yet')).toBeNull();
+    expect(screen.queryByRole('link', { name: /^Example relayer/ })).toBeNull();
   });
 
   it('shows ten relayers a page, and starts over when the order changes', async () => {
@@ -476,13 +490,11 @@ describe('relayer list, fed a fixture', () => {
     );
     expect(screen.getByText('No relayers registered yet')).toBeInTheDocument();
     expect(screen.getByText(/The first relayers to stake show up here/)).toBeInTheDocument();
-    // The example sits above the empty list but is counted nowhere: both filters and the summary say 0.
+    // The example sits above the empty list but is counted nowhere: the summary says 0.
     expect(screen.getByRole('link', { name: /^Example relayer/ })).toHaveAttribute(
       'href',
       '/relayers/example',
     );
-    expect(screen.getByRole('tab', { name: 'Active 0' })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'All 0' })).toBeInTheDocument();
     expect(screen.getByText('0 of 0 registered')).toBeInTheDocument();
   });
 

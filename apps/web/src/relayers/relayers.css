@@ -188,31 +188,15 @@
 /* Toolbar */
 .rl-toolbar {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
   justify-content: space-between;
   gap: 8px;
   margin-top: 8px;
-}
-.rl-toolbar .vfilter {
-  margin: 0;
-}
-.rl-count {
-  display: inline-block;
-  min-width: 1ch;
-  color: var(--ink-3);
-  font-variant-numeric: tabular-nums;
-}
-.rl-toolbar__right {
-  display: flex;
-  gap: 8px;
-  min-width: 0;
 }
 .rl-search {
   display: flex;
   align-items: center;
   gap: 8px;
-  width: 240px;
+  width: 320px;
   min-width: 0;
   height: 42px;
   padding: 0 12px;
@@ -626,13 +610,8 @@
   height: 44px;
   border-radius: var(--r-sm);
 }
-.rl-ghost--filter {
-  width: 168px;
-  height: 42px;
-  border-radius: var(--r-sm);
-}
 .rl-ghost--search {
-  width: 240px;
+  width: 320px;
   min-width: 0;
   height: 42px;
   border-radius: var(--r-sm);
@@ -997,21 +976,10 @@
   .rl-summary[data-burn] .rl-tile--burn {
     display: none;
   }
-  .rl-toolbar,
-  .rl-toolbar__right {
-    width: 100%;
-  }
-  .rl-toolbar .vfilter {
-    display: grid;
-    width: 100%;
-  }
   .rl-search,
   .rl-ghost--search {
     flex: 1;
     width: auto;
-  }
-  .rl-ghost--filter {
-    width: 100%;
   }
   /* The title keeps to one line beside its button. */
   .rl-list > .vhead {

@@ -621,16 +621,11 @@ section.box {
   transform: scale(1.15);
 }
 
-/* ---- Relayers page: fewer frames. Tiles keep their soft tint without an outline; the filter, the table rows and the
-   can/can't card lose their boxes, with only hairlines between rows. ---- */
+/* ---- Relayers page: fewer frames. Tiles keep their soft tint without an outline; the table rows and the can/can't card
+   lose their boxes, with only hairlines between rows. ---- */
 .rl-summary .rl-tile {
   border: 0;
   box-shadow: none;
-}
-.rl-toolbar .vfilter {
-  background: transparent;
-  box-shadow: none;
-  border: 0;
 }
 /* Stronger: these frames come from shared tint and card rules. */
 body .rl-summary .rl-tile,

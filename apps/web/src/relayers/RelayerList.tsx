@@ -4,15 +4,14 @@ import { AddLinear, LayersMinimalisticLinear, MagnifierLinear } from '../compone
 
 import { Link } from '../components/Link';
 import { Pager } from '../components/Pager';
-import { Reveal, SlideThumb } from '../components/Presence';
-import { RollingNumber } from '../components/RollingNumber';
+import { Reveal } from '../components/Presence';
 import { RELAYERS_PATH } from '../content/pages';
 import { amountText } from '../lib/format';
 import { rowVariants, SPRING, useReducedMotion } from '../lib/motion';
 import { pageOf, type PageAt } from '../lib/pages';
 import {
   SORTS,
-  filterRows,
+  activeRows,
   hostOf,
   randomPlaces,
   relayerStatus,
@@ -20,7 +19,6 @@ import {
   sortRows,
   type LiveRegistry,
   type RelayerAccount,
-  type RelayerFilter,
   type RelayerSort,
 } from '../lib/relayers';
 import { feesBySymbol, type FirstRelayer } from '../lib/registry';
@@ -145,7 +143,7 @@ export function RelayerList({
   );
 }
 
-/** The registry's relayers: summary, Active / All filter, sort and search, and one row each. */
+/** The registry's active relayers: summary, search and sort, and one row each. */
 function RegisteredRelayers({
   live,
   account,
@@ -154,7 +152,6 @@ function RegisteredRelayers({
   live: LiveRegistry | null;
   account: RelayerAccount | null;
 }) {
-  const [filter, setFilter] = useState<RelayerFilter>('active');
   const [sort, setSort] = useState<RelayerSort>('random');
   const [placeOf] = useState(randomPlaces);
   const [query, setQuery] = useState('');
@@ -166,18 +163,15 @@ function RegisteredRelayers({
   const chanceOf = useChances(chain);
   const relayers = live?.relayers ?? [];
   const relays = live?.relays ?? null;
-  const activeCount = relayers.filter((r) => r.status === 'active').length;
-  const matching = filterRows(relayers, filter, query);
-  const found = sortRows(matching, sort, (a) => feeOf(a) ?? null, placeOf);
-  const pageKey = `${filter}|${sort}|${query.trim().toLowerCase()}`;
+  const anyActive = activeRows(relayers).length > 0;
+  const found = sortRows(activeRows(relayers, query), sort, (a) => feeOf(a) ?? null, placeOf);
+  const pageKey = `${sort}|${query.trim().toLowerCase()}`;
   const { page, pages, rows: shown, note } = pageOf(found, PAGE_ROWS, at, pageKey);
   const openPage = (next: number) => {
     setAt({ key: pageKey, page: next });
     listTop.current?.scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' });
   };
   const mine = live && account?.registered ? account : null;
-  const counts: Record<RelayerFilter, number> = { active: activeCount, all: relayers.length };
-  const empty = relayers.length === 0;
 
   return (
     <div className="rl-list">
@@ -187,47 +181,22 @@ function RegisteredRelayers({
       <SummaryStrip live={live} />
 
       <div className="rl-toolbar">
-        <div className="vfilter" role="tablist" aria-label="Filter relayers">
-          {(['active', 'all'] as const).map((f) => (
-            <button
-              key={f}
-              type="button"
-              role="tab"
-              aria-selected={filter === f}
-              className="vfilter__opt"
-              onClick={() => setFilter(f)}
-            >
-              {filter === f && <SlideThumb className="vfilter__thumb" group="relayers-filter" />}
-              <span className="vfilter__label">
-                {f === 'active' ? 'Active' : 'All'}
-                {live && (
-                  <>
-                    {' '}
-                    <RollingNumber className="rl-count" value={String(counts[f])} />
-                  </>
-                )}
-              </span>
-            </button>
-          ))}
-        </div>
-        <div className="rl-toolbar__right">
-          <label className="rl-search">
-            <MagnifierLinear size={16} aria-hidden="true" />
-            <input
-              type="search"
-              aria-label="Search relayers"
-              placeholder="Host or address"
-              autoComplete="off"
-              spellCheck={false}
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-            />
-          </label>
-          <SortMenu value={sort} options={SORTS} onChange={setSort} label="Sort relayers" />
-        </div>
+        <label className="rl-search">
+          <MagnifierLinear size={16} aria-hidden="true" />
+          <input
+            type="search"
+            aria-label="Search relayers"
+            placeholder="Host or address"
+            autoComplete="off"
+            spellCheck={false}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        </label>
+        <SortMenu value={sort} options={SORTS} onChange={setSort} label="Sort relayers" />
       </div>
 
-      {empty ? (
+      {relayers.length === 0 ? (
         <>
           <div className="vcard vempty rl-empty">
             <p className="vempty__title">No relayers registered yet</p>
@@ -235,6 +204,11 @@ function RegisteredRelayers({
           </div>
           <ExampleRow />
         </>
+      ) : !anyActive ? (
+        <div className="vcard vempty rl-empty">
+          <p className="vempty__title">No active relayers right now</p>
+          <p>No registered relayer has the minimum stake, so the app offers none.</p>
+        </div>
       ) : (
         <>
           <div className="rl-box" ref={listTop}>
@@ -296,7 +270,7 @@ function RegisteredRelayers({
 
           <Reveal show={found.length === 0}>
             <p className="vempty__line">
-              No relayers match.{' '}
+              No active relayers match.{' '}
               {query && (
                 <button type="button" className="vlinkbtn" onClick={() => setQuery('')}>
                   Clear search
@@ -304,16 +278,10 @@ function RegisteredRelayers({
               )}
             </p>
           </Reveal>
-          <Reveal show={filter === 'all' && activeCount === 0}>
-            <p className="rl-foot">None of them has the minimum stake, so the app offers none.</p>
-          </Reveal>
-          <Reveal show={activeCount > 0}>
-            <p className="rl-foot">
-              Chance of being picked first. It’s the same for every relayer at the going price, and
-              more stake doesn’t raise it. One that asks for more is only tried when the others
-              fail.
-            </p>
-          </Reveal>
+          <p className="rl-foot">
+            Chance of being picked first. It’s the same for every relayer at the going price, and
+            more stake doesn’t raise it. One that asks for more is only tried when the others fail.
+          </p>
           {live && live.total > live.scanned && (
             <p className="rl-foot">
               Showing the first {live.scanned} of {live.total} registered. The app reads the same{' '}
@@ -339,11 +307,8 @@ export function RelayerListLoading() {
       <Head mine={null} />
       <SummaryGhost />
       <div className="rl-toolbar" aria-hidden="true">
-        <span className="vghost rl-ghost--filter" />
-        <span className="rl-toolbar__right">
-          <span className="vghost rl-ghost--search" />
-          <span className="vghost rl-ghost--sort" />
-        </span>
+        <span className="vghost rl-ghost--search" />
+        <span className="vghost rl-ghost--sort" />
       </div>
       <div className="rl-box" aria-hidden="true">
         <div className="rl-table">
