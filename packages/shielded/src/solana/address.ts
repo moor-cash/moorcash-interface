@@ -1,7 +1,7 @@
 import { ed25519 } from '@noble/curves/ed25519';
 import { sha256 } from '@noble/hashes/sha2';
 import { base58 } from '@scure/base';
-import type { Address } from 'viem';
+import type { Address, Hex } from 'viem';
 import { zeroAddress } from 'viem';
 
 import { concatBytes, fromHex, toHex } from '../bytes';
@@ -29,6 +29,9 @@ export function fromBase58(text: string): SolanaAddress {
 export function toBase58(address: SolanaAddress): string {
   return base58.encode(keyBytes(address));
 }
+
+/** A transaction's signature, or any other bytes in hex, the way Solana writes them. */
+export const signatureText = (signature: Hex): string => base58.encode(fromHex(signature));
 
 /** The 32 bytes of an address; the native coin is 32 zero bytes. */
 export function keyBytes(address: SolanaAddress): Uint8Array {
