@@ -86,6 +86,42 @@ describe('snapshot store', () => {
     expect(loadSnapshots('', 'local')).toEqual([]);
   });
 
+  describe('from when Moor ran on six networks', () => {
+    const SIX = 'robinhood+base+ethereum+arbitrum+optimism+bnb';
+    const FOUR = 'robinhood+base+ethereum+bnb';
+    const keyOf = (book: string) => `moor:pv:${book}:${WALLET.toLowerCase()}`;
+    const old = {
+      t: T0,
+      v: { all: 175, private: 100, public: 75 },
+      c: {
+        base: { all: 145, private: 100, public: 45 },
+        arbitrum: { all: 20, public: 20 },
+        optimism: { all: 10, public: 10 },
+      },
+      p: { ETH: 3000 },
+    };
+    const kept: Snapshot = {
+      t: T0,
+      v: { all: 145, private: 100, public: 45 },
+      c: { base: { all: 145, private: 100, public: 45 } },
+      p: { ETH: 3000 },
+    };
+
+    it('is carried over without what lay on the two it left', () => {
+      localStorage.setItem(keyOf(SIX), JSON.stringify([old]));
+      expect(loadSnapshots(WALLET, FOUR)).toEqual([kept]);
+      expect(loadSnapshots(WALLET, 'local')).toEqual([]);
+    });
+
+    it('moves for good with the next reading', () => {
+      localStorage.setItem(keyOf(SIX), JSON.stringify([old]));
+      const next = { t: T0 + HOUR, v: { all: 150 }, p: {} };
+      recordSnapshot(WALLET, FOUR, next);
+      expect(loadSnapshots(WALLET, FOUR)).toEqual([kept, next]);
+      expect(localStorage.getItem(keyOf(SIX))).toBeNull();
+    });
+  });
+
   it('reads a scope inside the window only', () => {
     const list = [
       snap(T0 - 2 * DAY, 1),
