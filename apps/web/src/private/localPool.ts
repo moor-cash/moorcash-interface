@@ -1,17 +1,10 @@
 import {
   FeeNoteError,
-  FollowUpError,
-  IndexedDbStore,
   InsufficientFundsError,
   InvalidAddressError,
   NATIVE_FEE_KEY,
   RelayClient,
   RelayError,
-  Scanner,
-  ScanIntegrityError,
-  StaleStoreError,
-  StoreConflictError,
-  StoreError,
   TransactionBuilder,
   PaidNames,
   WithdrawalLog,
@@ -19,46 +12,34 @@ import {
   accountImplementationOf,
   deriveShieldedKeys,
   depositReserve,
-  encodeAddress,
   evmChain,
   feeAccountAddress,
   feePartOf,
   feeTermsJson,
-  keyRootFromSignature,
-  moorFeeOf,
-  payFollowUps,
   poolReader,
   signUsername,
   tokenAssetId,
-  verifyKeyRootSignature,
-  waitUntilSeen,
   workerNoteFinder,
   workerProver,
   type FeeForwarderRef,
-  type FeeFromAmount,
+  type ForwardedFee,
   type FeeIncrease,
   type FeeLaneTerms,
   type FeeTerms,
   type IncomingPayment,
-  type IndexedDbStoreOptions,
-  type NoteFinder,
   type OpenWithdrawal,
   type PaidName,
-  type PlannedPayment,
   type PreparedTransaction,
   type ProveStage,
   type RankedRelayer,
   type RelayProgress,
   type RelayerListing,
-  type ShieldedKeys,
-  type SpendPlan,
   type SwapPlan,
   type UsernameStatement,
 } from '@moor/shielded';
 import { moorRelayFeesAbi, moorPoolAbi, moorRelayAbi, moorReserveAbi } from '@moor/contracts';
 import { swapFeeOf } from '@moor/circuits';
 import {
-  BaseError,
   createPublicClient,
   createWalletClient,
   erc20Abi,
@@ -71,18 +52,13 @@ import {
   type PublicClient,
 } from 'viem';
 import { NO_ROUTE, TOO_LARGE } from '../lib/market';
-import { NoAnswerError, silentLine, unanswered, untilAnswered } from '../lib/keepAsking';
+import { silentLine, unanswered, untilAnswered } from '../lib/keepAsking';
 import { landed } from '../lib/landed';
 import { nodes } from '../lib/nodes';
-import {
-  WalletSignsDifferentlyError,
-  matchWalletChain,
-  nodesOf,
-  type Eip1193,
-} from '../lib/onchain';
+import { matchWalletChain, nodesOf, type Eip1193 } from '../lib/onchain';
 import type { PoolChain, PoolToken } from '../lib/poolChains';
-import type { Move } from '../lib/portfolioHistory';
 import { addCustomToken, customTokenAt, customTokens, readToken } from '../lib/tokens';
+import { accountHistory } from './accountHistory';
 import { aheadSlot } from './ahead';
 import { gasWithRoom } from './gasLimit';
 import { LEAST_GAS, needGasMoney } from './gasMoney';
@@ -100,16 +76,19 @@ import { bestRoute, quoteLegs, type Route } from './route';
 import { markBypassing, wentThroughRouter } from '../lib/bypass';
 import { refreshRegistry, setRelayerAside } from '../lib/registry';
 import { waitText } from '../lib/catchUp';
-import { countDown, scanDelay } from '../lib/countdown';
+import { scanDelay } from '../lib/countdown';
 import { senderNow, sendFrom, walletTransport } from '../lib/walletSender';
 import { fromUnits, toUnits } from '../lib/units';
 import { FeeNoteShort, smallerAmountHelps } from './feeNoteShort';
 import { depositLimit, POOL_ERRORS, poolError } from './poolErrors';
-import { isRootChecked, keyRootTag, rememberRootChecked } from './keyRootCheck';
 import { keyRootChainId } from './keyRootChain';
-import { loadKeyRoot, saveKeyRoot } from './keyRootSession';
 import { mainAddressOf, mainDiversifierOf } from './mainAddress';
-import { networkOf, takeHistory, type PoolHistory } from './poolHistory';
+import { networkOf, takeHistory } from './poolHistory';
+import { openScan } from './openScan';
+import { localPlan, paymentPlanner, type PaidFrom } from './paymentPlan';
+import { paymentSteps, type Sent } from './paymentSteps';
+import { NotPossibleError, RejectedError, isRejection } from './refusals';
+import { walletRoot } from './walletRoot';
 
 /**
  * The Moor engine for one deployed pool (poolChains.ts): keys from a wallet signature, a scanner over the pool's
@@ -140,8 +119,6 @@ export type Done = {
   /** The one-time address where the relayer left the withdrawal instead of passing it on: see `waitingWithdrawals`. */
   waiting?: Address;
 };
-/** A transaction that went through, with the version of it that did: each relayer may be handed another. */
-type Sent = Done & { tx: PreparedTransaction };
 /** A withdrawal that left the pool and still has to be passed on to its recipient. */
 export type WaitingWithdrawal = {
   id: Address;
@@ -319,9 +296,6 @@ const TEST_FEE = 3000;
 /** Threads that look for the account's notes in a long scan; one is left for the page. */
 const NOTE_WORKERS = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1));
 
-/** How long to wait for the scanner to see a transaction: normally seconds (poolChains.ts), longer when blocks are late. */
-const SEEN_TIMEOUT_MS = 300_000;
-
 /** How long a priced sale for the relayer fee stands before it is quoted again. */
 const SALE_QUOTE_MS = 15_000;
 
@@ -339,14 +313,6 @@ const TEST_ROUTER_ABI = [
   },
 ] as const;
 
-/** Thrown with the wallet's own 4001 code, so the review sheet shows its usual "you rejected" message. */
-class RejectedError extends Error {
-  code = 4001;
-}
-
-/** A refusal already worded for the user. */
-class NotPossibleError extends Error {}
-
 const STAGE_NOTES: Record<ProveStage, string> = {
   loading: 'Loading the proving key',
   witness: 'Preparing proof',
@@ -355,11 +321,6 @@ const STAGE_NOTES: Record<ProveStage, string> = {
 
 /** The router's own revert string below minOut, which has no error name to look up. */
 const isTooLittle = (e: unknown) => e instanceof Error && e.message.includes('Too little received');
-
-const isRejection = (e: unknown) =>
-  e instanceof BaseError
-    ? !!e.walk((x) => (x as { code?: number }).code === 4001)
-    : (e as { code?: number })?.code === 4001;
 
 export type LocalPool = Awaited<ReturnType<typeof openLocalPool>>;
 
@@ -421,31 +382,14 @@ export async function openLocalPool(
   /** Before every wallet request: the user can change the wallet's network at any time. */
   const onThisChain = () => matchWalletChain(provider, chain.id, chain.name, chain.native);
 
-  // One signature opens every chain (ADR-0055 K1): this chain's keys come from the same root as the others'. A later
-  // visit, or another chain, opens from the sealed root without asking the wallet again.
-  const rootChainId = keyRootChainId(chain);
-  const root = (await loadKeyRoot(rootChainId, account)) ?? (await openKeyRoot());
-  const rootTag = keyRootTag(root);
-  const keys = deriveShieldedKeys(root, evmChain(chain.chainId));
-
-  async function openKeyRoot(): Promise<Uint8Array> {
-    if (!mayAsk) throw new Error('Open your private balance to go on.');
-    const fresh = await signForKeyRoot();
-    await saveKeyRoot(rootChainId, account, fresh);
-    return fresh;
-  }
-
-  async function signForKeyRoot(): Promise<Uint8Array> {
-    let signature: Hex;
-    try {
-      signature = await wallet.signMessage({ message: KEY_ROOT_MESSAGE });
-    } catch (e) {
-      if (isRejection(e)) throw new RejectedError('You rejected the signature in your wallet.');
-      throw e;
-    }
-    await verifyKeyRootSignature({ address: account, signature });
-    return keyRootFromSignature(signature);
-  }
+  const keyRoot = await walletRoot({
+    account,
+    rootChainId: keyRootChainId(chain),
+    sign: () => wallet.signMessage({ message: KEY_ROOT_MESSAGE }),
+    mayAsk,
+    signsAlike,
+  });
+  const keys = deriveShieldedKeys(keyRoot.root, evmChain(chain.chainId));
 
   onStep('reading');
   const history = takeHistory(chain, rpcUrl);
@@ -470,7 +414,23 @@ export async function openLocalPool(
   });
   // Pages read before the connection went are saved, so each try goes on from there.
   const { store, scanner } = await untilAnswered(
-    () => openScan(keys, pool.domain, history, notes.find, storeOptions, chain),
+    () =>
+      openScan(
+        storeOptions,
+        {
+          keys,
+          domain: pool.domain,
+          source: history.source,
+          confirmations: chain.confirmations,
+          settledAfter: chain.settledAfter,
+          startBlock: chain.fromBlock,
+          ahead: history.source,
+          saveEvery: chain.saveEvery,
+          findNotes: notes.find,
+          mainDiversifier: mainDiversifierOf(keys),
+        },
+        history.onSpare,
+      ),
     { wanted, onMiss: () => onSilent() },
   );
   // From here on each scan reads a few new blocks.
@@ -478,7 +438,6 @@ export async function openLocalPool(
   const forwarder = await readForwarder;
   const withdrawals = await WithdrawalLog.open(storeOptions);
   const paidNames = await PaidNames.open(storeOptions);
-  const seenPollMs = chain.id === 'local' ? 250 : 1_000;
 
   // The worker keeps the proving key after its first proof; the progress line follows the step it is on.
   let onStage: (stage: ProveStage) => void = () => {};
@@ -587,39 +546,13 @@ export async function openLocalPool(
       ? balance
       : units(token, amount);
   };
-  const seconds = (time: bigint | undefined) => (time === undefined ? null : Number(time));
 
   const mainAddress = mainAddressOf(keys);
 
-  /**
-   * Whether the wallet is known to rebuild these keys: it is one that always signs alike, it gave the same root twice,
-   * or the keys already hold a payment.
-   * Nothing hands the address out before the check, so a payment to it means an earlier signature gave this same root.
-   */
-  const keysChecked = () => {
-    if (signsAlike || isRootChecked(rootChainId, account, rootTag)) return true;
-    if (scanner.notes({ includeSpent: true }).length === 0) return false;
-    rememberRootChecked(rootChainId, account, rootTag);
-    return true;
-  };
-  let confirming: Promise<void> | null = null;
+  const keysChecked = () =>
+    keyRoot.isChecked(() => scanner.notes({ includeSpent: true }).length > 0);
   /** Has the wallet sign the key message a second time, unless it is known to sign it the same way (ADR-0026 W1). */
-  const confirmKeys = (): Promise<void> => {
-    if (keysChecked()) return Promise.resolve();
-    confirming ??= signForKeyRoot()
-      .then((again) => {
-        if (closed) throw new Error('This private balance was closed.');
-        if (keyRootTag(again) !== rootTag)
-          throw new WalletSignsDifferentlyError(
-            'This wallet signs differently each time, so it could not open your private balance again. Use another wallet.',
-          );
-        rememberRootChecked(rootChainId, account, rootTag);
-      })
-      .finally(() => {
-        confirming = null;
-      });
-    return confirming;
-  };
+  const confirmKeys = () => (keysChecked() ? Promise.resolve() : keyRoot.confirm(() => closed));
 
   /** Whether a transaction that has not been scanned yet still holds notes of `token`, or of any token. */
   const settling = (token?: LocalToken) => {
@@ -761,13 +694,13 @@ export async function openLocalPool(
   };
 
   /** The last sale priced for a relayer fee, by token; `from` is null when the token cannot be sold for it. */
-  const sales = new Map<LocalToken, { fee: bigint; at: number; from: FeeFromAmount | null }>();
+  const sales = new Map<LocalToken, { fee: bigint; at: number; from: ForwardedFee | null }>();
   const isNative = (token: LocalToken) =>
     token === chain.native ||
     tokenAddress(token).toLowerCase() === forwarder?.wrappedNative.toLowerCase();
 
   /** How `token` can pay `fee` out of its own amount, priced now unless it was a moment ago. */
-  const priceFeeIn = async (token: LocalToken, fee: bigint): Promise<FeeFromAmount | null> => {
+  const priceFeeIn = async (token: LocalToken, fee: bigint): Promise<ForwardedFee | null> => {
     if (!forwarder || fee === 0n) return null;
     if (isNative(token)) return { forwarder };
     const last = sales.get(token);
@@ -792,7 +725,7 @@ export async function openLocalPool(
       onMiss: () => onSilent(),
     });
   /** The same from the last price, for planning without a wait; another fee is scaled to. */
-  const knownFeeIn = (token: LocalToken, fee: bigint): FeeFromAmount | null => {
+  const knownFeeIn = (token: LocalToken, fee: bigint): ForwardedFee | null => {
     if (!forwarder || fee === 0n) return null;
     if (isNative(token)) return { forwarder };
     const last = sales.get(token);
@@ -803,83 +736,19 @@ export async function openLocalPool(
       sale: { sold: last.fee === fee ? sold : (sold * fee) / last.fee + 1n, path },
     };
   };
-  const takenFor = (fee: bigint, source: FeeFromAmount) => source.sale?.sold ?? fee;
+  const takenFor = (fee: bigint, source: ForwardedFee) => source.sale?.sold ?? fee;
   /** The same for terms already made: what they keep from the recipient. */
   const takenBy = (terms: FeeTerms) => (terms.sold > 0n ? terms.sold : terms.fee);
 
-  /** Where a payment's relayers are paid from: a separate private ETH note, or the amount itself. */
-  type PaidFrom = 'note' | 'amount';
-  type PaymentPlan = SpendPlan & { from: PaidFrom; ownFee: OwnFee | null };
-
-  /**
-   * Plans a payment and picks where its relayer fee comes from. A withdrawal pays out of the amount whenever the token
-   * can, so accounts with and without a private ETH note look alike; a send prefers the note, which keeps its token
-   * hidden (ADR-0049 T6).
-   */
-  const planPayment = (
-    kind: 'send' | 'withdraw',
-    token: LocalToken,
-    amount: bigint,
-    fee: bigint,
-  ): PaymentPlan => {
-    const plan = (relay?: FeeLaneTerms) => {
-      const params = { token: tokenAddress(token), amount, ...(relay && { relay }) };
-      return kind === 'send' ? builder.planSend(params) : builder.planWithdraw(params);
-    };
-    const fromNote = (): PaymentPlan => ({
-      ...plan(fee > 0n ? { relayerFee: fee } : undefined),
-      from: 'note',
-      ownFee: null,
-    });
-    const source = knownFeeIn(token, fee);
-    if (!source) return fromNote();
-
-    const show = (value: bigint) => fromUnits(value, decimalsOf(token));
-    const each = feePartOf(fee, source);
-    const fromAmount = (): PaymentPlan => {
-      try {
-        const spend = plan({ relayerFee: fee, fromAmount: source });
-        const payers = spend.merges + (kind === 'send' ? 1 : 0);
-        return {
-          ...spend,
-          from: 'amount',
-          ownFee: {
-            fromPaid: kind === 'withdraw' ? show(takenFor(fee, source)) : 0,
-            onTop: show(each * BigInt(payers)),
-          },
-        };
-      } catch (e) {
-        if (!(e instanceof InsufficientFundsError) || amount > scanner.balance(assetOf(token)))
-          throw e;
-        throw new NotPossibleError(
-          settling(token)
-            ? 'Your last transaction is still settling'
-            : 'Leave a little for the relayer fee',
-          { cause: e },
-        );
-      }
-    };
-    if (kind === 'withdraw') {
-      if (takenFor(fee, source) < amount - moorFeeOf(amount)) return fromAmount();
-      try {
-        return fromNote();
-      } catch (e) {
-        if (!(e instanceof FeeNoteError)) throw e;
-        throw new NotPossibleError('The relayer fee is more than that', { cause: e });
-      }
-    }
-    try {
-      return fromNote();
-    } catch (e) {
-      if (!(e instanceof FeeNoteError)) throw e;
-      return fromAmount();
-    }
-  };
-  const localPlan = ({ notes, merges, mixesLabels, ownFee }: PaymentPlan): LocalPlan => ({
-    notes,
-    merges,
-    mixesLabels,
-    ownFee,
+  const planPayment = paymentPlanner<ForwardedFee>({
+    builder,
+    scanner,
+    tokenAddress,
+    assetOf,
+    decimalsOf,
+    settling,
+    feeIn: knownFeeIn,
+    takenFor,
   });
 
   /** A relayer's terms for one transaction, with the sale that pays them when they come out of the amount. */
@@ -1091,12 +960,6 @@ export async function openLocalPool(
     return { proofSeconds, ...sent, relayer: null, proofs: 1, tx };
   };
 
-  /** Reads the balance back. What was sent is mined by now, so failing here is not a failure to send. */
-  const readBack = async (progress: Progress) => {
-    progress('Syncing your balance');
-    await scanner.sync().catch(() => undefined);
-  };
-
   /** Notes a relayer that sent around the relay router, so its stake burn was skipped (ADR-0043 F3). */
   const checkRoute = async (hash: Hex, relayer: string) => {
     if (!router) return;
@@ -1286,57 +1149,17 @@ export async function openLocalPool(
       return relayedRun(progress, build, relay);
     });
 
-  /** Waits until the note a merge made can be spent. The scanner stays behind the head, so it is not there at once. */
-  const settled = async (progress: Progress, tx: PreparedTransaction, fromWallet: boolean) => {
-    await readBack(progress);
-    const spends = new Set(tx.spends.map((n) => n.nullifier));
-    if (!scanner.notes().some((n) => spends.has(n.nullifier))) return;
-    // Said here, since the wallet asking a second time would otherwise look like a mistake.
-    const next = fromWallet ? ', then confirm once more' : '';
-    const stop = countDown(scanDelay(chain), (left) => progress(`${left}${next}`));
-    try {
-      await waitUntilSeen({ scanner, pollMs: seenPollMs, timeoutMs: SEEN_TIMEOUT_MS }, tx);
-    } catch (e) {
-      throw new NotPossibleError(
-        `Your notes were combined, but Moor can’t see the new one yet. Try again in ${waitText(chain.id)}.`,
-        { cause: e },
-      );
-    } finally {
-      stop();
-    }
-  };
-
-  /**
-   * Merges first when the payment needs more than two notes (each merge a full transaction the scanner must see
-   * before the next), then the payment itself. Every step is sent the same way as the payment.
-   */
-  const pay = async <P extends Pick<SpendPlan, 'merges' | 'needs'>>(
-    progress: Progress,
-    plan: () => P,
-    merge: (plan: P, relay?: FeeLaneTerms) => Promise<PreparedTransaction>,
-    build: (plan: P, relay?: FeeLaneTerms) => Promise<PreparedTransaction>,
-    relay?: LocalRelay | null,
-    onStep?: (step: SwapStep) => void,
-  ): Promise<Sent> => {
-    let seconds = 0;
-    let step = 0;
-    let left = planned(plan);
-    while (left.merges > 0) {
-      step++;
-      const [index, total, now] = [step, step + left.merges - 1, left];
-      onStep?.({ phase: 'merge', index, total });
-      const note = (text: string) =>
-        progress(`Combining your balance (${index} of ${total}): ${text}`);
-      const merged = await runOne(note, (terms) => merge(now, terms), relay);
-      seconds += merged.proofSeconds;
-      await settled(note, merged.tx, !relay);
-      // Planned again before each step: a merge that paid its own relayer leaves less to cover, and prices move.
-      left = planned(plan);
-    }
-    const last = left;
-    const done = await runOne(progress, (terms) => build(last, terms), relay);
-    return { ...done, proofSeconds: done.proofSeconds + seconds, proofs: step + 1 };
-  };
+  const { pay, followUp } = paymentSteps({
+    chain,
+    scanSeconds: scanDelay(chain),
+    pollMs: chain.id === 'local' ? 250 : 1_000,
+    scanner,
+    builder,
+    runOne,
+    planned,
+    fromAmount: async (token, terms) => (await paidFrom('amount', token, terms)).relay,
+    isClosed: () => closed,
+  });
 
   const swapParams = (p: LocalSwapParams, forSwap = false, feeInRoute = 0n) => ({
     tokenIn: tokenAddress(p.from),
@@ -1410,128 +1233,6 @@ export async function openLocalPool(
       throw new NotPossibleError('Keep a little for the relayer fees');
   };
 
-  /**
-   * Pays the swap's recipients that did not fit in its proof, one follow-up private send per three, each sent the
-   * same way as the swap. A failure leaves the swap done and hands back a retry for the recipients still unpaid.
-   *
-   * Provisional: ADR-0030 leaves open how follow-up sends are ordered and retried. Here they go in the order entered,
-   * share the swap's relayer draw, wait up to five minutes each to be seen, and are retried only when the user asks.
-   * A retry first syncs and crosses off every recipient a follow-up of this swap already paid, and waits while an
-   * earlier send may still land (its notes held), so nobody is paid twice.
-   */
-  const followUp = async (
-    swapTx: PreparedTransaction,
-    /** The token bought, which is what these sends move. */
-    token: LocalToken,
-    swapDone: Done,
-    progress: Progress,
-    relay: LocalRelay | null | undefined,
-    onStep?: (step: SwapStep) => void,
-  ): Promise<Done> => {
-    const owed = swapTx.swap?.followUps ?? [];
-    if (owed.length === 0) return swapDone;
-    await readBack(progress);
-    const total = Math.ceil(owed.length / 3);
-    let done = swapDone;
-    let sent = 0;
-    // A follow-up send that failed but may still land: no retry while its notes are held and unspent.
-    let inFlight: PreparedTransaction | undefined;
-
-    /** The owed recipients no follow-up of this swap has paid yet, read from the outgoing payments the scanner found. */
-    const notPaidYet = (): PlannedPayment[] => {
-      const record = scanner.swaps().find((s) => s.commitment === swapTx.commitments[0]);
-      if (!record) return [...owed];
-      const paid = new Map<string, number>();
-      for (const p of scanner.sent()) {
-        if (!p.followUp || p.swap !== record.position) continue;
-        const key = `${p.recipient}:${p.value}`;
-        paid.set(key, (paid.get(key) ?? 0) + 1);
-      }
-      return owed.filter((p) => {
-        const key = `${encodeAddress(p.to)}:${p.amount}`;
-        const count = paid.get(key) ?? 0;
-        if (count > 0) paid.set(key, count - 1);
-        return count === 0;
-      });
-    };
-
-    const mayStillLand = (tx: PreparedTransaction) => {
-      const unspent = new Set(scanner.notes().map((n) => n.nullifier));
-      const now = BigInt(Math.floor(Date.now() / 1000));
-      const holds = builder.holds;
-      return tx.spends.some(
-        (n) => unspent.has(n.nullifier) && (holds.get(n.nullifier) ?? 0n) >= now,
-      );
-    };
-
-    const attempt = async (
-      pending: readonly PlannedPayment[],
-      progressNow: Progress,
-    ): Promise<Done> => {
-      const first = total - Math.ceil(pending.length / 3);
-      try {
-        await payFollowUps({
-          builder,
-          scanner,
-          swap: { ...swapTx, swap: { ...swapTx.swap!, followUps: pending } },
-          pollMs: seenPollMs,
-          timeoutMs: SEEN_TIMEOUT_MS,
-          submit: async (prepareSend) => {
-            const index = first + sent + 1;
-            onStep?.({ phase: 'followUp', index, total });
-            // The review's step list names the send; the button keeps the short note so it fits a phone.
-            const step = await runOne(
-              progressNow,
-              async (terms) => {
-                try {
-                  return await prepareSend(terms);
-                } catch (e) {
-                  if (!(e instanceof FeeNoteError)) throw e;
-                  return prepareSend((await paidFrom('amount', token, terms)).relay);
-                }
-              },
-              relay,
-            );
-            await readBack(progressNow);
-            done = {
-              ...done,
-              proofSeconds: done.proofSeconds + step.proofSeconds,
-              proofs: done.proofs + 1,
-              txHash: step.txHash,
-            };
-          },
-          onSent: () => {
-            sent++;
-          },
-        });
-        return done;
-      } catch (e) {
-        if (!(e instanceof FollowUpError)) throw e;
-        sent = 0;
-        inFlight = e.prepared;
-        throw new FollowUpsUnpaidError(done, e.remaining.length, retry, inFlight !== undefined, {
-          cause: e.cause ?? e,
-        });
-      }
-    };
-
-    const retry = async (progressNow: Progress): Promise<Done> => {
-      progressNow('Checking who is already paid');
-      await untilAnswered(() => scanner.sync(), {
-        wanted: () => !closed,
-        onMiss: () => progressNow(silentLine(chain.name)),
-      });
-      const pending = notPaidYet();
-      if (inFlight && mayStillLand(inFlight))
-        throw new FollowUpsUnpaidError(done, pending.length, retry, true);
-      inFlight = undefined;
-      if (pending.length === 0) return done;
-      return attempt(pending, progressNow);
-    };
-
-    return attempt(owed, progress);
-  };
-
   await namedTokens;
   opened = true;
   onSilent = () => undefined;
@@ -1597,141 +1298,14 @@ export async function openLocalPool(
     /** The chain's newest block, which the scan stays behind. */
     head: async () => Number(await client.getBlockNumber({ cacheTime: 0 })),
     isClosed: () => closed,
-    /** Payments sent to a Moor address, this account's own included, newest first. */
-    sent: (): LocalSent[] => {
-      const swapped = new Set(scanner.swaps().map((s) => s.blockNumber));
-      const toSelf = scanner.paidToSelf().map((n) => ({
-        ...n,
-        recipient: mainAddress,
-        value: n.note.value,
-        assetId: n.note.assetId,
-        swap: swapped.has(n.blockNumber) ? n.position : undefined,
-      }));
-      return [...scanner.sent(), ...toSelf]
-        .sort((a, b) => b.position - a.position)
-        .flatMap((p) => {
-          const token = assetMap().get(p.assetId);
-          if (!token) return [];
-          return [
-            {
-              id: `sent-${p.position}`,
-              to: p.recipient,
-              amount: fromUnits(p.value, decimalsOf(token)),
-              token,
-              time: seconds(p.time),
-              block: Number(p.blockNumber),
-              ...(p.transactionHash && { hash: p.transactionHash }),
-              viaSwap: p.swap !== undefined,
-            },
-          ];
-        });
-    },
-    /** Payments to this account's Moor address, newest first. */
-    received: (): LocalReceived[] => {
-      const settled = [
-        ...scanner.notes({ includeSpent: true }).filter((n) => n.received),
-        ...scanner.paidToSelf(),
-      ]
-        .sort((a, b) => a.position - b.position)
-        .map((n) => ({ ...n, value: n.note.value, assetId: n.note.assetId, pending: false }));
-      const ahead = incoming
-        .filter((p) => p.blockNumber >= scanner.next)
-        .map((p) => ({ ...p, pending: true }));
-      return [...settled, ...ahead].reverse().flatMap((p) => {
-        const token = assetMap().get(p.assetId);
-        if (!token) return [];
-        return [
-          {
-            id: `recv-${p.position}`,
-            pending: p.pending,
-            amount: fromUnits(p.value, decimalsOf(token)),
-            token,
-            time: seconds(p.time),
-            block: Number(p.blockNumber),
-            ...(p.transactionHash && { hash: p.transactionHash }),
-          },
-        ];
-      });
-    },
-    /** This account's Private Swaps, newest first. */
-    swaps: (): LocalSwap[] =>
-      scanner
-        .swaps()
-        .reverse()
-        .flatMap((s) => {
-          const from = tokenOf(s.tokenIn);
-          const to = tokenOf(s.tokenOut);
-          if (!from || !to) return [];
-          return [
-            {
-              id: `swap-${s.position}`,
-              from,
-              to,
-              entered: fromUnits(s.amountIn + s.swapFee, decimalsOf(from)),
-              amountOut: fromUnits(s.amountOut, decimalsOf(to)),
-              kept: fromUnits(s.kept, decimalsOf(to)),
-              swapFee: fromUnits(s.swapFee, decimalsOf(from)),
-              time: seconds(s.time),
-              block: Number(s.blockNumber),
-              ...(s.transactionHash && { hash: s.transactionHash }),
-            },
-          ];
-        }),
-    /** This account's deposits and withdrawals, newest first. */
-    transfers: (): LocalTransfer[] => {
-      const waiting = new Set(scanner.openWithdrawals().map((w) => w.account));
-      return scanner
-        .transfers()
-        .reverse()
-        .flatMap((t) => {
-          const token = tokenOf(t.token);
-          if (!token) return [];
-          return [
-            {
-              id: `move-${t.position}`,
-              kind: t.kind === 'deposit' ? 'Deposit' : 'Withdraw',
-              token,
-              amount: fromUnits(t.amount, decimalsOf(token)),
-              moorFee: fromUnits(t.fee, decimalsOf(token)),
-              wallet: t.account,
-              ...(t.via && waiting.has(t.via) && { waitingAt: t.via }),
-              time: seconds(t.time),
-              block: Number(t.blockNumber),
-              ...(t.transactionHash && { hash: t.transactionHash }),
-            },
-          ];
-        });
-    },
-    /**
-     * What each of this account's transactions did to its private balance, oldest first: what it added less what it
-     * spent, per token, so a payment and its change count once and a merge counts as nothing. Null while a note has
-     * no block time, since the balance at a moment is then unknown.
-     */
-    moves: (): Move[] | null => {
-      const assets = assetMap();
-      const swapped = new Set(scanner.swaps().map((s) => s.time));
-      const net = new Map<string, { time: bigint; token: LocalToken; units: bigint }>();
-      const add = (time: bigint, token: LocalToken, units: bigint) => {
-        const key = `${time}:${token}`;
-        net.set(key, { time, token, units: (net.get(key)?.units ?? 0n) + units });
-      };
-      for (const n of scanner.notes({ includeSpent: true })) {
-        const token = assets.get(n.note.assetId);
-        if (!token || n.note.value === 0n) continue;
-        if (n.time === undefined || (n.spent && n.spentTime === undefined)) return null;
-        add(n.time, token, n.note.value);
-        if (n.spentTime !== undefined) add(n.spentTime, token, -n.note.value);
-      }
-      return [...net.values()]
-        .filter((m) => m.units !== 0n)
-        .sort((a, b) => Number(a.time - b.time))
-        .map((m) => ({
-          t: Number(m.time) * 1000,
-          symbol: m.token,
-          amount: fromUnits(m.units, decimalsOf(m.token)),
-          swap: swapped.has(m.time),
-        }));
-    },
+    ...accountHistory({
+      scanner,
+      mainAddress,
+      assets: assetMap,
+      tokenOf,
+      decimalsOf,
+      incoming: () => incoming,
+    }),
     /**
      * The block and gas of a transaction this account just sent or had relayed. Only ever asked for the hash of the
      * user's own action, which the RPC already saw submitted, so it tells the RPC nothing new.
@@ -2084,58 +1658,6 @@ async function discoverTokens(client: PublicClient, chain: PoolChain, poolAddres
     if (known(address)) continue;
     const token = await readToken(client, address).catch(() => null);
     if (token) addCustomToken(chain.id, token);
-  }
-}
-
-/**
- * Resumes the saved scan, or starts over when it cannot be used: a restarted local chain redeploys the pool at the
- * same address, so the old chain's scan opens and must be thrown away. Everything the store holds is found again on
- * chain; only the time of the rescan is lost.
- */
-async function openScan(
-  keys: ShieldedKeys,
-  domain: bigint,
-  { source, onSpare }: PoolHistory,
-  findNotes: NoteFinder,
-  storeOptions: IndexedDbStoreOptions,
-  chain: PoolChain,
-) {
-  const attempt = async () => {
-    const store = await IndexedDbStore.open(storeOptions);
-    try {
-      const scanner = await Scanner.open({
-        keys,
-        domain,
-        source,
-        store,
-        confirmations: chain.confirmations,
-        settledAfter: chain.settledAfter,
-        startBlock: chain.fromBlock,
-        ahead: source,
-        saveEvery: chain.saveEvery,
-        findNotes,
-        mainDiversifier: mainDiversifierOf(keys),
-      });
-      await scanner.sync();
-      return { store, scanner };
-    } catch (e) {
-      store.close();
-      throw e;
-    }
-  };
-  try {
-    return await attempt();
-  } catch (e) {
-    // Another tab saved first: its pages are good, read them again.
-    if (e instanceof StoreConflictError) return attempt();
-    // A saved scan the chain has since moved away from either has a root the pool never had, or stops fitting the
-    // events that follow it.
-    const mismatch = e instanceof StaleStoreError || e instanceof ScanIntegrityError;
-    if (!mismatch && !(e instanceof StoreError)) throw e;
-    // Only the main node's word is enough to throw a scan away: the spare one may just be some blocks behind.
-    if (mismatch && onSpare()) throw new NoAnswerError(e.message, { cause: e });
-    await IndexedDbStore.delete(storeOptions);
-    return attempt();
   }
 }
 

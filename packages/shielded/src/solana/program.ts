@@ -14,6 +14,9 @@ import { concatBytes, u16, u64, u8, word } from './layout';
 import type { AccountMeta, Instruction } from './message';
 import { KIND, tradedMint } from './payload';
 import type { DecodedPayload, Payload, RouteAccount } from './payload';
+import type { SolanaRpc } from './rpc';
+import { readPool } from './state';
+import type { PoolState } from './state';
 
 /** One pool of the program, with everything that never changes about it. */
 export interface PoolRef {
@@ -21,6 +24,20 @@ export interface PoolRef {
   pool: SolanaAddress;
   tree: SolanaAddress;
   feeRecipient: SolanaAddress;
+}
+
+/** Everything about a pool that its own account says. The program and the pool's address are the caller's to know. */
+export async function loadPool(
+  rpc: Pick<SolanaRpc, 'account'>,
+  program: SolanaAddress,
+  pool: SolanaAddress,
+): Promise<{ ref: PoolRef; state: PoolState }> {
+  const account = await rpc.account(pool);
+  if (!account || account.owner !== program) {
+    throw new Error('there is no Moor Pool at this address');
+  }
+  const state = readPool(account.data);
+  return { ref: { program, pool, tree: state.tree, feeRecipient: state.feeRecipient }, state };
 }
 
 const TAG = {
