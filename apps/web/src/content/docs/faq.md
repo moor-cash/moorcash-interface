@@ -4,7 +4,7 @@ description: Short answers to the questions people ask most.
 slug: faq
 group:
 order: 10
-updated: 2026-12-28
+updated: 2026-12-29
 ---
 
 # FAQ
@@ -15,7 +15,7 @@ Yes, on Robinhood Chain, for ETH, USDG and any token with a Uniswap pool there. 
 
 ## Which chains will Moor support?
 
-Robinhood Chain is open. Base, Ethereum, Arbitrum, Optimism and BNB Chain come next. No chain counts as supported until its tests pass. See [Supported chains](/docs/supported-chains).
+We want Moor on every chain. Robinhood Chain is open today. Base, Ethereum and BNB Chain come next, and more will follow. No chain counts as supported until its tests pass. See [Supported chains](/docs/supported-chains).
 
 ## Does Moor hold my money?
 
