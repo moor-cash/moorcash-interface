@@ -3,7 +3,7 @@ import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 
 import { encodeFunctionData, getAddress, zeroAddress, zeroHash } from 'viem';
 import type { Hex } from 'viem';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { moorPoolAbi } from '@moor/contracts';
 
@@ -759,6 +759,87 @@ describe('RelayClient', () => {
       const req = request();
       await expect(client([failing, next]).submit(req)).rejects.toMatchObject(wentThrough);
       expect(req.released).toEqual([]);
+    });
+
+    describe('and the next relayer charges more', () => {
+      const asks = (answer: boolean) => {
+        const confirmFeeIncrease = vi.fn(() => Promise.resolve(answer));
+        return { randomBelow: scripted([0n]), price: 5n, confirmFeeIncrease };
+      };
+
+      it('does not ask for the higher fee once it is on chain', async () => {
+        const failing = await relayer(5n, (_req, body, res) => {
+          land(body);
+          json(res, 503, NO);
+        });
+        const dear = await relayer(100n, accepting());
+        const req = request();
+        const options = asks(true);
+        await expect(client([failing, dear], [], 2_000, options).submit(req)).rejects.toMatchObject(
+          wentThrough,
+        );
+        expect(options.confirmFeeIncrease).not.toHaveBeenCalled();
+        expect(req.released).toEqual([]);
+        expect(dear.posts).toHaveLength(0);
+      });
+
+      it('finds it when it arrives while the user makes up their mind', async () => {
+        let arrive = () => {};
+        const failing = await relayer(5n, (_req, body, res) => {
+          arrive = () => land(body);
+          json(res, 503, NO);
+        });
+        const dear = await relayer(100n, accepting());
+        const req = request();
+        const options = {
+          ...asks(false),
+          confirmFeeIncrease: () => {
+            arrive();
+            return Promise.resolve(false);
+          },
+        };
+        await expect(client([failing, dear], [], 2_000, options).submit(req)).rejects.toMatchObject(
+          wentThrough,
+        );
+        expect(req.released).toEqual([]);
+      });
+
+      it('finds it when the version proved for the higher fee meets spent notes', async () => {
+        let arrive = () => {};
+        const failing = await relayer(5n, (_req, body, res) => {
+          arrive = () => land(body);
+          json(res, 503, NO);
+        });
+        const dear = await relayer(100n, (_req, _body, res) => {
+          setTimeout(arrive, 15);
+          json(res, 422, SPENT);
+        });
+        const req = request();
+        await expect(
+          client([failing, dear], [], 2_000, asks(true)).submit(req),
+        ).rejects.toMatchObject(wentThrough);
+        // Freed only to be proved again with; the second version's stay held.
+        expect(req.released).toEqual([5n]);
+      });
+
+      it('finds it when proving again fails for want of the notes it spent', async () => {
+        let arrive = () => {};
+        const failing = await relayer(5n, (_req, body, res) => {
+          arrive = () => land(body);
+          json(res, 503, NO);
+        });
+        const dear = await relayer(100n, accepting());
+        const req = request();
+        const prepare = req.prepare.bind(req);
+        req.prepare = (terms) => {
+          if (terms.relayerFee === 5n) return prepare(terms);
+          arrive();
+          return Promise.reject(new Error('not enough'));
+        };
+        await expect(
+          client([failing, dear], [], 2_000, asks(true)).submit(req),
+        ).rejects.toMatchObject(wentThrough);
+      });
     });
 
     it('frees the notes when another transaction spent them', async () => {

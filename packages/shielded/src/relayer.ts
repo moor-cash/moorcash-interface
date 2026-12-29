@@ -325,6 +325,7 @@ export class RelayClient {
     for (const [index, { relayer, fee }] of candidates.entries()) {
       const attempt = index + 1;
       if (fee > acceptedFee) {
+        await this.failIfLanded(turnedDown);
         const confirmed = await this.confirmIncrease({
           previousFee: acceptedFee,
           newFee: fee,
@@ -335,6 +336,7 @@ export class RelayClient {
             const landed = await this.landed(attempts);
             if (landed) return landed;
           }
+          await this.failIfLanded(turnedDown);
           if (tx && !maybeSent) request.release?.(tx);
           throw new RelayError(
             'fee_increase_declined',
@@ -345,9 +347,13 @@ export class RelayClient {
       }
       if (tx === undefined || tx.fees.relayerFee !== fee) {
         this.emit({ type: 'preparing', relayer, fee, attempt });
+        await this.failIfLanded(turnedDown);
         // Freed so that proving again can pick the same notes; checkSameNotes makes sure it did.
         if (tx) request.release?.(tx);
-        const next = await request.prepare({ relayerFee: fee });
+        const next = await request.prepare({ relayerFee: fee }).catch(async (error: unknown) => {
+          await this.failIfLanded(turnedDown);
+          throw error;
+        });
         try {
           checkPrepared(next, fee);
           checkSameNotes(next, attempts);
@@ -376,7 +382,7 @@ export class RelayClient {
             this.emit({ type: 'failover', relayer, error });
             continue;
           }
-          if (turnedDown.has(tx) && saysSpent(error)) await this.failIfLanded(tx, LANDED_LOOKS);
+          if (saysSpent(error)) await this.failIfLanded(turnedDown, LANDED_LOOKS);
           request.release?.(tx);
           throw error;
         }
@@ -396,11 +402,12 @@ export class RelayClient {
         // No answer is not a no: the relayer may have the transaction and send it.
         current.silent = !current.ack && isSilence(relayError);
         if (current.silent) maybeSent = true;
+        const looks = saysSpent(relayError) ? LANDED_LOOKS : 1;
         if (maybeSent) {
-          const landed = await this.landed(attempts);
+          const landed = await this.landed(attempts, looks);
           if (landed) return landed;
-        } else if (turnedDown.has(tx) && saysSpent(relayError)) {
-          await this.failIfLanded(tx, LANDED_LOOKS);
+        } else if (looks > 1) {
+          await this.failIfLanded(turnedDown, looks);
         }
         turnedDown.add(tx);
         last = relayError;
@@ -413,7 +420,7 @@ export class RelayClient {
           attempts.pop();
           this.emit({ type: 'busy', relayer, error: relayError });
           await sleep(spread(pause));
-          await this.failIfLanded(tx);
+          await this.failIfLanded(turnedDown);
           candidates.push({ relayer, fee });
           continue;
         }
@@ -429,7 +436,7 @@ export class RelayClient {
       last = answer;
     }
     if (tx && !attempts.some((a) => a.silent || a.ack)) {
-      if (turnedDown.has(tx)) await this.failIfLanded(tx);
+      await this.failIfLanded(turnedDown);
       request.release?.(tx);
     }
     throw last ?? new RelayError('unknown', 'no relayer accepted the transaction');
@@ -591,29 +598,34 @@ export class RelayClient {
    * answer was lost has no known hash, so its relayer is asked for it. Where that stays silent, the client reports
    * `unknown_outcome` and the app rescans instead of offering a retry.
    */
-  private async landed(attempts: readonly Attempt[]): Promise<RelayResult | undefined> {
-    const versions = [...new Set(attempts.map((a) => a.tx))];
-    for (const version of versions) {
-      if (!(await this.spent(version))) continue;
-      const accepted = attempts.find((a) => a.tx === version && a.ack);
-      if (accepted?.ack) {
-        return { relayer: accepted.relayer, ...accepted.ack, tx: version };
-      }
-      // Whoever sent it still knows its hash, and answers the same transaction with the job it had.
-      for (const { relayer } of attempts.filter((a) => a.tx === version && a.silent)) {
-        const ack = await this.post(relayer, version).catch(() => undefined);
-        if (ack) return { relayer, ...ack, tx: version };
-      }
-      throw wentThrough();
+  private async landed(attempts: readonly Attempt[], looks = 1): Promise<RelayResult | undefined> {
+    const version = await this.findLanded(new Set(attempts.map((a) => a.tx)), looks);
+    if (!version) return undefined;
+    const accepted = attempts.find((a) => a.tx === version && a.ack);
+    if (accepted?.ack) {
+      return { relayer: accepted.relayer, ...accepted.ack, tx: version };
     }
-    return undefined;
+    // Whoever sent it still knows its hash, and answers the same transaction with the job it had.
+    for (const { relayer } of attempts.filter((a) => a.tx === version && a.silent)) {
+      const ack = await this.post(relayer, version).catch(() => undefined);
+      if (ack) return { relayer, ...ack, tx: version };
+    }
+    throw wentThrough();
+  }
+
+  private async failIfLanded(versions: ReadonlySet<PreparedTransaction>, looks = 1): Promise<void> {
+    if (await this.findLanded(versions, looks)) throw wentThrough();
   }
 
   /** `looks` more than one where someone else saw it land: the node read here can be some blocks behind theirs. */
-  private async failIfLanded(tx: PreparedTransaction, looks = 1): Promise<void> {
+  private async findLanded(
+    versions: ReadonlySet<PreparedTransaction>,
+    looks: number,
+  ): Promise<PreparedTransaction | undefined> {
+    if (versions.size === 0) return undefined;
     for (let look = 1; ; look++) {
-      if (await this.spent(tx)) throw wentThrough();
-      if (look === looks) return;
+      for (const version of versions) if (await this.spent(version)) return version;
+      if (look === looks) return undefined;
       await sleep(this.options.pollIntervalMs ?? 1_000);
     }
   }
