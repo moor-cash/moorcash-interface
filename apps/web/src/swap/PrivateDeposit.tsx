@@ -10,6 +10,7 @@ import {
   PRIVATE_BALANCE,
   type Symbol,
   usdOf,
+  shortAmount,
 } from '../lib/market';
 import { depositedText } from '../lib/catchUp';
 import { plainSymbol } from '../lib/tokens';
@@ -23,7 +24,7 @@ import { Reveal } from '../components/Presence';
 import { feeSummary } from './privacy';
 import { useDepositAhead } from './proofAhead';
 import { ActionButton, Details, FeeCell, TradeSummary } from './parts';
-import { resultAmount, useInlineRun } from './inlineRun';
+import { useInlineRun } from './inlineRun';
 import { visibleRow, walletGasRow } from './rows';
 import { takeDepositPick } from './connect';
 import { TokenAmount } from '../components/figures/TokenAmount';
@@ -102,7 +103,7 @@ export function PrivateDeposit() {
       to: PRIVATE_BALANCE,
       moorFee: paid(moorFee, token),
     };
-    const result = depositedText(`${resultAmount(arrives)} ${token}`, chain);
+    const result = depositedText(`${shortAmount(arrives)} ${token}`, chain);
     run.start(
       async (progress) => {
         await local.run((pool) => pool.deposit(localToken(token), amount, progress), entry);
