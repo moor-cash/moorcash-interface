@@ -4,16 +4,22 @@ import {
   deriveShieldedKeys,
   evmChain,
   moorFeeOf,
+  parseSolanaOrderMemos,
   solanaOrderAddress,
+  solanaOrderMemos,
   type PreparedTransaction,
   type SolanaOrderTerms,
 } from '@moor/shielded';
-import { moorSolanaOrdersAbi } from '@moor/contracts';
+import { moorPoolAbi, moorSolanaOrdersAbi } from '@moor/contracts';
 import {
+  decodeFunctionData,
   encodeAbiParameters,
   encodeEventTopics,
+  encodeFunctionData,
+  getAbiItem,
   getAddress,
   zeroAddress,
+  type AbiParameter,
   type Address,
   type Hex,
 } from 'viem';
@@ -94,6 +100,22 @@ const placedLog = (account: Address, take: bigint) => ({
   ),
 });
 
+/** The emptiest value a contract takes for a parameter: what a refund's deposit says inside is not this test's business. */
+const blank = (p: AbiParameter): unknown => {
+  const list = /^(.*)\[(\d*)\]$/.exec(p.type);
+  if (list) return Array.from({ length: Number(list[2]) }, () => blank({ ...p, type: list[1]! }));
+  if ('components' in p)
+    return Object.fromEntries(p.components.map((c: AbiParameter) => [c.name, blank(c)]));
+  if (p.type === 'address') return zeroAddress;
+  if (p.type === 'bytes') return '0x';
+  return p.type.startsWith('bytes') ? `0x${'00'.repeat(Number(p.type.slice(5)))}` : 0n;
+};
+const DEPOSIT = encodeFunctionData({
+  abi: moorPoolAbi,
+  functionName: 'transact',
+  args: getAbiItem({ abi: moorPoolAbi, name: 'transact' }).inputs.map(blank) as never,
+});
+
 function setup({
   placed = true,
   fee = 0n,
@@ -103,6 +125,7 @@ function setup({
   const held = new Map<string, bigint>();
   const transfers: unknown[] = [];
   const sent: { to: Address; data: Hex }[] = [];
+  const deposits: { token: Address; amount: bigint }[] = [];
   const read = {
     readContract: ({ functionName, address, args }: Record<string, unknown>) => {
       if (functionName === 'globalFixedNativeFee') return Promise.resolve(BRIDGE_FEE);
@@ -125,6 +148,11 @@ function setup({
         made.push(terms);
         return Promise.resolve({ solanaOrder: { orders, terms } } as PreparedTransaction);
       },
+      deposit: (what: { token: Address; amount: bigint }) => {
+        deposits.push(what);
+        return Promise.resolve({ data: DEPOSIT, extData: { deadline: 99n } });
+      },
+      release: () => undefined,
     } as never,
     tokenAddress: (t) => TOKENS[t]!.address,
     tokenOf: (a) => Object.keys(TOKENS).find((t) => TOKENS[t]!.address === a) ?? null,
@@ -136,7 +164,7 @@ function setup({
       Promise.resolve({ ...route(from, to, amount), ...(hops && { hops }) }),
     planPayment: () => ({}) as never,
     pay: async (_progress, _plan, _merge, build) => {
-      const tx = await build({} as never, fee ? ({ relayerFee: fee }) : undefined);
+      const tx = await build({} as never, fee ? { relayerFee: fee } : undefined);
       return { tx, txHash: HASH } as never;
     },
     mergeFor: () => () => Promise.reject(new Error('no merges here')),
@@ -153,7 +181,28 @@ function setup({
     },
     isClosed: () => false,
   });
-  return { engine, made, held, transfers, sent };
+  /** What a later scan finds of the last order, and what is at its address by then. */
+  const later = (at: { native?: bigint; usdg?: bigint }) => {
+    const terms = made.at(-1)!;
+    const account = solanaOrderAddress(orders, terms);
+    held.set(`${zeroAddress}:${account}`, at.native ?? 0n);
+    held.set(`${USDG}:${account}`, at.usdg ?? 0n);
+    transfers.splice(0, transfers.length, {
+      kind: 'withdrawal',
+      account,
+      token: terms.token,
+      amount: ETH,
+      transactionHash: HASH,
+      // A note's memo is always whole, so the last part of the terms is filled up.
+      order: parseSolanaOrderMemos(
+        solanaOrderMemos(CONTRACT, terms).map((m) =>
+          Uint8Array.from({ length: 64 }, (_, i) => m[i] ?? 0),
+        ),
+      ),
+    });
+    return account;
+  };
+  return { engine, made, later, sent, deposits };
 }
 
 describe('a swap to Solana', () => {
@@ -240,6 +289,57 @@ describe('a swap to Solana', () => {
     expect(done).toMatchObject({ bought: 0, arrived: false });
     expect(done.waiting).toBe(solanaOrderAddress(orders, s.made[0]!));
     expect(s.engine.endOf(done.waiting!)).toBeNull();
+  });
+});
+
+describe('money that did not arrive', () => {
+  const swap = async (s: ReturnType<typeof setup>) => {
+    const quoted = (await s.engine.quote('ETH', '1', SOL, 0.005, 0))!;
+    await s.engine.swap(
+      { from: 'ETH', amount: '1', to: WALLET, slippage: 0.005, quote: quoted },
+      () => undefined,
+    );
+  };
+  /** The native coin a refund gives its sender. */
+  const feeOf = (s: ReturnType<typeof setup>) => {
+    const call = decodeFunctionData({ abi: moorSolanaOrdersAbi, data: s.sent[0]!.data });
+    return call.functionName === 'refundToPool' ? call.args[4] : undefined;
+  };
+
+  it('puts back what the order gave, not the bridge fee that came back beside it', async () => {
+    const s = setup();
+    bridgeStatus = 'ClaimedOrderCancel';
+    await swap(s);
+    const id = s.later({ native: BRIDGE_FEE, usdg: 2_990_000_000n });
+    expect(await s.engine.open()).toMatchObject([
+      { id, state: 'returned', from: 'ETH', back: { amount: 2_990, token: 'USDG' } },
+    ]);
+    await s.engine.takeBack(id, () => undefined);
+    expect(s.deposits).toEqual([{ token: USDG, amount: 2_990_000_000n }]);
+    expect(feeOf(s)).toBe(BRIDGE_FEE);
+    expect(s.engine.endOf(id)).toBe('back');
+  });
+
+  it('puts back what was withdrawn when nobody placed the order, whatever else was sent there', async () => {
+    const s = setup({ placed: false });
+    await swap(s);
+    const id = s.later({ native: ETH, usdg: 1n });
+    expect(await s.engine.open()).toMatchObject([{ id, state: 'waiting' }]);
+    await s.engine.takeBack(id, () => undefined);
+    expect(s.deposits).toEqual([{ token: zeroAddress, amount: ETH }]);
+    expect(feeOf(s)).toBe(0n);
+  });
+
+  it('is not listed once it is gone, and is again if a slow node had missed it', async () => {
+    const s = setup();
+    bridgeStatus = 'ClaimedOrderCancel';
+    await swap(s);
+    const id = s.later({ native: 1n });
+    expect(await s.engine.open()).toEqual([]);
+    expect(s.engine.endOf(id)).toBe('back');
+    s.later({ usdg: 5n });
+    expect(await s.engine.open()).toMatchObject([{ id, state: 'returned' }]);
+    expect(s.engine.endOf(id)).toBeNull();
   });
 });
 

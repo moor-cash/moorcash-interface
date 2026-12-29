@@ -8,13 +8,16 @@ import { plainSymbol } from '../lib/tokens';
 import type { OpenOrder } from '../private/solanaOrders';
 import { resultAmount, runErrorText } from './inlineRun';
 
-const TEXT: Record<OpenOrder['state'], string> = {
+const TEXT: Record<Exclude<OpenOrder['state'], 'returned'>, string> = {
   waiting:
     'The money left your private balance, but the swap didn’t start. Start it again, or take the money back. Your wallet pays a little gas.',
   open: 'On its way. This disappears once the money is there.',
   cancelled: 'Nobody filled this swap, so the money is on its way back.',
-  returned:
-    'Nobody filled this swap and the money came back. Put it in your private balance again for a little gas.',
+};
+const textOf = (o: OpenOrder) => {
+  if (o.state !== 'returned') return TEXT[o.state];
+  const as = o.back ? ` as ${resultAmount(o.back.amount)} ${plainSymbol(o.back.token)}` : '';
+  return `Nobody filled this swap and the money came back${as}. Put it in your private balance again for a little gas.`;
 };
 
 /** Swaps to Solana that have not arrived, in view until they do or their money is back. */
@@ -67,7 +70,7 @@ export function OpenOrders({ list, refresh }: { list: OpenOrder[]; refresh: () =
             <h3 className="waiting__title">
               {resultAmount(o.sold)} {plainSymbol(o.from)} to {shortHex(o.to)} on Solana
             </h3>
-            <p className="waiting__text">{TEXT[o.state]}</p>
+            <p className="waiting__text">{textOf(o)}</p>
             {(o.state === 'waiting' || o.state === 'returned') && (
               <div className="waiting__acts">
                 {o.state === 'waiting' && button('place', 'Start it again')}

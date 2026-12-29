@@ -122,6 +122,8 @@ export type OpenOrder = {
   mint: string;
   to: string;
   hash?: string;
+  /** What came back, which is the stablecoin the order was paid in and not the token sold. */
+  back?: { amount: number; token: LocalToken };
 };
 
 export type SolanaOrdering = ReturnType<typeof solanaOrdering>;
@@ -332,6 +334,14 @@ export function solanaOrdering({
     return found;
   };
 
+  /** Orders whose address was empty at the last look. Not kept: a node behind the others also finds nothing there. */
+  const gone = new Set<Address>();
+  /** What an order's address holds of the user's: the token withdrawn, or what the order gave once it was placed. */
+  const waitsAt = async (t: Ours, placed: boolean) => {
+    const token = placed ? stable : t.order.token;
+    return { token, amount: await heldAt(token, t.account) };
+  };
+
   const heldAt = (token: Address, account: Address) =>
     token === zeroAddress
       ? read.getBalance({ address: account })
@@ -344,7 +354,8 @@ export function solanaOrdering({
 
   return {
     /** How an order ended, or null while its money is still to arrive. */
-    endOf: settled.end,
+    endOf: (order: Address): OrderEnd | null =>
+      settled.end(order) ?? (gone.has(order) ? 'back' : null),
     /** What is wrong with a wallet on Solana, in words for its field; null when money can go there. */
     checkWallet: (to: string): string | null => {
       try {
@@ -429,14 +440,18 @@ export function solanaOrdering({
             settled.add(t.account, 'arrived');
             return null;
           }
-          // Taken back already: nothing is left at its address.
+          let back: OpenOrder['back'];
           if (state === 'waiting' || state === 'returned') {
-            const held = await Promise.all([heldAt(t.token, t.account), heldAt(stable, t.account)]);
-            if (held.every((amount) => amount === 0n)) {
-              settled.add(t.account, 'back');
+            const { token, amount } = await waitsAt(t, orderId !== null);
+            if (amount === 0n) {
+              gone.add(t.account);
               return null;
             }
+            const name = tokenOf(token);
+            if (state === 'returned' && name)
+              back = { amount: fromUnits(amount, decimalsOf(name)), token: name };
           }
+          gone.delete(t.account);
           const from = tokenOf(t.token) ?? 'token';
           return {
             id: t.account,
@@ -446,6 +461,7 @@ export function solanaOrdering({
             mint: toBase58(t.order.takeToken),
             to: toBase58(t.order.receiver),
             ...(t.transactionHash && { hash: t.transactionHash }),
+            ...(back && { back }),
           };
         }),
       );
@@ -466,8 +482,7 @@ export function solanaOrdering({
     takeBack: async (id: Address, progress: Progress): Promise<Hex> => {
       const found = find(id);
       const terms: SolanaOrderTerms = termsOf(found);
-      const own = await heldAt(terms.token, id);
-      const [token, amount] = own > 0n ? [terms.token, own] : [stable, await heldAt(stable, id)];
+      const { token, amount } = await waitsAt(found, (await placedId(found)) !== null);
       if (amount === 0n) throw new Error('This money is no longer waiting.');
       // The bridge gives its fixed fee back as the native coin. Next to a token it can only go to the sender.
       const fee = token === zeroAddress ? 0n : await heldAt(zeroAddress, id);
