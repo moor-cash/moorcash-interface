@@ -22,6 +22,14 @@ The Moor web app includes the third-party assets below. Code dependencies keep t
   (smaller icons come from Heroicons, below), and colours them with CSS. The success check fills the ring of the
   Linear check-circle and animates its stroke.
 
+## Michroma
+
+The typeface of the slogan on the home page.
+
+- Source: https://github.com/googlefonts/Michroma-font, packaged as `@fontsource/michroma`
+- License: [SIL Open Font License 1.1](https://openfontlicense.org)
+- Copyright: 2011 The Michroma Project Authors
+
 ## Heroicons
 
 - Author: Tailwind Labs

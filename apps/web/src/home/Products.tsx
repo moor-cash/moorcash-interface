@@ -1,6 +1,7 @@
 import { useWide } from '../lib/motion';
 import { TokenStrip } from './art/Coverage';
 import { PaymentsGlobe, Specks } from './art/Globe';
+import { Slogan } from './art/Slogan';
 
 /** The globe's size on each layout, and where that puts it in .fr-horizon. */
 const WIDE = { scale: 1.9, at: { y: 710, radius: 608 } };
@@ -11,13 +12,7 @@ export function Products() {
   return (
     <section id="products" aria-labelledby="products-title" className="fr-products">
       <div className="hm-wrap fr-open">
-        <h2 id="products-title" className="hx-title">
-          Hold, trade and swap assets <span>privately</span>
-        </h2>
-        <p className="hx-lede">
-          Pay anyone with a Moor address. The payment moves inside the shared pool, so the chain
-          never shows who paid whom, or how much.
-        </p>
+        <Slogan id="products-title" />
       </div>
       <div className="fr-horizon" aria-hidden="true">
         <Specks globe={at} />
