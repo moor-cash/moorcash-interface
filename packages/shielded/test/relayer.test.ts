@@ -704,6 +704,75 @@ describe('RelayClient', () => {
     });
   });
 
+  describe('when a relayer turns down a transaction that goes out all the same', () => {
+    const NO = { error: { code: 'unavailable', message: 'the node failed' } };
+    const SPENT = {
+      error: { code: 'simulation_failed', message: 'spent', reason: 'NullifierAlreadySpent' },
+    };
+    const wentThrough = { code: 'unknown_outcome', reason: 'NullifierAlreadySpent' };
+
+    it('finds it on chain before it asks again', async () => {
+      const failing = await relayer(10n, (_req, body, res) => {
+        land(body);
+        json(res, 503, NO);
+      });
+      const req = request();
+      await expect(
+        client([failing], [], 2_000, { busyPausesMs: [5, 5] }).submit(req),
+      ).rejects.toMatchObject(wentThrough);
+      expect(failing.posts).toHaveLength(1);
+      expect(req.released).toEqual([]);
+    });
+
+    it('finds it after the last try', async () => {
+      const failing = await relayer(10n, (_req, body, res) => {
+        if (failing.posts.length === 2) land(body);
+        json(res, 503, NO);
+      });
+      const req = request();
+      await expect(
+        client([failing], [], 2_000, { busyPausesMs: [5] }).submit(req),
+      ).rejects.toMatchObject(wentThrough);
+      expect(req.released).toEqual([]);
+    });
+
+    it('takes "already spent" on the next try for its own doing, once the pool says so', async () => {
+      const failing = await relayer(10n, (_req, body, res) => {
+        if (failing.posts.length === 1) return json(res, 503, NO);
+        // The relayer's node is ahead of the one this page reads.
+        setTimeout(() => land(body), 15);
+        json(res, 422, SPENT);
+      });
+      const req = request();
+      await expect(
+        client([failing], [], 2_000, { busyPausesMs: [5, 5] }).submit(req),
+      ).rejects.toMatchObject(wentThrough);
+      expect(req.released).toEqual([]);
+    });
+
+    it('does so at the next relayer too', async () => {
+      const failing = await relayer(5n, (_req, _body, res) => json(res, 503, NO));
+      const next = await relayer(5n, (_req, body, res) => {
+        land(body);
+        json(res, 422, SPENT);
+      });
+      const req = request();
+      await expect(client([failing, next]).submit(req)).rejects.toMatchObject(wentThrough);
+      expect(req.released).toEqual([]);
+    });
+
+    it('frees the notes when another transaction spent them', async () => {
+      const failing = await relayer(10n, (_req, _body, res) =>
+        failing.posts.length === 1 ? json(res, 503, NO) : json(res, 422, SPENT),
+      );
+      const req = request();
+      await expect(
+        client([failing], [], 2_000, { busyPausesMs: [5, 5] }).submit(req),
+      ).rejects.toMatchObject({ code: 'simulation_failed', reason: 'NullifierAlreadySpent' });
+      expect(req.released).toEqual([10n]);
+    });
+  });
+
   it('draws the first relayer at random within the band', async () => {
     const cheap = await relayer(100n, accepting());
     const inBand = await relayer(120n, accepting());
