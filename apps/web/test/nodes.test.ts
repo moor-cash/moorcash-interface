@@ -160,16 +160,19 @@ describe('patiently', () => {
     let down = true;
     network(() => (down ? 'down' : { result: '0x10' }));
     const onMiss = vi.fn();
+    const onAnswer = vi.fn();
     const patient = createPublicClient({
       chain,
-      transport: patiently(nodes([MAIN, SPARE]), { wanted: () => true, onMiss }),
+      transport: patiently(nodes([MAIN, SPARE]), { wanted: () => true, onMiss, onAnswer }),
     });
     const head = patient.getBlockNumber();
     await vi.advanceTimersByTimeAsync(60_000);
     expect(onMiss).toHaveBeenCalled();
+    expect(onAnswer).not.toHaveBeenCalled();
     down = false;
     await vi.advanceTimersByTimeAsync(10_000);
     expect(await head).toBe(16n);
+    expect(onAnswer).toHaveBeenCalledTimes(1);
   });
 
   it('stops once nobody waits for it', async () => {

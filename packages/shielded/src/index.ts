@@ -96,6 +96,8 @@ export { HistoryError, listedEventSource } from './listed';
 export type { ListedEventSource, ListedSourceOptions } from './listed';
 export { decodePoolList, encodePoolList } from './pool-list';
 export type { ListedTransaction, PoolList } from './pool-list';
+export { readAheadSource } from './read-ahead';
+export type { ReadAheadOptions, ReadAheadSource } from './read-ahead';
 export { readPoolContext, rpcEventSource } from './rpc';
 export type { HeaderSource } from './rpc';
 export {

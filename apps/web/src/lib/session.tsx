@@ -1066,6 +1066,19 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       .finally(() => setReopening((running) => (running === id ? '' : running)));
   }, [openPools, account, walletProvider, chain, here, settings.rpc]);
 
+  // Someone who has not signed yet can read what to sign while the pool's history comes in: it is the same for every
+  // wallet. The public balance goes first.
+  useEffect(() => {
+    const target = poolChain(chain);
+    if (!account || here || !target || balanceStatus !== 'live') return;
+    if (hasKeyRoot(keyRootChainId(target), account)) return;
+    Promise.all([import('../private/poolHistory'), rpcFor(chain, settings.rpc || undefined)]).then(
+      ([{ readHistoryAhead }, rpcUrl]) => readHistoryAhead(target, rpcUrl),
+      // Opening the balance reads it then.
+      () => undefined,
+    );
+  }, [account, balanceStatus, chain, here, settings.rpc]);
+
   const newMoney = useNewMoney(value.walletAddress, value.allActivity);
   const status = useMemo<SessionStatus>(
     () => ({
