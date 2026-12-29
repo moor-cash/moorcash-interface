@@ -28,8 +28,6 @@ import {
   moorFeeOf,
   payFollowUps,
   poolReader,
-  readPoolContext,
-  rpcEventSource,
   signUsername,
   tokenAssetId,
   verifyKeyRootSignature,
@@ -46,7 +44,6 @@ import {
   type NoteFinder,
   type OpenWithdrawal,
   type PaidName,
-  type PoolEventSource,
   type PlannedPayment,
   type PreparedTransaction,
   type ProveStage,
@@ -64,10 +61,8 @@ import {
   BaseError,
   createPublicClient,
   createWalletClient,
-  defineChain,
   erc20Abi,
   getAddress,
-  http,
   isAddressEqual,
   parseEventLogs,
   zeroAddress,
@@ -78,7 +73,7 @@ import {
 import { NO_ROUTE, TOO_LARGE } from '../lib/market';
 import { NoAnswerError, silentLine, unanswered, untilAnswered } from '../lib/keepAsking';
 import { landed } from '../lib/landed';
-import { nodes, patiently } from '../lib/nodes';
+import { nodes } from '../lib/nodes';
 import {
   WalletSignsDifferentlyError,
   matchWalletChain,
@@ -114,8 +109,7 @@ import { isRootChecked, keyRootTag, rememberRootChecked } from './keyRootCheck';
 import { keyRootChainId } from './keyRootChain';
 import { loadKeyRoot, saveKeyRoot } from './keyRootSession';
 import { mainAddressOf, mainDiversifierOf } from './mainAddress';
-import { logFetch } from './logFetch';
-import { steadySource } from './scanSource';
+import { networkOf, takeHistory, type PoolHistory } from './poolHistory';
 
 /**
  * The Moor engine for one deployed pool (poolChains.ts): keys from a wallet signature, a scanner over the pool's
@@ -322,23 +316,6 @@ export type LocalRelay = {
  */
 const TEST_FEE = 3000;
 
-/** Blocks per request the spare history nodes serve; they refuse more. */
-const SPARE_PAGE = 10_000n;
-
-/** What a node gets before another one takes over: when it is up, a page of the scan takes well under a second. */
-const BEFORE_SPARE = { timeout: 5_000, retryCount: 3, retryDelay: 300 };
-
-/** For logs: the time goes to an answer that is still coming in, and a node that sends nothing is given up long before. */
-const LOGS = { fetchFn: logFetch(10_000), timeout: 120_000 };
-const LOGS_BEFORE_SPARE = { ...BEFORE_SPARE, ...LOGS, fetchFn: logFetch(BEFORE_SPARE.timeout) };
-
-/** A free node turns away a long first scan now and then, so it waits longer between tries. */
-const PATIENTLY = { ...LOGS, retryCount: 6, retryDelay: 500 };
-
-/** Block headers in one request, and in all under way: what Robinhood Chain's spare node kept up with (2026-12-25). */
-const HEADERS_PER_REQUEST = 50;
-const HEADERS_AT_ONCE = 100;
-
 /** Threads that look for the account's notes in a long scan; one is left for the page. */
 const NOTE_WORKERS = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1));
 
@@ -418,12 +395,7 @@ export async function openLocalPool(
     signsAlike = false,
   }: Opening = {},
 ) {
-  const network = defineChain({
-    id: chain.chainId,
-    name: chain.name,
-    nativeCurrency: { name: chain.native, symbol: chain.native, decimals: 18 },
-    rpcUrls: { default: { http: [rpcUrl] } },
-  });
+  const network = networkOf(chain, rpcUrl);
   const account = getAddress(owner);
   let closed = false;
   let opened = false;
@@ -434,36 +406,6 @@ export async function openLocalPool(
     transport: nodes(asked),
     pollingInterval: chain.id === 'local' ? 250 : 1_000,
   });
-  /** Reads an action cannot go on without: a lost connection makes them wait, not fail. */
-  const patient = createPublicClient({
-    chain: network,
-    transport: patiently(nodes(asked), {
-      wanted: () => !closed && (opened || wanted()),
-      onMiss: () => onSilent(),
-    }),
-  });
-  const byDefault = rpcUrl === chain.rpc;
-  const spare = byDefault ? chain.spareHistoryRpc : null;
-  const logClient = createPublicClient({
-    chain: network,
-    transport:
-      chain.historyRpc && byDefault
-        ? http(chain.historyRpc, PATIENTLY)
-        : http(rpcUrl, spare === null ? LOGS : LOGS_BEFORE_SPARE),
-  });
-  const [, otherNode] = asked;
-  const headers = otherNode
-    ? {
-        client: createPublicClient({
-          chain: network,
-          transport: http(otherNode, {
-            ...BEFORE_SPARE,
-            batch: { batchSize: HEADERS_PER_REQUEST },
-          }),
-        }),
-        atOnce: HEADERS_AT_ONCE,
-      }
-    : undefined;
   // A route quote asks about twenty pools at once, so it goes in a few batched requests, each given time for a node
   // that has to fetch pool state first (a fork, a cold public node).
   const quoteClient = createPublicClient({
@@ -506,27 +448,21 @@ export async function openLocalPool(
   }
 
   onStep('reading');
-  const pool = await readPoolContext(patient, chain.pool);
-  const router = relayRouter ? getAddress(relayRouter) : undefined;
-  const forwarder = router ? await forwarderOf(patient, router, chain) : null;
-  const storeOptions = { keys, pool: pool.address };
-  // The configured forwarder, not this session's router: a payout missed by the scan would look unpaid for good.
-  const eventsFrom = (node: PublicClient, pageSize: bigint) => ({
-    ...rpcEventSource(node, pool.address, chain.feeForwarder ?? undefined, headers),
-    pageSize,
+  const history = takeHistory(chain, rpcUrl);
+  history.follow({
+    wanted: () => !closed && (opened || wanted()),
+    onMiss: () => onSilent(),
+    onAnswer: () => onStep('reading'),
   });
-  // What a user's own node serves is not known, and a refused page is read in halves from the start, so it gets less.
-  const { pageSize, saveEvery } = chain;
-  const source = steadySource(
-    eventsFrom(logClient, byDefault || pageSize < saveEvery ? pageSize : saveEvery),
-    spare === null
-      ? null
-      : eventsFrom(
-          createPublicClient({ chain: network, transport: http(spare, PATIENTLY) }),
-          SPARE_PAGE,
-        ),
-    () => onStep('reading'),
-  );
+  const { patient } = history;
+  const pool = await history.context();
+  const router = relayRouter ? getAddress(relayRouter) : undefined;
+  // Neither waits for the scan, nor holds it up.
+  const readForwarder = router ? forwarderOf(patient, router, chain) : null;
+  // Every token that already has a reserve here becomes known before the first balance read, so notes of a token
+  // someone swapped into for this account show up without adding it by hand. A failure only leaves them unnamed.
+  const namedTokens = discoverTokens(patient, chain, pool.address).catch(() => undefined);
+  const storeOptions = { keys, pool: pool.address };
   const notes = workerNoteFinder({
     spawn: () => new Worker(new URL('./notes.worker.ts', import.meta.url), { type: 'module' }),
     workers: NOTE_WORKERS,
@@ -534,9 +470,12 @@ export async function openLocalPool(
   });
   // Pages read before the connection went are saved, so each try goes on from there.
   const { store, scanner } = await untilAnswered(
-    () => openScan(keys, pool.domain, source, notes.find, storeOptions, chain, source.onSpare),
+    () => openScan(keys, pool.domain, history, notes.find, storeOptions, chain),
     { wanted, onMiss: () => onSilent() },
   );
+  // From here on each scan reads a few new blocks.
+  history.source.forget();
+  const forwarder = await readForwarder;
   const withdrawals = await WithdrawalLog.open(storeOptions);
   const paidNames = await PaidNames.open(storeOptions);
   const seenPollMs = chain.id === 'local' ? 250 : 1_000;
@@ -1593,9 +1532,7 @@ export async function openLocalPool(
     return attempt(owed, progress);
   };
 
-  // Every token that already has a reserve here becomes known before the first balance read, so notes of a token
-  // someone swapped into for this account show up without adding it by hand. A failure only leaves them unnamed.
-  await discoverTokens(patient, chain, pool.address).catch(() => undefined);
+  await namedTokens;
   opened = true;
   onSilent = () => undefined;
 
@@ -2154,11 +2091,10 @@ async function discoverTokens(client: PublicClient, chain: PoolChain, poolAddres
 async function openScan(
   keys: ShieldedKeys,
   domain: bigint,
-  source: PoolEventSource,
+  { source, onSpare }: PoolHistory,
   findNotes: NoteFinder,
   storeOptions: IndexedDbStoreOptions,
   chain: PoolChain,
-  onSpare: () => boolean,
 ) {
   const attempt = async () => {
     const store = await IndexedDbStore.open(storeOptions);
@@ -2171,6 +2107,7 @@ async function openScan(
         confirmations: chain.confirmations,
         settledAfter: chain.settledAfter,
         startBlock: chain.fromBlock,
+        ahead: source,
         saveEvery: chain.saveEvery,
         findNotes,
         mainDiversifier: mainDiversifierOf(keys),

@@ -92,6 +92,8 @@ export type {
   RelayStatus,
   RelayerListing,
 } from './relayer';
+export { readAheadSource } from './read-ahead';
+export type { ReadAheadOptions, ReadAheadSource } from './read-ahead';
 export { ANSWER_TOO_LARGE, readPoolContext, rpcEventSource } from './rpc';
 export type { HeaderSource } from './rpc';
 export {
@@ -169,3 +171,5 @@ export { MAX_TERMS_PATH_BYTES, parseWithdrawalMemos, withdrawalMemos } from './w
 export type { OpenWithdrawal } from './withdrawal-memo';
 export { WithdrawalLog } from './withdrawal-log';
 export type { LoggedWithdrawal } from './withdrawal-log';
+export { NodesDisagreeError, receiptWitness, witnessedSource } from './witness';
+export type { Witness } from './witness';

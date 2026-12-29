@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type * as Onchain from '../src/lib/onchain';
 import type * as PoolChains from '../src/lib/poolChains';
 
 const owner = '0x00000000000000000000000000000000000000aa';
@@ -14,6 +15,24 @@ const state = vi.hoisted(() => ({
   onOpened: null as (() => void) | null,
   // The engine's report that a node answered, which it also sends for every read after the opening.
   answered: [] as (() => void)[],
+  // Whether the public balance can be read, and which pools were read before their balance was asked for.
+  balances: false,
+  readAhead: [] as string[],
+}));
+
+vi.mock('../src/lib/onchain', async (importOriginal) => {
+  const real = await importOriginal<typeof Onchain>();
+  return {
+    ...real,
+    readBalances: () =>
+      state.balances ? Promise.resolve({ ETH: 1 }) : Promise.reject(new Error()),
+  };
+});
+
+vi.mock('../src/private/poolHistory', () => ({
+  readHistoryAhead: ({ id }: { id: string }, rpc: string) => {
+    state.readAhead.push(`${id} ${rpc}`);
+  },
 }));
 
 vi.mock('../src/lib/poolChains', async (importOriginal) => {
@@ -150,6 +169,8 @@ beforeEach(() => {
     hold: null,
     onOpened: null,
     answered: [],
+    balances: false,
+    readAhead: [],
   });
   (window as unknown as { ethereum: unknown }).ethereum = wallet;
   vi.stubGlobal(
@@ -160,6 +181,40 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals();
   delete (window as unknown as { ethereum?: unknown }).ethereum;
+});
+
+describe('the pool of the chain on screen', () => {
+  const visit = async () => {
+    render(
+      <SessionProvider>
+        <Probe />
+      </SessionProvider>,
+    );
+    await waitFor(() => expect(screen.getByTestId('connected').textContent).toBe('true'));
+  };
+  const aMoment = () => act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+
+  it('is read while its owner has yet to sign, after the public balance', async () => {
+    await visit();
+    await aMoment();
+    expect(state.readAhead).toEqual([]);
+
+    state.balances = true;
+    fireEvent.click(screen.getByRole('button', { name: 'Disconnect' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
+    await waitFor(() => expect(state.readAhead).toHaveLength(1));
+    expect(state.readAhead[0]).toMatch(/^robinhood https:/);
+    expect(state.signs).toBe(0);
+  });
+
+  it('is left to the scan when the balance opens by itself', async () => {
+    state.balances = true;
+    state.sealed = true;
+    await visit();
+    await waitFor(() => expect(screen.getByTestId('chains').textContent).toBe('base,robinhood'));
+    await aMoment();
+    expect(state.readAhead).toEqual([]);
+  });
 });
 
 describe('one signature, every chain', () => {
