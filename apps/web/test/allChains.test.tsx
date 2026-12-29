@@ -18,6 +18,7 @@ const state = vi.hoisted(() => ({
   // Whether the public balance can be read, and which pools were read before their balance was asked for.
   balances: false,
   readAhead: [] as string[],
+  doubt: {} as Record<string, () => void>,
 }));
 
 vi.mock('../src/lib/onchain', async (importOriginal) => {
@@ -73,7 +74,11 @@ vi.mock('../src/private/localPool', () => ({
     _relayers: unknown,
     _rpc: unknown,
     _router: unknown,
-    { mayAsk, onStep }: { mayAsk: boolean; onStep: (step: 'reading') => void },
+    {
+      mayAsk,
+      onStep,
+      onDoubt,
+    }: { mayAsk: boolean; onStep: (step: 'reading') => void; onDoubt: () => void },
   ) => {
     state.answered.push(() => onStep('reading'));
     onStep('reading');
@@ -84,6 +89,7 @@ vi.mock('../src/private/localPool', () => ({
       state.sealed = true;
     }
     state.opened.push(chain.id);
+    state.doubt[chain.id] = onDoubt;
     return {
       chain: chain.id,
       account,
@@ -171,6 +177,7 @@ beforeEach(() => {
     answered: [],
     balances: false,
     readAhead: [],
+    doubt: {},
   });
   (window as unknown as { ethereum: unknown }).ethereum = wallet;
   vi.stubGlobal(
@@ -204,6 +211,20 @@ describe('the pool of the chain on screen', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
     await waitFor(() => expect(state.readAhead).toHaveLength(1));
     expect(state.readAhead[0]).toMatch(/^robinhood https:/);
+    expect(state.signs).toBe(0);
+  });
+
+  it('is closed when its figures are in doubt, and opens again without a signature', async () => {
+    state.sealed = true;
+    await visit();
+    await waitFor(() => expect(screen.getByTestId('chains').textContent).toBe('base,robinhood'));
+    state.opened = [];
+    let open = () => {};
+    state.hold = new Promise<void>((resolve) => (open = resolve));
+    act(() => state.doubt['robinhood']!());
+    expect(screen.getByTestId('chains').textContent).toBe('');
+    open();
+    await waitFor(() => expect(state.opened.sort()).toEqual(['base', 'robinhood']));
     expect(state.signs).toBe(0);
   });
 

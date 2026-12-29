@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { MemoryStore, Scanner, deriveShieldedKeys } from '../src/index';
-import type { PoolEvent, PoolEventSource } from '../src/index';
+import { MemoryStore, Scanner, deriveShieldedKeys, packEvents, unpackEvents } from '../src/index';
+import type { PackedHistory, PoolEvent, PoolEventSource } from '../src/index';
 import { readAheadSource } from '../src/read-ahead';
 import { FakeChain, chain, domain, usdcAsset } from './fake-chain';
 
@@ -32,7 +32,7 @@ const START = 5n;
 const SETTLED_AFTER = 20n;
 
 /** A pool with a payment to Alice every ten blocks, and everything asked of the node behind it. */
-function setup({ payments = 6, pageSize = 100n, keep }: Setup = {}) {
+function setup({ payments = 6, pageSize = 100n, keep, packed }: Setup = {}) {
   const pool = new FakeChain();
   const pay = () => {
     pool.block += 9n;
@@ -78,6 +78,7 @@ function setup({ payments = 6, pageSize = 100n, keep }: Setup = {}) {
     saveEvery: 10n,
     settledAfter: SETTLED_AFTER,
     ...(keep !== undefined && { keep }),
+    ...(packed && { packed: packed(pool) }),
   });
   const forgetAsked = () => Object.assign(asked, { heads: 0, logs: [], counts: [], roots: 0 });
   const open = ({ settledAfter = SETTLED_AFTER } = {}) =>
@@ -94,7 +95,112 @@ function setup({ payments = 6, pageSize = 100n, keep }: Setup = {}) {
     });
   return { pool, pay, node, asked, forgetAsked, ahead, open };
 }
-type Setup = { payments?: number; pageSize?: bigint; keep?: number };
+type Setup = {
+  payments?: number;
+  pageSize?: bigint;
+  keep?: number;
+  packed?: (pool: FakeChain) => PackedHistory;
+};
+
+describe('packed events', () => {
+  it('come out as they went in', async () => {
+    const { pool } = setup();
+    const events = await pool.events(0n, 1_000n);
+    expect(events.some((e) => e.type === 'commitment')).toBe(true);
+    expect(unpackEvents(packEvents(events))).toEqual(events);
+  });
+
+  it('are refused when the text is something else', () => {
+    expect(() => unpackEvents('<!doctype html>')).toThrow();
+    expect(() => unpackEvents('{}')).toThrow('not a packed history');
+  });
+});
+
+describe('a history that comes with the app', () => {
+  /** The pool of `setup` with its first four payments packed. */
+  const packedSetup = (change: (events: PoolEvent[]) => PoolEvent[] = (e) => e) => {
+    const to = START + 45n;
+    const loads: bigint[] = [];
+    const made = setup({
+      packed: (pool) => ({
+        to,
+        leaves: pool.log.filter((e) => e.type === 'commitment' && e.blockNumber <= to).length,
+        load: async (from) => {
+          loads.push(from);
+          return change(await pool.events(from, to));
+        },
+      }),
+    });
+    return { ...made, to, loads };
+  };
+
+  it('leaves the node only what came after it', async () => {
+    const { pool, asked, open, to, loads } = packedSetup();
+    const scanner = await open();
+    await scanner.sync();
+    expect(scanner.balance(usdcAsset)).toBe(6n);
+    expect(scanner.tree.root).toBe(pool.tree.root);
+    expect(loads).toHaveLength(1);
+    expect(asked.logs.length).toBeGreaterThan(0);
+    expect(asked.logs.every(([from]) => from > to)).toBe(true);
+    expect(asked.counts.every((block) => block > to)).toBe(true);
+  });
+
+  it('is read along with the rest before the scan', async () => {
+    const { pool, asked, forgetAsked, ahead, open, to, loads } = packedSetup();
+    await ahead.readAhead();
+    expect(asked.logs.every(([from]) => from > to)).toBe(true);
+    forgetAsked();
+    const scanner = await open();
+    await scanner.sync();
+    expect(scanner.tree.root).toBe(pool.tree.root);
+    expect(asked.logs.every(([from]) => from > pool.block - SETTLED_AFTER)).toBe(true);
+    expect(loads).toHaveLength(1);
+  });
+
+  it('stands as it is when the node is behind it', async () => {
+    const { pool, ahead, asked, to } = packedSetup();
+    pool.block = to + 5n;
+    await ahead.readAhead();
+    expect(asked.logs).toEqual([]);
+    const events = await ahead.events(START, to);
+    expect(events).toEqual(await pool.events(START, to));
+  });
+
+  it('is not loaded for a scan that is past it', async () => {
+    const { ahead, to, loads } = packedSetup();
+    await ahead.latestBlock(to + 1n);
+    await ahead.events(to + 1n, to + 5n);
+    expect(loads).toEqual([]);
+  });
+
+  it.each([
+    [
+      'cannot be loaded',
+      () => {
+        throw new Error('404');
+      },
+    ],
+    ['is short of a payment', (events: PoolEvent[]) => events.slice(8)],
+  ])('gives way to the node when it %s', async (_why, change) => {
+    const { pool, open, asked } = packedSetup(change);
+    const scanner = await open();
+    await scanner.sync();
+    expect(scanner.balance(usdcAsset)).toBe(6n);
+    expect(scanner.tree.root).toBe(pool.tree.root);
+    expect(asked.logs.some(([from]) => from < START + 45n)).toBe(true);
+  });
+
+  it('gives way to the node when the pool never had what it says', async () => {
+    const { pool, open } = packedSetup((events) =>
+      events.map((e, i) => (i === 4 && e.type === 'commitment' ? { ...e, commitment: 1n } : e)),
+    );
+    const scanner = await open();
+    await scanner.sync();
+    expect(scanner.balance(usdcAsset)).toBe(6n);
+    expect(scanner.tree.root).toBe(pool.tree.root);
+  });
+});
 
 describe('a history read ahead of the scan', () => {
   it('leaves the scan only what came after it', async () => {

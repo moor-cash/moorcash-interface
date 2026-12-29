@@ -769,6 +769,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           const pool = await openLocalPool(target, p, owner, relayers, rpcUrl, relayRouter, {
             wanted,
             onStep,
+            // The sealed root stays, so it opens again by itself, without a signature.
+            onDoubt: () => {
+              if (epoch.current === started) closePools();
+            },
             mayAsk,
             signsAlike: signsAlike(p),
           });
@@ -833,7 +837,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         : [];
       void Promise.allSettled(rest.map((id) => openOne(id, false))).then(arrived);
     },
-    [account, settings.rpc, showLocal, readPaidNames, notify],
+    [account, settings.rpc, showLocal, readPaidNames, notify, closePools],
   );
 
   const value = useMemo<Session>(

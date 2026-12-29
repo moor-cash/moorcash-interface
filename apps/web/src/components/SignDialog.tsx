@@ -96,9 +96,11 @@ export function SignProvider({
           waiting={
             opening === 'silent'
               ? 'Waiting for the network'
-              : opening === 'reading'
-                ? 'Reading your private balance'
-                : 'Confirm in your wallet'
+              : opening === 'checking'
+                ? 'Checking your private balance'
+                : opening === 'reading'
+                  ? 'Reading your private balance'
+                  : 'Confirm in your wallet'
           }
           onRetry={sign}
           onClose={close}

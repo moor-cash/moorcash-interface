@@ -12,7 +12,7 @@ const session = {
   walletName: 'MetaMask',
   allActivity: [],
   chain: 'local',
-  opening: null as 'reading' | 'silent' | null,
+  opening: null as 'reading' | 'silent' | 'checking' | null,
 };
 
 vi.mock('../src/lib/session', () => ({ useSession: () => session }));
@@ -93,6 +93,16 @@ describe('sign dialog', () => {
     expect(dialog).toHaveTextContent('Waiting for the network');
     expect(dialog).not.toHaveTextContent('Confirm in your wallet');
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('says it is checking while two nodes tell different things', () => {
+    walletRequest();
+    session.opening = 'checking';
+    renderWith();
+    press();
+    expect(screen.getByRole('dialog', { name: 'Open your private balance' })).toHaveTextContent(
+      'Checking your private balance',
+    );
   });
 
   it('shows one line and Try again when the signature is rejected', async () => {

@@ -1,11 +1,19 @@
-import { readAheadSource, readPoolContext, rpcEventSource } from '@moor/shielded';
-import type { PoolContext, ReadAheadSource } from '@moor/shielded';
-import { createPublicClient, defineChain, getAddress, http } from 'viem';
+import {
+  readAheadSource,
+  readPoolContext,
+  receiptWitness,
+  rpcEventSource,
+  unpackEvents,
+  witnessedSource,
+} from '@moor/shielded';
+import type { PackedHistory, PoolContext, ReadAheadSource } from '@moor/shielded';
+import { createPublicClient, defineChain, getAddress, http, isAddressEqual } from 'viem';
 import type { Chain, PublicClient } from 'viem';
 
 import { nodes, patiently } from '../lib/nodes';
 import { nodesOf } from '../lib/onchain';
 import type { PoolChain } from '../lib/poolChains';
+import { PACKED } from './history';
 import { logFetch } from './logFetch';
 import { steadySource } from './scanSource';
 
@@ -26,6 +34,29 @@ const PATIENTLY = { ...LOGS, retryCount: 6, retryDelay: 500 };
 const HEADERS_PER_REQUEST = 50;
 const HEADERS_AT_ONCE = 100;
 
+/**
+ * For the node that confirms what the first one tells: it only has to look transactions up. The numbers are receipts a
+ * request; the spare history nodes turn more than that away (2026-12-30).
+ */
+const TO_CONFIRM = { timeout: 4_000, retryCount: 1, retryDelay: 300 };
+const RECEIPTS_PER_REQUEST = 50;
+const RECEIPTS_FROM_SPARE = 20;
+
+/** The packed history comes from this site; past this the node is asked for it instead. */
+const UNPACK_MS = 15_000;
+
+/** The history of this very pool that came with the app, if any. */
+function packedFor(chain: PoolChain): { packed?: PackedHistory } {
+  const file = chain.id === 'local' ? undefined : PACKED[chain.id];
+  if (!file || !isAddressEqual(getAddress(file.pool), getAddress(chain.pool))) return {};
+  const { to, leaves, url, integrity } = file;
+  const load = async () => {
+    const answer = await fetch(url, { integrity, signal: AbortSignal.timeout(UNPACK_MS) });
+    return unpackEvents(await answer.text());
+  };
+  return { packed: { to, leaves, load } };
+}
+
 /** Who waits for the answers. Until someone does, a question no node answers is given up. */
 interface Waiting {
   wanted: () => boolean;
@@ -33,6 +64,8 @@ interface Waiting {
   onMiss: () => void;
   /** A node said where the chain is, or answered after a miss. */
   onAnswer: () => void;
+  /** Two nodes tell different things, so both are asked again before anything counts. */
+  onDispute: () => void;
 }
 
 /** What a private balance is opened from that is the same for every wallet. */
@@ -59,6 +92,7 @@ function poolHistory(chain: PoolChain, rpcUrl: string) {
     wanted: () => false,
     onMiss: () => undefined,
     onAnswer: () => undefined,
+    onDispute: () => undefined,
   };
   let reached = false;
   let ahead: 'reading' | 'read' | 'failed' = 'reading';
@@ -74,12 +108,13 @@ function poolHistory(chain: PoolChain, rpcUrl: string) {
   });
   const byDefault = rpcUrl === chain.rpc;
   const spare = byDefault ? chain.spareHistoryRpc : null;
+  const logUrl = chain.historyRpc && byDefault ? chain.historyRpc : rpcUrl;
   const logClient = createPublicClient({
     chain: network,
-    transport:
-      chain.historyRpc && byDefault
-        ? http(chain.historyRpc, PATIENTLY)
-        : http(rpcUrl, spare === null ? LOGS : LOGS_BEFORE_SPARE),
+    transport: http(
+      logUrl,
+      logUrl === chain.historyRpc ? PATIENTLY : spare === null ? LOGS : LOGS_BEFORE_SPARE,
+    ),
   });
   const [, otherNode] = asked;
   const headers = otherNode
@@ -116,7 +151,36 @@ function poolHistory(chain: PoolChain, rpcUrl: string) {
       waiting.onAnswer();
     },
   );
-  const source = readAheadSource(steady, { startBlock, saveEvery, settledAfter });
+  // Someone who picked their own node trusts it alone, and no other hears of them.
+  const others = byDefault ? new Set([...asked.slice(1), ...(spare ? [spare] : []), ...asked]) : [];
+  const witnesses = [...others].map((url) => ({
+    url,
+    ask: receiptWitness(
+      createPublicClient({
+        chain: network,
+        transport: http(url, {
+          ...TO_CONFIRM,
+          batch: { batchSize: url === spare ? RECEIPTS_FROM_SPARE : RECEIPTS_PER_REQUEST },
+        }),
+      }),
+      pool,
+      forwarder,
+    ),
+  }));
+  const confirmed = witnessedSource(
+    steady,
+    () => {
+      const read = steady.onSpare() ? spare : logUrl;
+      return witnesses.filter(({ url }) => url !== read).map(({ ask }) => ask);
+    },
+    { onDispute: () => waiting.onDispute() },
+  );
+  const source = readAheadSource(confirmed, {
+    startBlock,
+    saveEvery,
+    settledAfter,
+    ...packedFor(chain),
+  });
   const readContext = () => readPoolContext(patient, chain.pool);
   let early: Promise<PoolContext> | undefined;
 

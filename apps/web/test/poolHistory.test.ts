@@ -1,5 +1,14 @@
 import { moorPoolAbi } from '@moor/contracts';
-import { decodeFunctionData, encodeFunctionResult, numberToHex } from 'viem';
+import { packEvents } from '@moor/shielded';
+import {
+  decodeFunctionData,
+  encodeAbiParameters,
+  encodeEventTopics,
+  encodeFunctionResult,
+  getAbiItem,
+  numberToHex,
+  zeroHash,
+} from 'viem';
 import type { Hex } from 'viem';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -7,6 +16,7 @@ import type { PoolChain } from '../src/lib/poolChains';
 import type { PoolHistory } from '../src/private/poolHistory';
 
 const POOL = '0x00000000333a85a114daE0eC29c4A626caEcd1bd';
+const RESERVE = '0x00000000000000000000000000000000000000E0';
 const NODE = 'https://node.example/';
 const chain = {
   id: 'robinhood',
@@ -16,7 +26,6 @@ const chain = {
   rpc: NODE,
   historyRpc: null,
   spareHistoryRpc: null,
-  listed: null,
   pool: POOL,
   fromBlock: 100n,
   tokens: [],
@@ -29,16 +38,50 @@ const chain = {
 
 type Call = { id: number; method: string; params: [{ data: Hex }, Hex] };
 
+/** One note in the pool, with `ciphertext` as a node tells it. */
+const noteLog = (ciphertext: Hex) => {
+  const args = { commitment: 9n, leafIndex: 0n, ciphertext } as Record<string, unknown>;
+  const { inputs } = getAbiItem({ abi: moorPoolAbi, name: 'NoteCommitted' });
+  const plain = inputs.filter((i) => !i.indexed);
+  return {
+    address: POOL,
+    topics: encodeEventTopics({
+      abi: moorPoolAbi,
+      eventName: 'NoteCommitted',
+      args: args as never,
+    }),
+    data: encodeAbiParameters(plain, plain.map((i) => args[i.name]) as never),
+    blockNumber: numberToHex(4_000),
+    blockTimestamp: numberToHex(77),
+    blockHash: zeroHash,
+    transactionHash: PAYMENT,
+    transactionIndex: '0x0',
+    logIndex: '0x0',
+    removed: false,
+  };
+};
+const PAYMENT = numberToHex(5, { size: 32 });
+
 /** Everything asked of the nodes: a method, or the function called on the pool. */
 let asked: string[];
 let online: boolean;
 /** What becomes of a question on its way to the node: it goes through unless this says otherwise. */
 let onTheWay: (what: string) => Promise<unknown> | undefined;
 let leaves: bigint;
+/** What the nodes say of a payment, by host. One that is not named knows of none. */
+let told: Record<string, ReturnType<typeof noteLog>>;
 
-function answer({ method, params }: Call) {
+function answer(host: string, { method, params }: Call) {
   if (method === 'eth_blockNumber') return numberToHex(5_000);
-  if (method === 'eth_getLogs') return [];
+  if (method === 'eth_getLogs') {
+    const { address } = params[0] as unknown as { address: string | string[] };
+    return [address].flat().includes(POOL) && told[host] ? [told[host]] : [];
+  }
+  if (method === 'eth_getTransactionReceipt') {
+    return told[host]
+      ? { transactionHash: PAYMENT, blockNumber: numberToHex(4_000), logs: [told[host]] }
+      : null;
+  }
   if (method !== 'eth_call') throw new Error(`not asked for: ${method}`);
   const { functionName } = decodeFunctionData({ abi: moorPoolAbi, data: params[0].data });
   const result = {
@@ -47,6 +90,8 @@ function answer({ method, params }: Call) {
     deploymentChainId: 4663n,
     wrappedNative: POOL,
     nextLeafIndex: leaves,
+    nativeReserve: RESERVE,
+    tokens: [],
   }[functionName as 'domain'];
   return encodeFunctionResult({ abi: moorPoolAbi, functionName: functionName, result });
 }
@@ -58,24 +103,50 @@ beforeEach(() => {
   online = true;
   onTheWay = () => undefined;
   leaves = 0n;
+  told = {};
+  delete packed['robinhood'];
   vi.resetModules();
   vi.stubGlobal('fetch', (url: string, init: RequestInit) => {
-    const call = JSON.parse(init.body as string) as Call;
-    const name =
-      call.method === 'eth_call'
-        ? decodeFunctionData({ abi: moorPoolAbi, data: call.params[0].data }).functionName
-        : call.method;
-    const what = `${new URL(url).host} ${name}`;
-    asked.push(what);
+    if (url === '/history.json') {
+      asked.push(`packed ${init.integrity}`);
+      return Promise.resolve(new Response(HISTORY));
+    }
+    const body = JSON.parse(init.body as string) as Call | Call[];
+    const { host } = new URL(url);
+    const [what] = [body].flat().map((call) => {
+      const name =
+        call.method === 'eth_call'
+          ? decodeFunctionData({ abi: moorPoolAbi, data: call.params[0].data }).functionName
+          : call.method;
+      asked.push(`${host} ${name}`);
+      return `${host} ${name}`;
+    });
     if (!online) return Promise.reject(new TypeError('Failed to fetch'));
-    const reply = () => Response.json({ jsonrpc: '2.0', id: call.id, result: answer(call) });
-    return onTheWay(what)?.then(reply) ?? Promise.resolve(reply());
+    const answered = (call: Call) => ({ jsonrpc: '2.0', id: call.id, result: answer(host, call) });
+    const reply = () => Response.json(Array.isArray(body) ? body.map(answered) : answered(body));
+    return onTheWay(what!)?.then(reply) ?? Promise.resolve(reply());
   });
 });
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
+
+/** What comes packed with the app; nothing, unless a test puts it here. */
+const packed = vi.hoisted(() => ({}) as Record<string, unknown>);
+vi.mock('../src/private/history', () => ({ PACKED: packed }));
+
+const HISTORY = packEvents([
+  {
+    type: 'commitment',
+    blockNumber: 1_000n,
+    logIndex: 0,
+    transactionHash: PAYMENT,
+    leafIndex: 0,
+    commitment: 9n,
+    ciphertext: new Uint8Array([1, 2]),
+  },
+]);
 
 const load = () => import('../src/private/poolHistory');
 const settled = () => vi.waitFor(() => expect(asked).toContain('node.example nextLeafIndex'));
@@ -134,7 +205,12 @@ describe('a pool read before its private balance opens', () => {
     const missed = vi.fn(() => {
       online = true;
     });
-    history.follow({ wanted: () => true, onMiss: missed, onAnswer: () => undefined });
+    history.follow({
+      wanted: () => true,
+      onMiss: missed,
+      onAnswer: () => undefined,
+      onDispute: () => undefined,
+    });
     const context = history.context();
     await vi.advanceTimersByTimeAsync(5_000);
     expect(await context).toMatchObject({ domain: 7n });
@@ -218,38 +294,6 @@ describe('a pool read before its private balance opens', () => {
       ]);
     });
 
-    it('goes on with a search for old transactions, whichever node answers for the newest', async () => {
-      const { readHistoryAhead, takeHistory } = await load();
-      const listed = {
-        url: null,
-        nodes: [NODE],
-        countNodes: ['https://counts.example/'],
-        recentNodes: [NODE, 'https://spare.example/'],
-        recentBlocks: 1_000n,
-        recentPage: 1_000n,
-      };
-      const searched = { ...chain, listed } as unknown as PoolChain;
-      let answerCounts = () => {};
-      const held = new Promise<void>((resolve) => (answerCounts = resolve));
-      leaves = 3n;
-      onTheWay = (what) =>
-        what === 'node.example eth_blockNumber'
-          ? lost()
-          : what.startsWith('counts.example')
-            ? held
-            : undefined;
-      readHistoryAhead(searched, NODE);
-      await vi.advanceTimersByTimeAsync(3_000);
-      expect(asked).toContain('counts.example nextLeafIndex');
-      asked = [];
-      const head = takeHistory(searched, NODE).source.latestBlock();
-      await vi.advanceTimersByTimeAsync(1_000);
-      expect(asked.filter((what) => what.endsWith('eth_blockNumber'))).toEqual([]);
-      answerCounts();
-      await vi.advanceTimersByTimeAsync(5_000);
-      expect(await head).toBe(5_000n);
-    });
-
     it('goes by what the slow node has read to the end', async () => {
       const { readHistoryAhead, takeHistory } = await load();
       onTheWay = (what) => (what === 'node.example eth_blockNumber' ? lost() : undefined);
@@ -261,6 +305,63 @@ describe('a pool read before its private balance opens', () => {
       asked = [];
       expect(await takeHistory(withSpare, NODE).source.leafCount(3_000n)).toBe(0);
       expect(asked).toEqual([]);
+    });
+  });
+
+  describe('that comes packed with the app', () => {
+    const inTheApp = { to: 3_000n, leaves: 1, url: '/history.json', integrity: 'sha384-x' };
+    const logsFrom = async () => {
+      const { takeHistory } = await load();
+      const { source } = takeHistory(chain, NODE);
+      await source.latestBlock(chain.fromBlock);
+      return source.events(chain.fromBlock, 3_900n);
+    };
+
+    it('is taken from there, and the node is asked for the rest', async () => {
+      packed['robinhood'] = { ...inTheApp, pool: POOL.toLowerCase() };
+      expect(await logsFrom()).toMatchObject([{ type: 'commitment', blockNumber: 1_000n }]);
+      expect(asked).toContain('packed sha384-x');
+      expect(asked.filter((what) => what.endsWith(' eth_getLogs'))).toHaveLength(1);
+    });
+
+    it('is left alone when it is of another pool', async () => {
+      packed['robinhood'] = { ...inTheApp, pool: RESERVE };
+      expect(await logsFrom()).toEqual([]);
+      expect(asked).not.toContain('packed sha384-x');
+    });
+  });
+
+  describe('on the default node of a chain with others', () => {
+    const MAIN = 'rpc.mainnet.chain.robinhood.com';
+    const SECOND = 'robinhood-rpc.publicnode.com';
+    const live = { ...chain, rpc: `https://${MAIN}` } as PoolChain;
+    const read = async (rpcUrl: string, onDispute = () => undefined) => {
+      const { takeHistory } = await load();
+      const { source, follow } = takeHistory(live, rpcUrl);
+      follow({ wanted: () => true, onMiss: () => {}, onAnswer: () => {}, onDispute });
+      const events = source.events(3_600n, 4_400n);
+      events.catch(() => undefined);
+      await vi.advanceTimersByTimeAsync(10_000);
+      return events;
+    };
+
+    it('takes a payment that a second node tells the same', async () => {
+      told = { [MAIN]: noteLog('0x0102'), [SECOND]: noteLog('0x0102') };
+      expect(await read(live.rpc)).toMatchObject([{ type: 'commitment', leafIndex: 0 }]);
+      expect(asked).toContain(`${SECOND} eth_getTransactionReceipt`);
+    });
+
+    it('does not take one that it tells otherwise', async () => {
+      told = { [MAIN]: noteLog('0x0103'), [SECOND]: noteLog('0x0102') };
+      const disputed = vi.fn();
+      await expect(read(live.rpc, disputed)).rejects.toThrow('Two nodes tell different things');
+      expect(disputed).toHaveBeenCalled();
+    });
+
+    it('tells no other node about it when the user has picked their own', async () => {
+      told = { 'mine.example': noteLog('0x0103') };
+      expect(await read('https://mine.example/')).toHaveLength(1);
+      expect(asked.every((what) => what.startsWith('mine.example '))).toBe(true);
     });
   });
 
@@ -276,6 +377,7 @@ describe('a pool read before its private balance opens', () => {
         online = true;
       },
       onAnswer: () => steps.push('reading'),
+      onDispute: () => undefined,
     });
     const head = history.patient.getBlockNumber();
     await vi.advanceTimersByTimeAsync(5_000);

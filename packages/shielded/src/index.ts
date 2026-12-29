@@ -173,3 +173,5 @@ export { WithdrawalLog } from './withdrawal-log';
 export type { LoggedWithdrawal } from './withdrawal-log';
 export { NodesDisagreeError, receiptWitness, witnessedSource } from './witness';
 export type { Witness } from './witness';
+export { packEvents, unpackEvents } from './packed';
+export type { PackedHistory } from './packed';

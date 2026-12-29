@@ -10,7 +10,7 @@ import {
   parseEventLogs,
   zeroAddress,
 } from 'viem';
-import type { AbiEvent, Address, Hex, PublicClient } from 'viem';
+import type { AbiEvent, Address, Hex, ParseEventLogsReturnType, PublicClient } from 'viem';
 
 import { evmChain } from './chain';
 import { inTurns } from './pace';
@@ -26,6 +26,22 @@ const claimed = getAbiItem({ abi: moorRelayFeesAbi, name: 'Claimed' });
 const deposited = getAbiItem({ abi: moorReserveAbi, name: 'Deposited' });
 const paid = getAbiItem({ abi: moorReserveAbi, name: 'Paid' });
 const feeAccrued = getAbiItem({ abi: moorReserveAbi, name: 'FeeAccrued' });
+
+/** What the pool itself logs, that with the forwarder's payouts, and what its reserves log. */
+const OWN_LOGS = [nullifierSpent, swapExecuted, noteCommitted, surplusNoteCommitted] as const;
+export const POOL_LOGS = [...OWN_LOGS, released, claimed] as const;
+export const RESERVE_LOGS = [deposited, paid, feeAccrued] as const;
+
+/** Told apart by `eventName`; the topics are spent by then, and their types differ from one list of events to another. */
+type LogOf<E extends readonly AbiEvent[]> = ParseEventLogsReturnType<
+  E,
+  undefined,
+  true
+>[number] extends infer L
+  ? L extends unknown
+    ? Omit<L, 'topics'>
+    : never
+  : never;
 
 /** Requests for logs, and small ones such as a block header, under way at the same time. */
 const LOGS_AT_ONCE = 4;
@@ -78,6 +94,99 @@ async function inHalves<T>(
     const first = await inHalves(read, fromBlock, middle);
     return [...first, ...(await inHalves(read, middle + 1n, toBlock))];
   }
+}
+
+/** Makes the pool's events out of its logs, whichever node they came from. */
+export function poolReader(
+  client: PublicClient,
+  pool: Address,
+  inTurn: ReturnType<typeof inTurns> = inTurns(READS_AT_ONCE),
+) {
+  const readPool = { address: pool, abi: moorPoolAbi } as const;
+  /** Token by reserve. A reserve never changes, so only tokens not seen yet are looked up. */
+  const reserves = new Map<Address, Address>();
+  const readReserves = async () => {
+    if (reserves.size === 0) {
+      const native = await client.readContract({ ...readPool, functionName: 'nativeReserve' });
+      reserves.set(getAddress(native), zeroAddress);
+    }
+    const known = new Set(reserves.values());
+    const tokens = await client.readContract({ ...readPool, functionName: 'tokens' });
+    await Promise.all(
+      tokens
+        .map((token) => getAddress(token))
+        .filter((token) => !known.has(token))
+        .map(async (token) => {
+          const reserve = await inTurn(() =>
+            client.readContract({ ...readPool, functionName: 'reserveOf', args: [token] }),
+          );
+          if (reserve !== zeroAddress) reserves.set(getAddress(reserve), token);
+        }),
+    );
+    return [...reserves.keys()];
+  };
+
+  return {
+    reserves: readReserves,
+
+    poolEvents: (logs: readonly LogOf<typeof POOL_LOGS>[]) =>
+      logs.map((log): PoolEvent => {
+        const position = positionOf(log);
+        if (log.eventName === 'Released' || log.eventName === 'Claimed') {
+          return { type: 'settled', ...position, account: log.args.account };
+        }
+        if (log.eventName === 'NullifierSpent') {
+          return { type: 'nullifier', ...position, nullifier: log.args.nullifier };
+        }
+        if (log.eventName === 'SwapExecuted') {
+          const { tokenIn, tokenOut, amountIn, amountOut, minOut, swapFee } = log.args;
+          return {
+            type: 'swap',
+            ...position,
+            tokenIn,
+            tokenOut,
+            amountIn,
+            amountOut,
+            minOut,
+            swapFee,
+          };
+        }
+        if (log.eventName === 'SurplusNoteCommitted') {
+          return {
+            type: 'surplus',
+            ...position,
+            leafIndex: Number(log.args.leafIndex),
+            commitment: log.args.commitment,
+            value: log.args.value,
+            assetId: log.args.assetId,
+            ciphertext: hexToBytes(log.args.ciphertext),
+          };
+        }
+        return {
+          type: 'commitment',
+          ...position,
+          leafIndex: Number(log.args.leafIndex),
+          commitment: log.args.commitment,
+          ciphertext: hexToBytes(log.args.ciphertext),
+        };
+      }),
+
+    /** Of reserves that `reserves` has named. */
+    reserveEvents: (logs: readonly LogOf<typeof RESERVE_LOGS>[]) =>
+      logs.map((log): PoolEvent => {
+        const event = {
+          type: 'reserve' as const,
+          ...positionOf(log),
+          token: reserves.get(getAddress(log.address))!,
+          amount: log.args.amount,
+        };
+        if (log.eventName === 'Deposited') {
+          return { ...event, move: 'deposited', account: log.args.from };
+        }
+        if (log.eventName === 'Paid') return { ...event, move: 'paid', account: log.args.to };
+        return { ...event, move: 'fee' };
+      }),
+  };
 }
 
 /** Where the times of many blocks are read, for a node that leaves them out of its logs. */
@@ -143,50 +252,7 @@ export function rpcEventSource(
     return parseEventLogs({ abi: events, logs: logs.flat(), strict: true });
   };
 
-  /** Token by reserve. A reserve never changes, so only tokens not seen yet are looked up. */
-  const reserves = new Map<Address, Address>();
-  const readReserves = async () => {
-    if (reserves.size === 0) {
-      const native = await client.readContract({ ...readPool, functionName: 'nativeReserve' });
-      reserves.set(getAddress(native), zeroAddress);
-    }
-    const known = new Set(reserves.values());
-    const tokens = await client.readContract({ ...readPool, functionName: 'tokens' });
-    await Promise.all(
-      tokens
-        .map((token) => getAddress(token))
-        .filter((token) => !known.has(token))
-        .map(async (token) => {
-          const reserve = await readTurn(() =>
-            client.readContract({ ...readPool, functionName: 'reserveOf', args: [token] }),
-          );
-          if (reserve !== zeroAddress) reserves.set(getAddress(reserve), token);
-        }),
-    );
-    return [...reserves.keys()];
-  };
-
-  const reserveEvents = async (fromBlock: bigint, toBlock: bigint): Promise<PoolEvent[]> => {
-    const logs = await logsOf(
-      await readReserves(),
-      [deposited, paid, feeAccrued],
-      fromBlock,
-      toBlock,
-    );
-    return logs.map((log): PoolEvent => {
-      const event = {
-        type: 'reserve' as const,
-        ...positionOf(log),
-        token: reserves.get(getAddress(log.address))!,
-        amount: log.args.amount,
-      };
-      if (log.eventName === 'Deposited') {
-        return { ...event, move: 'deposited', account: log.args.from };
-      }
-      if (log.eventName === 'Paid') return { ...event, move: 'paid', account: log.args.to };
-      return { ...event, move: 'fee' };
-    });
-  };
+  const read = poolReader(client, pool, readTurn);
 
   /**
    * Fills in the block times a node leaves out of its logs; Robinhood Chain's sends zero. It asks for every block the
@@ -220,58 +286,14 @@ export function rpcEventSource(
     async events(fromBlock, toBlock) {
       const logs = await logsOf(
         forwarder ? [pool, forwarder] : [pool],
-        [
-          nullifierSpent,
-          swapExecuted,
-          noteCommitted,
-          surplusNoteCommitted,
-          ...(forwarder ? [released, claimed] : []),
-        ],
+        forwarder ? POOL_LOGS : OWN_LOGS,
         fromBlock,
         toBlock,
       );
-      const events = logs.map((log): PoolEvent => {
-        const position = positionOf(log);
-        if (log.eventName === 'Released' || log.eventName === 'Claimed') {
-          return { type: 'settled', ...position, account: log.args.account };
-        }
-        if (log.eventName === 'NullifierSpent') {
-          return { type: 'nullifier', ...position, nullifier: log.args.nullifier };
-        }
-        if (log.eventName === 'SwapExecuted') {
-          const { tokenIn, tokenOut, amountIn, amountOut, minOut, swapFee } = log.args;
-          return {
-            type: 'swap',
-            ...position,
-            tokenIn,
-            tokenOut,
-            amountIn,
-            amountOut,
-            minOut,
-            swapFee,
-          };
-        }
-        if (log.eventName === 'SurplusNoteCommitted') {
-          return {
-            type: 'surplus',
-            ...position,
-            leafIndex: Number(log.args.leafIndex),
-            commitment: log.args.commitment,
-            value: log.args.value,
-            assetId: log.args.assetId,
-            ciphertext: hexToBytes(log.args.ciphertext),
-          };
-        }
-        return {
-          type: 'commitment',
-          ...position,
-          leafIndex: Number(log.args.leafIndex),
-          commitment: log.args.commitment,
-          ciphertext: hexToBytes(log.args.ciphertext),
-        };
-      });
+      const events = read.poolEvents(logs);
       if (events.length === 0) return events;
-      return withTimes([...events, ...(await reserveEvents(fromBlock, toBlock))]);
+      const reserveLogs = await logsOf(await read.reserves(), RESERVE_LOGS, fromBlock, toBlock);
+      return withTimes([...events, ...read.reserveEvents(reserveLogs)]);
     },
 
     isKnownRoot: (root) =>

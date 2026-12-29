@@ -8,6 +8,7 @@ import {
   RelayClient,
   RelayError,
   Scanner,
+  NodesDisagreeError,
   ScanIntegrityError,
   StaleStoreError,
   StoreConflictError,
@@ -363,12 +364,17 @@ const isRejection = (e: unknown) =>
 
 export type LocalPool = Awaited<ReturnType<typeof openLocalPool>>;
 
-/** Past the signature: the pool is being read, or no node answers and it is asked for again. */
-export type OpeningStep = 'reading' | 'silent';
+/**
+ * Past the signature: the pool is being read, no node answers and it is asked for again, or two nodes tell different
+ * things and no figure counts until they agree.
+ */
+export type OpeningStep = 'reading' | 'silent' | 'checking';
 type Opening = {
   /** False once nobody waits for this pool any more, which ends the asking. */
   wanted?: () => boolean;
   onStep?: (step: OpeningStep) => void;
+  /** A balance that is open already may be wrong. It has to be closed; opening it again reads everything anew. */
+  onDoubt?: () => void;
   /** False opens from the sealed root only: the wallet is never asked without a press. */
   mayAsk?: boolean;
   /** The wallet is known to give one message the same signature every time, so it is never asked for a second one. */
@@ -391,6 +397,7 @@ export async function openLocalPool(
   {
     wanted = () => true,
     onStep = () => undefined,
+    onDoubt = () => undefined,
     mayAsk = true,
     signsAlike = false,
   }: Opening = {},
@@ -399,7 +406,8 @@ export async function openLocalPool(
   const account = getAddress(owner);
   let closed = false;
   let opened = false;
-  let onSilent = () => onStep('silent');
+  let disputed = false;
+  let onSilent = () => onStep(disputed ? 'checking' : 'silent');
   const asked = nodesOf(chain.id, rpcUrl);
   const client = createPublicClient({
     chain: network,
@@ -452,7 +460,11 @@ export async function openLocalPool(
   history.follow({
     wanted: () => !closed && (opened || wanted()),
     onMiss: () => onSilent(),
-    onAnswer: () => onStep('reading'),
+    onAnswer: () => onStep(disputed ? 'checking' : 'reading'),
+    onDispute: () => {
+      disputed = true;
+      onStep('checking');
+    },
   });
   const { patient } = history;
   const pool = await history.context();
@@ -1532,6 +1544,16 @@ export async function openLocalPool(
     return attempt(owed, progress);
   };
 
+  /** A scan that finds the figures on screen in doubt takes them, and what was saved of them, away. */
+  const scan = () =>
+    scanner.sync().catch(async (e: unknown) => {
+      if (e instanceof NodesDisagreeError && e.taken) {
+        await IndexedDbStore.delete(storeOptions).catch(() => undefined);
+        onDoubt();
+      }
+      throw e;
+    });
+
   await namedTokens;
   opened = true;
   onSilent = () => undefined;
@@ -1564,7 +1586,7 @@ export async function openLocalPool(
       ),
     /** Number of new notes found for this account. */
     sync: async () => {
-      const { found } = await scanner.sync();
+      const { found } = await scan();
       // A scan that outlives a lock must not bring the locked balance back.
       if (closed) throw new Error('This private balance was closed.');
       await forgetPassedOn();
@@ -1575,7 +1597,7 @@ export async function openLocalPool(
      * yet. True when something of this account's changed.
      */
     watch: async () => {
-      const { found, spent, sent, swaps, transfers } = await scanner.sync();
+      const { found, spent, sent, swaps, transfers } = await scan();
       // Someone can pay in a token this pool took its first deposit of after it was opened.
       if (found.some((n) => !assetMap().has(n.note.assetId)))
         await discoverTokens(patient, chain, pool.address).catch(() => undefined);
@@ -2116,7 +2138,11 @@ async function openScan(
       return { store, scanner };
     } catch (e) {
       store.close();
-      throw e;
+      if (!(e instanceof NodesDisagreeError)) throw e;
+      // Nothing two nodes tell differently counts, so they are asked until they agree.
+      source.forget();
+      if (e.taken) await IndexedDbStore.delete(storeOptions);
+      throw new NoAnswerError(e.message, { cause: e });
     }
   };
   try {
