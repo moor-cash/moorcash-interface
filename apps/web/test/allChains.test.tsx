@@ -18,7 +18,7 @@ const state = vi.hoisted(() => ({
   // Whether the public balance can be read, and which pools were read before their balance was asked for.
   balances: false,
   readAhead: [] as string[],
-  doubt: {} as Record<string, () => void>,
+  doubt: new Map<string, () => void>(),
 }));
 
 vi.mock('../src/lib/onchain', async (importOriginal) => {
@@ -89,7 +89,7 @@ vi.mock('../src/private/localPool', () => ({
       state.sealed = true;
     }
     state.opened.push(chain.id);
-    state.doubt[chain.id] = onDoubt;
+    state.doubt.set(chain.id, onDoubt);
     return {
       chain: chain.id,
       account,
@@ -177,7 +177,7 @@ beforeEach(() => {
     answered: [],
     balances: false,
     readAhead: [],
-    doubt: {},
+    doubt: new Map(),
   });
   (window as unknown as { ethereum: unknown }).ethereum = wallet;
   vi.stubGlobal(
@@ -221,7 +221,7 @@ describe('the pool of the chain on screen', () => {
     state.opened = [];
     let open = () => {};
     state.hold = new Promise<void>((resolve) => (open = resolve));
-    act(() => state.doubt['robinhood']!());
+    act(() => state.doubt.get('robinhood')!());
     expect(screen.getByTestId('chains').textContent).toBe('');
     open();
     await waitFor(() => expect(state.opened.sort()).toEqual(['base', 'robinhood']));

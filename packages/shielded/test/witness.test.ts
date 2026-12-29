@@ -219,12 +219,7 @@ describe('a node asked for receipts', () => {
   };
   const logs = [
     log(POOL, 'NullifierSpent', { nullifier: hashOf(77) }, 0),
-    log(
-      POOL,
-      'NoteCommitted',
-      { commitment: hashOf(8), leafIndex: 4n, ciphertext: '0x0102' },
-      1,
-    ),
+    log(POOL, 'NoteCommitted', { commitment: hashOf(8), leafIndex: 4n, ciphertext: '0x0102' }, 1),
     log(RESERVES.usdc, 'Deposited', { from: WALLET, amount: 5n }, 2),
     // Not the pool's: a token logs its transfer in the same transaction.
     { ...log(POOL, 'NullifierSpent', { nullifier: hashOf(78) }, 3), address: USDC },

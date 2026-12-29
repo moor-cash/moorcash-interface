@@ -48,7 +48,7 @@ const noteLog = (ciphertext: Hex) => {
     topics: encodeEventTopics({
       abi: moorPoolAbi,
       eventName: 'NoteCommitted',
-      args: args as never,
+      args,
     }),
     data: encodeAbiParameters(plain, plain.map((i) => args[i.name]) as never),
     blockNumber: numberToHex(4_000),
@@ -133,7 +133,7 @@ afterEach(() => {
 });
 
 /** What comes packed with the app; nothing, unless a test puts it here. */
-const packed = vi.hoisted(() => ({}) as Record<string, unknown>);
+const packed: Record<string, unknown> = vi.hoisted(() => ({}));
 vi.mock('../src/private/history', () => ({ PACKED: packed }));
 
 const HISTORY = packEvents([
@@ -334,7 +334,7 @@ describe('a pool read before its private balance opens', () => {
   describe('on the default node of a chain with others', () => {
     const MAIN = 'rpc.mainnet.chain.robinhood.com';
     const SECOND = 'robinhood-rpc.publicnode.com';
-    const live = { ...chain, rpc: `https://${MAIN}` } as PoolChain;
+    const live = { ...chain, rpc: `https://${MAIN}` };
     const read = async (rpcUrl: string, onDispute = () => undefined) => {
       const { takeHistory } = await load();
       const { source, follow } = takeHistory(live, rpcUrl);
