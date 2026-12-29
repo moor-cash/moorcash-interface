@@ -1,3 +1,4 @@
+import { shortAmount } from '../lib/market';
 import { useState } from 'react';
 
 import { Reveal } from '../components/Presence';
@@ -6,7 +7,7 @@ import { busyWith } from '../lib/busy';
 import { useSession } from '../lib/session';
 import { plainSymbol } from '../lib/tokens';
 import type { OpenOrder } from '../private/solanaOrders';
-import { resultAmount, runErrorText } from './inlineRun';
+import { runErrorText } from './inlineRun';
 
 const TEXT: Record<Exclude<OpenOrder['state'], 'returned'>, string> = {
   waiting:
@@ -16,7 +17,7 @@ const TEXT: Record<Exclude<OpenOrder['state'], 'returned'>, string> = {
 };
 const textOf = (o: OpenOrder) => {
   if (o.state !== 'returned') return TEXT[o.state];
-  const as = o.back ? ` as ${resultAmount(o.back.amount)} ${plainSymbol(o.back.token)}` : '';
+  const as = o.back ? ` as ${shortAmount(o.back.amount)} ${plainSymbol(o.back.token)}` : '';
   return `Nobody filled this swap and the money came back${as}. Put it in your private balance again for a little gas.`;
 };
 
@@ -68,7 +69,7 @@ export function OpenOrders({ list, refresh }: { list: OpenOrder[]; refresh: () =
         return (
           <section key={o.id} className="waiting" aria-label="Swap to Solana">
             <h3 className="waiting__title">
-              {resultAmount(o.sold)} {plainSymbol(o.from)} to {shortHex(o.to)} on Solana
+              {shortAmount(o.sold)} {plainSymbol(o.from)} to {shortHex(o.to)} on Solana
             </h3>
             <p className="waiting__text">{textOf(o)}</p>
             {(o.state === 'waiting' || o.state === 'returned') && (

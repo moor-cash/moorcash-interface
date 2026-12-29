@@ -111,6 +111,9 @@ describe('formatting', () => {
   it('floors to the given decimals, never rounding up', () => {
     expect(floorTo(1.239, 2)).toBe(1.23);
     expect(floorTo(0.99999, 4)).toBe(0.9999);
+    // 0.018 times 100,000 is a hair under 1,800 in a computer's numbers.
+    expect(floorTo(0.018, 5)).toBe(0.018);
+    expect(floorTo(4.35, 2)).toBe(4.35);
   });
 
   it('shows fee rates as percentages with two decimals', () => {

@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { busyWith } from '../lib/busy';
-import { fmt } from '../lib/market';
 import { unanswered } from '../lib/keepAsking';
 import { useSession } from '../lib/session';
 import { errorWords, isShortOfFunds, isUserRejection } from '../lib/onchain';
@@ -62,11 +61,6 @@ function afterMorph() {
     const hold = prefersReducedMotion() ? 0 : MORPH_MS;
     requestAnimationFrame(() => window.setTimeout(resolve, hold));
   });
-}
-
-/** An amount for a result line: two places from 1 up, four significant figures below it. */
-export function resultAmount(n: number) {
-  return fmt(n, n > 0 && n < 1 ? Math.min(8, 3 - Math.floor(Math.log10(n))) : 2);
 }
 
 /** Wallet and node errors carry raw hex and library versions; the line under the button says only what to do. */

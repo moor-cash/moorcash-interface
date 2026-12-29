@@ -10,6 +10,7 @@ import {
   stableFor,
   usdOf,
   type Symbol,
+  shortAmount,
 } from '../lib/market';
 import type { BridgeToken } from '../lib/bridge';
 import { shortHex } from '../lib/address';
@@ -34,7 +35,7 @@ import type { OnSolana } from '../components/SolanaToken';
 import { Well } from '../components/Well';
 import { TokenAmount } from '../components/figures/TokenAmount';
 import { ActionButton, Details, FeeCell, FlipArrows, TradeSummary, WalletWarning } from './parts';
-import { resultAmount, useInlineRun } from './inlineRun';
+import { useInlineRun } from './inlineRun';
 import { keepSwap, keptSwap } from './keptSwap';
 import { AddressWell } from './PrivatePanel';
 import {
@@ -203,7 +204,7 @@ export function SolanaSwap({
   const swap = () => {
     if (!fresh || !engine) return;
     const terms = drawRelay(relay);
-    const sold = `${resultAmount(value)} ${plainSymbol(from)}`;
+    const sold = `${shortAmount(value)} ${plainSymbol(from)}`;
     const entry: NewActivity = {
       scope: 'public',
       kind: 'Swap',
@@ -234,7 +235,7 @@ export function SolanaSwap({
           ({ bought, state } = done);
           return done;
         }, entry);
-        const swapped = `Swapped ${sold} for ${resultAmount(bought)} ${token.symbol}`;
+        const swapped = `Swapped ${sold} for ${shortAmount(bought)} ${token.symbol}`;
         if (state === 'arrived') return `${swapped}, now in ${shortTo}.`;
         await refresh();
         if (state === 'open')
@@ -282,7 +283,7 @@ export function SolanaSwap({
         onToken={buyHere}
         onSolana={onSolana}
         roll={-6}
-        amount={quote ? resultAmount(quote.out) : ''}
+        amount={quote ? shortAmount(quote.out) : ''}
         usdValue={quote ? quote.price && quote.out * quote.price : 0}
         pending={stale}
         quoting={loading && !quote}
@@ -350,7 +351,7 @@ export function SolanaSwap({
                       Minimum received
                     </Term>
                   ),
-                  value: `${resultAmount(quote.least)} ${token.symbol}`,
+                  value: `${shortAmount(quote.least)} ${token.symbol}`,
                 },
                 {
                   key: 'moor',

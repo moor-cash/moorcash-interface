@@ -14,6 +14,7 @@ import {
   tokensFor,
   usdOf,
   type Symbol,
+  shortAmount,
 } from '../lib/market';
 import { plainSymbol } from '../lib/tokens';
 import type { BridgeToken } from '../lib/bridge';
@@ -47,7 +48,7 @@ import {
   TradeSummary,
   WalletWarning,
 } from './parts';
-import { resultAmount, useInlineRun } from './inlineRun';
+import { useInlineRun } from './inlineRun';
 import { relayerRow, useDepositFirst, useDepositForFees, visibleRow } from './rows';
 import { TIPS } from './tips';
 import { QUOTE_REFRESH_MS, useLocalQuote } from './useLocalQuote';
@@ -415,13 +416,12 @@ function PrivateSwapForm({ onSolana }: { onSolana?: OnSolana }) {
         const latest = local.pool?.swaps()[0];
         // The scan can be behind the chain; the newest swap it knows is then an earlier one.
         if (!latest || latest.id === before)
-          return `Swapped ${resultAmount(value)} ${sold} for ${bought}.`;
-        const entered = `${resultAmount(latest.entered)} ${sold}`;
-        if (paid === 0)
-          return `Swapped ${entered} for ${resultAmount(latest.amountOut)} ${bought}.`;
+          return `Swapped ${shortAmount(value)} ${sold} for ${bought}.`;
+        const entered = `${shortAmount(latest.entered)} ${sold}`;
+        if (paid === 0) return `Swapped ${entered} for ${shortAmount(latest.amountOut)} ${bought}.`;
         // What the router really paid, less every address, follow-ups included.
         const kept = Math.max(latest.amountOut - toOthers, 0);
-        return `Swapped ${entered}, paid ${paid} Moor address${paid > 1 ? 'es' : ''} and kept ${resultAmount(kept)} ${bought}.`;
+        return `Swapped ${entered}, paid ${paid} Moor address${paid > 1 ? 'es' : ''} and kept ${shortAmount(kept)} ${bought}.`;
       },
       { onDone: clearForm },
     );

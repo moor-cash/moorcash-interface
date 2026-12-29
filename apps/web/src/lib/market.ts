@@ -382,8 +382,8 @@ export function fmt(n: number, max = 6) {
 }
 
 /**
- * A balance for the line under the amount: two places from 1 up, four significant figures below it. Rounded down, so
- * the figure never promises more than is there; Max still takes the exact balance.
+ * An amount for reading, in a balance line or a result: two places from 1 up, four significant figures below it. Rounded
+ * down, so the figure never promises more than is there; Max still takes the exact balance.
  */
 export function shortAmount(n: number) {
   if (!(n > 0)) return '0';
@@ -403,9 +403,9 @@ export function toInput(n: number, decimals: number) {
   return text.slice(0, end);
 }
 
-/** Largest amount with these decimals that does not exceed n. */
+/** Largest amount with these decimals that does not exceed n, which is good for 15 digits: 0.018 stays 0.018. */
 export const floorTo = (n: number, decimals: number) =>
-  Math.floor(n * 10 ** decimals) / 10 ** decimals;
+  Math.floor(Number((n * 10 ** decimals).toPrecision(15))) / 10 ** decimals;
 
 /** Figures kept of a share. A balance reaches the page as a number good for about 15; past that it can say too much. */
 const SHARE_DIGITS = 12;

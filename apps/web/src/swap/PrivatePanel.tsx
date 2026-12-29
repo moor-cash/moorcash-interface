@@ -9,7 +9,16 @@ import {
   type ReactNode,
   type Ref,
 } from 'react';
-import { chainOf, fmt, usdOf, type Symbol, poolAction, paid, PRIVATE_BALANCE } from '../lib/market';
+import {
+  chainOf,
+  fmt,
+  usdOf,
+  type Symbol,
+  poolAction,
+  paid,
+  PRIVATE_BALANCE,
+  shortAmount,
+} from '../lib/market';
 import { plainSymbol } from '../lib/tokens';
 import { usePoolLive } from '../lib/pool';
 import { shortMoor } from '../lib/address';
@@ -19,7 +28,7 @@ import { useSession, type NewActivity } from '../lib/session';
 import { useChainReset } from '../lib/useChainReset';
 import { InfoTip, Term } from '../components/InfoTip';
 import { ActionButton, Details, TradeSummary, WalletWarning } from './parts';
-import { resultAmount, useInlineRun } from './inlineRun';
+import { useInlineRun } from './inlineRun';
 import { relayerRow, useDepositFirst, useDepositForFees, visibleRow } from './rows';
 import { TIPS } from './tips';
 import { AnimatePresence, m } from 'motion/react';
@@ -693,7 +702,7 @@ export function PrivateSend() {
         } finally {
           setSending(null);
         }
-        return `Sent ${resultAmount(arrived)} ${token} privately to ${sentTo}.`;
+        return `Sent ${shortAmount(arrived)} ${token} privately to ${sentTo}.`;
       },
       {
         onDone: () => {

@@ -9,6 +9,7 @@ import {
   PRIVATE_BALANCE,
   type Symbol,
   usdOf,
+  shortAmount,
 } from '../lib/market';
 import { plainSymbol } from '../lib/tokens';
 import { usePoolLive } from '../lib/pool';
@@ -28,7 +29,7 @@ import { Term } from '../components/InfoTip';
 import { TIPS } from './tips';
 import { swapRelayFees } from '../lib/split';
 import { ActionButton, Details, FeeCell, TradeSummary, WalletWarning } from './parts';
-import { resultAmount, useInlineRun } from './inlineRun';
+import { useInlineRun } from './inlineRun';
 import { relayerRow, useDepositFirst, useDepositForFees, visibleRow } from './rows';
 import { AddressWell } from './PrivatePanel';
 import { WaitingWithdrawals } from './WaitingList';
@@ -206,7 +207,7 @@ export function PrivateWithdraw() {
             await waiting.refresh();
             return 'The withdrawal left your private balance but hasn’t arrived yet. Finish it above.';
           }
-          return `Withdrew ${resultAmount(arrived)} ${token} to ${ownWallet ? 'your wallet' : shortTo}.`;
+          return `Withdrew ${shortAmount(arrived)} ${token} to ${ownWallet ? 'your wallet' : shortTo}.`;
         } finally {
           setDrawn(null);
         }
