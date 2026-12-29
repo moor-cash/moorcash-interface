@@ -29,14 +29,29 @@ export function nodes(
   };
 }
 
-/** The same transport, asked again until there is an answer, for the steps of an action that must not stop halfway. */
+/**
+ * The same transport, asked again until there is an answer, for the steps of an action that must not stop halfway.
+ * `onAnswer` hears of an answer that came after a miss.
+ */
 export const patiently =
-  (transport: Transport, options: { wanted: () => boolean; onMiss: () => void }): Transport =>
+  (
+    transport: Transport,
+    options: { wanted: () => boolean; onMiss: () => void; onAnswer?: () => void },
+  ): Transport =>
   (client) => {
     const { config, request } = transport(client);
     return createTransport({
       ...config,
       retryCount: 0,
-      request: (args) => untilAnswered<never>(() => request(args), options),
+      async request(args) {
+        let missed = false;
+        const onMiss = () => {
+          missed = true;
+          options.onMiss();
+        };
+        const answer = await untilAnswered<never>(() => request(args), { ...options, onMiss });
+        if (missed) options.onAnswer?.();
+        return answer;
+      },
     });
   };

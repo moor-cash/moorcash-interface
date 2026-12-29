@@ -34,7 +34,7 @@ Moor opened after the [trusted setup ceremony](/ceremony) and before the indepen
 
 On Ethereum the default RPC keeps only recent blocks, so the app reads the pool's history from `eth.api.pocket.network`.
 
-No free node searches old blocks on BNB Chain. So every release of the app comes with a list of the pool's transactions up to that day, the same for everyone, and the app finds the later ones by itself. It asks `bnb-mainnet.g.alchemy.com`, then `rpc.sentio.xyz` and `56.rpc.thirdweb.com` when that one is busy, how many private notes the pool held at one block and another, which leads it to the blocks that added some. It reads the transactions from BNB Chain's own nodes, under `bnbchain.org`, `defibit.io` and `ninicoin.io`, and the last hour from `bsc-rpc.publicnode.com`. Then it counts what it read against the pool's contract, so a transaction missing from the list does not go unnoticed. The first time you open a private balance in a browser, this can take a few seconds longer on BNB Chain than on the others. After that the app reads only what is new.
+No free node searches old blocks on BNB Chain. So every release of the app comes with a list of the pool's transactions up to that day, the same for everyone, and the app finds the later ones by itself. It asks `bnb-mainnet.g.alchemy.com`, then `rpc.sentio.xyz` and `56.rpc.thirdweb.com` when that one is busy, how many private notes the pool held at one block and another, which leads it to the blocks that added some. It reads the transactions from BNB Chain's own nodes, under `bnbchain.org`, `defibit.io` and `ninicoin.io`, and the last hour from `bsc-rpc.blockreq.com`. Then it counts what it read against the pool's contract, so a transaction missing from the list does not go unnoticed. The app starts reading once your wallet is connected, so most of it is done by the time you have signed. The first time in a browser it can still take a few seconds longer on BNB Chain than on the others. After that the app reads only what is new. If you lock your balance, your next visit reads the whole history again while you sign.
 
 If a default RPC does not answer within a few seconds, the app asks a second node, run by someone else. One node answers for balances, prices and transactions, another for the pool's history, which few nodes keep in full:
 
@@ -43,7 +43,7 @@ If a default RPC does not answer within a few seconds, the app asks a second nod
 | Robinhood Chain | `robinhood-rpc.publicnode.com`    | `robinhood.api.pocket.network`     |
 | Base            | `mainnet.base.org`                | `base.api.pocket.network`          |
 | Ethereum        | `eth.api.pocket.network`          | `rpc.mevblocker.io`                |
-| BNB Chain       | `bsc-rpc.publicnode.com`          | `bsc-rpc.blockreq.com`             |
+| BNB Chain       | `bsc-rpc.publicnode.com`          | `bsc-rpc.publicnode.com`           |
 
 While no node answers, the app keeps asking and carries on by itself when one does. If the connection drops right after your wallet sends a transaction, the app waits to learn whether it went through, so don't send it again.
 

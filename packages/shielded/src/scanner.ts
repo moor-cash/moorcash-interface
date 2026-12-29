@@ -20,6 +20,7 @@ import type { ViewingKeys } from './keys';
 import { noteFinder } from './note-finder';
 import type { NoteFinder } from './note-finder';
 import { breather } from './pace';
+import type { ReadAheadSource } from './read-ahead';
 import { StoreConflictError } from './store-idb';
 import type {
   OwnedNote,
@@ -138,6 +139,8 @@ export interface ScannerOptions {
   store: ShieldedStore;
   /** The pool's deployment block; nothing before it needs reading. */
   startBlock?: bigint;
+  /** What `source` already holds of the pool. It is let go of as soon as the events do not add up. */
+  ahead?: Pick<ReadAheadSource, 'firstPaid' | 'forget'>;
   /** Blocks asked of the source at once; public RPCs often refuse more than a few thousand. */
   pageSize?: bigint;
   /** Blocks with nothing in them that may wait for the next save (default: a page). */
@@ -199,7 +202,7 @@ const SCAN_TRIES = 3;
 const UNDONE_PAUSE_MS = 500;
 
 /** Pages asked of the source at the same time. They are taken in one after another. */
-const PAGES_AT_ONCE = 4;
+export const PAGES_AT_ONCE = 4;
 
 /** A page with more events than this is taken in and saved in parts, so the thread is never held for long. */
 const EVENTS_AT_ONCE = 1_000;
@@ -222,7 +225,7 @@ interface HeldPage {
 }
 
 type OutputEvent = Extract<PoolEvent, { type: 'commitment' | 'surplus' }>;
-const isOutput = (e: PoolEvent): e is OutputEvent =>
+export const isOutput = (e: PoolEvent): e is OutputEvent =>
   e.type === 'commitment' || e.type === 'surplus';
 
 /**
@@ -263,6 +266,30 @@ const inLogOrder = (events: PoolEvent[]): PoolEvent[] =>
         ? -1
         : 1,
   );
+
+/**
+ * Where to start reading a pool: less than `near` blocks before its first payment, or past `last` when there is none
+ * yet. It asks the same of the node for every wallet.
+ */
+export async function firstPaidBlock(
+  leavesAt: (block: bigint) => Promise<number | undefined>,
+  start: bigint,
+  last: bigint,
+  near: bigint,
+): Promise<bigint> {
+  let from = start;
+  if (from > last) return from;
+  if ((await leavesAt(last)) === 0) return last + 1n;
+  let paid = last;
+  while (paid - from >= near) {
+    const middle = from + (paid - from) / 2n;
+    const leaves = await leavesAt(middle);
+    if (leaves === undefined) break;
+    if (leaves === 0) from = middle + 1n;
+    else paid = middle;
+  }
+  return from;
+}
 
 /** Cuts a page into parts of about `EVENTS_AT_ONCE` events, never inside a block. */
 function inParts({ events, toBlock, toUs }: Page): Page[] {
@@ -459,6 +486,7 @@ export class Scanner {
         return { ...result, found: this.owned.filter((n) => !known.has(n.nullifier)) };
       } catch (error) {
         if (this.failed) await this.reload().catch(() => undefined);
+        if (error instanceof ScanIntegrityError) this.options.ahead?.forget();
         if (attempt === SCAN_TRIES) throw error;
         // Another tab saved first. Its pages are good, so carry on from them.
         if (error instanceof StoreConflictError) continue;
@@ -548,6 +576,10 @@ export class Scanner {
     }
     this.nextBlock = from;
     let checked = from > last;
+    // Asked along with the logs, not after them, when all of those are asked for at once. Both are about blocks that are
+    // over, so a block undone in between sets them apart either way round.
+    const short = last - from < this.pageSize * BigInt(PAGES_AT_ONCE);
+    const inTheEnd = this.holdsPages && !checked && short ? this.leavesAt(last) : undefined;
     for await (const page of this.pages(from, last, settled)) {
       const next = page.toBlock + 1n;
       checked = page.events.some(isOutput);
@@ -567,7 +599,7 @@ export class Scanner {
         if (update.leaves.length > 0) {
           const [known, leaves] = await Promise.all([
             source.isKnownRoot?.(this.tree.root),
-            this.leavesAt(page.toBlock),
+            page.toBlock === last ? (inTheEnd ?? this.leavesAt(last)) : this.leavesAt(page.toBlock),
           ]);
           if (known === false)
             throw new ScanIntegrityError('the local tree root is not a root the pool has had');
@@ -593,7 +625,7 @@ export class Scanner {
       this.nextBlock = next;
     }
     if (this.holdsPages) {
-      if (!checked) await this.checkMirror(last);
+      if (!checked) await this.checkMirror(last, inTheEnd);
       await this.saveSettled(settled);
     }
     return result;
@@ -612,11 +644,12 @@ export class Scanner {
    * Blocks with nothing in them are where an undone payment would go unseen: it lands again in one already read, or is
    * gone. So the count of leaves is compared even then, and the root too while there are pages that can be undone.
    */
-  private checkMirror(last: bigint): Promise<void> {
+  private checkMirror(last: bigint, counted?: Promise<number | undefined>): Promise<void> {
     return this.checkAgainstPool(
       this.held.length > 0 ? this.tree.root : undefined,
       this.tree.size,
       last,
+      counted,
     );
   }
 
@@ -637,10 +670,11 @@ export class Scanner {
     root: bigint | undefined,
     leaves: number,
     block: bigint,
+    count = this.leavesAt(block),
   ): Promise<void> {
     const [known, counted] = await Promise.all([
       root === undefined ? undefined : this.options.source.isKnownRoot?.(root),
-      this.leavesAt(block),
+      count,
     ]);
     if (known !== false && (counted === undefined || counted === leaves)) return;
     this.failed = true;
@@ -658,24 +692,13 @@ export class Scanner {
     this.savedBlock = update.nextBlock;
   }
 
-  /**
-   * Where an empty mirror starts reading: a little before the pool's first payment, or past `last` when there is none
-   * yet. Only an empty mirror can skip, since later on a forwarder's payout adds no leaf. It asks the same of the
-   * node for every wallet.
-   */
+  /** Only an empty mirror can skip to the first payment, since later on a forwarder's payout adds no leaf. */
   private async firstPaidPage(last: bigint): Promise<bigint> {
-    let from = this.nextBlock;
-    if (this.tree.size > 0 || from > last) return from;
-    if ((await this.leavesAt(last)) === 0) return last + 1n;
-    let paid = last;
-    while (paid - from >= this.saveEvery) {
-      const middle = from + (paid - from) / 2n;
-      const leaves = await this.leavesAt(middle);
-      if (leaves === undefined) break;
-      if (leaves === 0) from = middle + 1n;
-      else paid = middle;
-    }
-    return from;
+    if (this.tree.size > 0) return this.nextBlock;
+    const known = this.options.ahead?.firstPaid;
+    if (known !== undefined && known <= last)
+      return known > this.nextBlock ? known : this.nextBlock;
+    return firstPaidBlock((block) => this.leavesAt(block), this.nextBlock, last, this.saveEvery);
   }
 
   /** Undefined from a node that cannot say, such as one that dropped the state of old blocks: the logs still can. */
