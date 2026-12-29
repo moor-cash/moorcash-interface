@@ -105,7 +105,7 @@ export type SolanaSwapParams = {
 export type SolanaSwapDone = Done & {
   /** What the order brings, in the token bought. Zero while it is still waiting at `waiting`. */
   bought: number;
-  arrived: boolean;
+  state: OpenOrder['state'] | 'arrived';
 };
 
 /** How an order ended: its money arrived, or went back into the private balance. */
@@ -289,15 +289,15 @@ export function solanaOrdering({
         isAddressEqual(log.address, orders.address) && isAddressEqual(log.args.account, account),
     )?.args;
 
-  /** Watches an order until it arrives, or for as long as a button can be kept waiting. */
-  const arrives = async (orderId: Hex) => {
+  /** Watches an order until it arrives or fails, or for as long as a button can be kept waiting. */
+  const outcomeOf = async (orderId: Hex) => {
     const until = Date.now() + ARRIVAL_MS;
     while (Date.now() < until && !isClosed()) {
       const state = await orderState(orderId).catch(() => 'open' as const);
-      if (state !== 'open') return state === 'arrived';
+      if (state !== 'open') return state;
       await new Promise((resolve) => setTimeout(resolve, ARRIVAL_POLL_MS));
     }
-    return false;
+    return 'open';
   };
 
   type Ours = PublicTransfer & { order: NotedOrder };
@@ -419,16 +419,16 @@ export function solanaOrdering({
       const account = solanaOrderAddress(orders, terms);
       const receipt = await confirmed(done.txHash as Hex).catch(() => null);
       const order = receipt && orderIn(receipt.logs, account);
+      const waiting = account;
+      if (receipt && !order) return { ...done, bought: 0, state: 'waiting', waiting };
       const bought = fromUnits(order?.take ?? terms.minTake, decimals);
-      if (order) {
-        progress('Arriving on Solana');
-        if (await arrives(order.orderId)) {
-          settled.add(account, 'arrived');
-          return { ...done, bought, arrived: true };
-        }
-      }
       // Without a receipt nobody knows yet whether it was placed; the list of open orders asks again.
-      return { ...done, bought: receipt && !order ? 0 : bought, arrived: false, waiting: account };
+      if (!order) return { ...done, bought, state: 'open', waiting };
+      progress('Arriving on Solana');
+      const state = await outcomeOf(order.orderId);
+      if (state !== 'arrived') return { ...done, bought, state, waiting };
+      settled.add(account, 'arrived');
+      return { ...done, bought, state };
     },
     /** Every swap to Solana that has not arrived, newest first. */
     open: async (): Promise<OpenOrder[]> => {

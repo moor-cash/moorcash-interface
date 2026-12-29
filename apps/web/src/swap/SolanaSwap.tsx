@@ -21,7 +21,8 @@ import { walletWriting } from '../lib/walletAddress';
 import { localToken, relayerFeeFacts, useLocalAction, useProvingFiles } from '../lib/localAction';
 import { planProblem, type PlanProblem } from '../private/feeNoteShort';
 import type { LocalPlan } from '../private/localPool';
-import type { SolanaQuote } from '../private/solanaOrders';
+import { NotPossibleError } from '../private/refusals';
+import type { SolanaQuote, SolanaSwapDone } from '../private/solanaOrders';
 import { swapRelayFees } from '../lib/split';
 import { FeeIncrease } from '../components/FeeIncrease';
 import { Term } from '../components/InfoTip';
@@ -46,6 +47,12 @@ import { TIPS } from './tips';
 import { QUOTE_REFRESH_MS, useQuote } from './useLocalQuote';
 
 const WALLET = walletWriting('solana');
+/** A swap that went out and brought nothing. The money waits in the note above the form (OpenOrders.tsx). */
+const NOT_ARRIVED: Record<Exclude<SolanaSwapDone['state'], 'arrived' | 'open'>, string> = {
+  waiting: 'The swap didn’t start. Your money is waiting in the note above.',
+  cancelled: 'Nobody filled this swap. Your money is on its way back, see the note above.',
+  returned: 'Nobody filled this swap. Your money came back, see the note above.',
+};
 /** Refusals the engine and the bridge word for the user. */
 const WORDED = new Set(['BridgeRefusal', 'NotPossibleError']);
 
@@ -180,7 +187,7 @@ export function SolanaSwap({ aside, refresh }: { aside: ReactNode; refresh: () =
     run.start(
       async (progress) => {
         let bought = 0;
-        let arrived = false;
+        let state = 'open' as SolanaSwapDone['state'];
         await local.run(async () => {
           const done = await engine.swap(
             {
@@ -193,15 +200,15 @@ export function SolanaSwap({ aside, refresh }: { aside: ReactNode; refresh: () =
             progress,
             local.relayFor(terms),
           );
-          ({ bought, arrived } = done);
+          ({ bought, state } = done);
           return done;
         }, entry);
-        if (arrived)
-          return `Swapped ${sold} for ${resultAmount(bought)} ${token.symbol}, now in ${shortTo}.`;
+        const swapped = `Swapped ${sold} for ${resultAmount(bought)} ${token.symbol}`;
+        if (state === 'arrived') return `${swapped}, now in ${shortTo}.`;
         await refresh();
-        return bought > 0
-          ? `Swapped ${sold} for ${resultAmount(bought)} ${token.symbol}. It’s on its way to ${shortTo}.`
-          : 'The money left your private balance, but the swap didn’t start. See the note above.';
+        if (state === 'open')
+          return { text: `${swapped}. It’s on its way to ${shortTo}.`, last: 'On its way' };
+        throw new NotPossibleError(NOT_ARRIVED[state]);
       },
       {
         onDone: () => {

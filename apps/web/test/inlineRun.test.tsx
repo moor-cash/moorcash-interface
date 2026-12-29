@@ -1,0 +1,32 @@
+import { act, renderHook, waitFor } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+
+import type * as Session from '../src/lib/session';
+
+const notify = vi.fn();
+vi.mock('../src/lib/session', async (importOriginal) => ({
+  ...(await importOriginal<typeof Session>()),
+  useSession: () => ({ notify }),
+}));
+
+const { useInlineRun } = await import('../src/swap/inlineRun');
+
+describe('the steps under a button', () => {
+  const steps = async (task: Parameters<ReturnType<typeof useInlineRun>['start']>[0]) => {
+    const { result } = renderHook(() => useInlineRun());
+    act(() => result.current.start(task));
+    await waitFor(() => expect(result.current.phase).toBe('done'));
+    return result.current.steps.map((s) => s.label);
+  };
+
+  it('end on Done, and the toast says what was done', async () => {
+    expect(await steps(() => Promise.resolve('Swapped 1 ETH.'))).toEqual(['Done']);
+    expect(notify).toHaveBeenLastCalledWith('Swapped 1 ETH.');
+  });
+
+  it('end on what is still going on, where the money has not arrived', async () => {
+    const task = () => Promise.resolve({ text: 'It’s on its way.', last: 'On its way' });
+    expect(await steps(task)).toEqual(['On its way']);
+    expect(notify).toHaveBeenLastCalledWith('It’s on its way.');
+  });
+});

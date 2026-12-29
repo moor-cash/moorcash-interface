@@ -18,8 +18,13 @@ const QUIET_STEPS = /^(waiting for the network|syncing your balance)/i;
 const MORPH_MS = 240;
 
 export type RunPhase = 'idle' | 'running' | 'done';
-/** Does the work, reporting each step through `progress`; resolves with the one-line result for the toast. */
-export type RunTask = (progress: (note: string) => void) => Promise<string>;
+/**
+ * Does the work, reporting each step through `progress`; resolves with the one-line result for the toast. `last` takes
+ * the place of Done under the steps, where something still goes on.
+ */
+export type RunTask = (
+  progress: (note: string) => void,
+) => Promise<string | { text: string; last: string }>;
 export type RunOptions = {
   /** The wallet is asked to sign before anything else, so the list opens on "Confirm in your wallet". */
   fromWallet?: boolean;
@@ -173,9 +178,11 @@ export function useInlineRun(): InlineRun {
       // Starting it once the button has become a spinner keeps that turn smooth instead of freezing on the press.
       const whole = afterMorph()
         .then(() => task(note))
-        .then((text) => {
+        .then((result) => {
+          const { text, last } =
+            typeof result === 'string' ? { text: result, last: 'Done' } : result;
           showRest();
-          addNote('Done');
+          addNote(last);
           finishedAt.current = Date.now();
           setResult(text);
           setOutcome('done');

@@ -270,7 +270,7 @@ describe('a swap to Solana', () => {
       maxBridgeFee: BRIDGE_FEE,
       minTake: quoted.priced.minTake,
     });
-    expect(done).toMatchObject({ arrived: true, txHash: HASH });
+    expect(done).toMatchObject({ state: 'arrived', txHash: HASH });
     expect(done.bought).toBeCloseTo(quoted.least, 9);
     expect(done.waiting).toBeUndefined();
     expect(s.engine.endOf(solanaOrderAddress(orders, terms!))).toBe('arrived');
@@ -286,13 +286,25 @@ describe('a swap to Solana', () => {
   it('leaves one the relayer did not place in the list', async () => {
     const s = setup({ placed: false });
     const done = await swap(s);
-    expect(done).toMatchObject({ bought: 0, arrived: false });
+    expect(done).toMatchObject({ bought: 0, state: 'waiting' });
     expect(done.waiting).toBe(solanaOrderAddress(orders, s.made[0]!));
     expect(s.engine.endOf(done.waiting!)).toBeNull();
   });
 });
 
 describe('money that did not arrive', () => {
+  it('is told apart from money still on its way', async () => {
+    const s = setup();
+    bridgeStatus = 'ClaimedOrderCancel';
+    const quote = (await s.engine.quote('ETH', '1', SOL, 0.005, 0))!;
+    const done = await s.engine.swap(
+      { from: 'ETH', amount: '1', to: WALLET, slippage: 0.005, quote },
+      () => undefined,
+    );
+    expect(done.state).toBe('returned');
+    expect(s.engine.endOf(done.waiting!)).toBeNull();
+  });
+
   const swap = async (s: ReturnType<typeof setup>) => {
     const quoted = (await s.engine.quote('ETH', '1', SOL, 0.005, 0))!;
     await s.engine.swap(
