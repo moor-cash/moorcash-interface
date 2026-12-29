@@ -1217,11 +1217,25 @@
   color: var(--ink-3);
   text-wrap: pretty;
 }
-.cw__terms a {
+.cw__terms a,
+.cw__instead button {
   color: var(--ink-2);
   text-decoration: underline;
   text-decoration-color: var(--hairline-strong);
   text-underline-offset: 3px;
+}
+.cw__instead {
+  margin-bottom: 8px;
+  color: var(--ink-2);
+}
+/* A line of text that a finger still finds: the padding reaches past the words without moving them. */
+.cw__instead button {
+  margin: -10px -4px;
+  padding: 10px 4px;
+  font: inherit;
+  text-align: start;
+  color: var(--ink);
+  text-decoration-color: currentColor;
 }
 @media (hover: hover) and (pointer: fine) {
   .cw__terms a:hover {

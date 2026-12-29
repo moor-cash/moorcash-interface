@@ -149,7 +149,6 @@ describe('the wallet button in the header', () => {
           connected: true,
           walletAddress: '0x70997970C51812dc3A010C7d01b50e0d17dc79C8',
           walletShort: '0x70…79C8',
-  payer: '0x70997970C51812dc3A010C7d01b50e0d17dc79C8',
           unlocked: true,
           moorAddress: me.mainAddress,
           chain: 'robinhood',

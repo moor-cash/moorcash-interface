@@ -957,7 +957,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           .catch(() => notify("Your wallet didn't switch networks.", 'error'));
       },
       notify,
-      publicByChain,
+      publicByChain: {
+        // With no wallet of its kind connected there is nothing on a network, which is not the same as unread.
+        ...Object.fromEntries(
+          (owner ? countedChains(chain) : [])
+            .filter((c) => (c.id === 'solana' ? !solana : !evmAccount))
+            .map((c) => [c.id, ZERO]),
+        ),
+        ...publicByChain,
+      },
       privateByChain,
       privateMoves,
       allLoading,

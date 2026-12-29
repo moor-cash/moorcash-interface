@@ -172,9 +172,13 @@ describe('A wallet with both kinds, and no EVM account to use', () => {
     announce(wallet('Phantom', 'PhantomSolana'));
     await open();
     pick(/Phantom/);
-    expect(screen.queryByRole('button', { name: /Use its Solana account/ })).toBeNull();
+    expect(
+      screen.queryByRole('button', { name: 'Open your private balance with Solana' }),
+    ).toBeNull();
     fireEvent.click((await kinds()).getByRole('button', { name: /^Solana/ }));
-    fireEvent.click(await screen.findByRole('button', { name: /Use its Solana account/ }));
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Open your private balance with Solana' }),
+    );
     expect(session.ownWithSolana).toHaveBeenCalledOnce();
     expect(onClose).toHaveBeenCalledOnce();
   });

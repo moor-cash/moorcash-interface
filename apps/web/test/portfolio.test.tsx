@@ -32,6 +32,7 @@ const session = {
   walletAddress: '0x00000000000000000000000000000000000000a1',
   walletShort: '0x0000…00a1',
   evmAddress: '',
+  solanaOwns: false,
   allActivity: [] as Activity[],
 };
 
@@ -119,6 +120,31 @@ describe('a wallet beside the one that owns the balance', () => {
     rerender(page());
     expect(session.loadAllChains).toHaveBeenCalledTimes(2);
     session.evmAddress = '';
+  });
+});
+
+describe('what the page remembers', () => {
+  it('is kept apart for each pair of wallets, so connecting a second one never reads as a gain', () => {
+    session.publicByChain = Object.fromEntries(CHAINS.map((c) => [c.id, { ...ZERO_BALANCES }]));
+    session.publicByChain.base = { ...ZERO_BALANCES, ETH: 1 };
+    const { unmount } = render(
+      <Portfolio
+        onOpenPrivate={vi.fn()}
+        onConnect={vi.fn()}
+        onTab={vi.fn()}
+        onUsername={vi.fn()}
+      />,
+    );
+    unmount();
+    const saved = () => Object.keys(localStorage).filter((k) => k.startsWith('moor:pv:'));
+    const alone = saved();
+    expect(alone).toHaveLength(1);
+    session.solanaOwns = true;
+    session.evmAddress = '0x00000000000000000000000000000000000000b2';
+    renderPage();
+    expect(saved()).toHaveLength(2);
+    expect(saved().filter((k) => !alone.includes(k))[0]).toContain(session.evmAddress);
+    Object.assign(session, { solanaOwns: false, evmAddress: '' });
   });
 });
 

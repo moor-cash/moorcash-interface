@@ -187,6 +187,18 @@ describe('a private balance that belongs to a Solana wallet', () => {
     expect(seen.read.filter((r) => !r.startsWith('solana'))).toEqual([]);
   });
 
+  it('has nothing on the networks its wallet cannot be on, rather than an unknown amount', async () => {
+    await visit();
+    expect(session.publicByChain).toEqual({});
+    announce(solanaWalletOf('Solflare', 'SolflareSolana'));
+    await own('Solflare');
+    expect(session.publicByChain.base).toMatchObject({ ETH: 0, USDC: 0 });
+    const evm = evmWallet(EVM_A);
+    act(() => session.connect(evm, 'Rabby', { beside: true }));
+    await waitFor(() => expect(session.evmAddress).toBe(EVM_A));
+    expect(session.publicByChain.base).toBeUndefined();
+  });
+
   it('is the one a reload brings back, also when an EVM wallet answers first', async () => {
     const solflare = solanaWalletOf('Solflare', 'SolflareSolana');
     const { unmount } = await visit();

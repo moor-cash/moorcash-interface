@@ -317,20 +317,6 @@ function ConnectBody({
                 onPick={() => onSolana(both.solana)}
                 onClose={onClose}
               />
-              {!connected && solana?.name === both.solana.name && (
-                <li>
-                  <button type="button" className="cw__wallet" onClick={onOwn}>
-                    <span className="cw__tile cw__tile--more ic--brand" aria-hidden="true">
-                      <WalletBold size={24} />
-                    </span>
-                    <span className="cw__name">
-                      Use its Solana account
-                      <small>If this wallet has no EVM account</small>
-                    </span>
-                    <AltArrowRightLinear className="cw__chev" size={20} aria-hidden="true" />
-                  </button>
-                </li>
-              )}
             </ul>
           ) : view === 'main' ? (
             <ul className="cw__wallets" aria-label="Wallets in this browser">
@@ -446,6 +432,14 @@ function ConnectBody({
       <Reveal show={!!(connectError || testError)}>
         <p className="cw__err" role="alert">
           {connectError || testError}
+        </p>
+      </Reveal>
+      <Reveal show={!!both && !connected && solana?.name === both.solana.name}>
+        <p className="cw__terms cw__instead">
+          No EVM account in this wallet?{' '}
+          <button type="button" onClick={onOwn}>
+            Open your private balance with Solana
+          </button>
         </p>
       </Reveal>
       <p className="cw__terms">

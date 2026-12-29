@@ -1008,8 +1008,10 @@ export function Portfolio({
   const rangeRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
-  // Snapshots are kept per wallet and per set of networks, so the local test chain never mixes with real ones.
-  const book = chains.map((c) => c.id).join('+');
+  // Snapshots are kept per wallet, the one beside it and the set of networks: a second wallet is no gain, and the local
+  // test chain never mixes with real ones.
+  const beside = session.solanaOwns ? evmAddress : solanaAddress;
+  const book = [...chains.map((c) => c.id), ...(beside ? [beside] : [])].join('+');
   const history = useSyncExternalStore(subscribeHistory, () => readHistory(walletAddress, book));
   // Past prices are read for every tracked coin whatever the wallet holds; the sample never asks for them.
   // The private balance's own record says what was held when, so its line does not depend on this browser having been
