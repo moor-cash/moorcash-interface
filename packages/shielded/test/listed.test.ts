@@ -269,6 +269,38 @@ describe('a history read by a list of transactions', () => {
   });
 });
 
+describe('the list a source writes for the next reader', () => {
+  const to = 8_400;
+
+  it('names what the search found', async () => {
+    const chain = CHAIN();
+    const { source } = listedOn(chain, { list: null });
+    await source.latestBlock();
+    const { transactions } = chain.list(to);
+    expect(await source.poolList(BigInt(to))).toEqual({
+      to,
+      // The payout at block 2,600 added no leaf, so no search can see it.
+      transactions: transactions.filter(({ block }) => block !== 2_600),
+    });
+  });
+
+  it('goes on from an older one', async () => {
+    const chain = CHAIN();
+    const { source, past } = listedOn(chain, { list: () => Promise.resolve(chain.list(3_000)) });
+    await source.latestBlock();
+    expect(await source.poolList(BigInt(to))).toEqual(chain.list(to));
+    // One payment since, at block 4,000.
+    expect(past.asked.length).toBeLessThan(18);
+  });
+
+  it('ends where it was asked to, though more is known', async () => {
+    const chain = CHAIN();
+    const { source } = listedOn(chain);
+    await source.latestBlock();
+    expect(await source.poolList(3_000n)).toEqual(chain.list(3_000));
+  });
+});
+
 describe('a list that cannot be used', () => {
   /** Every event up to the end of the chain, but for the payouts nobody listed. */
   const whole = async (chain: ReturnType<typeof chainOf>, { payouts = true } = {}) => {

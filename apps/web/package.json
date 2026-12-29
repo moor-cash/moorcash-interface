@@ -9,6 +9,7 @@
     "dev": "vite",
     "dev:chain": "node scripts/dev-chain.mjs",
     "proving:files": "node scripts/proving-files.mjs",
+    "history:bnb": "node scripts/bnb-history.mjs",
     "build": "vite build",
     "preview": "vite preview",
     "lint": "eslint .",

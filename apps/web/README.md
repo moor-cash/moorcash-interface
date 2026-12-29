@@ -27,6 +27,10 @@ from its public release, checks it and writes the parts to `public/proving`, eac
 `VITE_MOOR_PROVING_URL=/proving`. The app fetches the gzipped parts, 37 MB in all, joins them in the browser and refuses
 a file whose SHA-256 is not the one in `proving/files.json`.
 
+With the BNB Chain pool set, also run `pnpm --filter @moor/web history:bnb` before each release and commit the file it
+writes. No free node searches old blocks on that chain, so the app reads the pool's transactions from this list and
+searches only for those that came after it.
+
 `public/_headers` carries the Content-Security-Policy. It allows `'wasm-unsafe-eval'` and `blob:` workers because
 the prover compiles WebAssembly, and snarkjs, which checks the ceremony keys and proves in browsers without vector
 instructions, starts its threads from `blob:` URLs.

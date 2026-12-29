@@ -1,8 +1,7 @@
 /**
  * The list of a pool's transactions, for a chain whose free nodes do not search old logs but do return any transaction
  * they are named. It is the same for every wallet and holds nothing the chain does not: which transactions there were,
- * in order. Their contents still come from the chain's own nodes. listed.ts reads it. Whoever writes it needs this file
- * alone, so it imports nothing.
+ * in order. Their contents still come from the chain's own nodes. listed.ts reads it.
  *
  * As bytes, all numbers big-endian: the block the list is complete to (4), then for each transaction its block (4), the
  * leaves in the pool's tree after it (4) and its hash (32).
@@ -32,7 +31,7 @@ export interface RawLog {
 const HEAD_BYTES = 4;
 const NUMBERS_BYTES = 8;
 const HASH_BYTES = 32;
-export const TRANSACTION_BYTES = NUMBERS_BYTES + HASH_BYTES;
+const TRANSACTION_BYTES = NUMBERS_BYTES + HASH_BYTES;
 
 /** NoteCommitted and SurplusNoteCommitted, the events that add a leaf. */
 export const LEAF_TOPICS: readonly string[] = [
@@ -57,11 +56,12 @@ export function listTransactions(logs: readonly RawLog[], leaves: number): Liste
   return transactions;
 }
 
-export function packTransactions(transactions: readonly ListedTransaction[]): Uint8Array {
-  const bytes = new Uint8Array(transactions.length * TRANSACTION_BYTES);
+export function encodePoolList({ to, transactions }: PoolList): Uint8Array<ArrayBuffer> {
+  const bytes = new Uint8Array(HEAD_BYTES + transactions.length * TRANSACTION_BYTES);
   const view = new DataView(bytes.buffer);
+  view.setUint32(0, to);
   transactions.forEach(({ block, leaves, hash }, i) => {
-    const at = i * TRANSACTION_BYTES;
+    const at = HEAD_BYTES + i * TRANSACTION_BYTES;
     view.setUint32(at, block);
     view.setUint32(at + 4, leaves);
     for (let j = 0; j < HASH_BYTES; j++) {
@@ -71,37 +71,25 @@ export function packTransactions(transactions: readonly ListedTransaction[]): Ui
   return bytes;
 }
 
-export function unpackTransactions(bytes: Uint8Array): ListedTransaction[] {
-  if (bytes.length % TRANSACTION_BYTES !== 0) throw new Error('The list was cut short.');
+export function decodePoolList(bytes: Uint8Array): PoolList {
+  if (bytes.length < HEAD_BYTES || (bytes.length - HEAD_BYTES) % TRANSACTION_BYTES !== 0) {
+    throw new Error('The list was cut short.');
+  }
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  return Array.from({ length: bytes.length / TRANSACTION_BYTES }, (_, i) => {
-    const at = i * TRANSACTION_BYTES;
+  const to = view.getUint32(0);
+  const transactions: ListedTransaction[] = [];
+  let before = { block: 0, leaves: 0 };
+  for (let at = HEAD_BYTES; at < bytes.length; at += TRANSACTION_BYTES) {
     const hash = bytes.subarray(at + NUMBERS_BYTES, at + TRANSACTION_BYTES);
-    return {
+    const next = {
       block: view.getUint32(at),
       leaves: view.getUint32(at + 4),
-      hash: `0x${Array.from(hash, (b) => b.toString(16).padStart(2, '0')).join('')}`,
+      hash: `0x${Array.from(hash, (b) => b.toString(16).padStart(2, '0')).join('')}` as const,
     };
-  });
-}
-
-/** `packed` holds the transactions as `packTransactions` leaves them, in one piece or several joined. */
-export function encodePoolList(to: number, packed: Uint8Array): Uint8Array<ArrayBuffer> {
-  const bytes = new Uint8Array(HEAD_BYTES + packed.length);
-  new DataView(bytes.buffer).setUint32(0, to);
-  bytes.set(packed, HEAD_BYTES);
-  return bytes;
-}
-
-export function decodePoolList(bytes: Uint8Array): PoolList {
-  if (bytes.length < HEAD_BYTES) throw new Error('The list was cut short.');
-  const to = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(0);
-  const transactions = unpackTransactions(bytes.subarray(HEAD_BYTES));
-  let before = { block: 0, leaves: 0 };
-  for (const next of transactions) {
     if (next.block < before.block || next.leaves < before.leaves || next.block > to) {
       throw new Error('The list is out of order.');
     }
+    transactions.push(next);
     before = next;
   }
   return { to, transactions };
