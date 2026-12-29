@@ -44,7 +44,7 @@ const BEHIND_MS = 10 * 60_000;
 const isMissing = (e: unknown) =>
   e instanceof BaseError && e.walk((c) => c instanceof TransactionReceiptNotFoundError) !== null;
 /** The node answered, and refused this one: it dropped old blocks, say. */
-const isRefusal = (e: unknown) =>
+const isRefusal = (e: unknown): e is BaseError =>
   e instanceof BaseError && e.walk((c) => c instanceof RpcRequestError) !== null;
 
 /** A node asked for receipts, which it still has where it no longer searches old logs. */
@@ -53,7 +53,7 @@ export function receiptWitness(client: PublicClient, pool: Address, forwarder?: 
   const own = [pool, ...(forwarder ? [forwarder] : [])].map((a) => getAddress(a));
 
   return async (transactions) => {
-    let refusal: unknown;
+    const refusals: Error[] = [];
     const [reserves, receipts] = await Promise.all([
       read.reserves(),
       Promise.all(
@@ -61,14 +61,15 @@ export function receiptWitness(client: PublicClient, pool: Address, forwarder?: 
           client.getTransactionReceipt({ hash }).catch((e: unknown) => {
             if (isMissing(e)) return null;
             if (!isRefusal(e)) throw e;
-            refusal = e;
+            refusals.push(e);
             return null;
           }),
         ),
       ),
     ]);
     // One that turns everything down has not answered; one that does so now and then only lacks some.
-    if (refusal !== undefined && receipts.every((r) => r === null)) throw refusal;
+    const [refusal] = refusals;
+    if (refusal && receipts.every((r) => r === null)) throw refusal;
     const told = new Map<Hex, PoolEvent[]>();
     receipts.forEach((receipt, i) => {
       if (receipt === null) return;

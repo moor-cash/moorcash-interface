@@ -394,10 +394,10 @@ describe('a node asked for receipts', () => {
       url: 'https://node.example',
       error: { code: -32_000, message: 'missing trie node' },
     });
-    const asked = (fails: unknown) => {
+    const asked = (fails: Error) => {
       const { readContract, getTransactionReceipt } = node();
       const answer = ({ hash }: { hash: Hex }) =>
-        hash === hashOf(1) ? getTransactionReceipt({ hash }) : Promise.reject(fails as Error);
+        hash === hashOf(1) ? getTransactionReceipt({ hash }) : Promise.reject(fails);
       return receiptWitness(asClient({ readContract, getTransactionReceipt: answer }), POOL);
     };
 
