@@ -158,18 +158,6 @@ const SCAN: Record<
     confirmations: 10n,
     spareHistoryRpc: 'https://base.api.pocket.network',
   },
-  optimism: {
-    blocksPerSecond: 0.5,
-    pageSize: 10_000n,
-    confirmations: 1n,
-    spareHistoryRpc: 'https://op.api.pocket.network',
-  },
-  arbitrum: {
-    blocksPerSecond: 4,
-    pageSize: 2_000_000n,
-    confirmations: 8n,
-    spareHistoryRpc: 'https://arb-one.api.pocket.network',
-  },
   bnb: {
     blocksPerSecond: 2.2,
     pageSize: 10_000n,

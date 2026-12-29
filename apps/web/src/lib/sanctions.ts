@@ -13,8 +13,6 @@ import { NETWORKS, nodesOf, rpc } from './onchain';
  */
 const ORACLES: Partial<Record<ChainId, string>> = {
   ethereum: '0x40C57923924B5c5c5455c48D93317139ADDaC8fb',
-  arbitrum: '0x40C57923924B5c5c5455c48D93317139ADDaC8fb',
-  optimism: '0x40C57923924B5c5c5455c48D93317139ADDaC8fb',
   bnb: '0x40C57923924B5c5c5455c48D93317139ADDaC8fb',
   base: '0x3A91A31cB3dC49b4db9Ce721F50a9D076c8D739B',
 };

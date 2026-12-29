@@ -57,7 +57,7 @@ describe('the headline', () => {
     const html = await shown(await rounds(two, two));
     expect(title(html)).toBe('2 systems down');
     expect(html).toContain('Base nodes, Website.');
-    expect(html).toContain('1 of 6 down');
+    expect(html).toContain('1 of 4 down');
   });
 
   it('tells a backup from an outage', async () => {

@@ -5,7 +5,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { chromium } from '@playwright/test';
 
 const NAMES =
-  'eth aapl usdc tsla wbtc nvda usdt usdg uni dai link arb aave op bnb pepe crv shib matic'.split(
+  'eth aapl usdc tsla wbtc nvda usdt usdg uni dai link grt aave yfi bnb pepe crv shib matic'.split(
     ' ',
   );
 // Keep both in step with SOFT_LEVELS and SOFT_PAD in src/home/FloatingCoins.tsx.

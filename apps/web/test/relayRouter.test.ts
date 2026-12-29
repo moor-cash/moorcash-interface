@@ -31,7 +31,7 @@ describe('the relay router of a chain', () => {
   });
 
   it('is none where the build names none', async () => {
-    expect(await routerOn('arbitrum', named)).toBeNull();
+    expect(await routerOn('ethereum', named)).toBeNull();
     expect(await routerOn('nowhere', named)).toBeNull();
   });
 

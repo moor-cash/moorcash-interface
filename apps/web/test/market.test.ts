@@ -166,16 +166,8 @@ describe('a chain and its local fork', () => {
 });
 
 describe('chains', () => {
-  it('has the six chains of ADR-0031, Robinhood Chain first, and no Avalanche', () => {
-    expect(CHAINS.map((c) => c.id)).toEqual([
-      'robinhood',
-      'base',
-      'ethereum',
-      'arbitrum',
-      'optimism',
-      'bnb',
-    ]);
-    expect(CHAINS.some((c) => /avalanche/i.test(c.name))).toBe(false);
+  it('are these four, Robinhood Chain first', () => {
+    expect(CHAINS.map((c) => c.id)).toEqual(['robinhood', 'base', 'ethereum', 'bnb']);
   });
 
   it('offers no local test chain outside a dev run with one', () => {

@@ -43,8 +43,7 @@ const held = (b: Balances): Balances => ({ ...ZERO_BALANCES, ...b });
 export const DEMO_PUBLIC: Partial<Record<ChainId, Balances>> = {
   robinhood: held({ USDG: 850 }),
   base: held({ ETH: 1.2, USDC: 2140.5 }),
-  ethereum: held({ DAI: 1200 }),
-  arbitrum: held({ ETH: 0.35 }),
+  ethereum: held({ ETH: 0.35, DAI: 1200 }),
 };
 
 export const DEMO_PRIVATE: Partial<Record<ChainId, Balances>> = {

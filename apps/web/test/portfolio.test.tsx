@@ -105,10 +105,10 @@ afterEach(() => {
 describe('networks that do not answer', () => {
   it('names the ones still missing and shows the figures of the rest', () => {
     session.publicByChain = { base: { ...ZERO_BALANCES, ETH: 1 } };
-    session.silentChains = ['ethereum', 'arbitrum'];
+    session.silentChains = ['ethereum', 'bnb'];
     renderPage();
     expect(screen.getByRole('status')).toHaveTextContent(
-      'Still waiting for Ethereum and Arbitrum. Their figures may be missing until they answer.',
+      'Still waiting for Ethereum and BNB Chain. Their figures may be missing until they answer.',
     );
     expect(screen.getByRole('table')).not.toHaveAttribute('aria-busy', 'true');
   });
@@ -616,7 +616,7 @@ describe('portfolio dashboard', () => {
       cleanup();
       session.privateComing = false;
       renderPage();
-      expect(title()).toHaveTextContent('$6.00');
+      expect(title()).toHaveTextContent('$4.00');
     });
 
     it('still offers the signature when the public wallet holds nothing', () => {

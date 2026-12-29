@@ -4,7 +4,7 @@ description: Who sends your private transaction to the chain, how the app picks 
 slug: relayers
 group:
 order: 6
-updated: 2026-12-28
+updated: 2026-12-29
 ---
 
 # Relayers
@@ -45,11 +45,11 @@ A relayer cannot:
 
 ## Paying a relayer
 
-Relayers are paid in the chain's native coin. On Robinhood Chain the fee comes out of what you move: a swap pays it from its route, and a withdrawal sells a small part of the token in the same transaction. A Private Send uses your private ETH when you have enough and sells a little of the token when you don't.
+Relayers are paid in the chain's native coin. The fee comes out of what you move: a swap pays it from its route, and a withdrawal sells a small part of the token in the same transaction. A Private Send uses that coin from your private balance when you have enough and sells a little of the token when you don't.
 
 When a private send pays from the token, the size of that small sale and the token are public. The recipient and the amount you send are not.
 
-If no pool trades your token for the native coin, or the chain has no relay router, keep a little private native coin for the fee. The relayer gets the whole fee. Moor takes no share of other relayers' fees, and its own relayer is paid the same price as the rest. See [Fees](/docs/fees).
+If no pool trades your token for the native coin, keep a little private native coin for the fee. The relayer gets the whole fee. Moor takes no share of other relayers' fees, and its own relayer is paid the same price as the rest. See [Fees](/docs/fees).
 
 ## Stake and burn
 

@@ -16,8 +16,6 @@ const NETWORK_ID: Record<Listed, string> = {
   robinhood: 'robinhood',
   ethereum: 'eth',
   base: 'base',
-  arbitrum: 'arbitrum',
-  optimism: 'optimism',
   bnb: 'bsc',
 };
 
@@ -28,8 +26,6 @@ const WRAPPED: Record<Listed, string> = {
   robinhood: ROBINHOOD_UNISWAP.weth,
   ethereum: '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2',
   base: '0x4200000000000000000000000000000000000006',
-  arbitrum: '0x82aF49447D8a07e3bd95BD0d56f35241523fBab1',
-  optimism: '0x4200000000000000000000000000000000000006',
   bnb: '0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c',
 };
 

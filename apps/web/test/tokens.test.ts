@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   decodeAbiParameters,
   decodeFunctionData,
@@ -54,6 +54,19 @@ describe('tokens added by address', () => {
     expect(tokenInfo('AAPL·aF3D').custom?.decimals).toBe(18);
     removeCustomToken('local', AAPL);
     expect(customTokens('local')).toHaveLength(0);
+  });
+
+  it('forgets the ones added on a chain Moor has left', async () => {
+    const token = { label: 'X·aF3D', symbol: 'X', name: 'X', address: AAPL, decimals: 6 };
+    localStorage.setItem(
+      'moor:custom-tokens:v1',
+      JSON.stringify({ optimism: [token], base: [{ ...token, label: 'Y·aF3D' }] }),
+    );
+    vi.resetModules();
+    const fresh = await import('../src/lib/tokens');
+    expect(fresh.customToken('X·aF3D')).toBeNull();
+    expect(fresh.customToken('Y·aF3D')?.address).toBe(AAPL);
+    localStorage.clear();
   });
 
   it('lists added tokens on a chain whose pool is not live yet', () => {

@@ -12,8 +12,7 @@ const PERMIT2 = '0x000000000022D473030F116dDEE9F6B43aC78BA3';
  * on chain 2026-12-24: each one names the factory or PoolManager the chain's MoorSwap was deployed with, and the
  * wrapped native coin.
  *
- * SwapRouter02 has no v2 factory on Base and BNB Chain and Ethereum's on OP Mainnet and Arbitrum, so it cannot trade a
- * v2 pool on those four. The leg that pays a relayer (feeRoute.ts) therefore trades v2 pools through `v2Router`, and
+ * SwapRouter02 has no v2 factory on Base and BNB Chain, so it cannot trade a v2 pool there. The leg that pays a relayer (feeRoute.ts) therefore trades v2 pools through `v2Router`, and
  * v3 ones alone through `swapRouter`.
  */
 export const UNISWAP: Record<Exclude<ChainId, 'local'>, UniswapVenue> = {
@@ -34,24 +33,6 @@ export const UNISWAP: Record<Exclude<ChainId, 'local'>, UniswapVenue> = {
     v4Quoter: '0xE1A6C5803e3c44368b171BD680c7D32dfc92CA47',
     swapRouter: '0x2626664c2603336E57B271c5C0b26F421741e481',
     universalRouter: '0xd6145b2D3F379919E8CdEda7B97e37c4b2Ca9c40',
-    permit2: PERMIT2,
-  },
-  optimism: {
-    weth: '0x4200000000000000000000000000000000000006',
-    quoter: '0x61fFE014bA17989E743c5F6cB21bF9697530B21e',
-    v2Router: '0x4A7b5Da61326A6379179b40d00F57E5bbDC962c2',
-    v4Quoter: '0xd673F731EDFe5AaF1bDa7FD43D13Bbb5150B87Ca',
-    swapRouter: '0x68b3465833fb72A70ecDF485E0e4C7bD8665Fc45',
-    universalRouter: '0xC09255D86DB563cBc11C2fCf4a0C512e160111B4',
-    permit2: PERMIT2,
-  },
-  arbitrum: {
-    weth: '0x82aF49447D8a07e3bd95BD0d56f35241523fBab1',
-    quoter: '0x61fFE014bA17989E743c5F6cB21bF9697530B21e',
-    v2Router: '0x4752ba5DBc23f44D87826276BF6Fd6b1C372aD24',
-    v4Quoter: '0x8928074CA1b241D8Ec02815881c1Af11E8bC5219',
-    swapRouter: '0x68b3465833fb72A70ecDF485E0e4C7bD8665Fc45',
-    universalRouter: '0x2d01411773c8C24805306E89A41F7855C3c4Fe65',
     permit2: PERMIT2,
   },
   bnb: {

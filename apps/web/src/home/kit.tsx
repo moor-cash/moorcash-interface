@@ -1,8 +1,6 @@
 import type { ReactNode } from 'react';
-import NetworkArbitrumOne from '@web3icons/react/icons/networks/NetworkArbitrumOne';
 import NetworkBase from '@web3icons/react/icons/networks/NetworkBase';
 import NetworkBinanceSmartChain from '@web3icons/react/icons/networks/NetworkBinanceSmartChain';
-import NetworkOptimism from '@web3icons/react/icons/networks/NetworkOptimism';
 import NetworkRobinhood from '@web3icons/react/icons/networks/NetworkRobinhood';
 
 import type { ChainId } from '../lib/market';
@@ -37,8 +35,6 @@ type IconComponent = typeof NetworkBase;
 const NETWORK_ICON: Partial<Record<ChainId, IconComponent>> = {
   robinhood: NetworkRobinhood,
   base: NetworkBase,
-  arbitrum: NetworkArbitrumOne,
-  optimism: NetworkOptimism,
   bnb: NetworkBinanceSmartChain,
 };
 

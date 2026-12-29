@@ -34,18 +34,6 @@ export const NETWORKS: Record<
       WBTC: { address: '0x2260FAC5E5542a773Aa44fBCfeDf7C193bc2C599', decimals: 8 },
     },
   },
-  arbitrum: {
-    chainId: 42161,
-    rpc: 'https://arb1.arbitrum.io/rpc',
-    spareRpc: 'https://arbitrum-one-rpc.publicnode.com',
-    explorer: 'https://arbiscan.io',
-    tokens: {
-      USDC: { address: '0xaf88d065e77c8cC2239327C5EDb3A432268e5831', decimals: 6 },
-      USDT: { address: '0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9', decimals: 6 },
-      DAI: { address: '0xDA10009cBd5D07dd0CeCc66161FC93D7c9000da1', decimals: 18 },
-      WBTC: { address: '0x2f2a2543B76A4166549F7aaB2e75Bef0aefC5B0f', decimals: 8 },
-    },
-  },
   base: {
     chainId: 8453,
     rpc: 'https://base-rpc.publicnode.com',
@@ -55,18 +43,6 @@ export const NETWORKS: Record<
       USDC: { address: '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913', decimals: 6 },
       USDT: { address: '0xfde4C96c8593536E31F229EA8f37b2ADa2699bb2', decimals: 6 },
       DAI: { address: '0x50c5725949A6F0c72E6C4a641F24049A917DB0Cb', decimals: 18 },
-    },
-  },
-  optimism: {
-    chainId: 10,
-    rpc: 'https://mainnet.optimism.io',
-    spareRpc: 'https://optimism-rpc.publicnode.com',
-    explorer: 'https://optimistic.etherscan.io',
-    tokens: {
-      USDC: { address: '0x0b2C639c533813f4Aa9D7837CAf62653d097Ff85', decimals: 6 },
-      USDT: { address: '0x01bFF41798a0BcF287b996046Ca68b395DbC1071', decimals: 6 },
-      DAI: { address: '0xDA10009cBd5D07dd0CeCc66161FC93D7c9000da1', decimals: 18 },
-      WBTC: { address: '0x68f180fcCe6836688e9084f035309E29Bf0A2095', decimals: 8 },
     },
   },
   robinhood: {
@@ -177,7 +153,7 @@ export function rpcChainId(url: string) {
 
 /**
  * The RPC to use for a chain. A custom RPC serves only the chain it reports, so a Base node never answers
- * for Arbitrum. If it can't be reached it is still used: the call then fails openly instead of quietly
+ * for Ethereum. If it can't be reached it is still used: the call then fails openly instead of quietly
  * going to a public RPC the user chose to avoid.
  */
 export async function rpcFor(chain: ChainId, override?: string) {
@@ -194,7 +170,7 @@ const toAmount = (hex: string, decimals: number) => {
   return Number(v / scale) + Number(v % scale) / Number(scale);
 };
 
-/** Multicall3, deployed at the same address on all six networks (checked with eth_getCode). */
+/** Multicall3, deployed at the same address on every one of these networks (checked with eth_getCode). */
 export const MULTICALL3 = '0xca11bde05977b3631167028862be2a173976ca11';
 const SEL_AGGREGATE3 = '82ad56cb';
 const SEL_GET_ETH_BALANCE = '4d2301cc';

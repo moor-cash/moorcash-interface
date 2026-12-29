@@ -29,7 +29,7 @@ afterEach(() => {
 
 describe('sanctions check (ADR-0036)', () => {
   it('has an oracle on every chain but Robinhood Chain and the local test chain', () => {
-    for (const chain of ['ethereum', 'arbitrum', 'optimism', 'bnb', 'base'] as const) {
+    for (const chain of ['ethereum', 'bnb', 'base'] as const) {
       expect(hasSanctionsOracle(chain)).toBe(true);
     }
     expect(hasSanctionsOracle('robinhood')).toBe(false);
@@ -60,9 +60,9 @@ describe('sanctions check (ADR-0036)', () => {
       vi.fn(() => Promise.resolve(new Response('', { status: 502 }))),
     );
     const address = '0x3333333333333333333333333333333333333333';
-    await expect(isSanctioned('arbitrum', address)).rejects.toThrow();
+    await expect(isSanctioned('bnb', address)).rejects.toThrow();
     stubOracle();
-    expect(await isSanctioned('arbitrum', address)).toBe(false);
+    expect(await isSanctioned('bnb', address)).toBe(false);
   });
 
   it('stops an action on a listed, unchecked or failed answer and only then', () => {

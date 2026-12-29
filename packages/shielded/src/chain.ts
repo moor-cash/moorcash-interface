@@ -1,7 +1,7 @@
 import { CHAIN_FAMILY_EVM } from '@moor/circuits';
 
 /**
- * Chains a MOOR address can name, and the bech32m prefix of each: `moor` on Moor's six chains (ADR-0031), `moort` on
+ * Chains a MOOR address can name, and the bech32m prefix of each: `moor` on the six with a Moor pool (ADR-0031), `moort` on
  * test networks, the local Anvil chain included. The chain id inside the address keeps two chains with the same prefix
  * apart. Any other chain is refused rather than given a default prefix, so a mainnet address can never be printed with
  * the test prefix or the reverse.

@@ -606,19 +606,8 @@ section.box {
 .chain-sq[data-chain='ethereum'] {
   background: rgb(98 126 235);
 }
-.chain-sq[data-chain='optimism'] {
-  background: rgb(255 5 32);
-}
 .chain-sq[data-chain='bnb'] {
   background: rgb(241 185 10);
-}
-/* Arbitrum's round logo has a pale outer ring; cutting it off leaves the navy face, which then fills the square. */
-.chain-sq[data-chain='arbitrum'] {
-  background: rgb(32 49 73);
-}
-.chain-sq[data-chain='arbitrum'] > img {
-  clip-path: circle(38%);
-  transform: scale(1.15);
 }
 
 /* ---- Relayers page: fewer frames. Tiles keep their soft tint without an outline; the table rows and the can/can't card
