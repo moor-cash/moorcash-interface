@@ -472,6 +472,19 @@ describe('IndexedDbStore', () => {
     await expect(resumedLong.sync()).rejects.toThrow(StaleStoreError);
     store2.close();
 
+    // The pool starts later than the saved scan ended, so nothing in that scan can be this pool's.
+    const later = new FakeChain();
+    later.block = 1_000n;
+    const store3 = await open(indexedDB);
+    const resumedLater = await Scanner.open({
+      ...options,
+      source: later,
+      store: store3,
+      startBlock: 900n,
+    });
+    await expect(resumedLater.sync()).rejects.toThrow(StaleStoreError);
+    store3.close();
+
     await IndexedDbStore.delete({ keys: alice, pool: POOL, indexedDB });
     const fresh = await Scanner.open({ ...options, source: shorter, store: await open(indexedDB) });
     expect(fresh.balance(usdcAsset)).toBe(0n);

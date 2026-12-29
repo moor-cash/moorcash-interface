@@ -713,10 +713,13 @@ export class Scanner {
    */
   private async checkResumedScan(): Promise<void> {
     const { source, startBlock = 0n } = this.options;
-    if (this.nextBlock <= startBlock) return;
+    const empty = this.tree.size === 0;
+    if (empty && this.nextBlock <= startBlock) return;
     const stale =
+      // Leaves from before the pool's first block are not this pool's.
+      this.nextBlock <= startBlock ||
       this.nextBlock - 1n > (await source.latestBlock()) ||
-      (this.tree.size > 0 && source.isKnownRoot && !(await source.isKnownRoot(this.tree.root)));
+      (!empty && source.isKnownRoot && !(await source.isKnownRoot(this.tree.root)));
     if (stale) {
       throw new StaleStoreError(
         'the saved scan does not match this chain; delete it and scan again',
