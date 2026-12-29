@@ -32,6 +32,7 @@ import {
 import {
   CHAINS,
   chainOf,
+  countedChains,
   COMING_SOON,
   TOKENS,
   ZERO_BALANCES,
@@ -606,7 +607,7 @@ const NAMES = new Intl.ListFormat('en');
 
 /** What the page says while networks do not answer. All of them at once is the connection rather than the networks. */
 function silentText(silent: ChainId[]) {
-  if (silent.length === CHAINS.length)
+  if (silent.length >= CHAINS.length)
     return 'No network is answering. Check your connection, VPN or proxy. Moor keeps trying.';
   const names = NAMES.format(silent.map((id) => chainOf(id).name));
   return silent.length > 1
@@ -946,13 +947,11 @@ export function Portfolio({
     poolLive(chain) &&
     mine.state !== 'named' &&
     !(names.status === 'ready' && !names.open);
-  // The local test chain is kept out of CHAINS; while the app runs on it, it counts here too, so this page and the
-  // wallet pill in the header read the same balances.
   // With no wallet connected the page lays out a fixed sample wallet instead, labelled as one, so the layout reads
   // filled in. It never touches the session's balances, the recorded history or storage.
   const returning = !!session.returning;
   const demo = !connected && !returning;
-  const chains = chain === 'local' && !demo ? [chainOf('local'), ...CHAINS] : CHAINS;
+  const chains = demo ? CHAINS : countedChains(chain);
   const unlocked = demo || session.unlocked;
   /** Signed for before: the balance is on its way, so the page waits instead of asking to sign. */
   const reopening = !unlocked && (returning || !!session.reopening);

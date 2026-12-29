@@ -1,8 +1,8 @@
 import type { SolanaAddress } from '@moor/shielded/solana';
 
 /**
- * Dev only: a Moor Pool on Solana (ADR-0068), set up on this computer by `scripts/solana-trial.mjs`, which writes these
- * values to .env.development.local. Always null in a production build, so Solana never shows there.
+ * Dev only: a Moor Pool on Solana (ADR-0068), set up on this computer by the script that starts the trial, which writes
+ * these values to .env.development.local. Always null in a production build, so Solana never shows there.
  *
  * Solana addresses are their 32 bytes in hex throughout the app, like every other address; base58 is for what a person or
  * a wallet sees.
@@ -18,6 +18,9 @@ export type SolanaChain = {
   /** The fixed-price exchange swaps go through, and what it pays for one SOL. Null: no Private Swap. */
   exchange: { program: SolanaAddress; usdcPerSol: number } | null;
 };
+
+/** Moor's number for the real network. Every other one is play money. */
+export const SOLANA_MAINNET = 101;
 
 const env = import.meta.env;
 

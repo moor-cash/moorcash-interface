@@ -3,7 +3,7 @@ import { waitingEntryId } from './activityFacts';
 import { busyWith } from './busy';
 import { scannedPast, waitIsLong, waitText } from './catchUp';
 import { LOCAL_CHAIN } from './localChain';
-import { SOLANA_CHAIN } from './solanaChain';
+import { SOLANA_CHAIN, SOLANA_MAINNET } from './solanaChain';
 import { useSession, type ActivityFacts, type NewActivity } from './session';
 import { chainOf, paid, relayerOf, type ChainId } from './market';
 import type { Relay, RelayerPart } from '../swap/privacy';
@@ -187,8 +187,6 @@ export const localToken = (s: string): LocalToken => s;
 
 /** A local copy of Robinhood Chain may keep that chain's own number, and then its addresses are written like the real ones. */
 const LOCAL_PREFIX = LOCAL_CHAIN?.chainId === 4663 ? 'moor1' : 'moort1';
-
-const SOLANA_MAINNET = 101;
 
 /** The Moor address prefix on a chain: the test prefix on a local chain, `moor` on a main network. */
 export const moorPrefix = (chain: ChainId) =>

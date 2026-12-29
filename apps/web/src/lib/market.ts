@@ -1,5 +1,5 @@
 import { CHAINS, type Chain, type ChainId } from './chains';
-import { SOLANA_CHAIN } from './solanaChain';
+import { SOLANA_CHAIN, SOLANA_MAINNET } from './solanaChain';
 import { LOCAL_CHAIN } from './localChain';
 import { isBypassing } from './bypass';
 import { NETWORKS } from './onchain';
@@ -113,6 +113,20 @@ export const NETWORK_CHOICES: Chain[] = [
 
 export const chainOf = (id: ChainId): Chain =>
   id === 'local' ? LOCAL : id === 'solana' ? SOLANA : CHAINS.find((c) => c.id === id)!;
+
+/**
+ * The networks whose money adds up on one page while the app is on `on`: Moor's own, and Solana where it has a pool.
+ * Networks of play money only count while the app is on one of them, so they never sit in a real total.
+ */
+export function countedChains(on: ChainId, solana = SOLANA_CHAIN, local = LOCAL_CHAIN): Chain[] {
+  const playSolana = solana !== null && solana.chainId !== SOLANA_MAINNET;
+  const playing = on === 'local' || (on === 'solana' && playSolana);
+  return [
+    ...(local && playing ? [LOCAL] : []),
+    ...CHAINS,
+    ...(solana && (playing || !playSolana) ? [SOLANA] : []),
+  ];
+}
 
 /**
  * Whether a Moor pool is deployed on a chain, so its final actions (move in, swap, send, withdraw) can go through: the

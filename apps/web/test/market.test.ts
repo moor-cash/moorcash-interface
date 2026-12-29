@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   CHAINS,
   COMING_SOON,
+  countedChains,
   NETWORK_CHOICES,
   drawRelayers,
   feePct,
@@ -271,5 +272,26 @@ describe('relayer selection', () => {
     const count = firsts(400);
     expect([...count.keys()].sort()).toEqual(['0xaaa', '0xbbb']);
     expect(drawRelayers('robinhood', 'ETH').at(-1)!.id).toBe('0xccc');
+  });
+});
+
+describe('the networks that add up on one page', () => {
+  const ids = (...args: Parameters<typeof countedChains>) =>
+    countedChains(...args).map((c) => c.id);
+  const four = CHAINS.map((c) => c.id);
+  const solana = (chainId: number) => ({ chainId }) as Parameters<typeof countedChains>[1];
+  const local = { chainId: 31337 } as Parameters<typeof countedChains>[2];
+
+  it('are the four of Moor, and Solana once it has a pool there', () => {
+    expect(ids('base', null, null)).toEqual(four);
+    expect(ids('base', solana(101), null)).toEqual([...four, 'solana']);
+    expect(ids('solana', solana(101), local)).toEqual([...four, 'solana']);
+  });
+
+  it('take play money in only while the app is on a network of it', () => {
+    expect(ids('robinhood', solana(104), local)).toEqual(four);
+    expect(ids('local', solana(104), local)).toEqual(['local', ...four, 'solana']);
+    expect(ids('solana', solana(104), local)).toEqual(['local', ...four, 'solana']);
+    expect(ids('local', null, local)).toEqual(['local', ...four]);
   });
 });

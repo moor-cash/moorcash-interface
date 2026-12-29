@@ -15,6 +15,7 @@ import {
   CHAINS,
   ZERO_BALANCES,
   chainOf,
+  countedChains,
   fmt,
   poolLive,
   startChain,
@@ -893,11 +894,17 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         setAllLoading(true);
         setSilent([]);
         // The page waits for each network's first try only; one that missed it fills in when it answers.
-        const firstTries = CHAINS.map(
+        const asked = [
+          ...CHAINS.map((c) => ({ ...c, wallet: account })),
+          ...countedChains(chain).flatMap((c) =>
+            c.id === 'solana' && solana ? [{ ...c, wallet: solana.address }] : [],
+          ),
+        ];
+        const firstTries = asked.map(
           (c) =>
             new Promise<void>((tried) => {
               void keepAsking(
-                () => readBalances(c.id, c.native, account, settings.rpc || undefined),
+                () => readBalances(c.id, c.native, c.wallet, settings.rpc || undefined),
                 {
                   wanted: current,
                   onMiss: () => {
