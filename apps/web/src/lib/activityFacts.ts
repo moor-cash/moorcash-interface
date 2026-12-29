@@ -27,6 +27,9 @@ type Saved = Record<string, ActivityFacts>;
 /** Keyed by the entry's id, or by the transaction's hash while the scan has not given it an id. */
 export const factsKey = (chain: ChainId, id: string) => `${chain}:${id}`;
 
+/** One entry among those of every network: each network numbers its own from zero. */
+export const entryKey = (a: Pick<Activity, 'chain' | 'id'>) => factsKey(a.chain, a.id);
+
 /** The history entry of a withdrawal that waits at `account`, so finishing it can complete the entry. */
 export const waitingEntryId = (account: string) => `waiting-${account.toLowerCase()}`;
 
