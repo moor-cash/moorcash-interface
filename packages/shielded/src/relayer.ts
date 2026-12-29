@@ -193,6 +193,8 @@ export type RelayProgress =
   | { type: 'sending'; relayer: RelayerListing; fee: bigint; attempt: number }
   | { type: 'submitted'; relayer: RelayerListing; id: string; txHash: Hex }
   | { type: 'confirmed'; relayer: RelayerListing; id: string; txHash: Hex }
+  /** It has too much to do right now and is asked again in a moment. */
+  | { type: 'busy'; relayer: RelayerListing; error: RelayError }
   | { type: 'failover'; relayer: RelayerListing; error: RelayError };
 
 /** The pool, read through the app's own RPC. A relayer's word is never taken for what happened on chain. */
@@ -223,6 +225,8 @@ export interface RelayClientOptions {
   /** How long a relayer has to get an accepted transaction on chain before the next one is tried. Default 120 s. */
   confirmTimeoutMs?: number;
   pollIntervalMs?: number;
+  /** How long to wait before each new try with a busy relayer once nobody else is left; about half a minute in all. */
+  busyPausesMs?: readonly number[];
   /** Per status request; default 5 s. */
   requestTimeoutMs?: number;
   /** Relayers to try at most, in the order of `orderRelayers`; default all of them. */
@@ -315,6 +319,7 @@ export class RelayClient {
     // Once a relayer may hold the transaction its notes stay reserved: it could still land.
     let maybeSent = false;
     let acceptedFee = candidates[0]!.fee;
+    const pauses = [...(this.options.busyPausesMs ?? BUSY_PAUSES_MS)];
     for (const [index, { relayer, fee }] of candidates.entries()) {
       const attempt = index + 1;
       if (fee > acceptedFee) {
@@ -393,6 +398,18 @@ export class RelayClient {
           if (landed) return landed;
         }
         last = relayError;
+        const pause =
+          BUSY.has(relayError.code) && !maybeSent && attempt === candidates.length
+            ? pauses.shift()
+            : undefined;
+        if (pause !== undefined) {
+          // A plain no: nobody holds the transaction, so the next try starts over with it.
+          attempts.pop();
+          this.emit({ type: 'busy', relayer, error: relayError });
+          await sleep(spread(pause));
+          candidates.push({ relayer, fee });
+          continue;
+        }
         this.emit({ type: 'failover', relayer, error: relayError });
         const raised = this.raisedFee(relayError, fee);
         const askedBefore = attempts.filter((a) => a.relayer === relayer).length > 1;
@@ -876,6 +893,11 @@ function errorFrom(status: number, json: unknown): RelayError {
 }
 
 const SILENT_RETRIES = 2;
+/** Refusals that say something about the moment and nothing about the transaction. */
+const BUSY: ReadonlySet<RelayErrorCode> = new Set(['unavailable', 'rate_limited']);
+const BUSY_PAUSES_MS = [1_500, 3_000, 5_000, 8_000, 12_000];
+/** Up to a third off or on, so that everyone a busy relayer turned away does not come back at once. */
+const spread = (ms: number) => ms * (2 / 3 + (Math.random() * 2) / 3);
 /** Most chains confirm within a second or two, so the first questions come close together. */
 const QUICK_POLLS = 12;
 const QUICK_POLL_MS = 250;

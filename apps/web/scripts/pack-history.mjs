@@ -28,6 +28,7 @@ const POOLS = [
   },
 ];
 
+const say = (line) => process.stdout.write(`${line}\n`);
 const root = fileURLToPath(new URL('..', import.meta.url));
 const at = (file) => fileURLToPath(new URL(`../src/private/history/${file}`, import.meta.url));
 const check = process.argv.includes('--check');
@@ -104,7 +105,7 @@ for (const settings of POOLS) {
     const read = await confirmedHistory(settings, () => to);
     const fits = shielded.packEvents(read.events) === text && integrityOf(text) === integrity;
     if (!fits) throw new Error(`the packed history of ${chain} is not what the nodes tell`);
-    console.log(`${chain}: ${read.transactions} transactions, all as the nodes tell them`);
+    say(`${chain}: ${read.transactions} transactions, all as the nodes tell them`);
     continue;
   }
   const { events, to, leaves, transactions } = await confirmedHistory(
@@ -114,7 +115,7 @@ for (const settings of POOLS) {
   const text = shielded.packEvents(events);
   writeFileSync(at(`${chain}.json`), text);
   entries.push({ chain, pool, to, leaves, integrity: integrityOf(text) });
-  console.log(`${chain}: ${transactions} transactions up to block ${to}, ${text.length} bytes`);
+  say(`${chain}: ${transactions} transactions up to block ${to}, ${text.length} bytes`);
 }
 
 function integrityOf(text) {

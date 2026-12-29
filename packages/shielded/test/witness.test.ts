@@ -222,7 +222,7 @@ describe('a node asked for receipts', () => {
     log(
       POOL,
       'NoteCommitted',
-      { commitment: hashOf(8), leafIndex: 4n, ciphertext: '0x0102' as Hex },
+      { commitment: hashOf(8), leafIndex: 4n, ciphertext: '0x0102' },
       1,
     ),
     log(RESERVES.usdc, 'Deposited', { from: WALLET, amount: 5n }, 2),

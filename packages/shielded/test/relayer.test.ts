@@ -196,6 +196,7 @@ function client(
     ackTimeoutMs,
     pollIntervalMs: 10,
     confirmTimeoutMs: 2_000,
+    busyPausesMs: [],
     onProgress: (e) => events.push(e),
     // Unless a test says otherwise: cheapest first within the band, and every fee increase confirmed.
     randomBelow: () => 0n,
@@ -645,6 +646,62 @@ describe('RelayClient', () => {
     expect(a.posts).toHaveLength(1);
     expect(b.posts).toHaveLength(1);
     expect(req.released).toEqual([10n]);
+  });
+
+  describe('when the last relayer is busy', () => {
+    const busyFor = (times: number, code = 'unavailable') => {
+      const accept = accepting();
+      let posts = 0;
+      return relayer(10n, (req, body, res) => {
+        if (req.method === 'POST' && ++posts <= times) {
+          json(res, 503, { error: { code, message: 'too busy' } });
+        } else accept(req, body, res);
+      });
+    };
+
+    it.each(['unavailable', 'rate_limited'])(
+      'asks it again with the same transaction (%s)',
+      async (code) => {
+        const busy = await busyFor(2, code);
+        const events: RelayProgress[] = [];
+        const req = request();
+        const result = await client([busy], events, 2_000, { busyPausesMs: [5, 5, 5] }).submit(req);
+        expect(result.relayer).toBe(busy.listing);
+        expect(busy.posts).toHaveLength(3);
+        expect(req.prepares).toEqual([10n]);
+        expect(req.released).toEqual([]);
+        expect(events.filter((e) => e.type === 'busy')).toHaveLength(2);
+        expect(events.some((e) => e.type === 'failover')).toBe(false);
+      },
+    );
+
+    it('gives up after the last pause and frees the notes', async () => {
+      const busy = await busyFor(Infinity);
+      const req = request();
+      await expect(
+        client([busy], [], 2_000, { busyPausesMs: [5, 5] }).submit(req),
+      ).rejects.toMatchObject({ code: 'unavailable' });
+      expect(busy.posts).toHaveLength(3);
+      expect(req.released).toEqual([10n]);
+    });
+
+    it('goes to the next relayer first', async () => {
+      const busy = await busyFor(Infinity);
+      const other = await relayer(10n, accepting());
+      const result = await client([busy, other], [], 2_000, { busyPausesMs: [5] }).submit(
+        request(),
+      );
+      expect(result.relayer).toBe(other.listing);
+      expect(busy.posts).toHaveLength(1);
+    });
+
+    it('does not wait for a no that another try will not change', async () => {
+      const empty = await busyFor(Infinity, 'insufficient_relayer_balance');
+      await expect(
+        client([empty], [], 2_000, { busyPausesMs: [5, 5] }).submit(request()),
+      ).rejects.toMatchObject({ code: 'insufficient_relayer_balance' });
+      expect(empty.posts).toHaveLength(1);
+    });
   });
 
   it('draws the first relayer at random within the band', async () => {
