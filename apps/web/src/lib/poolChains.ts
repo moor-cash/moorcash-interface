@@ -47,7 +47,7 @@ export interface ListedHistory {
   /** Two operators' nodes that do search the last `recentBlocks`. */
   recentNodes: [string, string];
   recentBlocks: bigint;
-  /** The most of them both nodes serve in one request. */
+  /** Blocks in one request. All of them are asked for at once, so short ones come in sooner. */
   recentPage: bigint;
   /** Nodes that know how many leaves the pool had at any block, which is what the search goes by; the quick one first. */
   countNodes: string[];
@@ -171,7 +171,8 @@ const SCAN: Record<
  * from one address. The quick one answers in 50 ms, but only about 500 times in half a minute.
  *
  * Measured on 2026-12-29, like the rest: BNB Chain's own nodes return any transaction by its hash, a year old and older,
- * a thousand in one or two seconds between them. The recent ones serve the last 9,000 blocks, more than an hour.
+ * a thousand in one or two seconds between them. The recent ones serve the last 9,000 blocks, more than an hour: the
+ * first returns 8,000 of them in 0.2 seconds, the second in 1.7, and in 4.4 when it gets 4,000 a request.
  */
 export const BNB_HISTORY: ListedHistory = {
   url: bnbHistory,
@@ -183,9 +184,9 @@ export const BNB_HISTORY: ListedHistory = {
     'https://bsc-dataseed2.defibit.io',
     'https://bsc-dataseed2.ninicoin.io',
   ],
-  recentNodes: ['https://bsc-rpc.publicnode.com', 'https://bsc-rpc.blockreq.com'],
+  recentNodes: ['https://bsc-rpc.blockreq.com', 'https://bsc-rpc.publicnode.com'],
   recentBlocks: 8_000n,
-  recentPage: 4_000n,
+  recentPage: 1_000n,
   countNodes: [
     'https://bnb-mainnet.g.alchemy.com/public',
     'https://rpc.sentio.xyz/bsc',
