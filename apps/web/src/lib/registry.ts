@@ -19,6 +19,7 @@ import {
   rpc,
 } from './onchain';
 import { LOCAL_CHAIN } from './localChain';
+import { SOLANA_CHAIN } from './solanaChain';
 import { commonPrice } from './relayPrice';
 import { trimTrailingSlashes } from './text';
 
@@ -517,6 +518,7 @@ let state: { status: RegistryStatus; relayers: StakedRelayer[] } = {
 };
 let lastAttempt = 0;
 let localAttempt = 0;
+let solanaAttempt = 0;
 let inFlight = false;
 const listeners = new Set<() => void>();
 /** Fees follow the gas price and relayers come and go, so a page in front of someone keeps up with both. */
@@ -547,7 +549,7 @@ const publish = (next: typeof state) => {
  * A failed refresh keeps the last list it read.
  */
 export async function refreshRegistry({ now = false } = {}) {
-  if (now) lastAttempt = localAttempt = 0;
+  if (now) lastAttempt = localAttempt = solanaAttempt = 0;
   if (
     import.meta.env.DEV &&
     (LOCAL_CHAIN?.registry || LOCAL_CHAIN?.relayer) &&
@@ -561,6 +563,21 @@ export async function refreshRegistry({ now = false } = {}) {
         localAttempt = 0;
       },
     );
+  }
+  if (
+    import.meta.env.DEV &&
+    SOLANA_CHAIN &&
+    !(solanaAttempt && Date.now() - solanaAttempt < REFRESH_MS)
+  ) {
+    solanaAttempt = Date.now();
+    void import('./solanaRelayers')
+      .then(({ loadSolanaRelayers }) => loadSolanaRelayers())
+      .then(
+        () => publish({ ...state }),
+        () => {
+          solanaAttempt = 0;
+        },
+      );
   }
   if (state.status === 'off' || inFlight) return;
   if (lastAttempt && Date.now() - lastAttempt < REFRESH_MS) return;

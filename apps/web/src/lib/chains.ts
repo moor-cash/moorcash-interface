@@ -1,6 +1,9 @@
 import type { Symbol } from './market';
 
-export type ChainId = 'base' | 'robinhood' | 'ethereum' | 'bnb' | 'local';
+export type ChainId = 'base' | 'robinhood' | 'ethereum' | 'bnb' | 'solana' | 'local';
+
+/** Moor's chains with a pool of their own contracts: not the dev-only local chain, nor Solana, which works differently. */
+export type LiveChainId = Exclude<ChainId, 'local' | 'solana'>;
 
 export type Chain = { id: ChainId; name: string; short: string; native: Symbol; color: string };
 

@@ -20,6 +20,7 @@ import { sanctionsBlock, useSanctions } from '../lib/sanctions';
 import { localToken, useLocalAction, useProvingFiles } from '../lib/localAction';
 import { Well } from '../components/Well';
 import { Reveal } from '../components/Presence';
+import { ConnectSolana } from '../components/ConnectSolana';
 import { feeSummary } from './privacy';
 import { useDepositAhead } from './proofAhead';
 import { ActionButton, Details, FeeCell, TradeSummary } from './parts';
@@ -38,8 +39,8 @@ export function PrivateDeposit() {
     publicByChain,
     balanceStatus,
     refreshBalance,
-    walletShort,
-    walletAddress,
+    payer,
+    payerShort,
     chain,
     settings,
   } = useSession();
@@ -53,10 +54,7 @@ export function PrivateDeposit() {
     setToken(chainOf(c).native);
     setAmount('');
   });
-  const sanctions = sanctionsBlock(
-    useSanctions(chain, walletAddress, settings.rpc || undefined),
-    'wallet',
-  );
+  const sanctions = sanctionsBlock(useSanctions(chain, payer, settings.rpc || undefined), 'wallet');
 
   const available = publicBalance[token] ?? 0;
   // A balance that was never read is unknown, not zero.
@@ -67,9 +65,14 @@ export function PrivateDeposit() {
   const moorFee = value * FEE.deposit;
   const arrives = value - moorFee;
 
+  const [connecting, setConnecting] = useState(false);
+  const noWallet = chain === 'solana' && !payer;
+
   let label = 'Deposit';
   let disabled = false;
-  if (!value) {
+  if (noWallet) {
+    label = 'Connect a Solana wallet';
+  } else if (!value) {
     label = 'Enter an amount';
     disabled = true;
   } else if (readFailed) {
@@ -87,7 +90,7 @@ export function PrivateDeposit() {
   const action = poolAction(usePoolLive(), label, disabled);
   useDepositAhead(
     local.pool,
-    value > 0 && !disabled && !readFailed ? { token, amount } : null,
+    value > 0 && !disabled && !readFailed && !noWallet ? { token, amount } : null,
     run.phase === 'running',
   );
 
@@ -98,7 +101,7 @@ export function PrivateDeposit() {
       title: 'Into private balance',
       amount: `+${fmt(arrives)} ${token}`,
       status: 'Completed',
-      from: walletAddress,
+      from: payer,
       to: PRIVATE_BALANCE,
       moorFee: paid(moorFee, token),
     };
@@ -150,7 +153,7 @@ export function PrivateDeposit() {
               walletGasRow,
               visibleRow(
                 'Public',
-                `Depositing is public: your wallet ${walletShort}, ${token} and the amount. What you do after stays private.`,
+                `Depositing is public: your wallet ${payerShort}, ${token} and the amount. What you do after stays private.`,
               ),
             ]}
           />
@@ -161,8 +164,11 @@ export function PrivateDeposit() {
         disabled={action.disabled}
         primary={!action.disabled}
         run={run}
-        onClick={readFailed ? refreshBalance : deposit}
+        onClick={noWallet ? () => setConnecting(true) : readFailed ? refreshBalance : deposit}
       />
+      {chain === 'solana' && (
+        <ConnectSolana open={connecting} onClose={() => setConnecting(false)} />
+      )}
     </>
   );
 }

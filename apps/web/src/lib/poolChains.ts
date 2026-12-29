@@ -1,7 +1,7 @@
 import type { SplitFile } from '@moor/shielded';
 
 import bnbHistory from './bnb-history.bin?url&no-inline';
-import { CHAINS, type ChainId } from './chains';
+import { CHAINS, type ChainId, type LiveChainId } from './chains';
 import type { Symbol } from './market';
 import { LOCAL_CHAIN, type LocalChain } from './localChain';
 import { NETWORKS } from './onchain';
@@ -96,8 +96,6 @@ export type PoolChain = {
   /** Blocks with nothing in them that the scan may leave unsaved. */
   saveEvery: bigint;
 };
-
-type LiveChainId = Exclude<ChainId, 'local'>;
 
 const env = import.meta.env;
 const address = (v: unknown) =>

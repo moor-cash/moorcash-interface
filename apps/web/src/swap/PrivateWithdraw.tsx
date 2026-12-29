@@ -17,8 +17,9 @@ import { planProblem, type PlanProblem } from '../private/feeNoteShort';
 import type { LocalPlan } from '../private/localPool';
 import { useChainReset } from '../lib/useChainReset';
 import { sanctionsBlock, useSanctions } from '../lib/sanctions';
-import { getAddress } from 'viem';
-import { EVM_ADDRESS_HINT, evmAddressProblem, shortHex } from '../lib/address';
+import { shortHex } from '../lib/address';
+import { walletWriting } from '../lib/walletAddress';
+import { useRecipient } from './recipient';
 import { localToken, relayerFeeFacts, useLocalAction, useProvingFiles } from '../lib/localAction';
 import { useProofAhead } from './proofAhead';
 import { FeeIncrease } from '../components/FeeIncrease';
@@ -53,7 +54,7 @@ const NO_PLAN: Plan = { merges: 0, mixesLabels: false, ownFee: null, problem: nu
  * destination, the token and the amount show; which private balance paid stays private.
  */
 export function PrivateWithdraw() {
-  const { privateBalance, chain, walletAddress, walletShort, settings, connected } = useSession();
+  const { privateBalance, chain, payer, payerShort, settings, connected } = useSession();
   const local = useLocalAction();
   const [token, setToken] = useState<Symbol>(chainOf(chain).native);
   const [amount, setAmount] = useState('');
@@ -76,11 +77,14 @@ export function PrivateWithdraw() {
   useProvingFiles(local.pool, value);
   const balance = privateBalance[token] ?? 0;
   const typed = to.trim();
-  const destProblem = typed ? evmAddressProblem(typed) : null;
+  const writing = walletWriting(chain);
+  const misspelt = typed ? writing.problem(typed) : null;
+  const recipient = useRecipient(local.pool, typed && !misspelt ? writing.spell(typed) : '', token);
+  const destProblem = misspelt ?? recipient.problem;
   const destValid = !!typed && !destProblem;
-  // Checksummed, so the details, the toast and the withdrawal all show the address exactly as it is sent.
-  const dest = destValid ? getAddress(typed) : typed;
-  const ownWallet = destValid && dest.toLowerCase() === walletAddress.toLowerCase();
+  // In its one spelling, so the details, the toast and the withdrawal all show the address exactly as it is sent.
+  const dest = destValid ? writing.spell(typed) : typed;
+  const ownWallet = destValid && !!payer && dest === writing.spell(payer);
   const sanctions = sanctionsBlock(
     useSanctions(chain, destValid ? dest : '', settings.rpc || undefined),
     'destination',
@@ -92,7 +96,10 @@ export function PrivateWithdraw() {
   const planWith = (fee: number): Plan => {
     if (!local.pool || !(value > 0 && value <= balance)) return NO_PLAN;
     try {
-      return { ...local.pool.planWithdraw(localToken(token), amount, fee), problem: null };
+      return {
+        ...local.pool.planWithdraw(localToken(token), amount, fee, destValid ? dest : undefined),
+        problem: null,
+      };
     } catch (e) {
       return { ...NO_PLAN, problem: planProblem(e, 'Can’t withdraw this amount') };
     }
@@ -107,7 +114,7 @@ export function PrivateWithdraw() {
   const depositForFees = useDepositForFees()(relayFees);
   const maxOut = local.pool?.spendable('withdraw', token, relayFee) ?? balance;
   const feeLine = withdrawFeeNote(relay, FEE.withdraw);
-  const missingFee = missingFeeNote(relay, walletShort);
+  const missingFee = missingFeeNote(relay, payerShort);
   const transactionsTip = [
     `Your balance is in more than one note, so ${merges === 1 ? 'one transaction combines them' : `${merges} transactions combine them`} first.`,
     relay.relay === 'network' && 'Each one pays its own relayer fee.',
@@ -131,6 +138,7 @@ export function PrivateWithdraw() {
     label = `Not enough private ${native} for the relayer fees`;
   else if (!dest) label = 'Add a destination address';
   else if (!destValid) label = 'Check the destination address';
+  else if (recipient.reading) label = 'Checking the address…';
   else if (sanctions) label = sanctions;
   else if (received <= 0) label = 'Fees are more than the amount';
   else disabled = false;
@@ -224,23 +232,23 @@ export function PrivateWithdraw() {
       <AddressWell
         id="withdraw-to"
         label="To wallet"
-        tip="Any 0x wallet. It receives the tokens in public. To keep them private, use Send with a Moor address instead."
+        tip={writing.tip}
         aside={
           <button
             type="button"
             className="chip chip--xs chip--plain"
-            disabled={!walletAddress || ownWallet}
-            onClick={() => setTo(walletAddress)}
+            disabled={!payer || ownWallet}
+            onClick={() => setTo(payer)}
           >
             My wallet
           </button>
         }
-        placeholder="Any 0x address"
+        placeholder={writing.placeholder}
         value={to}
         onChange={setTo}
         invalid={!!dest && !destValid}
-        hint={dest && destProblem ? EVM_ADDRESS_HINT[destProblem] : ''}
-        hints={Object.values(EVM_ADDRESS_HINT)}
+        hint={destProblem ?? ''}
+        hints={writing.problems}
         display={destValid ? `${shortTo}${ownWallet ? ' · You' : ''}` : undefined}
         hintTone={destProblem ? 'error' : undefined}
       />

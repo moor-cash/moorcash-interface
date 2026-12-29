@@ -248,5 +248,5 @@ export function paymentSteps({
     return attempt(owed, progress);
   };
 
-  return { pay, followUp, readBack };
+  return { pay, followUp };
 }

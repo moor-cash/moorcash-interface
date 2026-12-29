@@ -1,4 +1,5 @@
 import NetworkRobinhood from '@web3icons/react/icons/networks/NetworkRobinhood';
+import NetworkSolana from '@web3icons/react/icons/networks/NetworkSolana';
 import { isListed, type ChainId, type Symbol } from '../lib/market';
 import { plainSymbol } from '../lib/tokens';
 import { markTone } from '../lib/tokenTone';
@@ -28,6 +29,7 @@ function Img({ file, size }: { file: string; size: number }) {
 }
 
 export function TokenIcon({ symbol, size = 28 }: { symbol: Symbol; size?: number }) {
+  if (symbol === 'SOL' && isListed(symbol)) return <SolanaMark size={size} />;
   const file = tokenFile(symbol);
   return file ? <Img file={file} size={size} /> : <UnlistedMark symbol={symbol} size={size} />;
 }
@@ -72,10 +74,16 @@ function ChainArt({ id, size }: { id: ChainId; size: number }) {
   if (file) return <Img file={file} size={size} />;
   if (id === 'local') return <LocalMark size={size} />;
   if (id === 'base') return <BaseMark size={size} />;
+  if (id === 'solana') return <SolanaMark size={size} />;
   return (
     <NetworkRobinhood size={size} variant="background" className="logo logo--round" aria-hidden />
   );
 }
+
+/** Solana's coin and its network share one mark. */
+const SolanaMark = ({ size }: { size: number }) => (
+  <NetworkSolana size={size} variant="background" className="logo logo--round" aria-hidden />
+);
 
 /** Base's mark is a solid blue square. Bare, it reads as a missing image, so it sits centred on a white tile. */
 function BaseMark({ size }: { size: number }) {

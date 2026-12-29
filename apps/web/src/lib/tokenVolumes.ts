@@ -1,4 +1,5 @@
 import { useEffect, useSyncExternalStore } from 'react';
+import type { LiveChainId } from './chains';
 import { chainOf, type ChainId, type Symbol } from './market';
 import { NETWORKS } from './onchain';
 import { ROBINHOOD_UNISWAP } from './robinhoodVenues';
@@ -10,19 +11,17 @@ import { ROBINHOOD_UNISWAP } from './robinhoodVenues';
  */
 const API = 'https://api.geckoterminal.com/api/v2/networks';
 
-type Listed = Exclude<ChainId, 'local'>;
-
-const NETWORK_ID: Record<Listed, string> = {
+const NETWORK_ID: Record<LiveChainId, string> = {
   robinhood: 'robinhood',
   ethereum: 'eth',
   base: 'base',
   bnb: 'bsc',
 };
 
-const LISTED = Object.keys(NETWORK_ID) as Listed[];
+const LISTED = Object.keys(NETWORK_ID) as LiveChainId[];
 
 /** A native coin trades through its wrapped token. */
-const WRAPPED: Record<Listed, string> = {
+const WRAPPED: Record<LiveChainId, string> = {
   robinhood: ROBINHOOD_UNISWAP.weth,
   ethereum: '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2',
   base: '0x4200000000000000000000000000000000000006',
@@ -40,7 +39,7 @@ const KEY = 'moor:volumes:v1';
 export type Traded = { volume: number; tvl: number | null };
 export type ChainVolumes = Partial<Record<Symbol, Traded>>;
 export type Volumes = Partial<Record<ChainId, ChainVolumes>>;
-type ReadAt = Partial<Record<Listed, number>>;
+type ReadAt = Partial<Record<LiveChainId, number>>;
 /** `pending` until the first read settles; a network that never answered is missing from `by`. */
 type State = { pending: boolean; by: Volumes };
 
@@ -75,12 +74,12 @@ function withLocal(by: Volumes): Volumes {
 let inflight: Promise<void> | null = null;
 const listeners = new Set<() => void>();
 
-const addresses = (chain: Listed): [Symbol, string][] => [
+const addresses = (chain: LiveChainId): [Symbol, string][] => [
   [chainOf(chain).native, WRAPPED[chain]],
   ...Object.entries(NETWORKS[chain].tokens).map(([s, t]): [Symbol, string] => [s, t!.address]),
 ];
 
-export const volumeUrl = (chain: Listed) =>
+export const volumeUrl = (chain: LiveChainId) =>
   `${API}/${NETWORK_ID[chain]}/tokens/multi/${addresses(chain)
     .map(([, a]) => a.toLowerCase())
     .join(',')}`;
@@ -101,7 +100,7 @@ const dollars = (v: unknown) => {
 };
 
 /** Each listed token's figures out of an answer; one with no readable volume is left out. */
-export function parseVolumes(chain: Listed, body: Body): ChainVolumes {
+export function parseVolumes(chain: LiveChainId, body: Body): ChainVolumes {
   const byAddress = new Map(
     (Array.isArray(body.data) ? body.data : []).map((t) => [
       t.attributes?.address?.toLowerCase(),
@@ -119,7 +118,7 @@ export function parseVolumes(chain: Listed, body: Body): ChainVolumes {
   return out;
 }
 
-async function read(chain: Listed): Promise<ChainVolumes> {
+async function read(chain: LiveChainId): Promise<ChainVolumes> {
   const res = await fetch(volumeUrl(chain), {
     credentials: 'omit',
     referrerPolicy: 'no-referrer',

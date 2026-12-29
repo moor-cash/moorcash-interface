@@ -109,10 +109,11 @@ export type LocalBalances = Partial<Record<LocalToken, number>>;
 /** `proofs` counts every proof the action needed: merges, the action itself and any follow-up sends. */
 export type Done = {
   proofSeconds: number;
-  txHash: Hex;
-  relayer: Address | null;
+  /** As this chain writes it. */
+  txHash: string;
+  relayer: string | null;
   /** The account the wallet sent it from; not set when a relayer did. */
-  sender?: Address;
+  sender?: string;
   proofs: number;
   /** What a withdrawal left for its recipient, once the Moor fee and the relayer's part came out of it. */
   received?: number;
@@ -181,7 +182,7 @@ export type LocalTransfer = {
   amount: number;
   moorFee: number;
   /** The wallet that deposited, or the one the withdrawal is for. */
-  wallet: Address;
+  wallet: string;
   /** The one-time address the money still waits at: see `waitingWithdrawals`. */
   waitingAt?: Address;
   time: number | null;
@@ -322,6 +323,7 @@ const STAGE_NOTES: Record<ProveStage, string> = {
 /** The router's own revert string below minOut, which has no error name to look up. */
 const isTooLittle = (e: unknown) => e instanceof Error && e.message.includes('Too little received');
 
+/** An open private balance: this engine's, or Solana's (solanaPool.ts), which answers to the same calls. */
 export type LocalPool = Awaited<ReturnType<typeof openLocalPool>>;
 
 /** Past the signature: the pool is being read, or no node answers and it is asked for again. */
@@ -1310,8 +1312,8 @@ export async function openLocalPool(
      * The block and gas of a transaction this account just sent or had relayed. Only ever asked for the hash of the
      * user's own action, which the RPC already saw submitted, so it tells the RPC nothing new.
      */
-    receipt: async (hash: Hex): Promise<LocalReceipt> => {
-      const r = await client.getTransactionReceipt({ hash });
+    receipt: async (hash: string): Promise<LocalReceipt> => {
+      const r = await client.getTransactionReceipt({ hash: hash as Hex });
       return {
         block: Number(r.blockNumber),
         gas: fromUnits(r.gasUsed * r.effectiveGasPrice, 18),
@@ -1461,11 +1463,17 @@ export async function openLocalPool(
       planned(() =>
         localPlan(planPayment('send', token, spendUnits(token, amount), wei(relayFee))),
       ),
-    planWithdraw: (token: LocalToken, amount: string, relayFee = 0): LocalPlan =>
+    /**
+     * Reads what the chain knows of a withdrawal's recipient, so the plan can count what it still needs, and says what is
+     * wrong with it. On these chains any address can be paid.
+     */
+    readRecipient: (_to: string, _token: LocalToken): Promise<string | null> =>
+      Promise.resolve(null),
+    planWithdraw: (token: LocalToken, amount: string, relayFee = 0, _to?: string): LocalPlan =>
       planned(() =>
         localPlan(planPayment('withdraw', token, spendUnits(token, amount), wei(relayFee))),
       ),
-    deposit: async (token: LocalToken, amount: string, progress: Progress) => {
+    deposit: async (token: LocalToken, amount: string, progress: Progress): Promise<Done> => {
       const payment = depositOf(token, amount);
       // Checked before the proof, so an amount the reserve cannot take is refused at once.
       const cap = await depositCap(tokenAddress(token));
@@ -1566,7 +1574,7 @@ export async function openLocalPool(
       );
       const { terms } = tx;
       const received = -tx.extData.extAmount - (terms ? takenBy(terms) : 0n);
-      const waiting = terms && (await leftBehind(done.txHash, terms));
+      const waiting = terms && (await leftBehind(done.txHash as Hex, terms));
       return {
         ...done,
         received: fromUnits(received, decimalsOf(token)),

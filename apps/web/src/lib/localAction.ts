@@ -3,6 +3,7 @@ import { waitingEntryId } from './activityFacts';
 import { busyWith } from './busy';
 import { scannedPast, waitIsLong, waitText } from './catchUp';
 import { LOCAL_CHAIN } from './localChain';
+import { SOLANA_CHAIN } from './solanaChain';
 import { useSession, type ActivityFacts, type NewActivity } from './session';
 import { chainOf, paid, relayerOf, type ChainId } from './market';
 import type { Relay, RelayerPart } from '../swap/privacy';
@@ -30,16 +31,8 @@ export type EngineEntry = {
  * and wallet balances and the history entry follow on their own.
  */
 export function useLocalAction() {
-  const {
-    localPool,
-    syncLocal,
-    refreshBalance,
-    record,
-    annotate,
-    notify,
-    walletAddress,
-    expectArrival,
-  } = useSession();
+  const { localPool, syncLocal, refreshBalance, record, annotate, notify, payer, expectArrival } =
+    useSession();
   const [done, setDone] = useState<Done | null>(null);
   const [feeAsk, setFeeAsk] = useState<FeeAsk | null>(null);
   // Where the question goes unanswered because its form is gone, the answer is no: nobody agreed to pay more.
@@ -101,7 +94,7 @@ export function useLocalAction() {
     const sent: ActivityFacts = {
       hash: result.txHash,
       relayed: result.relayer !== null,
-      sender: result.relayer ?? result.sender ?? walletAddress,
+      sender: result.relayer ?? result.sender ?? payer,
       ...(receipt && {
         block: receipt.block,
         gas: paid(receipt.gas, chainOf(localPool.chain).native),
@@ -195,8 +188,15 @@ export const localToken = (s: string): LocalToken => s;
 /** A local copy of Robinhood Chain may keep that chain's own number, and then its addresses are written like the real ones. */
 const LOCAL_PREFIX = LOCAL_CHAIN?.chainId === 4663 ? 'moor1' : 'moort1';
 
+const SOLANA_MAINNET = 101;
+
 /** The Moor address prefix on a chain: the test prefix on a local chain, `moor` on a main network. */
-export const moorPrefix = (chain: ChainId) => (chain === 'local' ? LOCAL_PREFIX : 'moor1');
+export const moorPrefix = (chain: ChainId) =>
+  chain === 'local'
+    ? LOCAL_PREFIX
+    : chain === 'solana' && SOLANA_CHAIN?.chainId !== SOLANA_MAINNET
+      ? 'moort1'
+      : 'moor1';
 
 /** A quick shape check for a Moor address on `chain`; the engine checks the rest, the chain id included. */
 export const moorAddressCheck = (chain: ChainId) => {

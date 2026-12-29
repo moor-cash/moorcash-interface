@@ -56,6 +56,7 @@ import { shortMoor } from '../lib/address';
 import { tokenTone } from '../lib/tokenTone';
 import { Term } from './InfoTip';
 import { ChainMark, TokenIcon } from './Logos';
+import { ConnectSolana } from './ConnectSolana';
 import { ConnectedWalletMark } from './WalletMark';
 import { Shield } from './Shield';
 import { IconChip, type Hue } from './IconChip';
@@ -274,6 +275,8 @@ export function WalletPanel({ onClose }: { onClose: () => void }) {
     walletName,
     walletAddress,
     walletShort,
+    payer,
+    payerShort,
     balanceStatus,
     arriving,
   } = useSession();
@@ -281,6 +284,7 @@ export function WalletPanel({ onClose }: { onClose: () => void }) {
   const live = usePoolLive();
   const openSign = useOpenSign();
   const [side, setSide] = useState<Side>('public');
+  const [connectingSolana, setConnectingSolana] = useState(false);
   const network = chainOf(chain).name;
   const publicKnown = !!publicByChain[chain];
   const reading = balanceStatus === 'loading';
@@ -298,7 +302,7 @@ export function WalletPanel({ onClose }: { onClose: () => void }) {
           </span>
           <span className="wcard__who">
             <b>{walletName}</b>
-            <span>EVM: {network}</span>
+            <span>{chain === 'solana' ? network : `EVM: ${network}`}</span>
           </span>
           <button
             type="button"
@@ -320,6 +324,23 @@ export function WalletPanel({ onClose }: { onClose: () => void }) {
           </span>
           <CopyChip what="wallet address" text={walletAddress} />
         </div>
+        {chain === 'solana' && (
+          <div className="wcard__addr">
+            <span className="wcard__kind">Solana wallet</span>
+            <span className="wcard__val" title={payer}>
+              {payer ? payerShort : 'Not connected'}
+            </span>
+            {payer && <CopyChip what="Solana wallet address" text={payer} />}
+            <button
+              type="button"
+              className="chip chip--xs chip--plain"
+              onClick={() => setConnectingSolana(true)}
+            >
+              {payer ? 'Change' : 'Connect'}
+            </button>
+            <ConnectSolana open={connectingSolana} onClose={() => setConnectingSolana(false)} />
+          </div>
+        )}
         <div className="wcard__addr">
           <span className="wcard__kind">
             <Term

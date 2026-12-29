@@ -1,5 +1,5 @@
 import type { IncomingPayment, Scanner } from '@moor/shielded';
-import type { Address } from 'viem';
+import type { Address, Hex } from 'viem';
 import type { Move } from '../lib/portfolioHistory';
 import { fromUnits } from '../lib/units';
 import type { LocalReceived, LocalSent, LocalSwap, LocalToken, LocalTransfer } from './localPool';
@@ -14,12 +14,16 @@ export type HistoryOf = {
   decimalsOf: (token: LocalToken) => number;
   /** Payments seen ahead of the scan. */
   incoming: () => readonly IncomingPayment[];
+  /** How this chain writes a transaction's hash and a wallet's address; as they are by default. */
+  write?: { hash: (hash: Hex) => string; address: (address: Address) => string };
 };
+
+const plain = { hash: (hash: Hex) => hash, address: (address: Address) => address };
 
 const seconds = (time: bigint | undefined) => (time === undefined ? null : Number(time));
 
 export function accountHistory(of: HistoryOf) {
-  const { scanner, mainAddress, tokenOf, decimalsOf } = of;
+  const { scanner, mainAddress, tokenOf, decimalsOf, write = plain } = of;
   return {
     /** Payments sent to a Moor address, this account's own included, newest first. */
     sent: (): LocalSent[] => {
@@ -45,7 +49,7 @@ export function accountHistory(of: HistoryOf) {
               token,
               time: seconds(p.time),
               block: Number(p.blockNumber),
-              ...(p.transactionHash && { hash: p.transactionHash }),
+              ...(p.transactionHash && { hash: write.hash(p.transactionHash) }),
               viaSwap: p.swap !== undefined,
             },
           ];
@@ -75,7 +79,7 @@ export function accountHistory(of: HistoryOf) {
             token,
             time: seconds(p.time),
             block: Number(p.blockNumber),
-            ...(p.transactionHash && { hash: p.transactionHash }),
+            ...(p.transactionHash && { hash: write.hash(p.transactionHash) }),
           },
         ];
       });
@@ -100,7 +104,7 @@ export function accountHistory(of: HistoryOf) {
               swapFee: fromUnits(s.swapFee, decimalsOf(from)),
               time: seconds(s.time),
               block: Number(s.blockNumber),
-              ...(s.transactionHash && { hash: s.transactionHash }),
+              ...(s.transactionHash && { hash: write.hash(s.transactionHash) }),
             },
           ];
         }),
@@ -120,11 +124,11 @@ export function accountHistory(of: HistoryOf) {
               token,
               amount: fromUnits(t.amount, decimalsOf(token)),
               moorFee: fromUnits(t.fee, decimalsOf(token)),
-              wallet: t.account,
+              wallet: write.address(t.account),
               ...(t.via && waiting.has(t.via) && { waitingAt: t.via }),
               time: seconds(t.time),
               block: Number(t.blockNumber),
-              ...(t.transactionHash && { hash: t.transactionHash }),
+              ...(t.transactionHash && { hash: write.hash(t.transactionHash) }),
             },
           ];
         });

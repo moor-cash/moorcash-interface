@@ -1,4 +1,4 @@
-import type { ChainId } from './chains';
+import type { LiveChainId } from './chains';
 import type { SwapVenue } from './poolChains';
 import { ROBINHOOD_UNISWAP } from './robinhoodVenues';
 
@@ -15,7 +15,7 @@ const PERMIT2 = '0x000000000022D473030F116dDEE9F6B43aC78BA3';
  * SwapRouter02 has no v2 factory on Base and BNB Chain, so it cannot trade a v2 pool there. The leg that pays a relayer (feeRoute.ts) therefore trades v2 pools through `v2Router`, and
  * v3 ones alone through `swapRouter`.
  */
-export const UNISWAP: Record<Exclude<ChainId, 'local'>, UniswapVenue> = {
+export const UNISWAP: Record<LiveChainId, UniswapVenue> = {
   robinhood: ROBINHOOD_UNISWAP,
   ethereum: {
     weth: '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2',

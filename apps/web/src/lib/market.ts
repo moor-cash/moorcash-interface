@@ -1,4 +1,5 @@
 import { CHAINS, type Chain, type ChainId } from './chains';
+import { SOLANA_CHAIN } from './solanaChain';
 import { LOCAL_CHAIN } from './localChain';
 import { isBypassing } from './bypass';
 import { NETWORKS } from './onchain';
@@ -12,7 +13,7 @@ export { CHAINS, type Chain, type ChainId };
 
 /** The tokens MOOR lists, with names it checked. */
 export type ListedSymbol =
-  'ETH' | 'BNB' | 'USDC' | 'USDT' | 'DAI' | 'WBTC' | 'USDG' | RobinhoodSymbol;
+  'ETH' | 'BNB' | 'SOL' | 'USDC' | 'USDT' | 'DAI' | 'WBTC' | 'USDG' | RobinhoodSymbol;
 
 /**
  * A token's key in the app: a listed symbol, or the label of a token added by address or found in the pool
@@ -45,6 +46,9 @@ export const TOKENS: Token[] = [
     // Bitcoin's own eight places; the 18 of the others would only be noise.
     decimals: decimals === 8 ? 8 : 6,
   })),
+  ...(SOLANA_CHAIN
+    ? [{ symbol: 'SOL', name: 'Solana', decimals: 6, category: 'Majors' } satisfies Token]
+    : []),
 ];
 
 const customInfo = (t: CustomToken): Token => ({
@@ -91,19 +95,35 @@ const LOCAL: Chain = {
   color: '#7d8580',
 };
 
+/** Solana, where a build knows a pool on it (solanaChain.ts). Kept out of CHAINS for the same reason. */
+const SOLANA: Chain = {
+  id: 'solana',
+  name: 'Solana',
+  short: 'SOL',
+  native: 'SOL',
+  color: '#14151a',
+};
+
 /** The networks the picker offers. */
-export const NETWORK_CHOICES: Chain[] = LOCAL_CHAIN ? [...CHAINS, LOCAL] : CHAINS;
+export const NETWORK_CHOICES: Chain[] = [
+  ...CHAINS,
+  ...(SOLANA_CHAIN ? [SOLANA] : []),
+  ...(LOCAL_CHAIN ? [LOCAL] : []),
+];
 
 export const chainOf = (id: ChainId): Chain =>
-  id === 'local' ? LOCAL : CHAINS.find((c) => c.id === id)!;
+  id === 'local' ? LOCAL : id === 'solana' ? SOLANA : CHAINS.find((c) => c.id === id)!;
 
 /**
  * Whether a Moor pool is deployed on a chain, so its final actions (move in, swap, send, withdraw) can go through: the
  * dev-only local test chain, and each chain whose pool the build names (poolChains.ts). Every chain still shows
  * the full Private screens; where this is false their primary button reads COMING_SOON and stays disabled.
  */
-export const poolLive = (id: ChainId, live: (id: ChainId) => boolean = (c) => !!poolChain(c)) =>
-  live(id);
+export const poolLive = (
+  id: ChainId,
+  live: (id: ChainId) => boolean = (c) =>
+    c === 'solana' ? SOLANA_CHAIN !== null : poolChain(c) !== null,
+) => live(id);
 
 /** The primary button's label on a chain with no pool. */
 export const COMING_SOON = 'Coming soon';
@@ -124,6 +144,7 @@ const POOL_ASSETS: Record<ChainId, ListedSymbol[]> = {
   base: ['ETH', 'USDC', 'USDT', 'DAI'],
   robinhood: ['ETH', 'USDG', ...ROBINHOOD_TOKENS.map((t) => t.symbol)],
   bnb: ['BNB', 'USDC', 'USDT', 'DAI'],
+  solana: ['SOL', 'USDC'],
   local: [
     'ETH',
     'USDC',
@@ -248,6 +269,12 @@ export const setLocalRelayers = (list: StakedRelayer[], hasPrice = false) => {
   localPriced = hasPrice;
 };
 
+// Relayers of the pool on Solana (solanaRelayers.ts).
+let onSolana: StakedRelayer[] = [];
+export const setSolanaRelayers = (list: StakedRelayer[]) => {
+  onSolana = list;
+};
+
 /** A relayer as offered for one token on one chain. `id` is what settings.relayerId stores. */
 export type RelayerChoice = {
   id: string;
@@ -258,7 +285,7 @@ export type RelayerChoice = {
 
 /** Relayers that can submit `s` on `chain`, cheapest first. */
 export function relayerChoices(chain: ChainId, s: Symbol): RelayerChoice[] {
-  const list = chain === 'local' ? localStaked : staked;
+  const list = chain === 'local' ? localStaked : chain === 'solana' ? onSolana : staked;
   return list
     .filter((r) => !isBypassing(r.address))
     .flatMap((r) => {
@@ -396,13 +423,15 @@ export function allText(n: number) {
  * What Max leaves in the wallet for gas. A deposit on Robinhood Chain costs about 0.00002 ETH (2026-12-27), but wallets
  * turn one down unless it can cover their own highest offer, which is up to 0.0001. A relayer pays for what follows.
  * Ethereum's price can rise tenfold within a day, so it keeps more. On the other chains (2026-12-28) a deposit costs
- * about 0.00001 ETH on Base and 0.00006 BNB on BNB Chain.
+ * about 0.00001 ETH on Base and 0.00006 BNB on BNB Chain. On Solana it is mostly rent: 0.0027 SOL for the marks a deposit
+ * leaves, and 0.0009 that has to stay in the wallet itself.
  */
 export const DEPOSIT_GAS_RESERVE: Record<ChainId, number> = {
   ethereum: 0.003,
   bnb: 0.0005,
   robinhood: 0.00015,
   base: 0.0001,
+  solana: 0.004,
   local: 0.0001,
 };
 

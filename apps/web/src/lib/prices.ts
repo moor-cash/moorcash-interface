@@ -13,6 +13,7 @@ const token = (chain: 'ethereum' | 'robinhood', s: Symbol) =>
 export const PRICE_IDS: Record<ListedSymbol, string> = {
   ETH: 'coingecko:ethereum',
   BNB: 'coingecko:binancecoin',
+  SOL: 'coingecko:solana',
   USDC: token('ethereum', 'USDC'),
   USDT: token('ethereum', 'USDT'),
   DAI: token('ethereum', 'DAI'),

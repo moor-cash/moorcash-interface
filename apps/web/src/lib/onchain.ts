@@ -1,6 +1,7 @@
 import { firstAnswer } from './keepAsking';
 import type { ChainId, Symbol } from './market';
 import { LOCAL_CHAIN } from './localChain';
+import { SOLANA_CHAIN } from './solanaChain';
 import { ROBINHOOD_TOKEN_MAP } from './robinhoodTokens';
 import { customTokens } from './tokens';
 
@@ -65,6 +66,13 @@ export const NETWORKS: Record<
       USDT: { address: '0x55d398326f99059fF775485246999027B3197955', decimals: 18 },
       DAI: { address: '0x1AF3F329e8BE154074D8769D1FFa4eE058B1DBc3', decimals: 18 },
     },
+  },
+  // No Ethereum node answers for it: everything on Solana goes through solanaPool.ts and solanaBalances.ts.
+  solana: {
+    chainId: SOLANA_CHAIN?.chainId ?? 0,
+    rpc: SOLANA_CHAIN?.rpc ?? '',
+    explorer: '',
+    tokens: SOLANA_CHAIN ? { USDC: { address: SOLANA_CHAIN.usdc, decimals: 6 } } : {},
   },
   // Dev only, from `pnpm dev:chain`; unreachable unless LOCAL_CHAIN is set. The mock USDC has 6 decimals like the real one.
   local: {
@@ -213,6 +221,7 @@ export async function readBalances(
   address: string,
   rpcOverride?: string,
 ) {
+  if (chain === 'solana') return (await import('./solanaBalances')).readSolanaBalances(address);
   const net = NETWORKS[chain];
   const url = await rpcFor(chain, rpcOverride);
   const owner = hexWord(address);

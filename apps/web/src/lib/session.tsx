@@ -16,6 +16,7 @@ import {
   ZERO_BALANCES,
   chainOf,
   fmt,
+  poolLive,
   startChain,
   PRIVATE_BALANCE,
   type Activity,
@@ -44,7 +45,9 @@ import {
 import { scannedPast, type Arriving } from './catchUp';
 import { forgetWallet, hasLastWallet, lastWalletAccount, rememberWallet } from './lastWallet';
 import { poolChain, poolChainIds } from './poolChains';
-import { keyRootChainId } from '../private/keyRootChain';
+import { SOLANA_CHAIN } from './solanaChain';
+import { disconnectSolana, lookForWallets, useSolanaWallet } from './solanaWallet';
+import { keyRootOf } from '../private/keyRootChain';
 import {
   clearKeyRoot,
   hasKeyRoot,
@@ -141,6 +144,9 @@ type Session = {
   /** Full connected address; empty while disconnected. */
   walletAddress: string;
   walletShort: string;
+  /** The wallet with the public money on the chain on screen: the connected one, or on Solana the Solana wallet beside it. */
+  payer: string;
+  payerShort: string;
   /** Live read of the public balance on the current chain. */
   balanceStatus: 'idle' | 'loading' | 'live' | 'error';
   connectError: string;
@@ -262,6 +268,8 @@ const reopeningId = (chain: ChainId, account: string, rpc: string) =>
   `${chain}:${account.toLowerCase()}:${rpc}`;
 
 const ZERO: Balances = ZERO_BALANCES;
+/** Every chain with a private balance to open. */
+const openable: readonly ChainId[] = SOLANA_CHAIN ? [...poolChainIds, 'solana'] : poolChainIds;
 /** How long a balance read may take before the wallet says the network can't be reached. It is still asked after. */
 const SLOW_AFTER = 8_000;
 /** A wallet that takes longer than this to say who it is leaves the page to a guest until it does. */
@@ -370,6 +378,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [pools]);
   useEffect(() => () => Object.values(poolsNow.current).forEach((p) => p.close()), []);
 
+  const solana = useSolanaWallet();
+  useEffect(() => {
+    if (SOLANA_CHAIN) lookForWallets();
+  }, []);
+  /** Whose public money is on screen. */
+  const payer = chain === 'solana' ? account && (solana?.address ?? null) : account;
+
   const pickedByHand = useRef(false);
   const connectAttempt = useRef(0);
   const [returning, setReturning] = useState(hasLastWallet);
@@ -415,14 +430,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   // The wallet's public balance is read from the chain, again once a token is added by address.
   const added = useCustomTokens(chain);
   useEffect(() => {
-    if (!account) return;
-    if (preloaded.current === `${account}:${chain}`) {
+    if (!payer) return;
+    if (preloaded.current === `${payer}:${chain}`) {
       preloaded.current = '';
       return;
     }
     let live = true;
-    const read = () =>
-      readBalances(chain, chainOf(chain).native, account, settings.rpc || undefined);
+    const read = () => readBalances(chain, chainOf(chain).native, payer, settings.rpc || undefined);
     const slow = setTimeout(() => setBalanceStatus('error'), SLOW_AFTER);
     void keepAsking(read, { wanted: () => live }).then((b) => {
       if (!b || !live) return;
@@ -434,20 +448,20 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       live = false;
       clearTimeout(slow);
     };
-  }, [account, chain, settings.rpc, balanceRead, added]);
+  }, [payer, chain, settings.rpc, balanceRead, added]);
 
   // Money can reach the wallet from anywhere, so its balance is read on for as long as it is on screen.
   useEffect(() => {
-    if (!account) return;
+    if (!payer) return;
     return watchWallet(
       chain,
-      () => readBalances(chain, chainOf(chain).native, account, settings.rpc || undefined),
+      () => readBalances(chain, chainOf(chain).native, payer, settings.rpc || undefined),
       (b) => {
         setPublic((m) => withBalances(m, chain, b));
         setBalanceStatus('live');
       },
     );
-  }, [account, chain, settings.rpc, added]);
+  }, [payer, chain, settings.rpc, added]);
 
   // The wallet can switch or drop accounts on its own; follow it.
   useEffect(() => {
@@ -535,9 +549,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           unlocked &&
           (arriving.length > 0 ||
             settings.autoLock > 0 ||
-            openForAccount.some(
-              (p) => !hasKeyRoot(keyRootChainId(poolChain(p.chain)!), p.account),
-            )),
+            openForAccount.some((p) => !hasKeyRoot(keyRootOf(p.chain), p.account))),
       ),
     [arriving, unlocked, settings.autoLock, openForAccount],
   );
@@ -731,7 +743,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     async (first: ChainId, ask = true) => {
       const p = injected();
       const owner = account;
-      if (!p || !owner || !poolChain(first)) throw new Error('Connect a wallet first.');
+      if (!p || !owner || !poolLive(first)) throw new Error('Connect a wallet first.');
       const started = epoch.current;
       const locksBefore = locks.current;
       const wanted = () => epoch.current === started && now.current.rpc === settings.rpc;
@@ -743,7 +755,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         setPrivateComing(true);
         setTimeout(arrived, COMING_WAIT);
       }
-      const { openLocalPool } = await import('../private/localPool');
       const openOne = (id: ChainId, mayAsk: boolean) => {
         const place = `${id} ${settings.rpc}`;
         const running = inFlight.current[place];
@@ -755,7 +766,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           if (settled || epoch.current !== started) return;
           setOpening((all) => (all[id] === step ? all : { ...all, [id]: step }));
         };
-        const run = (async () => {
+        const opening = { wanted, onStep, mayAsk, signsAlike: signsAlike(p) };
+        const openEvm = async () => {
           const target = poolChain(id)!;
           const [rpcUrl, relayRouter] = await Promise.all([
             rpcFor(id, settings.rpc || undefined),
@@ -766,12 +778,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
             }).catch(() => null),
           ]);
           const relayers = id === 'local' ? localRelayers : registryRelayers;
-          const pool = await openLocalPool(target, p, owner, relayers, rpcUrl, relayRouter, {
-            wanted,
-            onStep,
-            mayAsk,
-            signsAlike: signsAlike(p),
-          });
+          const { openLocalPool } = await import('../private/localPool');
+          return openLocalPool(target, p, owner, relayers, rpcUrl, relayRouter, opening);
+        };
+        const openSolana = async () => {
+          const { openSolanaPool } = await import('../private/solanaPool');
+          return openSolanaPool(SOLANA_CHAIN!, p, owner, opening);
+        };
+        const run = (async () => {
+          const pool = await (id === 'solana' ? openSolana() : openEvm());
           if (!wanted()) {
             pool.close();
             return;
@@ -824,12 +839,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         });
       // The rest open from that root in the background. Only chains that share the root, and only while it is
       // sealed here, so this never asks the wallet again.
-      const home = keyRootChainId(poolChain(first)!);
+      const home = keyRootOf(first);
       const rest = hasKeyRoot(home, owner)
-        ? poolChainIds.filter(
-            (id) =>
-              id !== first && !opened.current.has(id) && keyRootChainId(poolChain(id)!) === home,
-          )
+        ? openable.filter((id) => id !== first && !opened.current.has(id) && keyRootOf(id) === home)
         : [];
       void Promise.allSettled(rest.map((id) => openOne(id, false))).then(arrived);
     },
@@ -843,11 +855,18 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       walletName,
       walletAddress: account ?? '',
       walletShort: account ? shortHex(account) : '',
+      payer: payer ?? '',
+      payerShort: payer ? shortHex(payer) : '',
       balanceStatus,
       connectError,
       connecting,
       walletProvider: account ? walletProvider : null,
-      wrongNetwork: !!account && walletChain !== null && walletChain !== NETWORKS[chain].chainId,
+      // A Solana wallet is never on another network, and the key message is signed on any.
+      wrongNetwork:
+        !!account &&
+        chain !== 'solana' &&
+        walletChain !== null &&
+        walletChain !== NETWORKS[chain].chainId,
       switchNetwork: () => {
         const p = injected();
         if (!p) return;
@@ -905,13 +924,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         setSwitchingTo(c);
         const net = chainOf(c);
         // With a wallet the new network's balances are the load; otherwise a gas read confirms its RPC answers.
-        const load = account
-          ? readBalances(c, net.native, account, settings.rpc || undefined).then((b) => {
-              preloaded.current = `${account}:${c}`;
+        const holder = c === 'solana' ? (solana?.address ?? null) : account;
+        const load = holder
+          ? readBalances(c, net.native, holder, settings.rpc || undefined).then((b) => {
+              preloaded.current = `${holder}:${c}`;
               setPublic((m) => withBalances(m, c, b));
               setBalanceStatus('live');
             })
-          : gasPrice(c, settings.rpc || undefined).then(() => undefined);
+          : c === 'solana'
+            ? Promise.resolve()
+            : gasPrice(c, settings.rpc || undefined).then(() => undefined);
         return (
           load
             // The switch re-renders the whole app, so it renders as a transition the phone can slice into short tasks.
@@ -978,6 +1000,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         setWalletProvider(null);
         setWalletName('');
         setAccount(null);
+        disconnectSolana();
         setBalanceStatus('idle');
         setPublic({});
       },
@@ -995,7 +1018,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       paidNames,
       keepPaidName,
       // The engine is loaded on demand, only on a chain with a deployed pool.
-      ...(poolChain(chain)
+      ...(poolLive(chain)
         ? {
             openLocal: () => openPools(chain),
           }
@@ -1015,6 +1038,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [
       switchingTo,
       account,
+      payer,
+      solana,
       walletChain,
       notify,
       allLoading,
@@ -1053,9 +1078,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   // A new visit, a new connection or a switch to another chain with a Pool opens the private balance from the sealed
   // root, with no prompt. Before the paint, so no page asks for a signature it does not need.
   useLayoutEffect(() => {
-    const target = poolChain(chain);
-    if (!account || here || !target) return;
-    if (!hasKeyRoot(keyRootChainId(target), account)) return;
+    if (!account || here || !poolLive(chain)) return;
+    if (!hasKeyRoot(keyRootOf(chain), account)) return;
     const id = reopeningId(chain, account, settings.rpc);
     if (reopened.current === id) return;
     reopened.current = id;
@@ -1071,7 +1095,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const target = poolChain(chain);
     if (!account || here || !target || balanceStatus !== 'live') return;
-    if (hasKeyRoot(keyRootChainId(target), account)) return;
+    if (hasKeyRoot(keyRootOf(chain), account)) return;
     Promise.all([import('../private/poolHistory'), rpcFor(chain, settings.rpc || undefined)]).then(
       ([{ readHistoryAhead }, rpcUrl]) => readHistoryAhead(target, rpcUrl),
       // Opening the balance reads it then.

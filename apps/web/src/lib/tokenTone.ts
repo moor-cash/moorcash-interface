@@ -8,6 +8,7 @@ import { plainSymbol } from './tokens';
 const TONES: Record<ListedSymbol, string> = {
   ETH: '#627eea',
   BNB: '#f0b90b',
+  SOL: '#9945ff',
   USDC: '#2775ca',
   USDT: '#26a17b',
   DAI: '#f8b62d',
