@@ -5,6 +5,7 @@ import {
   MemoryStore,
   NodesDisagreeError,
   Scanner,
+  StoreConflictError,
   deriveShieldedKeys,
   witnessedSource,
 } from '../src/index';
@@ -71,7 +72,7 @@ function twoNodes({ settledAfter = 0n } = {}) {
     const state = await store.load();
     return (state?.notes ?? []).map((n) => n.note.value);
   };
-  return { pool, first, second, open, pay, saved };
+  return { pool, store, first, second, open, pay, saved };
 }
 
 describe('a scan that a second node confirms', () => {
@@ -154,6 +155,18 @@ describe('a scan that a second node confirms', () => {
       expect(await saved()).toEqual([]);
     });
 
+    it('never saves it, also when the store cannot be read at that moment', async () => {
+      const { first, store, open, scanner, onDoubt } = await misled();
+      vi.spyOn(store, 'load').mockRejectedValueOnce(new Error('disk'));
+      await scan(scanner).catch(() => undefined);
+      expect(onDoubt).toHaveBeenCalledTimes(1);
+      await scan(scanner).catch(() => undefined);
+      first.tells = right;
+      const again = await open();
+      await scan(again.scanner);
+      expect(again.scanner.balance(usdcAsset)).toBe(12n);
+    });
+
     it('finds it also when the next look only reads ahead', async () => {
       const { scanner, onDoubt } = await misled();
       const ahead = scanner.incoming().catch(() => undefined);
@@ -178,6 +191,16 @@ describe('a scan that a second node confirms', () => {
     first.tells = right;
     await scan(scanner);
     expect(scanner.balance(usdcAsset)).toBe(12n);
+  });
+
+  it('names the store when another tab took it away in the middle of a scan', async () => {
+    const { store, open, pay } = twoNodes();
+    pay(5n);
+    const { scanner } = await open();
+    const lost = new StoreConflictError('taken away');
+    vi.spyOn(store, 'load').mockRejectedValue(lost);
+    vi.spyOn(store, 'apply').mockRejectedValue(lost);
+    await expect(scan(scanner)).rejects.toBe(lost);
   });
 
   it('says that something changed when a scan fails after it found something', async () => {

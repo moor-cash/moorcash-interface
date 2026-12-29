@@ -541,7 +541,8 @@ export class Scanner {
         if (refused) this.options.ahead?.forgetRead();
         taken ||= refused;
         const end = taken && !refused ? new NodesDisagreeError(true, { cause: error }) : error;
-        if (attempt === SCAN_TRIES) throw end;
+        // Without the store's word, what this scan took in and may not keep would pass for good.
+        if (this.failed || attempt === SCAN_TRIES) throw end;
         // Another tab saved first, or something that counted is told otherwise. What the store holds is good either
         // way, so carry on from that.
         if (refused || error instanceof StoreConflictError) continue;
