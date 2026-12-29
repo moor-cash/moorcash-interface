@@ -142,6 +142,27 @@ describe('History panel', () => {
     expect(screen.queryByText('2 USDC')).toBeNull();
   });
 
+  it('names the wallet on Solana that a swap went to', () => {
+    activity.push({
+      ...activity[0]!,
+      id: 'x3',
+      kind: 'Swap',
+      title: 'To EbURwg…bqhs on Solana',
+      amount: '−0.1 ETH',
+      to: 'EbURwgNnEFsdy5CBWpuDKD4jmZAAJBT9YiuCKh1sbqhs',
+    });
+    try {
+      renderPanel();
+      const row = (text: string) => screen.getByText(text).closest('button')!;
+      expect(row('0.1 ETH').querySelector('.hist__meta')).toHaveTextContent(
+        /^To EbURwg…bqhs on Solana$/,
+      );
+      expect(row('+9.98 DAI').querySelector('.hist__meta')).toHaveTextContent(/^Private$/);
+    } finally {
+      activity.pop();
+    }
+  });
+
   it('lists only the facts of an entry, with notes in tips', async () => {
     renderPanel();
     fireEvent.click(screen.getByText('5 USDC').closest('button')!);

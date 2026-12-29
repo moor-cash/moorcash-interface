@@ -859,7 +859,7 @@ function HistoryList({
 
 /** Shortened in the middle, so both ends of an address or hash stay checkable. */
 const short = (s: string) => {
-  const head = s.startsWith('0x') ? 6 : s.indexOf('1') + 5;
+  const head = s.startsWith('moor') ? s.indexOf('1') + 5 : 6;
   return s.length > head + 8 ? `${s.slice(0, head)}…${s.slice(-4)}` : s;
 };
 
@@ -881,7 +881,7 @@ const KIND_DONE: Record<Activity['kind'], string> = {
 
 /** Who was on the other side, or where a swap took place. Older entries kept only their one-line summary. */
 function counterparty(a: Activity, paid: readonly PaidName[]) {
-  if (a.kind === 'Swap') return 'Private';
+  if (a.kind === 'Swap') return !a.to || a.to === PRIVATE_BALANCE ? 'Private' : a.title;
   if (a.kind === 'Deposit') return a.from ? `From ${short(a.from)}` : a.title;
   if (!a.to || a.to === PRIVATE_BALANCE) return a.title;
   const name = a.kind === 'Send' ? nameWhenPaid(paid, a.to, a.time) : null;
