@@ -1,6 +1,6 @@
 # MOOR interface
 
-The web app for MOOR: a private balance on each chain where a MOOR pool is deployed, with deposit, Private Send,
+The web app for MOOR: a private balance, built to work on every chain, with deposit, Private Send,
 Private Swap and withdraw, plus the governance vote, the relayer pages, the docs and the legal pages. It is a static
 React site. Keys, notes and proofs stay in the browser. Two small Cloudflare Workers sit beside it, for usernames and for the status page.
 
