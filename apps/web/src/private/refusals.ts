@@ -10,6 +10,12 @@ export class NotPossibleError extends Error {
   override name = 'NotPossibleError';
 }
 
+/** Solana wallets share no code for a no, so what they say decides. */
+export const solanaRefusal = (e: unknown) =>
+  isRejection(e) || /reject|declin|cancel/i.test(String(e))
+    ? new RejectedError('Rejected in the wallet.')
+    : e;
+
 export const isRejection = (e: unknown) =>
   e instanceof BaseError
     ? !!e.walk((x) => (x as { code?: number }).code === 4001)

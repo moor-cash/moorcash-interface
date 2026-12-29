@@ -22,6 +22,7 @@ import { walletWriting } from '../lib/walletAddress';
 import { useRecipient } from './recipient';
 import { localToken, relayerFeeFacts, useLocalAction, useProvingFiles } from '../lib/localAction';
 import { useProofAhead } from './proofAhead';
+import { useSolanaSender } from '../components/ConnectSolana';
 import { FeeIncrease } from '../components/FeeIncrease';
 import { Term } from '../components/InfoTip';
 import { TIPS } from './tips';
@@ -115,6 +116,7 @@ export function PrivateWithdraw() {
   const maxOut = local.pool?.spendable('withdraw', token, relayFee) ?? balance;
   const feeLine = withdrawFeeNote(relay, FEE.withdraw);
   const missingFee = missingFeeNote(relay, payerShort);
+  const sender = useSolanaSender(liveRelay);
   const transactionsTip = [
     `Your balance is in more than one note, so ${merges === 1 ? 'one transaction combines them' : `${merges} transactions combine them`} first.`,
     relay.relay === 'network' && 'Each one pays its own relayer fee.',
@@ -124,7 +126,10 @@ export function PrivateWithdraw() {
 
   let label = relay.relay === 'network' ? 'Withdraw privately' : 'Withdraw';
   let disabled = true;
-  if (!value) label = 'Enter an amount';
+  if (sender.missing) {
+    label = 'Connect a Solana wallet';
+    disabled = false;
+  } else if (!value) label = 'Enter an amount';
   else if (value > balance) {
     label = `Deposit ${plainSymbol(token)} first`;
     disabled = !depositFirst;
@@ -296,16 +301,22 @@ export function PrivateWithdraw() {
       </Reveal>
 
       {/* No relayer can take it: this changes who shows as the sender, so it stays in view above the button. */}
-      <WalletWarning text={value > 0 && run.phase === 'idle' ? missingFee : null} />
+      <WalletWarning
+        text={value > 0 && !sender.missing && run.phase === 'idle' ? missingFee : null}
+      />
       <ActionButton
         label={action.label}
         disabled={action.disabled}
         primary={!action.disabled}
         run={run}
         onClick={
-          (value > balance && depositFirst) || (planned?.deposit && depositForFees) || withdraw
+          (sender.missing && sender.open) ||
+          (value > balance && depositFirst) ||
+          (planned?.deposit && depositForFees) ||
+          withdraw
         }
       />
+      {sender.dialog}
       <Reveal show={!!planned?.note && !pricing && run.phase !== 'running'}>
         <p className="rate__note rate__note--warn" role="status">
           {planned?.note}

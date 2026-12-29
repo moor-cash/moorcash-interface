@@ -8,6 +8,7 @@ import {
   type StandardWallet,
 } from '../lib/solanaWallet';
 import { useSession } from '../lib/session';
+import type { Relay } from '../swap/privacy';
 import { cleanName } from '../lib/wallets';
 import { CloseLinear } from './icons';
 import { Overlay } from './Overlay';
@@ -99,6 +100,16 @@ export function useConnectSolana({ onConnected }: { onConnected?: (() => void) |
       </>
     ),
   };
+}
+
+/**
+ * On Solana the wallet of the private balance cannot send anything itself: without a relayer a Solana wallet has to,
+ * so the form's button connects one first. Render `dialog` in the page.
+ */
+export function useSolanaSender(relay: Relay) {
+  const { chain, payer } = useSession();
+  const { open, dialog } = useConnectSolana();
+  return { missing: chain === 'solana' && relay.relay === 'self' && !payer, open, dialog };
 }
 
 function Choices({

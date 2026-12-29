@@ -147,3 +147,19 @@ describe('the Solana side of the wallet that is connected', () => {
     expect(lib.solanaWallet()?.address).toBe('SolflareSolana');
   });
 });
+
+it('asks the wallet once for all the transactions of one action', async () => {
+  const phantom = wallet('Phantom', 'PhantomSolana');
+  const signTransaction = vi.fn((...asked: { transaction: Uint8Array }[]) =>
+    Promise.resolve(asked.map(({ transaction }) => ({ signedTransaction: transaction }))),
+  );
+  phantom.made.features['solana:signTransaction'] = { signTransaction };
+  announce(phantom);
+  await lib.connectSolana(lib.solanaSideOf('Phantom')!);
+  const all = [Uint8Array.of(1), Uint8Array.of(2), Uint8Array.of(3)];
+  expect(await lib.solanaWallet()!.sign(all)).toEqual(all);
+  expect(signTransaction).toHaveBeenCalledOnce();
+
+  signTransaction.mockResolvedValueOnce([{ signedTransaction: all[0]! }]);
+  await expect(lib.solanaWallet()!.sign(all)).rejects.toThrow('returned no signature');
+});

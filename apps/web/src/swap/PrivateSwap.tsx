@@ -30,6 +30,7 @@ import {
   useLocalAction,
   useProvingFiles,
 } from '../lib/localAction';
+import { useSolanaSender } from '../components/ConnectSolana';
 import { Well } from '../components/Well';
 import type { OnSolana } from '../components/SolanaToken';
 import { carriedPick } from '../components/tokenCarry';
@@ -122,7 +123,7 @@ function SwapHereOrToSolana({ engine }: { engine: SolanaOrders }) {
 }
 
 function PrivateSwapForm({ onSolana }: { onSolana?: OnSolana }) {
-  const { chain, privateBalance, settings, walletShort, syncLocal, keepPaidName } = useSession();
+  const { chain, privateBalance, settings, payerShort, syncLocal, keepPaidName } = useSession();
   const local = useLocalAction();
   const live = usePoolLive();
   const native = chainOf(chain).native;
@@ -294,12 +295,17 @@ function PrivateSwapForm({ onSolana }: { onSolana?: OnSolana }) {
     label = `Pay the ${unpaid} remaining`;
     disabled = false;
   }
+  const sender = useSolanaSender(liveRelay);
+  if (sender.missing) {
+    label = 'Connect a Solana wallet';
+    disabled = false;
+  }
 
   const action = poolAction(live, label, disabled);
   const shortBalance = toPicked && value > balance && unpaid === 0;
   const needsFeeNote = !!planned?.deposit && unpaid === 0;
   const feeLine = feeNote(liveRelay, { moorRate: FEE.privateSwap });
-  const missingFee = missingFeeNote(liveRelay, walletShort);
+  const missingFee = missingFeeNote(liveRelay, payerShort);
   const extraSends = plan?.followUpSends ?? 0;
   const transactionsTip = [
     plan?.merges &&
@@ -583,18 +589,30 @@ function PrivateSwapForm({ onSolana }: { onSolana?: OnSolana }) {
         </TradeSummary>
       </Reveal>
       {/* No relayer can take it: this changes who shows as the sender, so it stays in view above the button. */}
-      <WalletWarning text={quote && run.phase === 'idle' ? missingFee : null} />
+      <WalletWarning text={quote && !sender.missing && run.phase === 'idle' ? missingFee : null} />
 
       <ActionButton
         label={action.label}
         disabled={action.disabled}
         primary={!action.disabled}
-        busy={stale && !action.disabled && !shortBalance && !needsFeeNote && unpaid === 0}
+        busy={
+          stale &&
+          !sender.missing &&
+          !action.disabled &&
+          !shortBalance &&
+          !needsFeeNote &&
+          unpaid === 0
+        }
         run={run}
         onClick={
-          (shortBalance && depositFirst) || (needsFeeNote && depositForFees) || askAgain || open
+          (sender.missing && sender.open) ||
+          (shortBalance && depositFirst) ||
+          (needsFeeNote && depositForFees) ||
+          askAgain ||
+          open
         }
       />
+      {sender.dialog}
       {local.feeAsk && (
         <FeeIncrease
           native={chainOf(chain).native}

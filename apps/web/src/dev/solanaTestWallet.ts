@@ -44,11 +44,18 @@ export const solanaTestWallet: StandardWallet = {
       },
     },
     'solana:signTransaction': {
-      signTransaction: async ({ transaction }) => {
-        const message = new Uint8Array(messageOf(transaction));
-        const signature = await crypto.subtle.sign('Ed25519', await (key ??= secretKey()), message);
-        return [{ signedTransaction: signedTransaction(message, [new Uint8Array(signature)]) }];
-      },
+      signTransaction: (...inputs) =>
+        Promise.all(
+          inputs.map(async ({ transaction }) => {
+            const message = new Uint8Array(messageOf(transaction));
+            const signature = await crypto.subtle.sign(
+              'Ed25519',
+              await (key ??= secretKey()),
+              message,
+            );
+            return { signedTransaction: signedTransaction(message, [new Uint8Array(signature)]) };
+          }),
+        ),
     },
   },
 };

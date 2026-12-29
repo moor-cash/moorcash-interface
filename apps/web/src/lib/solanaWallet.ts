@@ -10,10 +10,9 @@ import { safeIcon } from './wallets';
  */
 type Account = { address: string; features: readonly string[] };
 
-type SignTransaction = (input: {
-  account: Account;
-  transaction: Uint8Array;
-}) => Promise<readonly { signedTransaction: Uint8Array }[]>;
+type SignTransaction = (
+  ...inputs: { account: Account; transaction: Uint8Array }[]
+) => Promise<readonly { signedTransaction: Uint8Array }[]>;
 
 export type StandardWallet = {
   name: string;
@@ -38,7 +37,8 @@ export type SolanaWallet = {
   name: string;
   /** As people write it, in base58. */
   address: string;
-  sign: (transaction: Uint8Array) => Promise<Uint8Array>;
+  /** One question to the person, however many there are. */
+  sign: (transactions: readonly Uint8Array[]) => Promise<Uint8Array[]>;
 };
 
 const LAST = 'moor.solana-wallet';
@@ -135,13 +135,13 @@ function use(wallet: StandardWallet, account: Account | undefined) {
     ? {
         name: wallet.name,
         address: account.address,
-        sign: async (transaction) => {
-          const [signed] = await wallet.features['solana:signTransaction']!.signTransaction({
-            account,
-            transaction,
-          });
-          if (!signed) throw new Error('The wallet returned no signature.');
-          return signed.signedTransaction;
+        sign: async (transactions) => {
+          const signed = await wallet.features['solana:signTransaction']!.signTransaction(
+            ...transactions.map((transaction) => ({ account, transaction })),
+          );
+          if (signed.length !== transactions.length)
+            throw new Error('The wallet returned no signature.');
+          return signed.map((s) => s.signedTransaction);
         },
       }
     : null;

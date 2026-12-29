@@ -20,12 +20,15 @@ import {
   type UsernameStatement,
 } from '@moor/shielded';
 import {
+  KIND,
   PoolAccounts,
   SolanaNodeError,
+  TOKEN_ACCOUNT_BYTES,
   TOKEN_PROGRAM,
   TransactionExpiredError,
   TransactionFailedError,
   WRAPPED_SOL,
+  createTokenAccount,
   decodePayload,
   fromBase58,
   isOnCurve,
@@ -38,6 +41,7 @@ import {
   solanaRpc,
   solanaSource,
   signatureText,
+  swapAccounts,
   toBase58,
   tokenAccountOf,
   transactAccounts,
@@ -78,7 +82,8 @@ import { mainAddressOf, mainDiversifierOf } from './mainAddress';
 import { openScan } from './openScan';
 import { localPlan, paymentPlanner, type PaidFrom } from './paymentPlan';
 import { paymentSteps, type Sent } from './paymentSteps';
-import { NotPossibleError, RejectedError, isRejection } from './refusals';
+import { NotPossibleError, RejectedError, solanaRefusal } from './refusals';
+import { sendFromWallet, type Envelope } from './solanaOwnSend';
 import { SolanaRelayError, type SolanaJob } from './solanaRelay';
 import { SOLANA_ERRORS } from './solanaErrors';
 import { walletRoot } from './walletRoot';
@@ -427,16 +432,68 @@ export async function openSolanaPool(
   /** The route of a swap, with the accounts its payload only counts. */
   const routes = new WeakMap<PreparedTransaction, SwapRoute>();
 
+  /** The payment itself, for a wallet that sends it: a missing token account is made first, and the wallet pays. */
+  const ownPayment = async (tx: PreparedTransaction, payer: SolanaAddress) => {
+    const payload = hexToBytes(tx.data);
+    const read = decodePayload(payload);
+    const { swap, mint, recipient } = read;
+    const route = routes.get(tx);
+    const metas =
+      swap && route
+        ? swapAccounts(accounts, payer, read, { ...route, mintOut: swap.mintOut })
+        : transactAccounts(accounts, payer, read, TOKEN_PROGRAM);
+    const paidOut =
+      read.kind === KIND.withdraw && mint !== zeroAddress
+        ? await rpc.account(tokenAccountOf(recipient, mint, TOKEN_PROGRAM))
+        : undefined;
+    return {
+      payload,
+      before: paidOut === null ? [createTokenAccount(payer, recipient, mint)] : [],
+      beforeCost: paidOut === null ? await rpc.rent(TOKEN_ACCOUNT_BYTES) : 0n,
+      pay: (envelope: Envelope) => transactEnvelope(accounts, metas, envelope, !!swap),
+    };
+  };
+  const sendOwn = async (
+    progress: Progress,
+    build: () => Promise<PreparedTransaction>,
+  ): Promise<Sent> => {
+    const from = solanaWallet();
+    if (!from) throw new NotPossibleError('Connect your Solana wallet first.');
+    const { tx, proofSeconds } = await timed(progress, build);
+    const payer = fromBase58(from.address);
+    try {
+      const { signature } = await sendFromWallet(
+        {
+          rpc,
+          pool: accounts,
+          payer,
+          sign: from.sign,
+          isPaid: () => untilAnswered(() => isSpent(tx), asking),
+          ...(await ownPayment(tx, payer)),
+        },
+        progress,
+      );
+      return {
+        proofSeconds,
+        txHash: signature,
+        sender: from.address,
+        relayer: null,
+        proofs: 1,
+        tx,
+      };
+    } catch (e) {
+      builder.release(tx);
+      throw readable(e);
+    }
+  };
+
   const runOne = (
     progress: Progress,
     build: (relay?: FeeLaneTerms) => Promise<PreparedTransaction>,
     relay?: LocalRelay | null,
   ): Promise<Sent> =>
     throughSilence(progress, async () => {
-      if (!relay)
-        throw new NotPossibleError(
-          'On Solana a relayer sends private transactions. Turn it on in Settings and try again.',
-        );
+      if (!relay) return sendOwn(progress, build);
       const relayer = relayerFor(relay);
       const fee = relayer.fees.get(zeroAddress)!.transaction;
       const { tx, proofSeconds } = await timed(progress, () => build({ relayerFee: fee }));
@@ -521,15 +578,13 @@ export async function openSolanaPool(
       ],
     });
     progress('Confirm in your wallet');
-    const signed = await from
-      .sign(signedTransaction(message, [new Uint8Array(64)]))
+    const [signed] = await from
+      .sign([signedTransaction(message, [new Uint8Array(64)])])
       .catch((e: unknown) => {
-        throw isRejection(e) || /reject|declin|cancel/i.test(String(e))
-          ? new RejectedError('Rejected in the wallet.')
-          : e;
+        throw solanaRefusal(e);
       });
     progress('Waiting for the network');
-    const { signature } = await sendAndConfirm(rpc, signed, lastValidBlockHeight);
+    const { signature } = await sendAndConfirm(rpc, signed!, lastValidBlockHeight);
     return { txHash: signature, sender: from.address };
   };
 

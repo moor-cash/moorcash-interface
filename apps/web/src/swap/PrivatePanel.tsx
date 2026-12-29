@@ -25,6 +25,7 @@ import { TIPS } from './tips';
 import { AnimatePresence, m } from 'motion/react';
 import { DURATION, EASE_EXIT, SPRING, exitTween, tween } from '../lib/motion';
 import { Pop, Reveal } from '../components/Presence';
+import { useSolanaSender } from '../components/ConnectSolana';
 import { Well } from '../components/Well';
 import { Shield } from '../components/Shield';
 import {
@@ -530,7 +531,7 @@ export function Fanout({
 }
 
 export function PrivateSend() {
-  const { privateBalance, chain, walletShort, connected, keepPaidName } = useSession();
+  const { privateBalance, chain, payerShort, connected, keepPaidName } = useSession();
   const local = useLocalAction();
   const prefix = moorPrefix(chain);
   const hints = {
@@ -590,11 +591,14 @@ export function PrivateSend() {
   const depositForFees = useDepositForFees()(relayFees);
   const maxSend = local.pool?.spendable('send', token, relayFee) ?? balance;
   const fromWallet = relay.relay !== 'network';
-  const walletWarning = missingFeeNote(relay, walletShort);
+  const walletWarning = missingFeeNote(relay, payerShort);
+  const sender = useSolanaSender(relay);
 
   let label = fromWallet ? 'Send' : 'Send privately';
   let disabled = false;
-  if (isWallet) {
+  if (sender.missing) {
+    label = 'Connect a Solana wallet';
+  } else if (isWallet) {
     label = 'Enter a Moor address';
     disabled = true;
   } else if (!value) {
@@ -800,15 +804,25 @@ export function PrivateSend() {
         </TradeSummary>
       </Reveal>
       {/* No relayer can take it: this changes who shows as the sender, so it stays in view above the button. */}
-      <WalletWarning text={value > 0 && !isWallet && run.phase === 'idle' ? walletWarning : null} />
+      <WalletWarning
+        text={
+          value > 0 && !isWallet && !sender.missing && run.phase === 'idle' ? walletWarning : null
+        }
+      />
 
       <ActionButton
         label={action.label}
         disabled={action.disabled}
         primary={!action.disabled}
         run={run}
-        onClick={(value > balance && depositFirst) || (planned?.deposit && depositForFees) || send}
+        onClick={
+          (sender.missing && sender.open) ||
+          (value > balance && depositFirst) ||
+          (planned?.deposit && depositForFees) ||
+          send
+        }
       />
+      {sender.dialog}
       <Reveal show={!!planned?.note && !isWallet && !pricing && run.phase !== 'running'}>
         <p className="rate__note rate__note--warn" role="status">
           {planned?.note}
