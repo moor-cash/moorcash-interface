@@ -2,7 +2,6 @@ import {
   FeeNoteError,
   InsufficientFundsError,
   InvalidAddressError,
-  KEY_ROOT_MESSAGE,
   PaidNames,
   TransactionBuilder,
   deriveShieldedKeys,
@@ -49,10 +48,9 @@ import {
   type SwapRoute,
 } from '@moor/shielded/solana';
 import { swapFeeOf } from '@moor/circuits';
-import { createWalletClient, custom, getAddress, hexToBytes, zeroAddress } from 'viem';
+import { getAddress, hexToBytes, zeroAddress } from 'viem';
 import { silentLine, untilAnswered } from '../lib/keepAsking';
 import { waitText } from '../lib/catchUp';
-import type { Eip1193 } from '../lib/onchain';
 import type { SolanaChain } from '../lib/solanaChain';
 import { solanaRelayers, writtenByRelayer, type SolanaRelayer } from '../lib/solanaRelayers';
 import { solanaWallet, type SolanaWallet } from '../lib/solanaWallet';
@@ -85,7 +83,8 @@ import { NotPossibleError, RejectedError, solanaRefusal } from './refusals';
 import { sendFromWallet, type Envelope } from './solanaOwnSend';
 import { SolanaRelayError, type SolanaJob } from './solanaRelay';
 import { SOLANA_ERRORS } from './solanaErrors';
-import { walletRoot } from './walletRoot';
+import { stillPaying } from './stillPaying';
+import { walletRoot, type Owner } from './walletRoot';
 
 const NAME = 'Solana';
 const NATIVE = 'SOL';
@@ -110,7 +109,6 @@ type Opening = {
   wanted?: () => boolean;
   onStep?: (step: OpeningStep) => void;
   mayAsk?: boolean;
-  signsAlike?: boolean;
 };
 
 /**
@@ -119,31 +117,18 @@ type Opening = {
  * deposit is signed by a Solana wallet, and new notes can be spent once the pool's tree has them under a root, which
  * the relayer sees to within seconds.
  *
- * `provider` is the wallet the private balance belongs to. It only signs the key message, as on every chain.
+ * The owner only signs the key message, as on every chain. What a wallet pays for comes from the Solana wallet connected
+ * now, which can be another one (ADR-0070).
  */
 export async function openSolanaPool(
   chain: SolanaChain,
-  provider: Eip1193,
-  owner: string,
-  {
-    wanted = () => true,
-    onStep = () => undefined,
-    mayAsk = true,
-    signsAlike = false,
-  }: Opening = {},
+  owner: Owner,
+  { wanted = () => true, onStep = () => undefined, mayAsk = true }: Opening = {},
 ): Promise<LocalPool> {
-  const account = getAddress(owner);
   let closed = false;
   let onSilent = () => onStep('silent');
   const rpc = solanaRpc(chain.rpc);
-  const wallet = createWalletClient({ account, transport: custom(provider) });
-  const root = await walletRoot({
-    account,
-    rootChainId: solanaRootChainId(),
-    sign: () => wallet.signMessage({ message: KEY_ROOT_MESSAGE }),
-    mayAsk,
-    signsAlike,
-  });
+  const root = await walletRoot({ owner, rootChainId: solanaRootChainId(), mayAsk });
   const ref = chainRef(chain.chainId);
   const keys = deriveShieldedKeys(root.root, ref);
 
@@ -455,10 +440,21 @@ export async function openSolanaPool(
       pay: (envelope: Envelope) => transactEnvelope(accounts, metas, envelope, !!swap),
     };
   };
+  /** The wallet that pays for one action. Taken at the press, so another one connected meanwhile does not finish it. */
+  const paying = () => {
+    const from = solanaWallet();
+    if (!from) throw new NotPossibleError('Connect your Solana wallet first.');
+    const { address } = from;
+    const sign: SolanaWallet['sign'] = async (transactions) => {
+      const now = solanaWallet();
+      stillPaying(address, { closed, payer: now?.address });
+      return now!.sign(transactions);
+    };
+    return { address, payer: fromBase58(address), sign };
+  };
   const fromOwnWallet = async (
     tx: PreparedTransaction,
-    payer: SolanaAddress,
-    sign: SolanaWallet['sign'],
+    { payer, sign }: ReturnType<typeof paying>,
     progress: Progress,
   ) =>
     sendFromWallet(
@@ -476,12 +472,10 @@ export async function openSolanaPool(
     progress: Progress,
     build: () => Promise<PreparedTransaction>,
   ): Promise<Sent> => {
-    const from = solanaWallet();
-    if (!from) throw new NotPossibleError('Connect your Solana wallet first.');
+    const from = paying();
     const { tx, proofSeconds } = await timed(progress, build);
-    const payer = fromBase58(from.address);
     try {
-      const { signature } = await fromOwnWallet(tx, payer, from.sign, progress);
+      const { signature } = await fromOwnWallet(tx, from, progress);
       return {
         proofSeconds,
         txHash: signature,
@@ -563,14 +557,16 @@ export async function openSolanaPool(
    * The wallet's own transaction, small enough for every wallet: it points at the deposit the relayer wrote down. When
    * no relayer does, the wallet writes it down itself.
    */
-  const sendDeposit = async (tx: PreparedTransaction, progress: Progress) => {
-    const from = solanaWallet();
-    if (!from) throw new NotPossibleError('Connect your Solana wallet first.');
+  const sendDeposit = async (
+    tx: PreparedTransaction,
+    from: ReturnType<typeof paying>,
+    progress: Progress,
+  ) => {
     progress('Preparing the deposit');
-    const payer = fromBase58(from.address);
+    const { payer } = from;
     const envelope = await writtenByRelayer(tx.data);
     if (!envelope) {
-      const { signature } = await fromOwnWallet(tx, payer, from.sign, progress);
+      const { signature } = await fromOwnWallet(tx, from, progress);
       return { txHash: signature, sender: from.address };
     }
     const payload = hexToBytes(tx.data);
@@ -684,7 +680,7 @@ export async function openSolanaPool(
     planned(() => planPayment(kind, token, spendUnits(token, amount), lamports(relayFee)));
 
   return {
-    account,
+    account: owner.kind === 'evm' ? getAddress(owner.address) : owner.address,
     chain: 'solana',
     canSwap: chain.exchange !== null,
     feeFromAmount: true,
@@ -816,7 +812,7 @@ export async function openSolanaPool(
         return localPlan(planPayment('withdraw', token, spendUnits(token, amount), fee, extra));
       }),
     deposit: async (token: LocalToken, amount: string, progress: Progress): Promise<Done> => {
-      if (!solanaWallet()) throw new NotPossibleError('Connect your Solana wallet first.');
+      const from = paying();
       if (!keysChecked()) {
         progress('Sign once more in your wallet');
         await confirmKeys();
@@ -827,7 +823,7 @@ export async function openSolanaPool(
           provePayment(payment, 'note', undefined),
         );
         try {
-          const sent = await sendDeposit(tx, progress);
+          const sent = await sendDeposit(tx, from, progress);
           return { proofSeconds, ...sent, relayer: null, proofs: 1 };
         } catch (e) {
           builder.release(tx);

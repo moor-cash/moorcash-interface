@@ -26,6 +26,18 @@ export function wallet(name: string, address: string, { allowed = false, refuses
   };
   return { made, connect, disconnect };
 }
+type Changed = { address: string; features: string[] }[];
+/** Lets the test say what the wallet says when its account changes. */
+export function listenedTo({ made }: { made: StandardWallet }) {
+  let listener: ((change: { accounts: Changed }) => void) | undefined;
+  made.features['standard:events'] = {
+    on: (_event, heard) => {
+      listener = heard;
+      return () => (listener = undefined);
+    },
+  };
+  return { tell: (accounts: Changed) => listener?.({ accounts }) };
+}
 export const announce = (...wallets: { made: StandardWallet }[]) =>
   wallets.forEach(({ made }) =>
     window.dispatchEvent(

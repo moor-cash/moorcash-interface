@@ -1,4 +1,4 @@
-import { useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AnimatePresence, m } from 'motion/react';
 import { RefreshLinear } from '../components/icons';
 
@@ -7,8 +7,7 @@ import { Mark } from '../components/Mark';
 import { PresenceBoundary } from '../components/Presence';
 import { VOTE_PATH, type VoteView } from '../content/pages';
 import { DURATION, EASE_OUT } from '../lib/motion';
-import { useSession } from '../lib/session';
-import { OpenConnect } from '../swap/connect';
+import { useEvmWallet } from '../components/PayingWallet';
 import { LockPanel } from '../vote/LockPanel';
 import { DEMO_ACTIONS, EXAMPLE_NAMES, exampleGov } from '../vote/example';
 import { AddressNames } from '../vote/addressNames';
@@ -94,8 +93,7 @@ export default function VotePage({
   /** Hands the shell a title only the chain knows: "Proposal 3: Raise the quorum". */
   onTitle: (title: string | null) => void;
 }) {
-  const { connected } = useSession();
-  const openConnect = useContext(OpenConnect) ?? (() => {});
+  const wallet = useEvmWallet();
   const { status, account, actions, reload, codeCheck } = useGovernance();
   const named =
     view.view === 'proposal' && status.kind === 'live'
@@ -129,10 +127,10 @@ export default function VotePage({
         <ProposeFlow
           live={draft ?? draftGov(pend)}
           account={null}
-          connected={connected}
+          connected={wallet.connected}
           actions={null}
           codeCheck={codeCheck}
-          onConnect={openConnect}
+          onConnect={wallet.connect}
           draft
         />
       ) : view.view === 'proposal' ? (
@@ -150,9 +148,9 @@ export default function VotePage({
               <LockPanel
                 live={null}
                 account={null}
-                connected={connected}
+                connected={wallet.connected}
                 actions={null}
-                onConnect={openConnect}
+                onConnect={wallet.connect}
               />
               <RulesCard
                 parameters={pend.parameters}
@@ -191,9 +189,9 @@ export default function VotePage({
         live={status}
         proposal={proposal}
         account={account}
-        connected={connected}
+        connected={wallet.connected}
         actions={actions}
-        onConnect={openConnect}
+        onConnect={wallet.connect}
       />
     ) : (
       <Missing />
@@ -204,10 +202,10 @@ export default function VotePage({
       <ProposeFlow
         live={status}
         account={account}
-        connected={connected}
+        connected={wallet.connected}
         actions={actions}
         codeCheck={codeCheck}
-        onConnect={openConnect}
+        onConnect={wallet.connect}
       />
     );
   } else {
@@ -225,9 +223,9 @@ export default function VotePage({
             <LockPanel
               live={status}
               account={account}
-              connected={connected}
+              connected={wallet.connected}
               actions={actions}
-              onConnect={openConnect}
+              onConnect={wallet.connect}
             />
             <RulesCard
               parameters={status.parameters}
@@ -248,6 +246,7 @@ export default function VotePage({
           <PresenceBoundary>{content}</PresenceBoundary>
         </m.div>
       </AnimatePresence>
+      {wallet.dialog}
     </div>
   );
 }

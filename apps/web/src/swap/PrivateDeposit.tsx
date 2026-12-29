@@ -20,7 +20,7 @@ import { sanctionsBlock, useSanctions } from '../lib/sanctions';
 import { localToken, useLocalAction, useProvingFiles } from '../lib/localAction';
 import { Well } from '../components/Well';
 import { Reveal } from '../components/Presence';
-import { useConnectSolana } from '../components/ConnectSolana';
+import { usePayingWallet } from '../components/PayingWallet';
 import { feeSummary } from './privacy';
 import { useDepositAhead } from './proofAhead';
 import { ActionButton, Details, FeeCell, TradeSummary } from './parts';
@@ -65,13 +65,12 @@ export function PrivateDeposit() {
   const moorFee = value * FEE.deposit;
   const arrives = value - moorFee;
 
-  const solana = useConnectSolana();
-  const noWallet = chain === 'solana' && !payer;
+  const wallet = usePayingWallet(true);
 
   let label = 'Deposit';
   let disabled = false;
-  if (noWallet) {
-    label = 'Connect a Solana wallet';
+  if (wallet.missing) {
+    label = wallet.label;
   } else if (!value) {
     label = 'Enter an amount';
     disabled = true;
@@ -90,7 +89,7 @@ export function PrivateDeposit() {
   const action = poolAction(usePoolLive(), label, disabled);
   useDepositAhead(
     local.pool,
-    value > 0 && !disabled && !readFailed && !noWallet ? { token, amount } : null,
+    value > 0 && !disabled && !readFailed && !wallet.missing ? { token, amount } : null,
     run.phase === 'running',
   );
 
@@ -164,9 +163,9 @@ export function PrivateDeposit() {
         disabled={action.disabled}
         primary={!action.disabled}
         run={run}
-        onClick={noWallet ? solana.open : readFailed ? refreshBalance : deposit}
+        onClick={wallet.missing ? wallet.open : readFailed ? refreshBalance : deposit}
       />
-      {solana.dialog}
+      {wallet.dialog}
     </>
   );
 }

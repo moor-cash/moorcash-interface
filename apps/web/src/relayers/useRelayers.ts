@@ -39,7 +39,7 @@ export const probeFees: FeeProbe = (url) => fetchFees(url, RELAYER_REGISTRY?.cha
 
 /** Reads the registry now, every 30 seconds after, and again whenever `reload` is called (after each transaction). */
 export function useRelayers() {
-  const { connected, walletAddress, walletProvider, settings } = useSession();
+  const { evmAddress, walletProvider, settings } = useSession();
   const [state, setState] = useState<RegistryState>(() =>
     RELAYER_REGISTRY ? { kind: 'loading' } : { kind: 'off' },
   );
@@ -76,7 +76,7 @@ export function useRelayers() {
     };
   }, [settings.rpc, tick]);
 
-  const me = connected && walletAddress ? getAddress(walletAddress) : null;
+  const me = evmAddress ? getAddress(evmAddress) : null;
   useEffect(() => {
     if (state.kind !== 'live' || !me || !rpcUrl.current) {
       setAccount(null);

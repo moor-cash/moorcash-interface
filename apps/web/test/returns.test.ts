@@ -30,7 +30,7 @@ const held = (symbol: Symbol, amount: number, value: number | null): Held => ({
 
 describe('returns', () => {
   it('is zero for an empty wallet with no history', () => {
-    const r = returnsOf({ activity: [], scope: 'all', wallet: WALLET, held: [], priceAt });
+    const r = returnsOf({ activity: [], scope: 'all', wallets: [WALLET], held: [], priceAt });
     expect(r.unrealized).toEqual({ usd: 0, pct: null });
     expect(r.realized).toEqual({ usd: 0, pct: null });
     expect(r.total).toEqual({ usd: 0, pct: null });
@@ -40,7 +40,7 @@ describe('returns', () => {
     const r = returnsOf({
       activity: [entry({})],
       scope: 'private',
-      wallet: WALLET,
+      wallets: [WALLET],
       held: [held('ETH', 1, 2500)],
       priceAt,
     });
@@ -53,7 +53,7 @@ describe('returns', () => {
     const r = returnsOf({
       activity: [],
       scope: 'public',
-      wallet: WALLET,
+      wallets: [WALLET],
       held: [held('ETH', 1, 2000)],
       priceAt,
     });
@@ -66,7 +66,7 @@ describe('returns', () => {
     const r = returnsOf({
       activity: [entry({})],
       scope: 'private',
-      wallet: WALLET,
+      wallets: [WALLET],
       held: [held('ETH', 1, 2000)],
       priceAt: () => null,
     });
@@ -87,7 +87,7 @@ describe('returns', () => {
     const r = returnsOf({
       activity: [swap, entry({ amount: '+1 ETH' })],
       scope: 'private',
-      wallet: WALLET,
+      wallets: [WALLET],
       held: [held('USDC', 3000, 3000)],
       priceAt,
     });
@@ -112,7 +112,7 @@ describe('returns', () => {
         }),
       ],
       scope: 'private',
-      wallet: WALLET,
+      wallets: [WALLET],
       held: [held('ETH', 1, 2200)],
       priceAt,
     });
@@ -124,7 +124,7 @@ describe('returns', () => {
     const r = returnsOf({
       activity: [entry({})],
       scope: 'all',
-      wallet: WALLET,
+      wallets: [WALLET],
       held: [held('ETH', 3, 6000)],
       priceAt,
     });

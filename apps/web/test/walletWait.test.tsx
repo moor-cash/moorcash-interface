@@ -7,6 +7,7 @@ const session = {
   connecting: false,
   connectError: '',
   walletProvider: null as unknown,
+  solanaOwns: false,
   connect: vi.fn(),
 };
 vi.mock('../src/lib/session', () => ({ useSession: () => session }));

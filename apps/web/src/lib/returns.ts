@@ -20,8 +20,8 @@ type Lot = { qty: number; cost: number; known: boolean };
 const SLACK = 0.005;
 
 /** A deposit is where Moor first sees a token, so across the whole wallet it sets the cost; elsewhere it is a move. */
-const signOf = (a: Activity, scope: Scope, wallet: string) =>
-  a.kind === 'Deposit' && scope === 'all' ? 1 : flowSign(a, scope, wallet);
+const signOf = (a: Activity, scope: Scope, wallets: readonly string[]) =>
+  a.kind === 'Deposit' && scope === 'all' ? 1 : flowSign(a, scope, wallets);
 
 const ratio = (usd: number, base: number): Return => ({ usd, pct: base > 0 ? usd / base : null });
 
@@ -34,13 +34,13 @@ const ratio = (usd: number, base: number): Return => ({ usd, pct: base > 0 ? usd
 export function returnsOf({
   activity,
   scope,
-  wallet,
+  wallets,
   held,
   priceAt,
 }: {
   activity: Activity[];
   scope: Scope;
-  wallet: string;
+  wallets: readonly string[];
   held: Held[];
   priceAt: (symbol: Symbol, t: number) => number | null;
 }): Returns {
@@ -99,7 +99,7 @@ export function returnsOf({
       continue;
     }
 
-    const sign = signOf(a, scope, wallet);
+    const sign = signOf(a, scope, wallets);
     if (sign > 0) add(got.symbol, got.amount, price(got.symbol));
     else if (sign < 0) take(got.symbol, got.amount);
   }

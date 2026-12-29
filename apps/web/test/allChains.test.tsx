@@ -68,8 +68,7 @@ vi.mock('../src/private/localPool', () => ({
   // Stands in for the engine: the first open with nothing sealed is the one wallet signature.
   openLocalPool: async (
     chain: { id: string },
-    _p: unknown,
-    account: string,
+    { address: account }: { address: string },
     _relayers: unknown,
     _rpc: unknown,
     _router: unknown,

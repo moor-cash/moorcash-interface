@@ -31,6 +31,7 @@ const session = {
   settings: { hideBalances: false },
   walletAddress: '0x00000000000000000000000000000000000000a1',
   walletShort: '0x0000…00a1',
+  evmAddress: '',
   allActivity: [] as Activity[],
 };
 
@@ -100,6 +101,25 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+});
+
+describe('a wallet beside the one that owns the balance', () => {
+  it('is read as soon as it is connected', () => {
+    const page = () => <Portfolio {...props} />;
+    const props = {
+      onOpenPrivate: vi.fn(),
+      onConnect: vi.fn(),
+      onTab: vi.fn(),
+      onUsername: vi.fn(),
+    };
+    session.loadAllChains.mockClear();
+    const { rerender } = render(page());
+    expect(session.loadAllChains).toHaveBeenCalledOnce();
+    session.evmAddress = '0x00000000000000000000000000000000000000b2';
+    rerender(page());
+    expect(session.loadAllChains).toHaveBeenCalledTimes(2);
+    session.evmAddress = '';
+  });
 });
 
 describe('networks that do not answer', () => {

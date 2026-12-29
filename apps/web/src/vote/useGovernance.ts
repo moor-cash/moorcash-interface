@@ -49,7 +49,7 @@ export const proposalThreshold = (live: LiveGov) =>
 
 /** Reads Governance now, every 30 seconds after, and again whenever `reload` is called (after each transaction). */
 export function useGovernance() {
-  const { connected, walletAddress, walletProvider, settings } = useSession();
+  const { evmAddress, walletProvider, settings } = useSession();
   const [status, setStatus] = useState<GovStatus>(() =>
     GOVERNANCE ? { kind: 'loading' } : { kind: 'off' },
   );
@@ -86,7 +86,7 @@ export function useGovernance() {
     };
   }, [settings.rpc, tick]);
 
-  const me = connected && walletAddress ? getAddress(walletAddress) : null;
+  const me = evmAddress ? getAddress(evmAddress) : null;
   useEffect(() => {
     if (status.kind !== 'live' || !me || !rpcUrl.current) {
       setAccount(null);

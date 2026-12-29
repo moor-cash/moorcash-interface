@@ -30,7 +30,7 @@ import {
   useLocalAction,
   useProvingFiles,
 } from '../lib/localAction';
-import { useSolanaSender } from '../components/ConnectSolana';
+import { usePayingWallet } from '../components/PayingWallet';
 import { Well } from '../components/Well';
 import type { OnSolana } from '../components/SolanaToken';
 import { carriedPick } from '../components/tokenCarry';
@@ -295,9 +295,9 @@ function PrivateSwapForm({ onSolana }: { onSolana?: OnSolana }) {
     label = `Pay the ${unpaid} remaining`;
     disabled = false;
   }
-  const sender = useSolanaSender(liveRelay);
+  const sender = usePayingWallet(liveRelay.relay === 'self');
   if (sender.missing) {
-    label = 'Connect a Solana wallet';
+    label = sender.label;
     disabled = false;
   }
 

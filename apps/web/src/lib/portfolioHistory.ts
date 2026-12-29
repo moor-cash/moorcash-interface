@@ -440,8 +440,8 @@ export function parseAmount(text: string): { amount: number; symbol: Symbol } | 
  * How an entry moves value into (+1) or out of (−1) a scope. A deposit moves public to private, a withdraw the
  * reverse; both leave the whole unchanged. Withdrawing or sending to anyone else is money out.
  */
-export function flowSign(a: Activity, scope: Scope, wallet: string): number {
-  const own = !!wallet && a.to?.toLowerCase() === wallet.toLowerCase();
+export function flowSign(a: Activity, scope: Scope, wallets: readonly string[]): number {
+  const own = wallets.some((wallet) => a.to?.toLowerCase() === wallet.toLowerCase());
   const into = { all: 0, private: 1, public: -1 }[scope];
   switch (a.kind) {
     case 'Deposit':
@@ -504,7 +504,7 @@ export function netInflow(
   scope: Scope,
   from: number,
   to: number,
-  wallet: string,
+  wallets: readonly string[],
   live: (s: Symbol) => number | null,
 ): number {
   let sum = 0;
@@ -514,7 +514,7 @@ export function netInflow(
     const t = a.time * 1000;
     if (t <= from || t > to) continue;
     const parsed = parseAmount(a.amount);
-    const flow = swapFlow(a, scope) ?? (parsed && { sign: flowSign(a, scope, wallet), ...parsed });
+    const flow = swapFlow(a, scope) ?? (parsed && { sign: flowSign(a, scope, wallets), ...parsed });
     if (!flow?.sign) continue;
     const price = nearestPrice(list, flow.symbol, t).price ?? live(flow.symbol);
     if (price === null) continue;

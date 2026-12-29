@@ -1,26 +1,19 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   connectSolana,
-  solanaIcon,
+  solanaFace,
   solanaSideOf,
   useSolanaWallet,
   useSolanaWallets,
   type StandardWallet,
 } from '../lib/solanaWallet';
 import { useSession } from '../lib/session';
-import type { Relay } from '../swap/privacy';
 import { cleanName } from '../lib/wallets';
 import { CloseLinear } from './icons';
 import { Overlay } from './Overlay';
 import { WalletMark } from './WalletMark';
 import { WalletStatus } from './WalletStatus';
 import { WalletWait } from './WalletWait';
-
-const faceOf = (wallet: StandardWallet) => ({
-  id: null,
-  name: cleanName(wallet.name),
-  icon: solanaIcon(wallet),
-});
 
 /** Asks one Solana wallet for its account, with the dialog that waits for the answer. Render `dialog` in the page. */
 export function useAskSolana({
@@ -34,6 +27,11 @@ export function useAskSolana({
   const [picked, setPicked] = useState<StandardWallet | null>(null);
   const [error, setError] = useState('');
   const attempt = useRef(0);
+  // The page has moved on by the time the wallet answers.
+  const latest = useRef(onConnected);
+  useEffect(() => {
+    latest.current = onConnected;
+  });
 
   const ask = async (wallet: StandardWallet) => {
     const mine = ++attempt.current;
@@ -43,7 +41,7 @@ export function useAskSolana({
       await connectSolana(wallet);
       if (mine !== attempt.current) return;
       setPicked(null);
-      onConnected?.();
+      latest.current?.();
     } catch {
       if (mine === attempt.current) setError(`${cleanName(wallet.name)} did not share an account.`);
     }
@@ -55,7 +53,7 @@ export function useAskSolana({
     dialog: (
       <WalletWait
         open={!!picked}
-        wallet={picked && faceOf(picked)}
+        wallet={picked && solanaFace(picked)}
         error={error}
         onRetry={() => picked && void ask(picked)}
         onOther={() => {
@@ -102,16 +100,6 @@ export function useConnectSolana({ onConnected }: { onConnected?: (() => void) |
   };
 }
 
-/**
- * On Solana the wallet of the private balance cannot send anything itself: without a relayer a Solana wallet has to,
- * so the form's button connects one first. Render `dialog` in the page.
- */
-export function useSolanaSender(relay: Relay) {
-  const { chain, payer } = useSession();
-  const { open, dialog } = useConnectSolana();
-  return { missing: chain === 'solana' && relay.relay === 'self' && !payer, open, dialog };
-}
-
 function Choices({
   onClose,
   onPick,
@@ -143,7 +131,7 @@ function Choices({
       )}
       <ul className="cw__wallets" aria-label="Solana wallets in this browser">
         {rows.map((wallet) => {
-          const face = faceOf(wallet);
+          const face = solanaFace(wallet);
           const current = connected?.name === wallet.name;
           return (
             <li key={wallet.name}>

@@ -1,5 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AnimatePresence, m } from 'motion/react';
+import { avatarStyle } from '../lib/avatar';
 import { exitTween, SPRING, tween } from '../lib/motion';
 import { useSessionStatus } from '../lib/session';
 import { useAddressName, usernamesOn } from '../lib/usernames';
@@ -80,21 +81,6 @@ function NavTick({ page }: { page: Page | null }) {
     };
   }, [page]);
   return <span ref={ref} className="nav__tick" aria-hidden="true" />;
-}
-
-/**
- * A small mark that is always the same for one address and almost always different between two: two hues and an
- * angle read from the address bytes. Lightness and chroma stay fixed, so every wallet gets an equally calm pair.
- */
-function avatarStyle(address: string) {
-  const hex = address.toLowerCase().replace(/^0x/, '').padEnd(12, '0');
-  const byte = (i: number) => parseInt(hex.slice(i * 2, i * 2 + 2), 16) || 0;
-  const hue = Math.round((byte(0) * 256 + byte(1)) % 360);
-  const shift = 60 + (byte(2) % 120);
-  const angle = byte(3) % 360;
-  return {
-    background: `linear-gradient(${angle}deg, oklch(0.82 0.11 ${hue}), oklch(0.62 0.14 ${(hue + shift) % 360}))`,
-  };
 }
 
 /** The username of this account, known only while its private balance is open; `waiting` until that is settled. */

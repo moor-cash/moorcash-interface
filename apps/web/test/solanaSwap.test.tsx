@@ -2,7 +2,10 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { domAnimation, LazyMotion } from 'motion/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../src/dev/solanaTestWallet', () => ({ solanaTestWallet: { features: {} } }));
+vi.mock('../src/dev/solanaTestWallet', () => ({
+  solanaTestWallet: { features: {} },
+  solanaOnlyTestWallet: { features: {} },
+}));
 vi.mock('../src/lib/pool', async (original) => ({
   ...(await original<object>()),
   usePoolLive: () => true,

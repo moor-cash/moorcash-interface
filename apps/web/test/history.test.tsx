@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { domAnimation, LazyMotion } from 'motion/react';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -78,6 +78,7 @@ const activity: Activity[] = [
   },
 ] as Activity[];
 
+const mine = vi.hoisted(() => ({ address: '' }));
 vi.mock('../src/lib/session', async (importOriginal) => {
   const real = await importOriginal<typeof Session>();
   return {
@@ -88,7 +89,7 @@ vi.mock('../src/lib/session', async (importOriginal) => {
       activity,
       allActivity: activity,
       chain: 'local',
-      walletAddress: wallet,
+      walletAddress: mine.address || wallet,
       paidNames: {},
     }),
   };
@@ -204,6 +205,28 @@ describe('History panel', () => {
     // Both sides of a swap are the private balance, and the amounts are in the heading.
     expect(screen.queryByText('Private balance')).toBeNull();
     expect(document.querySelector('.hist-detail__amt')).toHaveTextContent('−10 USDC');
+  });
+
+  it('links a wallet only where the explorer of that network knows it', async () => {
+    activity[0]!.chain = 'base';
+    renderPanel();
+    fireEvent.click(screen.getByText('5 USDC').closest('button')!);
+    await screen.findByRole('button', { name: 'Back to history' });
+    expect(value('Relayer').querySelector('a')).toHaveAttribute(
+      'href',
+      expect.stringContaining('/address/0x9965'),
+    );
+    expect(value('Wallet').querySelector('a')).not.toBeNull();
+    cleanup();
+
+    mine.address = 'FLDdCkJxsFKAK9b5LCY7qLwZ45mLQyxwpkjqmYoWUrsR';
+    renderPanel();
+    fireEvent.click(screen.getByText('5 USDC').closest('button')!);
+    await screen.findByRole('button', { name: 'Back to history' });
+    expect(value('Wallet')).toHaveTextContent('FLDdCk…UrsR');
+    expect(value('Wallet').querySelector('a')).toBeNull();
+    mine.address = '';
+    activity[0]!.chain = 'local';
   });
 
   it('steps back to the list on Escape', async () => {

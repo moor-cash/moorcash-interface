@@ -1,9 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type * as SolanaWallet from '../src/lib/solanaWallet';
-import { announce, settle, wallet } from './solanaWallets';
+import { announce, listenedTo, settle, wallet } from './solanaWallets';
 
-vi.mock('../src/dev/solanaTestWallet', () => ({ solanaTestWallet: { features: {} } }));
+vi.mock('../src/dev/solanaTestWallet', () => ({
+  solanaTestWallet: { features: {} },
+  solanaOnlyTestWallet: { features: {} },
+}));
 
 let lib: typeof SolanaWallet;
 
@@ -40,7 +43,39 @@ describe('the Solana side of the wallet that is connected', () => {
 
     await lib.connectSolana(lib.solanaSideOf('Phantom')!);
     expect(lib.solanaWallet()?.address).toBe('PhantomSolana');
-    expect(phantom.connect).toHaveBeenLastCalledWith(undefined);
+    expect(phantom.connect).toHaveBeenLastCalledWith();
+  });
+
+  it('is taken from a wallet that shares it already, without asking', async () => {
+    const phantom = wallet('Phantom', 'PhantomSolana');
+    phantom.made.accounts = [{ address: 'PhantomSolana', features: [] }];
+    announce(phantom);
+    lib.followWallet('Phantom');
+    await settle();
+    expect(lib.solanaWallet()?.address).toBe('PhantomSolana');
+    expect(phantom.connect).not.toHaveBeenCalled();
+  });
+
+  it('never makes MetaMask open its window by itself, which ignores that it should not', async () => {
+    const metaMask = wallet('MetaMask', 'MetaMaskSolana');
+    const changes = listenedTo(metaMask);
+    announce(metaMask);
+    lib.followWallet('MetaMask');
+    await settle();
+    expect(metaMask.connect).not.toHaveBeenCalled();
+    changes.tell([{ address: 'MetaMaskSolana', features: [] }]);
+    expect(lib.solanaWallet()?.address).toBe('MetaMaskSolana');
+  });
+
+  it('comes back once a locked wallet is unlocked', async () => {
+    const solflare = wallet('Solflare', 'SolflareSolana');
+    const changes = listenedTo(solflare);
+    announce(solflare);
+    lib.followWallet('Solflare');
+    await settle();
+    expect(lib.solanaWallet()).toBeNull();
+    changes.tell([{ address: 'SolflareSolana', features: [] }]);
+    expect(lib.solanaWallet()?.address).toBe('SolflareSolana');
   });
 
   it('changes with the wallet on the other side', async () => {
@@ -162,4 +197,38 @@ it('asks the wallet once for all the transactions of one action', async () => {
 
   signTransaction.mockResolvedValueOnce([{ signedTransaction: all[0]! }]);
   await expect(lib.solanaWallet()!.sign(all)).rejects.toThrow('returned no signature');
+});
+
+describe('signing a text', () => {
+  const text = Uint8Array.of(77, 111, 111, 114);
+  const signature = new Uint8Array(64).fill(9);
+  const withSigning = (answer: () => Promise<unknown>) => {
+    const solflare = wallet('Solflare', 'SolflareSolana');
+    const signMessage = vi.fn(answer);
+    solflare.made.features['solana:signMessage'] = { signMessage } as never;
+    announce(solflare);
+    return signMessage;
+  };
+
+  it('asks for the text as it is, with the connected account', async () => {
+    const signMessage = withSigning(() => Promise.resolve([{ signedMessage: text, signature }]));
+    await lib.connectSolana(lib.solanaSideOf('Solflare')!);
+    expect(await lib.solanaWallet()!.signMessage!(text)).toEqual(signature);
+    expect(signMessage).toHaveBeenCalledWith({
+      account: { address: 'SolflareSolana', features: ['solana:signTransaction'] },
+      message: text,
+    });
+  });
+
+  it('is an error when the wallet answers without a signature', async () => {
+    withSigning(() => Promise.resolve([]));
+    await lib.connectSolana(lib.solanaSideOf('Solflare')!);
+    await expect(lib.solanaWallet()!.signMessage!(text)).rejects.toThrow('returned no signature');
+  });
+
+  it('is not offered by a wallet that cannot', async () => {
+    announce(wallet('Phantom', 'PhantomSolana'));
+    await lib.connectSolana(lib.solanaSideOf('Phantom')!);
+    expect(lib.solanaWallet()!.signMessage).toBeNull();
+  });
 });

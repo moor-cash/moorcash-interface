@@ -60,6 +60,8 @@ const creator = keyOf('creator');
 const tree = keyOf('tree');
 const feeRecipient = keyOf('fees');
 const depositor = keyOf('depositor');
+/** The test wallet with only a Solana account. */
+const saver = keyOf('saver');
 const relayer = keyOf('relayer');
 const usdc = keyOf('usdc');
 const exchange = keyOf('exchange');
@@ -121,6 +123,7 @@ async function fund(owner: SolanaAddress, amount: bigint) {
 
 await fund(creator, 100_000n * SOL);
 await fund(depositor, 1_000n * SOL);
+await fund(saver, 1_000n * SOL);
 await fund(relayer, 100n * SOL);
 // An account below the rent of an empty one cannot take a fee.
 await fund(feeRecipient, SOL);
@@ -132,6 +135,8 @@ if (await missing(usdc)) {
     initializeMint,
     createTokenAccount(creator, depositor, usdc),
     mintTo(depositor, 100_000n * USDC),
+    createTokenAccount(creator, saver, usdc),
+    mintTo(saver, 100_000n * USDC),
   );
   await run(
     createTokenAccount(creator, desk, usdc),

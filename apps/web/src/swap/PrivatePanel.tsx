@@ -25,7 +25,7 @@ import { TIPS } from './tips';
 import { AnimatePresence, m } from 'motion/react';
 import { DURATION, EASE_EXIT, SPRING, exitTween, tween } from '../lib/motion';
 import { Pop, Reveal } from '../components/Presence';
-import { useSolanaSender } from '../components/ConnectSolana';
+import { usePayingWallet } from '../components/PayingWallet';
 import { Well } from '../components/Well';
 import { Shield } from '../components/Shield';
 import {
@@ -592,12 +592,12 @@ export function PrivateSend() {
   const maxSend = local.pool?.spendable('send', token, relayFee) ?? balance;
   const fromWallet = relay.relay !== 'network';
   const walletWarning = missingFeeNote(relay, payerShort);
-  const sender = useSolanaSender(relay);
+  const sender = usePayingWallet(relay.relay === 'self');
 
   let label = fromWallet ? 'Send' : 'Send privately';
   let disabled = false;
   if (sender.missing) {
-    label = 'Connect a Solana wallet';
+    label = sender.label;
   } else if (isWallet) {
     label = 'Enter a Moor address';
     disabled = true;

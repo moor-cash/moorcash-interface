@@ -47,7 +47,16 @@ import { scannedPast, type Arriving } from './catchUp';
 import { forgetWallet, hasLastWallet, lastWalletAccount, rememberWallet } from './lastWallet';
 import { poolChain, poolChainIds, SOLANA_IN_USE } from './poolChains';
 import { SOLANA_CHAIN } from './solanaChain';
-import { disconnectSolana, followWallet, lookForWallets, useSolanaWallet } from './solanaWallet';
+import {
+  disconnectSolana,
+  followWallet,
+  lookForWallets,
+  setSolanaOwner,
+  solanaOwner,
+  solanaWallet,
+  useSolanaWallet,
+  type SolanaWallet,
+} from './solanaWallet';
 import { keyRootOf } from '../private/keyRootChain';
 import {
   clearKeyRoot,
@@ -62,6 +71,7 @@ import { useCustomTokens } from './tokens';
 import { signsAlike } from './wallets';
 import type { PaidName } from '@moor/shielded';
 import type { LocalPool, OpeningStep } from '../private/localPool';
+import type { Owner } from '../private/walletRoot';
 import {
   factsFor,
   factsKey,
@@ -145,6 +155,11 @@ type Session = {
   /** Full connected address; empty while disconnected. */
   walletAddress: string;
   walletShort: string;
+  /** That wallet is a Solana one; an EVM wallet beside it only pays (ADR-0070). */
+  solanaOwns: boolean;
+  /** The EVM wallet connected, the one above or the one beside it. Empty when there is none. */
+  evmAddress: string;
+  evmName: string;
   /** The wallet with the public money on the chain on screen: the connected one, or on Solana the Solana wallet beside it. */
   payer: string;
   payerShort: string;
@@ -195,7 +210,10 @@ type Session = {
    * Connects the given provider (a wallet picked in the Connect Wallet list, or the dev-only local test wallet),
    * or window.ethereum when none is given. The name, when given, is the one shown for the wallet.
    */
-  connect: (provider?: Eip1193, name?: string) => void;
+  /** `beside` adds the wallet to a Solana owner; without it the private balance is that wallet's from now on. */
+  connect: (provider?: Eip1193, name?: string, options?: { beside?: boolean }) => void;
+  /** Makes the Solana wallet connected now the one the private balance belongs to. */
+  ownWithSolana: () => void;
   disconnect: () => void;
   lock: () => void;
   /** Adds a real action to History. */
@@ -294,6 +312,27 @@ function withBalances(map: ByChain, chain: ChainId, read: Partial<Balances>): By
   return { ...map, [chain]: next };
 }
 
+/** The public figures without those of the EVM wallet. */
+const onSolanaOnly = ({ solana }: ByChain): ByChain => (solana ? { solana } : {});
+
+/** Who signs for the private balance. `solana` is the owner's wallet when that is a Solana one. */
+function ownerOf(address: string | null, solana: SolanaWallet | null): Owner | null {
+  if (!address) return null;
+  if (solana)
+    return {
+      kind: 'solana',
+      address,
+      // Its name is only what it calls itself, so it is never taken for one known to sign alike.
+      signsAlike: false,
+      signMessage: (message) =>
+        solana.signMessage
+          ? solana.signMessage(message)
+          : Promise.reject(new Error(`${solana.name} can’t sign messages. Use another wallet.`)),
+    };
+  const provider = injected();
+  return provider ? { kind: 'evm', address, provider, signsAlike: signsAlike(provider) } : null;
+}
+
 const NO_WALLET =
   'No browser wallet found. Install one, such as MetaMask or Rabby, then try again.';
 
@@ -304,7 +343,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [connectError, setConnectError] = useState('');
   const [connecting, setConnecting] = useState(false);
   const [walletProvider, setWalletProvider] = useState<Eip1193 | null>(null);
-  const [chain, setChain] = useState<ChainId>(startChain);
+  // The money of a wallet with only a Solana account is there.
+  const [chain, setChain] = useState<ChainId>(() =>
+    SOLANA_CHAIN && solanaOwner() ? 'solana' : startChain(),
+  );
   const [switchingTo, setSwitchingTo] = useState<ChainId | null>(null);
   // Set when a switch already read this account's balances, so the reading effect does not read them twice.
   const preloaded = useRef('');
@@ -313,11 +355,22 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [privateMoves, setMoves] = useState<Session['privateMoves']>({});
   const [allActivity, setActivity] = useState<Activity[]>([]);
   const [settings, setAll] = useState<Settings>(loadSettings);
+  const solana = useSolanaWallet();
+  const [solanaOwns, setSolanaOwns] = useState(() => !!solanaOwner());
+  /**
+   * The wallet the private balance belongs to: the EVM one, or a Solana wallet that has no other account (ADR-0070). A
+   * wallet of the other kind beside it only pays, so whatever happens to that one leaves the balance open.
+   */
+  const owner = solanaOwns ? (solana?.address ?? null) : account;
+  // A wallet beside an owner that is not back yet stands for nobody.
+  const evmAccount = owner && account;
+  /** Whose public money is on screen. */
+  const payer = owner && (chain === 'solana' ? (solana?.address ?? null) : account);
   // For reads that outlast a change of account or node: they belong to the ones they were asked for.
-  const now = useRef({ account, rpc: settings.rpc, chain, settings });
+  const now = useRef({ owner, account, walletProvider, rpc: settings.rpc, chain, settings });
   useEffect(() => {
-    now.current = { account, rpc: settings.rpc, chain, settings };
-  }, [account, chain, settings]);
+    now.current = { owner, account, walletProvider, rpc: settings.rpc, chain, settings };
+  }, [owner, account, walletProvider, chain, settings]);
   const [walletChain, setWalletChain] = useState<number | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [allLoading, setAllLoading] = useState(false);
@@ -368,7 +421,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   /** Closes the balance and forgets the root: opening it again takes a signature. */
   const lockNow = useCallback(() => {
     locks.current++;
-    if (now.current.account) clearKeyRoot(now.current.account);
+    if (now.current.owner) clearKeyRoot(now.current.owner);
     closePools();
   }, [closePools]);
   // A dropped pool stops its proving worker and closes its store; the keys go with it.
@@ -379,28 +432,42 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [pools]);
   useEffect(() => () => Object.values(poolsNow.current).forEach((p) => p.close()), []);
 
-  const solana = useSolanaWallet();
+  // Another owner starts from nothing. Before the paint and before the reopening below, whoever made the change.
+  const ownerBefore = useRef(owner);
+  useLayoutEffect(() => {
+    const before = ownerBefore.current;
+    ownerBefore.current = owner;
+    if (!before || before === owner) return;
+    closePools();
+    setActivity([]);
+  }, [owner, closePools]);
+
   useEffect(() => {
     if (SOLANA_IN_USE) lookForWallets();
   }, []);
   useEffect(() => followWallet(walletName), [walletName]);
-  /** Whose public money is on screen. */
-  const payer = chain === 'solana' ? account && (solana?.address ?? null) : account;
+  const solanaAddress = solana?.address;
+  useLayoutEffect(() => {
+    if (!solanaAddress) return;
+    if (now.current.chain === 'solana') setBalanceStatus('loading');
+    return () => setPublic(({ solana: _old, ...others }) => others);
+  }, [solanaAddress]);
 
   const pickedByHand = useRef(false);
   const connectAttempt = useRef(0);
-  const [returning, setReturning] = useState(hasLastWallet);
+  const [returning, setReturning] = useState(() => hasLastWallet() || !!solanaOwner());
   // A reload picks up the wallet that connected last, if it still allows this site; it never opens a prompt.
   useEffect(() => {
     let live = true;
     const giveUp = setTimeout(() => setReturning(false), RETURN_WAIT);
     void lastWalletAccount().then((last) => {
       if (!live) return;
-      setReturning(false);
+      // A Solana wallet comes back by itself, and until then this one is nobody's.
+      if (!solanaOwner()) setReturning(false);
       // A connection the user started while this looked stays theirs.
       if (!last || pickedByHand.current) return;
       setProvider(last.provider ?? null);
-      setBalanceStatus('loading');
+      if (now.current.chain !== 'solana') setBalanceStatus('loading');
       setAccount((a) => a ?? last.account);
       setWalletProvider((w) => w ?? last.wallet);
       setWalletName((n) => n || last.name);
@@ -473,14 +540,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const next = (args[0] as string[] | undefined)?.[0];
       // Some wallets repeat the same account when the page subscribes; only a real change closes the balance.
       if (next && next.toLowerCase() === account.toLowerCase()) return;
-      closePools();
-      setPublic({});
+      if (!solanaOwns) closePools();
+      setPublic(onSolanaOnly);
       if (next) setAccount(next);
       else setAccount(null);
     };
     p.on('accountsChanged', onAccounts);
     return () => p.removeListener?.('accountsChanged', onAccounts);
-  }, [account, walletProvider, closePools]);
+  }, [account, walletProvider, solanaOwns, closePools]);
 
   useEffect(() => {
     try {
@@ -490,13 +557,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     }
   }, [settings]);
 
-  const owns = (p: LocalPool) => !!account && p.account.toLowerCase() === account.toLowerCase();
+  const owns = (p: LocalPool) => !!owner && p.account.toLowerCase() === owner.toLowerCase();
   const openForAccount = useMemo(
     () =>
       Object.values(pools).filter(
-        (p) => !!account && p.account.toLowerCase() === account.toLowerCase(),
+        (p) => !!owner && p.account.toLowerCase() === owner.toLowerCase(),
       ),
-    [pools, account],
+    [pools, owner],
   );
   const unlocked = openForAccount.length > 0;
   // The pool of the chain on screen; another chain's pool stays out of sight here.
@@ -505,18 +572,18 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   // Locks the private balance after a quiet spell, so an unattended screen stops showing it.
   useEffect(() => {
-    if (!unlocked || !account) return;
+    if (!unlocked || !owner) return;
     if (!settings.autoLock) {
-      keepKeyRootFor(account, null);
+      keepKeyRootFor(owner, null);
       return;
     }
     const ms = settings.autoLock * 60_000;
     // The sealed root the next visit opens from lapses with the same quiet spell.
-    keepKeyRootFor(account, ms);
+    keepKeyRootFor(owner, ms);
     let kept = Date.now();
     // Another tab in use keeps moving the time on; this one waits for what is left of it.
     const lockWhenQuiet = () => {
-      const left = keyRootTimeLeft(account);
+      const left = keyRootTimeLeft(owner);
       if (left > 1_000) timer = window.setTimeout(lockWhenQuiet, left);
       else lockNow();
     };
@@ -526,7 +593,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       timer = window.setTimeout(lockWhenQuiet, ms);
       if (Date.now() - kept > 30_000) {
         kept = Date.now();
-        keepKeyRootFor(account, ms);
+        keepKeyRootFor(owner, ms);
       }
     };
     const events = ['pointerdown', 'keydown'] as const;
@@ -535,11 +602,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       window.clearTimeout(timer);
       events.forEach((e) => window.removeEventListener(e, reset));
     };
-  }, [unlocked, account, settings.autoLock, lockNow]);
+  }, [unlocked, owner, settings.autoLock, lockNow]);
 
   useEffect(
-    () => (unlocked && account ? onKeyRootForgotten(account, closePools) : undefined),
-    [unlocked, account, closePools],
+    () => (unlocked && owner ? onKeyRootForgotten(owner, closePools) : undefined),
+    [unlocked, owner, closePools],
   );
 
   // A new version of the app waits for as long as a reload would cost something here: a new signature, more time on an
@@ -746,9 +813,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const openPools = useCallback(
     /** `ask` false opens from the sealed root only, and fails rather than bring up the wallet unasked. */
     async (first: ChainId, ask = true) => {
-      const p = injected();
-      const owner = account;
-      if (!p || !owner || !poolLive(first)) throw new Error('Connect a wallet first.');
+      const opener = ownerOf(owner, solanaOwns ? solana : null);
+      if (!opener || !poolLive(first)) throw new Error('Connect a wallet first.');
       const started = epoch.current;
       const locksBefore = locks.current;
       const wanted = () => epoch.current === started && now.current.rpc === settings.rpc;
@@ -771,7 +837,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           if (settled || epoch.current !== started) return;
           setOpening((all) => (all[id] === step ? all : { ...all, [id]: step }));
         };
-        const opening = { wanted, onStep, mayAsk, signsAlike: signsAlike(p) };
+        const opening = {
+          wanted,
+          onStep,
+          mayAsk,
+          payer: () => {
+            const { account: address, walletProvider: provider } = now.current;
+            return address && provider ? { address, provider } : null;
+          },
+        };
         const openEvm = async () => {
           const target = poolChain(id)!;
           const [rpcUrl, relayRouter] = await Promise.all([
@@ -784,11 +858,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           ]);
           const relayers = id === 'local' ? localRelayers : registryRelayers;
           const { openLocalPool } = await import('../private/localPool');
-          return openLocalPool(target, p, owner, relayers, rpcUrl, relayRouter, opening);
+          return openLocalPool(target, opener, relayers, rpcUrl, relayRouter, opening);
         };
         const openSolana = async () => {
           const { openSolanaPool } = await import('../private/solanaPool');
-          return openSolanaPool(SOLANA_CHAIN!, p, owner, opening);
+          return openSolanaPool(SOLANA_CHAIN!, opener, opening);
         };
         const run = (async () => {
           const pool = await (id === 'solana' ? openSolana() : openEvm());
@@ -831,7 +905,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           settled = true;
           if (inFlight.current[place] === run) delete inFlight.current[place];
           // The engine seals the root once the wallet signs; a lock that came first must win.
-          if (locks.current !== locksBefore) clearKeyRoot(owner);
+          if (locks.current !== locksBefore) clearKeyRoot(opener.address);
         });
         inFlight.current[place] = run;
         return run;
@@ -845,30 +919,33 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       // The rest open from that root in the background. Only chains that share the root, and only while it is
       // sealed here, so this never asks the wallet again.
       const home = keyRootOf(first);
-      const rest = hasKeyRoot(home, owner)
+      const rest = hasKeyRoot(home, opener.address)
         ? openable.filter((id) => id !== first && !opened.current.has(id) && keyRootOf(id) === home)
         : [];
       void Promise.allSettled(rest.map((id) => openOne(id, false))).then(arrived);
     },
-    [account, settings.rpc, showLocal, readPaidNames, notify],
+    [owner, solana, solanaOwns, settings.rpc, showLocal, readPaidNames, notify],
   );
 
   const value = useMemo<Session>(
     () => ({
-      connected: !!account,
-      returning: returning && !account,
-      walletName,
-      walletAddress: account ?? '',
-      walletShort: account ? shortHex(account) : '',
+      connected: !!owner,
+      returning: returning && !owner,
+      walletName: solanaOwns ? (solana?.name ?? '') : walletName,
+      walletAddress: owner ?? '',
+      walletShort: owner ? shortHex(owner) : '',
+      solanaOwns,
+      evmAddress: evmAccount ?? '',
+      evmName: evmAccount ? walletName : '',
       payer: payer ?? '',
       payerShort: payer ? shortHex(payer) : '',
       balanceStatus,
       connectError,
       connecting,
-      walletProvider: account ? walletProvider : null,
+      walletProvider: evmAccount ? walletProvider : null,
       // A Solana wallet is never on another network, and the key message is signed on any.
       wrongNetwork:
-        !!account &&
+        !!evmAccount &&
         chain !== 'solana' &&
         walletChain !== null &&
         walletChain !== NETWORKS[chain].chainId,
@@ -886,17 +963,18 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       allLoading,
       silentChains,
       loadAllChains: () => {
-        if (!account) return;
+        if (!owner) return;
         const round = ++reading.current;
         const current = () =>
           reading.current === round &&
+          now.current.owner === owner &&
           now.current.account === account &&
           now.current.rpc === settings.rpc;
         setAllLoading(true);
         setSilent([]);
         // The page waits for each network's first try only; one that missed it fills in when it answers.
         const asked = [
-          ...CHAINS.map((c) => ({ ...c, wallet: account })),
+          ...(evmAccount ? CHAINS.map((c) => ({ ...c, wallet: evmAccount })) : []),
           ...countedChains(chain).flatMap((c) =>
             c.id === 'solana' && solana ? [{ ...c, wallet: solana.address }] : [],
           ),
@@ -935,7 +1013,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         setSwitchingTo(c);
         const net = chainOf(c);
         // With a wallet the new network's balances are the load; otherwise a gas read confirms its RPC answers.
-        const holder = c === 'solana' ? (solana?.address ?? null) : account;
+        const holder = c === 'solana' ? (solana?.address ?? null) : evmAccount;
         const load = holder
           ? readBalances(c, net.native, holder, settings.rpc || undefined).then((b) => {
               preloaded.current = `${holder}:${c}`;
@@ -969,7 +1047,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       moorAddress: here ? (addresses[chain] ?? '') : '',
       settings,
       setSettings: (patch) => setAll((s) => ({ ...s, ...patch })),
-      connect: (provider, name) => {
+      connect: (provider, name, { beside = false } = {}) => {
         const p = provider ?? (window as unknown as { ethereum?: Eip1193 }).ethereum;
         setConnectError('');
         if (!p) {
@@ -988,10 +1066,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
             // Only now does the app sign with the new wallet; a refused request keeps the one already connected.
             setProvider(provider ?? null);
             if (account && a.toLowerCase() !== account.toLowerCase()) {
-              closePools();
-              setPublic({});
+              if (!solanaOwns) closePools();
+              setPublic(onSolanaOnly);
             }
-            setBalanceStatus('loading');
+            if (!beside) {
+              setSolanaOwner(null);
+              setSolanaOwns(false);
+            }
+            if (chain !== 'solana') setBalanceStatus('loading');
             setAccount(a);
             setWalletProvider(p);
             setWalletName(name ?? walletLabel(p));
@@ -1004,9 +1086,23 @@ export function SessionProvider({ children }: { children: ReactNode }) {
             if (latest()) setConnecting(false);
           });
       },
+      ownWithSolana: () => {
+        const wallet = solanaWallet();
+        if (!wallet) return;
+        pickedByHand.current = true;
+        setConnectError('');
+        setSolanaOwner(wallet.name);
+        setSolanaOwns(true);
+        if (!account && SOLANA_CHAIN && chain !== 'solana') {
+          setBalanceStatus('loading');
+          setChain('solana');
+        }
+      },
       disconnect: () => {
         forgetWallet();
         closePools();
+        setReturning(false);
+        setSolanaOwns(false);
         setProvider(null);
         setWalletProvider(null);
         setWalletName('');
@@ -1041,14 +1137,17 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         return found;
       },
       opening: opening[chain] ?? null,
-      reopening: !here && !!account && reopening === reopeningId(chain, account, settings.rpc),
+      reopening: !here && !!owner && reopening === reopeningId(chain, owner, settings.rpc),
       privateComing,
       arriving: arriving.filter((a) => a.chain === chain),
       expectArrival: (a) => setArriving((l) => [...l, a]),
     }),
     [
       switchingTo,
+      owner,
+      solanaOwns,
       account,
+      evmAccount,
       payer,
       solana,
       walletChain,
@@ -1089,9 +1188,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   // A new visit, a new connection or a switch to another chain with a Pool opens the private balance from the sealed
   // root, with no prompt. Before the paint, so no page asks for a signature it does not need.
   useLayoutEffect(() => {
-    if (!account || here || !poolLive(chain)) return;
-    if (!hasKeyRoot(keyRootOf(chain), account)) return;
-    const id = reopeningId(chain, account, settings.rpc);
+    if (!owner || here || !poolLive(chain)) return;
+    if (!hasKeyRoot(keyRootOf(chain), owner)) return;
+    const id = reopeningId(chain, owner, settings.rpc);
     if (reopened.current === id) return;
     reopened.current = id;
     setReopening(id);
@@ -1099,20 +1198,20 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     openPools(chain, false)
       .catch(() => undefined)
       .finally(() => setReopening((running) => (running === id ? '' : running)));
-  }, [openPools, account, walletProvider, chain, here, settings.rpc]);
+  }, [openPools, owner, walletProvider, chain, here, settings.rpc]);
 
   // Someone who has not signed yet can read what to sign while the pool's history comes in: it is the same for every
   // wallet. The public balance goes first.
   useEffect(() => {
     const target = poolChain(chain);
-    if (!account || here || !target || balanceStatus !== 'live') return;
-    if (hasKeyRoot(keyRootOf(chain), account)) return;
+    if (!owner || here || !target || (payer && balanceStatus !== 'live')) return;
+    if (hasKeyRoot(keyRootOf(chain), owner)) return;
     Promise.all([import('../private/poolHistory'), rpcFor(chain, settings.rpc || undefined)]).then(
       ([{ readHistoryAhead }, rpcUrl]) => readHistoryAhead(target, rpcUrl),
       // Opening the balance reads it then.
       () => undefined,
     );
-  }, [account, balanceStatus, chain, here, settings.rpc]);
+  }, [owner, payer, balanceStatus, chain, here, settings.rpc]);
 
   const newMoney = useNewMoney(value.walletAddress, value.allActivity);
   const status = useMemo<SessionStatus>(

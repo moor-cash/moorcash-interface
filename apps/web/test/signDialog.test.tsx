@@ -10,6 +10,7 @@ const session = {
   openLocal: vi.fn<() => Promise<void>>(),
   walletProvider: null,
   walletName: 'MetaMask',
+  walletAddress: '0xA1',
   allActivity: [],
   chain: 'local',
   opening: null as 'reading' | 'silent' | null,
@@ -36,12 +37,13 @@ function Locked() {
 
 function renderWith(children = <Locked />) {
   const onConnect = vi.fn();
-  render(
+  const page = () => (
     <LazyMotion features={domAnimation}>
       <SignProvider onConnect={onConnect}>{children}</SignProvider>
-    </LazyMotion>,
+    </LazyMotion>
   );
-  return { onConnect };
+  const { rerender } = render(page());
+  return { onConnect, update: () => rerender(page()) };
 }
 
 /** A wallet request the test answers by hand. */
@@ -65,6 +67,7 @@ const press = () =>
 
 beforeEach(() => {
   session.connected = true;
+  session.walletAddress = '0xA1';
   session.unlocked = false;
   session.opening = null;
   session.openLocal.mockReset();
@@ -93,6 +96,18 @@ describe('sign dialog', () => {
     expect(dialog).toHaveTextContent('Waiting for the network');
     expect(dialog).not.toHaveTextContent('Confirm in your wallet');
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('asks the new wallet when another one is connected while the first still waits', async () => {
+    walletRequest();
+    const { update } = renderWith();
+    press();
+    session.walletAddress = '0xB2';
+    update();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    walletRequest();
+    press();
+    expect(session.openLocal).toHaveBeenCalledTimes(2);
   });
 
   it('shows one line and Try again when the signature is rejected', async () => {

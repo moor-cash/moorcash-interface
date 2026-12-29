@@ -29,7 +29,7 @@ export function SignProvider({
   onConnect: () => void;
   children: ReactNode;
 }) {
-  const { connected, openLocal, opening } = useSession();
+  const { connected, walletAddress, openLocal, opening } = useSession();
   // The session object changes on every balance read; read through a ref, OpenSign stays one function for good and
   // the buttons that use it do not re-render with the figures.
   const latest = useRef({ connected, openLocal, onConnect });
@@ -84,7 +84,15 @@ export function SignProvider({
     setOpen(false);
   }, []);
 
-  // A wallet that disconnects mid-request takes the dialog with it; there is nothing left to sign with.
+  // A wallet that disconnects or changes mid-request takes the dialog with it: that request is not for this one.
+  useEffect(
+    () => () => {
+      attempt.current++;
+      pending.current = null;
+      setOpen(false);
+    },
+    [walletAddress],
+  );
   if (open && !connected) setOpen(false);
 
   return (

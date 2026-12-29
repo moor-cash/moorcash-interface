@@ -8,7 +8,10 @@ import { announce, wallet as solanaWallet } from './solanaWallets';
 
 const wallet = '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266';
 const moor = `moort1${'q'.repeat(60)}`;
-vi.mock('../src/dev/solanaTestWallet', () => ({ solanaTestWallet: { features: {} } }));
+vi.mock('../src/dev/solanaTestWallet', () => ({
+  solanaTestWallet: { features: {} },
+  solanaOnlyTestWallet: { features: {} },
+}));
 const session = {
   connected: true,
   unlocked: true,
@@ -17,6 +20,8 @@ const session = {
   walletAddress: wallet,
   walletShort: '0xf39F…2266',
   walletName: 'Test wallet',
+  solanaOwns: false,
+  evmAddress: wallet,
   moorAddress: moor,
   publicBalance: { ETH: 0, USDC: 12 },
   publicByChain: { local: { ETH: 0, USDC: 12 } },
@@ -62,6 +67,11 @@ beforeEach(() => {
   live = true;
   Object.assign(session, {
     chain: 'local',
+    solanaOwns: false,
+    walletName: 'Test wallet',
+    walletAddress: wallet,
+    walletShort: '0xf39F…2266',
+    evmAddress: wallet,
     unlocked: true,
     reopening: false,
     arriving: [],
@@ -107,6 +117,42 @@ describe('Wallet panel', () => {
     open();
     expect(within(section('Connected wallet')).getByText('Not connected')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Connect a Solana wallet' })).toBeInTheDocument();
+  });
+
+  it('shows a Solana wallet as the owner, and the EVM wallet as the one beside it', async () => {
+    const mine = 'FLDdCkJxsFKAK9b5LCY7qLwZ45mLQyxwpkjqmYoWUrsR';
+    const icon = 'data:image/png;base64,aGk=';
+    lib.lookForWallets();
+    const solflare = solanaWallet('Solflare', mine);
+    solflare.made = { ...solflare.made, icon };
+    announce(solflare);
+    await act(async () => {
+      await lib.connectSolana(lib.solanaSideOf('Solflare')!);
+    });
+    Object.assign(session, {
+      chain: 'base',
+      solanaOwns: true,
+      walletName: 'Solflare',
+      walletAddress: mine,
+      walletShort: 'FLDdCk…UrsR',
+      evmAddress: '',
+    });
+    open();
+    let card = within(section('Connected wallet'));
+    expect(section('Connected wallet').querySelector('img')).toHaveAttribute('src', icon);
+    expect(card.getAllByTitle(mine)).toHaveLength(1);
+    expect(card.getByText('EVM wallet')).toBeInTheDocument();
+    expect(card.getByText('Not connected')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Solana wallet/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Connect an EVM wallet' }));
+    expect(screen.getByRole('dialog', { name: 'Connect an EVM wallet' })).toBeInTheDocument();
+    cleanup();
+
+    session.evmAddress = wallet;
+    open();
+    card = within(section('Connected wallet'));
+    expect(card.getByTitle(wallet)).toHaveTextContent('0xf39F…2266');
+    expect(screen.getByRole('button', { name: 'Change EVM wallet' })).toBeInTheDocument();
   });
 
   it('says the private balance is opening instead of asking for a signature', () => {

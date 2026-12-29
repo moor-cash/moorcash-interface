@@ -199,34 +199,36 @@ describe('money moved in or out', () => {
   it('treats a deposit as a move between public and private', () => {
     const d = entry({ kind: 'Deposit', to: PRIVATE_BALANCE });
     expect([
-      flowSign(d, 'all', WALLET),
-      flowSign(d, 'private', WALLET),
-      flowSign(d, 'public', WALLET),
+      flowSign(d, 'all', [WALLET]),
+      flowSign(d, 'private', [WALLET]),
+      flowSign(d, 'public', [WALLET]),
     ]).toEqual([0, 1, -1]);
   });
 
   it('treats a withdraw to this wallet as the reverse, and to anyone else as money out', () => {
     const own = entry({ kind: 'Withdraw', from: PRIVATE_BALANCE, to: WALLET.toLowerCase() });
     expect([
-      flowSign(own, 'all', WALLET),
-      flowSign(own, 'private', WALLET),
-      flowSign(own, 'public', WALLET),
+      flowSign(own, 'all', [WALLET]),
+      flowSign(own, 'private', [WALLET]),
+      flowSign(own, 'public', [WALLET]),
     ]).toEqual([0, -1, 1]);
+    const besides = entry({ kind: 'Withdraw', from: PRIVATE_BALANCE, to: 'SoLWaLLet' });
+    expect(flowSign(besides, 'all', [WALLET, 'SoLWaLLet'])).toBe(0);
     const out = entry({ kind: 'Withdraw', from: PRIVATE_BALANCE, to: '0x9' });
     expect([
-      flowSign(out, 'all', WALLET),
-      flowSign(out, 'private', WALLET),
-      flowSign(out, 'public', WALLET),
+      flowSign(out, 'all', [WALLET]),
+      flowSign(out, 'private', [WALLET]),
+      flowSign(out, 'public', [WALLET]),
     ]).toEqual([-1, -1, 0]);
   });
 
   it('counts sends as out and receives as in', () => {
     const send = entry({ kind: 'Send', from: PRIVATE_BALANCE, to: 'moor1abc' });
     const receive = entry({ kind: 'Receive', to: PRIVATE_BALANCE });
-    expect(flowSign(send, 'private', WALLET)).toBe(-1);
-    expect(flowSign(send, 'public', WALLET)).toBe(0);
-    expect(flowSign(receive, 'all', WALLET)).toBe(1);
-    expect(flowSign(entry({ kind: 'Swap' }), 'all', WALLET)).toBe(0);
+    expect(flowSign(send, 'private', [WALLET])).toBe(-1);
+    expect(flowSign(send, 'public', [WALLET])).toBe(0);
+    expect(flowSign(receive, 'all', [WALLET])).toBe(1);
+    expect(flowSign(entry({ kind: 'Swap' }), 'all', [WALLET])).toBe(0);
   });
 
   it('values flows at the nearest recorded price and skips what falls outside', () => {
@@ -239,7 +241,7 @@ describe('money moved in or out', () => {
       untimed,
       entry({ kind: 'Receive', to: PRIVATE_BALANCE, time: (T0 - 1000) / 1000 }),
     ];
-    expect(netInflow(flows, list, 'private', T0, T0 + DAY, WALLET, () => null)).toBe(2000);
+    expect(netInflow(flows, list, 'private', T0, T0 + DAY, [WALLET], () => null)).toBe(2000);
   });
 });
 
@@ -248,7 +250,7 @@ describe('swaps with a token the totals leave out', () => {
   const swap = (amount: string, sold: string) =>
     entry({ kind: 'Swap', from: PRIVATE_BALANCE, amount, sold });
   const moved = (a: Activity, scope: 'all' | 'private' | 'public' = 'all') =>
-    netInflow([a], list, scope, T0, T0 + DAY, WALLET, () => null);
+    netInflow([a], list, scope, T0, T0 + DAY, [WALLET], () => null);
 
   it('counts buying one as money out, so it does not read as a loss', () => {
     const buy = swap('+210.3 PONS·39dB', '0.02 ETH');

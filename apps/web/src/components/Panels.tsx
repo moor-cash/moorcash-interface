@@ -59,8 +59,9 @@ import { ChainMark, TokenIcon } from './Logos';
 import { useConnectSolana } from './ConnectSolana';
 import { shortHex } from '../lib/address';
 import { SOLANA_IN_USE } from '../lib/poolChains';
-import { useSolanaWallet } from '../lib/solanaWallet';
-import { ConnectedWalletMark } from './WalletMark';
+import { solanaFace, solanaSideOf, useSolanaWallet } from '../lib/solanaWallet';
+import { useConnectEvm } from './PayingWallet';
+import { ConnectedWalletMark, WalletMark } from './WalletMark';
 import { Shield } from './Shield';
 import { IconChip, type Hue } from './IconChip';
 import type { ChipSize } from './chipSize';
@@ -266,6 +267,31 @@ const SIDES: { value: Side; label: string }[] = [
   { value: 'private', label: 'Private' },
 ];
 
+/** The wallet of the other kind, which pays where the owner of the private balance cannot. */
+function useWalletBeside() {
+  const { chain, solanaOwns, evmAddress } = useSession();
+  const solanaAddress = useSolanaWallet()?.address;
+  const solana = useConnectSolana();
+  const evm = useConnectEvm();
+  return solanaOwns
+    ? {
+        ...evm,
+        kind: 'EVM wallet',
+        address: evmAddress,
+        pays: chain !== 'solana',
+        connect: 'Connect an EVM wallet',
+        change: 'Change EVM wallet',
+      }
+    : {
+        ...solana,
+        kind: 'Solana wallet',
+        address: solanaAddress,
+        pays: chain === 'solana',
+        connect: 'Connect a Solana wallet',
+        change: 'Change Solana wallet',
+      };
+}
+
 export function WalletPanel({ onClose }: { onClose: () => void }) {
   const {
     unlocked,
@@ -278,6 +304,7 @@ export function WalletPanel({ onClose }: { onClose: () => void }) {
     walletName,
     walletAddress,
     walletShort,
+    solanaOwns,
     balanceStatus,
     arriving,
   } = useSession();
@@ -285,8 +312,8 @@ export function WalletPanel({ onClose }: { onClose: () => void }) {
   const live = usePoolLive();
   const openSign = useOpenSign();
   const [side, setSide] = useState<Side>('public');
-  const solana = useConnectSolana();
-  const solanaAddress = useSolanaWallet()?.address;
+  const solanaSide = solanaOwns ? solanaSideOf(walletName) : undefined;
+  const beside = useWalletBeside();
   const network = chainOf(chain).name;
   const publicKnown = !!publicByChain[chain];
   const reading = balanceStatus === 'loading';
@@ -299,7 +326,11 @@ export function WalletPanel({ onClose }: { onClose: () => void }) {
       <section className="wcard" aria-label="Connected wallet">
         <div className="wcard__row">
           <span className="wcard__badge">
-            <ConnectedWalletMark name={walletName} />
+            {solanaSide ? (
+              <WalletMark row={solanaFace(solanaSide)} />
+            ) : (
+              <ConnectedWalletMark name={walletName} />
+            )}
             <span className="wcard__live" role="img" aria-label="Connected" />
           </span>
           <span className="wcard__who">
@@ -326,13 +357,13 @@ export function WalletPanel({ onClose }: { onClose: () => void }) {
           </span>
           <CopyChip what="wallet address" text={walletAddress} />
         </div>
-        {(chain === 'solana' || solanaAddress) && (
+        {(beside.pays || beside.address) && (
           <div className="wcard__addr">
-            <span className="wcard__kind">Solana wallet</span>
-            <span className="wcard__val" title={solanaAddress}>
-              {solanaAddress ? shortHex(solanaAddress) : 'Not connected'}
+            <span className="wcard__kind">{beside.kind}</span>
+            <span className="wcard__val" title={beside.address}>
+              {beside.address ? shortHex(beside.address) : 'Not connected'}
             </span>
-            {solanaAddress && <CopyChip what="Solana wallet address" text={solanaAddress} />}
+            {beside.address && <CopyChip what={`${beside.kind} address`} text={beside.address} />}
           </div>
         )}
         <div className="wcard__addr">
@@ -353,12 +384,12 @@ export function WalletPanel({ onClose }: { onClose: () => void }) {
           )}
         </div>
       </section>
-      {(chain === 'solana' || SOLANA_IN_USE) && (
-        <button type="button" className="wchange" onClick={solana.open}>
-          {solanaAddress ? 'Change Solana wallet' : 'Connect a Solana wallet'}
+      {(beside.pays || SOLANA_IN_USE) && (
+        <button type="button" className="wchange" onClick={beside.open}>
+          {beside.address ? beside.change : beside.connect}
         </button>
       )}
-      {solana.dialog}
+      {beside.dialog}
 
       <Segmented label="Balance to show" value={side} options={SIDES} onChange={setSide} fill />
 
@@ -990,11 +1021,13 @@ function HistoryDetail({ a, onBack }: { a: Activity; onBack: () => void }) {
   const net = NETWORKS[a.chain];
   const at = whenDate(a, new Date());
   const explorer = net?.explorer;
-  const addressLink = (v: string) => (explorer ? `${explorer}/address/${v}` : undefined);
+  // A Solana wallet has no page on the explorer of an EVM network, nor the other way round.
+  const addressLink = (v: string) =>
+    explorer && v.startsWith('0x') === (a.chain !== 'solana')
+      ? `${explorer}/address/${v}`
+      : undefined;
   const link = a.link ?? (a.hash && explorer ? `${explorer}/tx/${a.hash}` : undefined);
-  // Older entries recorded only the sender; a sender that is this wallet means no relayer took part.
-  const selfSent =
-    a.relayed === false || (a.relayed === undefined && sameAddress(a.sender, walletAddress));
+  const selfSent = a.relayed === false;
   const relayer = selfSent ? '' : (a.sender ?? '');
   const paidTo = a.kind === 'Send' && a.to?.startsWith('moor') ? a.to : null;
   // A swap starts and ends in the private balance, which its type already says.

@@ -1,18 +1,23 @@
 import { useSyncExternalStore } from 'react';
-import { safeIcon } from './wallets';
+import { cleanName, safeIcon } from './wallets';
 
 /**
- * Wallets that hold a Solana account, found through the Wallet Standard. The private balance opens with the same
- * signature as on every other chain; this wallet only pays deposits in and is offered as where a withdrawal goes.
+ * Wallets that hold a Solana account, found through the Wallet Standard. The one connected pays deposits in on Solana
+ * and is offered as where a withdrawal goes.
  *
  * Most wallets hold both kinds of account, so the one connected on the other networks brings its Solana account along
- * (`followWallet`). Only a different one, picked by hand, is remembered in its place.
+ * (`followWallet`). Only a different one, picked by hand, is remembered in its place. A wallet with nothing but a Solana
+ * account can also be the one the private balance belongs to (ADR-0070); that one never makes way by itself.
  */
 type Account = { address: string; features: readonly string[] };
 
 type SignTransaction = (
   ...inputs: { account: Account; transaction: Uint8Array }[]
 ) => Promise<readonly { signedTransaction: Uint8Array }[]>;
+
+type SignMessage = (
+  ...inputs: { account: Account; message: Uint8Array }[]
+) => Promise<readonly { signedMessage: Uint8Array; signature: Uint8Array }[]>;
 
 export type StandardWallet = {
   name: string;
@@ -30,6 +35,7 @@ export type StandardWallet = {
       ) => () => void;
     };
     'solana:signTransaction'?: { signTransaction: SignTransaction };
+    'solana:signMessage'?: { signMessage: SignMessage };
   };
 };
 
@@ -39,9 +45,12 @@ export type SolanaWallet = {
   address: string;
   /** One question to the person, however many there are. */
   sign: (transactions: readonly Uint8Array[]) => Promise<Uint8Array[]>;
+  /** Signs a text, for the key of a private balance (ADR-0070). Null where the wallet cannot. */
+  signMessage: ((message: Uint8Array) => Promise<Uint8Array>) | null;
 };
 
 const LAST = 'moor.solana-wallet';
+const OWNER = 'moor.solana-owner';
 const TOLD = 'moor:solana-wallet';
 
 const found = new Set<StandardWallet>();
@@ -56,6 +65,9 @@ let request = 0;
 /** Prompts open in a wallet right now. Nothing is asked silently meanwhile: that would make the answer a late one. */
 let prompts = 0;
 
+/** The wallet the private balance belongs to, by name. */
+let owner = stored(OWNER);
+
 const tell = () => window.dispatchEvent(new Event(TOLD));
 
 const usable = (wallet: StandardWallet) =>
@@ -67,14 +79,15 @@ const plainName = (name: string) =>
     .toLowerCase()
     .replace(/\bwallet\b/g, '')
     .trim();
+export const sameWallet = (a: string, b: string) => plainName(a) === plainName(b);
 /** The Solana side of the wallet by this name, when it has one. */
 export const solanaSideOf = (name: string): StandardWallet | undefined =>
-  name ? listed.find((w) => plainName(w.name) === plainName(name)) : undefined;
+  name ? listed.find((w) => sameWallet(w.name, name)) : undefined;
 
 /** Brings back the wallet picked by hand, or the Solana side of the one connected elsewhere. */
 function comeAlong() {
   if (connected || prompts) return;
-  const last = remembered();
+  const last = owner ?? stored(LAST);
   const wallet = last ? listed.find((w) => w.name === last) : solanaSideOf(followed);
   // Silent: a wallet that does not allow this site yet stays closed rather than ask.
   if (wallet) void connectSolana(wallet, true).catch(() => undefined);
@@ -93,26 +106,33 @@ export function followWallet(name: string) {
   if (name === followed) return;
   followed = name;
   if (!name) return;
-  if (connected && !remembered() && plainName(connected.name) !== plainName(name)) drop();
+  if (connected && !owner && !stored(LAST) && !sameWallet(connected.name, name)) drop();
   comeAlong();
   tell();
 }
 
-function remembered(): string | null {
+function stored(key: string): string | null {
   try {
-    return localStorage.getItem(LAST);
+    return localStorage.getItem(key);
   } catch {
     return null;
   }
 }
 
-function remember(name: string | null) {
+function store(key: string, name: string | null) {
   try {
-    if (name) localStorage.setItem(LAST, name);
-    else localStorage.removeItem(LAST);
+    if (name) localStorage.setItem(key, name);
+    else localStorage.removeItem(key);
   } catch {
     // Storage blocked: it is connected again by hand next time.
   }
+}
+
+/** The wallet the private balance belongs to, by name, when that is a Solana one. A reload brings it back. */
+export const solanaOwner = () => owner;
+export function setSolanaOwner(name: string | null) {
+  owner = name;
+  store(OWNER, name);
 }
 
 /** Asks every wallet in the browser to say it is here, now and for those that load later. */
@@ -125,12 +145,13 @@ export function lookForWallets() {
   });
   window.dispatchEvent(new CustomEvent('wallet-standard:app-ready', { detail: { register } }));
   if (import.meta.env.DEV)
-    void import('../dev/solanaTestWallet').then(({ solanaTestWallet }) =>
-      register(solanaTestWallet),
+    void import('../dev/solanaTestWallet').then(({ solanaTestWallet, solanaOnlyTestWallet }) =>
+      register(solanaTestWallet, solanaOnlyTestWallet),
     );
 }
 
 function use(wallet: StandardWallet, account: Account | undefined) {
+  const signing = wallet.features['solana:signMessage'];
   connected = account
     ? {
         name: wallet.name,
@@ -143,30 +164,51 @@ function use(wallet: StandardWallet, account: Account | undefined) {
             throw new Error('The wallet returned no signature.');
           return signed.map((s) => s.signedTransaction);
         },
+        signMessage: signing
+          ? async (message) => {
+              const [signed] = await signing.signMessage({ account, message });
+              if (!signed?.signature) throw new Error('The wallet returned no signature.');
+              return new Uint8Array(signed.signature);
+            }
+          : null,
       }
     : null;
   tell();
 }
 
+/** MetaMask opens its window for a silent request too, so it is only listened to. */
+const asksAnyway = (wallet: StandardWallet) => plainName(wallet.name) === 'metamask';
+
+/** The accounts a wallet shares by now, asked for without a window. */
+const sharedAlready = (wallet: StandardWallet) =>
+  wallet.accounts.length > 0 || asksAnyway(wallet)
+    ? Promise.resolve({ accounts: wallet.accounts })
+    : wallet.features['standard:connect']!.connect({ silent: true });
+
 export async function connectSolana(wallet: StandardWallet, silent = false) {
   const mine = ++request;
-  if (!silent) prompts += 1;
-  const { accounts } = await wallet.features['standard:connect']!.connect(
-    silent ? { silent } : undefined,
-  ).finally(() => {
-    if (!silent) prompts -= 1;
+  const follow = () => {
+    stopFollowing?.();
+    // The first account of a wallet that was locked comes this way too.
+    stopFollowing = wallet.features['standard:events']?.on('change', ({ accounts }) => {
+      if (accounts) use(wallet, accounts[0]);
+    });
+  };
+  if (silent) {
+    follow();
+    const { accounts } = await sharedAlready(wallet);
+    if (mine === request && accounts[0]) use(wallet, accounts[0]);
+    return;
+  }
+  prompts += 1;
+  const { accounts } = await wallet.features['standard:connect']!.connect().finally(() => {
+    prompts -= 1;
   });
   if (mine !== request) return;
-  if (!accounts[0]) {
-    if (silent) return;
-    throw new Error(`${wallet.name} has no Solana account.`);
-  }
-  stopFollowing?.();
+  if (!accounts[0]) throw new Error(`${wallet.name} has no Solana account.`);
+  follow();
   use(wallet, accounts[0]);
-  remember(wallet === solanaSideOf(followed) ? null : wallet.name);
-  stopFollowing = wallet.features['standard:events']?.on('change', ({ accounts: now }) => {
-    if (now) use(wallet, now[0]);
-  });
+  store(LAST, wallet === solanaSideOf(followed) ? null : wallet.name);
 }
 
 function drop() {
@@ -181,7 +223,8 @@ export function disconnectSolana() {
   void wallet?.features['standard:disconnect']?.disconnect().catch(() => undefined);
   drop();
   followed = '';
-  remember(null);
+  store(LAST, null);
+  setSolanaOwner(null);
   tell();
 }
 
@@ -199,4 +242,9 @@ export const useSolanaWallets = () =>
     () => listed,
     () => listed,
   );
-export const solanaIcon = (wallet: StandardWallet) => safeIcon(wallet.icon);
+/** Its name and picture for a list, both as the wallet gives them. */
+export const solanaFace = (wallet: StandardWallet) => ({
+  id: null,
+  name: cleanName(wallet.name),
+  icon: safeIcon(wallet.icon),
+});

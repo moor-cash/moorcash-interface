@@ -22,8 +22,17 @@ import { MARKS } from './walletMarks';
 import { LOCAL_CHAIN } from '../lib/localChain';
 import type { Eip1193 } from '../lib/onchain';
 import { useSession } from '../lib/session';
-import { solanaSideOf, useSolanaWallet, type StandardWallet } from '../lib/solanaWallet';
+import {
+  sameWallet,
+  solanaFace,
+  solanaSideOf,
+  useSolanaWallet,
+  useSolanaWallets,
+  type StandardWallet,
+} from '../lib/solanaWallet';
 import { useAnnouncedWallets, walletRows } from '../lib/wallets';
+
+const TEST_WALLET = 'Local test wallet';
 
 type Pick = { wallet: Parameters<typeof WalletMark>[0]['row']; provider: Eip1193 };
 /** A picked wallet that has a Solana account as well, and so asks which of the two to connect. */
@@ -34,31 +43,64 @@ type Both = Pick & { solana: StandardWallet };
  * this browser come first; one with a Solana account too then asks which of the two to connect. The pick hands over to
  * a dialog in the middle of the page that waits for that wallet, says so if it refuses, and closes itself once it
  * connects.
+ *
+ * The wallet picked is the one the private balance belongs to. With `beside` it is an EVM wallet that only pays, for a
+ * person whose private balance belongs to a Solana one (ADR-0070).
  */
-export function ConnectWallet({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { connect, connected, connecting, connectError, walletProvider } = useSession();
+export function ConnectWallet({
+  open,
+  onClose,
+  beside = false,
+}: {
+  open: boolean;
+  onClose: () => void;
+  beside?: boolean;
+}) {
+  const {
+    connect,
+    connected,
+    connecting,
+    connectError,
+    walletProvider,
+    solanaOwns,
+    ownWithSolana,
+  } = useSession();
   const [picked, setPicked] = useState<Pick | null>(null);
   const [both, setBoth] = useState<Both | null>(null);
   const ask = ({ wallet, provider }: Pick) => {
     setPicked({ wallet, provider });
-    connect(provider, wallet.name);
+    if (beside) connect(provider, wallet.name, { beside });
+    else connect(provider, wallet.name);
   };
   const close = () => {
     setPicked(null);
     setBoth(null);
     onClose();
   };
-  // Without EVM there is no private balance to use, so the choice stays open for it.
+  const own = () => {
+    ownWithSolana();
+    close();
+  };
   const solana = useAskSolana({
-    onConnected: () => connected && close(),
+    onConnected: () => {
+      // A wallet with no other account; or the person's balance is a Solana wallet's already, and this is a new one.
+      if (!both || solanaOwns) own();
+      // Without EVM there is no private balance to use yet, so the choice stays open for it.
+      else if (connected) close();
+    },
     onOther: () => setBoth(null),
   });
   const pick = (chosen: Pick) => {
-    const side = solanaSideOf(chosen.wallet.name);
+    const side = beside ? undefined : solanaSideOf(chosen.wallet.name);
     if (side) setBoth({ ...chosen, solana: side });
     else ask(chosen);
   };
-  const done = !!picked && !connecting && connected && walletProvider === picked.provider;
+  const done =
+    !!picked &&
+    !connecting &&
+    connected &&
+    solanaOwns === beside &&
+    walletProvider === picked.provider;
   const latest = useRef(close);
   useEffect(() => {
     latest.current = close;
@@ -72,17 +114,19 @@ export function ConnectWallet({ open, onClose }: { open: boolean; onClose: () =>
       <Overlay
         open={open && !picked && !solana.asking}
         onClose={close}
-        label="Connect a wallet"
+        label={beside ? 'Connect an EVM wallet' : 'Connect a wallet'}
         desktop="panel"
         className="cw"
       >
         <ConnectBody
+          beside={beside}
           both={both}
           onBack={() => setBoth(null)}
           onClose={close}
           onPick={pick}
           onEvm={ask}
           onSolana={solana.ask}
+          onOwn={own}
         />
       </Overlay>
       <WalletWait
@@ -142,32 +186,46 @@ function KindRow({
 }
 
 function ConnectBody({
+  beside,
   both,
   onBack,
   onClose,
   onPick,
   onEvm,
   onSolana,
+  onOwn,
 }: {
+  beside: boolean;
   both: Both | null;
   onBack: () => void;
   onClose: () => void;
   onPick: (pick: Pick) => void;
   onEvm: (pick: Pick) => void;
   onSolana: (wallet: StandardWallet) => void;
+  /** The private balance is to belong to the Solana wallet that is connected. */
+  onOwn: () => void;
 }) {
-  const { connected, connectError, walletProvider } = useSession();
+  const { connected, connectError, walletProvider, solanaOwns } = useSession();
   const solana = useSolanaWallet();
+  const solanaWallets = useSolanaWallets();
+  // The EVM wallet this dialog is about: the owner of the private balance, or the one beside a Solana owner.
+  const evm = connected && solanaOwns === beside ? walletProvider : null;
 
   const announced = useAnnouncedWallets();
   const legacy = (window as unknown as { ethereum?: Eip1193 }).ethereum;
-  const rows = walletRows(announced, legacy, connected ? walletProvider : null);
+  const rows = walletRows(announced, legacy, evm);
   const found = rows.filter((row) => !!row.provider);
   const others = rows.filter((row) => !row.provider && !!(row.id && MARKS[row.id]) && row.site);
   const testWallet = import.meta.env.DEV && !!LOCAL_CHAIN;
+  const solanaOnly = beside
+    ? []
+    : solanaWallets.filter(
+        ({ name }) =>
+          !found.some((row) => sameWallet(row.name, name)) && !(testWallet && name === TEST_WALLET),
+      );
   // With nothing found in this browser the install list is all there is, so it opens straight on it. Wallets announce
   // themselves just after the first render, so until the user picks a view it follows what has been found.
-  const hasFound = found.length > 0 || testWallet;
+  const hasFound = found.length > 0 || testWallet || solanaOnly.length > 0;
   const [chosen, setView] = useState<'main' | 'other' | null>(null);
   const list = chosen ?? (hasFound ? 'main' : 'other');
   const view = both ? 'both' : list;
@@ -188,7 +246,7 @@ function ConnectBody({
     try {
       const { createTestWallet } = await import('../dev/testWallet');
       onPick({
-        wallet: { id: null, name: 'Local test wallet', icon: null },
+        wallet: { id: null, name: TEST_WALLET, icon: null },
         provider: createTestWallet(LOCAL_CHAIN),
       });
     } catch {
@@ -199,8 +257,14 @@ function ConnectBody({
     }
   };
 
-  const testConnected = import.meta.env.DEV && connected && !!walletProvider?.isMoorTestWallet;
-  const title = both ? `Connect ${both.wallet.name}` : inner ? 'Other wallets' : 'Connect a wallet';
+  const testConnected = import.meta.env.DEV && !!evm?.isMoorTestWallet;
+  const title = both
+    ? `Connect ${both.wallet.name}`
+    : inner
+      ? 'Other wallets'
+      : beside
+        ? 'Connect an EVM wallet'
+        : 'Connect a wallet';
 
   return (
     <>
@@ -241,18 +305,32 @@ function ConnectBody({
                 name="EVM"
                 note="For your private balance"
                 mark={<AllNetworksMark size={40} />}
-                connected={connected && walletProvider === both.provider}
+                connected={evm === both.provider}
                 onPick={() => onEvm(both)}
                 onClose={onClose}
               />
               <KindRow
                 name="Solana"
-                note="For swaps to Solana"
+                note={solanaOwns ? 'For your private balance' : 'For swaps to Solana'}
                 mark={<ChainMark id="solana" size={40} />}
                 connected={solana?.name === both.solana.name}
                 onPick={() => onSolana(both.solana)}
                 onClose={onClose}
               />
+              {!connected && solana?.name === both.solana.name && (
+                <li>
+                  <button type="button" className="cw__wallet" onClick={onOwn}>
+                    <span className="cw__tile cw__tile--more ic--brand" aria-hidden="true">
+                      <WalletBold size={24} />
+                    </span>
+                    <span className="cw__name">
+                      Use its Solana account
+                      <small>If this wallet has no EVM account</small>
+                    </span>
+                    <AltArrowRightLinear className="cw__chev" size={20} aria-hidden="true" />
+                  </button>
+                </li>
+              )}
             </ul>
           ) : view === 'main' ? (
             <ul className="cw__wallets" aria-label="Wallets in this browser">
@@ -270,7 +348,7 @@ function ConnectBody({
                       T
                     </span>
                     <span className="cw__name">
-                      Local test wallet
+                      {TEST_WALLET}
                       <small>Dev build, account A</small>
                     </span>
                     <WalletStatus
@@ -287,7 +365,8 @@ function ConnectBody({
                     className="cw__wallet"
                     aria-current={row.status === 'connected' || undefined}
                     onClick={() => {
-                      if (row.status === 'connected' && !solanaSideOf(row.name)) onClose();
+                      if (row.status === 'connected' && (beside || !solanaSideOf(row.name)))
+                        onClose();
                       else if (row.provider) onPick({ wallet: row, provider: row.provider });
                     }}
                   >
@@ -297,6 +376,24 @@ function ConnectBody({
                   </button>
                 </li>
               ))}
+              {solanaOnly.map((wallet) => {
+                const face = solanaFace(wallet);
+                const current = solanaOwns && solana?.name === wallet.name;
+                return (
+                  <li key={wallet.name}>
+                    <button
+                      type="button"
+                      className="cw__wallet"
+                      aria-current={current || undefined}
+                      onClick={() => (current ? onClose() : onSolana(wallet))}
+                    >
+                      <WalletMark row={face} />
+                      <span className="cw__name">{face.name}</span>
+                      <WalletStatus status={current ? 'connected' : 'ready'} />
+                    </button>
+                  </li>
+                );
+              })}
               {others.length > 0 && (
                 <li>
                   <button

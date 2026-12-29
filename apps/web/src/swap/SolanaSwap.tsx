@@ -29,6 +29,7 @@ import { FeeIncrease } from '../components/FeeIncrease';
 import { Term } from '../components/InfoTip';
 import { Reveal } from '../components/Presence';
 import { useConnectSolana } from '../components/ConnectSolana';
+import { usePayingWallet } from '../components/PayingWallet';
 import type { OnSolana } from '../components/SolanaToken';
 import { Well } from '../components/Well';
 import { TokenAmount } from '../components/figures/TokenAmount';
@@ -77,7 +78,7 @@ export function SolanaSwap({
   onLeave: () => void;
   refresh: () => Promise<void>;
 }) {
-  const { chain, privateBalance, settings, walletShort } = useSession();
+  const { chain, privateBalance, settings, payerShort } = useSession();
   const local = useLocalAction();
   const { pool } = local;
   const live = usePoolLive();
@@ -165,7 +166,8 @@ export function SolanaSwap({
   const relayFees = ownFee ? 0 : swapRelayFees(relayFee, merges + 1);
   const depositFirst = useDepositFirst()(from);
   const depositForFees = useDepositForFees()(relayFees);
-  const missingFee = missingFeeNote(relay, walletShort);
+  const missingFee = missingFeeNote(relay, payerShort);
+  const sender = usePayingWallet(relay.relay === 'self');
 
   const noWallet = !dest && !mine;
   const askAgain = failed === 'quote-failed' ? askPrice : null;
@@ -173,6 +175,9 @@ export function SolanaSwap({
   let disabled = true;
   if (noWallet) {
     label = 'Connect a Solana wallet';
+    disabled = false;
+  } else if (sender.missing) {
+    label = sender.label;
     disabled = false;
   } else if (!value) label = 'Enter an amount';
   else if (value > balance) {
@@ -309,6 +314,7 @@ export function SolanaSwap({
         display={shortTo ? `${shortTo}${dest === mine ? ' · You' : ''}` : undefined}
       />
       {solana.dialog}
+      {sender.dialog}
 
       <Reveal show={value > 0 && (loading || !!quote)}>
         <TradeSummary
@@ -377,7 +383,7 @@ export function SolanaSwap({
         </TradeSummary>
       </Reveal>
       {/* No relayer can take it: this changes who shows as the sender, so it stays in view above the button. */}
-      <WalletWarning text={quote && idle ? missingFee : null} />
+      <WalletWarning text={quote && idle && !sender.missing ? missingFee : null} />
 
       <ActionButton
         label={action.label}
@@ -387,6 +393,7 @@ export function SolanaSwap({
         run={run}
         onClick={
           (noWallet && solana.open) ||
+          (sender.missing && sender.open) ||
           (value > balance && depositFirst) ||
           (planned?.deposit && depositForFees) ||
           askAgain ||

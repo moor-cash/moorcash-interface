@@ -22,7 +22,7 @@ import { walletWriting } from '../lib/walletAddress';
 import { useRecipient } from './recipient';
 import { localToken, relayerFeeFacts, useLocalAction, useProvingFiles } from '../lib/localAction';
 import { useProofAhead } from './proofAhead';
-import { useSolanaSender } from '../components/ConnectSolana';
+import { usePayingWallet } from '../components/PayingWallet';
 import { FeeIncrease } from '../components/FeeIncrease';
 import { Term } from '../components/InfoTip';
 import { TIPS } from './tips';
@@ -59,7 +59,14 @@ export function PrivateWithdraw() {
   const local = useLocalAction();
   const [token, setToken] = useState<Symbol>(chainOf(chain).native);
   const [amount, setAmount] = useState('');
-  const [to, setTo] = useState('');
+  const [typedTo, setTypedTo] = useState('');
+  // A choice, so it goes on to the wallet that is connected when it is sent.
+  const [toMine, setToMine] = useState(false);
+  const to = toMine ? payer : typedTo;
+  const setTo = (address: string) => {
+    setToMine(false);
+    setTypedTo(address);
+  };
   const liveRelay = useRelay();
   const run = useInlineRun();
   const waiting = useWaitingWithdrawals();
@@ -116,7 +123,7 @@ export function PrivateWithdraw() {
   const maxOut = local.pool?.spendable('withdraw', token, relayFee) ?? balance;
   const feeLine = withdrawFeeNote(relay, FEE.withdraw);
   const missingFee = missingFeeNote(relay, payerShort);
-  const sender = useSolanaSender(liveRelay);
+  const sender = usePayingWallet(liveRelay.relay === 'self');
   const transactionsTip = [
     `Your balance is in more than one note, so ${merges === 1 ? 'one transaction combines them' : `${merges} transactions combine them`} first.`,
     relay.relay === 'network' && 'Each one pays its own relayer fee.',
@@ -127,7 +134,7 @@ export function PrivateWithdraw() {
   let label = relay.relay === 'network' ? 'Withdraw privately' : 'Withdraw';
   let disabled = true;
   if (sender.missing) {
-    label = 'Connect a Solana wallet';
+    label = sender.label;
     disabled = false;
   } else if (!value) label = 'Enter an amount';
   else if (value > balance) {
@@ -243,7 +250,7 @@ export function PrivateWithdraw() {
             type="button"
             className="chip chip--xs chip--plain"
             disabled={!payer || ownWallet}
-            onClick={() => setTo(payer)}
+            onClick={() => setToMine(true)}
           >
             My wallet
           </button>

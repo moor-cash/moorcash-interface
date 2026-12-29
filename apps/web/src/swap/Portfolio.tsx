@@ -56,6 +56,8 @@ import { useAddressName, useNames, usernamesOn } from '../lib/usernames';
 import { usePopover } from '../lib/hooks';
 import { POPOVER, prefersReducedMotion, SPRING, tween, usePhone } from '../lib/motion';
 import { shortHex } from '../lib/address';
+import { avatarStyle } from '../lib/avatar';
+import { useSolanaWallet } from '../lib/solanaWallet';
 import { ChainMark, TokenIcon } from '../components/Logos';
 import { IconChip, type Hue } from '../components/IconChip';
 import { InfoTip } from '../components/InfoTip';
@@ -162,21 +164,6 @@ const VIEWS: { id: View; label: string }[] = [
 ];
 
 type NetFilter = ChainId | 'all';
-
-/**
- * The address mark: two hues and an angle read from the address bytes, so one wallet always gets the same pair.
- * Lightness and chroma stay fixed, so every wallet gets an equally calm one. Same recipe as the header's wallet pill.
- */
-function avatarStyle(address: string) {
-  const hex = address.toLowerCase().replace(/^0x/, '').padEnd(12, '0');
-  const byte = (i: number) => parseInt(hex.slice(i * 2, i * 2 + 2), 16) || 0;
-  const hue = Math.round((byte(0) * 256 + byte(1)) % 360);
-  const shift = 60 + (byte(2) % 120);
-  const angle = byte(3) % 360;
-  return {
-    background: `linear-gradient(${angle}deg, oklch(0.82 0.11 ${hue}), oklch(0.62 0.14 ${(hue + shift) % 360}))`,
-  };
-}
 
 /** Pixels of scroll over which the sample's connect bar goes from hidden to fully in. */
 const DOCK_RUN = 200;
@@ -939,6 +926,10 @@ export function Portfolio({
 }) {
   const session = useSession();
   const { connected, loadAllChains, settings, chain, walletAddress = '', walletShort } = session;
+  const { evmAddress } = session;
+  const solanaAddress = useSolanaWallet()?.address;
+  // The person's own wallets: the one the private balance belongs to and the one beside it.
+  const own = [walletAddress, evmAddress, solanaAddress].filter((a) => !!a) as string[];
   // Known only while the private balance is open, like the Moor address it belongs to.
   const mine = useAddressName(chain, (session.unlocked && session.moorAddress) || null);
   const names = useNames(chain);
@@ -1028,10 +1019,10 @@ export function Portfolio({
   const priceRange = since && range === 'All' ? coveringRange(clock - since) : range;
   const pastPrices = usePriceHistory(priceRange, !demo);
 
-  // The wallet is read on every network when the page opens, and again when the wallet moves to another account.
+  // The wallets are read on every network when the page opens, and again when one comes or moves to another account.
   useEffect(() => {
     if (connected) loadAllChains();
-  }, [connected, walletAddress]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [connected, walletAddress, evmAddress, solanaAddress]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // While no network has answered nothing is known, which is still loading rather than an empty wallet.
   const loading = allLoading || !chains.some((c) => publicByChain[c.id]);
@@ -1321,7 +1312,7 @@ export function Portfolio({
             seriesScope,
             priced ? Math.max(from, priced.since) : from,
             to,
-            walletAddress,
+            own,
             priceOf,
           );
   const paidIn = recorded?.paidIn;
@@ -1337,7 +1328,7 @@ export function Portfolio({
         ? returnsOf({
             activity: flows,
             scope,
-            wallet: walletAddress,
+            wallets: own,
             held: held.map((h) => ({ symbol: h.t.symbol, amount: h.amt, value: h.v })),
             priceAt: (symbol, t) => priceAt(history.list, symbol, t),
           })

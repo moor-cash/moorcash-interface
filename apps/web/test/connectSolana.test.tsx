@@ -6,7 +6,10 @@ import type * as SolanaWallet from '../src/lib/solanaWallet';
 import { announce, settle, wallet } from './solanaWallets';
 
 const session = { walletName: '' };
-vi.mock('../src/dev/solanaTestWallet', () => ({ solanaTestWallet: { features: {} } }));
+vi.mock('../src/dev/solanaTestWallet', () => ({
+  solanaTestWallet: { features: {} },
+  solanaOnlyTestWallet: { features: {} },
+}));
 vi.mock('../src/lib/session', () => ({ useSession: () => session }));
 
 let lib: typeof SolanaWallet;

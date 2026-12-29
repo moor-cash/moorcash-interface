@@ -1,4 +1,4 @@
-import { useContext, useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { AnimatePresence, m } from 'motion/react';
 import { RefreshLinear } from '../components/icons';
 
@@ -19,8 +19,7 @@ import {
 } from '../lib/relayers';
 import { isBypassing } from '../lib/bypass';
 import { FIRST_RELAYER } from '../lib/registry';
-import { useSession } from '../lib/session';
-import { OpenConnect } from '../swap/connect';
+import { useEvmWallet } from '../components/PayingWallet';
 import { JoinFlow } from '../relayers/JoinFlow';
 import { FirstRelayerDetail } from '../relayers/FirstRelayer';
 import { NotLiveRelayer } from '../relayers/PreLaunch';
@@ -140,8 +139,7 @@ export default function RelayersPage({
   /** Hands the shell a title only the chain knows: "Relayer relay.example.org". */
   onTitle: (title: string | null) => void;
 }) {
-  const { connected } = useSession();
-  const openConnect = useContext(OpenConnect) ?? (() => {});
+  const wallet = useEvmWallet();
   const { state, account, actions, reload } = useRelayers();
 
   const row =
@@ -181,9 +179,9 @@ export default function RelayersPage({
         <JoinFlow
           live={null}
           account={null}
-          connected={connected}
+          connected={wallet.connected}
           actions={null}
-          onConnect={openConnect}
+          onConnect={wallet.connect}
           probe={probeFees}
         />
       );
@@ -211,9 +209,9 @@ export default function RelayersPage({
       <JoinFlow
         live={state}
         account={account}
-        connected={connected}
+        connected={wallet.connected}
         actions={actions}
-        onConnect={openConnect}
+        onConnect={wallet.connect}
         probe={probeFees}
       />
     );
@@ -229,6 +227,7 @@ export default function RelayersPage({
           <PresenceBoundary>{content}</PresenceBoundary>
         </m.div>
       </AnimatePresence>
+      {wallet.dialog}
     </div>
   );
 }

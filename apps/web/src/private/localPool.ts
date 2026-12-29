@@ -89,7 +89,8 @@ import { openScan } from './openScan';
 import { localPlan, paymentPlanner, type PaidFrom } from './paymentPlan';
 import { paymentSteps, type Sent } from './paymentSteps';
 import { NotPossibleError, RejectedError, isRejection } from './refusals';
-import { walletRoot } from './walletRoot';
+import { stillPaying } from './stillPaying';
+import { walletRoot, type Owner } from './walletRoot';
 
 /**
  * The Moor engine for one deployed pool (poolChains.ts): keys from a wallet signature, a scanner over the pool's
@@ -337,9 +338,13 @@ type Opening = {
   onStep?: (step: OpeningStep) => void;
   /** False opens from the sealed root only: the wallet is never asked without a press. */
   mayAsk?: boolean;
-  /** The wallet is known to give one message the same signature every time, so it is never asked for a second one. */
-  signsAlike?: boolean;
+  /**
+   * The EVM wallet beside an owner that has only a Solana account (ADR-0070): it pays the deposits here, and the gas
+   * of what no relayer sends. Asked for at every use, since it can be added or changed while the balance is open.
+   */
+  payer?: () => Payer | null;
 };
+type Payer = { address: string; provider: Eip1193 };
 
 /**
  * Asks the wallet for the key-root signature, derives this chain's keys and scans the pool once. Whether a wallet not
@@ -348,8 +353,7 @@ type Opening = {
  */
 export async function openLocalPool(
   chain: PoolChain,
-  provider: Eip1193,
-  owner: string,
+  owner: Owner,
   listRelayers: () => readonly RelayerListing[] = () => [],
   rpcUrl: string = chain.rpc,
   /** The registry's relay router for this chain; a relayer that sends around it is not offered again. */
@@ -358,11 +362,11 @@ export async function openLocalPool(
     wanted = () => true,
     onStep = () => undefined,
     mayAsk = true,
-    signsAlike = false,
+    payer = () => null,
   }: Opening = {},
 ) {
   const network = networkOf(chain, rpcUrl);
-  const account = getAddress(owner);
+  const payingWallet = owner.kind === 'evm' ? () => owner : payer;
   let closed = false;
   let opened = false;
   let onSilent = () => onStep('silent');
@@ -378,22 +382,31 @@ export async function openLocalPool(
     chain: network,
     transport: nodes(asked, { batch: { batchSize: 8 }, timeout: 30_000 }),
   });
-  const wallet = createWalletClient({
-    account,
-    chain: network,
-    transport: walletTransport(provider),
-  });
+  /** The wallet that pays for one action. Taken at the press, so another one connected meanwhile does not finish it. */
+  const paying = () => {
+    const now = payingWallet();
+    if (!now) throw new NotPossibleError(`Connect an EVM wallet to pay from it on ${chain.name}.`);
+    const { provider } = now;
+    const account = getAddress(now.address);
+    return {
+      provider,
+      account,
+      wallet: createWalletClient({
+        account,
+        chain: network,
+        transport: walletTransport(provider),
+      }),
+      /** Before every wallet request: the user can change the wallet and its network at any time. */
+      ready: async () => {
+        const check = () => stillPaying(account, { closed, payer: payingWallet()?.address });
+        check();
+        await matchWalletChain(provider, chain.id, chain.name, chain.native);
+        check();
+      },
+    };
+  };
 
-  /** Before every wallet request: the user can change the wallet's network at any time. */
-  const onThisChain = () => matchWalletChain(provider, chain.id, chain.name, chain.native);
-
-  const keyRoot = await walletRoot({
-    account,
-    rootChainId: keyRootChainId(chain),
-    sign: () => wallet.signMessage({ message: KEY_ROOT_MESSAGE }),
-    mayAsk,
-    signsAlike,
-  });
+  const keyRoot = await walletRoot({ owner, rootChainId: keyRootChainId(chain), mayAsk });
   const keys = deriveShieldedKeys(keyRoot.root, evmChain(chain.chainId));
 
   onStep('reading');
@@ -879,7 +892,11 @@ export async function openLocalPool(
    * Approval first for a token deposit, then a dry run so a pool refusal shows before the wallet asks, then the send. A
    * deposit takes the sender's own money, so only the connected account may send one.
    */
-  const submit = async (tx: PreparedTransaction, progress: Progress) => {
+  const submit = async (
+    tx: PreparedTransaction,
+    { provider, account, wallet, ready }: ReturnType<typeof paying>,
+    progress: Progress,
+  ) => {
     const anyone = tx.extData.extAmount <= 0n;
     let sender = account;
     const fromWallet = (send: (from: Address) => Promise<Hex>) =>
@@ -892,7 +909,7 @@ export async function openLocalPool(
         const reserve = await depositReserve(patient, tx.to, tx.approval.token);
         const token = tokenOf(tx.approval.token) ?? 'token';
         progress(`Approve ${token} in your wallet`);
-        await onThisChain();
+        await ready();
         const { token: address, amount } = tx.approval;
         const approval = await fromWallet((from) =>
           wallet.writeContract({
@@ -911,7 +928,7 @@ export async function openLocalPool(
       // A deposit spends the wallet's own coin, up to all of it, so its gas limit stays the wallet's to set.
       const gas = tx.value === 0n ? await gasWithRoom(client, account, call) : undefined;
       progress('Confirm in your wallet');
-      await onThisChain();
+      await ready();
       const hash = await fromWallet(async (from) => {
         if (gas) await needGasMoney(client, chain, from, gas);
         return wallet.sendTransaction({ account: from, ...call, ...(gas && { gas }) });
@@ -944,7 +961,9 @@ export async function openLocalPool(
 
   /** Before an action that no relayer pays for: a proof the wallet cannot send is seconds wasted. */
   const walletPays = async (relay: LocalRelay | null | undefined, gas: bigint) => {
-    if (!relay) await needGasMoney(client, chain, await senderNow(provider, account), gas);
+    if (relay) return;
+    const { provider, account } = paying();
+    await needGasMoney(client, chain, await senderNow(provider, account), gas);
   };
 
   /** A withdrawal to Solana goes through the contract that also places its order, whoever sends it. */
@@ -958,10 +977,11 @@ export async function openLocalPool(
     progress: Progress,
     build: (relay?: FeeLaneTerms) => Promise<PreparedTransaction>,
   ): Promise<Sent> => {
+    const from = paying();
     const { tx, proofSeconds } = await prepare(progress, () => build());
     let sent: { txHash: Hex; sender: Address };
     try {
-      sent = await submit(forWallet(tx), progress);
+      sent = await submit(forWallet(tx), from, progress);
     } catch (e) {
       // Refused, rejected, replaced or reverted: the notes were not spent, so a retry may pick them again. A broadcast
       // whose outcome is unknown keeps them held until the scanner sees them spent or the proof's deadline passes.
@@ -1034,9 +1054,13 @@ export async function openLocalPool(
     }).some((log) => isAddressEqual(log.args.account, account));
     return passedOn ? undefined : account;
   };
+  const isPayer = (address: Address) => {
+    const now = payingWallet();
+    return !!now && isAddressEqual(address, now.address as Address);
+  };
   const shownWaiting = ({ account: id, terms, forwarder: at, paidOut }: OpenWithdrawal) => {
     const token = tokenOf(terms.token);
-    const own = terms.recipient === account;
+    const own = isPayer(terms.recipient);
     return {
       id,
       recipient: terms.recipient,
@@ -1176,8 +1200,9 @@ export async function openLocalPool(
 
   /** One call from the connected wallet, of a contract that lets anyone make it. */
   const sendCall = async (call: { to: Address; data: Hex }, what: string, progress: Progress) => {
+    const { provider, account, wallet, ready } = paying();
     progress('Confirm in your wallet');
-    await onThisChain();
+    await ready();
     const hash = await sendFrom(provider, account, true, (from) =>
       wallet.sendTransaction({ account: from, ...call }),
     ).catch((e: unknown) => {
@@ -1307,7 +1332,8 @@ export async function openLocalPool(
   onSilent = () => undefined;
 
   return {
-    account,
+    /** The wallet the balance belongs to, as that wallet writes its address. */
+    account: owner.kind === 'evm' ? getAddress(owner.address) : owner.address,
     /** The chain this pool is on, so a session never shows it on another. */
     chain: chain.id,
     /** The chain has the router Private Swap goes through. */
@@ -1660,10 +1686,11 @@ export async function openLocalPool(
       const found = (await waitingNow()).find((w) => w.account === id);
       if (!found) throw new Error('This withdrawal already reached its wallet.');
       const { terms } = found;
+      const { provider, account, wallet, ready } = paying();
       const call = {
         address: found.forwarder,
         abi: moorRelayFeesAbi,
-        functionName: terms.recipient === account ? 'claim' : 'release',
+        functionName: isAddressEqual(terms.recipient, account) ? 'claim' : 'release',
         args: [terms],
         account,
       } as const;
@@ -1676,7 +1703,7 @@ export async function openLocalPool(
         );
       }
       progress('Confirm in your wallet');
-      await onThisChain();
+      await ready();
       const hash = await sendFrom(provider, account, call.functionName === 'release', (from) =>
         wallet.writeContract({ ...call, account: from }),
       ).catch((e: unknown) => {
