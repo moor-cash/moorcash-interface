@@ -1,5 +1,6 @@
 import {
   BaseError,
+  RpcRequestError,
   TransactionReceiptNotFoundError,
   bytesToHex,
   getAddress,
@@ -9,9 +10,8 @@ import type { Address, Hex, PublicClient } from 'viem';
 
 import { inTurns } from './pace';
 import { POOL_LOGS, RESERVE_LOGS, poolReader } from './rpc';
-import type { PoolEvent, PoolEventSource } from './scanner';
-
-type FullSource = Required<PoolEventSource>;
+import { NodesDisagreeError } from './scanner';
+import type { FullSource, PoolEvent, WitnessedSource } from './scanner';
 
 /**
  * What another node tells of some transactions: every event of the pool in each. One it does not have, too old or too
@@ -23,29 +23,29 @@ export type Witness = (transactions: Hex[]) => Promise<ReadonlyMap<Hex, PoolEven
 const ASKED_AT_ONCE = 50;
 const TURNS_AT_ONCE = 3;
 
-/** How long a node that did not answer is left alone, so that a long scan does not wait for it again and again. */
+/** What one witness gets to answer, and all of them together: a scan waits for this, and its owner for the scan. */
+const PATIENCE_MS = 3_000;
+const PATIENCE_IN_ALL_MS = 5_000;
+
+/** How long a node that did not answer is left alone: doubled each time in a row, up to the most. */
 const REST_MS = 30_000;
+const LONGEST_REST_MS = 5 * 60_000;
 
 /** How often the source is read before two nodes are taken to disagree, and the pause between: a slip passes. */
 const READINGS = 3;
 const PAUSE_MS = 1_000;
 
-/** Scans after which a transaction that no other node has is no longer asked for. */
-const LOOKS = 3;
-
-/** Two nodes tell different things about a transaction, and no third one sides with the node that was read. */
-export class NodesDisagreeError extends Error {
-  override name = 'NodesDisagreeError';
-  constructor(
-    /** The events went out before another node could be asked, so what was made of them has to go. */
-    readonly taken = false,
-  ) {
-    super('Two nodes tell different things about the pool.');
-  }
-}
+/** Pause before a transaction that another node did not have is asked for again: doubled each time, up to the most. */
+const ASK_AGAIN_MS = 6_000;
+const LONGEST_PAUSE_MS = 2 * 60_000;
+/** A node that still lacks a transaction after this long is taken to have dropped it, not to be behind. */
+const BEHIND_MS = 10 * 60_000;
 
 const isMissing = (e: unknown) =>
   e instanceof BaseError && e.walk((c) => c instanceof TransactionReceiptNotFoundError) !== null;
+/** The node answered, and refused this one: it dropped old blocks, say. */
+const isRefusal = (e: unknown) =>
+  e instanceof BaseError && e.walk((c) => c instanceof RpcRequestError) !== null;
 
 /** A node asked for receipts, which it still has where it no longer searches old logs. */
 export function receiptWitness(client: PublicClient, pool: Address, forwarder?: Address): Witness {
@@ -53,17 +53,22 @@ export function receiptWitness(client: PublicClient, pool: Address, forwarder?: 
   const own = [pool, ...(forwarder ? [forwarder] : [])].map((a) => getAddress(a));
 
   return async (transactions) => {
+    let refusal: unknown;
     const [reserves, receipts] = await Promise.all([
       read.reserves(),
       Promise.all(
         transactions.map((hash) =>
           client.getTransactionReceipt({ hash }).catch((e: unknown) => {
             if (isMissing(e)) return null;
-            throw e;
+            if (!isRefusal(e)) throw e;
+            refusal = e;
+            return null;
           }),
         ),
       ),
     ]);
+    // One that turns everything down has not answered; one that does so now and then only lacks some.
+    if (refusal !== undefined && receipts.every((r) => r === null)) throw refusal;
     const told = new Map<Hex, PoolEvent[]>();
     receipts.forEach((receipt, i) => {
       if (receipt === null) return;
@@ -101,96 +106,158 @@ function byTransaction(events: readonly PoolEvent[]) {
   return transactions;
 }
 
+function within<T>(work: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout>;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('no answer in time')), ms);
+  });
+  return Promise.race([work, late]).finally(() => clearTimeout(timer));
+}
+
+/** A transaction that went out without the word of another node. */
+interface Open {
+  events: PoolEvent[];
+  /** The nodes that can speak to it: all but the one that told it. */
+  witnesses: readonly Witness[];
+  since: number;
+  askAt: number;
+  looks: number;
+}
+
 /**
  * A source whose events count only once another node tells the same. The pool can confirm how many payments there were
  * and which, but not what their ciphertexts say, and a wrong one would leave a payment out of a balance without a
  * word. Every transaction is asked for, whoever is scanning, so the other node learns nothing about the account.
  *
  * One node siding with the source is enough. While none answers the events pass, since nobody can wait for a node that
- * is down, and the scans after that ask again: what turns out to be told otherwise fails them with an error that says
- * it was `taken`.
+ * is down, and the scan asks again later (`recheck`) and saves none of it before (`unconfirmedFrom`). Once a node has
+ * told a transaction otherwise, silence does not let it pass any more.
  */
 export function witnessedSource(
   source: FullSource,
-  /** The other nodes in the order to ask them. It can change with the one the source reads from. */
-  witnesses: () => readonly Witness[],
-  { onDispute }: { onDispute?: () => void } = {},
-): FullSource {
+  /** The nodes that can speak to these events, in the order to ask them: all but the one that told them. */
+  witnesses: (told: readonly PoolEvent[]) => readonly Witness[],
+  {
+    onDispute,
+    disputed = new Set(),
+  }: {
+    onDispute?: () => void;
+    /**
+     * Transactions that another node told otherwise, and none the same way since. Give the same set to a later source
+     * of the same pool, or it starts out trusting what this one found to be in doubt.
+     */
+    disputed?: Set<Hex>;
+  } = {},
+): WitnessedSource {
   const turn = inTurns(TURNS_AT_ONCE);
-  const restingUntil = new Map<Witness, number>();
-  /** Transactions that went out unconfirmed, and in how many looks nobody had them. */
-  const open = new Map<Hex, { events: PoolEvent[]; looks: number }>();
+  const resting = new Map<Witness, { until: number; times: number }>();
+  const open = new Map<Hex, Open>();
 
-  /** The transactions no other node has confirmed: those one tells otherwise, and those that nobody could speak to. */
-  async function unconfirmed(transactions: ReadonlyMap<Hex, PoolEvent[]>) {
-    const left = new Map(transactions);
-    const disputed = new Set<Hex>();
-    let silent = false;
-    for (const witness of witnesses()) {
-      if (left.size === 0) break;
-      if (performance.now() < (restingUntil.get(witness) ?? 0)) {
-        silent = true;
+  const isResting = (witness: Witness) => performance.now() < (resting.get(witness)?.until ?? 0);
+
+  /** What no other node confirms, whether one tells it otherwise, and whether any of them answered. */
+  async function ask(told: ReadonlyMap<Hex, PoolEvent[]>, others: readonly Witness[]) {
+    const left = new Map(told);
+    const against = new Set<Hex>();
+    let answered = false;
+    const end = performance.now() + PATIENCE_IN_ALL_MS;
+    for (const witness of others) {
+      const patience = Math.min(PATIENCE_MS, end - performance.now());
+      if (left.size === 0 || patience <= 0) break;
+      if (isResting(witness)) continue;
+      const theirs = await within(witness([...left.keys()]), patience).catch(() => undefined);
+      if (theirs === undefined) {
+        // Asked about several parts at once, it fails them all together: that is one time.
+        if (isResting(witness)) continue;
+        const times = (resting.get(witness)?.times ?? 0) + 1;
+        const pause = Math.min(REST_MS * 2 ** (times - 1), LONGEST_REST_MS);
+        resting.set(witness, { until: performance.now() + pause, times });
         continue;
       }
-      const told = await witness([...left.keys()]).catch(() => undefined);
-      if (told === undefined) {
-        restingUntil.set(witness, performance.now() + REST_MS);
-        silent = true;
-        continue;
-      }
+      answered = true;
+      resting.delete(witness);
       for (const [hash, events] of left) {
-        const theirs = told.get(hash);
-        if (theirs === undefined) continue;
-        if (story(theirs) === story(events)) {
-          left.delete(hash);
-          disputed.delete(hash);
-        } else disputed.add(hash);
+        const other = theirs.get(hash);
+        if (other === undefined) continue;
+        if (story(other) === story(events)) left.delete(hash);
+        else against.add(hash);
       }
     }
-    return { left, disputed: disputed.size > 0, silent };
+    return { left, against, answered };
   }
 
-  /** Some at a time. False when another node tells one of them otherwise. */
-  async function confirm(transactions: ReadonlyMap<Hex, PoolEvent[]>) {
-    if (witnesses().length === 0) return true;
-    const all = [...transactions];
+  /** Some at a time. Returns those that cannot count; the rest is confirmed, or open until someone can speak to it. */
+  async function confirm(told: ReadonlyMap<Hex, PoolEvent[]>, others: readonly Witness[]) {
+    if (others.length === 0) return [];
+    const all = [...told];
     const parts: [Hex, PoolEvent[]][][] = [];
     for (let i = 0; i < all.length; i += ASKED_AT_ONCE) parts.push(all.slice(i, i + ASKED_AT_ONCE));
-    const results = await Promise.all(parts.map((part) => turn(() => unconfirmed(new Map(part)))));
-    if (results.some((r) => r.disputed)) return false;
-    for (const [hash] of all) {
-      if (!results.some((r) => r.left.has(hash))) open.delete(hash);
-    }
-    for (const { left, silent } of results) {
-      for (const [hash, events] of left) {
-        const looks = (open.get(hash)?.looks ?? 0) + (silent ? 0 : 1);
-        if (looks < LOOKS) open.set(hash, { events, looks });
-        else open.delete(hash);
-      }
-    }
-    return true;
+    const refused: Hex[] = [];
+    await Promise.all(
+      parts.map(async (part) => {
+        const { left, against, answered } = await turn(() => ask(new Map(part), others));
+        const now = performance.now();
+        for (const [hash, events] of part) {
+          if (!left.has(hash)) {
+            open.delete(hash);
+            disputed.delete(hash);
+            continue;
+          }
+          if (against.has(hash)) disputed.add(hash);
+          if (disputed.has(hash)) {
+            open.delete(hash);
+            refused.push(hash);
+            continue;
+          }
+          const before = open.get(hash);
+          const since = before?.since ?? now;
+          if (answered && now - since >= BEHIND_MS) {
+            open.delete(hash);
+            continue;
+          }
+          const looks = (before?.looks ?? 0) + (answered ? 1 : 0);
+          const pause = answered
+            ? Math.min(ASK_AGAIN_MS * 2 ** (looks - 1), LONGEST_PAUSE_MS)
+            : ASK_AGAIN_MS;
+          open.set(hash, { events, witnesses: others, since, askAt: now + pause, looks });
+        }
+      }),
+    );
+    return refused;
   }
 
   return {
-    async latestBlock(from) {
-      if (open.size > 0) {
-        const waiting = new Map([...open].map(([hash, { events }]) => [hash, events] as const));
-        if (!(await confirm(waiting))) {
-          open.clear();
-          onDispute?.();
-          throw new NodesDisagreeError(true);
-        }
-      }
-      return source.latestBlock(from);
-    },
+    latestBlock: (from) => source.latestBlock(from),
     async events(fromBlock, toBlock) {
       for (let readings = 1; ; readings++) {
         const events = await source.events(fromBlock, toBlock);
-        if (await confirm(byTransaction(events))) return events;
+        const refused = await confirm(byTransaction(events), witnesses(events));
+        if (refused.length === 0) return events;
         onDispute?.();
         if (readings === READINGS) throw new NodesDisagreeError();
         await new Promise((resolve) => setTimeout(resolve, PAUSE_MS));
       }
+    },
+    async recheck(next) {
+      const now = performance.now();
+      const due = new Map<readonly Witness[], Map<Hex, PoolEvent[]>>();
+      for (const [hash, one] of open) {
+        if (one.askAt > now || one.events[0]!.blockNumber >= next) continue;
+        const group = due.get(one.witnesses) ?? new Map<Hex, PoolEvent[]>();
+        due.set(one.witnesses, group.set(hash, one.events));
+      }
+      const refused = await Promise.all([...due].map(([others, told]) => confirm(told, others)));
+      if (refused.flat().length === 0) return true;
+      onDispute?.();
+      return false;
+    },
+    get unconfirmedFrom() {
+      let first: bigint | undefined;
+      for (const { events } of open.values()) {
+        const { blockNumber } = events[0]!;
+        if (first === undefined || blockNumber < first) first = blockNumber;
+      }
+      return first;
     },
     isKnownRoot: (root) => source.isKnownRoot(root),
     leafCount: (block) => source.leafCount(block),

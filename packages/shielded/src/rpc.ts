@@ -14,7 +14,7 @@ import type { AbiEvent, Address, Hex, ParseEventLogsReturnType, PublicClient } f
 
 import { evmChain } from './chain';
 import { inTurns } from './pace';
-import type { PoolEvent, PoolEventSource } from './scanner';
+import type { FullSource, PoolEvent } from './scanner';
 import type { PoolContext } from './tx';
 
 const nullifierSpent = getAbiItem({ abi: moorPoolAbi, name: 'NullifierSpent' });
@@ -209,7 +209,7 @@ export function rpcEventSource(
   pool: Address,
   forwarder?: Address,
   headers?: HeaderSource,
-): Required<Omit<PoolEventSource, 'pageSize'>> {
+): Omit<FullSource, 'pageSize'> {
   const logTurn = inTurns(LOGS_AT_ONCE);
   const readTurn = inTurns(READS_AT_ONCE);
   const headerTurn = inTurns(headers?.atOnce ?? 1);

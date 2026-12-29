@@ -728,12 +728,12 @@ describe('scanner', () => {
       await scanner.sync();
       expect(scanner.balance(USDC)).toBe(12n);
 
-      expect(scanner.rewinds).toBe(0);
+      const before = scanner.changes;
       pool.undo(102n);
       pool.block += 1n;
       await scanner.sync();
       expect(scanner.balance(USDC)).toBe(5n);
-      expect(scanner.rewinds).toBe(1);
+      expect(scanner.changes).toBeGreaterThan(before);
       expect(scanner.tree.root).toBe(pool.tree.root);
 
       pool.block += 20n;

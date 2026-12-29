@@ -1,8 +1,6 @@
 import { PAGES_AT_ONCE, firstPaidBlock, isOutput } from './scanner';
 import type { PackedHistory } from './packed';
-import type { PoolEvent, PoolEventSource } from './scanner';
-
-type FullSource = Required<PoolEventSource>;
+import type { FullSource, PoolEvent, WitnessedSource } from './scanner';
 
 /** Leaves of a pool worth holding for a scan that may never come: some 10,000 transactions. */
 const KEPT_LEAVES = 30_000;
@@ -20,11 +18,13 @@ export interface ReadAheadOptions {
   packed?: PackedHistory;
 }
 
-export interface ReadAheadSource extends FullSource {
+export interface ReadAheadSource extends WitnessedSource {
   /** Reads what has settled by now. When it fails, or its logs do not add up, the scan reads everything itself. */
   readAhead(): Promise<void>;
   /** Lets go of what was read ahead: from then on the node answers. */
   forget(): void;
+  /** Lets go of what a node told, and keeps the packed start of the history. */
+  forgetRead(): void;
   /** Where the pool's first payment is, or a little before it, while one is held. */
   readonly firstPaid: bigint | undefined;
 }
@@ -35,11 +35,12 @@ export interface ReadAheadSource extends FullSource {
  * What was read is held in memory and handed to the scan, which asks the node for what came after.
  */
 export function readAheadSource(
-  source: FullSource,
+  source: FullSource & Partial<WitnessedSource>,
   { startBlock, saveEvery, settledAfter, keep = KEPT_LEAVES, packed }: ReadAheadOptions,
 ): ReadAheadSource {
   const nothing = { from: startBlock, to: startBlock - 1n, events: [] as PoolEvent[] };
   let kept = nothing;
+  let fromPacked = nothing;
   /** A source may tie its node to the last head it was asked for, so the scan waits for this to be over. */
   let reading: Promise<unknown> = Promise.resolve();
   /** The packed events on their way in, once asked for; false when they were of no use. */
@@ -56,8 +57,10 @@ export function readAheadSource(
       (events) => {
         const first = events[0];
         const fits = first !== undefined && leavesBy(to, events) === leaves;
-        if (fits && kept.to < to) kept = { from: first.blockNumber, to, events };
-        return fits;
+        if (!fits) return false;
+        fromPacked = { from: first.blockNumber, to, events };
+        if (kept.to < to) kept = fromPacked;
+        return true;
       },
       () => false,
     );
@@ -116,8 +119,11 @@ export function readAheadSource(
       return run;
     },
     forget() {
-      kept = nothing;
+      kept = fromPacked = nothing;
       packed = undefined;
+    },
+    forgetRead() {
+      kept = fromPacked;
     },
     get firstPaid() {
       return kept.events.length > 0 ? kept.from : undefined;
@@ -134,6 +140,10 @@ export function readAheadSource(
         from > end ? [] : events.filter((e) => e.blockNumber >= from && e.blockNumber <= to);
       if (to <= end) return held;
       return [...held, ...(await fromNode(from > end ? from : end + 1n, to))];
+    },
+    recheck: async (next) => (await source.recheck?.(next)) ?? true,
+    get unconfirmedFrom() {
+      return source.unconfirmedFrom;
     },
     isKnownRoot: (root) => source.isKnownRoot(root),
     async leafCount(block) {

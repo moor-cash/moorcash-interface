@@ -1,10 +1,10 @@
-import type { PoolEvent, PoolEventSource } from '@moor/shielded';
+import type { PoolEvent, FullSource } from '@moor/shielded';
 import { HttpRequestError, TimeoutError } from 'viem';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { steadySource } from '../src/private/scanSource';
 
-type Source = Required<PoolEventSource>;
+type Source = FullSource;
 
 /** A node whose events carry its name, so a test can see who answered. */
 function node(name: string, head: bigint, pageSize = 100n) {

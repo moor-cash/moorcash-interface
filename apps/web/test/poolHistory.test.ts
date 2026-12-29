@@ -149,6 +149,8 @@ const HISTORY = packEvents([
 ]);
 
 const load = () => import('../src/private/poolHistory');
+const never = () => new Promise(() => undefined);
+const lost = () => Promise.reject(new TypeError('Failed to fetch'));
 const settled = () => vi.waitFor(() => expect(asked).toContain('node.example nextLeafIndex'));
 
 describe('a pool read before its private balance opens', () => {
@@ -239,8 +241,6 @@ describe('a pool read before its private balance opens', () => {
 
   describe('with a slow node to fall back on', () => {
     const withSpare = { ...chain, spareHistoryRpc: 'https://spare.example/' };
-    const never = () => new Promise(() => undefined);
-    const lost = () => Promise.reject(new TypeError('Failed to fetch'));
     const readsLogs = async (take: () => PoolHistory) => {
       asked = [];
       const { source } = take();
@@ -335,9 +335,9 @@ describe('a pool read before its private balance opens', () => {
     const MAIN = 'rpc.mainnet.chain.robinhood.com';
     const SECOND = 'robinhood-rpc.publicnode.com';
     const live = { ...chain, rpc: `https://${MAIN}` };
-    const read = async (rpcUrl: string, onDispute = () => undefined) => {
+    const read = async (rpcUrl: string, onDispute = () => undefined, of = live) => {
       const { takeHistory } = await load();
-      const { source, follow } = takeHistory(live, rpcUrl);
+      const { source, follow } = takeHistory(of, rpcUrl);
       follow({ wanted: () => true, onMiss: () => {}, onAnswer: () => {}, onDispute });
       const events = source.events(3_600n, 4_400n);
       events.catch(() => undefined);
@@ -356,6 +356,47 @@ describe('a pool read before its private balance opens', () => {
       const disputed = vi.fn();
       await expect(read(live.rpc, disputed)).rejects.toThrow('Two nodes tell different things');
       expect(disputed).toHaveBeenCalled();
+    });
+
+    it('still does not when the balance is opened again and the second node is silent', async () => {
+      told = { [MAIN]: noteLog('0x0103'), [SECOND]: noteLog('0x0102') };
+      await expect(read(live.rpc)).rejects.toThrow('Two nodes tell different things');
+      onTheWay = (what) => (what.startsWith(SECOND) ? lost() : undefined);
+      await expect(read(live.rpc)).rejects.toThrow('Two nodes tell different things');
+      told = { [MAIN]: noteLog('0x0102'), [SECOND]: noteLog('0x0102') };
+      onTheWay = () => undefined;
+      expect(await read(live.rpc)).toHaveLength(1);
+    });
+
+    it('does not ask the spare node to confirm what it told itself', async () => {
+      const spare = 'spare.example';
+      const of = { ...live, spareHistoryRpc: `https://${spare}` };
+      told = { [spare]: noteLog('0x0103') };
+      onTheWay = (what) => (what === `${MAIN} eth_blockNumber` ? lost() : undefined);
+      const { takeHistory } = await load();
+      const { source } = takeHistory(of, live.rpc);
+      const head = source.latestBlock(3_600n);
+      await vi.advanceTimersByTimeAsync(20_000);
+      await head;
+      const events = source.events(3_600n, 4_400n);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(await events).toHaveLength(1);
+      expect(asked).toContain(`${spare} eth_getLogs`);
+      expect(asked).toContain(`${SECOND} eth_getTransactionReceipt`);
+      expect(asked).toContain(`${MAIN} eth_getTransactionReceipt`);
+      expect(asked).not.toContain(`${spare} eth_getTransactionReceipt`);
+    });
+
+    it('goes on after five seconds when no second node says a word', async () => {
+      told = { [MAIN]: noteLog('0x0102') };
+      onTheWay = (what) => (what.startsWith(SECOND) ? never() : undefined);
+      const { takeHistory } = await load();
+      const done = vi.fn();
+      const { source } = takeHistory(live, live.rpc);
+      void source.events(3_600n, 4_400n).then(done);
+      await vi.advanceTimersByTimeAsync(5_100);
+      expect(done).toHaveBeenCalled();
+      expect(source.unconfirmedFrom).toBe(4_000n);
     });
 
     it('tells no other node about it when the user has picked their own', async () => {

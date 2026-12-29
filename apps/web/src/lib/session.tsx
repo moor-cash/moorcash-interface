@@ -27,7 +27,7 @@ import { startSeeing, useNewMoney } from './newMoney';
 import { keepAsking, untilAnswered } from './keepAsking';
 import type { Move } from './portfolioHistory';
 import { shortHex } from './address';
-import { busyWith, holdWhile } from './busy';
+import { afterWork, busyWith, holdWhile } from './busy';
 import {
   NETWORKS,
   gasPrice,
@@ -339,6 +339,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [reopening, setReopening] = useState('');
   const [privateComing, setPrivateComing] = useState(false);
   const comingFor = useRef(-1);
+  const openAgain = useRef<(id: ChainId) => Promise<void>>(() => Promise.resolve());
   /** Closes the balance on screen. The sealed root stays, so the same wallet opens it again without signing. */
   const closePools = useCallback(() => {
     epoch.current++;
@@ -353,6 +354,21 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setMoves({});
     setArriving([]);
     setPrivateComing(false);
+  }, []);
+  /** Takes one chain's balance off the screen, from where it opens again by itself. */
+  const closePool = useCallback((id: ChainId) => {
+    const without = <T,>(all: Partial<Record<ChainId, T>>) => {
+      const { [id]: _, ...rest } = all;
+      return rest as Partial<Record<ChainId, T>>;
+    };
+    reopened.current = '';
+    opened.current.delete(id);
+    setPools(without);
+    setAddresses(without);
+    setPaidNames(without);
+    setPrivate(without);
+    setMoves(without);
+    setArriving((list) => list.filter((a) => a.chain !== id));
   }, []);
   // Counted, so an open that is still waiting for the wallet leaves nothing behind after a lock.
   const locks = useRef(0);
@@ -766,13 +782,19 @@ export function SessionProvider({ children }: { children: ReactNode }) {
             }).catch(() => null),
           ]);
           const relayers = id === 'local' ? localRelayers : registryRelayers;
+          let shown = false;
+          const takeDown = () => {
+            if (!shown || epoch.current !== started) return;
+            shown = false;
+            closePool(id);
+            // The one on screen opens again as on a new visit, which shows how far it is.
+            if (now.current.chain !== id) void openAgain.current(id).catch(() => undefined);
+          };
           const pool = await openLocalPool(target, p, owner, relayers, rpcUrl, relayRouter, {
             wanted,
             onStep,
-            // The sealed root stays, so it opens again by itself, without a signature.
-            onDoubt: () => {
-              if (epoch.current === started) closePools();
-            },
+            // Closing it would cut off a transaction that is under way.
+            onDoubt: () => afterWork(takeDown),
             mayAsk,
             signsAlike: signsAlike(p),
           });
@@ -781,6 +803,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
             return;
           }
           opened.current.add(id);
+          shown = true;
           setPools((m) => ({ ...m, [id]: pool }));
           setAddresses((m) => ({ ...m, [id]: pool.mainAddress }));
           showLocal(pool);
@@ -837,8 +860,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         : [];
       void Promise.allSettled(rest.map((id) => openOne(id, false))).then(arrived);
     },
-    [account, settings.rpc, showLocal, readPaidNames, notify, closePools],
+    [account, settings.rpc, showLocal, readPaidNames, notify, closePool],
   );
+  useEffect(() => {
+    openAgain.current = (id) => openPools(id, false);
+  }, [openPools]);
 
   const value = useMemo<Session>(
     () => ({

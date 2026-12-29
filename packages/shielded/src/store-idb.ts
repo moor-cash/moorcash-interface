@@ -37,8 +37,11 @@ import type { OpenWithdrawal } from './withdrawal-memo';
  *
  * Version 6 adds this account's deposits and withdrawals, which are read from the pool's reserves, so it reads the pool
  * again in the same way.
+ *
+ * Version 7 holds only blocks whose every payment a second node has told the same. What earlier versions saved had the
+ * word of one, so it reads the pool again in the same way.
  */
-export const STORE_SCHEMA_VERSION = 6;
+export const STORE_SCHEMA_VERSION = 7;
 
 /** Format byte of every sealed record; a record with another one is refused rather than misread. */
 const RECORD_VERSION = 1;
@@ -102,10 +105,20 @@ const MIGRATIONS: ((db: IDBDatabase, upgrade: IDBTransaction) => void)[] = [
     rescan(db, upgrade);
     db.createObjectStore(TRANSFERS);
   },
+  (db, upgrade) => {
+    rescan(db, upgrade);
+    db.deleteObjectStore(TRANSFERS);
+    db.createObjectStore(TRANSFERS);
+  },
 ];
 
 export class StoreError extends Error {
   override name = 'StoreError';
+}
+
+/** A newer version of the app wrote the store, in another tab: it is not to be deleted for not opening here. */
+export class StoreTooNewError extends StoreError {
+  override name = 'StoreTooNewError';
 }
 
 /** Another tab on the same account saved pages after this instance read the store; loading it again picks them up. */
@@ -119,6 +132,8 @@ export interface IndexedDbStoreOptions {
   pool: Address;
   /** Defaults to the global `indexedDB`; tests pass their own. */
   indexedDB?: IDBFactory;
+  /** Another tab, or the browser, took the store away. This instance can do nothing more; opening it again can. */
+  onLost?: () => void;
 }
 
 interface Scan {
@@ -144,15 +159,30 @@ interface Scan {
  */
 export class IndexedDbStore implements ShieldedStore {
   private scan: Scan | undefined;
+  private lost = false;
 
   private constructor(
     private readonly db: IDBDatabase,
     private readonly key: Uint8Array,
     /** The database name, derived from the account's keys and the pool. */
     readonly name: string,
+    onLost?: () => void,
   ) {
+    const lose = () => {
+      this.lost = true;
+      onLost?.();
+    };
     // Another tab upgrading or deleting the database: let it, this instance stops working.
-    db.onversionchange = () => db.close();
+    db.onversionchange = () => {
+      db.close();
+      lose();
+    };
+    db.onclose = lose;
+  }
+
+  private begin(stores: string | string[], mode: IDBTransactionMode): IDBTransaction {
+    if (this.lost) throw new StoreConflictError('another tab took the store away; open it again');
+    return this.db.transaction(stores, mode);
   }
 
   static async open(options: IndexedDbStoreOptions): Promise<IndexedDbStore> {
@@ -161,7 +191,7 @@ export class IndexedDbStore implements ShieldedStore {
     const key = storeKey(options);
     const name = databaseName(key);
     const db = await openDatabase(factory, name);
-    const store = new IndexedDbStore(db, key, name);
+    const store = new IndexedDbStore(db, key, name, options.onLost);
     store.scan = await store.readScan();
     return store;
   }
@@ -177,7 +207,7 @@ export class IndexedDbStore implements ShieldedStore {
   }
 
   async load(): Promise<ScanState | undefined> {
-    const tx = this.db.transaction(ALL_STORES, 'readonly');
+    const tx = this.begin(ALL_STORES, 'readonly');
     const [
       scanRecord,
       leafKeys,
@@ -298,7 +328,7 @@ export class IndexedDbStore implements ShieldedStore {
       nextBlock: update.nextBlock,
       leafCount: before.leafCount + update.leaves.length,
     };
-    const tx = this.db.transaction(ALL_STORES, 'readwrite');
+    const tx = this.begin(ALL_STORES, 'readwrite');
     // Another tab on the same account may have saved pages cut at other block boundaries since this instance read
     // the store; writing on top of them would leave overlapping leaf chunks. Same transaction, so nothing slips in.
     const stored = await request<unknown>(tx.objectStore(META).get('scan'));
@@ -347,7 +377,7 @@ export class IndexedDbStore implements ShieldedStore {
   }
 
   async loadHolds(): Promise<Holds> {
-    const tx = this.db.transaction(META, 'readonly');
+    const tx = this.begin(META, 'readonly');
     const record = await request<unknown>(tx.objectStore(META).get('holds'));
     if (record === undefined) return new Map();
     const entries = JSON.parse(decoder.decode(this.open(META, 'holds', record))) as [
@@ -359,7 +389,7 @@ export class IndexedDbStore implements ShieldedStore {
 
   async saveHolds(holds: Holds): Promise<void> {
     const entries = [...holds].map(([nf, deadline]) => [nf.toString(), deadline.toString()]);
-    const tx = this.db.transaction(META, 'readwrite');
+    const tx = this.begin(META, 'readwrite');
     tx.objectStore(META).put(
       this.seal(META, 'holds', encoder.encode(JSON.stringify(entries))),
       'holds',
@@ -368,7 +398,7 @@ export class IndexedDbStore implements ShieldedStore {
   }
 
   private async readScan(): Promise<Scan | undefined> {
-    const tx = this.db.transaction(META, 'readonly');
+    const tx = this.begin(META, 'readonly');
     const record = await request<unknown>(tx.objectStore(META).get('scan'));
     return record === undefined ? undefined : decodeScan(this.open(META, 'scan', record));
   }
@@ -624,7 +654,7 @@ function openDatabase(factory: IDBFactory, name: string): Promise<IDBDatabase> {
       const error = req.error;
       reject(
         error?.name === 'VersionError'
-          ? new StoreError('this saved data was written by a newer version of the app')
+          ? new StoreTooNewError('this saved data was written by a newer version of the app')
           : (error ?? new StoreError('IndexedDB did not open')),
       );
     };

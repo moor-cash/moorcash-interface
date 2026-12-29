@@ -13,6 +13,7 @@ import {
   StaleStoreError,
   StoreConflictError,
   StoreError,
+  StoreTooNewError,
   TransactionBuilder,
   PaidNames,
   WithdrawalLog,
@@ -40,7 +41,6 @@ import {
   type FeeIncrease,
   type FeeLaneTerms,
   type FeeTerms,
-  type IncomingPayment,
   type IndexedDbStoreOptions,
   type NoteFinder,
   type OpenWithdrawal,
@@ -109,6 +109,7 @@ import { depositLimit, POOL_ERRORS, poolError } from './poolErrors';
 import { isRootChecked, keyRootTag, rememberRootChecked } from './keyRootCheck';
 import { keyRootChainId } from './keyRootChain';
 import { loadKeyRoot, saveKeyRoot } from './keyRootSession';
+import { lookOut } from './lookOut';
 import { mainAddressOf, mainDiversifierOf } from './mainAddress';
 import { networkOf, takeHistory, type PoolHistory } from './poolHistory';
 
@@ -373,7 +374,10 @@ type Opening = {
   /** False once nobody waits for this pool any more, which ends the asking. */
   wanted?: () => boolean;
   onStep?: (step: OpeningStep) => void;
-  /** A balance that is open already may be wrong. It has to be closed; opening it again reads everything anew. */
+  /**
+   * The figures of a balance that is open may be wrong, or can no longer be brought up to date. It has to be closed;
+   * opening it again shows none until they are settled.
+   */
   onDoubt?: () => void;
   /** False opens from the sealed root only: the wallet is never asked without a press. */
   mayAsk?: boolean;
@@ -480,11 +484,21 @@ export async function openLocalPool(
     workers: NOTE_WORKERS,
     ivk: keys.ivk,
   });
+  // Until it is open, the opening itself starts over; after that, whoever shows its figures has to take them down.
+  let doubtful: boolean;
+  const doubt = () => {
+    doubtful = true;
+    if (opened && !closed) onDoubt();
+  };
   // Pages read before the connection went are saved, so each try goes on from there.
   const { store, scanner } = await untilAnswered(
-    () => openScan(keys, pool.domain, history, notes.find, storeOptions, chain),
+    () => {
+      const options = { ...storeOptions, onLost: doubt };
+      return openScan(keys, pool.domain, history, notes.find, options, chain, doubt);
+    },
     { wanted, onMiss: () => onSilent() },
   );
+  doubtful = false;
   // From here on each scan reads a few new blocks.
   history.source.forget();
   const forwarder = await readForwarder;
@@ -1141,14 +1155,19 @@ export async function openLocalPool(
           functionName: 'balanceOf',
           args: [account],
         });
+  const lookout = lookOut(scanner, {
+    readsAhead: chain.confirmations > 0n,
+    onChange: async () => {
+      // Someone can pay in a token this pool took its first deposit of after it was opened.
+      const known = assetMap();
+      if (scanner.notes().some((n) => !known.has(n.note.assetId)))
+        await discoverTokens(patient, chain, pool.address).catch(() => undefined);
+    },
+  });
   /**
    * Drops the copies of withdrawals the scan saw arrive. Asking for the balance of a one-time address tells the RPC
    * which withdrawal this wallet cares about, so it is not asked once the pool-wide events have answered.
    */
-  /** Payments seen ahead of the scan by the last `watch`. */
-  let incoming: IncomingPayment[] = [];
-  /** The scan's `rewinds` by then: when it has gone up, a balance may be lower. */
-  let rewinds = 0;
   const forgetPassedOn = () =>
     Promise.all(scanner.passedOn().map((account) => withdrawals.remove(account))).catch(
       () => undefined,
@@ -1545,19 +1564,11 @@ export async function openLocalPool(
     return attempt(owed, progress);
   };
 
-  /** A scan that finds the figures on screen in doubt takes them, and what was saved of them, away. */
-  const scan = () =>
-    scanner.sync().catch(async (e: unknown) => {
-      if (e instanceof NodesDisagreeError && e.taken) {
-        await IndexedDbStore.delete(storeOptions).catch(() => undefined);
-        onDoubt();
-      }
-      throw e;
-    });
-
   await namedTokens;
   opened = true;
   onSilent = () => undefined;
+  // Since the scan ended, another tab may have taken the store away. Said once the caller has this pool to close.
+  if (doubtful) setTimeout(doubt);
 
   return {
     account,
@@ -1587,31 +1598,16 @@ export async function openLocalPool(
       ),
     /** Number of new notes found for this account. */
     sync: async () => {
-      const { found } = await scan();
+      const { found } = await scanner.sync();
       // A scan that outlives a lock must not bring the locked balance back.
       if (closed) throw new Error('This private balance was closed.');
       await forgetPassedOn();
       return found.length;
     },
-    /**
-     * One look at the chain nobody asked for: scans, then reads ahead of the scan for payments that are not settled
-     * yet. True when something of this account's changed.
-     */
+    /** One look at the chain nobody asked for. True when something of this account's changed. */
     watch: async () => {
-      const { found, spent, sent, swaps, transfers } = await scan();
-      // Someone can pay in a token this pool took its first deposit of after it was opened.
-      if (found.some((n) => !assetMap().has(n.note.assetId)))
-        await discoverTokens(patient, chain, pool.address).catch(() => undefined);
-      const ahead = chain.confirmations > 0n ? await scanner.incoming() : [];
+      const moved = await lookout.look();
       if (closed) throw new Error('This private balance was closed.');
-      const known = new Set(incoming.map((p) => p.position));
-      const moved =
-        ahead.length !== known.size ||
-        ahead.some((p) => !known.has(p.position)) ||
-        scanner.rewinds !== rewinds ||
-        [found, spent, sent, swaps, transfers].some((list) => list.length > 0);
-      incoming = ahead;
-      rewinds = scanner.rewinds;
       await forgetPassedOn();
       return moved;
     },
@@ -1657,7 +1653,8 @@ export async function openLocalPool(
       ]
         .sort((a, b) => a.position - b.position)
         .map((n) => ({ ...n, value: n.note.value, assetId: n.note.assetId, pending: false }));
-      const ahead = incoming
+      const ahead = lookout
+        .incoming()
         .filter((p) => p.blockNumber >= scanner.next)
         .map((p) => ({ ...p, pending: true }));
       return [...settled, ...ahead].reverse().flatMap((p) => {
@@ -2118,6 +2115,7 @@ async function openScan(
   findNotes: NoteFinder,
   storeOptions: IndexedDbStoreOptions,
   chain: PoolChain,
+  onDoubt: () => void,
 ) {
   const attempt = async () => {
     const store = await IndexedDbStore.open(storeOptions);
@@ -2134,6 +2132,7 @@ async function openScan(
         saveEvery: chain.saveEvery,
         findNotes,
         mainDiversifier: mainDiversifierOf(keys),
+        onDoubt,
       });
       await scanner.sync();
       return { store, scanner };
@@ -2141,8 +2140,6 @@ async function openScan(
       store.close();
       if (!(e instanceof NodesDisagreeError)) throw e;
       // Nothing two nodes tell differently counts, so they are asked until they agree.
-      source.forget();
-      if (e.taken) await IndexedDbStore.delete(storeOptions);
       throw new NoAnswerError(e.message, { cause: e });
     }
   };
@@ -2155,6 +2152,8 @@ async function openScan(
     // events that follow it.
     const mismatch = e instanceof StaleStoreError || e instanceof ScanIntegrityError;
     if (!mismatch && !(e instanceof StoreError)) throw e;
+    if (e instanceof StoreTooNewError)
+      throw new Error('Moor was updated in another tab. Reload this page to go on.', { cause: e });
     // Only the main node's word is enough to throw a scan away: the spare one may just be some blocks behind.
     if (mismatch && onSpare()) throw new NoAnswerError(e.message, { cause: e });
     await IndexedDbStore.delete(storeOptions);

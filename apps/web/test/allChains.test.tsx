@@ -135,6 +135,7 @@ const wallet = {
   removeListener: () => {},
 };
 
+import { busyWith } from '../src/lib/busy';
 import { SessionProvider, useSession } from '../src/lib/session';
 
 let openAgain: (() => Promise<void>) | undefined;
@@ -150,6 +151,7 @@ function Probe() {
       <span data-testid="returning">{String(s.returning)}</span>
       <span data-testid="opening">{String(s.opening)}</span>
       <span data-testid="coming">{String(s.privateComing)}</span>
+      <span data-testid="reopening">{String(!!s.reopening)}</span>
       <span data-testid="chains">{Object.keys(s.privateByChain).sort().join(',')}</span>
       <button type="button" onClick={() => void s.openLocal?.()}>
         Open
@@ -214,18 +216,62 @@ describe('the pool of the chain on screen', () => {
     expect(state.signs).toBe(0);
   });
 
-  it('is closed when its figures are in doubt, and opens again without a signature', async () => {
-    state.sealed = true;
-    await visit();
-    await waitFor(() => expect(screen.getByTestId('chains').textContent).toBe('base,robinhood'));
-    state.opened = [];
-    let open = () => {};
-    state.hold = new Promise<void>((resolve) => (open = resolve));
-    act(() => state.doubt.get('robinhood')!());
-    expect(screen.getByTestId('chains').textContent).toBe('');
-    open();
-    await waitFor(() => expect(state.opened.sort()).toEqual(['base', 'robinhood']));
-    expect(state.signs).toBe(0);
+  describe('when figures are in doubt', () => {
+    const chains = () => screen.getByTestId('chains').textContent;
+    /** Both are open, and what opens from here on waits for the returned call. */
+    const bothOpen = async () => {
+      state.sealed = true;
+      await visit();
+      await waitFor(() => expect(chains()).toBe('base,robinhood'));
+      state.opened = [];
+      let open = () => {};
+      state.hold = new Promise<void>((resolve) => (open = resolve));
+      return () => act(() => Promise.resolve(open()));
+    };
+
+    it.each([
+      ['on screen', 'robinhood', 'base'],
+      ['out of sight', 'base', 'robinhood'],
+    ])('closes the one %s, and opens it again without a signature', async (_, doubted, other) => {
+      const open = await bothOpen();
+      act(() => state.doubt.get(doubted)!());
+      expect(chains()).toBe(other);
+      expect(screen.getByTestId('reopening').textContent).toBe(String(doubted === 'robinhood'));
+      await open();
+      await waitFor(() => expect(chains()).toBe('base,robinhood'));
+      expect(state.opened).toEqual([doubted]);
+      expect(state.signs).toBe(0);
+    });
+
+    it('does so again and again', async () => {
+      const open = await bothOpen();
+      await open();
+      for (let time = 1; time <= 3; time++) {
+        act(() => state.doubt.get('robinhood')!());
+        await waitFor(() => expect(state.opened).toHaveLength(time));
+        await waitFor(() => expect(chains()).toBe('base,robinhood'));
+      }
+    });
+
+    it('takes no notice of a pool that is closed already', async () => {
+      const open = await bothOpen();
+      const first = state.doubt.get('robinhood')!;
+      act(() => first());
+      await open();
+      await waitFor(() => expect(chains()).toBe('base,robinhood'));
+      act(() => first());
+      expect(chains()).toBe('base,robinhood');
+    });
+
+    it('lets a transaction that is under way end first', async () => {
+      await bothOpen();
+      let end = () => {};
+      void busyWith(new Promise<void>((resolve) => (end = resolve)));
+      act(() => state.doubt.get('robinhood')!());
+      expect(chains()).toBe('base,robinhood');
+      await act(() => Promise.resolve(end()));
+      await waitFor(() => expect(chains()).toBe('base'));
+    });
   });
 
   it('is left to the scan when the balance opens by itself', async () => {

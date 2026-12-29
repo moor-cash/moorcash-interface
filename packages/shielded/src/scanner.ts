@@ -128,6 +128,21 @@ export interface PoolEventSource {
   leafCount?(block: bigint): Promise<number>;
   /** Blocks this source serves in one answer, when it knows better than {@link ScannerOptions.pageSize}. */
   readonly pageSize?: bigint;
+  /**
+   * When present, asks other nodes again about what went out of the blocks before `next` without their word. False when
+   * one of them tells it otherwise: what the scan made of it has to go.
+   */
+  recheck?(next: bigint): Promise<boolean>;
+  /** The first block with something in it that no other node has confirmed yet. It counts, and is not saved. */
+  readonly unconfirmedFrom?: bigint | undefined;
+}
+
+/** A source that can say everything one node knows. */
+export type FullSource = Required<Omit<PoolEventSource, 'recheck' | 'unconfirmedFrom'>>;
+/** One whose events other nodes confirm (witness.ts). */
+export interface WitnessedSource extends FullSource {
+  recheck(next: bigint): Promise<boolean>;
+  readonly unconfirmedFrom: bigint | undefined;
 }
 
 /** Ten blocks is about 20 s on Base: balances lag slightly but a shallow reorg never reaches a saved page. */
@@ -141,7 +156,7 @@ export interface ScannerOptions {
   /** The pool's deployment block; nothing before it needs reading. */
   startBlock?: bigint;
   /** What `source` already holds of the pool. It is let go of as soon as the events do not add up. */
-  ahead?: Pick<ReadAheadSource, 'firstPaid' | 'forget'>;
+  ahead?: Pick<ReadAheadSource, 'firstPaid' | 'forget' | 'forgetRead'>;
   /** Blocks asked of the source at once; public RPCs often refuse more than a few thousand. */
   pageSize?: bigint;
   /** Blocks with nothing in them that may wait for the next save (default: a page). */
@@ -164,6 +179,11 @@ export interface ScannerOptions {
    * makes at this one is a payment to itself, not change.
    */
   mainDiversifier?: Uint8Array;
+  /**
+   * The figures this account was given may be wrong, or are getting old: two nodes tell its history differently and a
+   * scan could not settle it. A later one may.
+   */
+  onDoubt?: () => void;
 }
 
 /** A payment to this account in a block the scan still stays behind: it cannot be spent yet, and a reorg can undo it. */
@@ -191,6 +211,18 @@ export class ScanIntegrityError extends Error {
   override name = 'ScanIntegrityError';
 }
 
+/** Two nodes tell different things about a transaction, and no third one sides with the node that was read. */
+export class NodesDisagreeError extends Error {
+  override name = 'NodesDisagreeError';
+  constructor(
+    /** It had counted already, so figures given out before are to be taken back. */
+    readonly taken = false,
+    options?: ErrorOptions,
+  ) {
+    super('Two nodes tell different things about the pool.', options);
+  }
+}
+
 /** The saved scan is not of this chain, e.g. a local node restarted with the pool redeployed at the same address. */
 export class StaleStoreError extends Error {
   override name = 'StaleStoreError';
@@ -198,6 +230,9 @@ export class StaleStoreError extends Error {
 
 /** Scans in a row that lose to another tab's save, or to blocks being undone, before giving up until the next call. */
 const SCAN_TRIES = 3;
+
+/** Scans in a row that two nodes keep from getting on before the figures are said to be in doubt. */
+const DISPUTED_SCANS = 2;
 
 /** Pause before blocks that did not fit are read again, for the node to catch up with the chain. */
 const UNDONE_PAUSE_MS = 500;
@@ -292,13 +327,19 @@ export async function firstPaidBlock(
   return from;
 }
 
-/** Cuts a page into parts of about `EVENTS_AT_ONCE` events, never inside a block. */
-function inParts({ events, toBlock, toUs }: Page): Page[] {
+/**
+ * Cuts a page into parts of about `EVENTS_AT_ONCE` events, never inside a block, and before the block `unconfirmed`, so
+ * that what comes earlier can be saved.
+ */
+function inParts({ events, toBlock, toUs }: Page, unconfirmed: bigint | undefined): Page[] {
   const parts: Page[] = [];
   let start = 0;
   for (let i = 1; i < events.length; i++) {
     const { blockNumber } = events[i - 1]!;
-    if (i - start < EVENTS_AT_ONCE || events[i]!.blockNumber === blockNumber) continue;
+    const after = events[i]!.blockNumber;
+    if (after === blockNumber) continue;
+    const parted = unconfirmed !== undefined && blockNumber < unconfirmed && after >= unconfirmed;
+    if (i - start < EVENTS_AT_ONCE && !parted) continue;
     parts.push({ events: events.slice(start, i), toBlock: blockNumber, toUs });
     start = i;
   }
@@ -324,12 +365,13 @@ export class Scanner {
   private savedBlock: bigint;
   /** Pages taken in since then that the chain may still undo, oldest first. */
   private held: HeldPage[] = [];
-  private dropped = 0;
+  private changed = 0;
   /** By one-time address; see openWithdrawals. */
   private readonly open = new Map<Address, OpenWithdrawal>();
   private readonly paid = new Set<Address>();
   /** Set once a page fails: the in-memory tree and notes may hold that page, the store does not. Cleared by a reload. */
   private failed = false;
+  private disputes = 0;
   /** Whether a scan resumed from the store has been matched against the chain once. */
   private storeChecked = false;
   /** The scan under way, settled or not; the next one starts when it ends. */
@@ -363,7 +405,6 @@ export class Scanner {
     this.mirror = mirror;
     this.nextBlock = state?.nextBlock ?? this.options.startBlock ?? 0n;
     this.savedBlock = this.nextBlock;
-    if (this.held.length > 0) this.dropped++;
     this.held = [];
     this.owned = [];
     this.byNullifier.clear();
@@ -374,14 +415,15 @@ export class Scanner {
     this.open.clear();
     for (const w of state?.withdrawals ?? []) this.open.set(w.account, w);
     this.failed = false;
+    this.changed++;
   }
 
   /**
-   * How many times the scan has taken back pages that counted already. After that a balance can be lower with nothing in
-   * a `SyncResult` to say so.
+   * Goes up whenever something of this account's may have changed, also in a scan that fails later on or takes back
+   * pages that counted already, where no `SyncResult` says so.
    */
-  get rewinds(): number {
-    return this.dropped;
+  get changes(): number {
+    return this.changed;
   }
 
   /** The local copy of the pool's note tree. Read it anew for each use: a reload replaces it. */
@@ -409,7 +451,13 @@ export class Scanner {
    */
   sync(toBlock?: bigint): Promise<SyncResult> {
     const run = this.last.then(() => this.scanFromStore(toBlock));
-    this.last = run.catch(() => undefined);
+    this.last = run.then(
+      () => (this.disputes = 0),
+      (error: unknown) => {
+        if (!(error instanceof NodesDisagreeError)) return;
+        if (error.taken || ++this.disputes >= DISPUTED_SCANS) this.options.onDoubt?.();
+      },
+    );
     return run;
   }
 
@@ -481,6 +529,7 @@ export class Scanner {
   private async scanFromStore(toBlock?: bigint): Promise<SyncResult> {
     if (this.failed) await this.reload();
     const known = new Set(this.owned.map((n) => n.nullifier));
+    let taken = false;
     for (let attempt = 1; ; attempt++) {
       try {
         const result = await this.scan(toBlock);
@@ -488,11 +537,16 @@ export class Scanner {
       } catch (error) {
         if (this.failed) await this.reload().catch(() => undefined);
         if (error instanceof ScanIntegrityError) this.options.ahead?.forget();
-        if (attempt === SCAN_TRIES) throw error;
-        // Another tab saved first. Its pages are good, so carry on from them.
-        if (error instanceof StoreConflictError) continue;
+        const refused = error instanceof NodesDisagreeError && error.taken;
+        if (refused) this.options.ahead?.forgetRead();
+        taken ||= refused;
+        const end = taken && !refused ? new NodesDisagreeError(true, { cause: error }) : error;
+        if (attempt === SCAN_TRIES) throw end;
+        // Another tab saved first, or something that counted is told otherwise. What the store holds is good either
+        // way, so carry on from that.
+        if (refused || error instanceof StoreConflictError) continue;
         // Blocks this new can change under the scan. What the store holds is older, so carry on from that.
-        if (!(this.holdsPages && error instanceof ScanIntegrityError)) throw error;
+        if (!(this.holdsPages && error instanceof ScanIntegrityError)) throw end;
         await new Promise((resolve) => setTimeout(resolve, UNDONE_PAUSE_MS));
       }
     }
@@ -520,6 +574,12 @@ export class Scanner {
     return this.unsettled > 0n;
   }
 
+  /** Whether everything up to `block` may be saved: nothing in it still waits for the word of another node. */
+  private isConfirmed(block: bigint): boolean {
+    const { unconfirmedFrom } = this.options.source;
+    return unconfirmedFrom === undefined || block < unconfirmedFrom;
+  }
+
   /**
    * The blocks from `from` to `last` in order. The next pages are asked for while one is taken in, since most of a long
    * scan is waiting for the node. A page is a fixed range of blocks, so the node still sees the same from every wallet.
@@ -540,7 +600,8 @@ export class Scanner {
       }
       const page = asked.shift();
       if (page === undefined) return;
-      yield* inParts(await page);
+      const read = await page;
+      yield* inParts(read, this.options.source.unconfirmedFrom);
     }
   }
 
@@ -557,6 +618,10 @@ export class Scanner {
     if (!this.storeChecked) {
       await this.checkResumedScan();
       this.storeChecked = true;
+    }
+    if ((await source.recheck?.(this.nextBlock)) === false) {
+      this.failed = true;
+      throw new NodesDisagreeError(true);
     }
     const head = toBlock ?? (await source.latestBlock(this.nextBlock)) - this.confirmations;
     const last = head < this.nextBlock - 1n ? this.nextBlock - 1n : head;
@@ -613,7 +678,8 @@ export class Scanner {
         this.failed = true;
         throw error;
       }
-      if (page.toBlock <= settled && this.held.length === 0) await this.save(update);
+      const lasts = page.toBlock <= settled && this.isConfirmed(page.toBlock);
+      if (lasts && this.held.length === 0) await this.save(update);
       else this.hold(update);
       result.found.push(...update.notes);
       result.spent.push(...update.spent.map((s) => this.byNullifier.get(s.nullifier)!));
@@ -623,12 +689,12 @@ export class Scanner {
       this.sentPayments.push(...update.sent);
       this.swapRecords.push(...update.swaps);
       this.publicTransfers.push(...update.transfers);
+      const { notes, spent, sent, swaps, transfers } = update;
+      if ([notes, spent, sent, swaps, transfers].some((list) => list.length > 0)) this.changed++;
       this.nextBlock = next;
     }
-    if (this.holdsPages) {
-      if (!checked) await this.checkMirror(last, inTheEnd);
-      await this.saveSettled(settled);
-    }
+    if (this.holdsPages && !checked) await this.checkMirror(last, inTheEnd);
+    await this.saveSettled(settled);
     return result;
   }
 
@@ -654,11 +720,11 @@ export class Scanner {
     );
   }
 
-  /** Saves the held pages whose blocks are old enough by now, each only if the pool still agrees with it. */
+  /** Saves the held pages that are old enough and confirmed by now, each only if the pool still agrees with it. */
   private async saveSettled(settled: bigint): Promise<void> {
     for (let page = this.held[0]; page !== undefined; page = this.held[0]) {
       const { update, root, leaves } = page;
-      if (update.nextBlock > settled + 1n) return;
+      if (update.nextBlock > settled + 1n || !this.isConfirmed(update.nextBlock - 1n)) return;
       if (update.leaves.length > 0) {
         await this.checkAgainstPool(root, leaves, update.nextBlock - 1n);
       }

@@ -1,4 +1,4 @@
-import type { PoolEventSource } from '@moor/shielded';
+import type { FullSource } from '@moor/shielded';
 
 import { firstAnswer, isSilence, unanswered } from '../lib/keepAsking';
 
@@ -16,7 +16,7 @@ const AGAIN_MS = 1_000;
 /** What the main node gets to say where the chain is, after it turned that down and the spare one is too slow. */
 const SECOND_CHANCE_MS = 4_000;
 
-type ScanSource = Required<PoolEventSource>;
+type ScanSource = FullSource;
 
 interface Scan {
   node: ScanSource;

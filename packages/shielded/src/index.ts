@@ -100,14 +100,17 @@ export {
   DEFAULT_CONFIRMATIONS,
   OUTPUTS_PER_TRANSACTION,
   SURPLUS_OUTPUT_INDEX,
+  NodesDisagreeError,
   ScanIntegrityError,
   Scanner,
   StaleStoreError,
 } from './scanner';
 export type {
+  FullSource,
   IncomingPayment,
   PoolEvent,
   PoolEventSource,
+  WitnessedSource,
   ScannerOptions,
   SyncResult,
 } from './scanner';
@@ -122,7 +125,13 @@ export type {
   ShieldedStore,
   SwapRecord,
 } from './store';
-export { IndexedDbStore, STORE_SCHEMA_VERSION, StoreConflictError, StoreError } from './store-idb';
+export {
+  IndexedDbStore,
+  STORE_SCHEMA_VERSION,
+  StoreConflictError,
+  StoreError,
+  StoreTooNewError,
+} from './store-idb';
 export type { IndexedDbStoreOptions } from './store-idb';
 export { PaidNames } from './paid-names';
 export type { PaidName } from './paid-names';
@@ -171,7 +180,7 @@ export { MAX_TERMS_PATH_BYTES, parseWithdrawalMemos, withdrawalMemos } from './w
 export type { OpenWithdrawal } from './withdrawal-memo';
 export { WithdrawalLog } from './withdrawal-log';
 export type { LoggedWithdrawal } from './withdrawal-log';
-export { NodesDisagreeError, receiptWitness, witnessedSource } from './witness';
+export { receiptWitness, witnessedSource } from './witness';
 export type { Witness } from './witness';
 export { packEvents, unpackEvents } from './packed';
 export type { PackedHistory } from './packed';

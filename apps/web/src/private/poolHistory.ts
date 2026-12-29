@@ -6,9 +6,9 @@ import {
   unpackEvents,
   witnessedSource,
 } from '@moor/shielded';
-import type { PackedHistory, PoolContext, ReadAheadSource } from '@moor/shielded';
+import type { PackedHistory, PoolContext, PoolEvent, ReadAheadSource } from '@moor/shielded';
 import { createPublicClient, defineChain, getAddress, http, isAddressEqual } from 'viem';
-import type { Chain, PublicClient } from 'viem';
+import type { Chain, Hex, PublicClient } from 'viem';
 
 import { nodes, patiently } from '../lib/nodes';
 import { nodesOf } from '../lib/onchain';
@@ -38,7 +38,7 @@ const HEADERS_AT_ONCE = 100;
  * For the node that confirms what the first one tells: it only has to look transactions up. The numbers are receipts a
  * request; the spare history nodes turn more than that away (2026-12-30).
  */
-const TO_CONFIRM = { timeout: 4_000, retryCount: 1, retryDelay: 300 };
+const TO_CONFIRM = { timeout: 3_000, retryCount: 0 };
 const RECEIPTS_PER_REQUEST = 50;
 const RECEIPTS_FROM_SPARE = 20;
 
@@ -130,19 +130,30 @@ function poolHistory(chain: PoolChain, rpcUrl: string) {
       }
     : undefined;
   const pool = getAddress(chain.pool);
+  /** The node each page of events came from. */
+  const tellers = new WeakMap<readonly PoolEvent[], string>();
   // The configured forwarder, not this session's router: a payout missed by the scan would look unpaid for good.
   const forwarder = chain.feeForwarder ?? undefined;
-  const eventsFrom = (node: PublicClient, pageSize: bigint) => ({
-    ...rpcEventSource(node, pool, forwarder, headers),
-    pageSize,
-  });
+  const eventsFrom = (url: string, node: PublicClient, pageSize: bigint) => {
+    const told = rpcEventSource(node, pool, forwarder, headers);
+    return {
+      ...told,
+      async events(fromBlock: bigint, toBlock: bigint) {
+        const events = await told.events(fromBlock, toBlock);
+        tellers.set(events, url);
+        return events;
+      },
+      pageSize,
+    };
+  };
   // What a user's own node serves is not known, and a refused page is read in halves from the start, so it gets less.
   const { pageSize, saveEvery, settledAfter, fromBlock: startBlock } = chain;
   const steady = steadySource(
-    eventsFrom(logClient, byDefault || pageSize < saveEvery ? pageSize : saveEvery),
+    eventsFrom(logUrl, logClient, byDefault || pageSize < saveEvery ? pageSize : saveEvery),
     spare === null
       ? null
       : eventsFrom(
+          spare,
           createPublicClient({ chain: network, transport: http(spare, PATIENTLY) }),
           SPARE_PAGE,
         ),
@@ -167,13 +178,14 @@ function poolHistory(chain: PoolChain, rpcUrl: string) {
       forwarder,
     ),
   }));
+  const besides = (teller: string | null) =>
+    witnesses.filter(({ url }) => url !== teller).map(({ ask }) => ask);
+  const besidesMain = besides(logUrl);
+  const besidesSpare = besides(spare);
   const confirmed = witnessedSource(
     steady,
-    () => {
-      const read = steady.onSpare() ? spare : logUrl;
-      return witnesses.filter(({ url }) => url !== read).map(({ ask }) => ask);
-    },
-    { onDispute: () => waiting.onDispute() },
+    (events) => (tellers.get(events) === spare ? besidesSpare : besidesMain),
+    { onDispute: () => waiting.onDispute(), disputed: disputedOn(place(chain, rpcUrl)) },
   );
   const source = readAheadSource(confirmed, {
     startBlock,
@@ -211,6 +223,14 @@ function poolHistory(chain: PoolChain, rpcUrl: string) {
       return ahead === 'reading' && !steady.onSpare();
     },
   };
+}
+
+const disputes = new Map<string, Set<Hex>>();
+/** What nodes told differently in this visit: a balance that is closed and opened again must not forget it. */
+function disputedOn(here: string) {
+  const known = disputes.get(here) ?? new Set<Hex>();
+  disputes.set(here, known);
+  return known;
 }
 
 /** Histories read before their balances open, one for each chain. */

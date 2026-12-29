@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { MemoryStore, Scanner, deriveShieldedKeys, packEvents, unpackEvents } from '../src/index';
-import type { PackedHistory, PoolEvent, PoolEventSource } from '../src/index';
+import type { PackedHistory, PoolEvent, FullSource } from '../src/index';
 import { readAheadSource } from '../src/read-ahead';
 import { FakeChain, chain, domain, usdcAsset } from './fake-chain';
 
@@ -49,7 +49,7 @@ function setup({ payments = 6, pageSize = 100n, keep, packed }: Setup = {}) {
     count: (leaves: number) => Promise.resolve(leaves),
     knowsRoot: (known: boolean) => known,
   };
-  const source: Required<PoolEventSource> = {
+  const source: FullSource = {
     latestBlock: async () => {
       asked.heads++;
       await node.before();

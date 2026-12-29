@@ -1,5 +1,7 @@
 import { moorPoolAbi, moorReserveAbi } from '@moor/contracts';
 import {
+  HttpRequestError,
+  RpcRequestError,
   TransactionReceiptNotFoundError,
   encodeAbiParameters,
   encodeEventTopics,
@@ -12,7 +14,7 @@ import type { Abi, AbiEvent, Address, Hex, Log, PublicClient } from 'viem';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { NodesDisagreeError, receiptWitness, rpcEventSource, witnessedSource } from '../src/index';
-import type { PoolEvent, PoolEventSource, Witness } from '../src/index';
+import type { PoolEvent, FullSource, Witness } from '../src/index';
 import { POOL, USDC } from './fake-chain';
 
 const hashOf = (n: number) => numberToHex(n, { size: 32 });
@@ -59,7 +61,7 @@ function reading(...readings: PoolEvent[][]) {
   const events = vi.fn(() =>
     Promise.resolve(readings.length > 1 ? readings.shift()! : readings[0]!),
   );
-  const source: Required<PoolEventSource> = {
+  const source: FullSource = {
     latestBlock: () => Promise.resolve(1_000n),
     events,
     isKnownRoot: () => Promise.resolve(true),
@@ -126,53 +128,169 @@ describe('a source that another node confirms', () => {
     await checked.events(10n, 19n);
     expect(down).toHaveBeenCalledTimes(1);
     expect(next).toHaveBeenCalledTimes(2);
-    await vi.advanceTimersByTimeAsync(60_000);
+    await vi.advanceTimersByTimeAsync(31_000);
     await checked.events(20n, 29n);
+    expect(down).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(31_000);
+    await checked.events(30n, 39n);
     expect(down).toHaveBeenCalledTimes(2);
   });
 
+  it('counts a node that fails several questions at once as silent one time', async () => {
+    const down = silent();
+    const checked = witnessedSource(reading(history(120)).source, () => [down]);
+    await checked.events(1n, 200n);
+    expect(down).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(31_000);
+    await checked.events(1n, 200n);
+    expect(down).toHaveBeenCalledTimes(6);
+  });
+
+  it('waits five seconds in all for nodes that never answer', async () => {
+    const hanging = (): Witness => () => new Promise(() => undefined);
+    const nodes = [hanging(), hanging(), hanging()];
+    const done = vi.fn();
+    void witnessedSource(reading(history(3)).source, () => nodes)
+      .events(1n, 9n)
+      .then(done);
+    await vi.advanceTimersByTimeAsync(4_900);
+    expect(done).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(done).toHaveBeenCalledWith(history(3));
+  });
+
+  it('never takes the word of a node for its own', async () => {
+    const itself = knowing(history(3));
+    const other = knowing([]);
+    const told = new WeakSet<readonly PoolEvent[]>();
+    const { source, events } = reading(history(3));
+    events.mockImplementation(() => {
+      const answer = history(3);
+      told.add(answer);
+      return Promise.resolve(answer);
+    });
+    const checked = witnessedSource(source, (of) => (told.has(of) ? [other] : [itself]));
+    await checked.events(1n, 9n);
+    await vi.advanceTimersByTimeAsync(10_000);
+    await checked.recheck(10n);
+    expect(other).toHaveBeenCalledTimes(2);
+    expect(itself).not.toHaveBeenCalled();
+  });
+
+  it('remembers what was told otherwise when the other node falls silent', async () => {
+    let node: Witness = knowing(wrong());
+    const checked = witnessedSource(reading(history(3)).source, () => [node]);
+    await expect(over(checked.events(1n, 9n))).rejects.toThrow(NodesDisagreeError);
+    node = silent();
+    await expect(over(checked.events(1n, 9n))).rejects.toThrow(NodesDisagreeError);
+    node = knowing(history(3));
+    expect(await over(checked.events(1n, 9n))).toEqual(history(3));
+    node = silent();
+    await vi.advanceTimersByTimeAsync(31_000);
+    expect(await over(checked.events(1n, 9n))).toEqual(history(3));
+  });
+
+  it('starts out with what an earlier source of the same pool found in doubt', async () => {
+    const disputed = new Set<Hex>();
+    const first = witnessedSource(reading(history(3)).source, () => [knowing(wrong())], {
+      disputed,
+    });
+    await expect(over(first.events(1n, 9n))).rejects.toThrow(NodesDisagreeError);
+    const later = witnessedSource(reading(history(3)).source, () => [silent()], { disputed });
+    await expect(over(later.events(1n, 9n))).rejects.toThrow(NodesDisagreeError);
+  });
+
   describe('while no other node answers', () => {
-    /** Reads three payments with every other node down, which then come back with `told`. */
-    const after = async (told: Witness) => {
-      let node: Witness = silent();
+    it('lets the events pass, and says from where on they are not confirmed', async () => {
+      const checked = witnessedSource(reading(history(3)).source, () => [silent()]);
+      expect(await checked.events(1n, 9n)).toEqual(history(3));
+      expect(checked.unconfirmedFrom).toBe(1n);
+      expect(await checked.recheck(10n)).toBe(true);
+      expect(checked.unconfirmedFrom).toBe(1n);
+    });
+
+    it('asks again, and is done with them once they are confirmed', async () => {
+      const answers = [new Error('down'), history(3)];
+      const node = vi.fn<Witness>((asked) => {
+        const next = answers.shift()!;
+        return next instanceof Error ? Promise.reject(next) : knowing(next)(asked);
+      });
       const checked = witnessedSource(reading(history(3)).source, () => [node]);
-      expect(await over(checked.events(1n, 9n))).toEqual(history(3));
-      node = told;
-      return checked;
-    };
-
-    it('lets the events pass, and has them confirmed by the next scan', async () => {
-      const back = knowing(history(3));
-      const checked = await after(back);
-      expect(await checked.latestBlock()).toBe(1_000n);
-      expect(back).toHaveBeenCalledWith([hashOf(1), hashOf(2), hashOf(3)]);
-      await checked.latestBlock();
-      expect(back).toHaveBeenCalledTimes(1);
+      await checked.events(1n, 9n);
+      await vi.advanceTimersByTimeAsync(31_000);
+      expect(await checked.recheck(10n)).toBe(true);
+      expect(node).toHaveBeenLastCalledWith([hashOf(1), hashOf(2), hashOf(3)]);
+      expect(checked.unconfirmedFrom).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(600_000);
+      await checked.recheck(10n);
+      expect(node).toHaveBeenCalledTimes(2);
     });
 
-    it('says so when they turn out to be told otherwise', async () => {
-      const checked = await after(knowing(wrong()));
-      const found = await checked.latestBlock().catch((e: unknown) => e);
-      expect(found).toBeInstanceOf(NodesDisagreeError);
-      expect((found as NodesDisagreeError).taken).toBe(true);
+    it('says so when they turn out to be told otherwise, and refuses them from then on', async () => {
+      const answers = [new Error('down'), wrong()];
+      const node = vi.fn<Witness>((asked) => {
+        const next = answers.shift() ?? new Error('down');
+        return next instanceof Error ? Promise.reject(next) : knowing(next)(asked);
+      });
+      const onDispute = vi.fn();
+      const checked = witnessedSource(reading(history(3)).source, () => [node], { onDispute });
+      await checked.events(1n, 9n);
+      await vi.advanceTimersByTimeAsync(31_000);
+      expect(await checked.recheck(10n)).toBe(false);
+      expect(onDispute).toHaveBeenCalledTimes(1);
+      await expect(over(checked.events(1n, 9n))).rejects.toThrow(NodesDisagreeError);
     });
 
-    it('keeps them in mind for as long as it stays that way', async () => {
-      const stillDown = silent();
-      const checked = await after(stillDown);
-      expect(await checked.latestBlock()).toBe(1_000n);
-      await vi.advanceTimersByTimeAsync(60_000);
-      await checked.latestBlock();
-      expect(stillDown).toHaveBeenCalledTimes(2);
+    it('leaves out what the scan has yet to take in', async () => {
+      const node = vi.fn<Witness>(() => Promise.reject(new Error('down')));
+      const checked = witnessedSource(reading(history(3)).source, () => [node]);
+      await checked.events(1n, 9n);
+      await vi.advanceTimersByTimeAsync(31_000);
+      node.mockImplementation(knowing(wrong()));
+      // The second payment is told otherwise, and the scan has only had the first.
+      expect(await checked.recheck(2n)).toBe(true);
+      expect(node).toHaveBeenLastCalledWith([hashOf(1)]);
+      expect(checked.unconfirmedFrom).toBe(2n);
     });
   });
 
-  it('asks a few times for a payment the other node does not have yet, then leaves it', async () => {
-    const behind = knowing(history(2));
-    const checked = witnessedSource(reading(history(3)).source, () => [behind]);
-    expect(await checked.events(1n, 9n)).toEqual(history(3));
-    for (let scan = 0; scan < 5; scan++) await checked.latestBlock();
-    expect(behind.mock.calls.slice(1)).toEqual([[[hashOf(3)]], [[hashOf(3)]]]);
+  describe('when the other node does not have a payment', () => {
+    const behind = async () => {
+      const node = vi.fn<Witness>(knowing(history(2)));
+      const checked = witnessedSource(reading(history(3)).source, () => [node]);
+      expect(await checked.events(1n, 9n)).toEqual(history(3));
+      expect(checked.unconfirmedFrom).toBe(3n);
+      node.mockClear();
+      return { node, checked };
+    };
+    const scanning = async (checked: { recheck(next: bigint): Promise<boolean> }, ms: number) => {
+      for (let at = 0; at < ms; at += 1_000) {
+        await vi.advanceTimersByTimeAsync(1_000);
+        await checked.recheck(10n);
+      }
+    };
+
+    it('goes on asking for ten minutes, less and less often, however often it scans', async () => {
+      const { node, checked } = await behind();
+      await scanning(checked, 60_000);
+      expect(node.mock.calls).toEqual(Array(3).fill([[hashOf(3)]]));
+      expect(checked.unconfirmedFrom).toBe(3n);
+      await scanning(checked, 12 * 60_000);
+      expect(checked.unconfirmedFrom).toBeUndefined();
+      const asked = node.mock.calls.length;
+      expect(asked).toBeLessThan(12);
+      await scanning(checked, 60_000);
+      expect(node).toHaveBeenCalledTimes(asked);
+    });
+
+    it('finds out that it is told otherwise minutes later', async () => {
+      const { node, checked } = await behind();
+      await scanning(checked, 120_000);
+      const third = payment(3).map(altered.ciphertext);
+      node.mockImplementation(knowing([...history(2), ...third]));
+      await vi.advanceTimersByTimeAsync(120_000);
+      expect(await checked.recheck(10n)).toBe(false);
+    });
   });
 
   it('asks about every transaction, some at a time, and about none where there are none', async () => {
@@ -188,7 +306,8 @@ describe('a source that another node confirms', () => {
   it('goes by the node alone where there is no other', async () => {
     const checked = witnessedSource(reading(history(3)).source, () => []);
     expect(await checked.events(1n, 9n)).toEqual(history(3));
-    expect(await checked.latestBlock()).toBe(1_000n);
+    expect(await checked.recheck(10n)).toBe(true);
+    expect(checked.unconfirmedFrom).toBeUndefined();
   });
 });
 
@@ -267,5 +386,32 @@ describe('a node asked for receipts', () => {
     const { readContract, getTransactionReceipt } = node();
     const witness = receiptWitness(asClient({ readContract, getTransactionReceipt }), POOL);
     expect([...(await witness([hashOf(1), hashOf(2)])).keys()]).toEqual([hashOf(1)]);
+  });
+
+  describe('that refuses one of them', () => {
+    const pruned = new RpcRequestError({
+      body: {},
+      url: 'https://node.example',
+      error: { code: -32_000, message: 'missing trie node' },
+    });
+    const asked = (fails: unknown) => {
+      const { readContract, getTransactionReceipt } = node();
+      const answer = ({ hash }: { hash: Hex }) =>
+        hash === hashOf(1) ? getTransactionReceipt({ hash }) : Promise.reject(fails as Error);
+      return receiptWitness(asClient({ readContract, getTransactionReceipt: answer }), POOL);
+    };
+
+    it('leaves that one out', async () => {
+      expect([...(await asked(pruned)([hashOf(1), hashOf(2)])).keys()]).toEqual([hashOf(1)]);
+    });
+
+    it('has not answered when it refuses all of them', async () => {
+      await expect(asked(pruned)([hashOf(2), hashOf(3)])).rejects.toThrow();
+    });
+
+    it('has not answered when the connection went', async () => {
+      const lost = new HttpRequestError({ url: 'https://node.example', body: {} });
+      await expect(asked(lost)([hashOf(1), hashOf(2)])).rejects.toThrow();
+    });
   });
 });

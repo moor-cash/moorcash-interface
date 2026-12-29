@@ -1,9 +1,10 @@
 import { IDBFactory } from 'fake-indexeddb';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   IndexedDbStore,
   STORE_SCHEMA_VERSION,
+  StoreTooNewError,
   Scanner,
   StaleStoreError,
   StoreConflictError,
@@ -234,7 +235,7 @@ describe('IndexedDbStore', () => {
       };
       req.onerror = () => reject(req.error ?? new Error('IndexedDB request failed'));
     });
-    await expect(open(indexedDB)).rejects.toThrow(/newer version/);
+    await expect(open(indexedDB)).rejects.toThrow(StoreTooNewError);
 
     await IndexedDbStore.delete({ keys: alice, pool: POOL, indexedDB });
     expect(await (await open(indexedDB)).load()).toBeUndefined();
@@ -262,7 +263,7 @@ describe('IndexedDbStore', () => {
       };
       req.onerror = () => reject(req.error ?? new Error('IndexedDB request failed'));
     });
-    expect(STORE_SCHEMA_VERSION).toBe(6);
+    expect(STORE_SCHEMA_VERSION).toBe(7);
     const store = await open(indexedDB);
     expect(await store.load()).toBeUndefined();
     expect(await store.loadHolds()).toEqual(new Map());
@@ -331,6 +332,48 @@ describe('IndexedDbStore', () => {
     });
     await again.sync();
     expect(again.notes({ includeSpent: true })).toEqual(scanner.notes({ includeSpent: true }));
+  });
+
+  it('reads again what an earlier version saved on the word of one node, and keeps its holds', async () => {
+    const indexedDB = new IDBFactory();
+    const { store } = await scenario(indexedDB);
+    const holds = new Map([[7n, 1_900_000_000n]]);
+    await store.saveHolds(holds);
+    store.close();
+    const from = await openAt(indexedDB, store.name);
+    const older = new IDBFactory();
+    const stores = [...from.objectStoreNames];
+    const to = await openAt(older, store.name, 6, stores);
+    for (const name of stores) {
+      const read = from.transaction(name).objectStore(name);
+      const [ids, records] = await Promise.all([done(read.getAllKeys()), done(read.getAll())]);
+      const write = to.transaction(name, 'readwrite').objectStore(name);
+      await Promise.all(ids.map((id, i) => done(write.put(records[i], id))));
+    }
+    from.close();
+    to.close();
+
+    const upgraded = await open(older);
+    expect(await upgraded.load()).toBeUndefined();
+    expect(await upgraded.loadHolds()).toEqual(holds);
+    upgraded.close();
+    const db = await openAt(older, store.name);
+    for (const name of stores.filter((s) => s !== 'meta'))
+      expect(await done(db.transaction(name).objectStore(name).count())).toBe(0);
+    db.close();
+  });
+
+  it('says when another tab takes it away, and not when it is closed here', async () => {
+    const indexedDB = new IDBFactory();
+    const onLost = vi.fn();
+    const options = { keys: alice, pool: POOL, indexedDB, onLost };
+    (await IndexedDbStore.open(options)).close();
+    await IndexedDbStore.delete(options);
+    expect(onLost).not.toHaveBeenCalled();
+    const store = await IndexedDbStore.open(options);
+    await IndexedDbStore.delete(options);
+    expect(onLost).toHaveBeenCalledTimes(1);
+    await expect(store.load()).rejects.toThrow(StoreConflictError);
   });
 
   it('keeps swap records and the swap tags of sent payments across a reload', async () => {
