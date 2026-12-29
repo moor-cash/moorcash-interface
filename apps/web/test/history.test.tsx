@@ -229,6 +229,25 @@ describe('History panel', () => {
     activity[0]!.chain = 'local';
   });
 
+  it('opens the entry that was pressed when two networks number theirs alike', async () => {
+    const complaints = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const twin = {
+      ...activity[0]!,
+      chain: 'base' as const,
+      amount: '−7 USDC',
+      time: at.getTime() / 1000 - 120,
+      block: 4321,
+    };
+    activity.push(twin);
+    renderPanel();
+    fireEvent.click(screen.getByText('7 USDC').closest('button')!);
+    await screen.findByRole('button', { name: 'Back to history' });
+    expect(value('Block')).toHaveTextContent('4,321');
+    expect(complaints).not.toHaveBeenCalled();
+    activity.pop();
+    complaints.mockRestore();
+  });
+
   it('steps back to the list on Escape', async () => {
     renderPanel();
     fireEvent.click(screen.getByText('+9.9 USDC').closest('button')!);

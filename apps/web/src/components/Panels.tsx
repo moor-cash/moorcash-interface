@@ -2,6 +2,7 @@ import { PORTFOLIO_PATH } from '../content/pages';
 import { CopyChip } from './CopyChip';
 import { Link } from './Link';
 import { AllNetworksMark } from './AllNetworksMark';
+import { entryKey } from '../lib/activityFacts';
 import { waitText } from '../lib/catchUp';
 import {
   AltArrowDownLinear,
@@ -831,8 +832,8 @@ function HistoryList({
   useLayoutEffect(() => {
     scroller.current = list.current?.closest<HTMLElement>('.drawer__body') ?? null;
   }, []);
-  useListFlip(list, shown.map((a) => a.id).join(), scroller);
-  const place = new Map(shown.map((a, i) => [a.id, i]));
+  useListFlip(list, shown.map(entryKey).join(), scroller);
+  const place = new Map(shown.map((a, i) => [entryKey(a), i]));
 
   return (
     <div className="hist" ref={list} data-enter={fresh || undefined}>
@@ -848,13 +849,13 @@ function HistoryList({
           </h3>
           <ol className="hist__list">
             {rows.map((a) => (
-              <li key={a.id} data-flip={a.id}>
+              <li key={entryKey(a)} data-flip={entryKey(a)}>
                 <button
                   type="button"
                   className="hist__row"
-                  style={{ '--i': Math.min(place.get(a.id) ?? 0, 9) } as CSSProperties}
-                  data-id={a.id}
-                  onClick={() => onOpen(a.id)}
+                  style={{ '--i': Math.min(place.get(entryKey(a)) ?? 0, 9) } as CSSProperties}
+                  data-id={entryKey(a)}
+                  onClick={() => onOpen(entryKey(a))}
                 >
                   <span className="hist__icon">
                     <EntryIcon a={a} size={40} />
@@ -1161,7 +1162,7 @@ export function HistoryPanel({ onClose }: { onClose: () => void }) {
   const listScroll = useRef(0);
   // Deposits and payouts to a wallet are public onchain but belong to the private balance's story, so all show here.
   const items = allActivity;
-  const opened = items.find((a) => a.id === openId) ?? null;
+  const opened = items.find((a) => entryKey(a) === openId) ?? null;
   const dir = opened ? 1 : -1;
 
   const scroller = () => views.current?.closest<HTMLElement>('.drawer__body') ?? null;

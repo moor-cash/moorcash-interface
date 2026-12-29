@@ -29,6 +29,7 @@ import {
   WalletBold,
   type Icon,
 } from '../components/icons';
+import { entryKey } from '../lib/activityFacts';
 import {
   CHAINS,
   chainOf,
@@ -1708,7 +1709,7 @@ export function Portfolio({
                 const at = atOf(a);
                 return (
                   <li
-                    key={a.id}
+                    key={entryKey(a)}
                     className="pfd__tl-item pfd__row"
                     data-side={a.scope === 'private' ? 'private' : 'public'}
                     style={rowIndex(i)}
@@ -2006,7 +2007,7 @@ export function Portfolio({
                 const at = atOf(a);
                 const Glyph = KIND_GLYPH[a.kind].icon;
                 return (
-                  <tr key={a.id} className="pfd__row" style={rowIndex(i)}>
+                  <tr key={entryKey(a)} className="pfd__row" style={rowIndex(i)}>
                     <td className="pfd__soft" title={at ? utcClock(at) : undefined}>
                       {at ? utcStamp(at) : (a.when ?? '')}
                     </td>
