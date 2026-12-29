@@ -18,10 +18,9 @@ import { Socials } from '../components/Socials';
 import { APP_PATH } from '../content/pages';
 import { Explore, Privacy } from '../home/Closing';
 import { FloatingCoins } from '../home/FloatingCoins';
-import { Term } from '../components/InfoTip';
 import { useReveal } from '../lib/reveal';
 import { Well } from '../components/Well';
-import { CHAINS, decimalsOf, fmt, toInput, tokensFor, usdOf, type Symbol } from '../lib/market';
+import { decimalsOf, fmt, toInput, tokensFor, usdOf, type Symbol } from '../lib/market';
 import { prefersReducedMotion } from '../lib/motion';
 import { FlipButton } from '../swap/parts';
 import { Products } from '../home/Products';
@@ -136,9 +135,6 @@ function useScrollCue() {
   return cue;
 }
 
-const others = CHAINS.filter((c) => c.id !== 'robinhood').map((c) => c.name);
-const OTHER_CHAINS = `${others.slice(0, -1).join(', ')} and ${others.at(-1)}. You pick the network in the token list.`;
-
 function Hero() {
   const cue = useScrollCue();
   const content = useRef<HTMLDivElement>(null);
@@ -190,12 +186,7 @@ function Hero() {
         </div>
         <p className="home-hero__sub">
           <strong className="home-hero__tag">👻 The Privacy Onchain Marketplace 👻</strong>
-          <span>
-            Trade any token on {'Robinhood\u00a0Chain'} and{' '}
-            <Term tip={OTHER_CHAINS} label="Which other chains?">
-              {others.length} other chains.
-            </Term>
-          </span>
+          <span>Built to trade any token on every chain.</span>
         </p>
       </div>
       <a
