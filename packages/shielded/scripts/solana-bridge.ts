@@ -45,7 +45,7 @@ const SOLANA = 7565164n;
 const SOL = '1'.repeat(32);
 /** The real USDC, which stands for the play one here. */
 const USDC = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
-const USDC_PER_SOL = 150n;
+const USDC_PER_SOL = 60n;
 /** What it keeps: 0.12% and five cents. */
 const MARGIN_BPS = 12n;
 const COST = 50_000n;

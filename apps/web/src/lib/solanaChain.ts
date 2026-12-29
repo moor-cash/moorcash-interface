@@ -44,7 +44,7 @@ function read(): SolanaChain | null {
     usdc,
     exchange: exchange && {
       program: exchange,
-      usdcPerSol: Number(env.VITE_MOOR_SOLANA_USDC_PER_SOL || 150),
+      usdcPerSol: Number(env.VITE_MOOR_SOLANA_USDC_PER_SOL || 60),
     },
   };
 }
