@@ -45,9 +45,9 @@ import {
 } from './onchain';
 import { scannedPast, type Arriving } from './catchUp';
 import { forgetWallet, hasLastWallet, lastWalletAccount, rememberWallet } from './lastWallet';
-import { poolChain, poolChainIds } from './poolChains';
+import { poolChain, poolChainIds, SOLANA_IN_USE } from './poolChains';
 import { SOLANA_CHAIN } from './solanaChain';
-import { disconnectSolana, lookForWallets, useSolanaWallet } from './solanaWallet';
+import { disconnectSolana, followWallet, lookForWallets, useSolanaWallet } from './solanaWallet';
 import { keyRootOf } from '../private/keyRootChain';
 import {
   clearKeyRoot,
@@ -381,8 +381,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const solana = useSolanaWallet();
   useEffect(() => {
-    if (SOLANA_CHAIN) lookForWallets();
+    if (SOLANA_IN_USE) lookForWallets();
   }, []);
+  useEffect(() => followWallet(walletName), [walletName]);
   /** Whose public money is on screen. */
   const payer = chain === 'solana' ? account && (solana?.address ?? null) : account;
 

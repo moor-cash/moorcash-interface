@@ -6,6 +6,7 @@ import type { Symbol } from './market';
 import { LOCAL_CHAIN, type LocalChain } from './localChain';
 import { NETWORKS } from './onchain';
 import { provingFiles } from './provingFiles';
+import { SOLANA_CHAIN } from './solanaChain';
 import { UNISWAP } from './uniswapVenues';
 
 /**
@@ -293,6 +294,10 @@ const POOL_CHAINS: Partial<Record<ChainId, PoolChain | null>> = {
   ...(LOCAL_CHAIN ? { local: local(LOCAL_CHAIN) } : {}),
   ...Object.fromEntries(CHAINS.map(({ id }) => [id, deployed(id as LiveChainId)])),
 };
+
+/** True where a Solana wallet has a use: a pool there, or swaps to it from another chain. */
+export const SOLANA_IN_USE =
+  !!SOLANA_CHAIN || Object.values(POOL_CHAINS).some((c) => !!c?.solanaOrders);
 
 export const poolChain = (id: ChainId): PoolChain | null => POOL_CHAINS[id] ?? null;
 

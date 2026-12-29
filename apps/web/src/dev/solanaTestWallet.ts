@@ -22,13 +22,27 @@ const secretKey = async () => {
   return crypto.subtle.importKey('pkcs8', encoded, 'Ed25519', false, ['sign']);
 };
 
-/** A Solana wallet that signs without asking, found the way every other one is. */
+/** Whether this site may see the account, kept as a real wallet does: a silent request gets nothing before the first yes. */
+const ALLOWED = 'moor.dev.solana-test-wallet';
+
+/** The Solana side of the local test wallet, by the same name: it signs without asking and is found like any other. */
 export const solanaTestWallet: StandardWallet = {
-  name: 'Local Solana wallet',
+  name: 'Local test wallet',
   icon: '',
-  accounts: [account],
+  accounts: [],
   features: {
-    'standard:connect': { connect: () => Promise.resolve({ accounts: [account] }) },
+    'standard:connect': {
+      connect: ({ silent } = {}) => {
+        if (!silent) localStorage.setItem(ALLOWED, '1');
+        return Promise.resolve({ accounts: localStorage.getItem(ALLOWED) ? [account] : [] });
+      },
+    },
+    'standard:disconnect': {
+      disconnect: () => {
+        localStorage.removeItem(ALLOWED);
+        return Promise.resolve();
+      },
+    },
     'solana:signTransaction': {
       signTransaction: async ({ transaction }) => {
         const message = new Uint8Array(messageOf(transaction));

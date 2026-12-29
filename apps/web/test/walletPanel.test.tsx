@@ -1,12 +1,14 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { domAnimation, LazyMotion } from 'motion/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type * as Pool from '../src/lib/pool';
 import type * as Session from '../src/lib/session';
+import { announce, wallet as solanaWallet } from './solanaWallets';
 
 const wallet = '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266';
 const moor = `moort1${'q'.repeat(60)}`;
+vi.mock('../src/dev/solanaTestWallet', () => ({ solanaTestWallet: { features: {} } }));
 const session = {
   connected: true,
   unlocked: true,
@@ -38,6 +40,7 @@ vi.mock('../src/lib/pool', async (original) => ({
 }));
 
 const { WalletPanel } = await import('../src/components/Panels');
+const lib = await import('../src/lib/solanaWallet');
 
 const open = () => {
   const onClose = vi.fn();
@@ -58,6 +61,7 @@ const tokensIn = (name: string) =>
 beforeEach(() => {
   live = true;
   Object.assign(session, {
+    chain: 'local',
     unlocked: true,
     reopening: false,
     arriving: [],
@@ -76,6 +80,33 @@ describe('Wallet panel', () => {
     expect(card.getByTitle(moor)).toBeInTheDocument();
     expect(card.getByRole('button', { name: 'Copy wallet address' })).toBeInTheDocument();
     expect(card.getByRole('button', { name: 'Copy Moor address' })).toBeInTheDocument();
+  });
+
+  it('changes the Solana wallet with a button under the addresses, on Solana only', async () => {
+    open();
+    expect(screen.queryByRole('button', { name: /Solana wallet/ })).toBeNull();
+    cleanup();
+
+    session.chain = 'solana';
+    lib.lookForWallets();
+    announce(
+      solanaWallet('Phantom', 'FLDdCkJxsFKAK9b5LCY7qLwZ45mLQyxwpkjqmYoWUrsR', { allowed: true }),
+    );
+    await act(async () => {
+      await lib.connectSolana(lib.solanaSideOf('Phantom')!);
+    });
+    open();
+    const card = within(section('Connected wallet'));
+    expect(card.getByTitle('FLDdCkJxsFKAK9b5LCY7qLwZ45mLQyxwpkjqmYoWUrsR')).toBeInTheDocument();
+    expect(card.queryByRole('button', { name: /Change/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Change Solana wallet' }));
+    expect(screen.getByRole('dialog', { name: 'Connect a Solana wallet' })).toBeInTheDocument();
+    cleanup();
+
+    lib.disconnectSolana();
+    open();
+    expect(within(section('Connected wallet')).getByText('Not connected')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Connect a Solana wallet' })).toBeInTheDocument();
   });
 
   it('says the private balance is opening instead of asking for a signature', () => {

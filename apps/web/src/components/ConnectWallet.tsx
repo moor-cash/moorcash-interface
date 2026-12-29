@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { AnimatePresence, m } from 'motion/react';
 import {
   AltArrowRightLinear,
@@ -12,54 +12,51 @@ import { exitTween, SPRING, tween } from '../lib/motion';
 import { AutoHeight } from './AutoHeight';
 import { Reveal, SlideViews, Swap } from './Presence';
 import { Overlay } from './Overlay';
+import { AllNetworksMark } from './AllNetworksMark';
+import { useAskSolana } from './ConnectSolana';
+import { ChainMark } from './Logos';
 import { WalletMark } from './WalletMark';
+import { WalletStatus } from './WalletStatus';
 import { WalletWait } from './WalletWait';
 import { MARKS } from './walletMarks';
 import { LOCAL_CHAIN } from '../lib/localChain';
 import type { Eip1193 } from '../lib/onchain';
 import { useSession } from '../lib/session';
+import { solanaSideOf, useSolanaWallet, type StandardWallet } from '../lib/solanaWallet';
 import { useAnnouncedWallets, walletRows } from '../lib/wallets';
 
-const STATUS_TEXT = { connected: 'Connected', ready: 'Detected', install: 'Install' } as const;
-
-/** Where a wallet stands; a row ready to pick also shows a chevron on hover, so the whole row reads as the button. */
-function WalletStatus({
-  status,
-  waiting = null,
-}: {
-  status: keyof typeof STATUS_TEXT;
-  waiting?: string | null;
-}) {
-  return (
-    <>
-      <span className="cw__status" data-status={waiting ? 'waiting' : status}>
-        {waiting && <span className="spin spin--sm" aria-hidden="true" />}
-        {waiting ?? STATUS_TEXT[status]}
-      </span>
-      {status === 'ready' && !waiting && (
-        <AltArrowRightLinear className="cw__go" size={16} aria-hidden="true" />
-      )}
-    </>
-  );
-}
-
 type Pick = { wallet: Parameters<typeof WalletMark>[0]['row']; provider: Eip1193 };
+/** A picked wallet that has a Solana account as well, and so asks which of the two to connect. */
+type Both = Pick & { solana: StandardWallet };
 
 /**
  * The Connect Wallet dialog: a panel under the header on larger screens, a bottom sheet on phones. Wallets found in
- * this browser come first. Picking one hands over to a dialog in the middle of the page that waits for that wallet,
- * says so if it refuses, and closes itself once it connects.
+ * this browser come first; one with a Solana account too then asks which of the two to connect. The pick hands over to
+ * a dialog in the middle of the page that waits for that wallet, says so if it refuses, and closes itself once it
+ * connects.
  */
 export function ConnectWallet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { connect, connected, connecting, connectError, walletProvider } = useSession();
   const [picked, setPicked] = useState<Pick | null>(null);
+  const [both, setBoth] = useState<Both | null>(null);
   const ask = ({ wallet, provider }: Pick) => {
     setPicked({ wallet, provider });
     connect(provider, wallet.name);
   };
   const close = () => {
     setPicked(null);
+    setBoth(null);
     onClose();
+  };
+  // Without EVM there is no private balance to use, so the choice stays open for it.
+  const solana = useAskSolana({
+    onConnected: () => connected && close(),
+    onOther: () => setBoth(null),
+  });
+  const pick = (chosen: Pick) => {
+    const side = solanaSideOf(chosen.wallet.name);
+    if (side) setBoth({ ...chosen, solana: side });
+    else ask(chosen);
   };
   const done = !!picked && !connecting && connected && walletProvider === picked.provider;
   const latest = useRef(close);
@@ -73,28 +70,94 @@ export function ConnectWallet({ open, onClose }: { open: boolean; onClose: () =>
   return (
     <>
       <Overlay
-        open={open && !picked}
+        open={open && !picked && !solana.asking}
         onClose={close}
         label="Connect a wallet"
         desktop="panel"
         className="cw"
       >
-        <ConnectBody onClose={close} onPick={ask} />
+        <ConnectBody
+          both={both}
+          onBack={() => setBoth(null)}
+          onClose={close}
+          onPick={pick}
+          onEvm={ask}
+          onSolana={solana.ask}
+        />
       </Overlay>
       <WalletWait
         open={open && !!picked}
         wallet={picked?.wallet ?? null}
         error={connecting || done ? '' : connectError || 'Your wallet did not share an account.'}
         onRetry={() => picked && ask(picked)}
-        onOther={() => setPicked(null)}
+        onOther={() => {
+          setPicked(null);
+          setBoth(null);
+        }}
         onClose={close}
       />
+      {solana.dialog}
     </>
   );
 }
 
-function ConnectBody({ onClose, onPick }: { onClose: () => void; onPick: (pick: Pick) => void }) {
+function KindRow({
+  name,
+  note,
+  mark,
+  connected,
+  onPick,
+  onClose,
+}: {
+  name: string;
+  note: string;
+  mark: ReactNode;
+  connected: boolean;
+  onPick: () => void;
+  onClose: () => void;
+}) {
+  return (
+    <li>
+      <button
+        type="button"
+        className="cw__wallet"
+        aria-current={connected || undefined}
+        onClick={connected ? onClose : onPick}
+      >
+        <span className="cw__kind" aria-hidden="true">
+          {mark}
+        </span>
+        <span className="cw__name">
+          {name}
+          <small>{note}</small>
+        </span>
+        {connected ? (
+          <WalletStatus status="connected" />
+        ) : (
+          <AltArrowRightLinear className="cw__chev" size={20} aria-hidden="true" />
+        )}
+      </button>
+    </li>
+  );
+}
+
+function ConnectBody({
+  both,
+  onBack,
+  onClose,
+  onPick,
+  onEvm,
+  onSolana,
+}: {
+  both: Both | null;
+  onBack: () => void;
+  onClose: () => void;
+  onPick: (pick: Pick) => void;
+  onEvm: (pick: Pick) => void;
+  onSolana: (wallet: StandardWallet) => void;
+}) {
   const { connected, connectError, walletProvider } = useSession();
+  const solana = useSolanaWallet();
 
   const announced = useAnnouncedWallets();
   const legacy = (window as unknown as { ethereum?: Eip1193 }).ethereum;
@@ -106,12 +169,14 @@ function ConnectBody({ onClose, onPick }: { onClose: () => void; onPick: (pick: 
   // themselves just after the first render, so until the user picks a view it follows what has been found.
   const hasFound = found.length > 0 || testWallet;
   const [chosen, setView] = useState<'main' | 'other' | null>(null);
-  const view = chosen ?? (hasFound ? 'main' : 'other');
-  const dir = view === 'other' ? 1 : -1;
+  const list = chosen ?? (hasFound ? 'main' : 'other');
+  const view = both ? 'both' : list;
+  const inner = view === 'both' || (view === 'other' && hasFound);
+  const dir = view === 'main' ? -1 : 1;
   const back = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    if (view === 'other' && hasFound) back.current?.focus();
-  }, [view, hasFound]);
+    if (inner) back.current?.focus();
+  }, [view, inner]);
 
   const [loadingTest, setLoadingTest] = useState(false);
   const [testError, setTestError] = useState('');
@@ -135,19 +200,19 @@ function ConnectBody({ onClose, onPick }: { onClose: () => void; onPick: (pick: 
   };
 
   const testConnected = import.meta.env.DEV && connected && !!walletProvider?.isMoorTestWallet;
-  const title = view === 'other' && hasFound ? 'Other wallets' : 'Connect a wallet';
+  const title = both ? `Connect ${both.wallet.name}` : inner ? 'Other wallets' : 'Connect a wallet';
 
   return (
     <>
       <header className="cw__head">
         <AnimatePresence initial={false}>
-          {view === 'other' && hasFound && (
+          {inner && (
             <m.button
               type="button"
               ref={back}
               className="cw__icon cw__back"
               aria-label="Back"
-              onClick={() => setView('main')}
+              onClick={() => (both ? onBack() : setView('main'))}
               initial={{ opacity: 0, x: -8 }}
               animate={{
                 opacity: 1,
@@ -170,7 +235,26 @@ function ConnectBody({ onClose, onPick }: { onClose: () => void; onPick: (pick: 
 
       <AutoHeight className="cw__frame">
         <SlideViews k={view} dir={dir}>
-          {view === 'main' ? (
+          {both ? (
+            <ul className="cw__wallets" aria-label={`What to connect in ${both.wallet.name}`}>
+              <KindRow
+                name="EVM"
+                note="For your private balance"
+                mark={<AllNetworksMark size={40} />}
+                connected={connected && walletProvider === both.provider}
+                onPick={() => onEvm(both)}
+                onClose={onClose}
+              />
+              <KindRow
+                name="Solana"
+                note="For swaps to Solana"
+                mark={<ChainMark id="solana" size={40} />}
+                connected={solana?.name === both.solana.name}
+                onPick={() => onSolana(both.solana)}
+                onClose={onClose}
+              />
+            </ul>
+          ) : view === 'main' ? (
             <ul className="cw__wallets" aria-label="Wallets in this browser">
               {testWallet && (
                 <li>
@@ -203,7 +287,7 @@ function ConnectBody({ onClose, onPick }: { onClose: () => void; onPick: (pick: 
                     className="cw__wallet"
                     aria-current={row.status === 'connected' || undefined}
                     onClick={() => {
-                      if (row.status === 'connected') onClose();
+                      if (row.status === 'connected' && !solanaSideOf(row.name)) onClose();
                       else if (row.provider) onPick({ wallet: row, provider: row.provider });
                     }}
                   >

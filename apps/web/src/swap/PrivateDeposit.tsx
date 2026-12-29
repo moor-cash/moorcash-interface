@@ -20,7 +20,7 @@ import { sanctionsBlock, useSanctions } from '../lib/sanctions';
 import { localToken, useLocalAction, useProvingFiles } from '../lib/localAction';
 import { Well } from '../components/Well';
 import { Reveal } from '../components/Presence';
-import { ConnectSolana } from '../components/ConnectSolana';
+import { useConnectSolana } from '../components/ConnectSolana';
 import { feeSummary } from './privacy';
 import { useDepositAhead } from './proofAhead';
 import { ActionButton, Details, FeeCell, TradeSummary } from './parts';
@@ -65,7 +65,7 @@ export function PrivateDeposit() {
   const moorFee = value * FEE.deposit;
   const arrives = value - moorFee;
 
-  const [connecting, setConnecting] = useState(false);
+  const solana = useConnectSolana();
   const noWallet = chain === 'solana' && !payer;
 
   let label = 'Deposit';
@@ -164,11 +164,9 @@ export function PrivateDeposit() {
         disabled={action.disabled}
         primary={!action.disabled}
         run={run}
-        onClick={noWallet ? () => setConnecting(true) : readFailed ? refreshBalance : deposit}
+        onClick={noWallet ? solana.open : readFailed ? refreshBalance : deposit}
       />
-      {chain === 'solana' && (
-        <ConnectSolana open={connecting} onClose={() => setConnecting(false)} />
-      )}
+      {solana.dialog}
     </>
   );
 }

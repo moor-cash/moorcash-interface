@@ -16,6 +16,7 @@ import { shortHex } from '../lib/address';
 import { plainSymbol } from '../lib/tokens';
 import { usePoolLive } from '../lib/pool';
 import { useSession, type NewActivity } from '../lib/session';
+import { useSolanaWallet } from '../lib/solanaWallet';
 import { useChainReset } from '../lib/useChainReset';
 import { walletWriting } from '../lib/walletAddress';
 import { localToken, relayerFeeFacts, useLocalAction, useProvingFiles } from '../lib/localAction';
@@ -27,6 +28,7 @@ import { swapRelayFees } from '../lib/split';
 import { FeeIncrease } from '../components/FeeIncrease';
 import { Term } from '../components/InfoTip';
 import { Reveal } from '../components/Presence';
+import { useConnectSolana } from '../components/ConnectSolana';
 import type { OnSolana } from '../components/SolanaToken';
 import { Well } from '../components/Well';
 import { TokenAmount } from '../components/figures/TokenAmount';
@@ -83,7 +85,10 @@ export function SolanaSwap({
   const resume = keptSwap(chain);
   const [from, setFrom] = useState<Symbol>(resume?.from ?? native);
   const [amount, setAmount] = useState(resume?.amount ?? '');
-  const [to, setTo] = useState('');
+  const mine = useSolanaWallet()?.address;
+  /** Null until another address is typed: the tokens go to the Solana wallet that is connected. */
+  const [typed, setTyped] = useState<string | null>(null);
+  const to = typed ?? mine ?? '';
   useEffect(() => {
     const before = keptSwap(chain);
     const pair = before && before.to !== from ? before : { to: stableFor(chain), toPicked: false };
@@ -97,6 +102,11 @@ export function SolanaSwap({
   const run = useInlineRun();
   const { reset } = run;
   useEffect(reset, [token.mint, reset]);
+  const changeTo = (address: string | null) => {
+    setTyped(address);
+    reset();
+  };
+  const solana = useConnectSolana({ onConnected: () => changeTo(null) });
   useChainReset((c) => {
     setFrom(chainOf(c).native);
     setAmount('');
@@ -157,10 +167,14 @@ export function SolanaSwap({
   const depositForFees = useDepositForFees()(relayFees);
   const missingFee = missingFeeNote(relay, walletShort);
 
+  const noWallet = !dest && !mine;
   const askAgain = failed === 'quote-failed' ? askPrice : null;
   let label = relay.relay === 'network' ? 'Swap privately' : 'Swap';
   let disabled = true;
-  if (!value) label = 'Enter an amount';
+  if (noWallet) {
+    label = 'Connect a Solana wallet';
+    disabled = false;
+  } else if (!value) label = 'Enter an amount';
   else if (value > balance) {
     label = `Deposit ${plainSymbol(from)} first`;
     disabled = !depositFirst;
@@ -225,7 +239,7 @@ export function SolanaSwap({
       {
         onDone: () => {
           setAmount('');
-          setTo('');
+          setTyped(null);
         },
       },
     );
@@ -273,18 +287,28 @@ export function SolanaSwap({
         id="solana-to"
         label="To wallet"
         tip="Any Solana wallet. The tokens arrive there in public."
+        aside={
+          mine && (
+            <button
+              type="button"
+              className="chip chip--xs chip--plain"
+              disabled={dest === mine}
+              onClick={() => changeTo(null)}
+            >
+              My wallet
+            </button>
+          )
+        }
         placeholder={WALLET.placeholder}
         value={to}
-        onChange={(v) => {
-          setTo(v);
-          run.reset();
-        }}
+        onChange={changeTo}
         invalid={!!destProblem}
         hint={destProblem ?? ''}
         hints={WALLET.problems}
         hintTone={destProblem ? 'error' : undefined}
-        display={shortTo || undefined}
+        display={shortTo ? `${shortTo}${dest === mine ? ' · You' : ''}` : undefined}
       />
+      {solana.dialog}
 
       <Reveal show={value > 0 && (loading || !!quote)}>
         <TradeSummary
@@ -362,6 +386,7 @@ export function SolanaSwap({
         busy={stale && !action.disabled && value <= balance && !planned}
         run={run}
         onClick={
+          (noWallet && solana.open) ||
           (value > balance && depositFirst) ||
           (planned?.deposit && depositForFees) ||
           askAgain ||

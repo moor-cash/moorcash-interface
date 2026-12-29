@@ -56,7 +56,10 @@ import { shortMoor } from '../lib/address';
 import { tokenTone } from '../lib/tokenTone';
 import { Term } from './InfoTip';
 import { ChainMark, TokenIcon } from './Logos';
-import { ConnectSolana } from './ConnectSolana';
+import { useConnectSolana } from './ConnectSolana';
+import { shortHex } from '../lib/address';
+import { SOLANA_IN_USE } from '../lib/poolChains';
+import { useSolanaWallet } from '../lib/solanaWallet';
 import { ConnectedWalletMark } from './WalletMark';
 import { Shield } from './Shield';
 import { IconChip, type Hue } from './IconChip';
@@ -275,8 +278,6 @@ export function WalletPanel({ onClose }: { onClose: () => void }) {
     walletName,
     walletAddress,
     walletShort,
-    payer,
-    payerShort,
     balanceStatus,
     arriving,
   } = useSession();
@@ -284,7 +285,8 @@ export function WalletPanel({ onClose }: { onClose: () => void }) {
   const live = usePoolLive();
   const openSign = useOpenSign();
   const [side, setSide] = useState<Side>('public');
-  const [connectingSolana, setConnectingSolana] = useState(false);
+  const solana = useConnectSolana();
+  const solanaAddress = useSolanaWallet()?.address;
   const network = chainOf(chain).name;
   const publicKnown = !!publicByChain[chain];
   const reading = balanceStatus === 'loading';
@@ -324,21 +326,13 @@ export function WalletPanel({ onClose }: { onClose: () => void }) {
           </span>
           <CopyChip what="wallet address" text={walletAddress} />
         </div>
-        {chain === 'solana' && (
+        {(chain === 'solana' || solanaAddress) && (
           <div className="wcard__addr">
             <span className="wcard__kind">Solana wallet</span>
-            <span className="wcard__val" title={payer}>
-              {payer ? payerShort : 'Not connected'}
+            <span className="wcard__val" title={solanaAddress}>
+              {solanaAddress ? shortHex(solanaAddress) : 'Not connected'}
             </span>
-            {payer && <CopyChip what="Solana wallet address" text={payer} />}
-            <button
-              type="button"
-              className="chip chip--xs chip--plain"
-              onClick={() => setConnectingSolana(true)}
-            >
-              {payer ? 'Change' : 'Connect'}
-            </button>
-            <ConnectSolana open={connectingSolana} onClose={() => setConnectingSolana(false)} />
+            {solanaAddress && <CopyChip what="Solana wallet address" text={solanaAddress} />}
           </div>
         )}
         <div className="wcard__addr">
@@ -359,6 +353,12 @@ export function WalletPanel({ onClose }: { onClose: () => void }) {
           )}
         </div>
       </section>
+      {(chain === 'solana' || SOLANA_IN_USE) && (
+        <button type="button" className="wchange" onClick={solana.open}>
+          {solanaAddress ? 'Change Solana wallet' : 'Connect a Solana wallet'}
+        </button>
+      )}
+      {solana.dialog}
 
       <Segmented label="Balance to show" value={side} options={SIDES} onChange={setSide} fill />
 

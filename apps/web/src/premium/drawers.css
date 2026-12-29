@@ -220,6 +220,28 @@
 .drawer__body > .wside {
   animation-delay: 0ms;
 }
+/* Another Solana wallet: a side errand, so it stays light beside the balances. */
+.wchange {
+  height: 44px;
+  padding: 0 16px;
+  border-radius: 12px;
+  font-size: var(--fs-ui);
+  font-weight: var(--fw-ui);
+  color: var(--ink);
+  background: var(--box);
+  box-shadow: var(--ring-strong);
+  transition:
+    background-color var(--d-fast) var(--ease-out),
+    transform var(--press);
+}
+.wchange:active {
+  transform: scale(0.98);
+}
+@media (hover: hover) and (pointer: fine) {
+  .wchange:hover {
+    background: var(--surface-hover);
+  }
+}
 /* Phones only: a wide header has Portfolio beside the wallet button. */
 .wmore {
   display: none;

@@ -4,6 +4,9 @@ import { safeIcon } from './wallets';
 /**
  * Wallets that hold a Solana account, found through the Wallet Standard. The private balance opens with the same
  * signature as on every other chain; this wallet only pays deposits in and is offered as where a withdrawal goes.
+ *
+ * Most wallets hold both kinds of account, so the one connected on the other networks brings its Solana account along
+ * (`followWallet`). Only a different one, picked by hand, is remembered in its place.
  */
 type Account = { address: string; features: readonly string[] };
 
@@ -20,6 +23,7 @@ export type StandardWallet = {
     'standard:connect'?: {
       connect: (options?: { silent?: boolean }) => Promise<{ accounts: readonly Account[] }>;
     };
+    'standard:disconnect'?: { disconnect: () => Promise<void> };
     'standard:events'?: {
       on: (
         event: 'change',
@@ -45,20 +49,53 @@ let listed: readonly StandardWallet[] = [];
 let connected: SolanaWallet | null = null;
 let stopFollowing: (() => void) | undefined;
 let looking = false;
+/** The wallet connected on the other networks, by name. */
+let followed = '';
+/** Rises with every request, so a late answer to an older one changes nothing. */
+let request = 0;
+/** Prompts open in a wallet right now. Nothing is asked silently meanwhile: that would make the answer a late one. */
+let prompts = 0;
 
 const tell = () => window.dispatchEvent(new Event(TOLD));
 
 const usable = (wallet: StandardWallet) =>
   !!wallet.features['standard:connect'] && !!wallet.features['solana:signTransaction'];
 
+/** Wallets shorten their own name in one place and not in another: "Trust" and "Trust Wallet" are one. */
+const plainName = (name: string) =>
+  name
+    .toLowerCase()
+    .replace(/\bwallet\b/g, '')
+    .trim();
+/** The Solana side of the wallet by this name, when it has one. */
+export const solanaSideOf = (name: string): StandardWallet | undefined =>
+  name ? listed.find((w) => plainName(w.name) === plainName(name)) : undefined;
+
+/** Brings back the wallet picked by hand, or the Solana side of the one connected elsewhere. */
+function comeAlong() {
+  if (connected || prompts) return;
+  const last = remembered();
+  const wallet = last ? listed.find((w) => w.name === last) : solanaSideOf(followed);
+  // Silent: a wallet that does not allow this site yet stays closed rather than ask.
+  if (wallet) void connectSolana(wallet, true).catch(() => undefined);
+}
+
 function register(...wallets: StandardWallet[]) {
   for (const wallet of wallets) if (usable(wallet)) found.add(wallet);
+  if (found.size === listed.length) return;
   listed = [...found];
   tell();
-  const last = remembered();
-  const back = !connected && listed.find((w) => w.name === last);
-  // Silent: a wallet that no longer allows this site stays closed rather than ask.
-  if (back) void connectSolana(back, true).catch(() => undefined);
+  comeAlong();
+}
+
+/** Tells which wallet is connected on the other networks; '' for none. */
+export function followWallet(name: string) {
+  if (name === followed) return;
+  followed = name;
+  if (!name) return;
+  if (connected && !remembered() && plainName(connected.name) !== plainName(name)) drop();
+  comeAlong();
+  tell();
 }
 
 function remembered(): string | null {
@@ -112,25 +149,38 @@ function use(wallet: StandardWallet, account: Account | undefined) {
 }
 
 export async function connectSolana(wallet: StandardWallet, silent = false) {
+  const mine = ++request;
+  if (!silent) prompts += 1;
   const { accounts } = await wallet.features['standard:connect']!.connect(
     silent ? { silent } : undefined,
-  );
+  ).finally(() => {
+    if (!silent) prompts -= 1;
+  });
+  if (mine !== request) return;
   if (!accounts[0]) {
     if (silent) return;
     throw new Error(`${wallet.name} has no Solana account.`);
   }
   stopFollowing?.();
   use(wallet, accounts[0]);
-  remember(wallet.name);
+  remember(wallet === solanaSideOf(followed) ? null : wallet.name);
   stopFollowing = wallet.features['standard:events']?.on('change', ({ accounts: now }) => {
     if (now) use(wallet, now[0]);
   });
 }
 
-export function disconnectSolana() {
+function drop() {
+  request += 1;
   stopFollowing?.();
   stopFollowing = undefined;
   connected = null;
+}
+
+export function disconnectSolana() {
+  const wallet = listed.find((w) => w.name === connected?.name);
+  void wallet?.features['standard:disconnect']?.disconnect().catch(() => undefined);
+  drop();
+  followed = '';
   remember(null);
   tell();
 }
