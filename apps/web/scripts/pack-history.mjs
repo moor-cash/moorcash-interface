@@ -28,6 +28,9 @@ const POOLS = [
   },
 ];
 
+/** Five seconds apart: a node that did not answer is left alone for half a minute. */
+const CONFIRM_TRIES = 24;
+
 const say = (line) => process.stdout.write(`${line}\n`);
 const root = fileURLToPath(new URL('..', import.meta.url));
 const at = (file) => fileURLToPath(new URL(`../src/private/history/${file}`, import.meta.url));
@@ -47,16 +50,9 @@ async function confirmedHistory(settings, cut) {
     transport: http(second, { timeout: 30_000, retryCount: 6, batch: { batchSize: 50 } }),
   });
   const tell = shielded.receiptWitness(other, pool, forwarder);
-  const confirmed = new Set();
   const source = shielded.witnessedSource(
     { ...shielded.rpcEventSource(main, pool, forwarder, { client: other, atOnce: 50 }), pageSize },
-    () => [
-      async (transactions) => {
-        const told = await tell(transactions);
-        for (const hash of told.keys()) confirmed.add(hash);
-        return told;
-      },
-    ],
+    () => [tell],
   );
   const to = (await source.latestBlock()) - confirmations;
   const leavesNow = await source.leafCount(to);
@@ -73,9 +69,12 @@ async function confirmedHistory(settings, cut) {
         : 1,
   );
 
-  const transactions = new Set(events.map((e) => e.transactionHash));
-  const alone = [...transactions].filter((hash) => !confirmed.has(hash));
-  if (alone.length > 0) throw new Error(`the second node did not confirm ${alone.join(', ')}`);
+  for (let tries = 1; source.unconfirmedFrom !== undefined; tries++) {
+    if (!(await source.recheck(to + 1n))) throw new Error('two nodes tell the history differently');
+    if (tries === CONFIRM_TRIES)
+      throw new Error(`no second node confirms what is in block ${source.unconfirmedFrom}`);
+    await new Promise((resolve) => setTimeout(resolve, 5_000));
+  }
 
   const notes = events.filter((e) => e.type === 'commitment' || e.type === 'surplus');
   if (notes.length !== leavesNow || notes.some((e, i) => e.leafIndex !== i))
