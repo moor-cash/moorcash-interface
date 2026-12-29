@@ -43,28 +43,30 @@ describe('pool chains', () => {
   });
 
   it('reads every other chain by its logs', async () => {
-    const { poolChain, open } = await builtWith(
-      pools('ROBINHOOD', 'ETHEREUM', 'BASE', 'OPTIMISM', 'ARBITRUM'),
-    );
-    expect(open.map((id) => poolChain(id)!.listed)).toEqual([null, null, null, null, null]);
+    const { poolChain, open } = await builtWith(pools('ROBINHOOD', 'ETHEREUM', 'BASE'));
+    expect(open.map((id) => poolChain(id)!.listed)).toEqual([null, null, null]);
+  });
+
+  it('opens no chain Moor left, whatever the settings still name', async () => {
+    expect((await builtWith(pools('ROBINHOOD', 'OPTIMISM', 'ARBITRUM'))).open).toEqual([
+      'robinhood',
+    ]);
   });
 
   it('gives each chain the fee forwarder the build names for it, and only that one', async () => {
     const { poolChain } = await builtWith({
-      ...pools('ROBINHOOD', 'BASE', 'ARBITRUM'),
+      ...pools('ROBINHOOD', 'BASE', 'ETHEREUM'),
       VITE_MOOR_FEE_FORWARDER_ROBINHOOD: FORWARDER,
       VITE_MOOR_FEE_FORWARDER_BASE: POOL,
     });
     expect(poolChain('robinhood')?.feeForwarder).toBe(FORWARDER);
     expect(poolChain('base')?.feeForwarder).toBe(POOL);
-    expect(poolChain('arbitrum')?.feeForwarder).toBeNull();
+    expect(poolChain('ethereum')?.feeForwarder).toBeNull();
   });
 
   it('lets new money be spent after about two seconds, one block on Ethereum, and saves a minute later', async () => {
-    const { poolChain, open } = await builtWith(
-      pools('ROBINHOOD', 'ETHEREUM', 'BASE', 'OPTIMISM', 'ARBITRUM', 'BNB'),
-    );
-    expect(open).toHaveLength(6);
+    const { poolChain, open } = await builtWith(pools('ROBINHOOD', 'ETHEREUM', 'BASE', 'BNB'));
+    expect(open).toHaveLength(4);
     expect(poolChain('ethereum')?.confirmations).toBe(1n);
     for (const id of open) {
       const { confirmations, settledAfter, blocksPerSecond } = poolChain(id)!;
@@ -77,12 +79,10 @@ describe('pool chains', () => {
   });
 
   it('gives every chain its own coin, tokens and venue', async () => {
-    const { poolChain, open } = await builtWith(
-      pools('ROBINHOOD', 'ETHEREUM', 'BASE', 'OPTIMISM', 'ARBITRUM', 'BNB'),
-    );
-    expect(open).toHaveLength(6);
+    const { poolChain, open } = await builtWith(pools('ROBINHOOD', 'ETHEREUM', 'BASE', 'BNB'));
+    expect(open).toHaveLength(4);
     const chains = open.map((id) => poolChain(id)!);
-    expect(new Set(chains.map((c) => c.chainId)).size).toBe(6);
+    expect(new Set(chains.map((c) => c.chainId)).size).toBe(4);
     expect(chains.map((c) => c.native).filter((n) => n !== 'ETH')).toEqual(['BNB']);
     for (const c of chains) {
       expect(c.tokens.length).toBeGreaterThan(0);

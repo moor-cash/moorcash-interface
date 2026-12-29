@@ -35,8 +35,6 @@ export const MOOR_RELAYERS: Record<ChainId, readonly Address[]> = {
   robinhood: [],
   base: [],
   ethereum: [],
-  arbitrum: [],
-  optimism: [],
   bnb: [],
   local: [],
 };

@@ -1,7 +1,6 @@
 export type LogoName =
   | '1inch'
   | 'aave'
-  | 'arb'
   | 'bal'
   | 'bnb'
   | 'comp'
@@ -11,7 +10,6 @@ export type LogoName =
   | 'grt'
   | 'link'
   | 'mkr'
-  | 'op'
   | 'pepe'
   | 'shib'
   | 'sushi'

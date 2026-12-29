@@ -22,7 +22,7 @@ describe('custom RPC', () => {
   it('serves only the chain it reports', async () => {
     stubChainId({ 'https://base.example': 8453 });
     expect(await rpcFor('base', 'https://base.example')).toBe('https://base.example');
-    expect(await rpcFor('arbitrum', 'https://base.example')).toBe(NETWORKS.arbitrum.rpc);
+    expect(await rpcFor('ethereum', 'https://base.example')).toBe(NETWORKS.ethereum.rpc);
   });
 
   it('uses the public RPC when none is set', async () => {

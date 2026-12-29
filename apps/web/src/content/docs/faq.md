@@ -11,11 +11,11 @@ updated: 2026-12-29
 
 ## Is Moor live?
 
-Yes, on Robinhood Chain, for ETH, USDG and any token with a Uniswap pool there. The other chains are not open yet. The [trusted setup ceremony](/ceremony) is done. An independent cryptographic review has not been done yet, so read [Security](/docs/security) first.
+Yes, on Robinhood Chain, Base, Ethereum and BNB Chain, for the chain's own coin and any token with a Uniswap pool there. The [trusted setup ceremony](/ceremony) is done. An independent cryptographic review has not been done yet, so read [Security](/docs/security) first.
 
 ## Which chains will Moor support?
 
-We want Moor on every chain. Robinhood Chain is open today. Base, Ethereum and BNB Chain come next, and more will follow. No chain counts as supported until its tests pass. See [Supported chains](/docs/supported-chains).
+Robinhood Chain, Base, Ethereum and BNB Chain. See [Supported chains](/docs/supported-chains).
 
 ## Does Moor hold my money?
 
@@ -59,9 +59,9 @@ No. The app uses no analytics or cookies. Moor runs one server, which tells the 
 
 ## Do I need ETH in my private balance to send USDC?
 
-No, on Robinhood Chain. Relayers are paid in ETH, and when you hold no private ETH the app sells just enough of your USDC in the same transaction to cover the fee. The review shows what it takes before you confirm.
+No. Relayers are paid in ETH, or in BNB on BNB Chain. When you hold none of it privately, the app sells just enough of your USDC in the same transaction to cover the fee. The review shows what it takes before you confirm.
 
-This needs a pool that trades your token for ETH. If there is none, or the chain has no relay router yet, keep a little private native coin for the fee. Without it the app sends from your own wallet and says so above the button, which makes your wallet the public sender.
+This needs a pool that trades your token for ETH or BNB. If there is none, keep a little of that coin in your private balance for the fee. Without it the app sends from your own wallet and says so above the button, which makes your wallet the public sender.
 
 ## Can I move funds between chains inside Moor?
 

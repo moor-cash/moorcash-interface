@@ -9,9 +9,9 @@ updated: 2026-12-29
 
 # Introduction
 
-Moor is open-source privacy software, built to work on every chain. It gives you a private balance next to your normal wallet. You deposit tokens from your wallet, and inside Moor you can send them to other Moor users and swap them without your wallet showing up as the sender. When you want them back in a normal wallet, you withdraw.
+Moor is open-source privacy software for EVM blockchains. It gives you a private balance next to your normal wallet. You deposit tokens from your wallet, and inside Moor you can send them to other Moor users and swap them without your wallet showing up as the sender. When you want them back in a normal wallet, you withdraw.
 
-> Moor is live on Robinhood Chain, at https://moor.cash. More chains will follow.
+> Moor is live on Robinhood Chain, Base, Ethereum and BNB Chain, at https://moor.cash.
 
 ## What these docs cover
 
@@ -20,7 +20,7 @@ Moor is open-source privacy software, built to work on every chain. It gives you
 - **[How privacy works](/docs/how-privacy-works):** what is public, what is hidden, and the habits that make the difference.
 - **[Fees](/docs/fees):** every cost you can pay, and who receives it.
 - **[Relayers](/docs/relayers):** who sends your transaction, and what they can and cannot see.
-- **[Supported chains](/docs/supported-chains):** where Moor runs today, and what comes next.
+- **[Supported chains](/docs/supported-chains):** where Moor is planned to run, and in what order.
 - **[Security](/docs/security):** how Moor is built, what it depends on, and where things stand.
 - **[FAQ](/docs/faq):** short answers to common questions.
 

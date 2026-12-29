@@ -4,12 +4,12 @@ description: Unlock, deposit, receive, send, swap and withdraw, one step at a ti
 slug: how-to-use-moor
 group:
 order: 3
-updated: 2026-12-27
+updated: 2026-12-29
 ---
 
 # How to use Moor
 
-> Moor is live on Robinhood Chain, at https://moor.cash. The other chains are not open yet.
+> Moor is live on Robinhood Chain, Base, Ethereum and BNB Chain, at https://moor.cash.
 
 ## What you need
 
@@ -92,7 +92,7 @@ Check the button before you confirm. "Withdraw privately" means the relayer send
 
 ## Who sends your transaction
 
-By default a relayer sends your private transactions, so your wallet does not appear on chain and does not open to confirm them. On Robinhood Chain that is Moor's own relayer for now. The [Relayer Agent page](/relayers) shows its fee and whether it is online. The fee comes out of what you swap, send or withdraw, so you do not need to deposit ETH first. You can turn this off in Settings and send from your own wallet instead. Your wallet then shows up as the sender.
+By default a relayer sends your private transactions, so your wallet does not appear on chain and does not open to confirm them. For now that is Moor's own relayer, on every chain. The [Relayer Agent page](/relayers) shows its fee and whether it is online. The fee comes out of what you swap, send or withdraw, so you do not need to deposit ETH first. You can turn this off in Settings and send from your own wallet instead. Your wallet then shows up as the sender.
 
 If the relayer cannot take a transaction, or its fee can be paid neither from the token nor from private native coin, the app sends from your own wallet, and anyone can see that wallet as the sender. The button then leaves out the word "privately", and Visibility in the fees above it says so. Wait for the relayer if you don't want that. See [Relayers](/docs/relayers).
 

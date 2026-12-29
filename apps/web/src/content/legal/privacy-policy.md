@@ -1,6 +1,6 @@
 # Privacy Policy
 
-Last Updated: December 28, 2026
+Last Updated: December 29, 2026
 
 ## Introduction
 
@@ -8,7 +8,7 @@ This Privacy Policy explains what happens to information about you when you use 
 
 The Moor smart contracts that run on public blockchains (the "Protocol") are not part of the Services. Once deployed, nobody runs them, us included, so this policy does not cover them. It does explain what the Protocol makes public, because that matters to your privacy.
 
-Moor is live on Robinhood Chain. The other chains are not open yet. This policy describes the Interface as it is built today, and we will update it before anything changes.
+Moor is live on Robinhood Chain, Base, Ethereum and BNB Chain. This policy describes the Interface as it is built today, and we will update it before anything changes.
 
 ## Summary
 

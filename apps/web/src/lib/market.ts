@@ -121,9 +121,7 @@ export const startChain = (local = LOCAL_CHAIN): ChainId => (local ? 'local' : C
  */
 const POOL_ASSETS: Record<ChainId, ListedSymbol[]> = {
   ethereum: ['ETH', 'USDC', 'USDT', 'DAI', 'WBTC'],
-  arbitrum: ['ETH', 'USDC', 'USDT', 'DAI', 'WBTC'],
   base: ['ETH', 'USDC', 'USDT', 'DAI'],
-  optimism: ['ETH', 'USDC', 'USDT', 'DAI', 'WBTC'],
   robinhood: ['ETH', 'USDG', ...ROBINHOOD_TOKENS.map((t) => t.symbol)],
   bnb: ['BNB', 'USDC', 'USDT', 'DAI'],
   local: [
@@ -398,15 +396,13 @@ export function allText(n: number) {
  * What Max leaves in the wallet for gas. A deposit on Robinhood Chain costs about 0.00002 ETH (2026-12-27), but wallets
  * turn one down unless it can cover their own highest offer, which is up to 0.0001. A relayer pays for what follows.
  * Ethereum's price can rise tenfold within a day, so it keeps more. On the other chains (2026-12-28) a deposit costs
- * about 0.00004 ETH on Arbitrum, 0.00001 on Base, next to nothing on OP Mainnet and 0.00006 BNB on BNB Chain.
+ * about 0.00001 ETH on Base and 0.00006 BNB on BNB Chain.
  */
 export const DEPOSIT_GAS_RESERVE: Record<ChainId, number> = {
   ethereum: 0.003,
   bnb: 0.0005,
   robinhood: 0.00015,
   base: 0.0001,
-  arbitrum: 0.0002,
-  optimism: 0.0001,
   local: 0.0001,
 };
 

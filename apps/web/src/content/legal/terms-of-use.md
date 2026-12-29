@@ -1,6 +1,6 @@
 # Terms of Use
 
-Last Updated: December 28, 2026
+Last Updated: December 29, 2026
 
 ## Introduction
 
@@ -68,7 +68,7 @@ Nobody from Moor will ever ask for your recovery phrase, your private keys or yo
 
 ### 2.5 Development status
 
-Moor is live on Robinhood Chain. Base, Ethereum, Arbitrum, Optimism and BNB Chain are planned and not open yet. No chain counts as supported until its tests pass. Moor opened on Robinhood Chain after the trusted setup ceremony and before any independent cryptographic review, with no limit on deposit size; you use it at your own risk. Do not send real funds to anything that claims to be Moor on another chain before an announcement at https://github.com/moor-cash.
+Moor is live on Robinhood Chain, Base, Ethereum and BNB Chain, and on no other chain. It opened after the trusted setup ceremony and before any independent cryptographic review, with no limit on deposit size; you use it at your own risk. Do not send real funds to anything that claims to be Moor on another chain unless it has been announced at https://github.com/moor-cash.
 
 ### 2.6 Fees
 

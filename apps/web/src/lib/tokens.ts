@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { erc20Abi, getAddress, type Address, type PublicClient } from 'viem';
+import { CHAINS } from './chains';
 import type { ChainId } from './market';
 
 /**
@@ -23,6 +24,8 @@ const KEY = 'moor:custom-tokens:v1';
 
 type Saved = Partial<Record<ChainId, CustomToken[]>>;
 
+const KNOWN: readonly string[] = [...CHAINS.map(({ id }) => id), 'local'];
+
 let saved: Saved = load();
 const listeners = new Set<() => void>();
 
@@ -32,7 +35,7 @@ function load(): Saved {
     if (!raw || typeof raw !== 'object') return {};
     const out: Saved = {};
     for (const [chain, list] of Object.entries(raw as Record<string, unknown>)) {
-      if (!Array.isArray(list)) continue;
+      if (!Array.isArray(list) || !KNOWN.includes(chain)) continue;
       out[chain as ChainId] = list.filter(isCustomToken);
     }
     return out;

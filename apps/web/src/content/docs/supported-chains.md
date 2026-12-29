@@ -1,6 +1,6 @@
 ---
 title: Supported chains
-description: Where Moor runs today, which chains come next, and what differs between them.
+description: The four EVM chains Moor runs on, the nodes the app asks on each, and what differs between them.
 slug: supported-chains
 group:
 order: 7
@@ -9,15 +9,19 @@ updated: 2026-12-29
 
 # Supported chains
 
-Moor is built for every chain. Robinhood Chain is open today, and the others are not yet: a chain counts as supported only after Moor's tests pass on it.
+Moor runs on four EVM chains: Robinhood Chain, Base, Ethereum and BNB Chain. Deposit, Private Send, Withdraw and Private Swap work the same way on each.
 
-## Order
+## Tokens
 
-1. **Robinhood Chain.** The first network, with no test-network stage first: Deposit, Private Send, Withdraw and Private Swap, for ETH, USDG and any ERC-20 token with a Uniswap v2, v3 or v4 pool there. The app lists ETH, USDG and the most traded tokens there: Bitcoin as cbBTC, Robinhood's stock and fund tokens such as NVDA, AAPL and SPY, and two of the chain's own, PONS and CASHCAT. Any other token is added by pasting its address, and Moor has not checked it.
-2. **Base, Ethereum and BNB Chain.** Next, each with its own pool.
-3. **More chains.** Their order is not fixed yet.
+Each chain takes its own coin and any ERC-20 token with a Uniswap v2, v3 or v4 pool there. The app lists a few on each:
 
-The [trusted setup ceremony](/ceremony) is done. Robinhood Chain opened first, before the independent cryptographic review. See [Security](/docs/security).
+- **Base and Ethereum.** ETH, USDC, USDT and DAI, and WBTC on Ethereum.
+- **BNB Chain.** BNB, USDC, USDT and DAI.
+- **Robinhood Chain.** ETH, USDG and the most traded tokens there: Bitcoin as cbBTC, Robinhood's stock and fund tokens such as NVDA, AAPL and SPY, and two of the chain's own, PONS and CASHCAT.
+
+You can add any other token by pasting its address. Moor has not checked those.
+
+Moor opened after the [trusted setup ceremony](/ceremony) and before the independent cryptographic review. See [Security](/docs/security).
 
 ## The chains
 
@@ -26,13 +30,11 @@ The [trusted setup ceremony](/ceremony) is done. Robinhood Chain opened first, b
 | Robinhood Chain | ETH         | `rpc.mainnet.chain.robinhood.com` |
 | Base            | ETH         | `base-rpc.publicnode.com`         |
 | Ethereum        | ETH         | `ethereum-rpc.publicnode.com`     |
-| Arbitrum        | ETH         | `arb1.arbitrum.io`                |
-| Optimism        | ETH         | `mainnet.optimism.io`             |
 | BNB Chain       | BNB         | `bsc-dataseed.bnbchain.org`       |
 
 On Ethereum the default RPC keeps only recent blocks, so the app reads the pool's history from `eth.api.pocket.network`.
 
-No free node searches old blocks on BNB Chain, so the app finds the pool's transactions there by itself. It asks `rpc.sentio.xyz`, or `56.rpc.thirdweb.com` when that one is busy, how many private notes the pool held at one block and another, which leads it to the blocks that added some. It reads those blocks from BNB Chain's own nodes, under `bnbchain.org`, `defibit.io` and `ninicoin.io`, and the last hour from `bsc-rpc.publicnode.com`, then counts what it read against the pool's contract. The first time you open a private balance in a browser, this takes longer on BNB Chain than on the others. After that the app reads only what is new.
+No free node searches old blocks on BNB Chain. So every release of the app comes with a list of the pool's transactions up to that day, the same for everyone, and the app finds the later ones by itself. It asks `bnb-mainnet.g.alchemy.com`, then `rpc.sentio.xyz` and `56.rpc.thirdweb.com` when that one is busy, how many private notes the pool held at one block and another, which leads it to the blocks that added some. It reads the transactions from BNB Chain's own nodes, under `bnbchain.org`, `defibit.io` and `ninicoin.io`, and the last hour from `bsc-rpc.publicnode.com`. Then it counts what it read against the pool's contract, so a transaction missing from the list does not go unnoticed. The first time you open a private balance in a browser, this can take a few seconds longer on BNB Chain than on the others. After that the app reads only what is new.
 
 If a default RPC does not answer within a few seconds, the app asks a second node, run by someone else. One node answers for balances, prices and transactions, another for the pool's history, which few nodes keep in full:
 
@@ -41,8 +43,6 @@ If a default RPC does not answer within a few seconds, the app asks a second nod
 | Robinhood Chain | `robinhood-rpc.publicnode.com`    | `robinhood.api.pocket.network`     |
 | Base            | `mainnet.base.org`                | `base.api.pocket.network`          |
 | Ethereum        | `eth.api.pocket.network`          | `rpc.mevblocker.io`                |
-| Arbitrum        | `arbitrum-one-rpc.publicnode.com` | `arb-one.api.pocket.network`       |
-| Optimism        | `optimism-rpc.publicnode.com`     | `op.api.pocket.network`            |
 | BNB Chain       | `bsc-rpc.publicnode.com`          | `bsc-rpc.blockreq.com`             |
 
 While no node answers, the app keeps asking and carries on by itself when one does. If the connection drops right after your wallet sends a transaction, the app waits to learn whether it went through, so don't send it again.
@@ -57,7 +57,7 @@ Each new pool starts empty, so early users on a chain have less cover. See [How 
 
 ## The relayer registry
 
-The list of relayers for every chain will live in one registry contract on Robinhood Chain, which the app reads whichever chain you use. Until it is deployed, Moor's own relayer sends private transactions on Robinhood Chain. See [Relayers](/docs/relayers).
+The list of relayers for every chain will live in one registry contract on Robinhood Chain, which the app reads whichever chain you use. Until it is deployed, Moor's own relayer sends private transactions on all four. See [Relayers](/docs/relayers).
 
 ## Chain powers
 

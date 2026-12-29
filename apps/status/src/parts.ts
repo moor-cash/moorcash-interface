@@ -29,8 +29,6 @@ export const NODES = {
   robinhood: ['https://rpc.mainnet.chain.robinhood.com', 'https://robinhood-rpc.publicnode.com'],
   ethereum: ['https://ethereum-rpc.publicnode.com', 'https://eth.api.pocket.network'],
   base: ['https://base-rpc.publicnode.com', 'https://mainnet.base.org'],
-  optimism: ['https://mainnet.optimism.io', 'https://optimism-rpc.publicnode.com'],
-  arbitrum: ['https://arb1.arbitrum.io/rpc', 'https://arbitrum-one-rpc.publicnode.com'],
   bnb: ['https://bsc-dataseed.bnbchain.org', 'https://bsc-rpc.publicnode.com'],
 };
 
@@ -136,8 +134,6 @@ export const LINES: Line[] = [
       network('robinhood', 'Robinhood Chain'),
       network('ethereum', 'Ethereum'),
       network('base', 'Base'),
-      network('optimism', 'Optimism'),
-      network('arbitrum', 'Arbitrum'),
       network('bnb', 'BNB Chain'),
     ],
   },

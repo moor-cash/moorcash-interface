@@ -36,4 +36,4 @@ The app offers private features only. There is no public trading mode.
 
 ## Where things stand
 
-Moor is built for every chain. It is live on Robinhood Chain today, and more will follow. The public [trusted setup ceremony](/ceremony) is done. An independent cryptographic review has not been done yet. See [Supported chains](/docs/supported-chains) and [Security](/docs/security).
+Moor is live on Robinhood Chain, Base, Ethereum and BNB Chain. The public [trusted setup ceremony](/ceremony) is done. An independent cryptographic review has not been done yet. See [Supported chains](/docs/supported-chains) and [Security](/docs/security).

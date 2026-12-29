@@ -11,8 +11,6 @@ const tokenFile = (symbol: Symbol) =>
 
 const CHAIN_FILE: Partial<Record<ChainId, string>> = {
   ethereum: 'eth',
-  arbitrum: 'arb',
-  optimism: 'op',
   bnb: 'bnb',
 };
 
