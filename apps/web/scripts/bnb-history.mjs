@@ -63,13 +63,22 @@ const source = sourceWith(before);
 const head = await patiently(() => source.latestBlock());
 // The newest blocks are read from their logs, list or no list.
 const to = head - BNB_HISTORY.recentBlocks - 1n;
-const list = await patiently(() => source.poolList(to));
-const bytes = encodePoolList(list);
+let list = encodePoolList(await patiently(() => source.poolList(to)));
 
-const reader = sourceWith(bytes);
-await patiently(() => reader.latestBlock());
-await patiently(() => reader.events(startBlock, to));
+// A reader that finds the list wrong searches for everything itself, so it holds another list by the end. That one is
+// then checked in turn.
+for (let left = 3; ; left--) {
+  const reader = sourceWith(list);
+  await patiently(() => reader.latestBlock());
+  await patiently(() => reader.events(startBlock, to));
+  const read = encodePoolList(await patiently(() => reader.poolList(to)));
+  if (Buffer.from(read).equals(list)) break;
+  if (left === 0) throw new Error('The nodes disagree about the pool. Nothing was written.');
+  say('The list was wrong and is searched for again from the start.');
+  list = read;
+}
 
-await writeFile(file, bytes);
-const added = list.transactions.length - decodePoolList(before).transactions.length;
-say(`${list.transactions.length} transactions up to block ${to}, ${added} of them new.`);
+await writeFile(file, list);
+const { transactions } = decodePoolList(list);
+const added = transactions.length - decodePoolList(before).transactions.length;
+say(`${transactions.length} transactions up to block ${to}, ${added} of them new.`);

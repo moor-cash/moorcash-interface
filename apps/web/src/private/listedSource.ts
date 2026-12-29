@@ -9,12 +9,16 @@ const LIST_TIMEOUT_MS = 8_000;
 
 /** Transactions one request asks for. A node that is slow or full is left for the next one soon. */
 const RECEIPTS = { batch: { batchSize: 20 }, timeout: 9_000, retryCount: 1, retryDelay: 300 };
-/** The first of the nodes that know old counts is quick but soon has enough: the next one is asked at once, not later. */
-const QUICK_COUNTS = { timeout: 3_000, retryCount: 0 };
-/** The others turn a long search away now and then, so it waits longer between tries. */
-const COUNTS = { timeout: 9_000, retryCount: 4, retryDelay: 700 };
+/** The nodes that know old counts turn a long search away now and then. The next one is asked at once. */
+const COUNTS = { timeout: 4_000, retryCount: 0 };
+/** When none of them answers, it waits and goes round again. */
+const ROUNDS = { retryCount: 5, retryDelay: 700 };
 
-export async function readPoolList(url: string): Promise<PoolList> {
+/** The list, asked for twice: searching for what is in it takes far longer than a second try. */
+export const readPoolList = (url: string): Promise<PoolList> =>
+  fetchPoolList(url).catch(() => fetchPoolList(url));
+
+async function fetchPoolList(url: string): Promise<PoolList> {
   const response = await fetch(url, {
     credentials: 'omit',
     referrerPolicy: 'no-referrer',
@@ -50,7 +54,10 @@ export function listedSource(
     nodes: nodes.map((node) => createPublicClient({ chain, transport: http(node, RECEIPTS) })),
     past: createPublicClient({
       chain,
-      transport: fallback(countNodes.map((node, i) => http(node, i === 0 ? QUICK_COUNTS : COUNTS))),
+      transport: fallback(
+        countNodes.map((node) => http(node, COUNTS)),
+        ROUNDS,
+      ),
     }),
     client,
     pool,

@@ -31,6 +31,15 @@ describe('the list of a pool’s transactions', () => {
     expect(init).toMatchObject({ credentials: 'omit', referrerPolicy: 'no-referrer' });
   });
 
+  it('is asked for again when the connection drops', async () => {
+    const fetching = vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValueOnce(new Response(new Uint8Array([0, 0, 3, 132])));
+    vi.stubGlobal('fetch', fetching);
+    expect(await readPoolList(URL)).toEqual({ to: 900, transactions: [] });
+  });
+
   it('is no list when the server says it has none', async () => {
     vi.stubGlobal('fetch', () => Promise.resolve(new Response('Nothing yet.', { status: 503 })));
     await expect(readPoolList(URL)).rejects.toThrow('503');
@@ -52,11 +61,12 @@ describe('the list that comes with the app', () => {
 describe('a search for old transactions', () => {
   const POOL = '0x00000000F4CdA3678E4D463cC4173965233A6073';
 
-  it('moves on at once when the quick node turns it away', async () => {
+  /** Asks for blocks without a transaction, with these nodes to count at, and says which were asked and for how long. */
+  async function search(countNodes: string[], busy: (url: string) => boolean) {
     const asked: string[] = [];
     vi.stubGlobal('fetch', (url: string, init: RequestInit) => {
       asked.push(new URL(url).host);
-      if (url.includes('quick')) return Promise.resolve(new Response('', { status: 429 }));
+      if (busy(url)) return Promise.resolve(new Response('', { status: 429 }));
       const { id } = JSON.parse(init.body as string) as { id: number };
       return Promise.resolve(
         Response.json({ jsonrpc: '2.0', id, result: numberToHex(0, { size: 32 }) }),
@@ -70,7 +80,7 @@ describe('a search for old transactions', () => {
         recentNodes: ['https://new.example', 'https://new2.example'],
         recentBlocks: 100n,
         recentPage: 100n,
-        countNodes: ['https://quick.example', 'https://steady.example'],
+        countNodes,
       },
       {
         latestBlock: () => Promise.resolve(5_000n),
@@ -90,7 +100,24 @@ describe('a search for old transactions', () => {
     await source.latestBlock();
     const start = performance.now();
     expect(await source.events(1_000n, 4_000n)).toEqual([]);
-    expect(asked).toEqual(['quick.example', 'steady.example']);
-    expect(performance.now() - start).toBeLessThan(500);
+    return { asked, took: performance.now() - start };
+  }
+
+  it('moves on at once from every node that turns it away', async () => {
+    const { asked, took } = await search(
+      ['https://quick.example', 'https://down.example', 'https://steady.example'],
+      (url) => !url.includes('steady'),
+    );
+    expect(asked).toEqual(['quick.example', 'down.example', 'steady.example']);
+    expect(took).toBeLessThan(500);
+  });
+
+  it('goes round again when all of them are busy', async () => {
+    let answers = 0;
+    const { asked } = await search(
+      ['https://quick.example', 'https://steady.example'],
+      () => ++answers < 3,
+    );
+    expect(asked).toEqual(['quick.example', 'steady.example', 'quick.example']);
   });
 });
