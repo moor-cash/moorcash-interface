@@ -2,6 +2,7 @@ import { moorRelayFeesAbi, moorPoolAbi, moorReserveAbi } from '@moor/contracts';
 import {
   BaseError,
   HttpRequestError,
+  ResponseBodyTooLargeError,
   RpcRequestError,
   getAbiItem,
   getAddress,
@@ -33,6 +34,20 @@ const READS_AT_ONCE = 10;
 /** A range this short is not cut any further: the node refuses it for another reason. */
 const SHORT_RANGE = 1_000n;
 
+/** What a `fetch` that holds only so much says in the node's place, as the message of a JSON-RPC error. */
+export const ANSWER_TOO_LARGE = 'the answer is too large, ask for fewer blocks';
+
+/** Whether an answer was too much to take in, which even a few blocks can be. */
+function isTooLarge(error: unknown): boolean {
+  if (!(error instanceof BaseError)) return false;
+  const answer = error.walk(
+    (e) =>
+      e instanceof ResponseBodyTooLargeError ||
+      (e instanceof RpcRequestError && e.details === ANSWER_TOO_LARGE),
+  );
+  return answer !== null;
+}
+
 /** Whether the node turned a request down for its size, too many blocks or logs, and not for coming too often. */
 function isTooMuch(error: unknown): boolean {
   if (!(error instanceof BaseError)) return false;
@@ -45,6 +60,10 @@ function isTooMuch(error: unknown): boolean {
   return !/rate limit|too many requests/i.test(answer.details);
 }
 
+/** Whether fewer blocks at a time, or fewer contracts, may get what was refused for `length` blocks. */
+const canBeCut = (length: bigint, error: unknown) =>
+  isTooLarge(error) ? length > 0n : length >= SHORT_RANGE && isTooMuch(error);
+
 /** Reads a range of blocks, in halves where the node refuses the whole of it. */
 async function inHalves<T>(
   read: (fromBlock: bigint, toBlock: bigint) => Promise<T[]>,
@@ -54,7 +73,7 @@ async function inHalves<T>(
   try {
     return await read(fromBlock, toBlock);
   } catch (error) {
-    if (toBlock - fromBlock < SHORT_RANGE || !isTooMuch(error)) throw error;
+    if (!canBeCut(toBlock - fromBlock, error)) throw error;
     const middle = (fromBlock + toBlock) / 2n;
     const first = await inHalves(read, fromBlock, middle);
     return [...first, ...(await inHalves(read, middle + 1n, toBlock))];
@@ -108,7 +127,7 @@ export function rpcEventSource(
           client.getLogs({ address, events, fromBlock, toBlock, strict: true }),
         );
       } catch (error) {
-        if (length < SHORT_RANGE || !isTooMuch(error)) throw error;
+        if (!canBeCut(length, error)) throw error;
         tooLongForSeveral = length;
       }
     }

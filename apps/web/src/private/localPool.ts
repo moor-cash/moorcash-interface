@@ -114,6 +114,7 @@ import { isRootChecked, keyRootTag, rememberRootChecked } from './keyRootCheck';
 import { keyRootChainId } from './keyRootChain';
 import { loadKeyRoot, saveKeyRoot } from './keyRootSession';
 import { mainAddressOf, mainDiversifierOf } from './mainAddress';
+import { logFetch } from './logFetch';
 import { steadySource } from './scanSource';
 
 /**
@@ -327,8 +328,12 @@ const SPARE_PAGE = 10_000n;
 /** What a node gets before another one takes over: when it is up, a page of the scan takes well under a second. */
 const BEFORE_SPARE = { timeout: 5_000, retryCount: 3, retryDelay: 300 };
 
+/** For logs: the time goes to an answer that is still coming in, and a node that sends nothing is given up long before. */
+const LOGS = { fetchFn: logFetch(10_000), timeout: 120_000 };
+const LOGS_BEFORE_SPARE = { ...BEFORE_SPARE, ...LOGS, fetchFn: logFetch(BEFORE_SPARE.timeout) };
+
 /** A free node turns away a long first scan now and then, so it waits longer between tries. */
-const PATIENTLY = { retryCount: 6, retryDelay: 500 };
+const PATIENTLY = { ...LOGS, retryCount: 6, retryDelay: 500 };
 
 /** Block headers in one request, and in all under way: what Robinhood Chain's spare node kept up with (2026-12-25). */
 const HEADERS_PER_REQUEST = 50;
@@ -444,7 +449,7 @@ export async function openLocalPool(
     transport:
       chain.historyRpc && byDefault
         ? http(chain.historyRpc, PATIENTLY)
-        : http(rpcUrl, spare === null ? {} : BEFORE_SPARE),
+        : http(rpcUrl, spare === null ? LOGS : LOGS_BEFORE_SPARE),
   });
   const [, otherNode] = asked;
   const headers = otherNode

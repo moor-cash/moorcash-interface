@@ -1,53 +1,120 @@
 import type { PoolEventSource } from '@moor/shielded';
 
-import { firstAnswer } from '../lib/keepAsking';
+import { firstAnswer, isSilence, unanswered } from '../lib/keepAsking';
 
 /** How long the spare node stands in after the main one failed halfway through a scan. */
 const STAND_IN_MS = 60_000;
 
+/**
+ * More of the spare node's pages than it serves one visitor in a row: Robinhood Chain's turned them away after about
+ * forty requests, and a first scan of 400 pages took it a minute and more (2026-12-30).
+ */
+const SPARE_PAGES = 30n;
+/** How long a scan of that many waits for a main node that turns requests down, which passes in a few seconds. */
+const PATIENCE_MS = 12_000;
+const AGAIN_MS = 1_000;
+/** What the main node gets to say where the chain is, after it turned that down and the spare one is too slow. */
+const SECOND_CHANCE_MS = 4_000;
+
 type ScanSource = Required<PoolEventSource>;
+
+interface Scan {
+  node: ScanSource;
+  head: bigint;
+  /** The first block it has yet to read. */
+  from: bigint;
+  /** When the main node began to turn it down, until it answers again. */
+  refusedAt?: number;
+}
+
+/** Turned down by a node that is there. Without a connection, or a word from the node, waiting for it is no use. */
+const isTurnedDown = (e: unknown) => navigator.onLine && unanswered(e) && !isSilence(e);
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
  * The pool's events from the main node, or from the spare one while the main is silent. Two nodes can be some blocks
  * apart, and a scan that took the head from one and the logs from the other could save blocks as read with a payment
- * missing. So the head, which every scan asks for first, picks the node, and the whole scan stays with it. `onAnswer`
- * hears of every head read.
+ * missing. So the head, which every scan asks for first, picks the node, and the whole scan stays with it. The spare
+ * node serves few blocks a request, so a long scan is the main one's for as long as that has only turned some requests
+ * down. `onAnswer` hears of every head read.
  */
 export function steadySource(
   main: ScanSource,
   spare: ScanSource | null,
   onAnswer?: () => void,
 ): ScanSource & { onSpare: () => boolean } {
-  let node = main;
+  let scan: Scan = { node: main, head: 0n, from: 0n };
   let mainFailedAt = -Infinity;
-  const read = <T>(ask: (from: ScanSource) => Promise<T>) => {
-    const from = node;
-    return ask(from).catch((e: unknown) => {
-      mainFailedAt = from === main ? Date.now() : -Infinity;
-      throw e;
-    });
+
+  const tooMuchForSpare = (blocks: bigint) =>
+    spare !== null && main.pageSize > spare.pageSize && blocks > SPARE_PAGES * spare.pageSize;
+
+  /** Whether to ask the main node again for something this scan has not read yet, `left` blocks before its head. */
+  const waitsFor = (of: Scan, left: bigint, e: unknown) => {
+    if (of.node !== main || of !== scan || !tooMuchForSpare(left) || !isTurnedDown(e)) return false;
+    of.refusedAt ??= performance.now();
+    return performance.now() - of.refusedAt < PATIENCE_MS;
   };
+
+  const read = async <T>(
+    from: bigint,
+    ask: (node: ScanSource) => Promise<T>,
+    missCounts = true,
+  ): Promise<T> => {
+    const of = scan;
+    for (;;) {
+      try {
+        const answer = await ask(of.node);
+        delete of.refusedAt;
+        return answer;
+      } catch (e) {
+        if (!waitsFor(of, of.head - from, e)) {
+          if (missCounts) mainFailedAt = of.node === main ? performance.now() : -Infinity;
+          throw e;
+        }
+        await sleep(AGAIN_MS);
+      }
+    }
+  };
+
+  const headOf = async (node: ScanSource) => ({ node, head: await node.latestBlock() });
+
   return {
-    async latestBlock() {
+    async latestBlock(from) {
       const order = !spare
         ? [main]
-        : Date.now() - mainFailedAt < STAND_IN_MS
+        : performance.now() - mainFailedAt < STAND_IN_MS
           ? [spare, main]
           : [main, spare];
-      const first = await firstAnswer(
-        order.map((from) => async () => ({ from, head: await from.latestBlock() })),
+      let turnedDown = false;
+      const asks = order.map(
+        (node) => () =>
+          headOf(node).catch((e: unknown) => {
+            turnedDown ||= node === main && isTurnedDown(e);
+            throw e;
+          }),
       );
-      node = first.from;
+      let first = await firstAnswer(asks);
+      if (turnedDown && from !== undefined && tooMuchForSpare(first.head - from)) {
+        const { node, head } = first;
+        first = await firstAnswer(
+          [() => headOf(main), () => Promise.resolve({ node, head })],
+          SECOND_CHANCE_MS,
+        );
+      }
+      scan = { ...first, from: from ?? first.head };
       onAnswer?.();
       return first.head;
     },
-    events: (fromBlock, toBlock) => read((from) => from.events(fromBlock, toBlock)),
-    isKnownRoot: (root) => read((from) => from.isKnownRoot(root)),
+    events: (fromBlock, toBlock) => read(fromBlock, (node) => node.events(fromBlock, toBlock)),
+    // What a scan has read counts only once this is answered.
+    isKnownRoot: (root) => read(scan.from, (node) => node.isKnownRoot(root)),
     // A node that has dropped old state still serves its logs, so a miss here does not count against it.
-    leafCount: (block) => node.leafCount(block),
+    leafCount: (block) => read(scan.from, (node) => node.leafCount(block), false),
     get pageSize() {
-      return node.pageSize;
+      return scan.node.pageSize;
     },
-    onSpare: () => node === spare,
+    onSpare: () => scan.node === spare,
   };
 }

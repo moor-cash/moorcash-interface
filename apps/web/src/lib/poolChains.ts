@@ -102,10 +102,12 @@ const provingBase = (() => {
 
 /**
  * How each chain's blocks are read. `blocksPerSecond` was measured on 2026-12-24 (Robinhood Chain on 2026-12-15) and
- * `pageSize` is what the node read answers every time, several requests at once (2026-12-25), not its best. The default RPCs of Ethereum and BNB Chain do not
- * serve logs back to the pool's deployment, so those two read them elsewhere. The spare ones were checked on
- * 2026-12-24 to serve every pool's first blocks, at most 10,000 of them a request. No free node does it for BNB Chain at a
- * usable pace (500 blocks a request, and few requests), so its history RPC comes from the build.
+ * `pageSize` is what the node read answers every time, several requests at once (2026-12-25), not its best, but for
+ * Robinhood Chain's: 10,000,000 is all it allows, and it serves four such pages at once (2026-12-30). The default RPCs
+ * of Ethereum and BNB Chain do not serve logs back to the pool's deployment, so those two read them elsewhere. The
+ * spare ones were checked on 2026-12-24 to serve every pool's first blocks, at most 10,000 of them a request. No free
+ * node does it for BNB Chain at a usable pace (500 blocks a request, and few requests), so its history RPC comes from
+ * the build.
  *
  * `confirmations` is what a person waits for, so it is as short as the chain allows: about two seconds where one
  * sequencer orders the blocks or, on BNB Chain, validators make a block final after one more (seen on 2026-12-26), and
@@ -124,7 +126,7 @@ const SCAN: Record<
 > = {
   robinhood: {
     blocksPerSecond: 9.3,
-    pageSize: 2_000_000n,
+    pageSize: 10_000_000n,
     confirmations: 10n,
     spareHistoryRpc: 'https://robinhood.api.pocket.network',
   },

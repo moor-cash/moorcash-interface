@@ -1,6 +1,7 @@
 import { moorPoolAbi, moorReserveAbi } from '@moor/contracts';
 import {
   HttpRequestError,
+  ResponseBodyTooLargeError,
   RpcRequestError,
   encodeAbiParameters,
   encodeEventTopics,
@@ -12,7 +13,7 @@ import {
 import type { Abi, AbiEvent, Address, PublicClient } from 'viem';
 import { describe, expect, it, vi } from 'vitest';
 
-import { rpcEventSource } from '../src/index';
+import { ANSWER_TOO_LARGE, rpcEventSource } from '../src/index';
 import type { HeaderSource, PoolEvent } from '../src/index';
 import { POOL, USDC } from './fake-chain';
 
@@ -245,6 +246,39 @@ describe('events over RPC', () => {
       [1n, 5_000n],
       [5_001n, 10_000n],
     ]);
+  });
+
+  it('come from halves of a range whose answer is too large to take in', async () => {
+    const logs = [spent(1n, 5n), spent(9_999n, 5n)];
+    const { source } = node(logs, {
+      refuses: ({ fromBlock, toBlock }) =>
+        toBlock - fromBlock > 6_000n
+          ? new ResponseBodyTooLargeError({ maxSize: 10, size: 11 })
+          : undefined,
+    });
+    const events = await source.events(1n, 10_000n);
+    expect(events.map((e) => e.blockNumber)).toEqual([1n, 9_999n]);
+  });
+
+  it('come from pieces as short as it takes where so much was logged in few blocks', async () => {
+    const logs = [spent(1n, 5n), spent(7n, 5n), spent(1_000n, 5n)];
+    for (const error of [
+      new ResponseBodyTooLargeError({ maxSize: 10, size: 11 }),
+      refusal(-32602, ANSWER_TOO_LARGE),
+    ]) {
+      const { source } = node(logs, {
+        refuses: ({ fromBlock, toBlock }) => (toBlock - fromBlock > 3n ? error : undefined),
+      });
+      const events = await source.events(1n, 1_000n);
+      expect(events.map((e) => e.blockNumber)).toEqual([1n, 7n, 1_000n]);
+    }
+  });
+
+  it('are given up where a single block is too much', async () => {
+    const error = refusal(-32602, ANSWER_TOO_LARGE);
+    const { source, asked } = node([], { refuses: () => error });
+    await expect(source.events(1n, 8n)).rejects.toBe(error);
+    expect(asked.ranges.length).toBeLessThan(20);
   });
 
   it('are not asked for again in halves when the node is down, busy or refuses a short range', async () => {

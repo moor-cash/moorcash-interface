@@ -92,7 +92,7 @@ export type {
   RelayStatus,
   RelayerListing,
 } from './relayer';
-export { readPoolContext, rpcEventSource } from './rpc';
+export { ANSWER_TOO_LARGE, readPoolContext, rpcEventSource } from './rpc';
 export type { HeaderSource } from './rpc';
 export {
   DEFAULT_CONFIRMATIONS,

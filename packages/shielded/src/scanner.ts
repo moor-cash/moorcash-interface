@@ -114,7 +114,8 @@ interface TransactionScan {
 
 /** The scanner's view of the chain; `rpcEventSource` in rpc.ts reads it over JSON-RPC. */
 export interface PoolEventSource {
-  latestBlock(): Promise<bigint>;
+  /** The chain's head. `from` is the first block still to read, when a scan is about to read up to it. */
+  latestBlock(from?: bigint): Promise<bigint>;
   /**
    * The pool's NullifierSpent, SwapExecuted, NoteCommitted and SurplusNoteCommitted events in [fromBlock, toBlock],
    * with the FeeForwarder's Released and Claimed ones where there is a forwarder and what the pool's reserves logged.
@@ -399,7 +400,7 @@ export class Scanner {
   private async readAhead(): Promise<IncomingPayment[]> {
     const { source, keys, domain } = this.options;
     const from = this.nextBlock;
-    const head = await source.latestBlock();
+    const head = await source.latestBlock(from);
     // Further behind than this, the scan itself has not caught up yet.
     if (head < from || head - from >= this.saveEvery) return [];
     if (this.tree.size === 0 && (await this.leavesAt(head)) === 0) return [];
@@ -529,7 +530,7 @@ export class Scanner {
       await this.checkResumedScan();
       this.storeChecked = true;
     }
-    const head = toBlock ?? (await source.latestBlock()) - this.confirmations;
+    const head = toBlock ?? (await source.latestBlock(this.nextBlock)) - this.confirmations;
     const last = head < this.nextBlock - 1n ? this.nextBlock - 1n : head;
     const settled = last - this.unsettled;
     const result: SyncResult = {
