@@ -15,7 +15,7 @@ Yes, on Robinhood Chain, Base, Ethereum and BNB Chain, for the chain's own coin 
 
 ## Which chains will Moor support?
 
-We want Moor on every chain. Today it runs on Robinhood Chain, Base, Ethereum and BNB Chain, and more will follow. See [Supported chains](/docs/supported-chains).
+Robinhood Chain, Base, Ethereum and BNB Chain. See [Supported chains](/docs/supported-chains).
 
 ## Does Moor hold my money?
 

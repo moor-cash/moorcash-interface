@@ -1,6 +1,6 @@
 ---
 title: Supported chains
-description: Where Moor runs today, the nodes the app asks on each, and what differs between them.
+description: The four EVM chains Moor runs on, the nodes the app asks on each, and what differs between them.
 slug: supported-chains
 group:
 order: 7
@@ -9,7 +9,7 @@ updated: 2026-12-29
 
 # Supported chains
 
-Moor is built for every chain. Today it runs on four: Robinhood Chain, Base, Ethereum and BNB Chain, and more will follow. Deposit, Private Send, Withdraw and Private Swap work the same way on each.
+Moor runs on four EVM chains: Robinhood Chain, Base, Ethereum and BNB Chain. Deposit, Private Send, Withdraw and Private Swap work the same way on each.
 
 ## Tokens
 

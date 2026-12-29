@@ -21,20 +21,10 @@ import { FloatingCoins } from '../home/FloatingCoins';
 import { Term } from '../components/InfoTip';
 import { useReveal } from '../lib/reveal';
 import { Well } from '../components/Well';
-import {
-  CHAINS,
-  decimalsOf,
-  fmt,
-  poolLive,
-  toInput,
-  tokensFor,
-  usdOf,
-  type Symbol,
-} from '../lib/market';
+import { CHAINS, decimalsOf, fmt, toInput, tokensFor, usdOf, type Symbol } from '../lib/market';
 import { prefersReducedMotion } from '../lib/motion';
 import { FlipButton } from '../swap/parts';
 import { Products } from '../home/Products';
-import { reach } from '../home/reach';
 import { Relayer } from '../home/Relayer';
 import { Technology } from '../home/Technology';
 // Last, so it can restyle what the sections above bring with them.
@@ -146,7 +136,8 @@ function useScrollCue() {
   return cue;
 }
 
-const TODAY = reach(CHAINS.filter((c) => poolLive(c.id)).map((c) => c.name));
+const others = CHAINS.filter((c) => c.id !== 'robinhood').map((c) => c.name);
+const OTHER_CHAINS = `${others.slice(0, -1).join(', ')} and ${others.at(-1)}. You pick the network in the token list.`;
 
 function Hero() {
   const cue = useScrollCue();
@@ -200,12 +191,10 @@ function Hero() {
         <p className="home-hero__sub">
           <strong className="home-hero__tag">👻 The Privacy Onchain Marketplace 👻</strong>
           <span>
-            Built to trade any token on every chain.{' '}
-            {TODAY && (
-              <Term tip={TODAY.tip} label="Which chains?">
-                {TODAY.text}
-              </Term>
-            )}
+            Trade any token on {'Robinhood\u00a0Chain'} and{' '}
+            <Term tip={OTHER_CHAINS} label="Which other chains?">
+              {others.length} other chains.
+            </Term>
           </span>
         </p>
       </div>
