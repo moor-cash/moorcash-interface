@@ -1,6 +1,12 @@
 import { toBase58, type SolanaAddress } from '@moor/shielded/solana';
-import { zeroAddress } from 'viem';
-import { solanaRelay, type SolanaRelay, type SolanaTerms } from '../private/solanaRelay';
+import { zeroAddress, type Hex } from 'viem';
+import {
+  SolanaRelayError,
+  solanaRelay,
+  type SolanaEnvelope,
+  type SolanaRelay,
+  type SolanaTerms,
+} from '../private/solanaRelay';
 import { setSolanaRelayers } from './market';
 import { SOLANA_CHAIN } from './solanaChain';
 
@@ -37,4 +43,21 @@ export async function loadSolanaRelayers(): Promise<void> {
         ]
       : [],
   );
+}
+
+/**
+ * Has a relayer write a deposit down, so the wallet signs one small transaction. Null when none does it now and the
+ * wallet has to. Reads the relayers first when nothing has: a deposit can be the first thing on the page to need one.
+ */
+export async function writtenByRelayer(payload: Hex): Promise<SolanaEnvelope | null> {
+  if (listed.length === 0) await loadSolanaRelayers().catch(() => undefined);
+  const [relayer] = listed;
+  if (!relayer) return null;
+  try {
+    return await relayer.relay.prepareDeposit(payload);
+  } catch (e) {
+    // With a reason it is the pool that refuses, and it would refuse the wallet as well.
+    if (e instanceof SolanaRelayError && e.reason !== undefined) throw e;
+    return null;
+  }
 }

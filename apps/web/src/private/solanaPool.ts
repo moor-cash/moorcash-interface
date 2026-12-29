@@ -26,7 +26,6 @@ import {
   TOKEN_ACCOUNT_BYTES,
   TOKEN_PROGRAM,
   TransactionExpiredError,
-  TransactionFailedError,
   WRAPPED_SOL,
   createTokenAccount,
   decodePayload,
@@ -55,8 +54,8 @@ import { silentLine, untilAnswered } from '../lib/keepAsking';
 import { waitText } from '../lib/catchUp';
 import type { Eip1193 } from '../lib/onchain';
 import type { SolanaChain } from '../lib/solanaChain';
-import { solanaRelayers, type SolanaRelayer } from '../lib/solanaRelayers';
-import { solanaWallet } from '../lib/solanaWallet';
+import { solanaRelayers, writtenByRelayer, type SolanaRelayer } from '../lib/solanaRelayers';
+import { solanaWallet, type SolanaWallet } from '../lib/solanaWallet';
 import { fromUnits, toUnits } from '../lib/units';
 import { SOLANA_ADDRESS_HINT } from '../lib/walletAddress';
 import { accountHistory } from './accountHistory';
@@ -263,6 +262,8 @@ export async function openSolanaPool(
       return new Error(`The relayer did not send it: ${e.message}. Nothing was sent.`, {
         cause: e,
       });
+    if (e instanceof TransactionExpiredError)
+      return new Error('The network did not take it in time. Nothing was sent.', { cause: e });
     if (e instanceof SolanaNodeError)
       return new Error(`Can’t reach ${NAME} right now. Nothing was sent.`, { cause: e });
     if (e instanceof RangeError)
@@ -450,9 +451,27 @@ export async function openSolanaPool(
       payload,
       before: paidOut === null ? [createTokenAccount(payer, recipient, mint)] : [],
       beforeCost: paidOut === null ? await rpc.rent(TOKEN_ACCOUNT_BYTES) : 0n,
+      ...(read.kind === KIND.deposit && mint === zeroAddress && { deposits: read.amount }),
       pay: (envelope: Envelope) => transactEnvelope(accounts, metas, envelope, !!swap),
     };
   };
+  const fromOwnWallet = async (
+    tx: PreparedTransaction,
+    payer: SolanaAddress,
+    sign: SolanaWallet['sign'],
+    progress: Progress,
+  ) =>
+    sendFromWallet(
+      {
+        rpc,
+        pool: accounts,
+        payer,
+        sign,
+        isPaid: () => untilAnswered(() => isSpent(tx), asking),
+        ...(await ownPayment(tx, payer)),
+      },
+      progress,
+    );
   const sendOwn = async (
     progress: Progress,
     build: () => Promise<PreparedTransaction>,
@@ -462,17 +481,7 @@ export async function openSolanaPool(
     const { tx, proofSeconds } = await timed(progress, build);
     const payer = fromBase58(from.address);
     try {
-      const { signature } = await sendFromWallet(
-        {
-          rpc,
-          pool: accounts,
-          payer,
-          sign: from.sign,
-          isPaid: () => untilAnswered(() => isSpent(tx), asking),
-          ...(await ownPayment(tx, payer)),
-        },
-        progress,
-      );
+      const { signature } = await fromOwnWallet(tx, payer, from.sign, progress);
       return {
         proofSeconds,
         txHash: signature,
@@ -550,17 +559,22 @@ export async function openSolanaPool(
     isClosed: () => closed,
   });
 
-  /** The wallet's own transaction, small enough for every wallet: it points at the deposit the relayer wrote down. */
+  /**
+   * The wallet's own transaction, small enough for every wallet: it points at the deposit the relayer wrote down. When
+   * no relayer does, the wallet writes it down itself.
+   */
   const sendDeposit = async (tx: PreparedTransaction, progress: Progress) => {
     const from = solanaWallet();
     if (!from) throw new NotPossibleError('Connect your Solana wallet first.');
-    const [relayer] = solanaRelayers();
-    if (!relayer) throw new Error('No relayer can prepare this deposit now. Nothing was sent.');
     progress('Preparing the deposit');
-    const payload = hexToBytes(tx.data);
-    const envelope = await relayer.relay.prepareDeposit(tx.data);
-    const { blockhash, lastValidBlockHeight } = await rpc.blockhash();
     const payer = fromBase58(from.address);
+    const envelope = await writtenByRelayer(tx.data);
+    if (!envelope) {
+      const { signature } = await fromOwnWallet(tx, payer, from.sign, progress);
+      return { txHash: signature, sender: from.address };
+    }
+    const payload = hexToBytes(tx.data);
+    const { blockhash, lastValidBlockHeight } = await rpc.blockhash();
     const message = legacyMessage({
       payer,
       blockhash,
@@ -817,9 +831,7 @@ export async function openSolanaPool(
           return { proofSeconds, ...sent, relayer: null, proofs: 1 };
         } catch (e) {
           builder.release(tx);
-          if (e instanceof TransactionExpiredError)
-            throw new Error('The network did not take it in time. Nothing was sent.', { cause: e });
-          throw e instanceof TransactionFailedError || e instanceof Error ? readable(e) : e;
+          throw readable(e);
         }
       });
     },

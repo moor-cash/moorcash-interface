@@ -36,6 +36,8 @@ type OwnSend = {
   before: readonly Instruction[];
   /** Lamports `before` takes from the wallet. */
   beforeCost: bigint;
+  /** Lamports the payment itself puts into the pool. */
+  deposits?: bigint;
   pay: (envelope: Envelope) => Instruction;
 };
 
@@ -68,7 +70,7 @@ const sol = (lamports: bigint) => (Number(lamports) / 1e9).toFixed(4).replace(/0
  * that empties the envelope again, which is only sent if the payment fails.
  */
 export async function sendFromWallet(
-  { rpc, pool, payer, sign, isPaid, payload, before, beforeCost, pay }: OwnSend,
+  { rpc, pool, payer, sign, isPaid, payload, before, beforeCost, deposits = 0n, pay }: OwnSend,
   progress: (text: string) => void,
 ): Promise<{ signature: string; settled: Promise<void> }> {
   const nonce = crypto.getRandomValues(new BigUint64Array(1))[0]!;
@@ -107,9 +109,9 @@ export async function sendFromWallet(
     SPENT_ACCOUNTS * spentRent +
     beforeCost +
     BigInt(pieces.length + 1 + advances) * (SIGNATURE_LAMPORTS + PRIORITY_LAMPORTS);
-  if (balance < needed)
+  if (balance < needed + deposits)
     throw new NotPossibleError(
-      `Your Solana wallet needs about ${sol(needed)} SOL to send this itself. Most of it comes back.`,
+      `Your Solana wallet needs about ${sol(needed)} SOL ${deposits ? 'besides what you deposit' : 'to send this itself'}. Most of it comes back.`,
     );
 
   for (let ask = 1; ; ask++) {

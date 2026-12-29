@@ -213,6 +213,14 @@ describe('A private transaction sent by the wallet itself', () => {
     expect(sign).not.toHaveBeenCalled();
   });
 
+  it('counts the SOL of a deposit too, and does not say that it comes back', async () => {
+    node.balance = 1_000_000_000n;
+    await expect(send({ deposits: 990_000_000n })).rejects.toThrow(
+      /needs about 0\.02\d* SOL besides what you deposit/,
+    );
+    expect(sign).not.toHaveBeenCalled();
+  });
+
   it('asks again when the yes came too late for its block', async () => {
     sign.mockImplementationOnce((transactions: Uint8Array[]) => {
       node.stale = true;
