@@ -87,8 +87,13 @@ export const silentLine = (network: string) =>
 /** The app stopped waiting before any node answered. */
 export class NoAnswerError extends Error {}
 
-/** Named as viem names them, so that telling them apart does not pull viem into the first page load. */
-const SILENCE = new Set(['HttpRequestError', 'TimeoutError', 'LimitExceededRpcError']);
+/** Named as viem and @moor/shielded name them, so that telling them apart pulls neither into the first page load. */
+const SILENCE = new Set([
+  'HttpRequestError',
+  'TimeoutError',
+  'LimitExceededRpcError',
+  'HistoryError',
+]);
 
 /** Some nodes put a call that reverted or ran out of gas under the code or the status for their own failures. */
 const REFUSED = /revert|out of gas/i;

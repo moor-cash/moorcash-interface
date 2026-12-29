@@ -114,6 +114,7 @@ import { isRootChecked, keyRootTag, rememberRootChecked } from './keyRootCheck';
 import { keyRootChainId } from './keyRootChain';
 import { loadKeyRoot, saveKeyRoot } from './keyRootSession';
 import { mainAddressOf, mainDiversifierOf } from './mainAddress';
+import { listedSource } from './listedSource';
 import { steadySource } from './scanSource';
 
 /**
@@ -438,13 +439,13 @@ export async function openLocalPool(
     }),
   });
   const byDefault = rpcUrl === chain.rpc;
-  const spare = byDefault ? chain.spareHistoryRpc : null;
+  const listed = byDefault ? chain.listed : null;
+  const [logNode, spare] =
+    listed?.recentNodes ??
+    (byDefault ? [chain.historyRpc ?? rpcUrl, chain.spareHistoryRpc] : [rpcUrl, null]);
   const logClient = createPublicClient({
     chain: network,
-    transport:
-      chain.historyRpc && byDefault
-        ? http(chain.historyRpc, PATIENTLY)
-        : http(rpcUrl, spare === null ? {} : BEFORE_SPARE),
+    transport: http(logNode, spare === null ? {} : BEFORE_SPARE),
   });
   const [, otherNode] = asked;
   const headers = otherNode
@@ -512,7 +513,7 @@ export async function openLocalPool(
   });
   // What a user's own node serves is not known, and a refused page is read in halves from the start, so it gets less.
   const { pageSize, saveEvery } = chain;
-  const source = steadySource(
+  const steady = steadySource(
     eventsFrom(logClient, byDefault || pageSize < saveEvery ? pageSize : saveEvery),
     spare === null
       ? null
@@ -522,6 +523,15 @@ export async function openLocalPool(
         ),
     () => onStep('reading'),
   );
+  const source: PoolEventSource = listed
+    ? listedSource(listed, steady, {
+        chain: network,
+        client: patient,
+        pool: pool.address,
+        forwarder: chain.feeForwarder ?? undefined,
+        startBlock: chain.fromBlock,
+      })
+    : steady;
   const notes = workerNoteFinder({
     spawn: () => new Worker(new URL('./notes.worker.ts', import.meta.url), { type: 'module' }),
     workers: NOTE_WORKERS,
@@ -529,7 +539,7 @@ export async function openLocalPool(
   });
   // Pages read before the connection went are saved, so each try goes on from there.
   const { store, scanner } = await untilAnswered(
-    () => openScan(keys, pool.domain, source, notes.find, storeOptions, chain, source.onSpare),
+    () => openScan(keys, pool.domain, source, notes.find, storeOptions, chain, steady.onSpare),
     { wanted, onMiss: () => onSilent() },
   );
   const withdrawals = await WithdrawalLog.open(storeOptions);

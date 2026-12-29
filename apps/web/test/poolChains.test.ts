@@ -37,13 +37,23 @@ describe('pool chains', () => {
     expect((await builtWith({ VITE_MOOR_POOL_BASE: POOL })).open).toEqual([]);
   });
 
-  it('keeps BNB Chain closed until the build names a node that serves its history', async () => {
-    expect((await builtWith(pools('BNB'))).open).toEqual([]);
+  it('reads BNB Chain by a list where the build names one, and searches where it does not', async () => {
+    const plain = await builtWith(pools('BNB'));
+    expect(plain.open).toEqual(['bnb']);
+    expect(plain.poolChain('bnb')?.listed?.url).toBeNull();
+    vi.resetModules();
     const { poolChain } = await builtWith({
       ...pools('BNB'),
-      VITE_MOOR_HISTORY_RPC_BNB: 'https://node.example/key',
+      VITE_MOOR_HISTORY_LIST_BNB: 'https://list.example/bnb',
     });
-    expect(poolChain('bnb')?.historyRpc).toBe('https://node.example/key');
+    expect(poolChain('bnb')?.listed?.url).toBe('https://list.example/bnb');
+  });
+
+  it('reads every other chain by its logs', async () => {
+    const { poolChain, open } = await builtWith(
+      pools('ROBINHOOD', 'ETHEREUM', 'BASE', 'OPTIMISM', 'ARBITRUM'),
+    );
+    expect(open.map((id) => poolChain(id)!.listed)).toEqual([null, null, null, null, null]);
   });
 
   it('gives each chain the fee forwarder the build names for it, and only that one', async () => {
@@ -58,10 +68,9 @@ describe('pool chains', () => {
   });
 
   it('lets new money be spent after about two seconds, one block on Ethereum, and saves a minute later', async () => {
-    const { poolChain, open } = await builtWith({
-      ...pools('ROBINHOOD', 'ETHEREUM', 'BASE', 'OPTIMISM', 'ARBITRUM', 'BNB'),
-      VITE_MOOR_HISTORY_RPC_BNB: 'https://node.example/key',
-    });
+    const { poolChain, open } = await builtWith(
+      pools('ROBINHOOD', 'ETHEREUM', 'BASE', 'OPTIMISM', 'ARBITRUM', 'BNB'),
+    );
     expect(open).toHaveLength(6);
     expect(poolChain('ethereum')?.confirmations).toBe(1n);
     for (const id of open) {
@@ -75,10 +84,9 @@ describe('pool chains', () => {
   });
 
   it('gives every chain its own coin, tokens and venue', async () => {
-    const { poolChain, open } = await builtWith({
-      ...pools('ROBINHOOD', 'ETHEREUM', 'BASE', 'OPTIMISM', 'ARBITRUM', 'BNB'),
-      VITE_MOOR_HISTORY_RPC_BNB: 'https://node.example/key',
-    });
+    const { poolChain, open } = await builtWith(
+      pools('ROBINHOOD', 'ETHEREUM', 'BASE', 'OPTIMISM', 'ARBITRUM', 'BNB'),
+    );
     expect(open).toHaveLength(6);
     const chains = open.map((id) => poolChain(id)!);
     expect(new Set(chains.map((c) => c.chainId)).size).toBe(6);

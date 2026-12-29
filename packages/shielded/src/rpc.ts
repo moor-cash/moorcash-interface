@@ -1,30 +1,19 @@
-import { moorRelayFeesAbi, moorPoolAbi, moorReserveAbi } from '@moor/contracts';
-import {
-  BaseError,
-  HttpRequestError,
-  RpcRequestError,
-  getAbiItem,
-  getAddress,
-  hexToBytes,
-  parseEventLogs,
-  zeroAddress,
-} from 'viem';
-import type { AbiEvent, Address, Hex, PublicClient } from 'viem';
+import { moorPoolAbi } from '@moor/contracts';
+import { BaseError, HttpRequestError, RpcRequestError, getAddress, parseEventLogs } from 'viem';
+import type { AbiEvent, Address, PublicClient } from 'viem';
 
 import { evmChain } from './chain';
 import { inTurns } from './pace';
+import {
+  payoutLogs,
+  poolEvent,
+  poolLogs,
+  reserveEvent,
+  reserveLogs,
+  reserveTokens,
+} from './pool-logs';
 import type { PoolEvent, PoolEventSource } from './scanner';
 import type { PoolContext } from './tx';
-
-const nullifierSpent = getAbiItem({ abi: moorPoolAbi, name: 'NullifierSpent' });
-const noteCommitted = getAbiItem({ abi: moorPoolAbi, name: 'NoteCommitted' });
-const swapExecuted = getAbiItem({ abi: moorPoolAbi, name: 'SwapExecuted' });
-const surplusNoteCommitted = getAbiItem({ abi: moorPoolAbi, name: 'SurplusNoteCommitted' });
-const released = getAbiItem({ abi: moorRelayFeesAbi, name: 'Released' });
-const claimed = getAbiItem({ abi: moorRelayFeesAbi, name: 'Claimed' });
-const deposited = getAbiItem({ abi: moorReserveAbi, name: 'Deposited' });
-const paid = getAbiItem({ abi: moorReserveAbi, name: 'Paid' });
-const feeAccrued = getAbiItem({ abi: moorReserveAbi, name: 'FeeAccrued' });
 
 /** Requests for logs, and small ones such as a block header, under way at the same time. */
 const LOGS_AT_ONCE = 4;
@@ -124,49 +113,12 @@ export function rpcEventSource(
     return parseEventLogs({ abi: events, logs: logs.flat(), strict: true });
   };
 
-  /** Token by reserve. A reserve never changes, so only tokens not seen yet are looked up. */
-  const reserves = new Map<Address, Address>();
-  const readReserves = async () => {
-    if (reserves.size === 0) {
-      const native = await client.readContract({ ...readPool, functionName: 'nativeReserve' });
-      reserves.set(getAddress(native), zeroAddress);
-    }
-    const known = new Set(reserves.values());
-    const tokens = await client.readContract({ ...readPool, functionName: 'tokens' });
-    await Promise.all(
-      tokens
-        .map((token) => getAddress(token))
-        .filter((token) => !known.has(token))
-        .map(async (token) => {
-          const reserve = await readTurn(() =>
-            client.readContract({ ...readPool, functionName: 'reserveOf', args: [token] }),
-          );
-          if (reserve !== zeroAddress) reserves.set(getAddress(reserve), token);
-        }),
-    );
-    return [...reserves.keys()];
-  };
+  const readReserves = reserveTokens(client, pool, readTurn);
 
   const reserveEvents = async (fromBlock: bigint, toBlock: bigint): Promise<PoolEvent[]> => {
-    const logs = await logsOf(
-      await readReserves(),
-      [deposited, paid, feeAccrued],
-      fromBlock,
-      toBlock,
-    );
-    return logs.map((log): PoolEvent => {
-      const event = {
-        type: 'reserve' as const,
-        ...positionOf(log),
-        token: reserves.get(getAddress(log.address))!,
-        amount: log.args.amount,
-      };
-      if (log.eventName === 'Deposited') {
-        return { ...event, move: 'deposited', account: log.args.from };
-      }
-      if (log.eventName === 'Paid') return { ...event, move: 'paid', account: log.args.to };
-      return { ...event, move: 'fee' };
-    });
+    const reserves = await readReserves();
+    const logs = await logsOf([...reserves.keys()], reserveLogs, fromBlock, toBlock);
+    return logs.map((log) => reserveEvent(log, reserves.get(getAddress(log.address))!));
   };
 
   /**
@@ -201,56 +153,11 @@ export function rpcEventSource(
     async events(fromBlock, toBlock) {
       const logs = await logsOf(
         forwarder ? [pool, forwarder] : [pool],
-        [
-          nullifierSpent,
-          swapExecuted,
-          noteCommitted,
-          surplusNoteCommitted,
-          ...(forwarder ? [released, claimed] : []),
-        ],
+        forwarder ? [...poolLogs, ...payoutLogs] : poolLogs,
         fromBlock,
         toBlock,
       );
-      const events = logs.map((log): PoolEvent => {
-        const position = positionOf(log);
-        if (log.eventName === 'Released' || log.eventName === 'Claimed') {
-          return { type: 'settled', ...position, account: log.args.account };
-        }
-        if (log.eventName === 'NullifierSpent') {
-          return { type: 'nullifier', ...position, nullifier: log.args.nullifier };
-        }
-        if (log.eventName === 'SwapExecuted') {
-          const { tokenIn, tokenOut, amountIn, amountOut, minOut, swapFee } = log.args;
-          return {
-            type: 'swap',
-            ...position,
-            tokenIn,
-            tokenOut,
-            amountIn,
-            amountOut,
-            minOut,
-            swapFee,
-          };
-        }
-        if (log.eventName === 'SurplusNoteCommitted') {
-          return {
-            type: 'surplus',
-            ...position,
-            leafIndex: Number(log.args.leafIndex),
-            commitment: log.args.commitment,
-            value: log.args.value,
-            assetId: log.args.assetId,
-            ciphertext: hexToBytes(log.args.ciphertext),
-          };
-        }
-        return {
-          type: 'commitment',
-          ...position,
-          leafIndex: Number(log.args.leafIndex),
-          commitment: log.args.commitment,
-          ciphertext: hexToBytes(log.args.ciphertext),
-        };
-      });
+      const events = logs.map(poolEvent);
       if (events.length === 0) return events;
       return withTimes([...events, ...(await reserveEvents(fromBlock, toBlock))]);
     },
@@ -269,19 +176,6 @@ export function rpcEventSource(
       ),
   };
 }
-
-const positionOf = (log: {
-  blockNumber: bigint;
-  logIndex: number;
-  transactionHash: Hex;
-  blockTimestamp?: bigint | null | undefined;
-}) => ({
-  blockNumber: log.blockNumber,
-  logIndex: log.logIndex,
-  transactionHash: log.transactionHash,
-  // Zero is how a node says it does not know.
-  ...(log.blockTimestamp && { blockTimestamp: log.blockTimestamp }),
-});
 
 /** Reads the deployment facts a transaction binds; the chain id is the one the pool computed its domain for. */
 export async function readPoolContext(client: PublicClient, pool: Address): Promise<PoolContext> {
