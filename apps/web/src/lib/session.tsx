@@ -27,7 +27,7 @@ import { startSeeing, useNewMoney } from './newMoney';
 import { keepAsking, untilAnswered } from './keepAsking';
 import type { Move } from './portfolioHistory';
 import { shortHex } from './address';
-import { afterWork, busyWith, holdWhile } from './busy';
+import { afterWork, holdWhile, keepPage } from './busy';
 import {
   NETWORKS,
   gasPrice,
@@ -216,7 +216,8 @@ type Session = {
   reopening?: boolean | undefined;
   /**
    * The private balances are opening one network after another, so a total would come up short. Ends for good once all
-   * are in or a slow one has been waited for long enough: a figure shown is never taken back.
+   * are in or a slow one has been waited for long enough. A figure that was shown is taken back only while two nodes
+   * tell the balance differently.
    */
   privateComing?: boolean;
   /** Scans this chain's pool again and shows what it found; returns the number of new notes. */
@@ -339,6 +340,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [reopening, setReopening] = useState('');
   const [privateComing, setPrivateComing] = useState(false);
   const comingFor = useRef(-1);
+  /** Chains whose balance was closed because its figures were in doubt, until they are open again. */
+  const [doubted, setDoubted] = useState<ReadonlySet<ChainId>>(new Set());
   const openAgain = useRef<(id: ChainId) => Promise<void>>(() => Promise.resolve());
   /** Closes the balance on screen. The sealed root stays, so the same wallet opens it again without signing. */
   const closePools = useCallback(() => {
@@ -354,6 +357,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setMoves({});
     setArriving([]);
     setPrivateComing(false);
+    setDoubted(new Set());
   }, []);
   /** Takes one chain's balance off the screen, from where it opens again by itself. */
   const closePool = useCallback((id: ChainId) => {
@@ -363,6 +367,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     };
     reopened.current = '';
     opened.current.delete(id);
+    setDoubted((all) => new Set(all).add(id));
     setPools(without);
     setAddresses(without);
     setPaidNames(without);
@@ -787,8 +792,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
             if (!shown || epoch.current !== started) return;
             shown = false;
             closePool(id);
-            // The one on screen opens again as on a new visit, which shows how far it is.
-            if (now.current.chain !== id) void openAgain.current(id).catch(() => undefined);
+            void openAgain.current(id).catch(() => undefined);
           };
           const pool = await openLocalPool(target, p, owner, relayers, rpcUrl, relayRouter, {
             wanted,
@@ -836,6 +840,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         })().finally(() => {
           onStep(null);
           settled = true;
+          if (epoch.current === started)
+            setDoubted((all) =>
+              all.has(id) ? new Set([...all].filter((one) => one !== id)) : all,
+            );
           if (inFlight.current[place] === run) delete inFlight.current[place];
           // The engine seals the root once the wallet signs; a lock that came first must win.
           if (locks.current !== locksBefore) clearKeyRoot(owner);
@@ -845,7 +853,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       };
       // The chain on screen first: it asks for the signature if this browser holds no sealed root.
       if (!opened.current.has(first))
-        await busyWith(openOne(first, ask)).catch((e: unknown) => {
+        await keepPage(openOne(first, ask)).catch((e: unknown) => {
           arrived();
           throw e;
         });
@@ -881,7 +889,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       switchNetwork: () => {
         const p = injected();
         if (!p) return;
-        busyWith(switchWalletChain(p, chain, chainOf(chain).name, chainOf(chain).native))
+        keepPage(switchWalletChain(p, chain, chainOf(chain).name, chainOf(chain).native))
           .then(() => notify(`Wallet switched to ${chainOf(chain).name}`))
           .catch(() => notify("Your wallet didn't switch networks.", 'error'));
       },
@@ -978,7 +986,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         // A wallet can answer an older request late, or refuse a second one while the first is still open in it.
         const attempt = ++connectAttempt.current;
         const latest = () => attempt === connectAttempt.current;
-        busyWith(requestAccount(p))
+        keepPage(requestAccount(p))
           .then((a) => {
             if (!a) return;
             setConnectError('');
@@ -1038,7 +1046,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       },
       opening: opening[chain] ?? null,
       reopening: !here && !!account && reopening === reopeningId(chain, account, settings.rpc),
-      privateComing,
+      privateComing: privateComing || doubted.size > 0,
       arriving: arriving.filter((a) => a.chain === chain),
       expectArrival: (a) => setArriving((l) => [...l, a]),
     }),
@@ -1075,6 +1083,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       reopening,
       returning,
       privateComing,
+      doubted,
       showLocal,
       arriving,
     ],

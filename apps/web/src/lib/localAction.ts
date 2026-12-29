@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { waitingEntryId } from './activityFacts';
-import { busyWith } from './busy';
+import { keepPage } from './busy';
 import { scannedPast, waitIsLong, waitText } from './catchUp';
 import { LOCAL_CHAIN } from './localChain';
 import { useSession, type ActivityFacts, type NewActivity } from './session';
@@ -67,7 +67,7 @@ export function useLocalAction() {
       throw e;
     });
     setDone(result);
-    void busyWith(readBack(localPool, result, entry, before)).catch(() => undefined);
+    void keepPage(readBack(localPool, result, entry, before)).catch(() => undefined);
   };
   /** Brings the balances and the history up to an action that went through. */
   const readBack = async (

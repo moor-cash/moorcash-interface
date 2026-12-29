@@ -243,6 +243,41 @@ describe('the pool of the chain on screen', () => {
       expect(state.signs).toBe(0);
     });
 
+    it('closes a second one while the first is still on its way back', async () => {
+      const open = await bothOpen();
+      const before = state.answered.length;
+      act(() => state.doubt.get('robinhood')!());
+      await waitFor(() => expect(state.answered.length).toBeGreaterThan(before));
+      expect(chains()).toBe('base');
+      act(() => state.doubt.get('base')!());
+      expect(chains()).toBe('');
+      await open();
+      await waitFor(() => expect(chains()).toBe('base,robinhood'));
+    });
+
+    it.each(['robinhood', 'base'])('keeps totals waiting until %s is back', async (doubted) => {
+      const open = await bothOpen();
+      const waits = () => screen.getByTestId('coming').textContent;
+      await waitFor(() => expect(waits()).toBe('false'));
+      act(() => state.doubt.get(doubted)!());
+      expect(waits()).toBe('true');
+      await open();
+      await waitFor(() => expect(waits()).toBe('false'));
+    });
+
+    it.each(['robinhood', 'base'])(
+      'gives up on %s when it cannot open unasked',
+      async (doubted) => {
+        const open = await bothOpen();
+        await open();
+        state.sealed = false;
+        act(() => state.doubt.get(doubted)!());
+        await waitFor(() => expect(screen.getByTestId('coming').textContent).toBe('false'));
+        expect(chains()).toBe(doubted === 'base' ? 'robinhood' : 'base');
+        expect(state.signs).toBe(0);
+      },
+    );
+
     it('does so again and again', async () => {
       const open = await bothOpen();
       await open();
