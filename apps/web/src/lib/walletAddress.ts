@@ -31,7 +31,7 @@ const evm: WalletWriting = {
 /** What a glance at the letters cannot say, the engine does: see `useRecipient` (swap/recipient.ts). */
 export const SOLANA_ADDRESS_HINT = {
   format: 'A Solana address is 32 to 44 letters and digits.',
-  notWallet: 'That address belongs to a program or a token account. Paste a wallet address.',
+  notWallet: 'No wallet has this address. Look for a typo, and don’t use a token account.',
 };
 
 const solana: WalletWriting = {
