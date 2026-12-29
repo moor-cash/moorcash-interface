@@ -37,6 +37,21 @@ export type SwapVenue =
       pons?: { factory: `0x${string}`; hook: `0x${string}` };
     };
 
+/** How the pool's history is read on a chain whose free nodes do not search old logs (private/listedSource.ts). */
+export interface ListedHistory {
+  /** Where a list of the pool's transactions is served, which saves the search for them. Null where nobody serves one. */
+  url: string | null;
+  /** Nodes that return any transaction they are named. */
+  nodes: string[];
+  /** Two operators' nodes that do search the last `recentBlocks`. */
+  recentNodes: [string, string];
+  recentBlocks: bigint;
+  /** The most of them both nodes serve in one request. */
+  recentPage: bigint;
+  /** Nodes that know how many leaves the pool had at any block, which is what the search goes by. */
+  countNodes: string[];
+}
+
 export type PoolChain = {
   id: ChainId;
   name: string;
@@ -52,6 +67,8 @@ export type PoolChain = {
   historyRpc: string | null;
   /** Another operator's node with the pool's whole history, for scans the first one does not answer. Null has none. */
   spareHistoryRpc: string | null;
+  /** Set where no free node serves the history, so it is searched while the default RPC is in use. */
+  listed: ListedHistory | null;
   pool: `0x${string}`;
   /** The pool's deployment block: the scan starts there. */
   fromBlock: bigint;
@@ -102,10 +119,13 @@ const provingBase = (() => {
 
 /**
  * How each chain's blocks are read. `blocksPerSecond` was measured on 2026-12-24 (Robinhood Chain on 2026-12-15) and
- * `pageSize` is what the node read answers every time, several requests at once (2026-12-25), not its best. The default RPCs of Ethereum and BNB Chain do not
- * serve logs back to the pool's deployment, so those two read them elsewhere. The spare ones were checked on
- * 2026-12-24 to serve every pool's first blocks, at most 10,000 of them a request. No free node does it for BNB Chain at a
- * usable pace (500 blocks a request, and few requests), so its history RPC comes from the build.
+ * `pageSize` is what the node read answers every time, several requests at once (2026-12-25), not its best. Ethereum's
+ * refuses one such page in four, and reading those in halves is still several times quicker than short pages
+ * (2026-12-29). The default RPCs of Ethereum and BNB Chain do not serve logs back to the pool's deployment, so those two
+ * read them elsewhere. The spare ones were checked on 2026-12-24, Ethereum's on 2026-12-29, to serve every pool's first
+ * blocks, at most 10,000 of them a request. No free node does it for BNB Chain at a usable pace (500 blocks a request,
+ * and few requests), so its history is searched (`BNB_HISTORY`): about 140 transactions in half a minute, then 125 a
+ * minute, which is all the node that knows old counts takes from one address.
  *
  * `confirmations` is what a person waits for, so it is as short as the chain allows: about two seconds where one
  * sequencer orders the blocks or, on BNB Chain, validators make a block final after one more (seen on 2026-12-26), and
@@ -130,9 +150,10 @@ const SCAN: Record<
   },
   ethereum: {
     blocksPerSecond: 1 / 12,
-    pageSize: 1_000n,
+    pageSize: 10_000n,
     confirmations: 1n,
     historyRpc: 'https://eth.api.pocket.network',
+    spareHistoryRpc: 'https://rpc.mevblocker.io',
   },
   base: {
     blocksPerSecond: 5,
@@ -156,8 +177,26 @@ const SCAN: Record<
     blocksPerSecond: 2.2,
     pageSize: 10_000n,
     confirmations: 4n,
-    historyRpc: httpsUrl(env.VITE_MOOR_HISTORY_RPC_BNB),
   },
+};
+
+/**
+ * What answered on 2026-12-29: BNB Chain's own nodes return any transaction by its hash, a year old and older, a
+ * thousand in one or two seconds between them. The recent ones serve the last 9,000 blocks, more than an hour.
+ */
+const BNB_HISTORY: Omit<ListedHistory, 'url'> = {
+  nodes: [
+    'https://bsc-dataseed.bnbchain.org',
+    'https://bsc-dataseed1.defibit.io',
+    'https://bsc-dataseed1.ninicoin.io',
+    'https://bsc-dataseed2.bnbchain.org',
+    'https://bsc-dataseed2.defibit.io',
+    'https://bsc-dataseed2.ninicoin.io',
+  ],
+  recentNodes: ['https://bsc-rpc.publicnode.com', 'https://bsc-rpc.blockreq.com'],
+  recentBlocks: 8_000n,
+  recentPage: 4_000n,
+  countNodes: ['https://rpc.sentio.xyz/bsc', 'https://56.rpc.thirdweb.com'],
 };
 
 /** What the scan saves is about a minute old. A wallet closed before that reads the minute again. */
@@ -172,8 +211,7 @@ function deployed(id: LiveChainId): PoolChain | null {
   const pool = address(env[`VITE_MOOR_POOL_${key}`]);
   const fromBlock = block(env[`VITE_MOOR_POOL_${key}_BLOCK`]);
   if (!pool || fromBlock === null || !provingBase) return null;
-  // Without a history RPC a private balance could never be read in full there, so the chain stays closed.
-  if (id === 'bnb' && !SCAN.bnb.historyRpc) return null;
+  const listUrl = id === 'bnb' ? httpsUrl(env.VITE_MOOR_HISTORY_LIST_BNB) : null;
   const { name, native } = CHAINS.find((c) => c.id === id)!;
   const {
     blocksPerSecond,
@@ -190,6 +228,7 @@ function deployed(id: LiveChainId): PoolChain | null {
     rpc: NETWORKS[id].rpc,
     historyRpc,
     spareHistoryRpc,
+    listed: id === 'bnb' ? { url: listUrl, ...BNB_HISTORY } : null,
     pool,
     fromBlock,
     tokens: tokensOn(id),
@@ -222,6 +261,7 @@ function local(chain: LocalChain): PoolChain {
     rpc: chain.rpc,
     historyRpc: null,
     spareHistoryRpc: null,
+    listed: null,
     pool: chain.pool,
     fromBlock: chain.fromBlock,
     tokens: tokensOn('local'),

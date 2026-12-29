@@ -29,7 +29,9 @@ The [trusted setup ceremony](/ceremony) is done. Robinhood Chain opened first, b
 | Optimism        | ETH         | `mainnet.optimism.io`             |
 | BNB Chain       | BNB         | `bsc-dataseed.bnbchain.org`       |
 
-On Ethereum the default RPC keeps only recent blocks, so the app reads the pool's history from `eth.api.pocket.network`. BNB Chain has the same limit, and the node for it will be named here before that chain opens.
+On Ethereum the default RPC keeps only recent blocks, so the app reads the pool's history from `eth.api.pocket.network`.
+
+No free node searches old blocks on BNB Chain, so the app finds the pool's transactions there by itself. It asks `rpc.sentio.xyz`, or `56.rpc.thirdweb.com` when that one is busy, how many private notes the pool held at one block and another, which leads it to the blocks that added some. It reads those blocks from BNB Chain's own nodes, under `bnbchain.org`, `defibit.io` and `ninicoin.io`, and the last hour from `bsc-rpc.publicnode.com`, then counts what it read against the pool's contract. The first time you open a private balance in a browser, this takes longer on BNB Chain than on the others. After that the app reads only what is new.
 
 If a default RPC does not answer within a few seconds, the app asks a second node, run by someone else. One node answers for balances, prices and transactions, another for the pool's history, which few nodes keep in full:
 
@@ -37,10 +39,10 @@ If a default RPC does not answer within a few seconds, the app asks a second nod
 | --------------- | --------------------------------- | ---------------------------------- |
 | Robinhood Chain | `robinhood-rpc.publicnode.com`    | `robinhood.api.pocket.network`     |
 | Base            | `mainnet.base.org`                | `base.api.pocket.network`          |
-| Ethereum        | `eth.api.pocket.network`          | None                               |
+| Ethereum        | `eth.api.pocket.network`          | `rpc.mevblocker.io`                |
 | Arbitrum        | `arbitrum-one-rpc.publicnode.com` | `arb-one.api.pocket.network`       |
 | Optimism        | `optimism-rpc.publicnode.com`     | `op.api.pocket.network`            |
-| BNB Chain       | `bsc-rpc.publicnode.com`          | None                               |
+| BNB Chain       | `bsc-rpc.publicnode.com`          | `bsc-rpc.blockreq.com`             |
 
 While no node answers, the app keeps asking and carries on by itself when one does. If the connection drops right after your wallet sends a transaction, the app waits to learn whether it went through, so don't send it again.
 
