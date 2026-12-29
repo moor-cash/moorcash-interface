@@ -1808,8 +1808,12 @@ export async function openLocalPool(
     priceRelayFee: async (relayFee: number, ...of: LocalToken[]) => {
       await Promise.all(of.map((token) => priceFeeIn(token, wei(relayFee))));
     },
-    /** The most of `token` one action can take, once the relayer fees it has to pay from it are left behind. */
+    /**
+     * The most of `token` one action can take, once the relayer fees it has to pay from it are left behind. None of a
+     * token this chain does not have: a form still names the last network's in the pass where the network changes.
+     */
     spendable: (kind: 'send' | 'withdraw' | 'swap', token: LocalToken, relayFee = 0): number => {
+      if (!tokens().includes(token)) return 0;
       const balance = scanner.balance(assetOf(token));
       const notes = scanner.notes().filter((n) => n.note.assetId === assetOf(token));
       const fee = wei(relayFee);
