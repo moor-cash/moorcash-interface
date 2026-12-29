@@ -43,9 +43,13 @@ If a default RPC does not answer within a few seconds, the app asks a second nod
 | Optimism        | `optimism-rpc.publicnode.com`     | `op.api.pocket.network`            |
 | BNB Chain       | `bsc-rpc.publicnode.com`          | None                               |
 
+The second nodes also check the first. Before a transaction in the pool counts toward your private balance, the app asks a node run by someone else for the same transaction and compares the two answers. If they differ, the app asks again, and until they agree it says it is checking your balance and shows no number. If no second node answers, the balance opens on the first node's word and the check is made as soon as one does.
+
+The older part of the pool's history on Robinhood Chain comes with the app, so that opening a balance does not have to wait for a node to hand it over. It is put together before each release, only from transactions that two nodes report the same way, and the app still compares the result with the pool itself.
+
 While no node answers, the app keeps asking and carries on by itself when one does. If the connection drops right after your wallet sends a transaction, the app waits to learn whether it went through, so don't send it again.
 
-You can replace any default RPC with your own `https://` node in Settings. The app then reads everything on that chain from yours.
+You can replace any default RPC with your own `https://` node in Settings. The app then reads everything new on that chain from yours and asks no second node.
 
 ## One pool per chain
 

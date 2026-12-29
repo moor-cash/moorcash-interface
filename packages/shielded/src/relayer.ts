@@ -225,7 +225,7 @@ export interface RelayClientOptions {
   /** How long a relayer has to get an accepted transaction on chain before the next one is tried. Default 120 s. */
   confirmTimeoutMs?: number;
   pollIntervalMs?: number;
-  /** How long to wait before each new try with a busy relayer once nobody else is left; about half a minute in all. */
+  /** How long to wait before each new try with a busy relayer once nobody else is left; about 40 s in all. */
   busyPausesMs?: readonly number[];
   /** Per status request; default 5 s. */
   requestTimeoutMs?: number;
@@ -895,7 +895,7 @@ function errorFrom(status: number, json: unknown): RelayError {
 const SILENT_RETRIES = 2;
 /** Refusals that say something about the moment and nothing about the transaction. */
 const BUSY: ReadonlySet<RelayErrorCode> = new Set(['unavailable', 'rate_limited']);
-const BUSY_PAUSES_MS = [1_500, 3_000, 5_000, 8_000, 12_000];
+const BUSY_PAUSES_MS = [1_500, 3_000, 6_000, 12_000, 18_000];
 /** Up to a third off or on, so that everyone a busy relayer turned away does not come back at once. */
 const spread = (ms: number) => ms * (2 / 3 + (Math.random() * 2) / 3);
 /** Most chains confirm within a second or two, so the first questions come close together. */
