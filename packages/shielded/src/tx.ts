@@ -43,6 +43,13 @@ import type { Dialect } from './dialect';
 import { ciphertextHash, encryptNote, encryptSurplusNote, padMemo } from './encryption';
 import { feeAccountAddress, feePartOf, newFeeTerms } from './fee-terms';
 import type { FeeFromAmount, FeeTerms } from './fee-terms';
+import {
+  parseSolanaOrderMemos,
+  solanaOrderAddress,
+  solanaOrderMemos,
+  solanaOrderTerms,
+} from './solana-orders';
+import type { SolanaOrderTerms, SolanaOrdersRef } from './solana-orders';
 import { parseWithdrawalMemos, withdrawalMemos } from './withdrawal-memo';
 import { depositFeeOf, moorFeeOf } from './fees';
 import { followUpMemo } from './follow-up-memo';
@@ -196,6 +203,16 @@ export interface PreparedTransaction {
   terms?: FeeTerms;
   /** A swap whose route pays the relayer, which the swap's own calldata does not say. */
   feeInRoute?: boolean;
+  /**
+   * Set when the withdrawal goes to a token in a Solana wallet: `extData.recipient` is the one-time address of these
+   * terms, which also pay the relayer. The withdrawal carries them in its own notes (solana-orders.ts).
+   */
+  solanaOrder?: SolanaOrder;
+}
+
+export interface SolanaOrder {
+  orders: SolanaOrdersRef;
+  terms: SolanaOrderTerms;
 }
 
 /**
@@ -286,6 +303,7 @@ interface Plan extends BuildOptions {
   /** The relayer fee when it comes out of the main lane's amount instead of the fee lane (ADR-0049). */
   feeFromAmount?: bigint;
   terms?: FeeTerms;
+  solanaOrder?: SolanaOrder;
   /** One per output, in slot order; only for a transaction whose outputs all go to this account. */
   memos?: Uint8Array[];
   feeInRoute?: boolean;
@@ -731,6 +749,51 @@ export class TransactionBuilder {
     });
   }
 
+  /**
+   * Withdraws to the one-time address of an order for a token on Solana (ADR-0058). The order's terms name the relayer's
+   * fee, the bridge's and the least that has to arrive, so nothing else pays for it.
+   */
+  async withdrawToSolana(params: {
+    amount: bigint;
+    orders: SolanaOrdersRef;
+    /** Made for what this amount pays out: `newSolanaOrder`. */
+    terms: SolanaOrderTerms;
+    ahead?: BuildOptions['ahead'];
+  }): Promise<PreparedTransaction> {
+    assertAmount(params.amount);
+    const { orders, terms, amount } = params;
+    const moorFee = moorFeeOf(amount);
+    const paidOut = amount - moorFee;
+    const account = solanaOrderAddress(orders, terms);
+    const memos = solanaOrderMemos(orders.address, terms);
+    // As for a withdrawal's fee terms: money at an address whose terms do not read back could be lost for good.
+    const noted = parseSolanaOrderMemos(memos.map(padMemo));
+    const readBack = noted && solanaOrderTerms(noted, orders, this.options.keys.spending);
+    if (!readBack || solanaOrderAddress(orders, readBack) !== account) {
+      throw new Error('the terms of this order would not read back from its notes');
+    }
+    const assetId = this.assetOf(terms.token);
+    const inputs = this.selectNotes(assetId, amount);
+    return this.build({
+      kind: 'withdraw',
+      assetId,
+      mainInputs: inputs,
+      mainOutputs: [this.toSelf(sum(inputs) - amount), this.toSelf(0n)],
+      ext: {
+        recipient: this.dialect.toInt(account),
+        extAmount: -paidOut,
+        relayerFee: 0n,
+        refund: 0n,
+        moorFee,
+        token: this.dialect.toInt(terms.token),
+      },
+      feeFromAmount: terms.fee,
+      solanaOrder: { orders, terms },
+      memos,
+      ...(params.ahead && { ahead: params.ahead }),
+    });
+  }
+
   private recipientOf(text: string): Address {
     let recipient: Address;
     try {
@@ -1127,6 +1190,7 @@ export class TransactionBuilder {
       fees: { moorFee: ext.moorFee, relayerFee: relayerFee + (plan.feeFromAmount ?? 0n), refund },
       assocRoot,
       ...(plan.terms ? { terms: plan.terms } : {}),
+      ...(plan.solanaOrder ? { solanaOrder: plan.solanaOrder } : {}),
       ...(plan.feeInRoute ? { feeInRoute: true } : {}),
       ...(plan.swap &&
         swap && {

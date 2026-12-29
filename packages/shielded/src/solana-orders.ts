@@ -1,0 +1,347 @@
+import { bigIntToBytesBE, bigIntToBytesLE, bytesToBigIntLE, prf } from '@moor/circuits';
+import type { SpendingKey } from '@moor/circuits';
+import { ed25519 } from '@noble/curves/ed25519';
+import { randomBytes } from '@noble/hashes/utils';
+import {
+  concatHex,
+  encodeAbiParameters,
+  getAddress,
+  isAddressEqual,
+  keccak256,
+  size,
+  slice,
+  zeroAddress,
+} from 'viem';
+import { privateKeyToAddress } from 'viem/accounts';
+import type { Address, Hex } from 'viem';
+
+import { concatBytes, fromHex, toHex } from './bytes';
+import { MEMO_BYTES } from './encryption';
+import { cloneAddress } from './fee-terms';
+
+/** A 32-byte Solana key: a wallet, a mint, or an order's own key. */
+export type SolanaKey = Hex;
+/** SOL itself, where a mint is expected. */
+export const SOL_MINT: SolanaKey = `0x${'00'.repeat(32)}`;
+
+/** A chain's MoorSolanaOrders, with the immutables its one-time addresses and routes depend on. */
+export interface SolanaOrdersRef {
+  address: Address;
+  accountImplementation: Address;
+  wrappedNative: Address;
+  /** The stablecoin every order is paid in. */
+  stable: Address;
+}
+
+/** MoorSolanaOrders.Terms: a withdrawal that ends as a token in a Solana wallet (ADR-0058). */
+export interface SolanaOrderTerms {
+  /** The asset withdrawn; the zero address is the native coin. */
+  token: Address;
+  /** What whoever carries the order out is paid, in wei. */
+  fee: bigint;
+  /** The most the bridge's fixed fee may cost, in wei. */
+  maxBridgeFee: bigint;
+  /** How much of `token` may be sold for both fees; 0 for the native and the wrapped native coin. */
+  soldForNative: bigint;
+  /** SwapAdapter path from `token` to the wrapped native coin; empty when nothing is sold for it. */
+  nativePath: Hex;
+  /** SwapAdapter path from `token`, or the wrapped native coin, to the stablecoin; empty for the stablecoin. */
+  stablePath: Hex;
+  /** The least stablecoin the order is placed with. */
+  minStable: bigint;
+  takeToken: SolanaKey;
+  /** What has to arrive for `minStable`; more stablecoin asks for more, in proportion. */
+  minTake: bigint;
+  receiver: SolanaKey;
+  /** Can cancel the order or lower what it asks for. */
+  orderKey: SolanaKey;
+  /** Signs where money at the one-time address goes. */
+  refundKey: Address;
+  salt: Hex;
+}
+
+const TERMS_TYPE = [
+  {
+    type: 'tuple',
+    components: [
+      { name: 'token', type: 'address' },
+      { name: 'fee', type: 'uint256' },
+      { name: 'maxBridgeFee', type: 'uint256' },
+      { name: 'soldForNative', type: 'uint256' },
+      { name: 'nativePath', type: 'bytes' },
+      { name: 'stablePath', type: 'bytes' },
+      { name: 'minStable', type: 'uint256' },
+      { name: 'takeToken', type: 'bytes32' },
+      { name: 'minTake', type: 'uint256' },
+      { name: 'receiver', type: 'bytes32' },
+      { name: 'orderKey', type: 'bytes32' },
+      { name: 'refundKey', type: 'address' },
+      { name: 'salt', type: 'bytes32' },
+    ],
+  },
+] as const;
+
+const SECP256K1_N = 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n;
+const SALT_BYTES = 32;
+const ADDRESS_BYTES = 20;
+/** A 20-byte token, a 3-byte hop field and a 20-byte token. */
+const MIN_PATH_BYTES = 43;
+const MAX_TAKE = (1n << 64n) - 1n;
+
+/** What names an order's terms on chain: the salt of its address, and what its refunds are signed over. */
+export const solanaOrderId = (terms: SolanaOrderTerms): Hex =>
+  keccak256(encodeAbiParameters(TERMS_TYPE, [terms]));
+
+/** The one-time address of `terms`, worked out here for the reason feeAccountAddress gives. */
+export const solanaOrderAddress = (
+  orders: Pick<SolanaOrdersRef, 'address' | 'accountImplementation'>,
+  terms: SolanaOrderTerms,
+): Address => cloneAddress(orders, solanaOrderId(terms));
+
+/**
+ * The two keys of one order, from the account's spending key and the order's salt. Whoever holds the first could let
+ * a solver have the payment for next to nothing, so neither can come from the viewing keys, and no two orders share one.
+ */
+export function solanaOrderKeys(spending: Pick<SpendingKey, 'ask'>, salt: Hex) {
+  const input = concatBytes(bigIntToBytesLE(spending.ask, 32), fromHex(salt));
+  const orderSecret = prf('MOOR/v1/kdf/solana-order', input).slice(0, 32);
+  const refund =
+    (bytesToBigIntLE(prf('MOOR/v1/kdf/solana-refund', input)) % (SECP256K1_N - 1n)) + 1n;
+  const refundSecret = toHex(bigIntToBytesBE(refund, 32));
+  return {
+    orderSecret,
+    orderKey: toHex(ed25519.getPublicKey(orderSecret)),
+    refundSecret,
+    refundKey: privateKeyToAddress(refundSecret),
+  };
+}
+
+const paysAsIs = (orders: SolanaOrdersRef, token: Address) =>
+  token === zeroAddress || isAddressEqual(token, orders.wrappedNative);
+
+function checkPath(path: Hex, from: Address, to: Address) {
+  const length = size(path);
+  if (
+    length < MIN_PATH_BYTES ||
+    !isAddressEqual(slice(path, 0, ADDRESS_BYTES), from) ||
+    !isAddressEqual(slice(path, length - ADDRESS_BYTES), to)
+  ) {
+    throw new Error('the route does not lead from the token to the one it is sold for');
+  }
+}
+
+export interface SolanaOrderParams {
+  orders: SolanaOrdersRef;
+  spending: Pick<SpendingKey, 'ask'>;
+  token: Address;
+  /** What the withdrawal pays out. */
+  paidOut: bigint;
+  fee: bigint;
+  maxBridgeFee: bigint;
+  /** Leave out for the native and the wrapped native coin. */
+  feeSale?: { sold: bigint; path: Hex };
+  /** Leave out for the stablecoin. */
+  stablePath?: Hex;
+  minStable: bigint;
+  takeToken: SolanaKey;
+  minTake: bigint;
+  receiver: SolanaKey;
+}
+
+/** Terms with a fresh random salt and keys of their own, checked by the rules the contract places orders under. */
+export function newSolanaOrder(params: SolanaOrderParams): SolanaOrderTerms {
+  const { orders, token, paidOut, fee, maxBridgeFee, feeSale, minStable, minTake } = params;
+  if (fee < 0n || maxBridgeFee < 0n) throw new RangeError('a fee cannot be negative');
+  if (minStable <= 0n || minTake <= 0n) throw new RangeError('an order needs a least amount');
+  if (minTake > MAX_TAKE) throw new RangeError('that is more than a Solana amount can hold');
+  const native = paysAsIs(orders, token);
+  const isStable = isAddressEqual(token, orders.stable);
+  if (native === (feeSale !== undefined)) {
+    throw new Error(native ? 'the native coin pays the fees as it is' : 'a token needs a sale');
+  }
+  if (isStable === (params.stablePath !== undefined)) {
+    throw new Error(isStable ? 'the stablecoin is not sold' : 'a token needs a route to it');
+  }
+  if ((feeSale?.sold ?? fee + maxBridgeFee) >= paidOut) {
+    throw new RangeError('the amount does not cover the fees');
+  }
+  if (feeSale) checkPath(feeSale.path, token, orders.wrappedNative);
+  if (params.stablePath) {
+    checkPath(params.stablePath, native ? orders.wrappedNative : token, orders.stable);
+  }
+  const salt = toHex(randomBytes(SALT_BYTES));
+  const { orderKey, refundKey } = solanaOrderKeys(params.spending, salt);
+  const lower = (path: Hex | undefined) => (path?.toLowerCase() ?? '0x') as Hex;
+  return {
+    token,
+    fee,
+    maxBridgeFee,
+    soldForNative: feeSale?.sold ?? 0n,
+    nativePath: lower(feeSale?.path),
+    stablePath: lower(params.stablePath),
+    minStable,
+    takeToken: params.takeToken,
+    minTake,
+    receiver: params.receiver,
+    orderKey,
+    refundKey,
+    salt,
+  };
+}
+
+/**
+ * An order's terms as its withdrawal carries them, in the memos of the notes it makes, as withdrawal-memo.ts does. What
+ * the account can work out again is left out: the two keys, and the ends of both routes.
+ *
+ * Each memo is TAG || index << 4 | count || part. The parts joined are:
+ *   contract 20 || token 20 || takeToken 32 || receiver 32 || salt 32 ||
+ *   fee 16 || maxBridgeFee 16 || soldForNative 16 || minStable 16 || minTake 8 (LE) ||
+ *   nativePath length 1 || its middle || stablePath length 1 || its middle
+ */
+const TAG = 0xf2;
+const PART_BYTES = MEMO_BYTES - 2;
+const MAX_PARTS = 5;
+const AMOUNT_BYTES = 16;
+const TAKE_BYTES = 8;
+const HEAD_BYTES = 2 * ADDRESS_BYTES + 3 * 32 + 4 * AMOUNT_BYTES + TAKE_BYTES;
+/** What the middles of the two routes may take together: 3 bytes for one hop and 23 for each one more. */
+export const MAX_ORDER_ROUTE_BYTES = MAX_PARTS * PART_BYTES - HEAD_BYTES - 2;
+
+/** An order as its withdrawal's memos name it. */
+export interface NotedOrder {
+  contract: Address;
+  token: Address;
+  takeToken: SolanaKey;
+  receiver: SolanaKey;
+  salt: Hex;
+  fee: bigint;
+  maxBridgeFee: bigint;
+  soldForNative: bigint;
+  minStable: bigint;
+  minTake: bigint;
+  nativeHops: Hex;
+  stableHops: Hex;
+}
+
+/** The middle of a route: everything but the token it starts from and the one it ends in. */
+export function routeMiddle(path: Hex): Hex {
+  return path === '0x' ? '0x' : slice(path, ADDRESS_BYTES, size(path) - ADDRESS_BYTES);
+}
+
+export function solanaOrderMemos(contract: Address, terms: SolanaOrderTerms): Uint8Array[] {
+  const [native, stable] = [terms.nativePath, terms.stablePath].map((p) => fromHex(routeMiddle(p)));
+  if (native!.length + stable!.length > MAX_ORDER_ROUTE_BYTES) {
+    throw new RangeError('the routes have too many hops');
+  }
+  const amount = (value: bigint) => bigIntToBytesLE(value, AMOUNT_BYTES);
+  const whole = concatBytes(
+    fromHex(contract),
+    fromHex(terms.token),
+    fromHex(terms.takeToken),
+    fromHex(terms.receiver),
+    fromHex(terms.salt),
+    amount(terms.fee),
+    amount(terms.maxBridgeFee),
+    amount(terms.soldForNative),
+    amount(terms.minStable),
+    bigIntToBytesLE(terms.minTake, TAKE_BYTES),
+    Uint8Array.of(native!.length),
+    native!,
+    Uint8Array.of(stable!.length),
+    stable!,
+  );
+  const count = Math.ceil(whole.length / PART_BYTES);
+  return Array.from({ length: count }, (_, i) =>
+    concatBytes(
+      Uint8Array.of(TAG, (i << 4) | count),
+      whole.subarray(i * PART_BYTES, (i + 1) * PART_BYTES),
+    ),
+  );
+}
+
+/** The order the memos of one transaction's own notes describe; undefined when they describe none. */
+export function parseSolanaOrderMemos(memos: readonly Uint8Array[]): NotedOrder | undefined {
+  const parts = memos.filter((m) => m.length === MEMO_BYTES && m[0] === TAG);
+  const count = parts.length;
+  if (count === 0) return undefined;
+  parts.sort((a, b) => a[1]! - b[1]!);
+  if (parts.some((part, i) => part[1] !== ((i << 4) | count))) return undefined;
+  const whole = concatBytes(...parts.map((part) => part.subarray(2)));
+  let offset = 0;
+  const take = (n: number) => whole.subarray(offset, (offset += n));
+  const amount = (n: number) => bytesToBigIntLE(take(n));
+  const hex = (n: number) => toHex(take(n));
+  if (whole.length < HEAD_BYTES + 2) return undefined;
+  const order = {
+    contract: getAddress(hex(ADDRESS_BYTES)),
+    token: getAddress(hex(ADDRESS_BYTES)),
+    takeToken: hex(32),
+    receiver: hex(32),
+    salt: hex(SALT_BYTES),
+    fee: amount(AMOUNT_BYTES),
+    maxBridgeFee: amount(AMOUNT_BYTES),
+    soldForNative: amount(AMOUNT_BYTES),
+    minStable: amount(AMOUNT_BYTES),
+    minTake: amount(TAKE_BYTES),
+    nativeHops: hex(take(1)[0]!),
+    stableHops: '0x' as Hex,
+  };
+  const left = whole[offset];
+  if (left === undefined) return undefined;
+  offset += 1;
+  if (offset + left > whole.length) return undefined;
+  return { ...order, stableHops: hex(left) };
+}
+
+/** The full terms of a noted order: the account's keys and the contract's fixed tokens give back what was left out. */
+export function solanaOrderTerms(
+  noted: NotedOrder,
+  orders: SolanaOrdersRef,
+  spending: Pick<SpendingKey, 'ask'>,
+): SolanaOrderTerms {
+  if (!isAddressEqual(noted.contract, orders.address)) {
+    throw new Error('this order belongs to another contract');
+  }
+  const { contract: _contract, nativeHops, stableHops, ...rest } = noted;
+  const { orderKey, refundKey } = solanaOrderKeys(spending, noted.salt);
+  const from = noted.token === zeroAddress ? orders.wrappedNative : noted.token;
+  const route = (middle: Hex, to: Address) =>
+    (middle === '0x' ? '0x' : concatHex([from, middle, to]).toLowerCase()) as Hex;
+  return {
+    ...rest,
+    nativePath: route(nativeHops, orders.wrappedNative),
+    stablePath: route(stableHops, orders.stable),
+    orderKey,
+    refundKey,
+  };
+}
+
+/** The terms as a JSON body carries them, numbers as decimal strings. */
+export function solanaOrderJson(terms: SolanaOrderTerms) {
+  return {
+    ...terms,
+    fee: terms.fee.toString(),
+    maxBridgeFee: terms.maxBridgeFee.toString(),
+    soldForNative: terms.soldForNative.toString(),
+    minStable: terms.minStable.toString(),
+    minTake: terms.minTake.toString(),
+  };
+}
+
+/** What a refund of an order is signed over (EIP-712), and by what: the order's `refundKey`. */
+export const refundDomain = (chainId: number, contract: Address) =>
+  ({ name: 'MoorSolanaOrders', version: '1', chainId, verifyingContract: contract }) as const;
+export const REFUND_TYPES = {
+  RefundTo: [
+    { name: 'terms', type: 'bytes32' },
+    { name: 'to', type: 'address' },
+    { name: 'fee', type: 'uint256' },
+    { name: 'deadline', type: 'uint256' },
+  ],
+  RefundToPool: [
+    { name: 'terms', type: 'bytes32' },
+    { name: 'deposit', type: 'bytes32' },
+    { name: 'fee', type: 'uint256' },
+    { name: 'deadline', type: 'uint256' },
+  ],
+} as const;

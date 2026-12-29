@@ -13,6 +13,7 @@ import { decryptNote, decryptOutgoing } from './encryption';
 import { parseFollowUpMemo } from './follow-up-memo';
 import { parseWithdrawalMemos } from './withdrawal-memo';
 import type { OpenWithdrawal } from './withdrawal-memo';
+import { parseSolanaOrderMemos } from './solana-orders';
 import { isOwnAddress } from './keys';
 import type { ViewingKeys } from './keys';
 import { noteFinder } from './note-finder';
@@ -237,6 +238,7 @@ function transferOf(txn: TransactionScan): PublicTransfer | undefined {
   const charged = fee?.move === 'fee' && fee.token === main.token ? fee.amount : 0n;
   const terms = parseWithdrawalMemos(txn.ownMemos);
   const passedOn = main.move === 'paid' && terms?.account === main.account;
+  const order = main.move === 'paid' ? parseSolanaOrderMemos(txn.ownMemos) : undefined;
   if (main.move === 'paid') {
     if (charged === 0n || txn.payments.length > 0) return undefined;
     // A merge can pay its relayer out of the amount, through a one-time address that is for nobody else.
@@ -250,6 +252,7 @@ function transferOf(txn: TransactionScan): PublicTransfer | undefined {
     fee: charged,
     account: passedOn ? terms.terms.recipient : main.account,
     ...(passedOn && { via: main.account }),
+    ...(order && { order }),
     blockNumber: txn.blockNumber,
     ...(txn.blockTimestamp !== undefined && { time: txn.blockTimestamp }),
     ...(txn.transactionHash !== undefined && { transactionHash: txn.transactionHash }),

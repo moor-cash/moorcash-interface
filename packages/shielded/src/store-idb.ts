@@ -16,6 +16,7 @@ import type {
   ShieldedStore,
   SwapRecord,
 } from './store';
+import type { NotedOrder } from './solana-orders';
 import type { OpenWithdrawal } from './withdrawal-memo';
 
 /**
@@ -572,9 +573,27 @@ function decodeTransfer(plaintext: Uint8Array): PublicTransfer {
     fee: big(v.fee),
     account: v.account as Address,
     ...(v.via === undefined ? {} : { via: v.via as Address }),
+    ...(v.order === undefined ? {} : { order: decodeOrder(v.order as Record<string, unknown>) }),
     blockNumber: big(v.blockNumber),
     ...(v.time === undefined ? {} : { time: big(v.time) }),
     ...txHash(v),
+  };
+}
+
+function decodeOrder(v: Record<string, unknown>): NotedOrder {
+  return {
+    contract: v.contract as Address,
+    token: v.token as Address,
+    takeToken: v.takeToken as Hex,
+    receiver: v.receiver as Hex,
+    salt: v.salt as Hex,
+    fee: big(v.fee),
+    maxBridgeFee: big(v.maxBridgeFee),
+    soldForNative: big(v.soldForNative),
+    minStable: big(v.minStable),
+    minTake: big(v.minTake),
+    nativeHops: v.nativeHops as Hex,
+    stableHops: v.stableHops as Hex,
   };
 }
 

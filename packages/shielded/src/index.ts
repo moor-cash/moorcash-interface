@@ -85,6 +85,7 @@ export {
   rankRelayers,
   relayBody,
   relayRouterCalldata,
+  solanaOrderCalldata,
   secureRandomBelow,
 } from './relayer';
 export type {
@@ -175,5 +176,27 @@ export {
 export type { UsernameProblem } from './username-rules';
 export { MAX_TERMS_PATH_BYTES, parseWithdrawalMemos, withdrawalMemos } from './withdrawal-memo';
 export type { OpenWithdrawal } from './withdrawal-memo';
+export {
+  MAX_ORDER_ROUTE_BYTES,
+  REFUND_TYPES,
+  SOL_MINT,
+  newSolanaOrder,
+  parseSolanaOrderMemos,
+  refundDomain,
+  routeMiddle,
+  solanaOrderAddress,
+  solanaOrderId,
+  solanaOrderJson,
+  solanaOrderKeys,
+  solanaOrderMemos,
+  solanaOrderTerms,
+} from './solana-orders';
+export type {
+  NotedOrder,
+  SolanaKey,
+  SolanaOrderParams,
+  SolanaOrderTerms,
+  SolanaOrdersRef,
+} from './solana-orders';
 export { WithdrawalLog } from './withdrawal-log';
 export type { LoggedWithdrawal } from './withdrawal-log';

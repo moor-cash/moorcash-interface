@@ -4,6 +4,8 @@ import {
   moorPoolAbi,
   moorRelayAbi,
   moorRelayersAbi,
+  moorSolanaOrdersAbi,
+  solanaOrderAccountAbi,
 } from '@moor/contracts';
 import {
   BaseError,
@@ -16,6 +18,7 @@ import {
 import type { Address, Hex, PublicClient } from 'viem';
 
 import { feeTermsJson } from './fee-terms';
+import { solanaOrderJson } from './solana-orders';
 import type { FeeLaneTerms, PreparedTransaction } from './tx';
 
 /** Key of the native coin in a relayer's fee document (the registry convention the app reads). */
@@ -640,6 +643,19 @@ export function relayRouterCalldata(tx: PreparedTransaction): Hex {
     : encodeFunctionData({ abi: moorRelayAbi, functionName, args: [...args, ...limits] });
 }
 
+/** The call a relayer sends for a withdrawal that ends on Solana: MoorSolanaOrders withdraws and places its order. */
+export function solanaOrderCalldata(tx: PreparedTransaction): Hex {
+  const { functionName, args } = decodeFunctionData({ abi: moorPoolAbi, data: tx.data });
+  if (functionName !== 'transact' || !tx.solanaOrder) {
+    throw new Error('the calldata is not a withdrawal to Solana');
+  }
+  return encodeFunctionData({
+    abi: moorSolanaOrdersAbi,
+    functionName: 'relay',
+    args: [...args, tx.solanaOrder.terms, tx.fees.relayerFee],
+  });
+}
+
 /**
  * A PoolReader on a viem client: `isSpent` reads Pool.isSpent, `simulate` runs the call with eth_call and names the
  * custom error when the node returns revert data. `router` is the registry's RelayRouter: a transaction that pays its
@@ -670,11 +686,18 @@ export function poolReader(
       if (viaRouter && !router) {
         throw new Error('a fee out of the amount needs the relay router');
       }
+      const { solanaOrder } = tx;
       try {
         await client.call(
-          viaRouter
-            ? { account: relayer.address, to: router!, data: relayRouterCalldata(tx) }
-            : { to: tx.to, data: tx.data },
+          solanaOrder
+            ? {
+                account: relayer.address,
+                to: solanaOrder.orders.address,
+                data: solanaOrderCalldata(tx),
+              }
+            : viaRouter
+              ? { account: relayer.address, to: router!, data: relayRouterCalldata(tx) }
+              : { to: tx.to, data: tx.data },
         );
       } catch (error) {
         const reason = revertReason(error);
@@ -695,6 +718,8 @@ const REVERT_ABI = [
   ...moorRelayFeesAbi,
   ...feeAccountAbi,
   ...moorRelayersAbi,
+  ...moorSolanaOrdersAbi,
+  ...solanaOrderAccountAbi,
 ].filter((item) => item.type === 'error');
 
 /** Reverts that say something about the relayer asked and nothing about the transaction: the next one may send it. */
@@ -715,7 +740,7 @@ function revertReason(error: unknown): string | undefined {
 /**
  * The POST /v1/relay body: the Pool.transact arguments, numbers as decimal strings. A Private Swap adds the two
  * arguments Pool.swap takes beyond them, `swapData` and `surplusCiphertext`; a withdrawal or send that pays its
- * relayer out of the amount adds `terms` (ADR-0049).
+ * relayer out of the amount adds `terms` (ADR-0049), and one that ends on Solana adds `solanaOrder` (ADR-0058).
  */
 export function relayBody(chainId: number, tx: PreparedTransaction) {
   const { functionName, args } = decodeFunctionData({ abi: moorPoolAbi, data: tx.data });
@@ -772,6 +797,14 @@ export function relayBody(chainId: number, tx: PreparedTransaction) {
       ...body,
       ciphertexts: [...ciphertexts],
       ...(tx.terms ? { terms: feeTermsJson(tx.terms) } : {}),
+      ...(tx.solanaOrder
+        ? {
+            solanaOrder: {
+              contract: tx.solanaOrder.orders.address,
+              terms: solanaOrderJson(tx.solanaOrder.terms),
+            },
+          }
+        : {}),
     };
   }
   const [, , swapData, ciphertexts, surplusCiphertext] = args;

@@ -1,6 +1,7 @@
 import type { Note } from '@moor/circuits';
 import type { Address, Hex } from 'viem';
 
+import type { NotedOrder } from './solana-orders';
 import type { OpenWithdrawal } from './withdrawal-memo';
 
 /** A note this account can spend, as found by the scanner. */
@@ -101,6 +102,8 @@ export interface PublicTransfer {
   account: Address;
   /** Set when the reserve paid a one-time address that passes the withdrawal on to `account` (ADR-0049). */
   via?: Address;
+  /** Set when `account` is the one-time address of an order for a token on Solana (ADR-0058). */
+  order?: NotedOrder;
   blockNumber: bigint;
   time?: bigint;
   transactionHash?: Hex;

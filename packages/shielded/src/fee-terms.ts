@@ -77,14 +77,22 @@ export function feeAccountAddress(
   forwarder: Pick<FeeForwarderRef, 'address' | 'accountImplementation'>,
   terms: FeeTerms,
 ): Address {
+  return cloneAddress(forwarder, keccak256(encodeAbiParameters(TERMS_TYPE, [terms])));
+}
+
+/** Where `address` puts the minimal proxy of its account contract that it deploys under `salt`. */
+export function cloneAddress(
+  { address, accountImplementation }: Pick<FeeForwarderRef, 'address' | 'accountImplementation'>,
+  salt: Hex,
+): Address {
   return getContractAddress({
     opcode: 'CREATE2',
-    from: forwarder.address,
-    salt: keccak256(encodeAbiParameters(TERMS_TYPE, [terms])),
+    from: address,
+    salt,
     bytecodeHash: keccak256(
       concatHex([
         '0x3d602d80600a3d3981f3363d3d373d3d3d363d73',
-        forwarder.accountImplementation,
+        accountImplementation,
         '0x5af43d82803e903d91602b57fd5bf3',
       ]),
     ),
