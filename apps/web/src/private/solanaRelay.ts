@@ -1,4 +1,10 @@
-import { fromBase58, toBase58, type RouteAccount, type SolanaAddress } from '@moor/shielded/solana';
+import {
+  fromBase58,
+  solanaAddress,
+  toBase58,
+  type RouteAccount,
+  type SolanaAddress,
+} from '@moor/shielded/solana';
 import type { Hex } from 'viem';
 
 /** What a relayer asks, in the units of the token it is paid in. */
@@ -54,7 +60,7 @@ export function parseTerms(answer: unknown, pool: SolanaAddress, chainId: number
     Object.entries(answer.fees).map(([mint, fee]) => {
       if (!isObject(fee)) throw new Error('not a fee');
       return [
-        fromBase58(mint),
+        solanaAddress(fromBase58(mint)),
         { transaction: amount(fee.transaction), tokenAccount: amount(fee.tokenAccount) },
       ] as const;
     }),

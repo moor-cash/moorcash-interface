@@ -1,0 +1,73 @@
+import { fromBase58, SYSTEM_PROGRAM } from '@moor/shielded/solana';
+import { zeroAddress } from 'viem';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { parseTerms, solanaRelay, SolanaRelayError } from '../src/private/solanaRelay';
+
+const POOL = '7xDFzvdtEFAxepHToWKJjTaXwk2kZYFh4sjUsVkaQisS';
+const RELAYER = 'B7b7k3RZHtMWHUj3jDD87srQD7ae8HnnhZa4DkYBUTUt';
+const USDC = 'A5wEEs5abyGcnpiwL43y1VVKG8GsoitgNjSrKeAxMP2s';
+const pool = fromBase58(POOL);
+const said = {
+  version: 1,
+  chainId: 104,
+  pool: POOL,
+  relayer: RELAYER,
+  fees: {
+    '11111111111111111111111111111111': { transaction: '2500464', tokenAccount: '1786128' },
+    [USDC]: { transaction: '375070', tokenAccount: '267920' },
+  },
+};
+
+describe('what a relayer on Solana asks', () => {
+  it('names SOL as the rest of the app does', () => {
+    const { relayer, fees } = parseTerms(said, pool, 104);
+    expect(relayer).toBe(fromBase58(RELAYER));
+    expect(fees.get(zeroAddress)).toEqual({ transaction: 2_500_464n, tokenAccount: 1_786_128n });
+    expect(fees.has(SYSTEM_PROGRAM)).toBe(false);
+    expect(fees.get(fromBase58(USDC))?.transaction).toBe(375_070n);
+  });
+
+  it.each([
+    ['another network', { ...said, chainId: 101 }],
+    ['another pool', { ...said, pool: RELAYER }],
+    ['no fees', { ...said, fees: undefined }],
+    ['a fee that is no amount', { ...said, fees: { [USDC]: { transaction: '-1' } } }],
+    ['a page of another site', '<html>'],
+  ])('is not used with %s', (_, answer) => {
+    expect(() => parseTerms(answer, pool, 104)).toThrow();
+  });
+});
+
+describe('talking to a relayer on Solana', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const answers = (body: unknown, status = 200) => {
+    const asked = vi.fn((_url: string, _init?: RequestInit) =>
+      Promise.resolve(new Response(JSON.stringify(body), { status })),
+    );
+    vi.stubGlobal('fetch', asked);
+    return asked;
+  };
+  const relay = solanaRelay('https://relay.example', pool, 104);
+
+  it('passes on why it refused', async () => {
+    answers({ error: { code: 'simulation_failed', message: 'refused', reason: '54' } }, 422);
+    const refused = await relay.send('0x01').catch((e: unknown) => e);
+    expect(refused).toBeInstanceOf(SolanaRelayError);
+    expect(refused).toMatchObject({ code: 'simulation_failed', reason: '54' });
+  });
+
+  it('says nothing about who asks', async () => {
+    const asked = answers(said);
+    await relay.terms();
+    expect(asked).toHaveBeenCalledWith(
+      'https://relay.example/v1/solana',
+      expect.objectContaining({ credentials: 'omit', referrerPolicy: 'no-referrer' }),
+    );
+  });
+
+  it('takes no answer that is not about a transaction', async () => {
+    answers({ id: '../x', status: 'landed' });
+    await expect(relay.send('0x01')).rejects.toThrow();
+  });
+});
