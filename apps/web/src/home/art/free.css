@@ -110,41 +110,6 @@
   color: var(--ink);
 }
 
-/* The networks run on phones only (home/phone.css). Here they are a sentence: one copy, standing still. */
-.home .fr-nets .fr-run {
-  display: contents;
-}
-.home .fr-nets .fr-run > :last-child {
-  display: none !important;
-}
-.home .fr-nets li i {
-  margin-left: -12px;
-  font-style: normal;
-}
-
-/* ---- Networks: one large sentence ---- */
-.home .fr-nets {
-  color: var(--ink);
-  font-size: 40px;
-  font-weight: 500;
-  line-height: 58px;
-  letter-spacing: -0.04em;
-}
-.home .fr-nets p {
-  margin: 0;
-  color: var(--hm-mute);
-}
-.home .fr-nets ul {
-  display: flex;
-  flex-wrap: wrap;
-  column-gap: 20px;
-}
-.home .fr-nets li {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
 /* ---- Relayer: what is said under the mockup ---- */
 .home .fr-relay {
   margin-top: 56px;
@@ -255,9 +220,6 @@
     margin-top: -50px;
   }
 
-  .home .fr-nets {
-    margin: 120px 0 0 calc(100% / 3);
-  }
   .home .fr-strip {
     margin-top: 72px;
   }

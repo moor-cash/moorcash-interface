@@ -20,52 +20,12 @@
   .home .fr-strip .fr-run[data-back] {
     animation-duration: 54s;
   }
-  .home .fr-nets .fr-run {
-    display: flex;
-    width: max-content;
-    animation: fr-nets 46s linear infinite;
-  }
-  @keyframes fr-nets {
-    to {
-      transform: translateX(-50%);
-    }
-  }
-  .home .fr-nets .fr-run > *,
-  .home .fr-nets .fr-run > :last-child {
-    display: flex !important;
-    flex: none;
-    flex-wrap: nowrap;
-  }
   .home .fr-strip span {
     gap: 9px;
     height: 52px;
     padding-right: 28px;
     font-size: 17px;
     line-height: 24px;
-  }
-  .home .fr-nets {
-    margin: 40px calc(50% - 50vw) 0;
-    overflow: hidden;
-    font-size: 30px;
-    line-height: 48px;
-  }
-  .home .fr-nets p {
-    padding-left: calc((100% - var(--wrap)) / 2);
-  }
-  .home .fr-nets ul {
-    column-gap: 0;
-  }
-  .home .fr-nets li {
-    gap: 10px;
-    padding-right: 28px;
-    white-space: nowrap;
-  }
-  .home .fr-nets li i {
-    display: none;
-  }
-  .home .fr-nets svg {
-    width: 30px;
-    height: 30px;
   }
 
   .home .art-flow__pin {
@@ -326,11 +286,6 @@
 /* With less motion the rows stand still and can be pushed along by hand. */
 @media (prefers-reduced-motion: reduce) {
   .home .fr-strip {
-    overflow-x: auto;
-  }
-}
-@media (max-width: 1023px) and (prefers-reduced-motion: reduce) {
-  .home .fr-nets {
     overflow-x: auto;
   }
 }

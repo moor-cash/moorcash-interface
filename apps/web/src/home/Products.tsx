@@ -1,5 +1,5 @@
 import { useWide } from '../lib/motion';
-import { Networks, TokenStrip } from './art/Coverage';
+import { TokenStrip } from './art/Coverage';
 import { PaymentsGlobe, Specks } from './art/Globe';
 
 /** The globe's size on each layout, and where that puts it in .fr-horizon. */
@@ -22,9 +22,6 @@ export function Products() {
       <div className="fr-horizon" aria-hidden="true">
         <Specks globe={at} />
         <PaymentsGlobe key={scale} scale={scale} />
-      </div>
-      <div className="hm-wrap">
-        <Networks />
       </div>
       <TokenStrip />
     </section>
