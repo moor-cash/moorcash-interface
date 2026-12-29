@@ -9,6 +9,7 @@ import {
   prf,
 } from '@moor/circuits';
 import type { SpendingKey } from '@moor/circuits';
+import { ed25519 } from '@noble/curves/ed25519';
 import { blake2b } from '@noble/hashes/blake2';
 import { randomBytes } from '@noble/hashes/utils';
 import { isAddressEqual, recoverMessageAddress } from 'viem';
@@ -38,6 +39,8 @@ export const KEY_ROOT_MESSAGE = [
 
 /** BLAKE2b personalisation of the key root (ADR-0024 C4: 16 bytes, the proposal's 15-byte label with `_` added). */
 export const KEY_ROOT_PERSONALIZATION = 'MOOR_v1_SigSeed_';
+/** The same for the signature of a Solana account (ADR-0070), so the two kinds of root never meet. */
+export const SOLANA_KEY_ROOT_PERSONALIZATION = 'MOOR_v1_SolSeed_';
 
 /**
  * r || s of a 65-byte signature, with every malleable or degenerate form refused: s above n/2 (its twin n - s signs
@@ -82,6 +85,31 @@ export async function verifyKeyRootSignature(params: {
   if (!isAddressEqual(signer, params.address)) {
     throw new Error('the key-root signature is not from the connected account');
   }
+}
+
+/**
+ * m = BLAKE2b-512(personal "MOOR_v1_SolSeed_", signature): the root of a wallet with only a Solana account, which signs
+ * the same text with Ed25519 (ADR-0070). Checked by RFC 8032, which allows one way to write a signature. As with the
+ * other wallets, only a second signature shows that this one signs the same way every time.
+ */
+export function keyRootFromSolanaSignature(params: {
+  /** The account's address, as its 32 bytes. */
+  wallet: Uint8Array;
+  signature: Uint8Array;
+}): Uint8Array {
+  const { wallet, signature } = params;
+  if (signature.length !== 64) throw new RangeError('a Solana signature is 64 bytes');
+  let valid = false;
+  try {
+    valid = ed25519.verify(signature, encoder.encode(KEY_ROOT_MESSAGE), wallet, { zip215: false });
+  } catch {
+    // Not a point, or a number out of range.
+  }
+  if (!valid) throw new Error('the key-root signature is not from the connected account');
+  return blake2b(signature, {
+    dkLen: 64,
+    personalization: encoder.encode(SOLANA_KEY_ROOT_PERSONALIZATION),
+  });
 }
 
 /** Keys that see incoming notes and spends but cannot spend (the full viewing key of key-hierarchy.md 4.2). */

@@ -46,9 +46,11 @@ export { DIVERSIFIED_BASE_DST, GROUP_ORDER, diversifiedBase } from './group';
 export {
   KEY_ROOT_MESSAGE,
   KEY_ROOT_PERSONALIZATION,
+  SOLANA_KEY_ROOT_PERSONALIZATION,
   deriveShieldedKeys,
   isOwnAddress,
   keyRootFromSignature,
+  keyRootFromSolanaSignature,
   newPaymentAddress,
   parseKeyRootSignature,
   verifyKeyRootSignature,
