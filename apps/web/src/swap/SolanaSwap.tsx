@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState } from 'react';
 import {
   chainOf,
   FEE,
@@ -11,7 +11,7 @@ import {
   usdOf,
   type Symbol,
 } from '../lib/market';
-import { SOL, type BridgeToken } from '../lib/bridge';
+import type { BridgeToken } from '../lib/bridge';
 import { shortHex } from '../lib/address';
 import { plainSymbol } from '../lib/tokens';
 import { usePoolLive } from '../lib/pool';
@@ -27,7 +27,7 @@ import { swapRelayFees } from '../lib/split';
 import { FeeIncrease } from '../components/FeeIncrease';
 import { Term } from '../components/InfoTip';
 import { Reveal } from '../components/Presence';
-import { SolanaTokenSelect } from '../components/SolanaToken';
+import type { OnSolana } from '../components/SolanaToken';
 import { Well } from '../components/Well';
 import { TokenAmount } from '../components/figures/TokenAmount';
 import { ActionButton, Details, FeeCell, FlipArrows, TradeSummary, WalletWarning } from './parts';
@@ -62,8 +62,19 @@ const NO_PLAN: Plan = { merges: 0, ownFee: null, problem: null };
 const arrival = (seconds: number) =>
   seconds < 60 ? 'In under a minute' : `In about ${Math.ceil(seconds / 60)} min`;
 
-/** Sells from the private balance for a token that arrives in a wallet on Solana. `aside` turns it back. */
-export function SolanaSwap({ aside, refresh }: { aside: ReactNode; refresh: () => Promise<void> }) {
+/** Sells from the private balance for a token that arrives in a wallet on Solana. */
+export function SolanaSwap({
+  token,
+  onSolana,
+  onLeave,
+  refresh,
+}: {
+  token: BridgeToken;
+  onSolana: OnSolana;
+  /** A token of this network was picked instead: the ordinary form takes over from what is kept here. */
+  onLeave: () => void;
+  refresh: () => Promise<void>;
+}) {
   const { chain, privateBalance, settings, walletShort } = useSession();
   const local = useLocalAction();
   const { pool } = local;
@@ -72,14 +83,20 @@ export function SolanaSwap({ aside, refresh }: { aside: ReactNode; refresh: () =
   const resume = keptSwap(chain);
   const [from, setFrom] = useState<Symbol>(resume?.from ?? native);
   const [amount, setAmount] = useState(resume?.amount ?? '');
-  const [token, setToken] = useState<BridgeToken>(SOL);
   const [to, setTo] = useState('');
   useEffect(() => {
     const before = keptSwap(chain);
     const pair = before && before.to !== from ? before : { to: stableFor(chain), toPicked: false };
-    keepSwap({ chain, from, amount, to: pair.to, toPicked: pair.toPicked });
-  }, [chain, from, amount]);
+    keepSwap({ chain, from, amount, to: pair.to, toPicked: pair.toPicked, onSolana: token });
+  }, [chain, from, amount, token]);
+  const buyHere = (s: Symbol) => {
+    const other = from === native ? stableFor(chain) : native;
+    keepSwap({ chain, from: s === from ? other : from, amount, to: s, toPicked: true });
+    onLeave();
+  };
   const run = useInlineRun();
+  const { reset } = run;
+  useEffect(reset, [token.mint, reset]);
   useChainReset((c) => {
     setFrom(chainOf(c).native);
     setAmount('');
@@ -164,11 +181,6 @@ export function SolanaSwap({ aside, refresh }: { aside: ReactNode; refresh: () =
   else disabled = false;
   const action = poolAction(live, label, disabled);
 
-  const lookUp = useCallback(
-    (mint: string) => (engine ? engine.tokenAt(mint) : Promise.reject(new Error('Not open'))),
-    [engine],
-  );
-
   const swap = () => {
     if (!fresh || !engine) return;
     const terms = drawRelay(relay);
@@ -246,19 +258,11 @@ export function SolanaSwap({ aside, refresh }: { aside: ReactNode; refresh: () =
       </div>
       <Well
         label="Buy"
-        aside={aside}
+        held="private"
         token={token.symbol}
-        onToken={() => undefined}
-        picker={
-          <SolanaTokenSelect
-            value={token}
-            lookUp={lookUp}
-            onChange={(t) => {
-              setToken(t);
-              run.reset();
-            }}
-          />
-        }
+        onToken={buyHere}
+        onSolana={onSolana}
+        roll={-6}
         amount={quote ? resultAmount(quote.out) : ''}
         usdValue={quote ? quote.price && quote.out * quote.price : 0}
         pending={stale}

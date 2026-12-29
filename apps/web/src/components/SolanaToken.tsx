@@ -1,27 +1,27 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
-import { m } from 'motion/react';
-import { SOL, SOLANA_USDC, type BridgeToken } from '../lib/bridge';
-import { tween } from '../lib/motion';
+import { useEffect, useState, type KeyboardEvent } from 'react';
+import { SOL, SOLANA_LISTED, SOLANA_USDC, type BridgeToken } from '../lib/bridge';
 import { shortAddress } from '../lib/tokenRows';
-import { AutoWidth, Swap } from './Presence';
-import { AltArrowDownLinear, CloseLinear, MagnifierLinear } from './icons';
-import { ChainMark, TokenIcon, UnlistedMark } from './Logos';
-import { Overlay } from './Overlay';
+import { ChainMark, SolanaMark, TokenIcon, UnlistedMark } from './Logos';
 
-const LISTED = [SOL, SOLANA_USDC];
-const MINT = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+/** Tokens of Solana beside this network's own: the ones a swap can send to a wallet there (swap/SolanaSwap.tsx). */
+export type OnSolana = {
+  /** The one on the form, null while the form buys a token of this network. */
+  value: BridgeToken | null;
+  /** Reads any other token by its address. */
+  lookUp: (mint: string) => Promise<BridgeToken>;
+  onPick: (token: BridgeToken) => void;
+};
 
-function SolanaTokenMark({ token, size }: { token: BridgeToken; size: number }) {
-  if (token.mint === SOL.mint)
-    return (
-      <span className="tchain tchain--coin" style={{ width: size, height: size }}>
-        <ChainMark id="solana" size={size} />
-      </span>
-    );
-  const Mark = token.mint === SOLANA_USDC.mint ? TokenIcon : UnlistedMark;
+export function SolanaTokenMark({ token, size }: { token: BridgeToken; size: number }) {
   return (
     <span className="tchain" style={{ width: size, height: size }}>
-      <Mark symbol={token.symbol} size={size} />
+      {token.mint === SOL.mint ? (
+        <SolanaMark size={size} />
+      ) : token.mint === SOLANA_USDC.mint ? (
+        <TokenIcon symbol="USDC" size={size} />
+      ) : (
+        <UnlistedMark symbol={token.symbol} size={size} />
+      )}
       <span className="tchain__badge">
         <ChainMark id="solana" size={Math.round(size * 0.4)} />
       </span>
@@ -29,186 +29,87 @@ function SolanaTokenMark({ token, size }: { token: BridgeToken; size: number }) 
   );
 }
 
-type Look = (mint: string) => Promise<BridgeToken>;
-
-/** The token button of a side that pays out on Solana, and the short list it opens. */
-export function SolanaTokenSelect({
-  value,
-  onChange,
-  lookUp,
+export function SolanaRow({
+  token,
+  name = token.name || token.symbol,
+  selected,
+  onPick,
+  onKeyDown,
 }: {
-  value: BridgeToken;
-  onChange: (token: BridgeToken) => void;
-  lookUp: Look;
+  token: BridgeToken;
+  name?: string;
+  selected: boolean;
+  onPick: (token: BridgeToken) => void;
+  onKeyDown: (e: KeyboardEvent<HTMLElement>) => void;
 }) {
-  const [open, setOpen] = useState(false);
-  const search = useRef<HTMLInputElement>(null);
   return (
-    <div className="tsel">
-      <button
-        type="button"
-        className="tsel__btn"
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        aria-label={`Buy token: ${value.symbol} on Solana`}
-        title={value.mint === SOL.mint ? undefined : value.mint}
-        onClick={() => setOpen(true)}
-      >
-        <AutoWidth>
-          <Swap k={value.mint} className="tsel__face" y={-6} scale={0.96}>
-            <SolanaTokenMark token={value} size={28} />
-            <span className="tsel__text">
-              <span className="tsel__sym">{value.symbol}</span>
-              <span className="tsel__name">{value.name}</span>
-            </span>
-          </Swap>
-        </AutoWidth>
-        <AltArrowDownLinear className="tsel__caret" size={20} aria-hidden="true" />
-      </button>
-      <Overlay
-        open={open}
-        onClose={() => setOpen(false)}
-        label="Select a token on Solana"
-        desktop="modal"
-        className="tpick"
-        initialFocus={search}
-      >
-        <SolanaTokens
-          value={value}
-          searchRef={search}
-          lookUp={lookUp}
-          onClose={() => setOpen(false)}
-          onPick={(token) => {
-            setOpen(false);
-            onChange(token);
-          }}
-        />
-      </Overlay>
-    </div>
+    <button
+      type="button"
+      className="tpick__row"
+      aria-current={selected || undefined}
+      onClick={() => onPick(token)}
+      onKeyDown={onKeyDown}
+    >
+      <SolanaTokenMark token={token} size={40} />
+      <span className="tpick__text">
+        <span className="tpick__sym">
+          <span>{name}</span>
+        </span>
+        <span className="tpick__sub">
+          <span>{token.symbol}</span>
+          {token.mint !== SOL.mint && (
+            <span className="tpick__addr">{shortAddress(token.mint)}</span>
+          )}
+        </span>
+      </span>
+    </button>
   );
 }
 
-type Found = { mint: string; token: BridgeToken | null; problem: string };
-
-function SolanaTokens({
-  value,
-  searchRef,
-  lookUp,
-  onPick,
-  onClose,
+/** The token at a pasted address, read once. Mounted anew for every address. */
+export function PastedOnSolana({
+  mint,
+  tokens,
+  listRef,
+  onRowKey,
 }: {
-  value: BridgeToken;
-  searchRef: RefObject<HTMLInputElement | null>;
-  lookUp: Look;
-  onPick: (token: BridgeToken) => void;
-  onClose: () => void;
+  mint: string;
+  tokens: OnSolana;
+  listRef: (el: HTMLUListElement | null) => void;
+  onRowKey: (e: KeyboardEvent<HTMLElement>) => void;
 }) {
-  const [query, setQuery] = useState('');
-  const [found, setFound] = useState<Found | null>(null);
-  const typed = query.trim();
-  const mint = MINT.test(typed) ? typed : '';
-  const listed = LISTED.find((t) => t.mint === mint);
-  const asks = mint && !listed ? mint : '';
+  const { value, lookUp, onPick } = tokens;
+  const [token, setToken] = useState(() => SOLANA_LISTED.find((t) => t.mint === mint) ?? null);
+  const [problem, setProblem] = useState('');
+  const known = !!token;
   useEffect(() => {
-    if (!asks) return;
+    if (known) return;
     let live = true;
-    lookUp(asks).then(
-      (token) => live && setFound({ mint: asks, token, problem: '' }),
+    lookUp(mint).then(
+      (found) => live && setToken(found),
       (e: unknown) =>
         live &&
-        setFound({
-          mint: asks,
-          token: null,
-          problem:
-            e instanceof Error && e.name === 'BridgeRefusal'
-              ? `${e.message}.`
-              : 'The bridge didn’t answer. Paste the address again to retry.',
-        }),
+        setProblem(
+          e instanceof Error && e.name === 'BridgeRefusal'
+            ? `${e.message}.`
+            : 'The bridge didn’t answer. Paste the address again to retry.',
+        ),
     );
     return () => {
       live = false;
     };
-  }, [asks, lookUp]);
-  const answer = asks && found?.mint === asks ? found : null;
-  const words = typed.toLowerCase();
-  const rows = mint
-    ? [listed ?? answer?.token].filter((t) => !!t)
-    : LISTED.filter((t) => `${t.symbol} ${t.name}`.toLowerCase().includes(words));
-  // A token picked by its address stays in the list while it is the one on the form.
-  if (!typed && !LISTED.some((t) => t.mint === value.mint)) rows.push(value);
-
+  }, [known, mint, lookUp]);
+  if (!token) return <p className="tpick__none">{problem || 'Looking for this token…'}</p>;
   return (
-    <>
-      <div className="tpick__head">
-        <h2>Select a token on Solana</h2>
-        <button
-          type="button"
-          className="tpick__icon tpick__close"
-          aria-label="Close"
-          onClick={onClose}
-        >
-          <CloseLinear size={24} aria-hidden="true" />
-        </button>
-      </div>
-      <div className="tpick__bar">
-        <div className="tpick__search">
-          <MagnifierLinear size={20} aria-hidden="true" />
-          <input
-            ref={searchRef}
-            type="text"
-            inputMode="search"
-            placeholder="Paste a token’s address"
-            name="solana-token-search"
-            autoComplete="off"
-            spellCheck={false}
-            aria-label="Token name or address on Solana"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-        </div>
-      </div>
-      <m.div
-        key={asks || 'list'}
-        className="tpick__body"
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1, transition: tween(0.16) }}
-        aria-live="polite"
-      >
-        {rows.length > 0 ? (
-          <ul className="tpick__list" aria-label="Tokens on Solana">
-            {rows.map((t) => (
-              <li key={t.mint}>
-                <button
-                  type="button"
-                  className="tpick__row"
-                  aria-current={t.mint === value.mint || undefined}
-                  onClick={() => onPick(t)}
-                >
-                  <SolanaTokenMark token={t} size={40} />
-                  <span className="tpick__text">
-                    <span className="tpick__sym">
-                      <span>{t.name || t.symbol}</span>
-                    </span>
-                    <span className="tpick__sub">
-                      <span>{t.symbol}</span>
-                      {t.mint !== SOL.mint && (
-                        <span className="tpick__addr">{shortAddress(t.mint)}</span>
-                      )}
-                    </span>
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="tpick__none">
-            {answer?.problem ||
-              (asks
-                ? 'Looking for this token…'
-                : 'Paste the token’s address to find it. Its name alone could be a copy.')}
-          </p>
-        )}
-      </m.div>
-    </>
+    <ul className="tpick__list" aria-label="Tokens on Solana" ref={listRef}>
+      <li>
+        <SolanaRow
+          token={token}
+          selected={value?.mint === mint}
+          onPick={onPick}
+          onKeyDown={onRowKey}
+        />
+      </li>
+    </ul>
   );
 }

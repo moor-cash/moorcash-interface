@@ -38,6 +38,7 @@ import {
   type Token,
 } from '../lib/market';
 import { NETWORKS } from '../lib/onchain';
+import { mintIn, SOLANA_LISTED, type BridgeToken } from '../lib/bridge';
 import { useSession } from '../lib/session';
 import { isAddress } from '../lib/tokenLookup';
 import { useFreshVolumes } from '../lib/tokenVolumes';
@@ -56,6 +57,7 @@ import { ownsHotkey, useHotkey } from '../lib/shortcuts';
 import { ChainMark, TokenIcon } from './Logos';
 import { Overlay } from './Overlay';
 import { PastedToken } from './PastedToken';
+import { PastedOnSolana, SolanaRow, SolanaTokenMark, type OnSolana } from './SolanaToken';
 import { TokenCheck, type Unchecked } from './TokenCheck';
 import { TokenOnChain } from './TokenOnChain';
 import { TokenPeek } from './TokenPeek';
@@ -82,6 +84,8 @@ type Props = {
   hotkey?: boolean;
   /** Whose balances lead the list: the wallet's, or the private ones where that is what gets spent. */
   held?: 'wallet' | 'private';
+  /** Tokens on Solana offered next to this network's, where what is bought can go to a wallet there. */
+  onSolana?: OnSolana | undefined;
 };
 
 const HOTKEY = '/';
@@ -154,6 +158,7 @@ const TokenSelectView = memo(function TokenSelectView({
   empty = false,
   hotkey = true,
   held = 'wallet',
+  onSolana,
 }: Props) {
   const { chain, setChain } = useSession();
   const [open, setOpen] = useState(false);
@@ -165,8 +170,9 @@ const TokenSelectView = memo(function TokenSelectView({
   const trigger = useRef<HTMLButtonElement>(null);
   const search = useRef<HTMLInputElement>(null);
   const escape = useRef<() => boolean>(() => false);
-  const token = tokenInfo(value);
-  const address = token.custom?.address;
+  const bridged = onSolana?.value ?? null;
+  const token = bridged ?? tokenInfo(value);
+  const address = bridged ? bridged.mint : tokenInfo(value).custom?.address;
 
   // A layout effect, so the carried token replaces the network's default before the browser paints either.
   useLayoutEffect(() => {
@@ -186,32 +192,41 @@ const TokenSelectView = memo(function TokenSelectView({
   useHotkey(HOTKEY, trigger, show, hotkey);
   const close = useCallback(() => setOpen(false), []);
   const [asked, setAsked] = useState<Unchecked | null>(null);
-  const commit = useCallback(
-    (s: Symbol, on: ChainId) => {
+  const closeThen = useCallback(
+    (apply: () => void) => {
       close();
       // The tap only has to start the sheet's slide down. The new token re-renders the whole swap form (and a new
       // network the whole app), so it waits until that first closing frame has painted and then renders as a
       // transition. Run sooner, its measurements would force the closing frame's style and layout inside it.
-      requestAnimationFrame(() =>
-        setTimeout(() =>
-          startTransition(() => {
-            if (on === chain) {
-              onChange(s);
-              return;
-            }
-            carry({ chain: on, label, symbol: s });
-            // A switch that fails or is refused must not leave the pick waiting, or reaching that network some other
-            // way later would apply it.
-            void setChain(on).then((switched) => {
-              if (!switched) carry(null);
-            });
-          }),
-        ),
-      );
+      requestAnimationFrame(() => setTimeout(() => startTransition(apply)));
     },
+    [close],
+  );
+  const commit = useCallback(
+    (s: Symbol, on: ChainId) =>
+      closeThen(() => {
+        if (on === chain) {
+          onChange(s);
+          return;
+        }
+        carry({ chain: on, label, symbol: s });
+        // A switch that fails or is refused must not leave the pick waiting, or reaching that network some other
+        // way later would apply it.
+        void setChain(on).then((switched) => {
+          if (!switched) carry(null);
+        });
+      }),
     // setChain comes from the session and only matters at the moment of a pick.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [chain, label, onChange, close],
+    [chain, label, onChange, closeThen],
+  );
+  const solanaTokens = useMemo(
+    () =>
+      onSolana && {
+        ...onSolana,
+        onPick: (t: BridgeToken) => closeThen(() => onSolana.onPick(t)),
+      },
+    [onSolana, closeThen],
   );
   const pick = useCallback(
     (s: Symbol, on: ChainId, found?: CustomToken) => {
@@ -233,14 +248,16 @@ const TokenSelectView = memo(function TokenSelectView({
         aria-label={
           empty
             ? `${label}: select token`
-            : `${label}: ${plainSymbol(value)}${address ? ` ${shortAddress(address)}` : ''} on ${chainOf(chain).name}`
+            : bridged
+              ? `${label}: ${bridged.symbol} on Solana`
+              : `${label}: ${plainSymbol(value)}${address ? ` ${shortAddress(address)}` : ''} on ${chainOf(chain).name}`
         }
         title={address}
         onClick={show}
       >
         <AutoWidth>
           <Swap
-            k={empty ? 'empty' : `${value}:${chain}`}
+            k={empty ? 'empty' : bridged ? bridged.mint : `${value}:${chain}`}
             className="tsel__face"
             y={roll}
             scale={0.96}
@@ -249,9 +266,15 @@ const TokenSelectView = memo(function TokenSelectView({
               <span className="tsel__select">Select token</span>
             ) : (
               <>
-                <TokenOnChain symbol={value} size={28} chain={chain} />
+                {bridged ? (
+                  <SolanaTokenMark token={bridged} size={28} />
+                ) : (
+                  <TokenOnChain symbol={value} size={28} chain={chain} />
+                )}
                 <span className="tsel__text">
-                  <span className="tsel__sym">{buttonSymbol(plainSymbol(value))}</span>
+                  <span className="tsel__sym">
+                    {buttonSymbol(bridged ? bridged.symbol : plainSymbol(value))}
+                  </span>
                   <span className="tsel__name">{token.name}</span>
                 </span>
               </>
@@ -272,7 +295,7 @@ const TokenSelectView = memo(function TokenSelectView({
         {/* Only rendered while the picker is up, so typing elsewhere on the page never rebuilds the token list. */}
         <TokenPickerBody
           key={opening}
-          value={empty ? undefined : value}
+          value={empty || bridged ? undefined : value}
           exclude={exclude}
           label={label}
           tokens={tokens}
@@ -283,6 +306,7 @@ const TokenSelectView = memo(function TokenSelectView({
           searchRef={search}
           escapeRef={escape}
           keyHint={keyHint ? HOTKEY : undefined}
+          onSolana={solanaTokens}
         />
       </Overlay>
       <TokenCheck
@@ -331,6 +355,20 @@ type BodyProps = {
   escapeRef: RefObject<() => boolean>;
   /** The key that opens this picker, shown at the end of an empty search field. */
   keyHint: string | undefined;
+  onSolana: OnSolana | undefined;
+};
+
+/** One line of the list. Those that go to a wallet on Solana carry the bridge's own record of the token. */
+type Listed = { chain: ChainId; token: Token; bridged?: BridgeToken };
+
+const listedOnSolana = ({ value }: OnSolana): Listed[] => {
+  // One picked by its address stays in the list while it is the one on the form.
+  const picked = value && !SOLANA_LISTED.some((t) => t.mint === value.mint) ? [value] : [];
+  return [...SOLANA_LISTED, ...picked].map((t) => ({
+    chain: 'solana',
+    token: { symbol: t.symbol, name: t.name || t.symbol, decimals: t.decimals },
+    bridged: t,
+  }));
 };
 
 /** About a phone screen of token rows (72px each), with headings counted as rows. */
@@ -377,6 +415,7 @@ const TokenPickerBody = memo(function TokenPickerBody({
   searchRef,
   escapeRef,
   keyHint,
+  onSolana,
 }: BodyProps) {
   const { chain, settings, connected, publicByChain, privateByChain, allLoading, loadAllChains } =
     useSession();
@@ -458,51 +497,65 @@ const TokenPickerBody = memo(function TokenPickerBody({
   const listQuery = useDeferredValue(query);
   const q = listQuery.trim().toLowerCase();
   const pasted = isAddress(listQuery) ? listQuery.trim() : null;
+  const mint = onSolana ? mintIn(listQuery) : null;
+  const choices = useMemo(
+    () =>
+      onSolana && !NETWORK_CHOICES.some((c) => c.id === 'solana')
+        ? [...NETWORK_CHOICES, chainOf('solana')]
+        : NETWORK_CHOICES,
+    [onSolana],
+  );
 
   // Re-lists when a token is added here or found in the pool.
   const added = useCustomTokens(all ? chain : net);
   const volumes = useFreshVolumes();
   const rows = useMemo(() => {
-    if (pasted) return [];
-    const listed: { chain: ChainId; token: Token }[] =
-      net === 'all'
-        ? [chain, ...NETWORK_CHOICES.map((c) => c.id).filter((id) => id !== chain)].flatMap((id) =>
-            (id === chain && tokens ? tokens : tokensFor(id))
-              .filter((token) => !shownByTwin(id, token.symbol, chain))
-              .map((token) => ({ chain: id, token })),
-          )
-        : ((net === chain ? tokens : undefined) ?? tokensFor(net)).map((token) => ({
-            chain: net,
+    if (pasted || mint) return [];
+    const listedOn = (id: ChainId): Listed[] =>
+      id === 'solana' && onSolana
+        ? listedOnSolana(onSolana)
+        : ((id === chain ? tokens : undefined) ?? tokensFor(id)).map((token) => ({
+            chain: id,
             token,
           }));
-    const held = (r: { chain: ChainId; token: Token }) =>
-      connected ? (balances[r.chain]?.[r.token.symbol] ?? 0) : 0;
-    const worth = (r: { chain: ChainId; token: Token }) => usdOf(held(r), r.token.symbol) ?? 0;
+    const listed =
+      net === 'all'
+        ? [chain, ...choices.map((c) => c.id).filter((id) => id !== chain)].flatMap((id) =>
+            listedOn(id).filter((r) => !shownByTwin(id, r.token.symbol, chain)),
+          )
+        : listedOn(net);
+    // What goes to a wallet on Solana never comes out of the balance here, so none is named beside it.
+    const held = (r: Listed) =>
+      connected && !r.bridged ? (balances[r.chain]?.[r.token.symbol] ?? 0) : 0;
+    const worth = (r: Listed) => usdOf(held(r), r.token.symbol) ?? 0;
     const nets = new Map<Symbol, number>();
     for (const { token } of listed) nets.set(token.symbol, (nets.get(token.symbol) ?? 0) + 1);
-    const name = (r: (typeof listed)[0]) =>
-      rowName(r.chain, r.token, nets.get(r.token.symbol)! > 1);
+    const name = (r: Listed) => rowName(r.chain, r.token, nets.get(r.token.symbol)! > 1);
     const match = new Map(listed.map((r) => [r, matchOf(r.token, q, name(r))]));
     const found = listed.filter((r) => match.get(r) !== null);
     // Tokens the wallet holds lead the list, largest dollar value first. The rest follow by what they traded in the
     // last day; until that is known, or where it is not, they keep the listed order. A search puts the closest
     // matches first in both.
-    const traded = (r: { chain: ChainId; token: Token }) =>
-      volumes.by[r.chain]?.[r.token.symbol]?.volume;
-    const closest = (a: (typeof listed)[0], b: (typeof listed)[0]) => match.get(a)! - match.get(b)!;
+    const traded = (r: Listed) => volumes.by[r.chain]?.[r.token.symbol]?.volume;
+    const closest = (a: Listed, b: Listed) => match.get(a)! - match.get(b)!;
     const mine = found
       .filter((r) => held(r) > 0)
       .sort((a, b) => closest(a, b) || worth(b) - worth(a));
     const rest = found
       .filter((r) => held(r) <= 0)
       .sort((a, b) => closest(a, b) || (traded(b) ?? -1) - (traded(a) ?? -1));
+    // Tokens on Solana keep a heading of their own, so nobody takes one for a token of this network. A search is one list.
+    const away = q ? [] : rest.filter((r) => r.bridged);
     return [
-      ...mine.map((r) => ({ ...r, name: name(r), balance: held(r), mine: true })),
-      ...rest.map((r) => ({ ...r, name: name(r), balance: 0, mine: false })),
+      ...mine.map((r) => ({ ...r, name: name(r), balance: held(r), group: 'mine' as const })),
+      ...away.map((r) => ({ ...r, name: name(r), balance: 0, group: 'solana' as const })),
+      ...rest
+        .filter((r) => q || !r.bridged)
+        .map((r) => ({ ...r, name: name(r), balance: 0, group: 'rest' as const })),
     ];
     // `added` is what tokensFor reads: without it a token just added would be missing from the list.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pasted, q, net, chain, tokens, connected, balances, added, volumes]);
+  }, [pasted, mint, onSolana, choices, q, net, chain, tokens, connected, balances, added, volumes]);
 
   // A pasted contract address is read on the chosen network, or on all of them, the current one listed first.
   const lookupNets = useMemo<ChainId[]>(
@@ -514,9 +567,7 @@ const TokenPickerBody = memo(function TokenPickerBody({
   );
 
   const netName = all ? 'All networks' : chainOf(net).name;
-  const nets = NETWORK_CHOICES.filter((c) =>
-    c.name.toLowerCase().includes(netQuery.trim().toLowerCase()),
-  );
+  const nets = choices.filter((c) => c.name.toLowerCase().includes(netQuery.trim().toLowerCase()));
 
   const openNets = () => {
     setNetQuery('');
@@ -540,28 +591,36 @@ const TokenPickerBody = memo(function TokenPickerBody({
   const showQuick = all && !q && quick.length > 0;
 
   // "By volume" is only said when every network listed answered.
-  const ranked = rows.every((r) => r.mine || r.token.custom || volumes.by[r.chain]);
+  const ranked = rows.every((r) => r.group !== 'rest' || r.token.custom || volumes.by[r.chain]);
   const ranking = volumes.pending && !q;
 
   // While the wallet's balances on every network are still being read, placeholder rows hold the place the held
   // tokens will take, so the list does not jump down under the pointer when they arrive.
-  const readingMine = connected && fromWallet && allLoading && !q && !rows.some((r) => r.mine);
+  const readingMine =
+    connected && fromWallet && allLoading && !q && !rows.some((r) => r.group === 'mine');
 
   const hidden = settings.hideBalances;
   // Rows only change with the list itself or the selection, not with the search bar or the network menu above them.
   const items = useMemo(() => {
     const masked = (text: string) => (hidden ? '••••' : text);
-    return rows.flatMap(({ chain: on, token: t, name, mine, balance }, i) => {
+    const onRowKey = (e: KeyboardEvent<HTMLElement>) =>
+      walkRows(e, list.current, searchRef.current);
+    return rows.flatMap(({ chain: on, token: t, name, group: part, balance, bridged }, i) => {
       const address = t.custom?.address ?? NETWORKS[on]?.tokens[t.symbol]?.address;
       const current = on === chain;
       const selected = current && t.symbol === value;
-      const first = i === 0 || rows[i - 1]?.mine !== mine;
+      const first = i === 0 || rows[i - 1]?.group !== part;
       const group = first ? (
-        <li key={`head:${mine}`} className="tpick__heading">
-          {mine ? (
+        <li key={`head:${part}`} className="tpick__heading">
+          {part === 'mine' ? (
             <>
               <CoinsBold size={16} aria-hidden="true" />
               {fromWallet ? 'Your tokens' : 'Your private balance'}
+            </>
+          ) : part === 'solana' ? (
+            <>
+              <ChainMark id="solana" size={16} />
+              On Solana
             </>
           ) : q ? (
             <>
@@ -576,9 +635,19 @@ const TokenPickerBody = memo(function TokenPickerBody({
           )}
         </li>
       ) : null;
-      if (ranking && !mine) return group ? [group] : [];
-      const key = `${on}:${t.symbol}`;
-      const row = (
+      if (ranking && part === 'rest') return group ? [group] : [];
+      const key = bridged ? bridged.mint : `${on}:${t.symbol}`;
+      const row = bridged ? (
+        <li key={key}>
+          <SolanaRow
+            token={bridged}
+            name={name}
+            selected={bridged.mint === onSolana?.value?.mint}
+            onPick={(token) => onSolana?.onPick(token)}
+            onKeyDown={onRowKey}
+          />
+        </li>
+      ) : (
         <li key={key}>
           <button
             type="button"
@@ -587,7 +656,7 @@ const TokenPickerBody = memo(function TokenPickerBody({
             aria-current={selected || undefined}
             disabled={current && t.symbol === exclude}
             onClick={() => onPick(t.symbol, on)}
-            onKeyDown={(e) => walkRows(e, list.current, searchRef.current)}
+            onKeyDown={onRowKey}
           >
             <TokenOnChain symbol={t.symbol} size={40} chain={on} />
             <span className="tpick__text">
@@ -621,7 +690,20 @@ const TokenPickerBody = memo(function TokenPickerBody({
       );
       return group ? [group, row] : [row];
     });
-  }, [rows, chain, value, exclude, hidden, onPick, searchRef, ranked, ranking, q, fromWallet]);
+  }, [
+    rows,
+    chain,
+    value,
+    exclude,
+    hidden,
+    onPick,
+    searchRef,
+    ranked,
+    ranking,
+    q,
+    fromWallet,
+    onSolana,
+  ]);
   const shown = useMemo(() => (allRows ? items : items.slice(0, FIRST_ROWS)), [allRows, items]);
   // A new search starts at its closest match, wherever the list was scrolled to.
   useLayoutEffect(() => {
@@ -767,6 +849,16 @@ const TokenPickerBody = memo(function TokenPickerBody({
               rpc={settings.rpc || undefined}
               onPick={onPick}
               onChooseNetwork={openNets}
+              listRef={setList}
+              onRowKey={(e) => walkRows(e, list.current, searchRef.current)}
+            />
+          </m.div>
+        ) : mint && onSolana ? (
+          <m.div key="on-solana" className="tpick__body" aria-live="polite" {...blockFade}>
+            <PastedOnSolana
+              key={mint}
+              mint={mint}
+              tokens={onSolana}
               listRef={setList}
               onRowKey={(e) => walkRows(e, list.current, searchRef.current)}
             />

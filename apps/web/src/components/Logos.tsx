@@ -1,12 +1,12 @@
 import NetworkRobinhood from '@web3icons/react/icons/networks/NetworkRobinhood';
-import NetworkSolana from '@web3icons/react/icons/networks/NetworkSolana';
+import { useId } from 'react';
 import { isListed, type ChainId, type Symbol } from '../lib/market';
 import { plainSymbol } from '../lib/tokens';
 import { markTone } from '../lib/tokenTone';
 
 // Listed tokens wear CoinGecko's images and networks CoinMarketCap's, all stored in /public/logos, so the app never calls
 // either at runtime. Base and Robinhood Chain have no coin of their own: Robinhood uses its web3icons mark, Base its own
-// square below.
+// square below. Solana's is drawn here too, from the mark in its brand kit.
 const tokenFile = (symbol: Symbol) =>
   isListed(symbol) ? `tokens/${symbol.toLowerCase()}` : undefined;
 
@@ -80,10 +80,45 @@ function ChainArt({ id, size }: { id: ChainId; size: number }) {
   );
 }
 
-/** Solana's coin and its network share one mark. */
-const SolanaMark = ({ size }: { size: number }) => (
-  <NetworkSolana size={size} variant="background" className="logo logo--round" aria-hidden />
-);
+/** Solana's coin and its network share one mark: the three bars, purple to green, on black. */
+export function SolanaMark({ size }: { size: number }) {
+  // Its own name for every copy: one inside a closed dialog would otherwise take the colour from all the others.
+  const paint = useId();
+  return (
+    <svg
+      className="logo logo--round"
+      viewBox="0 0 180 180"
+      width={size}
+      height={size}
+      aria-hidden="true"
+    >
+      <rect width="180" height="180" fill="#000" />
+      <path fill={`url(#${paint})`} transform="translate(39.5 46)" d={SOLANA_BARS} />
+      <defs>
+        <linearGradient
+          id={paint}
+          x1="48.03"
+          y1="136.1"
+          x2="128.49"
+          y2="42.98"
+          gradientUnits="userSpaceOnUse"
+          gradientTransform="translate(-39.5 -46)"
+        >
+          <stop offset="0.08" stopColor="#9945FF" />
+          <stop offset="0.3" stopColor="#8752F3" />
+          <stop offset="0.5" stopColor="#5497D5" />
+          <stop offset="0.6" stopColor="#43B4CA" />
+          <stop offset="0.72" stopColor="#28E0B9" />
+          <stop offset="0.97" stopColor="#19FB9B" />
+        </linearGradient>
+      </defs>
+    </svg>
+  );
+}
+
+/** 101 by 88. */
+const SOLANA_BARS =
+  'M100.48 69.382 83.807 86.802A4 4 0 0 1 80.974 88H1.936A1.92 1.92 0 0 1 .52 84.828l16.686-17.42a4 4 0 0 1 2.824-1.198h79.034a1.92 1.92 0 0 1 1.416 3.172ZM83.807 34.303a4 4 0 0 0-2.833-1.198H1.936A1.92 1.92 0 0 0 .52 36.277l16.686 17.42a4 4 0 0 0 2.824 1.198h79.034a1.92 1.92 0 0 0 1.416-3.172L83.807 34.303ZM1.936 21.79h79.038a4 4 0 0 0 2.833-1.198L100.48 3.172A1.92 1.92 0 0 0 99.064 0H20.03a4 4 0 0 0-2.824 1.198L.525 18.618A1.92 1.92 0 0 0 1.936 21.79Z';
 
 /** Base's mark is a solid blue square. Bare, it reads as a missing image, so it sits centred on a white tile. */
 function BaseMark({ size }: { size: number }) {

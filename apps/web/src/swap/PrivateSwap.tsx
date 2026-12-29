@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   FEE,
   baseUnits,
@@ -16,6 +16,7 @@ import {
   type Symbol,
 } from '../lib/market';
 import { plainSymbol } from '../lib/tokens';
+import type { BridgeToken } from '../lib/bridge';
 import { usePoolLive } from '../lib/pool';
 import { useSession } from '../lib/session';
 import { useChainReset } from '../lib/useChainReset';
@@ -30,7 +31,7 @@ import {
   useProvingFiles,
 } from '../lib/localAction';
 import { Well } from '../components/Well';
-import { ChainMark } from '../components/Logos';
+import type { OnSolana } from '../components/SolanaToken';
 import { carriedPick } from '../components/tokenCarry';
 import { Unavailable } from '../components/Unavailable';
 import { Reveal } from '../components/Presence';
@@ -69,6 +70,8 @@ import { usernamesOn } from '../lib/usernames';
 import type { Done, LocalSwapParams, LocalSwapPlan, SwapStep } from '../private/localPool';
 import { TokenAmount } from '../components/figures/TokenAmount';
 
+type Pool = NonNullable<ReturnType<typeof useSession>['localPool']>;
+type SolanaOrders = NonNullable<Pool['toSolana']>;
 type RetryFrom = (progress: (note: string) => void) => Promise<Done>;
 
 /**
@@ -87,37 +90,38 @@ export function PrivateSwap() {
       />
     );
   }
-  return localPool?.toSolana ? <SwapHereOrToSolana /> : <PrivateSwapForm />;
+  const toSolana = localPool?.toSolana;
+  return toSolana ? <SwapHereOrToSolana engine={toSolana} /> : <PrivateSwapForm />;
 }
 
-/** The same box for both: what is bought stays in the private balance, or goes to a wallet on Solana. */
-function SwapHereOrToSolana() {
-  const [away, setAway] = useState(false);
+/** The token bought decides where it goes: one of this network into the private balance, one on Solana to a wallet there. */
+function SwapHereOrToSolana({ engine }: { engine: SolanaOrders }) {
+  const { chain } = useSession();
+  const [token, setToken] = useState<BridgeToken | null>(() => keptSwap(chain)?.onSolana ?? null);
+  useChainReset(() => setToken(null));
   const orders = useOpenOrders();
-  const choice = (
-    <button
-      type="button"
-      className="chip chip--xs chip--mark"
-      aria-pressed={away}
-      onClick={() => setAway((was) => !was)}
-    >
-      <ChainMark id="solana" size={16} />
-      To a Solana wallet
-    </button>
+  const onSolana = useMemo<OnSolana>(
+    () => ({ value: token, lookUp: (mint) => engine.tokenAt(mint), onPick: setToken }),
+    [token, engine],
   );
   return (
     <>
       <OpenOrders {...orders} />
-      {away ? (
-        <SolanaSwap aside={choice} refresh={orders.refresh} />
+      {token ? (
+        <SolanaSwap
+          token={token}
+          onSolana={onSolana}
+          onLeave={() => setToken(null)}
+          refresh={orders.refresh}
+        />
       ) : (
-        <PrivateSwapForm aside={choice} />
+        <PrivateSwapForm onSolana={onSolana} />
       )}
     </>
   );
 }
 
-function PrivateSwapForm({ aside }: { aside?: ReactNode }) {
+function PrivateSwapForm({ onSolana }: { onSolana?: OnSolana }) {
   const { chain, privateBalance, settings, walletShort, syncLocal, keepPaidName } = useSession();
   const local = useLocalAction();
   const live = usePoolLive();
@@ -448,7 +452,7 @@ function PrivateSwapForm({ aside }: { aside?: ReactNode }) {
       />
       <Well
         label="Buy"
-        aside={aside}
+        onSolana={onSolana}
         held="private"
         token={to}
         onToken={pick('to')}

@@ -36,6 +36,11 @@ export const SOLANA_USDC: BridgeToken = {
   name: 'USD Coin',
   decimals: 6,
 };
+export const SOLANA_LISTED = [SOL, SOLANA_USDC];
+
+/** The address in what was typed, when it can be one on Solana. */
+export const mintIn = (typed: string) =>
+  /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(typed.trim()) ? typed.trim() : null;
 
 export type BridgeQuote = {
   token: BridgeToken;
