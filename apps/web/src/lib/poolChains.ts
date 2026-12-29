@@ -61,12 +61,10 @@ export type SolanaOrdersAt = {
 };
 /** The bridge's contract has one address on every chain. */
 const BRIDGE = '0xeF4fB24aD0916217251F553c0596F8Edc630EB66';
-const solanaOrdersAt = (
-  contract: unknown,
-  stable: `0x${string}` | undefined,
-): SolanaOrdersAt | null => {
+const solanaOrdersAt = (id: ChainId, contract: unknown): SolanaOrdersAt | null => {
   const at = address(contract);
-  return at && stable ? { address: at, bridge: BRIDGE, stable } : null;
+  const stable = (NETWORKS[id].tokens.USDG ?? NETWORKS[id].tokens.USDC)?.address;
+  return at && stable ? { address: at, bridge: BRIDGE, stable: stable as `0x${string}` } : null;
 };
 
 export type PoolChain = {
@@ -244,10 +242,7 @@ function deployed(id: LiveChainId): PoolChain | null {
     tokens: tokensOn(id),
     registry: null,
     feeForwarder: address(env[`VITE_MOOR_FEE_FORWARDER_${key}`]),
-    solanaOrders: solanaOrdersAt(
-      env[`VITE_MOOR_SOLANA_ORDERS_${key}`],
-      (NETWORKS[id].tokens.USDG ?? NETWORKS[id].tokens.USDC)?.address as `0x${string}` | undefined,
-    ),
+    solanaOrders: solanaOrdersAt(id, env[`VITE_MOOR_SOLANA_ORDERS_${key}`]),
     swap: { kind: 'uniswap', ...UNISWAP[id] },
     proving: provingFiles(provingBase),
     confirmations,
@@ -281,7 +276,7 @@ function local(chain: LocalChain): PoolChain {
     tokens: tokensOn('local'),
     registry: chain.registry,
     feeForwarder: chain.feeForwarder,
-    solanaOrders: solanaOrdersAt(env.VITE_MOOR_SOLANA_ORDERS_LOCAL, chain.usdc),
+    solanaOrders: solanaOrdersAt('local', env.VITE_MOOR_SOLANA_ORDERS_LOCAL),
     swap: chain.swap,
     // Served by the dev server from the circuit build, with the UNSAFE test key.
     proving: { wasm: '/__moor/proving/joinsplit.wasm', zkey: '/__moor/proving/joinsplit.zkey' },

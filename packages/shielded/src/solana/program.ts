@@ -202,7 +202,8 @@ export function initialize(
     accounts: [
       pays(creator),
       write(pool),
-      write(ref.tree),
+      // Its creator has just made it. Unsigned, somebody else could give it to a pool of their own first.
+      pays(ref.tree),
       write(accounts.vault(zeroAddress).vault),
       read(ref.feeRecipient),
       read(SYSTEM_PROGRAM),

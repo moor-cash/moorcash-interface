@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { isBypassing, markBypassing, wentThroughRouter } from '../src/lib/bypass';
+import { isBypassing, markBypassing, relayedThrough, wentThroughRouter } from '../src/lib/bypass';
 
 describe('relayers that send around the relay router', () => {
   const router = '0x00000000000000000000000000000000000000bB';
@@ -10,6 +10,15 @@ describe('relayers that send around the relay router', () => {
     expect(wentThroughRouter('0x00000000000000000000000000000000000000aa', router)).toBe(false);
     expect(wentThroughRouter(null, router)).toBe(false);
     expect(wentThroughRouter('0x00000000000000000000000000000000000000aa', null)).toBe(true);
+  });
+
+  it('expects a swap to Solana to go through the contract that places its order', () => {
+    const orders = '0x00000000000000000000000000000000000000cC';
+    const swap = { solanaOrder: { orders: { address: orders } } };
+    expect(wentThroughRouter(orders.toLowerCase(), relayedThrough(swap, router))).toBe(true);
+    expect(wentThroughRouter(router, relayedThrough(swap, router))).toBe(false);
+    expect(relayedThrough({}, router)).toBe(router);
+    expect(relayedThrough({}, null)).toBeNull();
   });
 
   it('remembers a bypassing relayer whatever the case of its address', () => {

@@ -74,7 +74,7 @@ import {
   type RouteFee,
 } from './feeRoute';
 import { bestRoute, quoteLegs, type Route } from './route';
-import { markBypassing, wentThroughRouter } from '../lib/bypass';
+import { markBypassing, relayedThrough, wentThroughRouter } from '../lib/bypass';
 import { refreshRegistry, setRelayerAside } from '../lib/registry';
 import { waitText } from '../lib/catchUp';
 import { scanDelay } from '../lib/countdown';
@@ -972,10 +972,10 @@ export async function openLocalPool(
   };
 
   /** Notes a relayer that sent around the relay router, so its stake burn was skipped (ADR-0043 F3). */
-  const checkRoute = async (hash: Hex, relayer: string) => {
-    if (!router) return;
+  const checkRoute = async (hash: Hex, relayer: string, through: string | null) => {
+    if (!through) return;
     const sent = await client.getTransaction({ hash }).catch(() => null);
-    if (sent && !wentThroughRouter(sent.to, router)) markBypassing(relayer);
+    if (sent && !wentThroughRouter(sent.to, through)) markBypassing(relayer);
   };
 
   /**
@@ -1095,6 +1095,7 @@ export async function openLocalPool(
     });
     let proofSeconds = 0;
     let early = false;
+    let through: string | null = null;
     const submitTo = () =>
       relayClient.submit(
         {
@@ -1102,6 +1103,7 @@ export async function openLocalPool(
             const step = await timed(progress, () => build(terms));
             proofSeconds = step.proofSeconds;
             early = madeAhead.has(step.tx);
+            through = relayedThrough(step.tx, router);
             await keepTerms(step.tx);
             return step.tx;
           },
@@ -1116,7 +1118,7 @@ export async function openLocalPool(
         if (stale && e.code === 'simulation_failed') return submitTo();
         throw e;
       });
-      void checkRoute(result.txHash, result.relayer.address);
+      void checkRoute(result.txHash, result.relayer.address, through);
       return {
         proofSeconds,
         txHash: result.txHash,

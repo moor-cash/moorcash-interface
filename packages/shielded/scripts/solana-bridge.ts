@@ -74,6 +74,7 @@ const playUsdc = keyOf('usdc');
 
 type Placed = {
   give: Address;
+  /** All that was given: the bridge keeps its own 0.04% out of it, and the order names what is left. */
   giveAmount: bigint;
   take: string;
   takeAmount: bigint;
@@ -204,12 +205,12 @@ async function look() {
     } catch {
       continue;
     }
-    const { order, orderId, nativeFixFee } = event.args;
+    const { order, orderId, nativeFixFee, percentFee } = event.args;
     if (order.takeChainId !== SOLANA) continue;
     const take = [SOL, USDC].find((mint) => fromBase58(mint) === order.takeTokenAddress);
     orders.set(orderId, {
       give: getAddress(order.giveTokenAddress),
-      giveAmount: order.giveAmount,
+      giveAmount: order.giveAmount + percentFee,
       take: take ?? '',
       takeAmount: order.takeAmount,
       receiver: order.receiverDst,
@@ -217,7 +218,7 @@ async function look() {
       fixFee: nativeFixFee,
       status: 'Created',
     });
-    say(`order ${orderId.slice(0, 10)} gives ${order.giveAmount}, asks ${order.takeAmount}`);
+    say(`order ${orderId.slice(0, 10)} gives ${order.giveAmount + percentFee}, asks ${order.takeAmount}`);
   }
   if (!paying) return;
   for (const [id, order] of orders) {
