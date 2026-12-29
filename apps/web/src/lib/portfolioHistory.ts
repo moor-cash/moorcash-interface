@@ -74,14 +74,36 @@ export const RANGE_STEP: Record<Range, number> = {
 
 const keyOf = (wallet: string, book: string) => `moor:pv:${book}:${wallet.toLowerCase()}`;
 
+/** Until version 1.35 Moor ran on two more networks, and the history of all six was kept under their names. */
+const SIX_NETWORKS = 'robinhood+base+ethereum+arbitrum+optimism+bnb';
+const FOUR_NETWORKS = 'robinhood+base+ethereum+bnb';
+
 export function loadSnapshots(wallet: string, book: string): Snapshot[] {
   if (!wallet) return [];
   try {
-    const list = JSON.parse(localStorage.getItem(keyOf(wallet, book)) ?? '[]') as unknown;
-    return Array.isArray(list) ? list.filter(isSnapshot) : [];
+    const saved = localStorage.getItem(keyOf(wallet, book));
+    if (saved !== null) return parseSnapshots(saved);
+    const before =
+      book === FOUR_NETWORKS ? localStorage.getItem(keyOf(wallet, SIX_NETWORKS)) : null;
+    return parseSnapshots(before ?? '[]').map(withoutLeftNetworks);
   } catch {
     return [];
   }
+}
+
+function parseSnapshots(saved: string): Snapshot[] {
+  const list = JSON.parse(saved) as unknown;
+  return Array.isArray(list) ? list.filter(isSnapshot) : [];
+}
+
+/** Without the two networks' share, or their money would read as a loss on the day they went. */
+function withoutLeftNetworks({ c = {}, ...point }: Snapshot): Snapshot {
+  const { arbitrum, optimism, ...kept } = c as Record<string, ScopeValues>;
+  const v = { ...point.v };
+  for (const scope of Object.keys(v) as Scope[]) {
+    v[scope] = Math.max(0, v[scope]! - (arbitrum?.[scope] ?? 0) - (optimism?.[scope] ?? 0));
+  }
+  return { ...point, v, c: kept };
 }
 
 function isSnapshot(x: unknown): x is Snapshot {
@@ -141,6 +163,7 @@ export function recordSnapshot(
   if (!wallet) return list;
   try {
     localStorage.setItem(keyOf(wallet, book), JSON.stringify(list));
+    if (book === FOUR_NETWORKS) localStorage.removeItem(keyOf(wallet, SIX_NETWORKS));
   } catch {
     // Storage full or blocked: the chart only loses history, the page still works.
   }
