@@ -13,6 +13,7 @@
     "./groth16-kernel.wasm": "./src/groth16-kernel.wasm",
     "./note-finder-worker": "./src/note-finder-worker.ts",
     "./proof-worker": "./src/proof-worker.ts",
+    "./solana": "./src/solana/index.ts",
     "./username": "./src/username.ts",
     "./username-rules": "./src/username-rules.ts"
   },

@@ -37,7 +37,16 @@ export interface FeeForwarderRef {
 }
 
 /** A relayer fee paid out of the amount itself: no native-coin note is needed (ADR-0049). */
-export interface FeeFromAmount {
+export type FeeFromAmount = ForwardedFee | DirectFee;
+
+/** On Solana the pool pays the relayer itself, in the token withdrawn. */
+export interface DirectFee {
+  /** How much of the token the relayer gets. */
+  direct: bigint;
+}
+
+/** On the other chains the withdrawal goes to a one-time address, which pays the relayer in the native coin. */
+export interface ForwardedFee {
   forwarder: FeeForwarderRef;
   /** How much of the token is sold for the fee. Leave out for the native and the wrapped native coin. */
   sale?: { sold: bigint; path: Hex };
@@ -89,7 +98,7 @@ export function accountImplementationOf(forwarder: Address): Address {
 
 /** Terms with a fresh random salt, checked by the rules the forwarder releases under. */
 export function newFeeTerms(params: {
-  source: FeeFromAmount;
+  source: ForwardedFee;
   recipient: Address;
   token: Address;
   fee: bigint;
@@ -145,7 +154,7 @@ export function enteredFor(paidOut: bigint): bigint {
 
 /** Notes a send or a merge spends beyond what it pays: the part withdrawn for the relayer, its MOOR fee included. */
 export function feePartOf(fee: bigint, source: FeeFromAmount): bigint {
-  return enteredFor(source.sale?.sold ?? fee);
+  return enteredFor('direct' in source ? source.direct : (source.sale?.sold ?? fee));
 }
 
 /** The terms as a JSON body carries them, numbers as decimal strings. */

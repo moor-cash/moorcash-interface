@@ -28,7 +28,7 @@ import {
   poolReader,
   relayBody,
 } from '../src/index';
-import type { FeeFromAmount, RelayerListing } from '../src/index';
+import type { ForwardedFee, RelayerListing } from '../src/index';
 import {
   FakeChain,
   POOL,
@@ -58,7 +58,7 @@ const forwarder = {
 const FEE = 10n ** 15n;
 const PATH = concatHex([USDC, numberToHex(3000, { size: 3 }), WETH]).toLowerCase() as Hex;
 /** Sells 2 USDC for the relayer. */
-const fromUsdc: FeeFromAmount = { forwarder, sale: { sold: 2_000_000n, path: PATH } };
+const fromUsdc: ForwardedFee = { forwarder, sale: { sold: 2_000_000n, path: PATH } };
 const relay = { relayerFee: FEE, fromAmount: fromUsdc };
 
 async function setup(usdc: bigint[], eth: bigint[] = []) {
@@ -156,7 +156,7 @@ describe('a withdrawal that pays its relayer', () => {
   it('refuses terms the forwarder would refuse, or that leave the recipient nothing', async () => {
     const { builder } = await setup([100_000_000n], [10n ** 18n]);
     const base = { recipient: PAYEE, token: USDC, amount: 50_000_000n };
-    const withSale = (sale?: FeeFromAmount['sale']) =>
+    const withSale = (sale?: ForwardedFee['sale']) =>
       builder.withdraw({
         ...base,
         relay: { relayerFee: FEE, fromAmount: sale ? { forwarder, sale } : { forwarder } },

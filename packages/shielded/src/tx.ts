@@ -4,7 +4,6 @@ import {
   DIVERSIFIER_BYTES,
   FEE_OUTPUT_SLOT,
   MAIN_OUTPUTS,
-  assetIdOf,
   buildJoinSplit,
   diversifiedOwner,
   diversifierToField,
@@ -13,7 +12,6 @@ import {
   encodeV3Path,
   PUBLIC_INPUTS,
   depositLabel,
-  extDataHash,
   isFieldElement,
   mainOutputLabel,
   MAX_VALUE,
@@ -22,7 +20,6 @@ import {
   outputRho,
   signedPublicAmount,
   spendNullifier,
-  swapDataHash,
   swapFeeOf,
   bytesToBigIntLE,
 } from '@moor/circuits';
@@ -35,14 +32,14 @@ import type {
   SwapData,
   SwapHop,
 } from '@moor/circuits';
-import { moorPoolAbi } from '@moor/contracts';
 import { randomBytes } from '@noble/hashes/utils';
-import { encodeFunctionData, getAddress, hexToBytes, isAddress, zeroAddress } from 'viem';
+import { zeroAddress } from 'viem';
 import type { Address, Hex } from 'viem';
 
 import { decodeAddress } from './address';
-import { toHex } from './bytes';
 import type { ChainRef } from './chain';
+import { dialectOf, tokenAssetId } from './dialect';
+import type { Dialect } from './dialect';
 import { ciphertextHash, encryptNote, encryptSurplusNote, padMemo } from './encryption';
 import { feeAccountAddress, feePartOf, newFeeTerms } from './fee-terms';
 import type { FeeFromAmount, FeeTerms } from './fee-terms';
@@ -51,10 +48,11 @@ import { depositFeeOf, moorFeeOf } from './fees';
 import { followUpMemo } from './follow-up-memo';
 import { newPaymentAddress } from './keys';
 import type { PaymentAddress, ShieldedKeys } from './keys';
-import { encodeProof } from './proof';
 import type { Prover } from './proof';
 import { SURPLUS_OUTPUT_INDEX } from './scanner';
 import type { Scanner } from './scanner';
+import { encodeRoute } from './solana/payload';
+import type { SwapRoute } from './solana/payload';
 import type { Holds, OwnedNote } from './store';
 
 /** The immutable facts of one pool deployment that every transaction binds (`readPoolContext` in rpc.ts). */
@@ -66,11 +64,6 @@ export interface PoolContext {
   feeAsset: bigint;
   /** The wrapped native coin the pool's router path names for the native coin (Pool.wrappedNative); swaps only. */
   wrappedNative?: Address;
-}
-
-/** asset_id of a token on the pool's chain; the zero address is the native coin (Pool.assetId). */
-export function tokenAssetId(chain: ChainRef, token: Address): bigint {
-  return assetIdOf(chain.chainFamily, chain.chainId, hexToBytes(getAddress(token)));
 }
 
 /**
@@ -122,7 +115,10 @@ export interface SwapParams {
    * The route, with the tokens between tokenIn and tokenOut, if any: `hops` names each hop's Uniswap pool (v2, v3 or
    * hook-less v4, ADR-0047); `fees` alone is an all-v3 route, one fee tier per hop.
    */
-  route: { fees?: readonly number[]; hops?: readonly SwapHop[]; via?: readonly Address[] };
+  route:
+    | { fees?: readonly number[]; hops?: readonly SwapHop[]; via?: readonly Address[] }
+    /** On Solana: the call the swap makes, worked out by whoever quoted it. */
+    | { call: SwapRoute };
   /**
    * Option A (ADR-0018 R8): MOOR addresses paid in tokenOut, each exactly the amount entered, at most minOut in all;
    * whatever is not assigned stays in this account's own note. Those that fit are paid in the swap's proof, the rest
@@ -336,9 +332,11 @@ export class TransactionBuilder {
    * revert; after the deadline the pool refuses the first one, so its notes are free again.
    */
   private readonly pending: Map<bigint, bigint>;
+  private readonly dialect: Dialect;
 
   constructor(private readonly options: TransactionBuilderOptions) {
     const { keys, pool } = options;
+    this.dialect = dialectOf(pool.chain);
     this.pending = new Map(options.holds ?? []);
     if (
       keys.chain.chainId !== pool.chain.chainId ||
@@ -359,7 +357,7 @@ export class TransactionBuilder {
     memo?: Uint8Array;
     ahead?: BuildOptions['ahead'];
   }): Promise<PreparedTransaction> {
-    const token = getAddress(params.token);
+    const token = this.dialect.address(params.token);
     assertAmount(params.amount);
     const moorFee = depositFeeOf(params.amount);
     return this.build({
@@ -373,7 +371,7 @@ export class TransactionBuilder {
         relayerFee: 0n,
         refund: 0n,
         moorFee,
-        token: addressInt(token),
+        token: this.dialect.toInt(token),
       },
       ...(params.ahead && { ahead: params.ahead }),
     });
@@ -414,7 +412,7 @@ export class TransactionBuilder {
     const planned = payments.map((p) => this.planPayment(p));
     const total = planned.reduce((t, p) => t + p.amount, 0n);
     assertAmount(total);
-    const token = getAddress(params.token);
+    const token = this.dialect.address(params.token);
     const assetId = this.assetOf(token);
     const fee = this.sendFee(token, params.relay);
     const inputs = this.selectNotes(assetId, total + fee.entered);
@@ -440,6 +438,7 @@ export class TransactionBuilder {
     token: Address,
     relay: FeeLaneTerms | undefined,
   ): { entered: bigint; plan: Pick<Plan, 'ext' | 'feeFromAmount' | 'terms'> } {
+    const { dialect } = this;
     const relayerFee = relay?.relayerFee ?? 0n;
     if (relayerFee === 0n || !relay?.fromAmount) {
       return {
@@ -453,6 +452,23 @@ export class TransactionBuilder {
     const entered = feePartOf(relayerFee, fromAmount);
     const moorFee = moorFeeOf(entered);
     const paidOut = entered - moorFee;
+    if ('direct' in fromAmount) {
+      return {
+        entered,
+        plan: {
+          ext: {
+            recipient: 0n,
+            extAmount: -paidOut,
+            relayerFee: 0n,
+            refund: 0n,
+            moorFee,
+            token: dialect.toInt(token),
+            feeFromAmount: paidOut,
+          },
+          feeFromAmount: relayerFee,
+        },
+      };
+    }
     const terms = newFeeTerms({
       source: fromAmount,
       recipient: zeroAddress,
@@ -464,12 +480,12 @@ export class TransactionBuilder {
       entered,
       plan: {
         ext: {
-          recipient: addressInt(feeAccountAddress(fromAmount.forwarder, terms)),
+          recipient: dialect.toInt(feeAccountAddress(fromAmount.forwarder, terms)),
           extAmount: -paidOut,
           relayerFee: 0n,
           refund: 0n,
           moorFee,
-          token: addressInt(token),
+          token: dialect.toInt(token),
         },
         feeFromAmount: relayerFee,
         terms,
@@ -520,6 +536,12 @@ export class TransactionBuilder {
     const inputs = this.selectNotes(assetIn, terms.amountEntered);
     const change = sum(inputs) - terms.amountEntered;
     const layout = layoutSwap(change > 0n, terms.recipients, terms.minOut);
+    const { relay } = params;
+    const direct =
+      relay?.fromAmount && 'direct' in relay.fromAmount ? relay.fromAmount.direct : undefined;
+    if (direct !== undefined && direct >= terms.amountIn) {
+      throw new RangeError('the amount does not cover the relayer fee');
+    }
     const outputs: OutputPlan[] = [
       ...(change > 0n ? [this.toSelf(change)] : []),
       ...(layout.ownOut > 0n ? [{ ...this.toSelf(layout.ownOut), asset: 'out' as const }] : []),
@@ -538,14 +560,14 @@ export class TransactionBuilder {
       ext: {
         recipient: 0n,
         extAmount: -terms.amountIn,
-        relayerFee: params.relay?.inRoute ? 0n : (params.relay?.relayerFee ?? 0n),
+        relayerFee: relay?.inRoute || direct !== undefined ? 0n : (relay?.relayerFee ?? 0n),
         refund: 0n,
         moorFee: terms.swapFee,
-        token: addressInt(terms.tokenIn),
+        token: this.dialect.toInt(terms.tokenIn),
+        ...(direct !== undefined && { feeFromAmount: direct }),
       },
-      ...(params.relay?.inRoute
-        ? { feeFromAmount: params.relay.relayerFee, feeInRoute: true }
-        : {}),
+      ...(relay && direct !== undefined && { feeFromAmount: relay.relayerFee }),
+      ...(relay?.inRoute ? { feeFromAmount: relay.relayerFee, feeInRoute: true } : {}),
       swap: {
         tokenIn: terms.tokenIn,
         tokenOut: terms.tokenOut,
@@ -568,19 +590,15 @@ export class TransactionBuilder {
     if ((params.relay as FeeLaneTerms | undefined)?.refund) {
       throw new RangeError('a swap pays no refund');
     }
-    const tokenIn = getAddress(params.tokenIn);
-    const tokenOut = getAddress(params.tokenOut);
+    const tokenIn = this.dialect.address(params.tokenIn);
+    const tokenOut = this.dialect.address(params.tokenOut);
     const routerIn = this.routerToken(tokenIn);
     const routerOut = this.routerToken(tokenOut);
     if (routerIn === routerOut) throw new RangeError('a swap needs two different tokens');
     const swapFee = swapFeeOf(params.amount);
     const amountIn = params.amount - swapFee;
     if (amountIn <= 0n) throw new RangeError('the amount does not cover the swap fee');
-    const via = (params.route.via ?? []).map((t) => getAddress(t));
-    const tokens = [routerIn, ...via, routerOut].map(addressInt);
-    const { hops, fees } = params.route;
-    if (!hops && !fees) throw new RangeError('a swap route needs its hops');
-    const path = hops ? encodeSwapPath(tokens, hops) : encodeV3Path(tokens, fees!);
+    const path = this.swapPath(params.route, routerIn, routerOut);
     return {
       tokenIn,
       tokenOut,
@@ -593,12 +611,20 @@ export class TransactionBuilder {
     };
   }
 
+  private swapPath(route: SwapParams['route'], tokenIn: Address, tokenOut: Address): Uint8Array {
+    if ('call' in route) return encodeRoute(route.call);
+    const tokens = [tokenIn, ...(route.via ?? []), tokenOut].map((t) => this.dialect.toInt(t));
+    const { hops, fees } = route;
+    if (!hops && !fees) throw new RangeError('a swap route needs its hops');
+    return hops ? encodeSwapPath(tokens, hops) : encodeV3Path(tokens, fees!);
+  }
+
   private routerToken(token: Address): Address {
     if (token !== zeroAddress) return token;
     const { wrappedNative } = this.options.pool;
     if (!wrappedNative)
       throw new Error('the pool context has no wrapped native coin for a native swap leg');
-    return getAddress(wrappedNative);
+    return this.dialect.address(wrappedNative);
   }
 
   private planPayment(payment: Payment): PlannedPayment {
@@ -627,7 +653,7 @@ export class TransactionBuilder {
   }
 
   /**
-   * Withdraws to a 0x address. `amount` is the amount entered E: it leaves the notes, the MOOR fee is 0.15% of it
+   * Withdraws to an address of the pool's chain (on Solana in base58 or hex). `amount` is the amount entered E: it leaves the notes, the MOOR fee is 0.15% of it
    * (ADR-0019 R1, rounded as ADR-0025) and the recipient receives the rest. Through a relayer, the fee lane pays the
    * relayer fee and refund from a separate native-coin note, outside E and with no MOOR fee (ADR-0033); with
    * `relay.fromAmount` the relayer is paid out of what the recipient would get, and needs no such note. With
@@ -635,7 +661,7 @@ export class TransactionBuilder {
    * (ADR-0034 C8); InsufficientFundsError or FeeNoteError when such notes do not cover the amount or the fee.
    */
   async withdraw(params: {
-    recipient: Address;
+    recipient: string;
     token: Address;
     amount: bigint;
     relay?: FeeLaneTerms;
@@ -643,10 +669,8 @@ export class TransactionBuilder {
     ahead?: BuildOptions['ahead'];
   }): Promise<PreparedTransaction> {
     assertAmount(params.amount);
-    if (!isAddress(params.recipient) || getAddress(params.recipient) === zeroAddress) {
-      throw new Error('a withdrawal needs a nonzero 0x recipient');
-    }
-    const token = getAddress(params.token);
+    const recipient = this.recipientOf(params.recipient);
+    const token = this.dialect.address(params.token);
     const assetId = this.assetOf(token);
     const relayerFee = params.relay?.relayerFee ?? 0n;
     const refund = params.relay?.refund ?? 0n;
@@ -657,11 +681,16 @@ export class TransactionBuilder {
     if (fromAmount && refund > 0n) {
       throw new RangeError('a refund needs a native-coin note to pay it from');
     }
+    const direct = fromAmount && 'direct' in fromAmount ? fromAmount.direct : undefined;
+    if (direct !== undefined && direct >= paidOut) {
+      throw new RangeError('the amount does not cover the relayer fee');
+    }
+    const forwarded = fromAmount && 'forwarder' in fromAmount ? fromAmount : undefined;
     const terms =
-      fromAmount &&
+      forwarded &&
       newFeeTerms({
-        source: fromAmount,
-        recipient: getAddress(params.recipient),
+        source: forwarded,
+        recipient,
         token,
         fee: relayerFee,
         paidOut,
@@ -671,11 +700,11 @@ export class TransactionBuilder {
       throw new RangeError(`an association set has depth ${ASSOC_TREE_DEPTH}`);
     }
     const inputs = this.selectNotes(assetId, params.amount, set);
-    const account = fromAmount && terms && feeAccountAddress(fromAmount.forwarder, terms);
+    const account = forwarded && terms && feeAccountAddress(forwarded.forwarder, terms);
     const memos =
-      fromAmount &&
+      forwarded &&
       terms &&
-      withdrawalMemos({ forwarder: fromAmount.forwarder.address, terms, paidOut });
+      withdrawalMemos({ forwarder: forwarded.forwarder.address, terms, paidOut });
     // Money at an address whose terms do not read back could be lost for good.
     if (memos && parseWithdrawalMemos(memos.map(padMemo))?.account !== account) {
       throw new Error('the terms of this withdrawal would not read back from its notes');
@@ -686,18 +715,31 @@ export class TransactionBuilder {
       mainInputs: inputs,
       mainOutputs: [this.toSelf(sum(inputs) - params.amount), this.toSelf(0n)],
       ext: {
-        recipient: addressInt(account ?? params.recipient),
+        recipient: this.dialect.toInt(account ?? recipient),
         extAmount: -paidOut,
-        relayerFee: terms ? 0n : relayerFee,
+        relayerFee: fromAmount ? 0n : relayerFee,
         refund,
         moorFee,
-        token: addressInt(token),
+        token: this.dialect.toInt(token),
+        ...(direct !== undefined && { feeFromAmount: direct }),
       },
-      ...(terms ? { feeFromAmount: relayerFee, terms } : {}),
+      ...(fromAmount && { feeFromAmount: relayerFee }),
+      ...(terms && { terms }),
       ...(memos ? { memos } : {}),
       ...(set ? { associationSet: set } : {}),
       ...(params.ahead && { ahead: params.ahead }),
     });
+  }
+
+  private recipientOf(text: string): Address {
+    let recipient: Address;
+    try {
+      recipient = this.dialect.address(text);
+    } catch (cause) {
+      throw new Error('a withdrawal needs an address of this chain', { cause });
+    }
+    if (recipient === zeroAddress) throw new Error('a withdrawal needs a nonzero recipient');
+    return recipient;
   }
 
   /**
@@ -709,7 +751,7 @@ export class TransactionBuilder {
     const { relay } = params;
     const ownFee = relay?.fromAmount && relay.relayerFee > 0n;
     const { covering, needs } = this.coveringWithMerges(
-      this.assetOf(getAddress(params.token)),
+      this.assetOf(this.dialect.address(params.token)),
       params.amount + (ownFee ? feePartOf(relay.relayerFee, relay.fromAmount!) : 0n),
       relay,
     );
@@ -731,7 +773,7 @@ export class TransactionBuilder {
     assertAmount(params.amount);
     const set = params.associationSet;
     const { covering, needs } = this.coveringWithMerges(
-      this.assetOf(getAddress(params.token)),
+      this.assetOf(this.dialect.address(params.token)),
       params.amount,
       params.relay,
       set,
@@ -753,7 +795,7 @@ export class TransactionBuilder {
     relay?: FeeLaneTerms;
   }): Promise<PreparedTransaction> {
     assertAmount(params.amount);
-    const token = getAddress(params.token);
+    const token = this.dialect.address(params.token);
     const assetId = this.assetOf(token);
     const covering = this.covering(assetId, params.amount);
     if (covering.length <= MAX_MAIN_INPUTS) {
@@ -999,7 +1041,7 @@ export class TransactionBuilder {
       relayer: 0n,
       deadline: this.deadline(relayed ? RELAYED_SECONDS : SELF_SENT_SECONDS),
       ciphertextHashes: ciphertexts.map(ciphertextHash) as unknown as ExtData['ciphertextHashes'],
-      swapDataHash: swap ? swapDataHash(swap.data) : 0n,
+      swapDataHash: swap ? this.dialect.swapDataHash(swap.data) : 0n,
     };
     const publicAmount = signedPublicAmount(ext);
     const mainNotes = outputs.slice(0, FEE_OUTPUT_SLOT);
@@ -1038,7 +1080,7 @@ export class TransactionBuilder {
       publicAssetOut: publicAmountOut === 0n ? 0n : assetOut,
       relayerFee,
       refund,
-      extDataHash: extDataHash(ext),
+      extDataHash: this.dialect.extDataHash(ext),
       depositSecret,
       association: plan.associationSet && {
         tree: plan.associationSet,
@@ -1059,51 +1101,18 @@ export class TransactionBuilder {
     if (publicSignals.join() !== witness.publicSignals.join()) {
       throw new Error('the prover returned other public signals than the witness');
     }
-    const txnArg = {
-      proof: encodeProof(proof),
+    const data = this.dialect.encode({
+      proof,
       root: witness.publicSignals[0]!,
       nullifiers: witness.nullifiers,
       commitments: witness.commitments,
       assocRoot,
-    };
-    const extArg = {
-      recipient: addressOf(ext.recipient),
-      relayer: addressOf(ext.relayer),
-      extAmount: ext.extAmount,
-      relayerFee: ext.relayerFee,
-      refund: ext.refund,
-      moorFee: ext.moorFee,
-      deadline: ext.deadline,
-      token: addressOf(ext.token),
-      ciphertextHashes: ext.ciphertextHashes.map(word) as unknown as [Hex, Hex, Hex, Hex, Hex],
-      swapDataHash: word(ext.swapDataHash),
-    };
-    const ciphertextArgs = ciphertexts.map(toHex) as [Hex, Hex, Hex, Hex, Hex];
-    const data = swap
-      ? encodeFunctionData({
-          abi: moorPoolAbi,
-          functionName: 'swap',
-          args: [
-            txnArg,
-            extArg,
-            {
-              tokenOut: addressOf(swap.data.tokenOut),
-              minOut: swap.data.minOut,
-              path: toHex(swap.data.path),
-              surplusP: swap.data.surplusP,
-              surplusCiphertextHash: word(swap.data.surplusCiphertextHash),
-            },
-            ciphertextArgs,
-            toHex(swap.surplusCiphertext),
-          ],
-        })
-      : encodeFunctionData({
-          abi: moorPoolAbi,
-          functionName: 'transact',
-          args: [txnArg, extArg, ciphertextArgs],
-        });
+      ext,
+      ciphertexts,
+      ...(swap && { swap }),
+    });
 
-    const token = addressOf(ext.token);
+    const token = this.dialect.fromInt(ext.token);
     const isDeposit = plan.kind === 'deposit';
     const tx: PreparedTransaction = {
       kind: plan.kind,
@@ -1157,7 +1166,7 @@ export class TransactionBuilder {
       ovk: keys.ovk,
     });
     const data: SwapData = {
-      tokenOut: addressInt(terms.tokenOut),
+      tokenOut: this.dialect.toInt(terms.tokenOut),
       minOut: terms.minOut,
       path: terms.path,
       surplusP: noteOwnerCommitment(recipient.ownerD, rho, noteRcm(rseed, rho), label),
@@ -1356,16 +1365,4 @@ function checkBalance(
 function assertAmount(amount: bigint): void {
   if (amount <= 0n || amount >= 1n << 128n)
     throw new RangeError('the amount must be positive and below 2^128');
-}
-
-function addressInt(address: Address): bigint {
-  return BigInt(getAddress(address));
-}
-
-function addressOf(value: bigint): Address {
-  return getAddress(`0x${value.toString(16).padStart(40, '0')}`);
-}
-
-function word(value: bigint): Hex {
-  return `0x${value.toString(16).padStart(64, '0')}`;
 }

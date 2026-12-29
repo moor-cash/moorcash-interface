@@ -1,16 +1,14 @@
 import {
   FEE_OUTPUT_SLOT,
   IncrementalMerkleTree,
-  assetIdOf,
-  nativeAssetId,
   nullifier as noteNullifier,
   outputRho,
 } from '@moor/circuits';
-import { getAddress, hexToBytes, zeroAddress } from 'viem';
 import type { Address, Hex } from 'viem';
 
 import { encodeAddress } from './address';
 import { bytesEqual } from './bytes';
+import { tokenAssetId } from './dialect';
 import { decryptNote, decryptOutgoing } from './encryption';
 import { parseFollowUpMemo } from './follow-up-memo';
 import { parseWithdrawalMemos } from './withdrawal-memo';
@@ -1078,10 +1076,7 @@ export class Scanner {
   }
 
   private assetOfToken(token: Address): bigint {
-    const { chainFamily, chainId } = this.options.keys.chain;
-    return getAddress(token) === zeroAddress
-      ? nativeAssetId(chainFamily, chainId)
-      : assetIdOf(chainFamily, chainId, hexToBytes(getAddress(token)));
+    return tokenAssetId(this.options.keys.chain, token);
   }
 
   private track(note: OwnedNote): void {

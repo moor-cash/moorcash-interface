@@ -36,6 +36,8 @@ export interface ExtData {
    * at the end of the struct is provisional: ADR-0030 leaves the exact ExtData layout open.
    */
   swapDataHash: bigint;
+  /** Solana only (`encodeSolanaExtData`): the part of the amount paid to whoever submits, in the asset withdrawn. */
+  feeFromAmount?: bigint;
 }
 
 const ADDRESS_BOUND = 1n << 160n;
@@ -55,6 +57,7 @@ function intWord(value: bigint, name: string): Uint8Array {
 
 /** abi.encode(ExtData): every field is static, so the encoding is the fields as 32-byte words, in order. */
 export function encodeExtData(ext: ExtData): Uint8Array {
+  if (ext.feeFromAmount) throw new RangeError('this pool pays no fee out of the amount itself');
   const words = [
     uintWord(ext.recipient, ADDRESS_BOUND, 'recipient'),
     uintWord(ext.relayer, ADDRESS_BOUND, 'relayer'),

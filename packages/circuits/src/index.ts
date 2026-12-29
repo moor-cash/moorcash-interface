@@ -78,6 +78,7 @@ export {
   signedPublicAmount,
 } from './ext-data';
 export type { ExtData } from './ext-data';
+export { encodeSolanaExtData, solanaExtDataHash, solanaSwapDataHash } from './solana-data';
 export {
   encodeSwapData,
   encodeSwapPath,
