@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   FEE,
   baseUnits,
@@ -15,7 +15,6 @@ import {
   usdOf,
   type Symbol,
 } from '../lib/market';
-import { holdWhile } from '../lib/busy';
 import { plainSymbol } from '../lib/tokens';
 import { usePoolLive } from '../lib/pool';
 import { useSession } from '../lib/session';
@@ -31,6 +30,7 @@ import {
   useProvingFiles,
 } from '../lib/localAction';
 import { Well } from '../components/Well';
+import { ChainMark } from '../components/Logos';
 import { carriedPick } from '../components/tokenCarry';
 import { Unavailable } from '../components/Unavailable';
 import { Reveal } from '../components/Presence';
@@ -61,6 +61,10 @@ import {
   missingFeeNote,
 } from './privacy';
 import { Fanout, type Payee, type Recipient } from './PrivatePanel';
+import { SolanaSwap } from './SolanaSwap';
+import { OpenOrders } from './OpenOrders';
+import { useOpenOrders } from './useOpenOrders';
+import { keepSwap, keptSwap } from './keptSwap';
 import { usernamesOn } from '../lib/usernames';
 import type { Done, LocalSwapParams, LocalSwapPlan, SwapStep } from '../private/localPool';
 import { TokenAmount } from '../components/figures/TokenAmount';
@@ -83,27 +87,49 @@ export function PrivateSwap() {
       />
     );
   }
-  return <PrivateSwapForm />;
+  return localPool?.toSolana ? <SwapHereOrToSolana /> : <PrivateSwapForm />;
 }
 
-/** The pair and amount on screen, kept while another tab is open so coming back finds the swap as it was left. */
-let kept: { chain: string; from: Symbol; to: Symbol; toPicked: boolean; amount: string } | null =
-  null;
-holdWhile(() => !!kept?.amount);
+/** The same box for both: what is bought stays in the private balance, or goes to a wallet on Solana. */
+function SwapHereOrToSolana() {
+  const [away, setAway] = useState(false);
+  const orders = useOpenOrders();
+  const choice = (
+    <button
+      type="button"
+      className="chip chip--xs chip--mark"
+      aria-pressed={away}
+      onClick={() => setAway((was) => !was)}
+    >
+      <ChainMark id="solana" size={16} />
+      To a Solana wallet
+    </button>
+  );
+  return (
+    <>
+      <OpenOrders {...orders} />
+      {away ? (
+        <SolanaSwap aside={choice} refresh={orders.refresh} />
+      ) : (
+        <PrivateSwapForm aside={choice} />
+      )}
+    </>
+  );
+}
 
-function PrivateSwapForm() {
+function PrivateSwapForm({ aside }: { aside?: ReactNode }) {
   const { chain, privateBalance, settings, walletShort, syncLocal, keepPaidName } = useSession();
   const local = useLocalAction();
   const live = usePoolLive();
   const native = chainOf(chain).native;
-  const resume = kept?.chain === chain ? kept : null;
+  const resume = keptSwap(chain);
   const [from, setFrom] = useState<Symbol>(resume?.from ?? native);
   const [to, setTo] = useState<Symbol>(resume?.to ?? stableFor(chain));
   // The Buy side starts empty; `to` only holds a placeholder until the first pick.
   const [toPicked, setToPicked] = useState(resume?.toPicked ?? false);
   const [amount, setAmount] = useState(resume?.amount ?? '');
   useEffect(() => {
-    kept = { chain, from, to, toPicked, amount };
+    keepSwap({ chain, from, to, toPicked, amount });
   }, [chain, from, to, toPicked, amount]);
   const [sendOn, setSendOn] = useState(false);
   const [recipients, setRecipients] = useState<Recipient[]>([{ address: '', amount: '' }]);
@@ -422,6 +448,7 @@ function PrivateSwapForm() {
       />
       <Well
         label="Buy"
+        aside={aside}
         held="private"
         token={to}
         onToken={pick('to')}

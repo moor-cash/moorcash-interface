@@ -609,6 +609,9 @@ section.box {
 .chain-sq[data-chain='bnb'] {
   background: rgb(241 185 10);
 }
+.chain-sq[data-chain='solana'] {
+  background: #000;
+}
 
 /* ---- Relayers page: fewer frames. Tiles keep their soft tint without an outline; the table rows and the can/can't card
    lose their boxes, with only hairlines between rows. ---- */

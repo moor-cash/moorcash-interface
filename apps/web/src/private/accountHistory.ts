@@ -1,4 +1,5 @@
 import type { IncomingPayment, Scanner } from '@moor/shielded';
+import { toBase58 } from '@moor/shielded/solana';
 import type { Address, Hex } from 'viem';
 import type { Move } from '../lib/portfolioHistory';
 import { fromUnits } from '../lib/units';
@@ -14,6 +15,8 @@ export type HistoryOf = {
   decimalsOf: (token: LocalToken) => number;
   /** Payments seen ahead of the scan. */
   incoming: () => readonly IncomingPayment[];
+  /** How a swap to Solana ended; null while its money is on the way. */
+  orderEnd?: (account: Address) => 'arrived' | 'back' | null;
   /** How this chain writes a transaction's hash and a wallet's address; as they are by default. */
   write?: { hash: (hash: Hex) => string; address: (address: Address) => string };
 };
@@ -124,7 +127,10 @@ export function accountHistory(of: HistoryOf) {
               token,
               amount: fromUnits(t.amount, decimalsOf(token)),
               moorFee: fromUnits(t.fee, decimalsOf(token)),
-              wallet: write.address(t.account),
+              wallet: t.order ? toBase58(t.order.receiver) : write.address(t.account),
+              ...(t.order && {
+                order: { account: t.account, end: of.orderEnd?.(t.account) ?? null },
+              }),
               ...(t.via && waiting.has(t.via) && { waitingAt: t.via }),
               time: seconds(t.time),
               block: Number(t.blockNumber),

@@ -1,0 +1,137 @@
+import type { Address, Hex } from 'viem';
+
+/**
+ * The bridge that carries a swap to Solana (ADR-0058), as this page asks it: what it would pay for an amount, and
+ * whether an order has arrived. It never learns which private balance is asking.
+ */
+const API =
+  (import.meta.env.DEV && String(import.meta.env.VITE_MOOR_BRIDGE_API ?? '')) ||
+  'https://dln.debridge.finance/v1.0';
+/** The bridge's own number for Solana, which has no chain id. */
+const SOLANA = 7565164;
+const TIMEOUT_MS = 15_000;
+/** The error it gives for an order it has not seen yet, which one placed a moment ago is. */
+const UNKNOWN_ORDER = 'UNKNOWN_ORDER';
+const TOO_LITTLE = 'ERROR_LOW_GIVE_AMOUNT';
+const NOT_A_TOKEN = 'NOT_A_TOKEN';
+const TOO_LITTLE_TEXT = 'Too little to send to Solana';
+
+export type BridgeToken = {
+  /** As Solana writes it; SOL is a line of ones. */
+  mint: string;
+  symbol: string;
+  name: string;
+  decimals: number;
+};
+/** The two tokens most people have a wallet for there; any other is found by its address. */
+export const SOL: BridgeToken = {
+  mint: '11111111111111111111111111111111',
+  symbol: 'SOL',
+  name: 'Solana',
+  decimals: 9,
+};
+export const SOLANA_USDC: BridgeToken = {
+  mint: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
+  symbol: 'USDC',
+  name: 'USD Coin',
+  decimals: 6,
+};
+
+export type BridgeQuote = {
+  token: BridgeToken;
+  /** What an order for the amount asked about should ask for, so that it is filled at once. */
+  out: bigint;
+  /** Dollars for one whole token. */
+  price: number | null;
+  /** How long an order takes to arrive. */
+  seconds: number | null;
+};
+
+/** The bridge will not take this there. Its message is ready to show. */
+export class BridgeRefusal extends Error {
+  override name = 'BridgeRefusal';
+}
+
+type Json = Record<string, unknown>;
+const text = (value: unknown) => (typeof value === 'string' ? value : '');
+
+async function ask(path: string): Promise<Json> {
+  const response = await fetch(`${API}${path}`, {
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+    referrerPolicy: 'no-referrer',
+    credentials: 'omit',
+  });
+  const body = (await response.json().catch(() => null)) as Json | null;
+  if (!body || (!response.ok && typeof body.errorId !== 'string'))
+    throw new Error('The bridge is not answering.');
+  return body;
+}
+
+/** What the bridge pays in `mint` for `amount` of `stable` given on `chainId`. */
+export async function bridgeQuote({
+  chainId,
+  stable,
+  amount,
+  mint,
+}: {
+  chainId: number;
+  stable: Address;
+  amount: bigint;
+  mint: string;
+}): Promise<BridgeQuote> {
+  const query = new URLSearchParams({
+    srcChainId: String(chainId),
+    srcChainTokenIn: stable,
+    srcChainTokenInAmount: String(amount),
+    dstChainId: String(SOLANA),
+    dstChainTokenOut: mint,
+    prependOperatingExpenses: 'false',
+  });
+  const body = await ask(`/dln/order/quote?${query}`);
+  if (typeof body.errorId === 'string') {
+    if (body.errorId === TOO_LITTLE) throw new BridgeRefusal(TOO_LITTLE_TEXT);
+    if (body.errorId === NOT_A_TOKEN) throw new BridgeRefusal('That is not a token on Solana');
+    throw new Error(`The bridge gave no price (${body.errorId}).`);
+  }
+  const token = (body.estimation as Json | undefined)?.dstChainTokenOut as Json | undefined;
+  const digits = text(token?.recommendedAmount);
+  const decimals = Number(token?.decimals);
+  if (!token || !/^\d+$/.test(digits) || !Number.isInteger(decimals) || decimals > 18)
+    throw new Error('The bridge gave no price.');
+  const out = BigInt(digits);
+  if (out === 0n) throw new BridgeRefusal(TOO_LITTLE_TEXT);
+  const worth = Number(token.recommendedApproximateUsdValue ?? token.approximateUsdValue);
+  const delay = Number((body.order as Json | undefined)?.approximateFulfillmentDelay);
+  return {
+    token: {
+      mint,
+      symbol: text(token.symbol).slice(0, 12) || 'token',
+      name: text(token.name).slice(0, 40),
+      decimals,
+    },
+    out,
+    price: worth > 0 ? worth / (Number(out) / 10 ** decimals) : null,
+    seconds: delay > 0 ? delay : null,
+  };
+}
+
+/** `cancelled` while the money is on its way back, `returned` once it is at the order's own address again. */
+export type OrderState = 'open' | 'arrived' | 'cancelled' | 'returned';
+const STATES: Record<string, OrderState> = {
+  Created: 'open',
+  Fulfilled: 'arrived',
+  SentUnlock: 'arrived',
+  ClaimedUnlock: 'arrived',
+  OrderCancelled: 'cancelled',
+  SentOrderCancel: 'cancelled',
+  ClaimedOrderCancel: 'returned',
+};
+
+export async function orderState(orderId: Hex): Promise<OrderState> {
+  const body = await ask(`/dln/order/${orderId}/status`);
+  if (typeof body.errorId === 'string') {
+    if (body.errorId === UNKNOWN_ORDER) return 'open';
+    throw new Error(`The bridge did not say where the order is (${body.errorId}).`);
+  }
+  return STATES[String(body.status)] ?? 'open';
+}

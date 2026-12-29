@@ -33,6 +33,8 @@ type Props = {
   /** What the 50% and Max shortcuts may use when part of the balance is held back for a fee; defaults to the balance. */
   spendable?: number | undefined;
   aside?: ReactNode;
+  /** Another token button in place of the usual one, for tokens of a chain the app has no pool on. */
+  picker?: ReactNode;
   /** The balance is still being read from the chain. */
   loading?: boolean;
   /** Token list and picker note passed to the token picker. */
@@ -73,6 +75,7 @@ export function Well({
   balance,
   spendable,
   aside,
+  picker,
   loading = false,
   tokens,
   tokenNote,
@@ -182,17 +185,19 @@ export function Well({
             </output>
           )}
         </div>
-        <TokenSelect
-          value={token}
-          onChange={onToken}
-          exclude={exclude}
-          label={`${label} token`}
-          tokens={tokens}
-          note={tokenNote}
-          empty={emptyToken}
-          held={held}
-          {...(roll === undefined ? {} : { roll })}
-        />
+        {picker ?? (
+          <TokenSelect
+            value={token}
+            onChange={onToken}
+            exclude={exclude}
+            label={`${label} token`}
+            tokens={tokens}
+            note={tokenNote}
+            empty={emptyToken}
+            held={held}
+            {...(roll === undefined ? {} : { roll })}
+          />
+        )}
       </div>
       {/* One line under the amount: its dollar value on the left, the wallet's balance on the right. */}
       <div className="well__foot">

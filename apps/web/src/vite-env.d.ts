@@ -30,6 +30,14 @@ interface ImportMetaEnv {
   readonly VITE_MOOR_FEE_FORWARDER_BASE?: string;
   readonly VITE_MOOR_RELAY_ROUTER_BNB?: string;
   readonly VITE_MOOR_FEE_FORWARDER_BNB?: string;
+  /** MoorSolanaOrders of each chain (ADR-0058); unset keeps swaps to Solana out of that chain's form. */
+  readonly VITE_MOOR_SOLANA_ORDERS_ROBINHOOD?: string;
+  readonly VITE_MOOR_SOLANA_ORDERS_ETHEREUM?: string;
+  readonly VITE_MOOR_SOLANA_ORDERS_BASE?: string;
+  readonly VITE_MOOR_SOLANA_ORDERS_BNB?: string;
+  readonly VITE_MOOR_SOLANA_ORDERS_LOCAL?: string;
+  /** Dev only: another address for the bridge's API. */
+  readonly VITE_MOOR_BRIDGE_API?: string;
   /** Governance on Robinhood Chain and its deployment block (ADR-0046); unset shows the vote pages' pre-launch state. */
   readonly VITE_MOOR_GOVERNANCE_ROBINHOOD?: string;
   readonly VITE_MOOR_GOVERNANCE_ROBINHOOD_BLOCK?: string;

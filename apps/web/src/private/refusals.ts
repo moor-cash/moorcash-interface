@@ -6,7 +6,9 @@ export class RejectedError extends Error {
 }
 
 /** A refusal already worded for the user. */
-export class NotPossibleError extends Error {}
+export class NotPossibleError extends Error {
+  override name = 'NotPossibleError';
+}
 
 export const isRejection = (e: unknown) =>
   e instanceof BaseError

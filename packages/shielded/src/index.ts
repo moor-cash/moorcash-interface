@@ -178,17 +178,16 @@ export { MAX_TERMS_PATH_BYTES, parseWithdrawalMemos, withdrawalMemos } from './w
 export type { OpenWithdrawal } from './withdrawal-memo';
 export {
   MAX_ORDER_ROUTE_BYTES,
-  REFUND_TYPES,
   SOL_MINT,
   newSolanaOrder,
   parseSolanaOrderMemos,
-  refundDomain,
   routeMiddle,
   solanaOrderAddress,
   solanaOrderId,
   solanaOrderJson,
   solanaOrderKeys,
   solanaOrderMemos,
+  solanaOrderRefund,
   solanaOrderTerms,
 } from './solana-orders';
 export type {

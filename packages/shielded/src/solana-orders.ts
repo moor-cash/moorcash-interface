@@ -1,10 +1,14 @@
 import { bigIntToBytesBE, bigIntToBytesLE, bytesToBigIntLE, prf } from '@moor/circuits';
 import type { SpendingKey } from '@moor/circuits';
+import { moorPoolAbi, moorSolanaOrdersAbi } from '@moor/contracts';
 import { ed25519 } from '@noble/curves/ed25519';
 import { randomBytes } from '@noble/hashes/utils';
 import {
   concatHex,
+  decodeFunctionData,
   encodeAbiParameters,
+  encodeFunctionData,
+  getAbiItem,
   getAddress,
   isAddressEqual,
   keccak256,
@@ -12,12 +16,13 @@ import {
   slice,
   zeroAddress,
 } from 'viem';
-import { privateKeyToAddress } from 'viem/accounts';
+import { privateKeyToAccount, privateKeyToAddress } from 'viem/accounts';
 import type { Address, Hex } from 'viem';
 
 import { concatBytes, fromHex, toHex } from './bytes';
 import { MEMO_BYTES } from './encryption';
 import { cloneAddress } from './fee-terms';
+import type { PreparedTransaction } from './tx';
 
 /** A 32-byte Solana key: a wallet, a mint, or an order's own key. */
 export type SolanaKey = Hex;
@@ -328,16 +333,7 @@ export function solanaOrderJson(terms: SolanaOrderTerms) {
   };
 }
 
-/** What a refund of an order is signed over (EIP-712), and by what: the order's `refundKey`. */
-export const refundDomain = (chainId: number, contract: Address) =>
-  ({ name: 'MoorSolanaOrders', version: '1', chainId, verifyingContract: contract }) as const;
-export const REFUND_TYPES = {
-  RefundTo: [
-    { name: 'terms', type: 'bytes32' },
-    { name: 'to', type: 'address' },
-    { name: 'fee', type: 'uint256' },
-    { name: 'deadline', type: 'uint256' },
-  ],
+const REFUND_TO_POOL = {
   RefundToPool: [
     { name: 'terms', type: 'bytes32' },
     { name: 'deposit', type: 'bytes32' },
@@ -345,3 +341,57 @@ export const REFUND_TYPES = {
     { name: 'deadline', type: 'uint256' },
   ],
 } as const;
+
+/** What a deposit's proof is bound to, in the contract's own types. */
+const DEPOSIT_TYPE = (() => {
+  const [, txn, ext] = getAbiItem({ abi: moorSolanaOrdersAbi, name: 'refundToPool' }).inputs;
+  const { root, nullifiers, commitments, assocRoot } = Object.fromEntries(
+    txn.components.map((c) => [c.name, c]),
+  );
+  return [root!, nullifiers!, commitments!, assocRoot!, ext];
+})();
+
+/**
+ * The call that puts money waiting at an order's address back into the pool, as the deposit `tx` made for it. Signed by
+ * the order's own refund key, so whoever sends it can take no more than `fee` and send the money nowhere else.
+ */
+export async function solanaOrderRefund(params: {
+  chainId: number;
+  contract: Address;
+  terms: SolanaOrderTerms;
+  spending: Pick<SpendingKey, 'ask'>;
+  tx: Pick<PreparedTransaction, 'data'>;
+  /** Native coin for the sender, out of what waits. */
+  fee: bigint;
+  /** Unix seconds. */
+  deadline: bigint;
+}): Promise<{ to: Address; data: Hex }> {
+  const { chainId, contract, terms, fee, deadline } = params;
+  const { functionName, args } = decodeFunctionData({ abi: moorPoolAbi, data: params.tx.data });
+  if (functionName !== 'transact') throw new Error('only a deposit puts money back');
+  const [txn, ext, ciphertexts] = args;
+  const deposit = keccak256(
+    encodeAbiParameters(DEPOSIT_TYPE, [
+      txn.root,
+      txn.nullifiers,
+      txn.commitments,
+      txn.assocRoot,
+      ext,
+    ]),
+  );
+  const { refundSecret } = solanaOrderKeys(params.spending, terms.salt);
+  const signature = await privateKeyToAccount(refundSecret).signTypedData({
+    domain: { name: 'MoorSolanaOrders', version: '1', chainId, verifyingContract: contract },
+    types: REFUND_TO_POOL,
+    primaryType: 'RefundToPool',
+    message: { terms: solanaOrderId(terms), deposit, fee, deadline },
+  });
+  return {
+    to: contract,
+    data: encodeFunctionData({
+      abi: moorSolanaOrdersAbi,
+      functionName: 'refundToPool',
+      args: [terms, txn, ext, ciphertexts, fee, deadline, signature],
+    }),
+  };
+}

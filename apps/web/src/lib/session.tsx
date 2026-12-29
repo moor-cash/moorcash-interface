@@ -649,14 +649,17 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       });
       const transfers = pool.transfers().map((t) => {
         const deposit = t.kind === 'Deposit';
+        const waitsAt = t.waitingAt ?? (t.order && !t.order.end ? t.order.account : undefined);
         return entry(
           {
-            id: t.waitingAt ? waitingEntryId(t.waitingAt) : t.id,
+            id: waitsAt ? waitingEntryId(waitsAt) : t.id,
             scope: 'public',
-            kind: t.kind,
-            title: deposit ? 'Into private balance' : `To ${shortHex(t.wallet)}`,
+            kind: t.order ? 'Swap' : t.kind,
+            title: deposit
+              ? 'Into private balance'
+              : `To ${shortHex(t.wallet)}${t.order ? ' on Solana' : ''}`,
             amount: `${deposit ? '+' : '−'}${fmt(t.amount)} ${t.token}`,
-            status: t.waitingAt ? 'Pending' : 'Completed',
+            status: waitsAt ? 'Pending' : t.order?.end === 'back' ? 'Failed' : 'Completed',
             from: deposit ? t.wallet : PRIVATE_BALANCE,
             to: deposit ? PRIVATE_BALANCE : t.wallet,
             moorFee: { amount: t.moorFee, symbol: t.token },

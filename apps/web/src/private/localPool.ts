@@ -18,6 +18,7 @@ import {
   feeTermsJson,
   poolReader,
   signUsername,
+  solanaOrderCalldata,
   tokenAssetId,
   workerNoteFinder,
   workerProver,
@@ -185,6 +186,8 @@ export type LocalTransfer = {
   wallet: string;
   /** The one-time address the money still waits at: see `waitingWithdrawals`. */
   waitingAt?: Address;
+  /** A withdrawal that is a swap to Solana: `wallet` is there, and `end` is null until its money arrives or comes back. */
+  order?: { account: Address; end: 'arrived' | 'back' | null };
   time: number | null;
   block: number;
   hash?: string;
@@ -944,6 +947,12 @@ export async function openLocalPool(
     if (!relay) await needGasMoney(client, chain, await senderNow(provider, account), gas);
   };
 
+  /** A withdrawal to Solana goes through the contract that also places its order, whoever sends it. */
+  const forWallet = (tx: PreparedTransaction): PreparedTransaction =>
+    tx.solanaOrder
+      ? { ...tx, to: tx.solanaOrder.orders.address, data: solanaOrderCalldata(tx) }
+      : tx;
+
   /** From the connected wallet: the wallet is the public sender. */
   const selfRun = async (
     progress: Progress,
@@ -952,7 +961,7 @@ export async function openLocalPool(
     const { tx, proofSeconds } = await prepare(progress, () => build());
     let sent: { txHash: Hex; sender: Address };
     try {
-      sent = await submit(tx, progress);
+      sent = await submit(forWallet(tx), progress);
     } catch (e) {
       // Refused, rejected, replaced or reverted: the notes were not spent, so a retry may pick them again. A broadcast
       // whose outcome is unknown keeps them held until the scanner sees them spent or the proof's deadline passes.
@@ -1163,6 +1172,62 @@ export async function openLocalPool(
     isClosed: () => closed,
   });
 
+  /** One call from the connected wallet, of a contract that lets anyone make it. */
+  const sendCall = async (call: { to: Address; data: Hex }, what: string, progress: Progress) => {
+    progress('Confirm in your wallet');
+    await onThisChain();
+    const hash = await sendFrom(provider, account, true, (from) =>
+      wallet.sendTransaction({ account: from, ...call }),
+    ).catch((e: unknown) => {
+      throw isRejection(e) ? new RejectedError('Rejected in the wallet.') : e;
+    });
+    progress('Waiting for the network');
+    await confirm(hash, what, progress);
+    return hash;
+  };
+
+  /** Swaps to Solana, where this chain has the contract for them; loaded only then. */
+  const toSolana = chain.solanaOrders
+    ? (await import('./solanaOrders')).solanaOrdering({
+        chainId: chain.chainId,
+        orders: {
+          address: getAddress(chain.solanaOrders.address),
+          accountImplementation: accountImplementationOf(getAddress(chain.solanaOrders.address)),
+          wrappedNative: getAddress(routerToken(chain.native)),
+          stable: getAddress(chain.solanaOrders.stable),
+        },
+        dlnSource: chain.solanaOrders.bridge,
+        read: patient,
+        keys,
+        scanner,
+        builder,
+        tokenAddress,
+        tokenOf,
+        decimalsOf,
+        spendUnits,
+        wei,
+        quoteRoute,
+        planPayment,
+        pay,
+        mergeFor:
+          (token) =>
+          async ({ needs, from }, terms) =>
+            builder.merge({
+              token: tokenAddress(token),
+              amount: needs,
+              ...(await paidFrom(from, token, terms)),
+            }),
+        firstFee,
+        beforePaying: async (progress, token, fee, relay) => {
+          await throughSilence(progress, () => feeForAction(token, fee));
+          await walletPays(relay, LEAST_GAS.payment);
+        },
+        sendCall,
+        confirmed: (hash) => client.getTransactionReceipt({ hash }),
+        isClosed: () => closed,
+      })
+    : null;
+
   const swapParams = (p: LocalSwapParams, forSwap = false, feeInRoute = 0n) => ({
     tokenIn: tokenAddress(p.from),
     tokenOut: tokenAddress(p.to),
@@ -1307,6 +1372,7 @@ export async function openLocalPool(
       tokenOf,
       decimalsOf,
       incoming: () => incoming,
+      ...(toSolana && { orderEnd: toSolana.endOf }),
     }),
     /**
      * The block and gas of a transaction this account just sent or had relayed. Only ever asked for the hash of the
@@ -1618,6 +1684,8 @@ export async function openLocalPool(
       await confirm(hash, 'The withdrawal', progress);
       return hash;
     },
+    /** Swaps from here to a wallet on Solana; null on a chain without them. */
+    toSolana,
     /** Fetches the proving files now, so the first proof does not wait for them. */
     loadProver: () => prover.load(),
     /** Stops the proving worker and closes the stores; the keys go with this object. */

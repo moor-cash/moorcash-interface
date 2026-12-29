@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useState } from 'react';
 import { NO_ROUTE, TOO_LARGE, type Symbol } from '../lib/market';
 import { untilAnswered } from '../lib/keepAsking';
 import { localToken, useLocalAction } from '../lib/localAction';
@@ -11,26 +11,38 @@ export const QUOTE_REFRESH_MS = 60_000;
 /** Reasons a quote gives that the button can say as they are. */
 const KNOWN = new Set<string>([NO_ROUTE, TOO_LARGE]);
 
-/** The router's price for what is typed, read again when the pair or amount changes or the ring runs out. */
-export function useLocalQuote(from: Symbol, to: Symbol, amount: string, relayFee: number) {
-  const { pool } = useLocalAction();
-  const { chain } = useSession();
+/**
+ * A price for what is typed, asked for again when `input` changes or `refresh` is called. `pair` names what is traded,
+ * so the last price stays on screen while only the amount moves. `ask` is null while there is nobody to ask; `source` is
+ * who it asks.
+ */
+export function useQuote<Q>(
+  source: unknown,
+  pair: string,
+  input: string,
+  value: number,
+  ask: (() => Promise<Q | null>) | null,
+  known: (e: Error) => boolean,
+) {
   const [tick, setTick] = useState(0);
   const [result, setResult] = useState<{
     key: string;
     pair: string;
-    quote: LocalQuote | null;
+    quote: Q | null;
     failed: string | null;
   } | null>(null);
   const [silent, setSilent] = useState('');
-  const pair = `${chain}:${from}>${to}`;
-  const key = `${pair}:${amount}:${relayFee}:${tick}`;
-  const value = parseFloat(amount) || 0;
+  const key = `${pair}:${input}:${tick}`;
+  const asks = !!ask && value > 0;
+  const read = useEffectEvent(() => ask?.() ?? Promise.resolve(null));
+  const words = useEffectEvent((e: unknown) =>
+    e instanceof Error && known(e) ? e.message : 'quote-failed',
+  );
   useEffect(() => {
-    if (!pool || !value) return;
+    if (!asks) return;
     let live = true;
     const timer = window.setTimeout(() => {
-      untilAnswered(() => pool.quoteSwap(localToken(from), localToken(to), amount, relayFee), {
+      untilAnswered(() => read(), {
         wanted: () => live,
         onMiss: () => live && setSilent(key),
       })
@@ -38,19 +50,17 @@ export function useLocalQuote(from: Symbol, to: Symbol, amount: string, relayFee
           if (live) setResult({ key, pair, quote, failed: null });
         })
         .catch((e: unknown) => {
-          const known = e instanceof Error && KNOWN.has(e.message);
-          if (live)
-            setResult({ key, pair, quote: null, failed: known ? e.message : 'quote-failed' });
+          if (live) setResult({ key, pair, quote: null, failed: words(e) });
         });
     }, 200);
     return () => {
       live = false;
       window.clearTimeout(timer);
     };
-  }, [pool, from, to, amount, relayFee, value, key, pair]);
+  }, [source, asks, key, pair]);
   const current = result?.key === key ? result : null;
   // No pool, no router: nothing is on its way, so the Buy side stays empty instead of spinning.
-  const loading = !!pool && value > 0 && !current;
+  const loading = asks && !current;
   // Stable, so the refresh ring's timer is not restarted by every keystroke's render.
   const refresh = useCallback(() => setTick((t) => t + 1), []);
   return {
@@ -64,4 +74,18 @@ export function useLocalQuote(from: Symbol, to: Symbol, amount: string, relayFee
     silent: loading && silent === key,
     refresh,
   };
+}
+
+/** The router's price for what is typed. */
+export function useLocalQuote(from: Symbol, to: Symbol, amount: string, relayFee: number) {
+  const { pool } = useLocalAction();
+  const { chain } = useSession();
+  return useQuote<LocalQuote>(
+    pool,
+    `${chain}:${from}>${to}`,
+    `${amount}:${relayFee}`,
+    parseFloat(amount) || 0,
+    pool && (() => pool.quoteSwap(localToken(from), localToken(to), amount, relayFee)),
+    (e) => KNOWN.has(e.message),
+  );
 }

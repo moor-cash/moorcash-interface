@@ -1,6 +1,6 @@
 import { ed25519 } from '@noble/curves/ed25519';
 import { IDBFactory } from 'fake-indexeddb';
-import { concatHex, decodeFunctionData, getAddress, numberToHex, zeroAddress } from 'viem';
+import { concatHex, decodeFunctionData, getAddress, numberToHex, size, zeroAddress } from 'viem';
 import type { Address, Hex } from 'viem';
 import { describe, expect, it } from 'vitest';
 
@@ -24,6 +24,7 @@ import {
   solanaOrderCalldata,
   solanaOrderKeys,
   solanaOrderMemos,
+  solanaOrderRefund,
   solanaOrderTerms,
 } from '../src/index';
 import type { ShieldedStore, SolanaOrderParams } from '../src/index';
@@ -137,6 +138,45 @@ describe('the terms of an order', () => {
   });
 });
 
+/** A deposit of what a withdrawal left behind, and the call that makes it from there. */
+describe('putting the money back', () => {
+  it('signs exactly the deposit it was given, with the refund key of the terms', async () => {
+    const { builder, terms } = await setup();
+    const tx = await builder.deposit({ token: DAI, amount: 5n * 10n ** 17n });
+    const refund = await solanaOrderRefund({
+      chainId: 31337,
+      contract: CONTRACT,
+      terms,
+      spending: alice.spending,
+      tx,
+      fee: 7n,
+      deadline: 2_000n,
+    });
+    expect(refund.to).toBe(CONTRACT);
+    const { functionName, args } = decodeFunctionData({
+      abi: moorSolanaOrdersAbi,
+      data: refund.data,
+    });
+    if (functionName !== 'refundToPool') throw new Error('not a refund');
+    const [sentTerms, txn, ext, , fee, deadline, signature] = args;
+    expect([sentTerms.salt, fee, deadline]).toEqual([terms.salt, 7n, 2_000n]);
+    expect(txn.commitments).toEqual(tx.commitments);
+    expect(ext.extAmount).toBe(tx.extData.extAmount);
+    expect(size(signature)).toBe(65);
+    await expect(
+      solanaOrderRefund({
+        chainId: 31337,
+        contract: CONTRACT,
+        terms,
+        spending: alice.spending,
+        tx: { data: '0x12345678' },
+        fee: 0n,
+        deadline: 1n,
+      }),
+    ).rejects.toThrow();
+  });
+});
+
 async function setup(store: ShieldedStore = new MemoryStore()) {
   const pool = new FakeChain();
   pool.fund(alice, [
@@ -156,7 +196,7 @@ async function setup(store: ShieldedStore = new MemoryStore()) {
   });
   const terms = newSolanaOrder(params);
   const tx = await builder.withdrawToSolana({ amount: ENTERED, orders, terms });
-  return { pool, scanner, open, terms, tx };
+  return { pool, scanner, builder, open, terms, tx };
 }
 
 describe('a withdrawal to Solana', () => {

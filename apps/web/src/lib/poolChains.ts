@@ -53,6 +53,22 @@ export interface ListedHistory {
   countNodes: string[];
 }
 
+/** The chain's MoorSolanaOrders, the bridge it gives orders to, and the stablecoin they are paid in. */
+export type SolanaOrdersAt = {
+  address: `0x${string}`;
+  bridge: `0x${string}`;
+  stable: `0x${string}`;
+};
+/** The bridge's contract has one address on every chain. */
+const BRIDGE = '0xeF4fB24aD0916217251F553c0596F8Edc630EB66';
+const solanaOrdersAt = (
+  contract: unknown,
+  stable: `0x${string}` | undefined,
+): SolanaOrdersAt | null => {
+  const at = address(contract);
+  return at && stable ? { address: at, bridge: BRIDGE, stable } : null;
+};
+
 export type PoolChain = {
   id: ChainId;
   name: string;
@@ -83,6 +99,8 @@ export type PoolChain = {
    * relayer fees on private ETH notes.
    */
   feeForwarder: `0x${string}` | null;
+  /** Swaps to a wallet on Solana (ADR-0058); null keeps every swap on this chain. Fixed at build time too. */
+  solanaOrders: SolanaOrdersAt | null;
   swap: SwapVenue | null;
   /** The circuit's witness generator and the ceremony's final proving key. */
   proving: { wasm: string | SplitFile; zkey: string | SplitFile };
@@ -226,6 +244,10 @@ function deployed(id: LiveChainId): PoolChain | null {
     tokens: tokensOn(id),
     registry: null,
     feeForwarder: address(env[`VITE_MOOR_FEE_FORWARDER_${key}`]),
+    solanaOrders: solanaOrdersAt(
+      env[`VITE_MOOR_SOLANA_ORDERS_${key}`],
+      (NETWORKS[id].tokens.USDG ?? NETWORKS[id].tokens.USDC)?.address as `0x${string}` | undefined,
+    ),
     swap: { kind: 'uniswap', ...UNISWAP[id] },
     proving: provingFiles(provingBase),
     confirmations,
@@ -259,6 +281,7 @@ function local(chain: LocalChain): PoolChain {
     tokens: tokensOn('local'),
     registry: chain.registry,
     feeForwarder: chain.feeForwarder,
+    solanaOrders: solanaOrdersAt(env.VITE_MOOR_SOLANA_ORDERS_LOCAL, chain.usdc),
     swap: chain.swap,
     // Served by the dev server from the circuit build, with the UNSAFE test key.
     proving: { wasm: '/__moor/proving/joinsplit.wasm', zkey: '/__moor/proving/joinsplit.zkey' },

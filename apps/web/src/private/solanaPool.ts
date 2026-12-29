@@ -842,6 +842,7 @@ export async function openSolanaPool(
     waitingWithdrawals: () => Promise.resolve([]),
     finishWithdrawal: () =>
       Promise.reject(new Error('On Solana a withdrawal arrives in the transaction that makes it.')),
+    toSolana: null,
     loadProver: () => prover.load(),
     close: () => {
       closed = true;

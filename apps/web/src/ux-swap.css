@@ -558,3 +558,17 @@
   gap: 8px;
   padding-top: 4px;
 }
+
+/* ---- The Buy side's choice of where the tokens go ---- */
+.chip--mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding-inline: 5px 10px;
+}
+/* Shows the direction where there is no way back to flip to. */
+.box .flip__btn.flip__btn--still {
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
