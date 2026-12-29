@@ -9,7 +9,7 @@ updated: 2026-12-27
 
 # SDK
 
-`@moorcash/sdk` opens a Moor private balance in your own program, on Robinhood Chain. It runs in Node 24 or later and in current browsers. An account has the same private balance here as on moor.cash.
+`@moorcash/sdk` opens a Moor private balance in your own program. This version works on Robinhood Chain, and more chains will follow. It runs in Node 24 or later and in current browsers. An account has the same private balance here as on moor.cash.
 
 Proofs are made on your machine and payments go to the chain through the RPC you choose. The only thing the SDK fetches from Moor is the proving files: 37 MB, checked against hashes in the package.
 

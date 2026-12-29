@@ -186,7 +186,7 @@ function Hero() {
         </div>
         <p className="home-hero__sub">
           <strong className="home-hero__tag">👻 The Privacy Onchain Marketplace 👻</strong>
-          <span>Built to trade any token on every chain.</span>
+          <span>Built to privately trade any token on every chain.</span>
         </p>
       </div>
       <a
