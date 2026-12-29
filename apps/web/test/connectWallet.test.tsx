@@ -3,7 +3,7 @@ import { domAnimation, LazyMotion } from 'motion/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type * as SolanaWallet from '../src/lib/solanaWallet';
-import { announce, wallet } from './solanaWallets';
+import { announce, settle, wallet } from './solanaWallets';
 
 const phantom = { request: vi.fn() };
 const rabby = { request: vi.fn() };
@@ -140,6 +140,21 @@ describe('A wallet with only a Solana account', () => {
     expect(lib.solanaWallet()?.address).toBe('SolflareSolana');
     expect(session.connect).not.toHaveBeenCalled();
     expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it('does not take the private balance when its answer comes after the window was closed', async () => {
+    const solflare = wallet('Solflare', 'SolflareSolana');
+    const asked = await solflare.connect({ silent: false });
+    let approve = () => {};
+    solflare.connect.mockImplementation(() => new Promise((done) => (approve = () => done(asked))));
+    announce(solflare);
+    await open();
+    pick(/Solflare/);
+    fireEvent.click(await screen.findByRole('button', { name: 'Close' }));
+    approve();
+    await waitFor(() => expect(lib.solanaWallet()?.address).toBe('SolflareSolana'));
+    await settle();
+    expect(session.ownWithSolana).not.toHaveBeenCalled();
   });
 
   it('is marked while it is connected', async () => {

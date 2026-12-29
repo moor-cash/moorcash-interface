@@ -47,6 +47,12 @@ export function useAskSolana({
     }
   };
 
+  // The wallet's own window stays open. Said yes to later, it is connected, but nothing here waits for that any more.
+  const stopAsking = () => {
+    attempt.current++;
+    setPicked(null);
+  };
+
   return {
     ask: (wallet: StandardWallet) => void ask(wallet),
     asking: !!picked,
@@ -57,10 +63,10 @@ export function useAskSolana({
         error={error}
         onRetry={() => picked && void ask(picked)}
         onOther={() => {
-          setPicked(null);
+          stopAsking();
           onOther();
         }}
-        onClose={() => setPicked(null)}
+        onClose={stopAsking}
       />
     ),
   };

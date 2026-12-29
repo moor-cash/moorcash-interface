@@ -42,7 +42,7 @@ import { SOLANA_ADDRESS_HINT } from '../lib/walletAddress';
 import type { Done, LocalRelay, LocalToken, Progress } from './localPool';
 import { priceSale, salePath } from './feeRoute';
 import type { PaymentPlan } from './paymentPlan';
-import type { Sent } from './paymentSteps';
+import type { Sent, Way } from './paymentSteps';
 import { NotPossibleError } from './refusals';
 import type { Route } from './route';
 
@@ -139,7 +139,7 @@ export const mintKey = (mint: string): SolanaKey => {
   return /^0x0+$/.test(key) ? SOL_MINT : key;
 };
 
-export function solanaOrdering({
+export function solanaOrdering<Wallet>({
   chainId,
   orders,
   dlnSource,
@@ -157,8 +157,9 @@ export function solanaOrdering({
   pay,
   mergeFor,
   firstFee,
+  wayOf,
   beforePaying,
-  sendCall,
+  callFromWallet,
   confirmed,
   isClosed,
 }: {
@@ -182,21 +183,27 @@ export function solanaOrdering({
     plan: () => PaymentPlan,
     merge: (plan: PaymentPlan, relay?: FeeLaneTerms) => Promise<PreparedTransaction>,
     build: (plan: PaymentPlan, relay?: FeeLaneTerms) => Promise<PreparedTransaction>,
-    relay?: LocalRelay | null,
+    way: Way<Wallet>,
   ) => Promise<Sent>;
   mergeFor: (
     token: LocalToken,
   ) => (plan: PaymentPlan, relay?: FeeLaneTerms) => Promise<PreparedTransaction>;
   firstFee: (relay: LocalRelay | null | undefined) => bigint;
+  /** How an action goes out, asked at the press. */
+  wayOf: (relay: LocalRelay | null | undefined) => Way<Wallet>;
   /** Runs before the first proof: prices the fee for merges, and checks the wallet's gas when it is the sender. */
   beforePaying: (
     progress: Progress,
     token: LocalToken,
     fee: bigint,
-    relay?: LocalRelay | null,
+    way: Way<Wallet>,
   ) => Promise<void>;
-  /** Sends a call from the connected wallet and waits for it. */
-  sendCall: (call: { to: Address; data: Hex }, what: string, progress: Progress) => Promise<Hex>;
+  /** Takes the wallet connected at the press, and gives what sends a call from it and waits for it. */
+  callFromWallet: () => (
+    call: { to: Address; data: Hex },
+    what: string,
+    progress: Progress,
+  ) => Promise<Hex>;
   confirmed: (hash: Hex) => ReturnType<PublicClient['getTransactionReceipt']>;
   isClosed: () => boolean;
 }) {
@@ -385,11 +392,12 @@ export function solanaOrdering({
       progress: Progress,
       relay?: LocalRelay | null,
     ): Promise<SolanaSwapDone> => {
+      const way = wayOf(relay);
       const entered = spendUnits(from, amount);
       const receiver = fromBase58(to.trim());
       const { mint, decimals } = quote.token;
       const fee = firstFee(relay);
-      await beforePaying(progress, from, fee, relay);
+      await beforePaying(progress, from, fee, way);
       const { tx, ...done } = await pay(
         progress,
         () => planPayment('withdraw', from, entered, fee),
@@ -413,7 +421,7 @@ export function solanaOrdering({
           });
           return builder.withdrawToSolana({ amount: entered, orders, terms: order });
         },
-        relay,
+        way,
       );
       const terms = tx.solanaOrder!.terms;
       const account = solanaOrderAddress(orders, terms);
@@ -469,6 +477,7 @@ export function solanaOrdering({
     },
     /** Places an order a relayer left waiting. The wallet that does it is paid the relayer's part. */
     place: async (id: Address, progress: Progress): Promise<Hex> => {
+      const send = callFromWallet();
       const terms = termsOf(find(id));
       const call = { abi: moorSolanaOrdersAbi, functionName: 'place', args: [terms] } as const;
       await read.simulateContract({ address: orders.address, ...call }).catch((e: unknown) => {
@@ -476,10 +485,11 @@ export function solanaOrdering({
           cause: e,
         });
       });
-      return sendCall({ to: orders.address, data: encodeFunctionData(call) }, 'The swap', progress);
+      return send({ to: orders.address, data: encodeFunctionData(call) }, 'The swap', progress);
     },
     /** Puts the money of an order that was never placed, or came back, into the private balance again. */
     takeBack: async (id: Address, progress: Progress): Promise<Hex> => {
+      const send = callFromWallet();
       const found = find(id);
       const terms: SolanaOrderTerms = termsOf(found);
       const { token, amount } = await waitsAt(found, (await placedId(found)) !== null);
@@ -497,7 +507,7 @@ export function solanaOrdering({
           fee,
           deadline: tx.extData.deadline,
         });
-        const hash = await sendCall(call, 'The refund', progress);
+        const hash = await send(call, 'The refund', progress);
         settled.add(id, 'back');
         return hash;
       } finally {

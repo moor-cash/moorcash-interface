@@ -56,6 +56,8 @@ const TOLD = 'moor:solana-wallet';
 const found = new Set<StandardWallet>();
 let listed: readonly StandardWallet[] = [];
 let connected: SolanaWallet | null = null;
+/** The wallet whose changes are heard, which need not have shared an account yet. */
+let listening: StandardWallet | null = null;
 let stopFollowing: (() => void) | undefined;
 let looking = false;
 /** The wallet connected on the other networks, by name. */
@@ -106,7 +108,12 @@ export function followWallet(name: string) {
   if (name === followed) return;
   followed = name;
   if (!name) return;
-  if (connected && !owner && !stored(LAST) && !sameWallet(connected.name, name)) drop();
+  if (listening && !owner && !stored(LAST) && !sameWallet(listening.name, name)) {
+    const asked = request;
+    drop();
+    // An open window belongs to a wallet picked by hand, whose answer still counts.
+    if (prompts) request = asked;
+  }
   comeAlong();
   tell();
 }
@@ -189,6 +196,7 @@ export async function connectSolana(wallet: StandardWallet, silent = false) {
   const mine = ++request;
   const follow = () => {
     stopFollowing?.();
+    listening = wallet;
     // The first account of a wallet that was locked comes this way too.
     stopFollowing = wallet.features['standard:events']?.on('change', ({ accounts }) => {
       if (accounts) use(wallet, accounts[0]);
@@ -215,6 +223,7 @@ function drop() {
   request += 1;
   stopFollowing?.();
   stopFollowing = undefined;
+  listening = null;
   connected = null;
 }
 

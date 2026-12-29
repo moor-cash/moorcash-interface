@@ -169,8 +169,9 @@ function setup({
     },
     mergeFor: () => () => Promise.reject(new Error('no merges here')),
     firstFee: () => fee,
+    wayOf: () => ({ relay: null, wallet: null }),
     beforePaying: () => Promise.resolve(),
-    sendCall: (call) => {
+    callFromWallet: () => (call) => {
       sent.push(call);
       return Promise.resolve(HASH);
     },

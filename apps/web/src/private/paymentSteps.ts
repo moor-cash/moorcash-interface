@@ -31,17 +31,23 @@ const SEEN_TIMEOUT_MS = 300_000;
 /** A transaction that went through, with the version of it that did: each relayer may be handed another. */
 export type Sent = Done & { tx: PreparedTransaction };
 
-export type RunOne = (
+/**
+ * How the transactions of one action get to the chain: through the relayers, or from a wallet. The wallet is taken at the
+ * press, so another one connected before the last step does not pay for it, nor show as its public sender.
+ */
+export type Way<Wallet> = { relay: LocalRelay } | { relay: null; wallet: Wallet };
+
+export type RunOne<Wallet> = (
   progress: Progress,
   build: (relay?: FeeLaneTerms) => Promise<PreparedTransaction>,
-  relay?: LocalRelay | null,
+  way: Way<Wallet>,
 ) => Promise<Sent>;
 
 /**
  * Actions that take more than one transaction: a payment whose notes are combined first, and a swap that pays more
  * recipients than its proof has room for. How one transaction gets to the chain is the engine's own (`runOne`).
  */
-export function paymentSteps({
+export function paymentSteps<Wallet>({
   chain,
   scanSeconds,
   pollMs,
@@ -50,6 +56,7 @@ export function paymentSteps({
   runOne,
   planned,
   fromAmount,
+  payingNow,
   isClosed,
 }: {
   chain: { id: ChainId; name: string };
@@ -58,7 +65,7 @@ export function paymentSteps({
   pollMs: number;
   scanner: Scanner;
   builder: TransactionBuilder;
-  runOne: RunOne;
+  runOne: RunOne<Wallet>;
   /** Runs a plan, with its refusals put in the user's words. */
   planned: <T>(plan: () => T) => T;
   /** The same terms, paid out of `token`'s own amount. */
@@ -66,6 +73,8 @@ export function paymentSteps({
     token: LocalToken,
     terms: FeeLaneTerms | undefined,
   ) => Promise<FeeLaneTerms | undefined>;
+  /** The wallet connected now, for a press of its own. */
+  payingNow: () => Wallet;
   isClosed: () => boolean;
 }) {
   /** Reads the balance back. What was sent is mined by now, so failing here is not a failure to send. */
@@ -103,7 +112,7 @@ export function paymentSteps({
     plan: () => P,
     merge: (plan: P, relay?: FeeLaneTerms) => Promise<PreparedTransaction>,
     build: (plan: P, relay?: FeeLaneTerms) => Promise<PreparedTransaction>,
-    relay?: LocalRelay | null,
+    way: Way<Wallet>,
     onStep?: (step: SwapStep) => void,
   ): Promise<Sent> => {
     let seconds = 0;
@@ -115,14 +124,14 @@ export function paymentSteps({
       onStep?.({ phase: 'merge', index, total });
       const note = (text: string) =>
         progress(`Combining your balance (${index} of ${total}): ${text}`);
-      const merged = await runOne(note, (terms) => merge(now, terms), relay);
+      const merged = await runOne(note, (terms) => merge(now, terms), way);
       seconds += merged.proofSeconds;
-      await settled(note, merged.tx, !relay);
+      await settled(note, merged.tx, !way.relay);
       // Planned again before each step: a merge that paid its own relayer leaves less to cover, and prices move.
       left = planned(plan);
     }
     const last = left;
-    const done = await runOne(progress, (terms) => build(last, terms), relay);
+    const done = await runOne(progress, (terms) => build(last, terms), way);
     return { ...done, proofSeconds: done.proofSeconds + seconds, proofs: step + 1 };
   };
 
@@ -141,7 +150,7 @@ export function paymentSteps({
     token: LocalToken,
     swapDone: Done,
     progress: Progress,
-    relay: LocalRelay | null | undefined,
+    way: Way<Wallet>,
     onStep?: (step: SwapStep) => void,
   ): Promise<Done> => {
     const owed = swapTx.swap?.followUps ?? [];
@@ -183,6 +192,7 @@ export function paymentSteps({
     const attempt = async (
       pending: readonly PlannedPayment[],
       progressNow: Progress,
+      by: Way<Wallet>,
     ): Promise<Done> => {
       const first = total - Math.ceil(pending.length / 3);
       try {
@@ -206,7 +216,7 @@ export function paymentSteps({
                   return prepareSend(await fromAmount(token, terms));
                 }
               },
-              relay,
+              by,
             );
             await readBack(progressNow);
             done = {
@@ -232,6 +242,7 @@ export function paymentSteps({
     };
 
     const retry = async (progressNow: Progress): Promise<Done> => {
+      const again = way.relay ? way : { relay: null, wallet: payingNow() };
       progressNow('Checking who is already paid');
       await untilAnswered(() => scanner.sync(), {
         wanted: () => !isClosed(),
@@ -242,10 +253,10 @@ export function paymentSteps({
         throw new FollowUpsUnpaidError(done, pending.length, retry, true);
       inFlight = undefined;
       if (pending.length === 0) return done;
-      return attempt(pending, progressNow);
+      return attempt(pending, progressNow, again);
     };
 
-    return attempt(owed, progress);
+    return attempt(owed, progress, way);
   };
 
   return { pay, followUp };

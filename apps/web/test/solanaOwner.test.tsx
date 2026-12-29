@@ -102,12 +102,20 @@ vi.mock('../src/private/solanaPool', () => ({
 
 function evmWallet(first: string) {
   let account = first;
+  const waiting: (() => void)[] = [];
+  let open = false;
   let tell: ((accounts: string[]) => void) | undefined;
   return {
     request: ({ method }: { method: string }) =>
-      Promise.resolve(
-        method === 'eth_chainId' ? '0x1237' : method.startsWith('eth_') ? [account] : null,
-      ),
+      new Promise((done) => {
+        const answer = () =>
+          done(method === 'eth_chainId' ? '0x1237' : method.startsWith('eth_') ? [account] : null);
+        if (open && method === 'eth_requestAccounts') waiting.push(answer);
+        else answer();
+      }),
+    /** Its window stays open until `approve`. */
+    leaveOpen: () => void (open = true),
+    approve: () => waiting.splice(0).forEach((answer) => answer()),
     on: (event: string, listener: (...args: unknown[]) => void) => {
       if (event === 'accountsChanged') tell = listener;
     },
@@ -283,6 +291,29 @@ describe('a private balance that belongs to a Solana wallet', () => {
     await waitFor(() => expect(session.walletAddress).toBe(EVM_A));
     expect(session).toMatchObject({ unlocked: false, walletName: 'MetaMask' });
     expect(seen.closed).toContain('SolflareSolana');
+  });
+
+  it('keeps its place when an EVM request from before it is approved late', async () => {
+    await visit();
+    const metaMask = evmWallet(EVM_A);
+    metaMask.leaveOpen();
+    act(() => session.connect(metaMask, 'MetaMask'));
+    announce(solanaWalletOf('Solflare', 'SolflareSolana'));
+    await own('Solflare');
+    await open();
+    await waitFor(() => expect(session.balanceStatus).toBe('live'));
+    await act(async () => {
+      metaMask.approve();
+      await settle();
+    });
+    await waitFor(() => expect(session.evmAddress).toBe(EVM_A));
+    expect(session).toMatchObject({
+      walletAddress: 'SolflareSolana',
+      solanaOwns: true,
+      unlocked: true,
+      balanceStatus: 'live',
+    });
+    expect(seen.closed).toEqual([]);
   });
 
   it('is forgotten on disconnect', async () => {

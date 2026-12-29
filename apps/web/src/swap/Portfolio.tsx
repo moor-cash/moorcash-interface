@@ -1028,7 +1028,10 @@ export function Portfolio({
   }, [connected, walletAddress, evmAddress, solanaAddress]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // While no network has answered nothing is known, which is still loading rather than an empty wallet.
-  const loading = allLoading || !chains.some((c) => publicByChain[c.id]);
+  const asked = demo
+    ? chains
+    : chains.filter((c) => (c.id === 'solana' ? solanaAddress : evmAddress));
+  const loading = allLoading || !asked.some((c) => publicByChain[c.id]);
   const silent = demo ? [] : session.silentChains;
   const anyPrivate = chains.some((c) => poolHere(c.id));
 

@@ -31,7 +31,7 @@ const session = {
   settings: { hideBalances: false },
   walletAddress: '0x00000000000000000000000000000000000000a1',
   walletShort: '0x0000…00a1',
-  evmAddress: '',
+  evmAddress: '0x00000000000000000000000000000000000000a1',
   solanaOwns: false,
   allActivity: [] as Activity[],
 };
@@ -119,7 +119,7 @@ describe('a wallet beside the one that owns the balance', () => {
     session.evmAddress = '0x00000000000000000000000000000000000000b2';
     rerender(page());
     expect(session.loadAllChains).toHaveBeenCalledTimes(2);
-    session.evmAddress = '';
+    session.evmAddress = session.walletAddress;
   });
 });
 
@@ -144,7 +144,7 @@ describe('what the page remembers', () => {
     renderPage();
     expect(saved()).toHaveLength(2);
     expect(saved().filter((k) => !alone.includes(k))[0]).toContain(session.evmAddress);
-    Object.assign(session, { solanaOwns: false, evmAddress: '' });
+    Object.assign(session, { solanaOwns: false, evmAddress: session.walletAddress });
   });
 });
 
@@ -164,6 +164,15 @@ describe('networks that do not answer', () => {
     renderPage();
     expect(screen.getByRole('status')).toHaveTextContent('Check your connection, VPN or proxy.');
     expect(screen.getByRole('table')).toHaveAttribute('aria-busy', 'true');
+  });
+
+  it('keeps loading while the only network with a wallet has not answered', () => {
+    session.publicByChain = Object.fromEntries(CHAINS.map((c) => [c.id, { ...ZERO_BALANCES }]));
+    Object.assign(session, { solanaOwns: true, evmAddress: '' });
+    session.silentChains = ['solana'];
+    renderPage();
+    expect(screen.getByRole('table')).toHaveAttribute('aria-busy', 'true');
+    Object.assign(session, { solanaOwns: false, evmAddress: session.walletAddress });
   });
 
   it('says nothing when all of them answered', () => {

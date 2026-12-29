@@ -93,6 +93,30 @@ describe('the Solana side of the wallet that is connected', () => {
     expect(lib.solanaWallet()).toBeNull();
   });
 
+  it('is no longer listened to when the wallet on the other side changed before it was connected', async () => {
+    const metaMask = wallet('MetaMask', 'MetaMaskSolana');
+    const changes = listenedTo(metaMask);
+    announce(metaMask);
+    lib.followWallet('MetaMask');
+    await settle();
+    lib.followWallet('Rabby');
+    changes.tell([{ address: 'MetaMaskSolana', features: [] }]);
+    expect(lib.solanaWallet()).toBeNull();
+  });
+
+  it('still takes the yes in an open prompt when the wallet on the other side changes meanwhile', async () => {
+    const phantom = wallet('Phantom', 'PhantomSolana');
+    const metaMask = wallet('MetaMask', 'MetaMaskSolana');
+    listenedTo(metaMask);
+    announce(metaMask, phantom);
+    lib.followWallet('MetaMask');
+    await settle();
+    const asked = lib.connectSolana(phantom.made);
+    lib.followWallet('Rabby');
+    await asked;
+    expect(lib.solanaWallet()?.address).toBe('PhantomSolana');
+  });
+
   it('gives way to one picked by hand, also after a reload', async () => {
     const both = () => [
       wallet('Phantom', 'PhantomSolana', { allowed: true }),

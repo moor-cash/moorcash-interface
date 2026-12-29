@@ -78,7 +78,7 @@ import type {
 import { mainAddressOf, mainDiversifierOf } from './mainAddress';
 import { openScan } from './openScan';
 import { localPlan, paymentPlanner, type PaidFrom } from './paymentPlan';
-import { paymentSteps, type Sent } from './paymentSteps';
+import { paymentSteps, type Sent, type Way } from './paymentSteps';
 import { NotPossibleError, RejectedError, solanaRefusal } from './refusals';
 import { sendFromWallet, type Envelope } from './solanaOwnSend';
 import { SolanaRelayError, type SolanaJob } from './solanaRelay';
@@ -452,9 +452,12 @@ export async function openSolanaPool(
     };
     return { address, payer: fromBase58(address), sign };
   };
+  type PayingWallet = ReturnType<typeof paying>;
+  const wayOf = (relay: LocalRelay | null | undefined): Way<PayingWallet> =>
+    relay ? { relay } : { relay: null, wallet: paying() };
   const fromOwnWallet = async (
     tx: PreparedTransaction,
-    { payer, sign }: ReturnType<typeof paying>,
+    { payer, sign }: PayingWallet,
     progress: Progress,
   ) =>
     sendFromWallet(
@@ -471,8 +474,8 @@ export async function openSolanaPool(
   const sendOwn = async (
     progress: Progress,
     build: () => Promise<PreparedTransaction>,
+    from: PayingWallet,
   ): Promise<Sent> => {
-    const from = paying();
     const { tx, proofSeconds } = await timed(progress, build);
     try {
       const { signature } = await fromOwnWallet(tx, from, progress);
@@ -493,11 +496,11 @@ export async function openSolanaPool(
   const runOne = (
     progress: Progress,
     build: (relay?: FeeLaneTerms) => Promise<PreparedTransaction>,
-    relay?: LocalRelay | null,
+    way: Way<PayingWallet>,
   ): Promise<Sent> =>
     throughSilence(progress, async () => {
-      if (!relay) return sendOwn(progress, build);
-      const relayer = relayerFor(relay);
+      if (!way.relay) return sendOwn(progress, build, way.wallet);
+      const relayer = relayerFor(way.relay);
       const fee = relayer.fees.get(zeroAddress)!.transaction;
       const { tx, proofSeconds } = await timed(progress, () => build({ relayerFee: fee }));
       const shown = toBase58(relayer.address);
@@ -550,6 +553,7 @@ export async function openSolanaPool(
     runOne,
     planned,
     fromAmount: (token, terms) => Promise.resolve(paidFrom('amount', token, terms)),
+    payingNow: paying,
     isClosed: () => closed,
   });
 
@@ -557,11 +561,7 @@ export async function openSolanaPool(
    * The wallet's own transaction, small enough for every wallet: it points at the deposit the relayer wrote down. When
    * no relayer does, the wallet writes it down itself.
    */
-  const sendDeposit = async (
-    tx: PreparedTransaction,
-    from: ReturnType<typeof paying>,
-    progress: Progress,
-  ) => {
+  const sendDeposit = async (tx: PreparedTransaction, from: PayingWallet, progress: Progress) => {
     progress('Preparing the deposit');
     const { payer } = from;
     const envelope = await writtenByRelayer(tx.data);
@@ -779,6 +779,7 @@ export async function openSolanaPool(
       relay?: LocalRelay | null,
       onStep?: (step: SwapStep) => void,
     ): Promise<Done> => {
+      const way = wayOf(relay);
       const fee = firstFee(relay);
       const { tx, ...done } = await pay(
         progress,
@@ -798,10 +799,10 @@ export async function openSolanaPool(
           routes.set(made, trade.call);
           return made;
         },
-        relay,
+        way,
         onStep,
       );
-      return followUp(tx, params.to, done, progress, relay, onStep);
+      return followUp(tx, params.to, done, progress, way, onStep);
     },
     planSend: (token, amount, relayFee = 0): LocalPlan =>
       localPlan(planOf('send', token, amount, relayFee)),
@@ -861,6 +862,7 @@ export async function openSolanaPool(
     dropAhead: () => ahead.drop(),
     send: async (to, token, amount, progress, relay): Promise<Done> => {
       const params = { token: tokenAddress(token), amount: spendUnits(token, amount) };
+      const way = wayOf(relay);
       const fee = firstFee(relay);
       const { tx: _tx, ...done } = await pay(
         progress,
@@ -871,13 +873,14 @@ export async function openSolanaPool(
         },
         ({ from }, terms) =>
           provePayment({ kind: 'send', to: to.trim(), token, amount: params.amount }, from, terms),
-        relay,
+        way,
       );
       return done;
     },
     withdraw: async (recipient, token, amount, progress, relay): Promise<Done> => {
       const to = recipient.trim();
       const params = { token: tokenAddress(token), amount: spendUnits(token, amount) };
+      const way = wayOf(relay);
       const fee = firstFee(relay);
       await throughSilence(progress, async () => {
         const problem = await untilAnswered(() => readRecipient(to, token), asking);
@@ -897,7 +900,7 @@ export async function openSolanaPool(
         },
         ({ from }, terms) =>
           provePayment({ kind: 'withdraw', to, token, amount: params.amount }, from, terms),
-        relay,
+        way,
       );
       const received = -tx.extData.extAmount - (tx.extData.feeFromAmount ?? 0n);
       return { ...done, received: fromUnits(received, decimalsOf(token)) };

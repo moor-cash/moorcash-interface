@@ -1067,21 +1067,24 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         // A wallet can answer an older request late, or refuse a second one while the first is still open in it.
         const attempt = ++connectAttempt.current;
         const latest = () => attempt === connectAttempt.current;
+        const ownerThen = solanaOwner();
         busyWith(requestAccount(p))
           .then((a) => {
             if (!a) return;
             setConnectError('');
             // Only now does the app sign with the new wallet; a refused request keeps the one already connected.
             setProvider(provider ?? null);
-            if (account && a.toLowerCase() !== account.toLowerCase()) {
-              if (!solanaOwns) closePools();
+            const last = now.current.account;
+            if (last && a.toLowerCase() !== last.toLowerCase()) {
+              if (!solanaOwner()) closePools();
               setPublic(onSolanaOnly);
             }
-            if (!beside) {
+            // A Solana wallet that took the private balance while this request was open keeps it.
+            if (!beside && solanaOwner() === ownerThen) {
               setSolanaOwner(null);
               setSolanaOwns(false);
             }
-            if (chain !== 'solana') setBalanceStatus('loading');
+            if (now.current.chain !== 'solana') setBalanceStatus('loading');
             setAccount(a);
             setWalletProvider(p);
             setWalletName(name ?? walletLabel(p));

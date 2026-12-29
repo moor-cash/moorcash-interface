@@ -87,7 +87,7 @@ import { mainAddressOf, mainDiversifierOf } from './mainAddress';
 import { networkOf, takeHistory } from './poolHistory';
 import { openScan } from './openScan';
 import { localPlan, paymentPlanner, type PaidFrom } from './paymentPlan';
-import { paymentSteps, type Sent } from './paymentSteps';
+import { paymentSteps, type Sent, type Way } from './paymentSteps';
 import { NotPossibleError, RejectedError, isRejection } from './refusals';
 import { stillPaying } from './stillPaying';
 import { walletRoot, type Owner } from './walletRoot';
@@ -405,6 +405,11 @@ export async function openLocalPool(
       },
     };
   };
+
+  type PayingWallet = ReturnType<typeof paying>;
+  /** How an action goes out. Called first of all, before anything the person could change the wallet during. */
+  const wayOf = (relay: LocalRelay | null | undefined): Way<PayingWallet> =>
+    relay ? { relay } : { relay: null, wallet: paying() };
 
   const keyRoot = await walletRoot({ owner, rootChainId: keyRootChainId(chain), mayAsk });
   const keys = deriveShieldedKeys(keyRoot.root, evmChain(chain.chainId));
@@ -960,9 +965,9 @@ export async function openLocalPool(
   };
 
   /** Before an action that no relayer pays for: a proof the wallet cannot send is seconds wasted. */
-  const walletPays = async (relay: LocalRelay | null | undefined, gas: bigint) => {
-    if (relay) return;
-    const { provider, account } = paying();
+  const walletPays = async (way: Way<PayingWallet>, gas: bigint) => {
+    if (way.relay) return;
+    const { provider, account } = way.wallet;
     await needGasMoney(client, chain, await senderNow(provider, account), gas);
   };
 
@@ -976,8 +981,8 @@ export async function openLocalPool(
   const selfRun = async (
     progress: Progress,
     build: (relay?: FeeLaneTerms) => Promise<PreparedTransaction>,
+    from: PayingWallet,
   ): Promise<Sent> => {
-    const from = paying();
     const { tx, proofSeconds } = await prepare(progress, () => build());
     let sent: { txHash: Hex; sender: Address };
     try {
@@ -1176,14 +1181,14 @@ export async function openLocalPool(
   const runOne = (
     progress: Progress,
     build: (relay?: FeeLaneTerms) => Promise<PreparedTransaction>,
-    relay?: LocalRelay | null,
+    way: Way<PayingWallet>,
   ) =>
     throughSilence(progress, () => {
       // Only a null relay means the user chose to send from the wallet; an empty order must not fall back to it.
-      if (!relay) return selfRun(progress, build);
-      if (relay.order.length === 0)
+      if (!way.relay) return selfRun(progress, build, way.wallet);
+      if (way.relay.order.length === 0)
         throw new Error('No relayer can send this now. Nothing was sent.');
-      return relayedRun(progress, build, relay);
+      return relayedRun(progress, build, way.relay);
     });
 
   const { pay, followUp } = paymentSteps({
@@ -1195,22 +1200,25 @@ export async function openLocalPool(
     runOne,
     planned,
     fromAmount: async (token, terms) => (await paidFrom('amount', token, terms)).relay,
+    payingNow: paying,
     isClosed: () => closed,
   });
 
-  /** One call from the connected wallet, of a contract that lets anyone make it. */
-  const sendCall = async (call: { to: Address; data: Hex }, what: string, progress: Progress) => {
+  /** One call from the wallet connected now, of a contract that lets anyone make it. */
+  const callFromWallet = () => {
     const { provider, account, wallet, ready } = paying();
-    progress('Confirm in your wallet');
-    await ready();
-    const hash = await sendFrom(provider, account, true, (from) =>
-      wallet.sendTransaction({ account: from, ...call }),
-    ).catch((e: unknown) => {
-      throw isRejection(e) ? new RejectedError('Rejected in the wallet.') : e;
-    });
-    progress('Waiting for the network');
-    await confirm(hash, what, progress);
-    return hash;
+    return async (call: { to: Address; data: Hex }, what: string, progress: Progress) => {
+      progress('Confirm in your wallet');
+      await ready();
+      const hash = await sendFrom(provider, account, true, (from) =>
+        wallet.sendTransaction({ account: from, ...call }),
+      ).catch((e: unknown) => {
+        throw isRejection(e) ? new RejectedError('Rejected in the wallet.') : e;
+      });
+      progress('Waiting for the network');
+      await confirm(hash, what, progress);
+      return hash;
+    };
   };
 
   /** Swaps to Solana, where this chain has the contract for them; loaded only then. */
@@ -1245,11 +1253,12 @@ export async function openLocalPool(
               ...(await paidFrom(from, token, terms)),
             }),
         firstFee,
-        beforePaying: async (progress, token, fee, relay) => {
+        wayOf,
+        beforePaying: async (progress, token, fee, way) => {
           await throughSilence(progress, () => feeForAction(token, fee));
-          await walletPays(relay, LEAST_GAS.payment);
+          await walletPays(way, LEAST_GAS.payment);
         },
-        sendCall,
+        callFromWallet,
         confirmed: (hash) => client.getTransactionReceipt({ hash }),
         isClosed: () => closed,
       })
@@ -1521,11 +1530,12 @@ export async function openLocalPool(
       relay?: LocalRelay | null,
       onStep?: (step: SwapStep) => void,
     ): Promise<Done> => {
+      const way = wayOf(relay);
       const fee = firstFee(relay);
       await throughSilence(progress, () =>
         Promise.all([feeForAction(params.from, fee), feeForAction(params.to, fee)]),
       );
-      await walletPays(relay, LEAST_GAS.swap);
+      await walletPays(way, LEAST_GAS.swap);
       // Read before the first proof, so a swap without its quote's route is refused at once.
       const swap = swapParams(params, true);
       const { tx, ...done } = await pay(
@@ -1544,10 +1554,10 @@ export async function openLocalPool(
             ...(terms && { relay: { relayerFee: terms.relayerFee, inRoute } }),
           });
         },
-        relay,
+        way,
         onStep,
       );
-      return followUp(tx, params.to, done, progress, relay, onStep);
+      return followUp(tx, params.to, done, progress, way, onStep);
     },
     /**
      * Throws the same readable error as a payment when the balance cannot cover it. `relayFee` (native coin, per
@@ -1568,6 +1578,7 @@ export async function openLocalPool(
         localPlan(planPayment('withdraw', token, spendUnits(token, amount), wei(relayFee))),
       ),
     deposit: async (token: LocalToken, amount: string, progress: Progress): Promise<Done> => {
+      const from = paying();
       const payment = depositOf(token, amount);
       // Checked before the proof, so an amount the reserve cannot take is refused at once.
       const cap = await depositCap(tokenAddress(token));
@@ -1578,7 +1589,7 @@ export async function openLocalPool(
         progress('Sign once more in your wallet');
         await confirmKeys();
       }
-      return selfRun(progress, () => provePayment(payment, 'note', undefined));
+      return selfRun(progress, () => provePayment(payment, 'note', undefined), from);
     },
     /**
      * Proves a filled-in payment before the press, which then sends it at once; `send` or `withdraw` with the same terms
@@ -1627,9 +1638,10 @@ export async function openLocalPool(
       relay?: LocalRelay | null,
     ): Promise<Done> => {
       const params = { token: tokenAddress(token), amount: spendUnits(token, amount) };
+      const way = wayOf(relay);
       const fee = firstFee(relay);
       await throughSilence(progress, () => feeForAction(token, fee));
-      await walletPays(relay, LEAST_GAS.payment);
+      await walletPays(way, LEAST_GAS.payment);
       const { tx: _tx, ...done } = await pay(
         progress,
         () => planPayment('send', token, params.amount, fee),
@@ -1637,7 +1649,7 @@ export async function openLocalPool(
           builder.merge({ ...params, amount: needs, ...(await paidFrom(from, token, terms)) }),
         ({ from }, terms) =>
           provePayment({ kind: 'send', to: to.trim(), token, amount: params.amount }, from, terms),
-        relay,
+        way,
       );
       return done;
     },
@@ -1650,9 +1662,10 @@ export async function openLocalPool(
       relay?: LocalRelay | null,
     ): Promise<Done> => {
       const params = { token: tokenAddress(token), amount: spendUnits(token, amount) };
+      const way = wayOf(relay);
       const fee = firstFee(relay);
       await throughSilence(progress, () => feeForAction(token, fee));
-      await walletPays(relay, LEAST_GAS.payment);
+      await walletPays(way, LEAST_GAS.payment);
       const { tx, ...done } = await pay(
         progress,
         () => planPayment('withdraw', token, params.amount, fee),
@@ -1664,7 +1677,7 @@ export async function openLocalPool(
             from,
             terms,
           ),
-        relay,
+        way,
       );
       const { terms } = tx;
       const received = -tx.extData.extAmount - (terms ? takenBy(terms) : 0n);
@@ -1683,10 +1696,10 @@ export async function openLocalPool(
       (await waitingNow()).map(shownWaiting),
     /** Passes a waiting withdrawal on from the connected wallet, which pays the gas and shows as the sender. */
     finishWithdrawal: async (id: Address, progress: Progress): Promise<Hex> => {
+      const { provider, account, wallet, ready } = paying();
       const found = (await waitingNow()).find((w) => w.account === id);
       if (!found) throw new Error('This withdrawal already reached its wallet.');
       const { terms } = found;
-      const { provider, account, wallet, ready } = paying();
       const call = {
         address: found.forwarder,
         abi: moorRelayFeesAbi,
