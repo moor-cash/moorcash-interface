@@ -38,8 +38,6 @@ interface ImportMetaEnv {
   readonly VITE_MOOR_FEE_FORWARDER_ARBITRUM?: string;
   readonly VITE_MOOR_RELAY_ROUTER_BNB?: string;
   readonly VITE_MOOR_FEE_FORWARDER_BNB?: string;
-  /** Where a list of BNB Chain's pool transactions is served; without one the app searches for them (poolChains.ts). */
-  readonly VITE_MOOR_HISTORY_LIST_BNB?: string;
   /** Governance on Robinhood Chain and its deployment block (ADR-0046); unset shows the vote pages' pre-launch state. */
   readonly VITE_MOOR_GOVERNANCE_ROBINHOOD?: string;
   readonly VITE_MOOR_GOVERNANCE_ROBINHOOD_BLOCK?: string;

@@ -1,5 +1,6 @@
 import type { SplitFile } from '@moor/shielded';
 
+import bnbHistory from './bnb-history.bin?url&no-inline';
 import { CHAINS, type ChainId } from './chains';
 import type { Symbol } from './market';
 import { LOCAL_CHAIN, type LocalChain } from './localChain';
@@ -39,7 +40,7 @@ export type SwapVenue =
 
 /** How the pool's history is read on a chain whose free nodes do not search old logs (private/listedSource.ts). */
 export interface ListedHistory {
-  /** Where a list of the pool's transactions is served, which saves the search for them. Null where nobody serves one. */
+  /** Where the list of the pool's transactions is, which saves the search for them. Null where there is none. */
   url: string | null;
   /** Nodes that return any transaction they are named. */
   nodes: string[];
@@ -48,7 +49,7 @@ export interface ListedHistory {
   recentBlocks: bigint;
   /** The most of them both nodes serve in one request. */
   recentPage: bigint;
-  /** Nodes that know how many leaves the pool had at any block, which is what the search goes by. */
+  /** Nodes that know how many leaves the pool had at any block, which is what the search goes by; the quick one first. */
   countNodes: string[];
 }
 
@@ -106,9 +107,6 @@ const address = (v: unknown) =>
 const block = (v: unknown) =>
   typeof v === 'string' && /^\d+$/.test(v.trim()) ? BigInt(v.trim()) : null;
 
-const httpsUrl = (v: unknown) =>
-  typeof v === 'string' && /^https:\/\/\S+$/.test(v.trim()) ? v.trim() : null;
-
 /** Where the proving files are served, without a trailing slash: a folder of this site or another https host. */
 const provingBase = (() => {
   const v = env.VITE_MOOR_PROVING_URL;
@@ -124,8 +122,7 @@ const provingBase = (() => {
  * (2026-12-29). The default RPCs of Ethereum and BNB Chain do not serve logs back to the pool's deployment, so those two
  * read them elsewhere. The spare ones were checked on 2026-12-24, Ethereum's on 2026-12-29, to serve every pool's first
  * blocks, at most 10,000 of them a request. No free node does it for BNB Chain at a usable pace (500 blocks a request,
- * and few requests), so its history is searched (`BNB_HISTORY`): about 140 transactions in half a minute, then 125 a
- * minute, which is all the node that knows old counts takes from one address.
+ * and few requests), so its history comes from a list (`BNB_HISTORY`).
  *
  * `confirmations` is what a person waits for, so it is as short as the chain allows: about two seconds where one
  * sequencer orders the blocks or, on BNB Chain, validators make a block final after one more (seen on 2026-12-26), and
@@ -181,10 +178,15 @@ const SCAN: Record<
 };
 
 /**
- * What answered on 2026-12-29: BNB Chain's own nodes return any transaction by its hash, a year old and older, a
- * thousand in one or two seconds between them. The recent ones serve the last 9,000 blocks, more than an hour.
+ * Every release carries the list of the pool's transactions up to it (`pnpm history:bnb`), and those since are searched:
+ * six of them in two seconds, about 140 in 17, then 125 a minute, which is all that the nodes that know old counts take
+ * from one address. The quick one answers in 50 ms, but only about 500 times in half a minute.
+ *
+ * Measured on 2026-12-29, like the rest: BNB Chain's own nodes return any transaction by its hash, a year old and older,
+ * a thousand in one or two seconds between them. The recent ones serve the last 9,000 blocks, more than an hour.
  */
-const BNB_HISTORY: Omit<ListedHistory, 'url'> = {
+export const BNB_HISTORY: ListedHistory = {
+  url: bnbHistory,
   nodes: [
     'https://bsc-dataseed.bnbchain.org',
     'https://bsc-dataseed1.defibit.io',
@@ -196,7 +198,11 @@ const BNB_HISTORY: Omit<ListedHistory, 'url'> = {
   recentNodes: ['https://bsc-rpc.publicnode.com', 'https://bsc-rpc.blockreq.com'],
   recentBlocks: 8_000n,
   recentPage: 4_000n,
-  countNodes: ['https://rpc.sentio.xyz/bsc', 'https://56.rpc.thirdweb.com'],
+  countNodes: [
+    'https://bnb-mainnet.g.alchemy.com/public',
+    'https://rpc.sentio.xyz/bsc',
+    'https://56.rpc.thirdweb.com',
+  ],
 };
 
 /** What the scan saves is about a minute old. A wallet closed before that reads the minute again. */
@@ -211,7 +217,6 @@ function deployed(id: LiveChainId): PoolChain | null {
   const pool = address(env[`VITE_MOOR_POOL_${key}`]);
   const fromBlock = block(env[`VITE_MOOR_POOL_${key}_BLOCK`]);
   if (!pool || fromBlock === null || !provingBase) return null;
-  const listUrl = id === 'bnb' ? httpsUrl(env.VITE_MOOR_HISTORY_LIST_BNB) : null;
   const { name, native } = CHAINS.find((c) => c.id === id)!;
   const {
     blocksPerSecond,
@@ -228,7 +233,7 @@ function deployed(id: LiveChainId): PoolChain | null {
     rpc: NETWORKS[id].rpc,
     historyRpc,
     spareHistoryRpc,
-    listed: id === 'bnb' ? { url: listUrl, ...BNB_HISTORY } : null,
+    listed: id === 'bnb' ? BNB_HISTORY : null,
     pool,
     fromBlock,
     tokens: tokensOn(id),

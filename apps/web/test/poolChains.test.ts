@@ -37,16 +37,9 @@ describe('pool chains', () => {
     expect((await builtWith({ VITE_MOOR_POOL_BASE: POOL })).open).toEqual([]);
   });
 
-  it('reads BNB Chain by a list where the build names one, and searches where it does not', async () => {
-    const plain = await builtWith(pools('BNB'));
-    expect(plain.open).toEqual(['bnb']);
-    expect(plain.poolChain('bnb')?.listed?.url).toBeNull();
-    vi.resetModules();
-    const { poolChain } = await builtWith({
-      ...pools('BNB'),
-      VITE_MOOR_HISTORY_LIST_BNB: 'https://list.example/bnb',
-    });
-    expect(poolChain('bnb')?.listed?.url).toBe('https://list.example/bnb');
+  it('reads BNB Chain by the list that comes with the app', async () => {
+    const { poolChain } = await builtWith(pools('BNB'));
+    expect(poolChain('bnb')?.listed?.url).toContain('bnb-history.bin');
   });
 
   it('reads every other chain by its logs', async () => {

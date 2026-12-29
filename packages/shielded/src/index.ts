@@ -93,8 +93,8 @@ export type {
   RelayerListing,
 } from './relayer';
 export { HistoryError, listedEventSource } from './listed';
-export type { ListedSourceOptions } from './listed';
-export { decodePoolList } from './pool-list';
+export type { ListedEventSource, ListedSourceOptions } from './listed';
+export { decodePoolList, encodePoolList } from './pool-list';
 export type { ListedTransaction, PoolList } from './pool-list';
 export { readPoolContext, rpcEventSource } from './rpc';
 export type { HeaderSource } from './rpc';

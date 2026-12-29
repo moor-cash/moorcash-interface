@@ -18,10 +18,7 @@ import type { PoolEvent, PoolEventSource } from './scanner';
 /** Transactions asked of a node at once; a client that batches sends them as one request. */
 const PER_REQUEST = 20;
 const REQUESTS_AT_ONCE = 12;
-/**
- * Old leaf counts asked for at once. The one free node that serves many takes 1,200 a minute from an address, after a
- * burst of about 1,700 (BNB Chain, 2026-12-29).
- */
+/** Old leaf counts asked for at once. Few free nodes know them, and those few turn away an address that asks too fast. */
 const COUNTS_AT_ONCE = 16;
 /** Blocks in a page of the scan. Reading one with nothing in it asks nobody anything. */
 const PAGE = 1_000_000n;
@@ -51,6 +48,11 @@ export interface ListedSourceOptions {
   forwarder?: Address | undefined;
   /** The pool's deployment block. */
   startBlock: bigint;
+}
+
+export interface ListedEventSource extends Required<PoolEventSource> {
+  /** The pool's transactions up to a block, for others to read as their `list`. */
+  poolList(to: bigint): Promise<PoolList>;
 }
 
 /** The leaves the pool had after a block. */
@@ -89,7 +91,7 @@ export function listedEventSource({
   pool,
   forwarder,
   startBlock,
-}: ListedSourceOptions): Required<PoolEventSource> {
+}: ListedSourceOptions): ListedEventSource {
   let head = 0n;
   /** What the list names, and what the last search found. */
   let listed: Past | undefined;
@@ -304,6 +306,10 @@ export function listedEventSource({
         end < to ? newest(end + 1n, to) : [],
       ]);
       return [...old, ...fresh];
+    },
+    async poolList(to) {
+      const { transactions } = await pastOf(startBlock, to);
+      return { to: Number(to), transactions: transactions.filter(({ block }) => block <= to) };
     },
     isKnownRoot: (root) => recent.isKnownRoot(root),
     // The scan takes this as a node that dropped its old state. It does not need the count there: `read` checked it.
