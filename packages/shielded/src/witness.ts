@@ -32,6 +32,8 @@ const PATIENCE_IN_ALL_MS = 5_000;
 /** How long a node that did not answer is left alone: doubled each time in a row, up to the most. */
 const REST_MS = 30_000;
 const LONGEST_REST_MS = 5 * 60_000;
+/** The same for one that answered just before: a busy node lets a question drop now and then. */
+const SLIP_MS = 3_000;
 
 /** How often the source is read before two nodes are taken to disagree, and the pause between: a slip passes. */
 const READINGS = 3;
@@ -156,7 +158,8 @@ export function witnessedSource(
 ): WitnessedSource {
   const turn = inTurns(TURNS_AT_ONCE);
   const laterTurn = inTurns(LATER_AT_ONCE);
-  const resting = new Map<Witness, { until: number; times: number }>();
+  /** Until when a node is left alone, and for how long after the next time it does not answer. */
+  const resting = new Map<Witness, { until: number; next: number }>();
   const open = new Map<Hex, Open>();
   /** The first block of what a list answers for that was told otherwise, until the scan has heard of it. */
   let refusedFrom: bigint | undefined;
@@ -177,13 +180,13 @@ export function witnessedSource(
       if (theirs === undefined) {
         // Asked about several parts at once, it fails them all together: that is one time.
         if (isResting(witness)) continue;
-        const times = (resting.get(witness)?.times ?? 0) + 1;
-        const pause = Math.min(REST_MS * 2 ** (times - 1), LONGEST_REST_MS);
-        resting.set(witness, { until: performance.now() + pause, times });
+        const pause = resting.get(witness)?.next ?? REST_MS;
+        const next = Math.min(Math.max(REST_MS, pause * 2), LONGEST_REST_MS);
+        resting.set(witness, { until: performance.now() + pause, next });
         continue;
       }
       answered = true;
-      resting.delete(witness);
+      resting.set(witness, { until: 0, next: SLIP_MS });
       for (const [hash, events] of left) {
         const other = theirs.get(hash);
         if (other === undefined) continue;

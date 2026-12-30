@@ -146,6 +146,25 @@ describe('a source that another node confirms', () => {
     expect(down).toHaveBeenCalledTimes(6);
   });
 
+  it('asks a node that has answered so far again soon after one slip, and rests it longer after the next', async () => {
+    const node = knowing(history(3));
+    const checked = witnessedSource(reading(history(3)).source, () => [node]);
+    await checked.events(1n, 9n);
+    node.mockImplementation(silent());
+    await checked.events(1n, 9n);
+    await checked.events(1n, 9n);
+    expect(node).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(4_000);
+    await checked.events(1n, 9n);
+    expect(node).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(4_000);
+    await checked.events(1n, 9n);
+    expect(node).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(27_000);
+    await checked.events(1n, 9n);
+    expect(node).toHaveBeenCalledTimes(4);
+  });
+
   it('waits five seconds in all for nodes that never answer', async () => {
     const hanging = (): Witness => () => new Promise(() => undefined);
     const nodes = [hanging(), hanging(), hanging()];
