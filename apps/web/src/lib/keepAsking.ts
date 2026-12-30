@@ -93,6 +93,7 @@ const SILENCE = new Set([
   'TimeoutError',
   'LimitExceededRpcError',
   'HistoryError',
+  'SolanaNodeError',
 ]);
 
 /** Some nodes put a call that reverted or ran out of gas under the code or the status for their own failures. */

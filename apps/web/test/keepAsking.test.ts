@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { firstAnswer, keepAsking } from '../src/lib/keepAsking';
+import { solanaRpc } from '@moor/shielded/solana';
+import { firstAnswer, keepAsking, unanswered } from '../src/lib/keepAsking';
 
 const no = () => Promise.reject(new Error('429'));
 const never = () => new Promise<never>(() => {});
@@ -89,5 +90,31 @@ describe('firstAnswer', () => {
 
   it('fails when every node did', async () => {
     await expect(firstAnswer([no, no])).rejects.toThrow('429');
+  });
+});
+
+describe('unanswered, from a Solana node', () => {
+  const failure = (reply: () => Promise<Response>) =>
+    solanaRpc('http://node', { fetch: reply })
+      .slot()
+      .catch((e: unknown) => e);
+  const says = (code: number, message: string) => () =>
+    Promise.resolve(
+      new Response(JSON.stringify({ jsonrpc: '2.0', id: 1, error: { code, message } })),
+    );
+
+  it.each([
+    ['the connection is gone', () => Promise.reject(new TypeError('Failed to fetch'))],
+    [
+      'it turns the visitor away',
+      () => Promise.resolve(new Response('Slow down', { status: 429 })),
+    ],
+    ['it says so in a reply', says(429, 'Connection rate limits exceeded')],
+  ])('when %s', async (_, reply) => {
+    expect(unanswered(await failure(reply))).toBe(true);
+  });
+
+  it('but not when it answers that the question is wrong', async () => {
+    expect(unanswered(await failure(says(-32602, 'Invalid params')))).toBe(false);
   });
 });

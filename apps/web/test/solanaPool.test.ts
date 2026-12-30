@@ -19,7 +19,6 @@ import {
 import { settle } from './solanaWallets';
 import type { SolanaChain } from '../src/lib/solanaChain';
 import type * as SolanaWalletModule from '../src/lib/solanaWallet';
-import type { LocalBalances } from '../src/private/localPool';
 import { openSolanaPool } from '../src/private/solanaPool';
 
 /** Three points of the curve; the stand-in node checks no proof. */
@@ -109,7 +108,7 @@ let node: FakeSolana;
 /** The node answers once this is over. */
 let silence: Promise<void> | undefined;
 let asked: string[];
-const open = (told: { onSeen?: (b: LocalBalances) => void; onDoubt?: () => void } = {}) =>
+const open = (told: Parameters<typeof openSolanaPool>[2] = {}) =>
   openSolanaPool(chain, owner, told);
 
 beforeEach(() => {
@@ -200,6 +199,25 @@ describe('the private balance on Solana', () => {
       kind: 'Withdraw',
       wallet: OWNER,
     });
+    pool.close();
+  });
+
+  it.each([
+    ['cannot be reached', () => Promise.reject(new TypeError('Failed to fetch'))],
+    [
+      'has had enough of this visitor',
+      () => Promise.resolve(new Response('Too many requests', { status: 429 })),
+    ],
+  ])('waits for a node that %s, and opens by itself', async (_, turnAway) => {
+    const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(turnAway);
+    const onStep = vi.fn();
+    const opening = open({ onStep });
+    await vi.waitFor(() => expect(onStep).toHaveBeenCalledWith('silent'));
+    fetch.mockRestore();
+    await settle();
+    window.dispatchEvent(new Event('online'));
+    const pool = await opening;
+    expect(pool.balances()).toEqual({ SOL: 0, USDC: 0 });
     pool.close();
   });
 
