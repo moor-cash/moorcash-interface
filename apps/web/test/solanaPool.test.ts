@@ -83,6 +83,9 @@ vi.mock('../src/private/solanaOwnSend', () => ({
   },
 }));
 
+// Every note is hashed for real here, which takes seconds on a busy machine.
+vi.setConfig({ testTimeout: 30_000 });
+
 const RPC = 'https://solana.test';
 const chain: SolanaChain = {
   rpcs: [RPC],
@@ -138,7 +141,6 @@ async function payIn(pool: Awaited<ReturnType<typeof open>>, amount: string) {
   return done;
 }
 
-// Every note is hashed for real here, which takes seconds on a busy machine.
 describe('the private balance on Solana', () => {
   it('is read from the chain alone: no list and no save of it is asked of a server', async () => {
     const pool = await open();
@@ -258,4 +260,4 @@ describe('the private balance on Solana', () => {
     at.store = new MemoryStore();
     await expect(open()).rejects.toThrow();
   });
-}, 30_000);
+});
