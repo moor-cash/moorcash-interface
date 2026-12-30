@@ -13,7 +13,9 @@ Moor's Pool, Reserves, relayer registry and relay router can be upgraded, and th
 
 ## Before the token
 
-Until the Moor token exists and is set in the Governance contract, nothing can be locked and nothing can be proposed, so nobody can upgrade anything, the team included. One address, fixed at deployment, can set the token once and has no other power. It has to announce the token onchain 7 days before, so everyone can read the token's code first.
+Until the Moor token exists and is set in the Governance contract, nothing can be locked and nothing can be proposed, so nobody can upgrade these contracts, the team included. One address, fixed at deployment, can set the token once and has no other power. It has to announce the token onchain 7 days before, so everyone can read the token's code first.
+
+Solana is the exception. Until the token exists, the Moor contributors can upgrade Moor's program there without a vote. Each upgrade waits 5 days in public before it can run, which leaves time to withdraw. Once the token exists, that right passes to the vote described here.
 
 ## The rules
 

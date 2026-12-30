@@ -19,7 +19,7 @@ We want Moor on every chain. Today it runs on Robinhood Chain, Base, Ethereum an
 
 ## Does Moor hold my money?
 
-No. Your funds sit in contracts that have no owner or admin. Nobody, Moor included, can move or recover them through the contracts as they are. The contracts can be upgraded, but only by a vote of Moor token holders followed by a 5-day wait, and nobody can upgrade them before the Moor token exists. Some token issuers can freeze addresses, including a Moor reserve, and chain operators can delay or block transactions. See [Security](/docs/security).
+No. Your funds sit in contracts that have no owner or admin. Nobody, Moor included, can move or recover them through the contracts as they are. The contracts can be upgraded, but only by a vote of Moor token holders followed by a 5-day wait, and nobody can upgrade them before the Moor token exists. Solana is the exception: until the token exists, the Moor contributors can upgrade the program there, and each upgrade waits 5 days in public first. Some token issuers can freeze addresses, including a Moor reserve, and chain operators can delay or block transactions. See [Security](/docs/security).
 
 ## Does Moor make me anonymous?
 
@@ -43,7 +43,7 @@ You lose your private balance too. There is no separate recovery phrase and nobo
 
 ## Can Moor undo a transaction or get my funds back?
 
-No. The contracts offer no way to reverse, freeze or recover anything. A token-holder vote could in principle replace the contracts' code, but that takes at least 10 days from proposal to effect and the current code has no such function.
+No. The contracts offer no way to reverse, freeze or recover anything. A token-holder vote could in principle replace the contracts' code, but that takes at least 10 days from proposal to effect and the current code has no such function. On Solana, until the token exists, the Moor contributors can replace the code after 5 days of public notice.
 
 ## Does Moor see my data?
 

@@ -24,9 +24,9 @@ There are three kinds of cost in Moor: the Moor fee, the relayer fee and network
 - The fee is worked out on the amount you enter and comes out of it. Deposit 100 USDC and 99.85 USDC lands in your private balance; withdraw 100 USDC and the recipient gets 99.85.
 - It is rounded to the nearest smallest unit of the token, with an exact half rounded up.
 - There is no maximum. A larger amount pays a proportionally larger fee.
-- The rates are written into the contracts. Changing them takes a contract upgrade, which only a vote of Moor token holders can approve, and it then waits 5 days before it takes effect.
+- The rates are written into the contracts. Changing them takes a contract upgrade, which only a vote of Moor token holders can approve, and it then waits 5 days before it takes effect. On Solana, until the token exists, the Moor contributors can make that upgrade, with the same 5-day wait.
 - A Private Swap pays the 0.20% only. There is no withdrawal fee on top of it.
-- Fees stay in each token's reserve, counted apart from user funds. Anyone can call a sweep that sends them to one fixed address. The current contracts cannot send them anywhere else; only an upgrade approved by a token-holder vote could.
+- Fees stay in each token's reserve, counted apart from user funds. Anyone can call a sweep that sends them to one fixed address. The current contracts cannot send them anywhere else; only an upgrade could.
 
 ## Relayer fee
 

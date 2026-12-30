@@ -45,7 +45,7 @@ There is no pause, no freeze and no seizure. Through the contracts as deployed, 
 
 ## Upgrades
 
-The Pool, every Reserve, the swap adapter, the relayer registry and the relay router can be upgraded, which replaces their code while keeping their addresses and balances. One contract holds that right: the Moor governance contract. No person, team or multisig holds it. All Reserves read their code from one shared beacon that the governance contract owns, so one vote upgrades every Reserve at once, however many tokens have one.
+The Pool, every Reserve, the swap adapter, the relayer registry and the relay router can be upgraded, which replaces their code while keeping their addresses and balances. One contract holds that right: the Moor governance contract. No person, team or multisig holds it. Moor's program on Solana follows other rules until the token exists, given at the end of this section. All Reserves read their code from one shared beacon that the governance contract owns, so one vote upgrades every Reserve at once, however many tokens have one.
 
 The governance contract acts only on a proposal that Moor token holders voted for:
 
@@ -55,9 +55,11 @@ The governance contract acts only on a proposal that Moor token holders voted fo
 - **Comments.** A voter can add a comment of up to 1,000 bytes to a vote. It is public and stays on the chain for good.
 - **Waiting.** A passed proposal waits 5 days before anyone can apply it. If you disagree, withdraw during that time.
 
-Before the Moor token exists, the governance contract has no token and accepts no proposal, so nobody can upgrade anything. One address, fixed at deployment, can set the token once, after announcing it onchain 7 days before, and has no other power. After that, only a passed proposal can change the token or these voting rules.
+Before the Moor token exists, the governance contract has no token and accepts no proposal, so nobody can upgrade these contracts. One address, fixed at deployment, can set the token once, after announcing it onchain 7 days before, and has no other power. After that, only a passed proposal can change the token or these voting rules.
 
 An upgrade can change anything in these contracts, including the code that holds funds. If one holder or a group gathered enough tokens to pass a proposal, they could replace that code with code that takes funds once the 5 days pass. Bugs can be fixed in place the same way, through a vote and the same wait; nobody can pause the contracts while that happens.
+
+On Solana, a program is upgraded by whoever holds its upgrade authority. Until the Moor token exists, that is a time-locked account the Moor contributors control. An upgrade has to be put on the chain first and can run 5 days later at the earliest, and shortening that wait takes the same 5 days. Once the token exists, the authority passes to a program that acts only on votes held on Robinhood Chain.
 
 ## Where the code is
 
