@@ -4,6 +4,7 @@ import type { Address } from 'viem';
 import type { ChainId } from '../lib/market';
 import type { aheadSlot } from './ahead';
 import type { Done, LocalToken, Progress } from './localPool';
+import { NotPossibleError } from './refusals';
 
 export interface DepositorOptions<Wallet> {
   chain: ChainId;
@@ -67,6 +68,7 @@ export function depositor<Wallet>(options: DepositorOptions<Wallet>) {
     deposit: async (token: LocalToken, amount: string, progress: Progress): Promise<Done> => {
       const from = options.paying();
       const payment = paymentOf(token, amount);
+      if (payment.amount === 0n) throw new NotPossibleError('That amount is too small to deposit.');
       // Checked before the proof, so an amount the reserve cannot take is refused at once.
       const tooMuch = await options.limit(token, payment.amount);
       if (tooMuch) throw new Error(tooMuch);

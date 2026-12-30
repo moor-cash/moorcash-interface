@@ -23,6 +23,7 @@ import {
   PoolAccounts,
   SolanaNodeError,
   TOKEN_ACCOUNT_BYTES,
+  SYSTEM_PROGRAM,
   TOKEN_PROGRAM,
   TransactionExpiredError,
   WRAPPED_SOL,
@@ -86,7 +87,7 @@ import { localPlan, paymentPlanner, type PaidFrom } from './paymentPlan';
 import { paymentSteps, type Sent, type Way } from './paymentSteps';
 import { NotPossibleError, RejectedError, solanaRefusal } from './refusals';
 import { scanKernel } from './scanKernel';
-import { sendFromWallet, type Envelope } from './solanaOwnSend';
+import { SIGNATURE_LAMPORTS, sendFromWallet, sol, type Envelope } from './solanaOwnSend';
 import { SolanaRelayError, type SolanaJob } from './solanaRelay';
 import { SOLANA_ERRORS } from './solanaErrors';
 import { stillPaying } from './stillPaying';
@@ -350,7 +351,11 @@ export async function openSolanaPool(
     } catch {
       return SOLANA_ADDRESS_HINT.format;
     }
-    if (!isOnCurve(address)) return SOLANA_ADDRESS_HINT.notWallet;
+    // Money sent to a token or a program is lost. The system program owns every wallet, and also what a wallet with
+    // several owners keeps its money in, whose address has no key. A new wallet is not there yet.
+    const holder = await rpc.account(address, { offset: 0, length: 0 });
+    if (holder && holder.owner !== SYSTEM_PROGRAM) return SOLANA_ADDRESS_HINT.program;
+    if (!holder && !isOnCurve(address)) return SOLANA_ADDRESS_HINT.notWallet;
     if (token === NATIVE) return null;
     const at = tokenAccountOf(address, tokenAddress(token), TOKEN_PROGRAM);
     ready.set(readyKey(to.trim(), token), (await rpc.account(at)) !== null);
@@ -621,7 +626,18 @@ export async function openSolanaPool(
       return { txHash: signature, sender: from.address };
     }
     const payload = hexToBytes(tx.data);
-    const { blockhash, lastValidBlockHeight } = await rpc.blockhash();
+    const [{ blockhash, lastValidBlockHeight }, holds, rent] = await Promise.all([
+      rpc.blockhash(),
+      rpc.balance(payer),
+      rpc.rent(0),
+    ]);
+    // The marks of three spent notes, and what the network has every wallet keep.
+    const besides = 4n * rent + SIGNATURE_LAMPORTS + DEPOSIT_PRIORITY_LAMPORTS;
+    const { mint, amount } = decodePayload(payload);
+    if (holds < besides + (mint === zeroAddress ? amount : 0n))
+      throw new NotPossibleError(
+        `Your Solana wallet needs about ${sol(besides)} SOL besides what you deposit.`,
+      );
     const message = legacyMessage({
       payer,
       blockhash,

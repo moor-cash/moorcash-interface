@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import {
   chainOf,
+  DEPOSIT_GAS_RESERVE,
   depositable,
   FEE,
   feePct,
@@ -83,6 +84,10 @@ export function PrivateDeposit() {
     disabled = true;
   } else if (value > available) {
     label = `Not enough ${plainSymbol(token)}`;
+    disabled = true;
+  } else if (chain === 'solana' && value > depositable(chain, token, available)) {
+    // On the other chains the wallet itself says what its gas comes to.
+    label = `Leave ${DEPOSIT_GAS_RESERVE.solana} SOL for the network`;
     disabled = true;
   } else if (sanctions) {
     label = sanctions;

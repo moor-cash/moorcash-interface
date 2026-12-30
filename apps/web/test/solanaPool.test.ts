@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryStore, deriveShieldedKeys, encodeAddress, newPaymentAddress } from '@moor/shielded';
 import { publicSignalsOf } from '@moor/circuits';
 import type * as Shielded from '@moor/shielded';
-import { fromBase58 } from '@moor/shielded/solana';
+import { fromBase58, toBase58 } from '@moor/shielded/solana';
 import type * as OnSolana from '@moor/shielded/solana';
 
 import {
@@ -19,6 +19,7 @@ import {
 import { settle } from './solanaWallets';
 import type { SolanaChain } from '../src/lib/solanaChain';
 import type * as SolanaWalletModule from '../src/lib/solanaWallet';
+import type * as OwnSend from '../src/private/solanaOwnSend';
 import type { LocalBalances } from '../src/private/localPool';
 import { openSolanaPool } from '../src/private/solanaPool';
 
@@ -36,6 +37,8 @@ const at = vi.hoisted(() => ({
   wallet: '',
   paidBy: [] as string[],
   submit: undefined as ((payload: Uint8Array) => void) | undefined,
+  /** The deposit a relayer has written down. */
+  envelope: null as { address: string; writer: string } | null,
   /** Whose private balance opens: the same number, the same account. */
   account: 1,
 }));
@@ -72,13 +75,14 @@ vi.mock('../src/private/keyRootSession', () => ({
 }));
 vi.mock('../src/lib/solanaRelayers', () => ({
   solanaRelayers: () => [],
-  writtenByRelayer: () => Promise.resolve(null),
+  writtenByRelayer: () => Promise.resolve(at.envelope),
 }));
 vi.mock('../src/lib/solanaWallet', async (original) => ({
   ...(await original<typeof SolanaWalletModule>()),
   solanaWallet: () => (at.wallet ? { address: at.wallet, sign: vi.fn() } : null),
 }));
-vi.mock('../src/private/solanaOwnSend', () => ({
+vi.mock('../src/private/solanaOwnSend', async (original) => ({
+  ...(await original<typeof OwnSend>()),
   sendFromWallet: ({ payer, payload }: { payer: string; payload: Uint8Array }) => {
     at.paidBy.push(payer);
     at.submit?.(payload);
@@ -117,7 +121,13 @@ const open = (told: { onSeen?: (b: LocalBalances) => void; onDoubt?: () => void 
 beforeEach(() => {
   node = new FakeSolana();
   asked = [];
-  Object.assign(at, { store: new MemoryStore(), wallet: PAYER, paidBy: [], account: 1 });
+  Object.assign(at, {
+    store: new MemoryStore(),
+    wallet: PAYER,
+    paidBy: [],
+    account: 1,
+    envelope: null,
+  });
   at.submit = (payload) => node.include(payload, DEPOSITOR);
   vi.stubGlobal(
     'Worker',
@@ -214,6 +224,42 @@ describe('the private balance on Solana', () => {
     node.sent.splice(0, 1);
     at.store = new MemoryStore();
     await expect(open()).rejects.toThrow();
+  });
+
+  it('says what the wallet lacks before it is asked to sign', async () => {
+    const pool = await open();
+    at.envelope = { address: accounts.scratch, writer: fromBase58(PAYER) };
+    node.wallet = 2_000_000_000;
+    for (const amount of ['2', '1.997'])
+      await expect(pool.deposits.deposit('SOL', amount, () => undefined)).rejects.toThrow(
+        'Your Solana wallet needs about 0.0036 SOL besides what you deposit.',
+      );
+    pool.close();
+  });
+
+  describe('where a withdrawal can go', () => {
+    const SYSTEM = '11111111111111111111111111111111';
+    const TOKENS = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA';
+    const LOADER = 'BPFLoaderUpgradeab1e11111111111111111111111';
+    /** An address nobody has the key of, such as the vault of a wallet with several owners. */
+    const VAULT = toBase58(accounts.scratch);
+    it.each([
+      ['a wallet that holds something', OWNER, SYSTEM, null],
+      ['a new wallet', OWNER, null, null],
+      ['the vault of a wallet with several owners', VAULT, SYSTEM, null],
+      ['an address without a key and with nothing on it', VAULT, null, /No wallet has this/],
+      ['a token', OWNER, TOKENS, /a token or a program/],
+      ['a token account', VAULT, TOKENS, /a token or a program/],
+      ['a program', OWNER, LOADER, /a token or a program/],
+      ['nonsense', 'my wallet', null, /32 to 44/],
+    ])('%s', async (_, to, owner, problem) => {
+      const pool = await open();
+      if (owner) node.owners.set(to, owner);
+      const said = await pool.readRecipient(to, 'SOL');
+      if (problem) expect(said).toMatch(problem);
+      else expect(said).toBeNull();
+      pool.close();
+    });
   });
 
   describe('while a transaction waits for its root', () => {

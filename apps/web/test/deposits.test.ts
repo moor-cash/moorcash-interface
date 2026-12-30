@@ -46,6 +46,14 @@ describe('depositor', () => {
     expect(built.mock.calls.map(([p]) => p.root)).toEqual([7n, 8n]);
   });
 
+  it('refuses less than the smallest unit of the token, before anything is proved', async () => {
+    const { deposits, built, steps } = setUp();
+    await expect(deposits.deposit('USDC', '0', progress)).rejects.toThrow(/too small/);
+    expect(built).not.toHaveBeenCalled();
+    expect(steps).toEqual([]);
+    await expect(deposits.deposit('USDC', '1', progress)).resolves.toBeTruthy();
+  });
+
   it('says what was sent and by whom', async () => {
     const { deposits } = setUp();
     await expect(deposits.deposit('USDC', '5', progress)).resolves.toEqual({

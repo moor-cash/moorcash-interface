@@ -42,7 +42,7 @@ type OwnSend = {
 };
 
 const PRIORITY_LAMPORTS = 5_000n;
-const SIGNATURE_LAMPORTS = 5_000n;
+export const SIGNATURE_LAMPORTS = 5_000n;
 const WRITE_UNITS = 60_000;
 const MAX_UNITS = 1_400_000;
 const LOADED_BYTES = 8 << 20;
@@ -61,7 +61,7 @@ const isLate = (e: unknown) =>
   (e instanceof SolanaRpcError &&
     (e.data as { err?: unknown } | null)?.err === 'BlockhashNotFound');
 
-const sol = (lamports: bigint) => (Number(lamports) / 1e9).toFixed(4).replace(/0+$/, '');
+export const sol = (lamports: bigint) => (Number(lamports) / 1e9).toFixed(4).replace(/0+$/, '');
 
 /**
  * Sends a proved transaction from the person's own Solana wallet, for when no relayer does. A proof with its notes is
@@ -106,7 +106,8 @@ export async function sendFromWallet(
   const advances = ADVANCES + Math.ceil(waiting / HASHES_PER_ADVANCE);
   const needed =
     envelopeRent +
-    SPENT_ACCOUNTS * spentRent +
+    // One more, which the network has every wallet keep.
+    (SPENT_ACCOUNTS + 1n) * spentRent +
     beforeCost +
     BigInt(pieces.length + 1 + advances) * (SIGNATURE_LAMPORTS + PRIORITY_LAMPORTS);
   if (balance < needed + deposits)

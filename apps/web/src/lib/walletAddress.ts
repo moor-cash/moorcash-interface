@@ -32,6 +32,7 @@ const evm: WalletWriting = {
 export const SOLANA_ADDRESS_HINT = {
   format: 'A Solana address is 32 to 44 letters and digits.',
   notWallet: 'No wallet has this address. Look for a typo, and don’t use a token account.',
+  program: 'This is the address of a token or a program, not of a wallet.',
 };
 
 const solana: WalletWriting = {

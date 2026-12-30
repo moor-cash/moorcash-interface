@@ -5,7 +5,7 @@ import {
   noteCommitmentFromOwner,
 } from '@moor/circuits';
 import { base58, base64 } from '@scure/base';
-import { zeroAddress } from 'viem';
+import { zeroAddress, zeroHash } from 'viem';
 
 import { solanaChain, tokenAssetId } from '../src/index';
 import type { PoolContext } from '../src/index';
@@ -67,6 +67,10 @@ export class FakeSolana {
   readonly tree = new IncrementalMerkleTree();
   readonly sent: Sent[] = [];
   readonly calls: string[] = [];
+  /** Who owns what sits at an address, besides the pool's own. */
+  readonly owners = new Map<string, string>();
+  /** Lamports of a wallet. */
+  wallet = 1_000_000_000;
   private inserted = 0;
   private roots: bigint[] = [this.tree.root];
   private readonly waiting: bigint[] = [];
@@ -166,11 +170,16 @@ export class FakeSolana {
     switch (method) {
       case 'getSlot':
         return this.slot;
+      case 'getLatestBlockhash':
+        return { value: { blockhash: toBase58(zeroHash), lastValidBlockHeight: this.slot + 150 } };
       case 'getMinimumBalanceForRentExemption':
         return 890_880;
       case 'getBalance':
-        return { value: 1_000_000_000 };
+        return { value: this.wallet };
       case 'getAccountInfo': {
+        const owner = this.owners.get(params[0]);
+        if (owner) return { value: { lamports: 1, owner, data: ['', 'base64'] } };
+        if (params[0] !== toBase58(this.at.ref.tree)) return { value: null };
         const data = this.treeAccount();
         if (data.length !== TREE_HEAD_BYTES) throw new Error('the head of the tree has changed');
         return {
