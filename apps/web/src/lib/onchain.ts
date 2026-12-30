@@ -70,7 +70,7 @@ export const NETWORKS: Record<
   // No Ethereum node answers for it: everything on Solana goes through solanaPool.ts and solanaBalances.ts.
   solana: {
     chainId: SOLANA_CHAIN?.chainId ?? 0,
-    rpc: SOLANA_CHAIN?.rpc ?? '',
+    rpc: SOLANA_CHAIN?.rpcs[0] ?? '',
     explorer: '',
     tokens: SOLANA_CHAIN ? { USDC: { address: SOLANA_CHAIN.usdc, decimals: 6 } } : {},
   },

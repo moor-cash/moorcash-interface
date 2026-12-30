@@ -127,7 +127,7 @@ export async function openSolanaPool(
 ): Promise<LocalPool> {
   let closed = false;
   let onSilent = () => onStep('silent');
-  const rpc = solanaRpc(chain.rpc);
+  const rpc = solanaRpc(chain.rpcs);
   const root = await walletRoot({ owner, rootChainId: solanaRootChainId(), mayAsk });
   const ref = chainRef(chain.chainId);
   const keys = deriveShieldedKeys(root.root, ref);
@@ -146,15 +146,19 @@ export async function openSolanaPool(
   });
   const { store, scanner } = await untilAnswered(
     () =>
-      openScan(storeOptions, {
-        keys,
-        domain,
-        source,
-        // The source hands on only what the network has confirmed and the tree has finished with.
-        confirmations: 0n,
-        findNotes: notes.find,
-        mainDiversifier: mainDiversifierOf(keys),
-      }),
+      openScan(
+        storeOptions,
+        {
+          keys,
+          domain,
+          source,
+          // The source hands on only what the network has confirmed and the tree has finished with.
+          confirmations: 0n,
+          findNotes: notes.find,
+          mainDiversifier: mainDiversifierOf(keys),
+        },
+        rpc.onSpare,
+      ),
     asking,
   );
   const paidNames = await PaidNames.open(storeOptions);
