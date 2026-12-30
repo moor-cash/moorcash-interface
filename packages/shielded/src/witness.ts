@@ -158,8 +158,8 @@ export function witnessedSource(
   const laterTurn = inTurns(LATER_AT_ONCE);
   const resting = new Map<Witness, { until: number; times: number }>();
   const open = new Map<Hex, Open>();
-  /** One that a list answers for was told otherwise, and the scan has yet to hear of it. */
-  let isRefused = false;
+  /** The first block of what a list answers for that was told otherwise, until the scan has heard of it. */
+  let refusedFrom: bigint | undefined;
 
   const isResting = (witness: Witness) => performance.now() < (resting.get(witness)?.until ?? 0);
 
@@ -217,6 +217,8 @@ export function witnessedSource(
           }
           if (against.has(hash)) disputed.add(hash);
           if (disputed.has(hash)) {
+            const { blockNumber } = events[0]!;
+            if (open.get(hash)?.listed && !(refusedFrom! <= blockNumber)) refusedFrom = blockNumber;
             open.delete(hash);
             refused.push(hash);
             continue;
@@ -250,7 +252,7 @@ export function witnessedSource(
         ...{ askAt: Infinity, listed: true },
       });
     }
-    void confirm(told, others, laterTurn).then((refused) => (isRefused ||= refused.length > 0));
+    void confirm(told, others, laterTurn);
   }
 
   async function readConfirmed(fromBlock: bigint, toBlock: bigint): Promise<PoolEvent[]> {
@@ -285,13 +287,13 @@ export function witnessedSource(
       }
       for (const [others, told] of later!) confirmLater(told, others);
       const refused = await Promise.all([...due!].map(([others, told]) => confirm(told, others)));
-      if (refused.flat().length === 0 && !isRefused) return true;
-      isRefused = false;
+      if (refused.flat().length === 0 && refusedFrom === undefined) return true;
+      refusedFrom = undefined;
       onDispute?.();
       return false;
     },
     get unconfirmedFrom() {
-      let first: bigint | undefined;
+      let first = refusedFrom;
       for (const { events } of open.values()) {
         const { blockNumber } = events[0]!;
         if (first === undefined || blockNumber < first) first = blockNumber;

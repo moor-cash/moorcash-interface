@@ -165,7 +165,10 @@ export type Holds = ReadonlyMap<bigint, bigint>;
  * tests and one-off sessions, IndexedDbStore (store-idb.ts) in the browser.
  */
 export interface ShieldedStore {
+  /** What it holds. The next save goes on top of that, and is refused when another tab has saved since. */
   load(): Promise<ScanState | undefined>;
+  /** The same to look at only: the next save still goes on top of what `load` gave. */
+  peek(): Promise<ScanState | undefined>;
   apply(update: ScanUpdate): Promise<void>;
   /** Puts a whole scan in place of what it has, holds excepted. */
   replace(state: ScanState): Promise<void>;
@@ -191,6 +194,10 @@ export class MemoryStore implements ShieldedStore {
   private holds = new Map<bigint, bigint>();
 
   load(): Promise<ScanState | undefined> {
+    return this.peek();
+  }
+
+  peek(): Promise<ScanState | undefined> {
     return Promise.resolve(this.state && copyOf(this.state));
   }
 

@@ -541,6 +541,17 @@ describe('IndexedDbStore', () => {
     });
   });
 
+  it('can be looked at without taking what another tab saved for its own', async () => {
+    const indexedDB = new IDBFactory();
+    const [tabA, tabB] = [await open(indexedDB), await open(indexedDB)];
+    await tabA.apply({ ...EMPTY_UPDATE, nextBlock: 9n, leaves: fieldBytes([1n]) });
+    expect((await tabB.peek())!.nextBlock).toBe(9n);
+    await expect(tabB.apply(EMPTY_UPDATE)).rejects.toThrow(StoreConflictError);
+    await tabB.load();
+    await tabB.apply({ ...EMPTY_UPDATE, nextBlock: 10n });
+    expect((await tabA.peek())!.nextBlock).toBe(10n);
+  });
+
   it('does not put a whole scan over what another tab saved since', async () => {
     const indexedDB = new IDBFactory();
     const [tabA, tabB] = [await open(indexedDB), await open(indexedDB)];

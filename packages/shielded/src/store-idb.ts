@@ -244,6 +244,17 @@ export class IndexedDbStore implements ShieldedStore {
   }
 
   async load(): Promise<ScanState | undefined> {
+    const { scan, state } = await this.read();
+    // The next page is saved on top of what was read here.
+    this.scan = scan;
+    return state;
+  }
+
+  async peek(): Promise<ScanState | undefined> {
+    return (await this.read()).state;
+  }
+
+  private async read(): Promise<{ scan?: Scan; state?: ScanState }> {
     const tx = this.begin(ALL_STORES, 'readonly');
     const [
       scanRecord,
@@ -282,10 +293,7 @@ export class IndexedDbStore implements ShieldedStore {
       request(tx.objectStore(TRANSFERS).getAllKeys()),
       request(tx.objectStore(TRANSFERS).getAll()),
     ]);
-    if (scanRecord === undefined) {
-      this.scan = undefined;
-      return undefined;
-    }
+    if (scanRecord === undefined) return {};
     const scan = decodeScan(this.open(META, 'scan', scanRecord));
 
     const tree: TreePart[] = [];
@@ -359,9 +367,7 @@ export class IndexedDbStore implements ShieldedStore {
     payments.sort((a, b) => a.position - b.position);
     swapRecords.sort((a, b) => a.position - b.position);
     publicTransfers.sort((a, b) => a.position - b.position);
-    // The next page is saved on top of what was read here.
-    this.scan = scan;
-    return {
+    const state = {
       nextBlock: scan.nextBlock,
       ...(scan.known !== undefined && { known: scan.known }),
       ...(scan.list && { list: scan.list }),
@@ -372,6 +378,7 @@ export class IndexedDbStore implements ShieldedStore {
       transfers: publicTransfers,
       withdrawals: open,
     };
+    return { scan, state };
   }
 
   async apply(update: ScanUpdate): Promise<void> {

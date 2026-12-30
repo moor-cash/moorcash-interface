@@ -324,7 +324,10 @@ describe('a source that another node confirms', () => {
       const source = witnessedSource(node, () => [knowing(history(3))], { onDispute });
       (await source.listed(1n, 9n)).askLater();
       await flush();
+      // Whoever would save it has to know before the next scan asks.
+      expect(source.unconfirmedFrom).toBe(2n);
       expect(await source.recheck(10n)).toBe(false);
+      expect(source.unconfirmedFrom).toBeUndefined();
       expect(onDispute).toHaveBeenCalledTimes(1);
       expect(await source.recheck(10n)).toBe(true);
       await expect(over(source.listed(1n, 9n))).rejects.toBeInstanceOf(NodesDisagreeError);

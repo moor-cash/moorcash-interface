@@ -728,7 +728,8 @@ export class Scanner {
     this.tryListAt = undefined;
     this.listError = undefined;
     if (last - this.nextBlock < LONG_GAP) return false;
-    const start = await this.store.load();
+    // Only looked at: this scan goes on from where it is when the list is of no use.
+    const start = await this.store.peek();
     const atHand = Math.max(start ? knownLeaves(start) : 0, ahead?.held ?? 0);
     const isWorthIt = (groups: number) =>
       groups * GROUP_LEAVES - atHand > (list.worthFrom ?? WORTH_THE_LIST);

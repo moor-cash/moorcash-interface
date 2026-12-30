@@ -54,7 +54,7 @@ function fromServer({ keys, notes, chain, rpcUrl }: Opening, store: IndexedDbSto
   });
   return {
     list: { source, search: notes.search, kernel: scanKernel, saved: () => saves.saved() },
-    keep: (leaves: number) => saves.keep(leaves, () => store.load()),
+    keep: (leaves: number) => saves.keep(leaves, () => store.peek()),
   };
 }
 

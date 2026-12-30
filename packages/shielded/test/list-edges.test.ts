@@ -1,8 +1,10 @@
+import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { concatHex, getAddress, numberToHex } from 'viem';
 import type { Hex } from 'viem';
 
 import {
+  IndexedDbStore,
   MemoryStore,
   accountImplementationOf,
   feeAccountAddress,
@@ -11,6 +13,7 @@ import {
 import type {
   FullSource,
   NodesDisagreeError,
+  PoolEvent,
   PreparedTransaction,
   ShieldedStore,
   Witness,
@@ -276,6 +279,48 @@ describe('reading by the short list', { timeout: 60_000 }, () => {
       expect(await store.load()).toBeUndefined();
     });
 
+    it('a node that another one contradicts while it still reads, saves nothing it gave', async () => {
+      const { source, list } = await paidPool();
+      const store = new MemoryStore();
+      let speak!: () => void;
+      let hear!: () => void;
+      const spoken = new Promise<void>((resolve) => (speak = resolve));
+      const heard = new Promise<void>((resolve) => (hear = resolve));
+      const node: FullSource = {
+        ...{ latestBlock: () => source.latestBlock(), pageSize: 1_000_000n },
+        // While the blocks after the list are on their way, the other node speaks about those in it.
+        events: async (from, to) => {
+          if (to === source.block) {
+            speak();
+            await heard;
+          }
+          return source.events(from, to);
+        },
+        isKnownRoot: (root) => source.isKnownRoot(root),
+        leafCount: (block) => source.leafCount(block),
+      };
+      const witness: Witness = async (asked) => {
+        const told = source.log.filter((e) => asked.includes(e.transactionHash!));
+        const ofTheList = told.some((e) => 'leafIndex' in e && e.leafIndex < 4 * GROUP_LEAVES - 6);
+        if (ofTheList) {
+          await spoken;
+          setTimeout(hear, 20);
+        }
+        const say = (e: PoolEvent) =>
+          ofTheList && e.type === 'nullifier' ? { ...e, nullifier: 5n } : e;
+        return new Map(
+          asked.map((h) => [h, told.filter((e) => e.transactionHash === h).map(say)]),
+        );
+      };
+      const { scanner } = await scan(source, bob, {
+        ...(await listOptions(bob, list)),
+        ...{ source: witnessedSource(node, () => [witness]), store },
+      });
+      expect(await store.load()).toBeUndefined();
+      await expect(scanner.sync()).rejects.toMatchObject({ taken: true });
+      expect(await store.load()).toBeUndefined();
+    });
+
     it('a list that comes back while the chain is read, goes on by it', async () => {
       const { source, list } = await paidPool();
       let now = 1_000_000;
@@ -295,6 +340,35 @@ describe('reading by the short list', { timeout: 60_000 }, () => {
       delete (source as Partial<LongChain>).events;
       delete (source as Partial<LongChain>).isKnownRoot;
       expect(story(scanner)).toEqual(await inFull(source, bob));
+    });
+
+    it('another tab that saved while this one slept, reads on from there', async () => {
+      const source = new LongChain();
+      source.fund(bob, [[7n, usdcAsset]]);
+      const indexedDB = new IDBFactory();
+      const tab = async () => {
+        const store = await IndexedDbStore.open({ keys: bob, pool: PAYEE, indexedDB });
+        // The pool is too small for the list, as every pool is at first.
+        const { scanner } = await scan(source, bob, {
+          ...(await listOptions(bob, new List(), 10)),
+          store,
+        });
+        return scanner;
+      };
+      const [awake, asleep] = [await tab(), await tab()];
+      source.fund(bob, [[8n, usdcAsset]]);
+      source.strangersTo(700);
+      await awake.sync();
+      source.fund(bob, [[9n, usdcAsset]]);
+      source.strangersTo(900);
+      await asleep.sync();
+      source.fund(bob, [[10n, usdcAsset]]);
+      await awake.sync();
+      const now = await inFull(source, bob);
+      expect(story(awake)).toEqual(now);
+      await asleep.sync();
+      expect(story(asleep)).toEqual(now);
+      expect(story(await tab())).toEqual(now);
     });
 
     it('another tab that saves in the meantime, loses nothing', async () => {
