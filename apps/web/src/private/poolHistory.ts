@@ -61,6 +61,21 @@ async function loadPart({ url, integrity }: PackedFile): Promise<Uint8Array> {
   return new Uint8Array(bytes);
 }
 
+const comingIn = new Map<string, Promise<Uint8Array>>();
+
+/** A balance can open while the history read ahead of it still waits for the node: both then get the part that is on its way. */
+async function partOf(file: PackedFile): Promise<Uint8Array> {
+  let loading = comingIn.get(file.url);
+  if (!loading) {
+    loading = oneOfSix(() =>
+      withRetry(() => loadPart(file), { retryCount: PART_TRIES - 1, delay: 500 }),
+    ).finally(() => comingIn.delete(file.url));
+    comingIn.set(file.url, loading);
+  }
+  // Its own copy, for the worker that takes it away.
+  return (await loading).slice();
+}
+
 /** The history of this very pool that came with the app, if any. When a part does not load, the node is asked for it. */
 function packedFor(chain: PoolChain): readonly PackedPart[] {
   const packed = chain.id === 'local' ? undefined : PACKED[chain.id];
@@ -69,8 +84,7 @@ function packedFor(chain: PoolChain): readonly PackedPart[] {
     to: file.to,
     leaves: file.leaves,
     root: file.root,
-    load: () =>
-      oneOfSix(() => withRetry(() => loadPart(file), { retryCount: PART_TRIES - 1, delay: 500 })),
+    load: () => partOf(file),
   }));
 }
 

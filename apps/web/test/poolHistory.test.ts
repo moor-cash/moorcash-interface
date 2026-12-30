@@ -358,6 +358,25 @@ describe('a pool read before its private balance opens', () => {
       open();
       expect(await loaded).toEqual(parts.map(() => PART));
     });
+
+    it('is not asked for twice when the balance opens while it is still coming in', async () => {
+      packed['robinhood'] = { pool: POOL, parts: [part(1), part(2)] };
+      const { readHistoryAhead, takeHistory } = await load();
+      let open: () => void = () => undefined;
+      const line = new Promise<void>((resolve) => (open = resolve));
+      onTheWay = (what) => (what.startsWith('/part') ? line : never());
+      readHistoryAhead(chain, NODE);
+      await vi.waitFor(() => expect(asked).toContain('/part2'));
+      // The node has said nothing yet, so the balance opens with a history of its own.
+      const { source } = takeHistory(chain, NODE);
+      const [once, twice] = [source.packed[0]!.load(), source.packed[0]!.load()];
+      await vi.advanceTimersByTimeAsync(10);
+      open();
+      // A worker takes the bytes it is given away, so nobody shares them.
+      structuredClone(await once, { transfer: [(await once).buffer] });
+      expect(await twice).toEqual(PART);
+      expect(asked.filter((what) => what.startsWith('/part'))).toEqual(['/part1', '/part2']);
+    });
   });
 
   describe('on the default node of a chain with others', () => {
