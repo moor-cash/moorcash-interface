@@ -161,7 +161,7 @@ function routeOf(
   if (!then) {
     return {
       ...{ out, units, pools: [first], middle: null },
-      build: (accounts) => first.swap(mintIn, amountIn, accounts),
+      build: (accounts) => checked(first.swap(mintIn, amountIn, accounts), accounts),
     };
   }
   const { middle, second } = then;
@@ -169,9 +169,29 @@ function routeOf(
     ...{ out, units, pools: [first, second], middle },
     build(accounts, middleAccount) {
       if (!middleAccount) throw new TypeError('the token between the two pools needs an account');
-      return swapThrough(first, second, mintIn, amountIn, accounts, middleAccount)!;
+      const call = swapThrough(first, second, mintIn, amountIn, accounts, middleAccount)!;
+      return checked(call, accounts, middleAccount);
     },
   };
+}
+
+/**
+ * Pools name accounts of their own, and a node that lies could make those the swap's. Moor's program would refuse the call; it
+ * is better never made.
+ */
+function checked(call: SwapRoute, ours: SwapAccounts, middleAccount?: SolanaAddress): SwapRoute {
+  const times = (address: SolanaAddress) =>
+    call.accounts.filter((account) => account.address === address).length;
+  // The routing program takes the account it pays into once itself and once more for the second pool.
+  const expected = [
+    [ours.authority, 1],
+    [ours.source, 1],
+    [ours.target, middleAccount ? 2 : 1],
+    ...(middleAccount ? [[middleAccount, 1] as const] : []),
+  ] as const;
+  if (expected.some(([address, count]) => times(address) !== count))
+    throw new RangeError('a pool names an account of the swap as its own');
+  return call;
 }
 
 /** The shares of an amount that a small trade may be, from the best on. */

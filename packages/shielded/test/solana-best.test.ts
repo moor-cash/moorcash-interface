@@ -1,6 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { TOKEN_2022_PROGRAM, TOKEN_PROGRAM, WRAPPED_SOL, fromBase58 } from '../src/solana/address';
+import {
+  TOKEN_2022_PROGRAM,
+  TOKEN_PROGRAM,
+  WRAPPED_SOL,
+  fromBase58,
+  keyBytes,
+} from '../src/solana/address';
 import type { SolanaAddress } from '../src/solana/address';
 import * as solana from '../src/solana/index';
 import { u64 } from '../src/solana/layout';
@@ -51,7 +57,7 @@ describe('reading pools', () => {
     const [[first], [second]] = read.mock.calls as [[SolanaAddress[]], [SolanaAddress[]]];
     expect(first).toEqual(refs.map((ref) => ref.address));
     expect(new Set(second).size).toBe(second.length);
-    expect(new Set(second)).toEqual(new Set(start.held.keys()));
+    expect(second).toEqual(expect.arrayContaining([...start.held.keys()]));
     expect(second).toContain(CLOCK);
     expect(second.length).toBeLessThanOrEqual(100);
   });
@@ -324,6 +330,25 @@ describe('the call of a route', () => {
     expect(call).not.toBeNull();
     expect(route.build(accounts, MIDDLE)).toEqual(call);
     expect(() => route.build(accounts)).toThrow(TypeError);
+  });
+
+  it('is none when a pool names the account the swap is paid from, into or by as its own', () => {
+    const [mintIn, amountIn] = [WRAPPED_SOL, 1_000_000_000n];
+    const name = 'maskSolClmm';
+    for (const ours of [accounts.authority, accounts.source, accounts.target]) {
+      // Where the pool's account says which one keeps its past prices.
+      const pool = start.with(addressOf(name), 201, keyBytes(ours)).pool(name);
+      const route = bestRoute([pool], { mintIn, mintOut: MASK, amountIn })!;
+      expect(() => route.build(accounts)).toThrow('names an account of the swap');
+    }
+    const pool = start.with(addressOf(name), 201, keyBytes(MIDDLE)).pool(name);
+    const others = allPools(start).filter(
+      ({ mints }) => mints.includes(USDC) && mints.includes(WRAPPED_SOL),
+    );
+    const search = { mintIn: USDC, mintOut: MASK, amountIn: 1_000_000n, through: [WRAPPED_SOL] };
+    const route = bestRoute([pool, ...others], search)!;
+    expect(route.pools).toHaveLength(2);
+    expect(() => route.build(accounts, MIDDLE)).toThrow('names an account of the swap');
   });
 });
 

@@ -31,7 +31,10 @@ export interface VenuePool {
   readonly venue: VenueName;
   readonly address: SolanaAddress;
   readonly mints: readonly [SolanaAddress, SolanaAddress];
-  /** What selling exactly `amountIn` of `mintIn` pays, or null when this pool cannot take it. */
+  /**
+   * What selling exactly `amountIn` of `mintIn` pays, or null when this pool cannot take it or what was read of the pool does
+   * not reach that far.
+   */
   quote(mintIn: SolanaAddress, amountIn: bigint): PoolQuote | null;
   /**
    * The call that sells exactly `amountIn`. It names no minimum: Moor's program measures what arrived and holds the

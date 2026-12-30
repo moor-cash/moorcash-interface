@@ -15,8 +15,11 @@ const said = {
   pool: POOL,
   relayer: RELAYER,
   fees: {
-    '11111111111111111111111111111111': { transaction: '2500464', tokenAccount: '1786128' },
-    [USDC]: { transaction: '375070', tokenAccount: '267920' },
+    '11111111111111111111111111111111': {
+      ...{ transaction: '2500464', tokenAccount: '1786128' },
+      vault: '3483648',
+    },
+    [USDC]: { transaction: '375070', tokenAccount: '267920', vault: '522547' },
   },
 };
 
@@ -24,7 +27,11 @@ describe('what a relayer on Solana asks', () => {
   it('names SOL as the rest of the app does', () => {
     const { relayer, fees } = parseTerms(said, pool, 104);
     expect(relayer).toBe(fromBase58(RELAYER));
-    expect(fees.get(zeroAddress)).toEqual({ transaction: 2_500_464n, tokenAccount: 1_786_128n });
+    expect(fees.get(zeroAddress)).toEqual({
+      transaction: 2_500_464n,
+      tokenAccount: 1_786_128n,
+      vault: 3_483_648n,
+    });
     expect(fees.has(SYSTEM_PROGRAM)).toBe(false);
     expect(fees.get(fromBase58(USDC))?.transaction).toBe(375_070n);
   });
@@ -34,6 +41,10 @@ describe('what a relayer on Solana asks', () => {
     ['another pool', { ...said, pool: RELAYER }],
     ['no fees', { ...said, fees: undefined }],
     ['a fee that is no amount', { ...said, fees: { [USDC]: { transaction: '-1' } } }],
+    [
+      'no word on what a token new to the pool costs',
+      { ...said, fees: { [USDC]: { transaction: '1', tokenAccount: '1' } } },
+    ],
     ['a page of another site', '<html>'],
   ])('is not used with %s', (_, answer) => {
     expect(() => parseTerms(answer, pool, 104)).toThrow();

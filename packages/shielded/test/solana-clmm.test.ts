@@ -126,18 +126,44 @@ function tickArray(pool: SolanaAddress, start: number): SolanaAddress {
 const trading = Object.keys(pools).filter((name) => pools[name]!.swaps.length > 0);
 
 describe('the accounts a price of a pool takes', () => {
-  it('are those the fixtures were made of: the same whatever is traded, and few', () => {
+  it('are the pool’s own and its nearest tick arrays: the same whatever is traded, and few', () => {
     for (const name of Object.keys(pools)) {
       const { address, accounts } = held(name);
       const needs = clmm.needs(address, accounts.get(address)!)!;
       expect(new Set(needs).size, name).toBe(needs.length);
-      expect(needs.length, name).toBeLessThanOrEqual(14);
-      expect([address, ...needs].map(toBase58).sort(), name).toEqual(
-        Object.keys(pools[name]!.accounts).sort(),
+      expect(needs.length, name).toBeLessThanOrEqual(26);
+      expect([address, ...needs].map(toBase58), name).toEqual(
+        expect.arrayContaining(Object.keys(pools[name]!.accounts)),
       );
       expect(needs, name).toContain(CLOCK);
     }
   });
+
+  it.each([
+    ['dense', 1, 9],
+    ['classic', 10, 5],
+    ['fixedFee', 60, 3],
+  ])(
+    'go further where an array covers less of the price: %s, spacing %i',
+    (name, spacing, most) => {
+      const { address, accounts } = held(name);
+      const account = accounts.get(address)!;
+      expect(new DataView(account.data.buffer).getUint16(235, true)).toBe(spacing);
+      // Every array the pool's own bitmap can know is there.
+      const full = changed(accounts, address, 904, new Uint8Array(128).fill(255)).get(address)!;
+      const own = Math.floor(new DataView(account.data.buffer).getInt32(269, true) / 60 / spacing);
+      const near = Array.from({ length: 2 * most + 1 }, (_, i) => own - most + i);
+      const named = new Set(clmm.needs(address, full));
+      expect(near.map((n) => named.has(tickArray(address, n * 60 * spacing)))).toEqual(
+        near.map(() => true),
+      );
+      const beyond = [own - most - 1, own + most + 1];
+      expect(beyond.map((n) => named.has(tickArray(address, n * 60 * spacing)))).toEqual([
+        false,
+        false,
+      ]);
+    },
+  );
 
   it('reach past the pool’s own bitmap, where only the arrays next to the price can be named', () => {
     const { address, accounts } = held('beyondBitmap');
@@ -145,8 +171,9 @@ describe('the accounts a price of a pool takes', () => {
     const own = Math.floor(pool.getInt32(269, true) / 60);
     expect(own).toBeGreaterThan(511);
     const needs = clmm.needs(address, accounts.get(address)!)!;
-    const arrays = [own, own - 1, own - 2, own - 3, own + 1, own + 2, own + 3];
-    expect(needs.slice(-7)).toEqual(arrays.map((n) => tickArray(address, n * 60)));
+    const near = Array.from({ length: 9 }, (_, i) => i + 1);
+    const arrays = [own, ...near.map((n) => own - n), ...near.map((n) => own + n)];
+    expect(needs.slice(-19)).toEqual(arrays.map((n) => tickArray(address, n * 60)));
   });
 
   it('are none for anything but a pool of the program', () => {
@@ -283,6 +310,28 @@ describe('an amount a pool cannot take', () => {
     const pool = clmm.open(address, snapshotOf(new Map(accounts).set(next, null)))!;
     expect(pool.quote(pool.mints[0], BigInt(large.amount))).toBeNull();
     expect(pool.quote(pool.mints[0], BigInt(small.amount))?.out).toBe(BigInt(small.arrived));
+  });
+
+  it('is quoted as far as the last array there can be, some of which lies below the lowest price', () => {
+    const { address, accounts } = held('fixedFee');
+    const { data } = accounts.get(address)!;
+    const config = toHex(data.slice(9, 41));
+    const lowest = (spacing: number) => Math.floor(-443_636 / (60 * spacing));
+    // Its last tick is still below the lowest one there is.
+    const spacing = Array.from({ length: 500 }, (_, i) => i + 15).find(
+      (s) => lowest(s) * 60 * s + 59 * s < -443_636,
+    )!;
+    const only = new Uint8Array(128);
+    const bit = lowest(spacing) + 512;
+    only[bit >> 3] = 1 << (bit & 7);
+    const said = [
+      [address, 235, u16(spacing)],
+      [config, 51, u16(spacing)],
+      [address, 904, only],
+    ] as const;
+    const from = said.reduce((all, [of, start, bytes]) => changed(all, of, start, bytes), accounts);
+    const pool = clmm.open(address, snapshotOf(from))!;
+    expect(pool.quote(pool.mints[0], U64_MAX)!.out).toBeGreaterThan(0n);
   });
 
   it('gets no route either', () => {
@@ -456,6 +505,40 @@ describe('a pool that must not be used', () => {
 
   it('takes its fee in a way that is not known', () => {
     expect(opens(changed(accounts, address, 390, [3]))).toBe(false);
+  });
+
+  it('says things about its price no pool of the program can say', () => {
+    const view = new DataView(data.buffer);
+    const [tick, spacing] = [view.getInt32(269, true), view.getUint16(235, true)];
+    const u128 = (value: bigint) => concatBytes(u64(value & U64_MAX), u64(value >> 64n));
+    const i32 = (value: number) => new Uint8Array(Int32Array.of(value).buffer);
+    const saying = (from: number, bytes: Uint8Array) => changed(accounts, address, from, bytes);
+    const priced = (value: bigint) => saying(253, u128(value));
+    // The price of a tick, up to that of the next one, which a falling price stops at.
+    expect(opens(priced(sqrtPriceAt(tick)))).toBe(true);
+    expect(opens(priced(sqrtPriceAt(tick + 1)))).toBe(true);
+    const impossible = [
+      priced(0n),
+      priced(sqrtPriceAt(tick) - 1n),
+      priced(sqrtPriceAt(tick + 1) + 1n),
+      priced((1n << 128n) - 1n),
+      saying(269, i32(tick + 5)),
+      saying(269, i32(443_636)),
+      saying(269, i32(2_147_483_647)),
+      saying(269, i32(-2_147_483_648)),
+      saying(235, u16(0)),
+      saying(235, u16(spacing + 1)),
+    ];
+    expect(impossible.map(opens)).toEqual(impossible.map(() => false));
+    expect(clmm.needs(address, saying(235, u16(0)).get(address)!)).toBeNull();
+  });
+
+  it('takes all of an amount, or more, as its fee', () => {
+    const config = field(9);
+    const taking = (fee: number) =>
+      changed(accounts, config, 47, new Uint8Array(Uint32Array.of(fee).buffer));
+    expect(opens(taking(999_999))).toBe(true);
+    expect([1_000_000, 4_294_967_295].map((fee) => opens(taking(fee)))).toEqual([false, false]);
   });
 
   it('has a vault that is frozen or missing', () => {

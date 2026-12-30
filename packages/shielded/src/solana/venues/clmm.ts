@@ -9,7 +9,7 @@ import {
 import type { SolanaAddress } from '../address';
 import { concatBytes, u64, u8 } from '../layout';
 import type { RouteAccount, SwapRoute } from '../payload';
-import { FIRST_TICK, LAST_TICK, Sale, feeSchedule } from './clmmMath';
+import { FEE_UNIT, FIRST_TICK, LAST_TICK, Sale, feeSchedule, sqrtPriceAt } from './clmmMath';
 import type { Side, Tick, Volatility } from './clmmMath';
 import { readClock, readSwapMint, vaultBalance } from './mint';
 import type { SwapMint } from './mint';
@@ -46,8 +46,11 @@ const TICK_BYTES = 168;
 const SWAPS_OFF = 1 << 4;
 /** A pool's own bitmap knows the arrays numbered from -512 to 511. */
 const BITMAP_REACH = 512;
-/** Tick arrays read on each side of the one the price is in. */
-const ARRAYS_A_SIDE = 3;
+/**
+ * Tick arrays read on each side of the one the price is in. The narrower the spacing, the less of the price each covers:
+ * with a spacing of 1 only 0.6%, so three of them end long before a trade is too large for the pool.
+ */
+const arraysASide = (spacing: number) => (spacing < 10 ? 9 : spacing < 60 ? 5 : 3);
 
 type Step = -1 | 1;
 
@@ -83,21 +86,33 @@ function readPool(account: HeldAccount | null): PoolState | null {
   const data = bodyOf(account, 'pool');
   if (!data) return null;
   const view = viewOf(data);
+  const [spacing, sqrtPrice, tick] = [
+    view.getUint16(235, true),
+    u128At(view, 253),
+    view.getInt32(269, true),
+  ];
+  if (spacing === 0 || !isPriceOf(tick, sqrtPrice)) return null;
   return {
     config: keyAt(data, 9),
     mints: [keyAt(data, 73), keyAt(data, 105)],
     vaults: [keyAt(data, 137), keyAt(data, 169)],
     observation: keyAt(data, 201),
-    spacing: view.getUint16(235, true),
+    spacing,
     liquidity: u128At(view, 237),
-    sqrtPrice: u128At(view, 253),
-    tick: view.getInt32(269, true),
+    sqrtPrice,
+    tick,
     status: view.getUint8(389),
     feeOn: view.getUint8(390),
     bitmap: data.subarray(904, 1_032),
     openTime: u64At(view, 1_080),
     volatility: readVolatility(data.subarray(1_096, 1_176)),
   };
+}
+
+/** A falling price that stops where the next tick begins already counts for the one below. */
+function isPriceOf(tick: number, sqrtPrice: bigint): boolean {
+  if (tick < FIRST_TICK || tick >= LAST_TICK) return false;
+  return sqrtPrice >= sqrtPriceAt(tick) && sqrtPrice <= sqrtPriceAt(tick + 1);
 }
 
 /** A pool without a dynamic fee has only zeros here. */
@@ -121,10 +136,12 @@ function readVolatility(data: Uint8Array): Volatility | null {
   };
 }
 
-/** The fee of a pool's settings, in millionths. */
-function readTradeFee(account: HeldAccount | null): bigint | null {
+/** The fee in the settings a pool was made with, in millionths; null when they are another pool's or leave nothing. */
+function readTradeFee(account: HeldAccount | null, spacing: number): bigint | null {
   const data = bodyOf(account, 'config');
-  return data && BigInt(viewOf(data).getUint32(47, true));
+  if (!data || viewOf(data).getUint16(51, true) !== spacing) return null;
+  const fee = BigInt(viewOf(data).getUint32(47, true));
+  return fee < FEE_UNIT ? fee : null;
 }
 
 /** The ticks of an array that hold anything, from the lowest up; null when this is not that array. */
@@ -331,7 +348,8 @@ class ClmmPool implements VenuePool {
   private endsBefore(n: number, sale: Sale, step: Step): boolean {
     if (n === ownArray(this.state)) return false;
     const { spacing } = this.state;
-    sale.moveTo(step < 0 ? (n + 1) * spanOf(spacing) - spacing : n * spanOf(spacing));
+    const end = step < 0 ? (n + 1) * spanOf(spacing) - spacing : n * spanOf(spacing);
+    sale.moveTo(Math.max(end, FIRST_TICK));
     return sale.ended && !sale.overBudget;
   }
 
@@ -426,13 +444,14 @@ export const clmm: Venue = {
     if (!pool) return null;
     const { spacing } = pool;
     const own = ownArray(pool);
+    const most = arraysASide(spacing);
     // Past the pool's own bitmap its account does not say which arrays exist, so the nearest are asked for in any case.
     const mayBeHeld = (n: number) =>
-      inBitmap(n) ? isHeld(n, pool.bitmap, null) : Math.abs(n - own) <= ARRAYS_A_SIDE;
+      inBitmap(n) ? isHeld(n, pool.bitmap, null) : Math.abs(n - own) <= most;
     const arrays = [
       ...(mayBeHeld(own) ? [own] : []),
-      ...nearest(ARRAYS_A_SIDE, arraysBeyond(own, -1, spacing, mayBeHeld)),
-      ...nearest(ARRAYS_A_SIDE, arraysBeyond(own, 1, spacing, mayBeHeld)),
+      ...nearest(most, arraysBeyond(own, -1, spacing, mayBeHeld)),
+      ...nearest(most, arraysBeyond(own, 1, spacing, mayBeHeld)),
     ];
     return [
       pool.config,
@@ -449,7 +468,7 @@ export const clmm: Venue = {
     const clock = readClock(snapshot);
     if (!pool || !clock || clock.time <= pool.openTime) return null;
     if ((pool.status & SWAPS_OFF) !== 0 || pool.feeOn > 2) return null;
-    const tradeFee = readTradeFee(snapshot.get(pool.config));
+    const tradeFee = readTradeFee(snapshot.get(pool.config), pool.spacing);
     const [token0, token1] = pool.mints.map((mint, i) =>
       usableToken(snapshot, mint, pool.vaults[i]!),
     );

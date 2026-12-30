@@ -1,7 +1,7 @@
 /** 1 in the 64.64 fixed point that prices are kept in, as square roots of token 1 per token 0. */
 const ONE = 1n << 64n;
 /** Fees are millionths of an amount. */
-const FEE_UNIT = 1_000_000n;
+export const FEE_UNIT = 1_000_000n;
 /** A dynamic fee never takes more than a tenth. */
 const HIGHEST_FEE = 100_000n;
 

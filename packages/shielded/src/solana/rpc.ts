@@ -257,14 +257,20 @@ export function solanaRpc(
       return accountOf(value, context?.slot);
     },
     async accounts(addresses) {
-      const parts: (AccountInfo | null)[][] = [];
-      for (let i = 0; i < addresses.length; i += ACCOUNTS_AT_ONCE) {
-        const { value } = await call<{ value: (WireAccount | null)[] }>('getMultipleAccounts', [
-          addresses.slice(i, i + ACCOUNTS_AT_ONCE).map(toBase58),
-          { commitment, encoding: 'base64' },
-        ]);
-        parts.push(value.map((account) => accountOf(account)));
-      }
+      // At the same time, so that the parts are of the same block or nearly so.
+      const starts = Array.from(
+        { length: Math.ceil(addresses.length / ACCOUNTS_AT_ONCE) },
+        (_, i) => i * ACCOUNTS_AT_ONCE,
+      );
+      const parts = await Promise.all(
+        starts.map(async (start) => {
+          const { value } = await call<{ value: (WireAccount | null)[] }>('getMultipleAccounts', [
+            addresses.slice(start, start + ACCOUNTS_AT_ONCE).map(toBase58),
+            { commitment, encoding: 'base64' },
+          ]);
+          return value.map((account) => accountOf(account));
+        }),
+      );
       return parts.flat();
     },
     rent: async (bytes) => BigInt(await call<number>('getMinimumBalanceForRentExemption', [bytes])),
