@@ -19,13 +19,11 @@ import {
   createPublicClient,
   createTestClient,
   decodeEventLog,
-  encodeAbiParameters,
   encodeFunctionData,
   erc20Abi,
   getAddress,
   hexToBytes,
   http,
-  keccak256,
   parseAbi,
   toBytes,
   type Address,
@@ -177,21 +175,35 @@ async function pay({ take, takeAmount, receiver }: Placed) {
   });
 }
 
-/** Where the bridge's contract keeps what became of an order, found by looking at the places it can be. */
-const PLACES = 400;
+/** Has the bridge's contract say that an order's money went back, at the place its own answer comes from. */
 async function tellSource(id: string) {
-  for (let slot = 0n; slot < PLACES; slot++) {
-    const at = keccak256(
-      encodeAbiParameters([{ type: 'bytes32' }, { type: 'uint256' }], [id as Hex, slot]),
-    );
-    const kept = BigInt((await evm.getStorageAt({ address: DLN_SOURCE, slot: at })) ?? 0n);
-    if ((kept & 0xffn) !== 1n) continue;
-    const value = toHexWord(kept - 1n + 3n);
-    await cheats.setStorageAt({ address: DLN_SOURCE, index: at, value });
-    return;
+  const data = encodeFunctionData({ abi: GIVE_ORDERS, args: [id as Hex] });
+  const { accessList } = await evm.createAccessList({ to: DLN_SOURCE, data });
+  for (const { address, storageKeys } of accessList) {
+    if (address.toLowerCase() !== DLN_SOURCE.toLowerCase()) continue;
+    for (const slot of storageKeys) {
+      const kept = BigInt((await evm.getStorageAt({ address: DLN_SOURCE, slot })) ?? 0n);
+      const value = toHexWord(kept - 1n + 3n);
+      if ((kept & 0xffn) !== 1n) continue;
+      await cheats.setStorageAt({ address: DLN_SOURCE, index: slot, value });
+      if (Number((await stateThere(id as Hex)) & 0xffn) === 3) return;
+      await cheats.setStorageAt({ address: DLN_SOURCE, index: slot, value: toHexWord(kept) });
+    }
   }
   throw new Error('the bridge has no such order');
 }
+const GIVE_ORDERS = parseAbi(['function giveOrders(bytes32) view returns (uint8, uint256)']);
+const stateThere = async (id: Hex) =>
+  BigInt(
+    (
+      await evm.readContract({
+        address: DLN_SOURCE,
+        abi: GIVE_ORDERS,
+        functionName: 'giveOrders',
+        args: [id],
+      })
+    )[0],
+  );
 const toHexWord = (value: bigint): Hex => `0x${value.toString(16).padStart(64, '0')}`;
 
 /** A real cancellation from the bridge's server, with another order's number, key and address in it. */
