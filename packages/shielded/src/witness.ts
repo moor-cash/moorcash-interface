@@ -290,9 +290,11 @@ export function witnessedSource(
       return { events, askLater };
     },
     unconfirmed: () =>
-      [...refusedLater, ...[...open].filter(([, { listed }]) => listed)].map(
-        ([transaction, { block, story }]) => ({ transaction, block, story }),
-      ),
+      [...refusedLater, ...open].map(([transaction, { block, story }]) => ({
+        transaction,
+        block,
+        story,
+      })),
     askAbout(unconfirmed) {
       const others = witnesses([]);
       if (others.length === 0) return;

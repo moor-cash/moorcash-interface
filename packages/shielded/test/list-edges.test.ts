@@ -264,6 +264,13 @@ describe('reading by the short list', { timeout: 60_000 }, () => {
       expect((await store.load())!.nextBlock).toBe(source.block - 19n);
     });
 
+    const asNode = (source: LongChain): FullSource => ({
+      ...{ latestBlock: () => source.latestBlock(), pageSize: 1_000_000n },
+      events: (from, to) => source.events(from, to),
+      isKnownRoot: (root) => source.isKnownRoot(root),
+      leafCount: (block) => source.leafCount(block),
+    });
+
     /** The pool as one node tells it, and another node that is asked about it. */
     async function twoNodes(answers: Promise<unknown>, tell = (e: PoolEvent) => e) {
       const { source, list } = await paidPool();
@@ -276,12 +283,7 @@ describe('reading by the short list', { timeout: 60_000 }, () => {
         const say = (e: PoolEvent) => (isListed ? tell(e) : e);
         return new Map(asked.map((h) => [h, told.filter((e) => e.transactionHash === h).map(say)]));
       };
-      const node: FullSource = {
-        ...{ latestBlock: () => source.latestBlock(), pageSize: 1_000_000n },
-        events: (from, to) => source.events(from, to),
-        isKnownRoot: (root) => source.isKnownRoot(root),
-        leafCount: (block) => source.leafCount(block),
-      };
+      const node = asNode(source);
       const session = async (store: ShieldedStore) => {
         const options = { ...(await listOptions(bob, list)), store };
         return scan(source, bob, { ...options, source: witnessedSource(node, () => [witness]) });
@@ -312,6 +314,26 @@ describe('reading by the short list', { timeout: 60_000 }, () => {
         expect((await store.load())!.unconfirmed ?? []).toEqual([]);
       });
       expect(story(again)).toEqual(await inFull(source, bob));
+    });
+
+    it('another node that says nothing at all, saves what there is and what is left to ask with it', async () => {
+      const { source, list } = await paidPool();
+      for (let i = 0; i < 6; i++) source.strangers([5]);
+      const silent: Witness = () => Promise.reject(new Error('no answer'));
+      const store = new MemoryStore();
+      const options = { ...(await listOptions(bob, list)), store };
+      const { scanner } = await scan(source, bob, {
+        ...options,
+        ...{ source: witnessedSource(asNode(source), () => [silent]), settledAfter: 3n },
+      });
+      expect(scanner.balance(usdcAsset)).toBe(7n);
+      const { nextBlock, unconfirmed } = (await store.load())!;
+      expect(nextBlock).toBe(source.block - 2n);
+      // What the chain may still undo is not saved, and neither is that it is waiting.
+      const newest = (blocks: bigint[]) => blocks.reduce((a, b) => (a > b ? a : b));
+      const settled = source.log.map((e) => e.blockNumber).filter((block) => block < nextBlock);
+      expect(newest(unconfirmed!.map((one) => one.block))).toBe(newest(settled));
+      expect(newest(settled)).toBeLessThan(source.block);
     });
 
     it('another node that contradicts what was saved, throws that away in a later session too', async () => {
@@ -382,12 +404,11 @@ describe('reading by the short list', { timeout: 60_000 }, () => {
           ofTheList && e.type === 'nullifier' ? { ...e, nullifier: 5n } : e;
         return new Map(asked.map((h) => [h, told.filter((e) => e.transactionHash === h).map(say)]));
       };
-      const { scanner } = await scan(source, bob, {
+      const reading = scan(source, bob, {
         ...(await listOptions(bob, list)),
         ...{ source: witnessedSource(node, () => [witness]), store },
       });
-      expect(await store.load()).toBeUndefined();
-      await expect(scanner.sync()).rejects.toMatchObject({ taken: true });
+      await expect(reading).rejects.toMatchObject({ taken: true });
       expect(await store.load()).toBeUndefined();
     });
 

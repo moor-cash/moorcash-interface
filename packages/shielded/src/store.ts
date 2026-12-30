@@ -116,10 +116,7 @@ export interface ListStamp {
   digest: Uint8Array;
 }
 
-/**
- * A transaction in a group whose contents a list answers for, told by one node so far. The list does not say what it moved
- * in and out of the pool, so another node is asked.
- */
+/** A transaction that one node has told so far, and another one has yet to tell the same. */
 export interface Unconfirmed {
   transaction: Hex;
   block: bigint;

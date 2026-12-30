@@ -104,7 +104,7 @@ export interface PoolEventSource {
   recheck?(next: bigint): Promise<boolean>;
   /** The first block with something in it that no other node has confirmed yet. It counts, and is not saved. */
   readonly unconfirmedFrom?: bigint | undefined;
-  /** What a list answers for that no other node has confirmed yet: saved along with what was found in it. */
+  /** Everything that no other node has confirmed yet: it may be saved together with what was found in it. */
   unconfirmed?(): readonly Unconfirmed[];
   /** Goes on with what an earlier session had left to ask. `recheck` says how it went. */
   askAbout?(unconfirmed: readonly Unconfirmed[]): void;
@@ -864,11 +864,15 @@ export class Scanner {
     const { store } = this.options;
     if (this.store === store) return;
     const state = await this.store.load();
-    if (state === undefined || !this.isConfirmed(state.nextBlock - 1n)) return;
+    if (state === undefined) return;
+    const { source } = this.options;
+    if ((await source.recheck?.(state.nextBlock)) === false) throw new NodesDisagreeError(true);
+    if (!source.unconfirmed && !this.isConfirmed(state.nextBlock - 1n)) return;
     try {
       // Another tab may have saved since. What is put in its place is as right as that.
       await store.load();
-      const unconfirmed = this.options.source.unconfirmed?.() ?? [];
+      const waiting = source.unconfirmed?.() ?? [];
+      const unconfirmed = waiting.filter(({ block }) => block < state.nextBlock);
       await store.replace({ ...state, unconfirmed });
       this.waiting = unconfirmed;
       this.store = store;
