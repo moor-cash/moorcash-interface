@@ -242,6 +242,19 @@ export function isEncryptedTo(ciphertext: Uint8Array, ivk: bigint): boolean {
   return openIncoming(ciphertext, ivk) !== undefined;
 }
 
+/** The same for the outgoing viewing key, of an output with this commitment: whether it is worth a `decryptOutgoing`. */
+export function isSentBy(ciphertext: Uint8Array, ovk: Uint8Array, commitment: bigint): boolean {
+  return openOutgoing(ciphertext, ovk, commitment) !== undefined;
+}
+
+function openOutgoing(ciphertext: Uint8Array, ovk: Uint8Array, commitment: bigint) {
+  const parts = split(ciphertext);
+  if (parts === undefined) return undefined;
+  const { epk, encrypted, outgoing } = parts;
+  const out = tryDecrypt(outgoingKey(ovk, commitment, epk), outgoing);
+  return out && { epk, encrypted, out };
+}
+
 function openIncoming(ciphertext: Uint8Array, ivk: bigint) {
   const parts = split(ciphertext);
   if (parts === undefined) return undefined;
@@ -262,10 +275,9 @@ export function decryptOutgoing(
   keys: Pick<ViewingKeys, 'chain' | 'ovk'>,
   context: Omit<OpenContext, 'chain'>,
 ): DecryptedOutgoing | undefined {
-  const parts = split(ciphertext);
+  const parts = openOutgoing(ciphertext, keys.ovk, context.commitment);
   if (parts === undefined) return undefined;
-  const out = tryDecrypt(outgoingKey(keys.ovk, context.commitment, parts.epk), parts.outgoing);
-  if (out === undefined) return undefined;
+  const { out } = parts;
   const esk = bytesToBigIntLE(out.subarray(0, 32));
   const pkDBytes = out.slice(32, 32 + GROUP_ELEMENT_BYTES);
   const ownerD = bytesToBigIntLE(out.subarray(32 + GROUP_ELEMENT_BYTES));
