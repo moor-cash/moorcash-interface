@@ -72,10 +72,11 @@ type Limits = {
   /** Thrown for a range the node does not serve. */
   refuses?: (query: LogQuery) => Error | undefined;
   headers?: HeaderSource;
+  reservesLater?: boolean;
 };
 
 /** A node holding `logs`, which notes what it is asked. */
-function node(logs: Log[], { refuses, headers }: Limits = {}) {
+function node(logs: Log[], { refuses, headers, reservesLater = false }: Limits = {}) {
   const asked = {
     logs: [] as unknown[],
     ranges: [] as [bigint, bigint][],
@@ -110,7 +111,9 @@ function node(logs: Log[], { refuses, headers }: Limits = {}) {
       return Promise.resolve(answers[functionName] ?? USDC_RESERVE);
     },
   };
-  const source = rpcEventSource(client as unknown as PublicClient, POOL, undefined, headers);
+  const source = rpcEventSource(client as unknown as PublicClient, POOL, undefined, headers, {
+    reservesLater,
+  });
   return { source, asked };
 }
 
@@ -203,6 +206,16 @@ describe('events over RPC', () => {
     asked.logs.length = 0;
     await source.events(9_990n, 10_000n);
     expect(asked.logs).toEqual([POOL]);
+  });
+
+  it('come before those of the reserves where every request counts', async () => {
+    const { source, asked } = node([spent(20n), spent(2_500n)], { reservesLater: true });
+    await source.latestBlock();
+    await source.events(1n, 2_000n);
+    asked.logs.length = 0;
+    expect(await source.events(3_000n, 5_000n)).toEqual([]);
+    expect(asked.logs).toEqual([POOL]);
+    expect(timesOf(await source.events(2_001n, 3_000n))).toEqual([[2_500n, 3_500n]]);
   });
 
   it('read no reserves where the pool logged nothing', async () => {

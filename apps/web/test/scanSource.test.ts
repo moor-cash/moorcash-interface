@@ -212,6 +212,61 @@ describe('steadySource', () => {
     });
   });
 
+  describe('where the spare node turns a scan down too', () => {
+    const onSpare = async () => {
+      const [main, spare] = [node('main', 100n), node('spare', 100n)];
+      spare.state.error = refusal();
+      const source = steadySource(main.source, spare.source);
+      await source.latestBlock(1n);
+      main.state.down = true;
+      await source.events(1n, 10n).catch(() => undefined);
+      await source.latestBlock(1n);
+      expect(source.onSpare()).toBe(true);
+      spare.state.down = true;
+      return { main, spare, source };
+    };
+
+    it('ends the scan as soon as the main node serves logs again', async () => {
+      const { main, spare, source } = await onSpare();
+      const ends = Promise.all(
+        [1n, 11n].map((from) => source.events(from, from + 9n).catch((e: unknown) => e)),
+      );
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect(await Promise.race([ends, Promise.resolve('still waiting')])).toBe('still waiting');
+      main.state.down = false;
+      main.events.mockClear();
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(await ends).toEqual([spare.state.error, spare.state.error]);
+      // A block is enough to tell, and one question for all that wait.
+      expect(main.events.mock.calls).toEqual([[1n, 1n]]);
+      spare.state.down = false;
+      await source.latestBlock(1n);
+      expect(source.onSpare()).toBe(false);
+    });
+
+    it('waits for the spare one while the main node is away', async () => {
+      const { spare, source } = await onSpare();
+      const events = source.events(1n, 10n);
+      await vi.advanceTimersByTimeAsync(20_000);
+      spare.state.down = false;
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(await events).toMatchObject([{ name: 'spare', from: 1n }]);
+    });
+
+    it('gives up when neither comes back', async () => {
+      const { spare, source } = await onSpare();
+      const events = source.events(1n, 10n).catch((e: unknown) => e);
+      await vi.advanceTimersByTimeAsync(32_000);
+      expect(await events).toBe(spare.state.error);
+    });
+
+    it('does not wait for an answer that will not change', async () => {
+      const { spare, source } = await onSpare();
+      spare.state.error = new Error('no such block');
+      await expect(source.events(1n, 10n)).rejects.toThrow('no such block');
+    });
+  });
+
   it('works with no spare node at all', async () => {
     const main = node('main', 100n);
     const onAnswer = vi.fn();

@@ -39,6 +39,8 @@ const LOGS_BEFORE_SPARE = { ...BEFORE_SPARE, ...LOGS, fetchFn: logFetch(BEFORE_S
 
 /** A free node turns away a long first scan now and then, so it waits longer between tries. */
 const PATIENTLY = { ...LOGS, retryCount: 6, retryDelay: 500 };
+/** The scan itself waits for the spare one, and looks after the main node meanwhile (scanSource.ts). */
+const ON_SPARE = { ...LOGS, retryCount: 1, retryDelay: 500 };
 
 /** Block headers in one request, and in all under way: what Robinhood Chain's spare node kept up with (2026-12-25). */
 const HEADERS_PER_REQUEST = 50;
@@ -204,8 +206,9 @@ function poolHistory(chain: PoolChain, rpcUrl: string) {
       ? null
       : eventsFrom(
           spare,
-          createPublicClient({ chain: network, transport: http(spare, PATIENTLY) }),
+          createPublicClient({ chain: network, transport: http(spare, ON_SPARE) }),
           SPARE_PAGE,
+          { reservesLater: true },
         ),
     () => {
       reached = true;

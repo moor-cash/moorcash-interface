@@ -205,6 +205,11 @@ export interface NodeLimits {
   logsAtOnce?: number;
   /** The most blocks in a request for the logs of more than one contract. */
   severalUpTo?: bigint;
+  /**
+   * The node has a budget of requests for each visitor. Those for the reserves' logs then wait until the pool is known
+   * to have logged something: most pages of a quiet pool have nothing.
+   */
+  reservesLater?: boolean;
 }
 
 export interface HeaderSource {
@@ -344,7 +349,7 @@ export function rpcEventSource(
       // A wallet left open looks at a few new blocks at a time, mostly with nothing in them. In a longer range there is
       // something as a rule, and the wait for the node is what a long scan is made of.
       const isLong = toBlock - fromBlock >= LONG_RANGE || (!!known && toBlock <= known.upTo);
-      const along = isLong ? ofReserves() : undefined;
+      const along = isLong && !limits.reservesLater ? ofReserves() : undefined;
       along?.catch(() => undefined);
       const logs = await logsOf(
         forwarder ? [pool, forwarder] : [pool],

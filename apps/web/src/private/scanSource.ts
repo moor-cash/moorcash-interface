@@ -16,6 +16,12 @@ const AGAIN_MS = 1_000;
 /** What the main node gets to say where the chain is, after it turned that down and the spare one is too slow. */
 const SECOND_CHANCE_MS = 4_000;
 
+/**
+ * How long a scan waits for a spare node that turns requests down: a free one has a budget for each visitor, and the
+ * main node may be away for longer than that takes to fill up again.
+ */
+const SPARE_PATIENCE_MS = 30_000;
+
 type ScanSource = FullSource;
 
 interface Scan {
@@ -23,8 +29,10 @@ interface Scan {
   head: bigint;
   /** The first block it has yet to read. */
   from: bigint;
-  /** When the main node began to turn it down, until it answers again. */
+  /** When its node began to turn it down, until it answers again. */
   refusedAt?: number;
+  /** On the spare node: the answer to that, which stays once it is yes. */
+  mainIsBack?: Promise<boolean>;
 }
 
 /** Turned down by a node that is there. Without a connection, or a word from the node, waiting for it is no use. */
@@ -37,7 +45,8 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
  * apart, and a scan that took the head from one and the logs from the other could save blocks as read with a payment
  * missing. So the head, which every scan asks for first, picks the node, and the whole scan stays with it. The spare
  * node serves few blocks a request, so a long scan is the main one's for as long as that has only turned some requests
- * down. `onAnswer` hears of every head read.
+ * down, and one that the spare node turns down in its turn ends as soon as the main one serves logs again. `onAnswer`
+ * hears of every head read.
  */
 export function steadySource(
   main: ScanSource,
@@ -50,12 +59,24 @@ export function steadySource(
   const tooMuchForSpare = (blocks: bigint) =>
     spare !== null && main.pageSize > spare.pageSize && blocks > SPARE_PAGES * spare.pageSize;
 
-  /** Whether to ask the main node again for something this scan has not read yet, `left` blocks before its head. */
+  /** Whether to ask its node again for something this scan has not read yet, `left` blocks before its head. */
   const waitsFor = (of: Scan, left: bigint, e: unknown) => {
-    if (of.node !== main || of !== scan || !tooMuchForSpare(left) || !isTurnedDown(e)) return false;
+    const isOnSpare = of.node === spare;
+    if (of !== scan || !navigator.onLine || !unanswered(e)) return false;
+    if (!isOnSpare && (!tooMuchForSpare(left) || isSilence(e))) return false;
     of.refusedAt ??= performance.now();
-    return performance.now() - of.refusedAt < PATIENCE_MS;
+    return performance.now() - of.refusedAt < (isOnSpare ? SPARE_PATIENCE_MS : PATIENCE_MS);
   };
+
+  /** Whether the main node serves logs again, asked once for however many are waiting. */
+  const isMainBack = (of: Scan, block: bigint) =>
+    (of.mainIsBack ??= main.events(block, block).then(
+      () => true,
+      () => {
+        delete of.mainIsBack;
+        return false;
+      },
+    ));
 
   const read = async <T>(
     from: bigint,
@@ -73,7 +94,14 @@ export function steadySource(
           if (missCounts) mainFailedAt = of.node === main ? performance.now() : -Infinity;
           throw e;
         }
-        await sleep(AGAIN_MS);
+        const pause = sleep(AGAIN_MS);
+        const isOver =
+          of.node === spare && Promise.race([isMainBack(of, from), pause.then(() => false)]);
+        if (await isOver) {
+          mainFailedAt = -Infinity;
+          throw e;
+        }
+        await pause;
       }
     }
   };
