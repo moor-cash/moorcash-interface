@@ -5,10 +5,12 @@ import type { Hex } from 'viem';
 
 import { IndexedDbStore, MemoryStore, TransactionBuilder, witnessedSource } from '../src/index';
 import type { PoolEvent, ScannerOptions, ShieldedKeys, ShieldedStore, Witness } from '../src/index';
+import type { Unconfirmed } from '../src/store';
 import { GROUP_LEAVES } from '../src/note-tree';
 import type { ListSource } from '../src/list-reader';
-import type { FullSource, Scanner } from '../src/scanner';
-import { USDC, poolContext, stubProver, usdcAsset } from './fake-chain';
+import { Scanner } from '../src/scanner';
+import type { FullSource, PoolEventSource } from '../src/scanner';
+import { USDC, domain, poolContext, stubProver, usdcAsset } from './fake-chain';
 import {
   List,
   LongChain,
@@ -60,6 +62,38 @@ const readBehind = (scanner: Scanner) =>
   );
 
 const five = 5 * GROUP_LEAVES;
+
+const aMoment = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+/** Goes on scanning an hour at a time, and says how many hours it took until the older part was read too. */
+async function readHourly(scanner: Scanner, hours = 60) {
+  const now = Date.now();
+  const clock = vi.spyOn(Date, 'now');
+  let hour = 0;
+  while (scanner.unread > 0 && hour < hours) {
+    clock.mockReturnValue(now + ++hour * 3_600_000);
+    await scanner.sync().catch(() => undefined);
+    await aMoment();
+  }
+  clock.mockRestore();
+  return hour;
+}
+
+/** Whether the whole chain was asked for. The list leads to the blocks of some groups only. */
+const isAllOfIt = ([from, until]: [bigint, bigint, ...unknown[]]) => until - from > 5_000n;
+
+/** The chain by a source that hears other nodes too. */
+const told = (chain: LongChain, others: Partial<PoolEventSource>): PoolEventSource => ({
+  latestBlock: () => chain.latestBlock(),
+  events: (from, until) => chain.events(from, until),
+  isKnownRoot: (root) => chain.isKnownRoot(root),
+  leafCount: (block) => chain.leafCount(block),
+  ...others,
+});
+
+/** The scan of everything, as it is kept until it takes the place of the other one. */
+const wholeOf = (scanner: Scanner) =>
+  scanner as unknown as { whole: { isDone: boolean; isRunning: boolean } | undefined };
 
 // Thousands of leaves are hashed in JavaScript to make the pool.
 describe('an account that nothing is saved of', { timeout: 60_000 }, () => {
@@ -233,7 +267,6 @@ describe('an account that nothing is saved of', { timeout: 60_000 }, () => {
     Object.assign(down, { blobs: list.blobs, rootsOf: list.rootsOf, newestTo: list.newestTo });
     const { scanner: waiting } = await open(source, bob, down);
     const files = vi.spyOn(down, 'groups').mockRejectedValue(new Error('down'));
-    const aMoment = () => new Promise((resolve) => setTimeout(resolve, 20));
     const goOn = async (looks: number) => {
       for (let i = 0; i < looks; i++) {
         await waiting.sync();
@@ -261,6 +294,140 @@ describe('an account that nothing is saved of', { timeout: 60_000 }, () => {
     }
     clock.mockRestore();
     expect(story(waiting)).toEqual(await inFull(source, bob));
+  });
+
+  it('is searched for on the chain where there is no list any more', async () => {
+    const store = new MemoryStore();
+    const { scanner } = await open(source, bob, list, { store });
+    expect(scanner.unread).toBe(five);
+    await vi.waitFor(async () => {
+      await scanner.sync();
+      expect((await store.load())?.unread).toBe(five);
+    });
+    // Someone who sets a node of their own does without the list.
+    const { findNotes } = await listOptions(bob, list);
+    const { scanner: later } = await scan(source, bob, { store, findNotes });
+    expect(later.unread).toBe(five);
+    await readHourly(later);
+    expect(later.unread).toBe(0);
+    expect(story(later)).toEqual(await inFull(source, bob));
+  });
+
+  it.each([
+    ['is gone', () => Promise.resolve(undefined)],
+    ['never comes again', () => Promise.reject(new Error('down'))],
+  ])('is searched for on the chain after a while when the list %s', async (_, head) => {
+    const gone = new List();
+    Object.assign(gone, { blobs: list.blobs, rootsOf: list.rootsOf, newestTo: list.newestTo });
+    const events = vi.spyOn(source, 'events');
+    const { scanner } = await open(source, bob, gone);
+    vi.spyOn(gone, 'head').mockImplementation(head);
+    vi.spyOn(gone, 'groups').mockRejectedValue(new Error('down'));
+    const hours = await readHourly(scanner);
+    expect(events.mock.calls.some(isAllOfIt)).toBe(true);
+    events.mockRestore();
+    // A server that is away for a moment does not send everyone to the chain.
+    expect(hours).toBeGreaterThan(5);
+    expect(story(scanner)).toEqual(await inFull(source, bob));
+  });
+
+  it('is read by the list again when the pool did not know the end of it once', async () => {
+    const node = new LongChain();
+    node.adopt(source.log);
+    const { scanner } = await open(node, bob, list);
+    const isKnownRoot = vi.spyOn(node, 'isKnownRoot').mockResolvedValueOnce(false);
+    const events = vi.spyOn(node, 'events');
+    await readHourly(scanner);
+    expect(isKnownRoot).toHaveBeenCalled();
+    expect(events.mock.calls.filter(isAllOfIt)).toEqual([]);
+    expect(story(scanner)).toEqual(await inFull(node, bob));
+  });
+
+  it('keeps what was read behind when a request fails on the way', async () => {
+    const node = new LongChain();
+    node.adopt(source.log);
+    const { scanner, search } = await open(node, bob, list);
+    await scanner.sync();
+    await vi.waitFor(() => expect(wholeOf(scanner).whole?.isDone).toBe(true), { timeout: 20_000 });
+    const { whole } = wholeOf(scanner);
+    const searched = search.mock.calls.length;
+    // This one gets ahead while the scan of everything is on its way.
+    wholeOf(scanner).whole = { isDone: false, isRunning: true };
+    node.strangers([5]);
+    await scanner.sync();
+    wholeOf(scanner).whole = whole;
+    node.strangers([5]);
+    vi.spyOn(node, 'events').mockRejectedValueOnce(new Error('offline'));
+    await scanner.sync();
+    expect(scanner.unread).toBe(five);
+    await readHourly(scanner);
+    expect(scanner.unread).toBe(0);
+    expect(search.mock.calls.length).toBe(searched);
+    expect(story(scanner)).toEqual(await inFull(node, bob));
+  });
+
+  it('drops what was read behind with anything another node contradicts, whatever a scan ends on', async () => {
+    const node = new LongChain();
+    node.adopt(source.log);
+    let refused: Unconfirmed[] = [];
+    const { scanner } = await open(node, bob, list, {
+      source: told(node, {
+        refused: () => refused,
+        heeded: () => {
+          refused = [];
+        },
+      }),
+    });
+    await scanner.sync();
+    await vi.waitFor(() => expect(wholeOf(scanner).whole?.isDone).toBe(true), { timeout: 20_000 });
+    const whole = wholeOf(scanner).whole!;
+    wholeOf(scanner).whole = undefined;
+    node.strangers([3]);
+    // It was read through while this scan ran, which ends on something else than the contradiction.
+    vi.spyOn(node, 'latestBlock').mockImplementationOnce(() => {
+      wholeOf(scanner).whole = whole;
+      refused = [{ block: 5n, transaction: '0x01', story: '0x02' }];
+      return Promise.resolve(node.block);
+    });
+    vi.spyOn(node, 'isKnownRoot').mockResolvedValueOnce(false);
+    await scanner.sync().catch(() => undefined);
+    expect(refused).toEqual([]);
+    expect(wholeOf(scanner).whole).not.toBe(whole);
+  });
+
+  it('is not put over what another tab has read whole', async () => {
+    const chain = new LongChain();
+    chain.adopt(source.log);
+    const indexedDB = new IDBFactory();
+    const storeIn = () => IndexedDbStore.open({ keys: bob, pool: PAYEE, indexedDB });
+    let letGo = () => {};
+    const through = new Promise<void>((resolve) => (letGo = resolve));
+    const hasRead = vi.fn();
+    const { findNotes, list: by } = await listOptions(bob, list);
+    const slow = await Scanner.open({
+      ...{ confirmations: 0n, keys: bob, domain, store: await storeIn() },
+      ...{ pageSize: 1_000_000n, findNotes, list: { ...by, saved: nothingSaved } },
+      // About to save its first scan when the other one is through.
+      source: told(chain, {
+        recheck: async (next) => {
+          if (next === 0n) return true;
+          hasRead();
+          await through;
+          return true;
+        },
+      }),
+    });
+    const scanning = slow.sync();
+    await vi.waitFor(() => expect(hasRead).toHaveBeenCalled(), { timeout: 20_000 });
+    const quick = await open(chain, bob, list, { store: await storeIn() });
+    await readBehind(quick.scanner);
+    letGo();
+    await scanning;
+    expect(slow.unread).toBe(0);
+    expect(story(slow)).toEqual(await inFull(chain, bob));
+    await quick.scanner.sync();
+    expect(quick.scanner.unread).toBe(0);
+    expect((await (await storeIn()).load())!.unread).toBeUndefined();
   });
 
   it('is read whole by two tabs, whichever is first', async () => {

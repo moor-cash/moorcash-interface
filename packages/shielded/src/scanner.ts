@@ -289,6 +289,15 @@ export class StaleStoreError extends Error {
   override name = 'StaleStoreError';
 }
 
+/** The scan of everything. */
+interface Whole {
+  scan?: Scanner;
+  isRunning: boolean;
+  isDone: boolean;
+  /** The last thing it read did not fit. */
+  wasWrong: boolean;
+}
+
 /** Scans in a row that lose to another tab's save, or to blocks being undone, before giving up until the next call. */
 const SCAN_TRIES = 3;
 
@@ -305,6 +314,8 @@ const LONG_GAP = 1_000n;
 /** Before a list that could not be had is asked for again, and one that did not fit. */
 const LIST_PAUSE_MS = 30_000;
 const WRONG_LIST_PAUSE_MS = 600_000;
+/** How often the older part of an account waits for a list that does not come before it is read from the chain. */
+const LIST_MISSES = 10;
 
 /** A page with more events than this is taken in and saved in parts, so the thread is never held for long. */
 const EVENTS_AT_ONCE = 1_000;
@@ -425,8 +436,12 @@ export class Scanner {
   /** Leaves at the beginning that an account taken for a new one was not looked for in (ScanState.unread). */
   private passedOver: number | undefined;
   /** The scan of everything that takes the place of this one, under way until it is there. */
-  private whole: { scan?: Scanner } | undefined;
+  private whole: Whole | undefined;
   private readWholeAt = 0;
+  /** How often the list was not to be had for it. */
+  private listMisses = 0;
+  /** Waits for a list that does not come, where the chain would be the long way round. */
+  private isPatient = false;
   /** When to try the short list again, after it did not fit or could not be had. */
   private tryListAt: number | undefined;
   /** What kept the scan from going by the list the last time it could have. */
@@ -476,7 +491,11 @@ export class Scanner {
     if (!this.savesForGood) return this.takeOver(await this.store.load());
     const { source } = this.options;
     const refused = source.refused?.() ?? [];
-    if (refused.length > 0) await this.store.refuse(refused);
+    if (refused.length > 0) {
+      // It can have been read before that, and nobody will say so again.
+      this.whole = undefined;
+      await this.store.refuse(refused);
+    }
     source.heeded?.(refused);
     const state = await this.store.load();
     this.takeUp(state?.unconfirmed);
@@ -672,9 +691,10 @@ export class Scanner {
       try {
         let result = await this.scan(toBlock, usePacked);
         while (result.unfinished) result = await this.scan(toBlock, usePacked);
-        await this.saveForGood();
+        // Another tab has read all of it: on from there.
+        if (await this.saveForGood()) continue;
         const { fromBlock, toBlock: last } = result;
-        this.readBehind({ last, settled: last - this.unsettled });
+        this.readBehind(last);
         return { fromBlock, toBlock: last, ...this.foundSince(before) };
       } catch (error) {
         const refused = error instanceof NodesDisagreeError && error.taken;
@@ -871,7 +891,7 @@ export class Scanner {
     // Only looked at: this scan goes on from where it is when the list is of no use.
     const start = await this.store.peek();
     // Another tab may have saved since, and this goes on from what that is waiting for.
-    if (start?.unconfirmed) this.takeUp(start.unconfirmed);
+    if (start?.unconfirmed && this.savesForGood) this.takeUp(start.unconfirmed);
     const atHand = Math.max(start ? knownLeaves(start) : 0, ahead?.held ?? 0);
     const isWorthIt = (known: number) => known - atHand > (list.worthFrom ?? WORTH_THE_LIST);
     // Asked of the pool first: the list's server need not hear of a device that does without it.
@@ -885,6 +905,7 @@ export class Scanner {
       return undefined;
     });
     if (head === undefined) {
+      if (this.isPatient) throw this.listError ?? new ListError('there is none', false);
       this.tryListAt = Date.now() + LIST_PAUSE_MS;
       return false;
     }
@@ -904,6 +925,7 @@ export class Scanner {
       // A block the node left out looks the same, so it gets a second try.
       if (wrong && !isSecondTry) return this.readList(last, settled, leavesNow, true);
       this.listError = error as Error;
+      if (this.isPatient && !wrong) throw error;
       this.tryListAt = Date.now() + (wrong ? WRONG_LIST_PAUSE_MS : LIST_PAUSE_MS);
       return false;
     }
@@ -934,49 +956,80 @@ export class Scanner {
    * Reads an account that was taken for a new one from the very beginning, while the scans go on. All of it again: what
    * it had before can have been spent since, and only a scan that knows of it sees that.
    */
-  private readBehind(reach: Reach): void {
-    if (this.unread === 0 || this.whole || this.isDraft || Date.now() < this.readWholeAt) return;
-    const whole: { scan?: Scanner } = {};
-    this.whole = whole;
-    this.readWhole(reach).then(
-      (scan) => {
-        whole.scan = scan;
-      },
-      () => {
-        this.readWholeAt = Date.now() + LIST_PAUSE_MS;
-        if (this.whole === whole) this.whole = undefined;
-      },
-    );
+  private readBehind(last: bigint): void {
+    if (this.unread === 0 || this.isDraft || Date.now() < this.readWholeAt) return;
+    if (this.whole?.isRunning || this.whole?.isDone) return;
+    this.whole ??= { isRunning: false, isDone: false, wasWrong: false };
+    void this.readWhole(this.whole, last);
   }
 
-  private async readWhole(reach: Reach): Promise<Scanner> {
-    const { list } = this.options;
+  private async readWhole(whole: Whole, last: bigint): Promise<void> {
+    whole.isRunning = true;
     try {
-      const head = await list?.source.head();
-      if (!list || !head) throw new ListError('there is none', false);
-      const saved = await list.saved?.().catch(() => undefined);
-      return await this.readFromList(list, head, [saved ?? undefined, undefined], reach);
+      whole.scan ??= await this.draftOfAll();
+      whole.scan.isPatient = this.listMisses < LIST_MISSES;
+      await whole.scan.readTo(last);
+      whole.isDone = true;
     } catch (error) {
-      if (!isWrong(error)) throw error;
-      const scanner = await this.draft(new MemoryStore());
-      await scanner.scan(reach.last, false);
-      return scanner;
+      this.putOff(whole, error);
+    } finally {
+      whole.isRunning = false;
     }
+  }
+
+  /** What it has read stays good when a request fails, and is lost when two nodes disagree or it is wrong again. */
+  private putOff(whole: Whole, error: unknown): void {
+    this.readWholeAt = Date.now() + LIST_PAUSE_MS;
+    if (error instanceof ListError) this.listMisses++;
+    const isWrongAgain = isWrong(error) && whole.wasWrong;
+    whole.wasWrong = isWrong(error);
+    whole.isDone = false;
+    const isLost = error instanceof NodesDisagreeError || isWrongAgain;
+    if (isLost && this.whole === whole) this.whole = undefined;
   }
 
   /** Goes on from the scan of everything once it is there. */
   private async takeWhole(): Promise<void> {
-    const scan = this.whole?.scan;
-    if (!scan) return;
-    this.whole = undefined;
+    const { whole } = this;
+    if (!whole?.isDone || !whole.scan) return;
     // Another tab can have done the same by now.
-    if (this.unread === 0) return;
-    try {
-      await scan.scan(this.nextBlock - 1n, false);
-      this.goOnFrom(scan);
-    } catch {
-      this.readWholeAt = Date.now() + LIST_PAUSE_MS;
+    if (this.unread > 0) {
+      try {
+        await whole.scan.readTo(this.nextBlock - 1n);
+        this.goOnFrom(whole.scan);
+      } catch (error) {
+        this.putOff(whole, error);
+        return;
+      }
     }
+    this.whole = undefined;
+  }
+
+  /** Reads up to `last` and saves nothing for good. */
+  private async readTo(last: bigint): Promise<void> {
+    if (this.failed) await this.reload();
+    let usePacked = true;
+    for (;;) {
+      try {
+        while ((await this.scan(last, usePacked)).unfinished);
+        return;
+      } catch (error) {
+        if (!(error instanceof PackedHistoryError) || !usePacked) throw error;
+        if (error.wrong) this.options.ahead?.forget();
+        usePacked = false;
+        await this.reload();
+      }
+    }
+  }
+
+  /** A scan of its own in memory that begins with the pool, also when there is no save to go on from. */
+  private draftOfAll(): Promise<Scanner> {
+    const { list, ...options } = this.options;
+    const saved = async () => (await list?.saved?.()) ?? undefined;
+    return Scanner.create(
+      { ...options, ...(list && { list: { ...list, saved } }), store: new MemoryStore() },
+      true,
+    );
   }
 
   /** A scan of its own in memory. */
@@ -1022,19 +1075,26 @@ export class Scanner {
 
   /**
    * Moves what the list gave into the store of the options, with what another node has yet to confirm of it. That takes a
-   * minute or more, and a page that is closed before would have all of it to do again.
+   * minute or more, and a page that is closed before would have all of it to do again. True when the store has more by now
+   * than this could give it, and is gone on from.
    */
-  private async saveForGood(): Promise<void> {
+  private async saveForGood(): Promise<boolean> {
     const { store } = this.options;
-    if (this.store === store) return;
+    if (this.store === store) return false;
     const state = await this.store.load();
-    if (state === undefined) return;
+    if (state === undefined) return false;
     const { source } = this.options;
     if ((await source.recheck?.(state.nextBlock)) === false) throw new NodesDisagreeError(true);
-    if (!source.unconfirmed && !this.isConfirmed(state.nextBlock - 1n)) return;
+    if (!source.unconfirmed && !this.isConfirmed(state.nextBlock - 1n)) return false;
     try {
-      // Another tab may have saved since. What is put in its place is as right as that.
-      await store.load();
+      // Another tab may have saved since. What is put in its place is as right as that, but for an account that is not
+      // looked for in all of the pool yet.
+      const saved = await store.load();
+      if (saved && saved.unread === undefined && state.unread !== undefined) {
+        this.store = store;
+        await this.reload();
+        return true;
+      }
       const waiting = source.unconfirmed?.() ?? [];
       const unconfirmed = waiting.filter(({ block }) => block < state.nextBlock);
       await store.replace({ ...state, unconfirmed });
@@ -1043,6 +1103,7 @@ export class Scanner {
     } catch (error) {
       if (!(error instanceof StoreConflictError)) throw error;
     }
+    return false;
   }
 
   /** What came with the app, then the blocks after it. Those are asked for right away: most of the wait is the node's. */
