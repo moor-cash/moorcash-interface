@@ -1,19 +1,11 @@
 import {
   FeeNoteError,
   FollowUpError,
-  IndexedDbStore,
   InsufficientFundsError,
   InvalidAddressError,
   NATIVE_FEE_KEY,
   RelayClient,
   RelayError,
-  Scanner,
-  NodesDisagreeError,
-  ScanIntegrityError,
-  StaleStoreError,
-  StoreConflictError,
-  StoreError,
-  StoreTooNewError,
   TransactionBuilder,
   PaidNames,
   WithdrawalLog,
@@ -41,8 +33,6 @@ import {
   type FeeIncrease,
   type FeeLaneTerms,
   type FeeTerms,
-  type IndexedDbStoreOptions,
-  type NoteFinder,
   type OpenWithdrawal,
   type PaidName,
   type PlannedPayment,
@@ -51,7 +41,6 @@ import {
   type RankedRelayer,
   type RelayProgress,
   type RelayerListing,
-  type ShieldedKeys,
   type SpendPlan,
   type SwapPlan,
   type UsernameStatement,
@@ -72,7 +61,7 @@ import {
   type PublicClient,
 } from 'viem';
 import { NO_ROUTE, TOO_LARGE } from '../lib/market';
-import { NoAnswerError, silentLine, unanswered, untilAnswered } from '../lib/keepAsking';
+import { silentLine, unanswered, untilAnswered } from '../lib/keepAsking';
 import { landed } from '../lib/landed';
 import { nodes } from '../lib/nodes';
 import {
@@ -110,8 +99,9 @@ import { isRootChecked, keyRootTag, rememberRootChecked } from './keyRootCheck';
 import { keyRootChainId } from './keyRootChain';
 import { loadKeyRoot, saveKeyRoot } from './keyRootSession';
 import { lookOut } from './lookOut';
-import { mainAddressOf, mainDiversifierOf } from './mainAddress';
-import { networkOf, takeHistory, type PoolHistory } from './poolHistory';
+import { mainAddressOf } from './mainAddress';
+import { openScan } from './openScan';
+import { networkOf, takeHistory } from './poolHistory';
 import { scanKernel } from './scanKernel';
 
 /**
@@ -493,11 +483,13 @@ export async function openLocalPool(
     if (opened && !closed) onDoubt();
   };
   // Pages read before the connection went are saved, so each try goes on from there.
-  const { store, scanner } = await untilAnswered(
-    () => {
-      const options = { ...storeOptions, onLost: doubt };
-      return openScan(keys, pool.domain, history, notes.find, options, chain, doubt);
-    },
+  const { store, scanner, keep } = await untilAnswered(
+    () =>
+      openScan({
+        ...{ keys, domain: pool.domain, history, notes, chain, rpcUrl },
+        store: { ...storeOptions, onLost: doubt },
+        onDoubt: doubt,
+      }),
     { wanted, onMiss: () => onSilent() },
   );
   doubtful = false;
@@ -1568,6 +1560,7 @@ export async function openLocalPool(
 
   await namedTokens;
   opened = true;
+  void keep();
   onSilent = () => undefined;
   // Since the scan ended, another tab may have taken the store away. Said once the caller has this pool to close.
   if (doubtful) setTimeout(doubt);
@@ -1603,6 +1596,7 @@ export async function openLocalPool(
       const { found } = await scanner.sync();
       // A scan that outlives a lock must not bring the locked balance back.
       if (closed) throw new Error('This private balance was closed.');
+      void keep();
       await forgetPassedOn();
       return found.length;
     },
@@ -1610,6 +1604,7 @@ export async function openLocalPool(
     watch: async () => {
       const moved = await lookout.look();
       if (closed) throw new Error('This private balance was closed.');
+      void keep();
       await forgetPassedOn();
       return moved;
     },
@@ -2102,64 +2097,6 @@ async function discoverTokens(client: PublicClient, chain: PoolChain, poolAddres
     if (known(address)) continue;
     const token = await readToken(client, address).catch(() => null);
     if (token) addCustomToken(chain.id, token);
-  }
-}
-
-/**
- * Resumes the saved scan, or starts over when it cannot be used: a restarted local chain redeploys the pool at the
- * same address, so the old chain's scan opens and must be thrown away. Everything the store holds is found again on
- * chain; only the time of the rescan is lost.
- */
-async function openScan(
-  keys: ShieldedKeys,
-  domain: bigint,
-  { source, onSpare }: PoolHistory,
-  findNotes: NoteFinder,
-  storeOptions: IndexedDbStoreOptions,
-  chain: PoolChain,
-  onDoubt: () => void,
-) {
-  const attempt = async () => {
-    const store = await IndexedDbStore.open(storeOptions);
-    try {
-      const scanner = await Scanner.open({
-        keys,
-        domain,
-        source,
-        store,
-        confirmations: chain.confirmations,
-        settledAfter: chain.settledAfter,
-        startBlock: chain.fromBlock,
-        ahead: source,
-        saveEvery: chain.saveEvery,
-        findNotes,
-        mainDiversifier: mainDiversifierOf(keys),
-        onDoubt,
-      });
-      await scanner.sync();
-      return { store, scanner };
-    } catch (e) {
-      store.close();
-      if (!(e instanceof NodesDisagreeError)) throw e;
-      // Nothing two nodes tell differently counts, so they are asked until they agree.
-      throw new NoAnswerError(e.message, { cause: e });
-    }
-  };
-  try {
-    return await attempt();
-  } catch (e) {
-    // Another tab saved first: its pages are good, read them again.
-    if (e instanceof StoreConflictError) return attempt();
-    // A saved scan the chain has since moved away from either has a root the pool never had, or stops fitting the
-    // events that follow it.
-    const mismatch = e instanceof StaleStoreError || e instanceof ScanIntegrityError;
-    if (!mismatch && !(e instanceof StoreError)) throw e;
-    if (e instanceof StoreTooNewError)
-      throw new Error('Moor was updated in another tab. Reload this page to go on.', { cause: e });
-    // Only the main node's word is enough to throw a scan away: the spare one may just be some blocks behind.
-    if (mismatch && onSpare()) throw new NoAnswerError(e.message, { cause: e });
-    await IndexedDbStore.delete(storeOptions);
-    return attempt();
   }
 }
 

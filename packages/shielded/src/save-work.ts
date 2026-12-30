@@ -8,6 +8,9 @@ export const SAVE_SIZES: readonly number[] = [4, 16, 64, 256, 1_024].map((kb) =>
 export const SAVE_TOKEN_BYTES = 32;
 export const SAVE_NONCE_BYTES = 8;
 
+/** Bits of work the server asks for the smallest save. */
+export const LEAST_SAVE_WORK = 16;
+
 const SLICE = 1_000;
 
 /** Some computing for each save that is written, twice as much for the next larger size. */

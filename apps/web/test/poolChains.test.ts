@@ -36,6 +36,23 @@ describe('pool chains', () => {
     expect((await builtWith({ VITE_MOOR_POOL_BASE: POOL })).open).toEqual([]);
   });
 
+  it('has a server for large pools only where the build names who signs for its list', async () => {
+    const url = { VITE_MOOR_SYNC_URL: 'https://sync.example/' };
+    const base = { ...pools('ROBINHOOD', 'BASE'), ...url };
+    const { poolChain } = await builtWith({
+      ...base,
+      VITE_MOOR_LIST_SIGNERS_ROBINHOOD: `${POOL}, nobody`,
+    });
+    expect(poolChain('robinhood')?.sync).toEqual({
+      url: 'https://sync.example',
+      signers: [POOL],
+    });
+    expect(poolChain('base')?.sync).toBeNull();
+    const insecure = { ...base, VITE_MOOR_SYNC_URL: 'http://sync.example' };
+    const other = await builtWith({ ...insecure, VITE_MOOR_LIST_SIGNERS_ROBINHOOD: POOL });
+    expect(other.poolChain('robinhood')?.sync).toBeNull();
+  });
+
   it('keeps BNB Chain closed until the build names a node that serves its history', async () => {
     expect((await builtWith(pools('BNB'))).open).toEqual([]);
     const { poolChain } = await builtWith({

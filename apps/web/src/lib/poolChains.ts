@@ -77,7 +77,12 @@ export type PoolChain = {
   pageSize: bigint;
   /** Blocks with nothing in them that the scan may leave unsaved. */
   saveEvery: bigint;
+  /** Moor's server for a large pool (ADR-0071). Null reads everything from the chain. */
+  sync: SyncServer | null;
 };
+
+/** Where the pool's short list and the accounts' sealed saves lie, and whose word makes the list count. */
+export type SyncServer = { url: string; signers: readonly `0x${string}`[] };
 
 type LiveChainId = Exclude<ChainId, 'local'>;
 
@@ -91,6 +96,13 @@ const block = (v: unknown) =>
 
 const httpsUrl = (v: unknown) =>
   typeof v === 'string' && /^https:\/\/\S+$/.test(v.trim()) ? v.trim() : null;
+
+const addresses = (v: unknown) =>
+  typeof v === 'string' ? v.split(',').flatMap((one) => address(one) ?? []) : [];
+
+/** A list nobody but the server speaks for would be its word alone, so without a signer there is none. */
+const syncServer = (url: string | null, signers: readonly `0x${string}`[]): SyncServer | null =>
+  url && signers.length > 0 ? { url: url.replace(/\/+$/, ''), signers } : null;
 
 /** Where the proving files are served, without a trailing slash: a folder of this site or another https host. */
 const provingBase = (() => {
@@ -204,6 +216,10 @@ function deployed(id: LiveChainId): PoolChain | null {
     blocksPerSecond,
     pageSize,
     saveEvery: BigInt(Math.ceil(SAVE_SECONDS * blocksPerSecond)),
+    sync: syncServer(
+      httpsUrl(env.VITE_MOOR_SYNC_URL),
+      addresses(env[`VITE_MOOR_LIST_SIGNERS_${key}`]),
+    ),
   };
 }
 
@@ -238,6 +254,7 @@ function local(chain: LocalChain): PoolChain {
     blocksPerSecond: 1,
     pageSize: 100_000n,
     saveEvery: 100_000n,
+    sync: chain.sync && syncServer(chain.sync.url, chain.sync.signers),
   };
 }
 

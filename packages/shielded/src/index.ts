@@ -61,6 +61,7 @@ export { FILE_GROUPS, ListError } from './list-reader';
 export type { ListHead, ListSource } from './list-reader';
 export { saveOf } from './save';
 export { saveKeeper } from './save-client';
+export { LEAST_SAVE_WORK } from './save-work';
 export type { SaveKeeper, SaveMemory } from './save-client';
 export type { AccountSave } from './save';
 export { GROUP_LEAVES } from './note-tree';
