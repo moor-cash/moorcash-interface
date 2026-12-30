@@ -75,10 +75,12 @@ export function useLocalAction() {
     if (!deposits) throw new Error('Open your private balance first.');
     const result = await act(deposits);
     setDone(result);
-    const { localPool: open, syncLocal } = latest.current;
+    // Another network can have been picked meanwhile. An engine that was open at the start still reads its own.
+    const now = localPool ? { localPool, syncLocal } : latest.current;
+    const open = now.localPool?.chain === deposits.chain ? now.localPool : null;
     void keepPage(
       open
-        ? readBack(open, result, entry, undefined, syncLocal)
+        ? readBack(open, result, entry, undefined, now.syncLocal)
         : // The scan that is running reads on until it has this block too.
           noteDeposit(deposits, result, entry),
     ).catch(() => undefined);

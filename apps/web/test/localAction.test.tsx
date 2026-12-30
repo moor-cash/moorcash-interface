@@ -90,6 +90,35 @@ describe('a deposit made while the balance is still being read', () => {
     await vi.waitFor(() => expect(session.syncLocal).toHaveBeenCalled());
   });
 
+  it.each([
+    ['the balance was open', { chain: 'robinhood' }],
+    ['the balance was still opening', null],
+  ])('stays with its own chain when another one is picked: %s', async (_, first) => {
+    const head = () => Promise.resolve(9);
+    const own = first && { ...deposits, deposits, hasScanned: () => true, head, sync: vi.fn() };
+    Object.assign(session, { localPool: own, deposits });
+    const { result, rerender } = renderHook(() => useLocalAction());
+    const receipt = vi.fn(() => Promise.resolve(null));
+    const other = { chain: 'base', receipt, hasScanned: () => true, head };
+    const [syncOwn, syncOther] = [session.syncLocal, vi.fn(() => Promise.resolve(0))];
+    let open: boolean | undefined;
+    await act(async () => {
+      open = await result.current.runDeposit(async (d) => {
+        const done = await (d as never as typeof deposits).deposit();
+        Object.assign(session, { localPool: other, deposits: null, syncLocal: syncOther });
+        rerender();
+        return done as never;
+      }, entry);
+    });
+    session.syncLocal = syncOwn;
+    expect(open).toBe(!!first);
+    await vi.waitFor(() => expect(session.annotate).toHaveBeenCalledTimes(1));
+    expect(session.annotate.mock.calls[0]!.slice(0, 2)).toEqual(['robinhood', '0xd1']);
+    expect(receipt).not.toHaveBeenCalled();
+    expect(syncOther).not.toHaveBeenCalled();
+    expect(syncOwn).toHaveBeenCalledTimes(first ? 1 : 0);
+  });
+
   it('cannot start before the wallet has signed', async () => {
     Object.assign(session, { localPool: null });
     const { result } = renderHook(() => useLocalAction());
