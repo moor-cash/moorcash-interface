@@ -212,6 +212,56 @@ describe('steadySource', () => {
     });
   });
 
+  describe('with a long way to go on the spare node', () => {
+    const failedOnce = async () => {
+      const [main, spare] = [node('main', 1_000n, 1_000n), node('spare', 1_000n, 100n)];
+      const source = steadySource(main.source, spare.source);
+      await source.latestBlock(1n);
+      main.state.down = true;
+      await source.events(1n, 1_000n).catch(() => undefined);
+      main.events.mockClear();
+      return { main, spare, source };
+    };
+
+    it('looks whether the main one serves logs again first', async () => {
+      const { main, source } = await failedOnce();
+      main.state.down = false;
+      expect(await source.latestBlock(1n)).toBe(1_000n);
+      expect(main.events.mock.calls).toEqual([[1n, 1n]]);
+      expect(source.onSpare()).toBe(false);
+    });
+
+    it('goes with the spare one when it does not', async () => {
+      const { main, source } = await failedOnce();
+      await source.latestBlock(1n);
+      expect(source.onSpare()).toBe(true);
+      main.events.mockReturnValue(new Promise(() => undefined));
+      const head = source.latestBlock(1n);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(await head).toBe(1_000n);
+      expect(source.onSpare()).toBe(true);
+    });
+
+    it('does not fall for a main node that serves one block and no more', async () => {
+      const { main, source } = await failedOnce();
+      main.state.down = false;
+      await source.latestBlock(1n);
+      main.state.down = true;
+      await source.events(1n, 1_000n).catch(() => undefined);
+      main.state.down = false;
+      await source.latestBlock(1n);
+      expect(source.onSpare()).toBe(true);
+    });
+
+    it('does not look for a few blocks', async () => {
+      const { main, source } = await failedOnce();
+      main.state.down = false;
+      await source.latestBlock(700n);
+      expect(main.events).not.toHaveBeenCalled();
+      expect(source.onSpare()).toBe(true);
+    });
+  });
+
   describe('where the spare node turns a scan down too', () => {
     const onSpare = async () => {
       const [main, spare] = [node('main', 100n), node('spare', 100n)];

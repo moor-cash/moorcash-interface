@@ -22,6 +22,9 @@ const SECOND_CHANCE_MS = 4_000;
  */
 const SPARE_PATIENCE_MS = 30_000;
 
+/** Pages of the spare node from which on it pays to look first whether the main one is back: a second and more. */
+const LONG_ON_SPARE = 5n;
+
 type ScanSource = FullSource;
 
 interface Scan {
@@ -68,15 +71,18 @@ export function steadySource(
     return performance.now() - of.refusedAt < (isOnSpare ? SPARE_PATIENCE_MS : PATIENCE_MS);
   };
 
+  const servesLogs = (node: ScanSource, block: bigint) =>
+    node.events(block, block).then(
+      () => true,
+      () => false,
+    );
+
   /** Whether the main node serves logs again, asked once for however many are waiting. */
   const isMainBack = (of: Scan, block: bigint) =>
-    (of.mainIsBack ??= main.events(block, block).then(
-      () => true,
-      () => {
-        delete of.mainIsBack;
-        return false;
-      },
-    ));
+    (of.mainIsBack ??= servesLogs(main, block).then((serves) => {
+      if (!serves) delete of.mainIsBack;
+      return serves;
+    }));
 
   const read = async <T>(
     from: bigint,
@@ -109,6 +115,17 @@ export function steadySource(
   const isMainOut = () => performance.now() - mainFailedAt < STAND_IN_MS;
   const headOf = async (node: ScanSource) => ({ node, head: await node.latestBlock() });
 
+  let takenBackAt = -Infinity;
+  /** Once in a while only: a node can serve one block and still fail the scan. */
+  const takesMainBack = async (block: bigint) => {
+    if (performance.now() - takenBackAt < STAND_IN_MS) return false;
+    const giveUp = sleep(AGAIN_MS).then(() => false);
+    if (!(await Promise.race([servesLogs(main, block), giveUp]))) return false;
+    takenBackAt = performance.now();
+    mainFailedAt = -Infinity;
+    return true;
+  };
+
   return {
     async latestBlock(from) {
       const order = !spare ? [main] : isMainOut() ? [spare, main] : [main, spare];
@@ -128,6 +145,10 @@ export function steadySource(
           SECOND_CHANCE_MS,
         );
       }
+      const { node, head } = first;
+      const isLong = from !== undefined && head - from > LONG_ON_SPARE * node.pageSize;
+      if (node === spare && isMainOut() && isLong && (await takesMainBack(from)))
+        first = await headOf(main).catch(() => ({ node, head }));
       scan = { ...first, from: from ?? first.head };
       onAnswer?.();
       return first.head;
