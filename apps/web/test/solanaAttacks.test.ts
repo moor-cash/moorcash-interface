@@ -1,4 +1,5 @@
 import '../../../packages/shielded/node_modules/fake-indexeddb/auto';
+import './pageBytes';
 
 import type * as Shielded from '@moor/shielded';
 import {
@@ -65,20 +66,6 @@ vi.mock('@moor/shielded', async (importOriginal) => {
     }),
   };
 });
-
-/**
- * The browser's own copies are of the page's own kind. Under jsdom they come from outside it, and what was stored would
- * not be known as bytes when read again.
- */
-function copyOf(value: unknown): unknown {
-  if (value instanceof Uint8Array) return value.slice();
-  if (Array.isArray(value)) return value.map(copyOf);
-  if (value && Object.getPrototypeOf(value) === Object.prototype)
-    return Object.fromEntries(Object.entries(value).map(([name, v]) => [name, copyOf(v)]));
-  return structuredCloneOf(value);
-}
-const structuredCloneOf = globalThis.structuredClone;
-globalThis.structuredClone = copyOf as typeof structuredClone;
 
 const SOL = 1_000_000_000n;
 const PAYER = 'FLDdCkJxsFKAK9b5LCY7qLwZ45mLQyxwpkjqmYoWUrsR';
@@ -208,7 +195,7 @@ describe('a relayer that asks more than it showed', () => {
     const pool = await holding('10');
     raiseAfterPress({
       ...chain.fees,
-      [solKey]: { transaction: String(4n * SOL), tokenAccount: '0' },
+      [solKey]: { transaction: String(4n * SOL), tokenAccount: '0', vault: '0' },
     });
     await pool.withdraw(BOB, 'SOL', '5', progress, relay).catch(() => undefined);
     const taken = chain.payouts[0]?.fee ?? 0n;
@@ -224,7 +211,7 @@ describe('a relayer that asks more than it showed', () => {
     expect(shown).toEqual({ fromPaid: 0.37507, onTop: 0 });
     raiseAfterPress({
       ...chain.fees,
-      [usdcKey]: { transaction: '400000000', tokenAccount: '0' },
+      [usdcKey]: { transaction: '400000000', tokenAccount: '0', vault: '0' },
     });
     await pool.withdraw(BOB, 'USDC', '500', progress, relay).catch(() => undefined);
     const taken = chain.payouts[0]?.fee ?? 0n;
@@ -471,7 +458,7 @@ describe('a relayer that raised its fee since the press', () => {
       if (relayerFee + feeFromAmount >= NEW_FEE) return honest(payload);
       chain.fees = {
         ...chain.fees,
-        ['1'.repeat(32)]: { transaction: String(NEW_FEE), tokenAccount: '0' },
+        ['1'.repeat(32)]: { transaction: String(NEW_FEE), tokenAccount: '0', vault: '0' },
       };
       return Response.json({ error: { code: 'fee_too_low' } }, { status: 422 });
     };

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { toBase58, type SolanaAddress } from '@moor/shielded/solana';
+import { TOKEN_PROGRAM, toBase58, type SolanaAddress } from '@moor/shielded/solana';
 
 const key = (byte: number): SolanaAddress => `0x${byte.toString(16).padStart(2, '0').repeat(32)}`;
 const POOL = key(0x12);
@@ -13,6 +13,7 @@ vi.mock('../src/lib/solanaChain', () => ({
     pool: `0x${'12'.repeat(32)}`,
     chainId: 104,
     rpcs: [],
+    tokens: [],
   },
 }));
 
@@ -22,7 +23,11 @@ const terms = {
   pool: toBase58(POOL),
   relayer: toBase58(RELAYER),
   fees: {
-    '11111111111111111111111111111111': { transaction: '2500000', tokenAccount: '1700000' },
+    '11111111111111111111111111111111': {
+      transaction: '2500000',
+      tokenAccount: '1700000',
+      vault: '3400000',
+    },
   },
 };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
@@ -45,7 +50,8 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-const written = async () => (await import('../src/lib/solanaRelayers')).writtenByRelayer('0x01');
+const written = async () =>
+  (await import('../src/lib/solanaRelayers')).writtenByRelayer('0x01', TOKEN_PROGRAM);
 
 describe('a deposit a relayer writes down', () => {
   it('reads the relayers first when nothing on the page has yet', async () => {

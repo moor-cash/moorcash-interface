@@ -72,7 +72,12 @@ export const NETWORKS: Record<
     chainId: SOLANA_CHAIN?.chainId ?? 0,
     rpc: SOLANA_CHAIN?.rpcs[0] ?? '',
     explorer: '',
-    tokens: SOLANA_CHAIN ? { USDC: { address: SOLANA_CHAIN.usdc, decimals: 6 } } : {},
+    tokens: Object.fromEntries(
+      (SOLANA_CHAIN?.tokens ?? []).map(({ symbol, mint, decimals }) => [
+        symbol,
+        { address: mint, decimals },
+      ]),
+    ),
   },
   // Dev only, from `pnpm dev:chain`; unreachable unless LOCAL_CHAIN is set. The mock USDC has 6 decimals like the real one.
   local: {

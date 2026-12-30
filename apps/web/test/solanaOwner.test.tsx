@@ -35,7 +35,7 @@ vi.mock('../src/dev/solanaTestWallet', () => ({
 }));
 vi.mock('../src/lib/solanaChain', () => ({
   SOLANA_MAINNET: 101,
-  SOLANA_CHAIN: { chainId: 104, rpcs: [] },
+  SOLANA_CHAIN: { chainId: 104, rpcs: [], tokens: [] },
 }));
 vi.mock('../src/lib/market', async (importOriginal) => ({
   ...(await importOriginal<typeof Market>()),

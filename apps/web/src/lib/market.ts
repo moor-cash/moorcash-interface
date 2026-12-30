@@ -5,6 +5,7 @@ import { isBypassing } from './bypass';
 import { NETWORKS } from './onchain';
 import { poolChain } from './poolChains';
 import { ROBINHOOD_TOKENS, type RobinhoodSymbol, type TokenCategory } from './robinhoodTokens';
+import { SOLANA_CATEGORIES } from './solanaTokens';
 import { customToken, customTokens, type CustomToken } from './tokens';
 
 export { CHAINS, type Chain, type ChainId };
@@ -31,7 +32,7 @@ export type Token = {
 };
 
 /** `decimals` here are display places, not the token's base units. */
-export const TOKENS: Token[] = [
+const MOST_CHAINS: Token[] = [
   { symbol: 'ETH', name: 'Ethereum', decimals: 6, category: 'Majors' },
   { symbol: 'BNB', name: 'BNB', decimals: 5, category: 'Majors' },
   { symbol: 'USDC', name: 'USD Coin', decimals: 2, category: 'Stablecoins' },
@@ -46,10 +47,23 @@ export const TOKENS: Token[] = [
     // Bitcoin's own eight places; the 18 of the others would only be noise.
     decimals: decimals === 8 ? 8 : 6,
   })),
-  ...(SOLANA_CHAIN
-    ? [{ symbol: 'SOL', name: 'Solana', decimals: 6, category: 'Majors' } satisfies Token]
-    : []),
 ];
+
+/** Those Moor lists only on Solana; a coin that is on other networks too already has its entry. */
+const ONLY_SOLANA: Token[] = SOLANA_CHAIN
+  ? [
+      { symbol: 'SOL', name: 'Solana', decimals: 6, category: 'Majors' },
+      ...SOLANA_CHAIN.tokens
+        .filter(({ symbol }) => !MOST_CHAINS.some((t) => t.symbol === symbol))
+        .map(({ symbol, name }) => {
+          const category = SOLANA_CATEGORIES[symbol];
+          const decimals = category === 'Stablecoins' ? 2 : 6;
+          return { symbol, name, decimals, ...(category && { category }) };
+        }),
+    ]
+  : [];
+
+export const TOKENS: Token[] = [...MOST_CHAINS, ...ONLY_SOLANA];
 
 const customInfo = (t: CustomToken): Token => ({
   symbol: t.label,
@@ -149,12 +163,12 @@ export const startChain = (local = LOCAL_CHAIN): ChainId => (local ? 'local' : C
  * Listed tokens per chain: native USDC only (no USDC.e), no cDAI (new cDAI is paused, 2026-12-09). Robinhood Chain: ETH, Paxos USDG (the only
  * stablecoin Robinhood's docs list, 2026-12-09) and its most traded tokens (robinhoodTokens.ts).
  */
-const POOL_ASSETS: Record<ChainId, ListedSymbol[]> = {
+const POOL_ASSETS: Record<ChainId, Symbol[]> = {
   ethereum: ['ETH', 'USDC', 'USDT', 'DAI', 'WBTC'],
   base: ['ETH', 'USDC', 'USDT', 'DAI'],
   robinhood: ['ETH', 'USDG', ...ROBINHOOD_TOKENS.map((t) => t.symbol)],
   bnb: ['BNB', 'USDC', 'USDT', 'DAI'],
-  solana: ['SOL', 'USDC'],
+  solana: ['SOL', ...(SOLANA_CHAIN?.tokens ?? []).map((t) => t.symbol)],
   local: [
     'ETH',
     'USDC',
@@ -235,6 +249,9 @@ export const FEE = { deposit: 0.0015, privateSwap: 0.002, withdraw: 0.0015 };
 
 /** A swap quote's error when no Uniswap pool connects the pair, directly or through WETH (route.ts). */
 export const NO_ROUTE = 'No Uniswap pool trades this pair';
+
+/** The same for the Pool on Solana, which swaps through Raydium. */
+export const NO_SOLANA_ROUTE = 'No Raydium pool trades this pair';
 
 /** A swap quote's error when the only market for the pair would leave part of the amount unspent. */
 export const TOO_LARGE = 'More than this market can fill';

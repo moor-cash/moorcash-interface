@@ -1348,8 +1348,6 @@ export async function openLocalPool(
     canSwap: !!chain.swap,
     /** Relayers can be paid out of the amount, so a private ETH note is not needed for it (ADR-0049). */
     feeFromAmount: forwarder !== null,
-    /** Where quotes come from: Uniswap's own contracts, or the local chain's TEST-ONLY router. */
-    venue: chain.swap?.kind ?? null,
     mainAddress,
     /** Until this is true the Moor address must not be shown, named or paid: `confirmKeys` first. */
     keysChecked,

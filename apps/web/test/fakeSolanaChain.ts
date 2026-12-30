@@ -26,6 +26,7 @@ import {
   type SolanaAddress,
 } from '@moor/shielded/solana';
 import { envelopeAccount } from '@moor/shielded/solana/fake-node';
+import { LISTED_TOKENS } from '@moor/shielded/solana-tokens';
 import {
   bytesToHex,
   concatBytes,
@@ -60,7 +61,7 @@ export const CHAIN: SolanaChain = {
   program: PROGRAM,
   pool: poolAddress(PROGRAM, key(0x12)),
   relayerUrl: RELAY,
-  usdc: USDC,
+  tokens: [{ ...LISTED_TOKENS[0]!, pools: [] }],
   exchange: { program: EXCHANGE, usdcPerSol: 60 },
 };
 
@@ -171,6 +172,8 @@ type Change = (method: string, params: Params, honest: () => unknown, url: strin
 
 const RENT = { empty: 890_880n, perByte: 6_960n };
 
+const TOKENS = [USDC, ...LISTED_TOKENS.map((t) => t.mint)];
+
 export class FakeSolanaChain {
   slot = 1_000;
   height = 500;
@@ -182,6 +185,8 @@ export class FakeSolanaChain {
   /** Accounts that are there from the start or were made since, by who owns them. */
   readonly existing = new Map<SolanaAddress, SolanaAddress>();
   readonly envelopes = new Map<SolanaAddress, { writer: SolanaAddress; payload: Uint8Array }>();
+  /** Accounts of other programs, whole: the pools a swap goes through. */
+  others: { get(address: SolanaAddress): { owner: SolanaAddress; data: Uint8Array } | null }[] = [];
   /** The payload of the last deposit a wallet sent through an envelope. */
   landedPayload: Uint8Array | undefined;
   change: Change = (_method, _params, honest) => honest();
@@ -403,6 +408,10 @@ export class FakeSolanaChain {
     const written = this.envelopes.get(address);
     if (written)
       return shown(PROGRAM, envelopeAccount(CHAIN.pool, written.writer, written.payload));
+    const token = TOKENS.find((mint) => accounts.vault(mint).vault === address);
+    if (token) return this.vaultless.has(token) ? null : shown(PROGRAM);
+    const other = this.others.map((o) => o.get(address)).find((o) => o);
+    if (other) return shown(other.owner, other.data);
     const owner = this.existing.get(address);
     if (owner) return shown(owner);
     if ([...this.spent].some((n) => accounts.spent(n) === address)) return shown(PROGRAM);
@@ -430,6 +439,10 @@ export class FakeSolanaChain {
         return {
           context: { slot: this.slot },
           value: this.accountAt(fromBase58(params[0]), params[1].dataSlice),
+        };
+      case 'getMultipleAccounts':
+        return {
+          value: (params[0] as unknown as string[]).map((a) => this.accountAt(fromBase58(a))),
         };
       case 'getSignaturesForAddress': {
         const newest = [...this.landed].reverse();
@@ -477,12 +490,22 @@ export class FakeSolanaChain {
   }
 
   // The relayer. An honest one by default; tests put their own answers in its place.
-  fees: Record<string, { transaction: string; tokenAccount: string }> = {
-    [toBase58(SYSTEM_PROGRAM)]: { transaction: '2500464', tokenAccount: '1786128' },
-    [toBase58(USDC)]: { transaction: '375070', tokenAccount: '267920' },
+  fees: Record<string, { transaction: string; tokenAccount: string; vault: string }> = {
+    [toBase58(SYSTEM_PROGRAM)]: {
+      transaction: '2500464',
+      tokenAccount: '1786128',
+      vault: '3483648',
+    },
+    [toBase58(USDC)]: { transaction: '375070', tokenAccount: '267920', vault: '522547' },
   };
   /** Payloads it was handed, in order. */
   readonly relayed: Uint8Array[] = [];
+  /** Tokens the pool has never had, so nobody has made their vaults. */
+  readonly vaultless = new Set<SolanaAddress>();
+  /** The last request for a payment, as it was posted. */
+  posted: Record<string, unknown> = {};
+  /** Accounts it keeps for swaps through a third token, by that token. */
+  middles: Record<string, string[]> = {};
   readonly jobs = new Map<string, unknown>();
   onRelay: (payload: Uint8Array) => Response | Promise<Response> = (payload) => {
     try {
@@ -509,7 +532,8 @@ export class FakeSolanaChain {
   }
 
   private async relayer(path: string, body?: string): Promise<Response> {
-    const payload = body && hexToBytes((JSON.parse(body) as { payload: Hex }).payload);
+    const request = (body ? JSON.parse(body) : {}) as { payload?: Hex };
+    const payload = request.payload && hexToBytes(request.payload);
     if (path === '/v1/solana')
       return Response.json({
         version: 1,
@@ -517,10 +541,12 @@ export class FakeSolanaChain {
         pool: toBase58(CHAIN.pool),
         relayer: toBase58(RELAYER),
         fees: this.fees,
+        middles: this.middles,
       });
     if (path === '/v1/solana/deposit' && payload) return this.onDeposit(payload);
     if (path === '/v1/solana/relay' && payload) {
       this.relayed.push(payload);
+      this.posted = request;
       return this.onRelay(payload);
     }
     return Response.json(this.jobs.get(path.split('/').at(-1)!) ?? null);

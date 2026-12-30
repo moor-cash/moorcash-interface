@@ -3,7 +3,10 @@
  * exchange that trades it at a fixed price. Every key is the hash of a name, so nothing here is worth anything elsewhere.
  * Running it again on the same chain changes nothing.
  *
- *   npx tsx scripts/solana-local.ts <node url> <tree account bytes> [folder for the relayer's key]
+ *   npx tsx scripts/solana-local.ts <node url> <tree account bytes> [folder for the relayer's key] [mint,mint,…]
+ *
+ * With mints, all in base58 and USDC first, the chain has been started with copies of them that let this script make more.
+ * They stand in for the play USDC and its exchange, so swaps go through copies of real pools.
  *
  * Prints the addresses as JSON.
  */
@@ -23,12 +26,14 @@ import {
   accountKeys,
   createAccount,
   createTokenAccount,
+  fromBase58,
   initialize,
   keyBytes,
   legacyMessage,
   openVault,
   poolAddress,
   programAddress,
+  readMint,
   sendAndConfirm,
   signedTransaction,
   solanaRpc,
@@ -43,7 +48,7 @@ const USDC = 1_000_000n;
 const CHAIN_ID = 104n;
 const LIMIT = SOL / 10n;
 
-const [url = 'http://127.0.0.1:8899', treeBytes, keyFolder] = process.argv.slice(2);
+const [url = 'http://127.0.0.1:8899', treeBytes, keyFolder, copied] = process.argv.slice(2);
 if (!Number(treeBytes)) throw new Error('how many bytes does the tree account have?');
 
 const rpc = solanaRpc(url);
@@ -63,7 +68,8 @@ const depositor = keyOf('depositor');
 /** The test wallet with only a Solana account. */
 const saver = keyOf('saver');
 const relayer = keyOf('relayer');
-const usdc = keyOf('usdc');
+const copies = copied ? copied.split(',').map(fromBase58) : [];
+const usdc = copies[0] ?? keyOf('usdc');
 const exchange = keyOf('exchange');
 const desk = programAddress(exchange, ['exchange']).address;
 const pool = poolAddress(program, creator);
@@ -89,30 +95,32 @@ const u64 = (value: bigint) => {
   new DataView(bytes.buffer).setBigUint64(0, value, true);
   return bytes;
 };
-const token = (accounts: Instruction['accounts'], ...data: Uint8Array[]): Instruction => ({
-  program: TOKEN_PROGRAM,
+const token = (
+  accounts: Instruction['accounts'],
+  data: readonly Uint8Array[],
+  program = TOKEN_PROGRAM,
+): Instruction => ({
+  program,
   accounts,
   data: concatBytes(...data),
 });
 /** No freeze authority; the creator can make more. */
 const initializeMint = token(
   [{ address: usdc, writable: true }],
-  Uint8Array.of(20, 6),
-  keyBytes(creator),
-  Uint8Array.of(0),
+  [Uint8Array.of(20, 6), keyBytes(creator), Uint8Array.of(0)],
 );
-const mintTo = (owner: SolanaAddress, amount: bigint) =>
+const mintTo = (owner: SolanaAddress, amount: bigint, mint = usdc, program = TOKEN_PROGRAM) =>
   token(
     [
-      { address: usdc, writable: true },
-      { address: tokenAccountOf(owner, usdc), writable: true },
+      { address: mint, writable: true },
+      { address: tokenAccountOf(owner, mint, program), writable: true },
       { address: creator, signer: true },
     ],
-    Uint8Array.of(7),
-    u64(amount),
+    [Uint8Array.of(7), u64(amount)],
+    program,
   );
 const syncNative = (account: SolanaAddress) =>
-  token([{ address: account, writable: true }], Uint8Array.of(17));
+  token([{ address: account, writable: true }], [Uint8Array.of(17)]);
 
 const missing = async (address: SolanaAddress) => (await rpc.account(address)) === null;
 
@@ -121,7 +129,7 @@ async function fund(owner: SolanaAddress, amount: bigint) {
   await rpc.call('requestAirdrop', [toBase58(owner), Number(amount)]);
 }
 
-await fund(creator, 100_000n * SOL);
+await fund(creator, 10_000_000n * SOL);
 await fund(depositor, 1_000n * SOL);
 await fund(saver, 1_000n * SOL);
 await fund(relayer, 100n * SOL);
@@ -134,9 +142,9 @@ if (await missing(usdc)) {
     createAccount(creator, usdc, await rpc.rent(MINT_BYTES), MINT_BYTES, TOKEN_PROGRAM),
     initializeMint,
     createTokenAccount(creator, depositor, usdc),
-    mintTo(depositor, 100_000n * USDC),
+    mintTo(depositor, 10_000_000n * USDC),
     createTokenAccount(creator, saver, usdc),
-    mintTo(saver, 100_000n * USDC),
+    mintTo(saver, 10_000_000n * USDC),
   );
   await run(
     createTokenAccount(creator, desk, usdc),
@@ -160,6 +168,18 @@ if (await missing(pool)) {
     }),
   );
 }
+for (const mint of copies) {
+  const { owner: program, data } = (await rpc.account(mint))!;
+  const amount = 10_000_000n * 10n ** BigInt(readMint(data).decimals);
+  for (const owner of [depositor, saver])
+    if (await missing(tokenAccountOf(owner, mint, program)))
+      await run(
+        createTokenAccount(creator, owner, mint, program),
+        mintTo(owner, amount, mint, program),
+      );
+  if (await missing(accounts.vault(mint).vault))
+    await run(openVault(accounts, creator, mint, program));
+}
 if (await missing(accounts.vault(usdc).vault)) await run(openVault(accounts, creator, usdc));
 
 if (keyFolder) {
@@ -172,7 +192,7 @@ const named = {
   pool,
   tree,
   usdc,
-  exchange,
+  ...(copies.length === 0 && { exchange }),
   depositor,
   relayer,
   recipient: keyOf('recipient'),

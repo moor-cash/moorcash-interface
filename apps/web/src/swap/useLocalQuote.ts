@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useEffectEvent, useState } from 'react';
-import { NO_ROUTE, TOO_LARGE, type Symbol } from '../lib/market';
+import { NO_ROUTE, NO_SOLANA_ROUTE, TOO_LARGE, type Symbol } from '../lib/market';
 import { untilAnswered } from '../lib/keepAsking';
 import { localToken, useLocalAction } from '../lib/localAction';
 import { useSession } from '../lib/session';
@@ -9,7 +9,7 @@ import type { LocalQuote } from '../private/localPool';
 export const QUOTE_REFRESH_MS = 60_000;
 
 /** Reasons a quote gives that the button can say as they are. */
-const KNOWN = new Set<string>([NO_ROUTE, TOO_LARGE]);
+const KNOWN = new Set<string>([NO_ROUTE, NO_SOLANA_ROUTE, TOO_LARGE]);
 
 /**
  * A price for what is typed, asked for again when `input` changes or `refresh` is called. `pair` names what is traded,

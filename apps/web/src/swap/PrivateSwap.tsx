@@ -251,12 +251,19 @@ function PrivateSwapForm({ onSolana }: { onSolana?: OnSolana }) {
   const transactions = plan ? plan.merges + 1 + plan.followUpSends : 1;
   // The route pays its own relayer in ETH; merges before it pay in the token sold.
   const ownFee = plan?.ownFee ?? null;
-  const relayerFees = relayerPart(liveRelay, transactions - (ownFee ? (plan?.merges ?? 0) : 0));
+  // The first swap into a token on Solana also pays for the place the pool keeps it in.
+  const once = plan?.accountFee ?? 0;
+  const relayerFees = relayerPart(
+    liveRelay,
+    transactions - (ownFee ? (plan?.merges ?? 0) : 0),
+    null,
+    once,
+  );
   const mergeFees = ownFee
     ? relayerPart(liveRelay, 0, { fee: ownFee, token: from, plannedFee: relayFee })
     : null;
   // What a private note of the native coin still has to pay.
-  const relayFees = plan?.inRoute ? 0 : swapRelayFees(relayFee, transactions);
+  const relayFees = plan?.inRoute ? 0 : swapRelayFees(relayFee, transactions) + once;
   const depositFirst = useDepositFirst()(from);
   const depositForFees = useDepositForFees()(relayFees);
   const { behind, short } = useShort();

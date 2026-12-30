@@ -25,15 +25,16 @@ import {
   PoolAccounts,
   SolanaNodeError,
   TOKEN_ACCOUNT_BYTES,
+  VAULT_BYTES,
   TOKEN_PROGRAM,
   TransactionExpiredError,
   WRAPPED_SOL,
   createTokenAccount,
+  openVault,
   decodePayload,
   fromBase58,
   legacyMessage,
   loadPool,
-  programAddress,
   programError,
   readEnvelope,
   sendAndConfirm,
@@ -53,13 +54,16 @@ import { swapFeeOf } from '@moor/circuits';
 import { bytesToHex, getAddress, hexToBytes, zeroAddress, type Hex } from 'viem';
 import { silentLine, untilAnswered } from '../lib/keepAsking';
 import { waitText } from '../lib/catchUp';
+import { NO_SOLANA_ROUTE, TOO_LARGE } from '../lib/market';
 import type { SolanaChain } from '../lib/solanaChain';
 import {
   loadSolanaRelayers,
+  solanaMiddles,
   solanaRelayers,
   writtenByRelayer,
   type SolanaRelayer,
 } from '../lib/solanaRelayers';
+import { isTooLarge, listedMarket, losesTooMuch, playMarket } from './solanaMarket';
 import { solanaWallet, type SolanaWallet } from '../lib/solanaWallet';
 import { fromUnits, toUnits } from '../lib/units';
 import { accountHistory } from './accountHistory';
@@ -103,6 +107,9 @@ import { walletRoot, type Owner } from './walletRoot';
 
 const NAME = 'Solana';
 const NATIVE = 'SOL';
+type KnownToken = { address: SolanaAddress; decimals: number; program: SolanaAddress };
+/** How many notes a swap takes does not depend on where it goes. */
+const ANY_ROUTE: SwapRoute = { program: zeroAddress, accounts: [], data: new Uint8Array() };
 const SOL_DECIMALS = 9;
 const NOTE_WORKERS = Math.max(1, Math.min(8, (navigator.hardwareConcurrency || 2) - 1));
 const POLL_MS = 500;
@@ -171,9 +178,14 @@ export async function openSolanaPool(
   const ref = chainRef(chain.chainId);
   const keys = deriveShieldedKeys(root.root, ref);
 
-  const tokens: Record<LocalToken, { address: SolanaAddress; decimals: number }> = {
-    [NATIVE]: { address: zeroAddress, decimals: SOL_DECIMALS },
-    USDC: { address: chain.usdc, decimals: 6 },
+  const tokens: Record<LocalToken, KnownToken> = {
+    [NATIVE]: { address: zeroAddress, decimals: SOL_DECIMALS, program: TOKEN_PROGRAM },
+    ...Object.fromEntries(
+      chain.tokens.map((t) => [
+        t.symbol,
+        { address: t.mint, decimals: t.decimals, program: t.tokenProgram },
+      ]),
+    ),
   };
   const named = new Map(
     Object.entries(tokens).map(([symbol, { address, decimals }]) => [
@@ -279,6 +291,9 @@ export async function openSolanaPool(
   const assets = new Map(Object.keys(tokens).map((token) => [assetOf(token), token]));
   const tokenOf = (address: string): LocalToken | null =>
     Object.keys(tokens).find((t) => tokenAddress(t) === address) ?? null;
+  /** The program a token belongs to. The coin moves as a token of the first one while it is swapped. */
+  const programOf = (mint: SolanaAddress) =>
+    Object.values(tokens).find((t) => t.address === mint)?.program ?? TOKEN_PROGRAM;
   const units = (token: LocalToken, amount: string) => toUnits(amount, decimalsOf(token));
   /** As in the other engine: an amount that reads as the balance means all of it. */
   const spendUnits = (token: LocalToken, amount: string) => {
@@ -287,7 +302,6 @@ export async function openSolanaPool(
       ? balance
       : units(token, amount);
   };
-  const mintOf = (address: SolanaAddress) => (address === zeroAddress ? WRAPPED_SOL : address);
   const lamports = (sol: number) =>
     sol > 0 ? toUnits(sol.toFixed(SOL_DECIMALS), SOL_DECIMALS) : 0n;
 
@@ -370,9 +384,32 @@ export async function openSolanaPool(
   const readRecipient = async (to: string, token: LocalToken): Promise<string | null> => {
     const problem = await walletProblem(rpc, to);
     if (problem || token === NATIVE) return problem;
-    const at = tokenAccountOf(fromBase58(to.trim()), tokenAddress(token), TOKEN_PROGRAM);
+    const { address, program } = known(token);
+    const at = tokenAccountOf(fromBase58(to.trim()), address, program);
     ready.set(readyKey(to.trim(), token), (await rpc.account(at)) !== null);
     return null;
+  };
+
+  /**
+   * Tokens the pool has never had, as the node said last. The first of each needs a vault, which whoever brings or buys it
+   * pays for, once for everybody.
+   */
+  const unopened = new Set<SolanaAddress>();
+  const withVault = new Set<SolanaAddress>([zeroAddress]);
+  const needsVault = async (mint: SolanaAddress): Promise<boolean> => {
+    if (withVault.has(mint)) return false;
+    const vault = await rpc.account(accounts.vault(mint).vault, { offset: 0, length: 0 });
+    if (vault?.owner !== chain.program) {
+      unopened.add(mint);
+      return true;
+    }
+    unopened.delete(mint);
+    withVault.add(mint);
+    return false;
+  };
+  const vaultRent = async () => {
+    const [vault, held] = await Promise.all([rpc.rent(VAULT_BYTES), rpc.rent(TOKEN_ACCOUNT_BYTES)]);
+    return vault + held;
   };
 
   /** What a relayer asks for one action: as it stood at the press, or as it stands for a form still being filled in. */
@@ -393,6 +430,12 @@ export async function openSolanaPool(
       const asked = (mint: SolanaAddress) =>
         (isMissing ? fees?.get(mint)?.tokenAccount : undefined) ?? 0n;
       return { inToken: asked(tokenAddress(token)), inNative: asked(zeroAddress) };
+    };
+    /** It makes the vault of a token nobody has bought here before. `from` is what it takes its fee in. */
+    const vaultFee = (from: LocalToken, to: LocalToken): AccountFee => {
+      const asked = (mint: SolanaAddress) =>
+        (fee > 0n && unopened.has(tokenAddress(to)) ? fees?.get(mint)?.vault : undefined) ?? 0n;
+      return { inToken: asked(tokenAddress(from)), inNative: asked(zeroAddress) };
     };
     /** Its fee as a proof pays it: from a note of its own, or out of `token`'s amount. */
     const lane = (
@@ -419,6 +462,7 @@ export async function openSolanaPool(
     return {
       fee,
       accountFee,
+      vaultFee,
       feeIn,
       lane,
       plan: (kind: 'send' | 'withdraw', token: LocalToken, amount: bigint, to?: string) =>
@@ -526,6 +570,9 @@ export async function openSolanaPool(
     release: (tx) => builder.release(tx),
   });
 
+  const market = chain.exchange
+    ? playMarket(chain.exchange, accounts, chain.tokens[0]!.mint)
+    : listedMarket({ rpc, pool: accounts, tokens: () => chain.tokens, middles: solanaMiddles });
   /** The route of a swap, with the accounts its payload only counts. */
   const routes = new WeakMap<PreparedTransaction, SwapRoute>();
 
@@ -535,18 +582,33 @@ export async function openSolanaPool(
     const read = decodePayload(payload);
     const { swap, mint, recipient } = read;
     const route = routes.get(tx);
+    const program = programOf(mint);
     const metas =
       swap && route
-        ? swapAccounts(accounts, payer, read, { ...route, mintOut: swap.mintOut })
-        : transactAccounts(accounts, payer, read, TOKEN_PROGRAM);
-    const paidOut =
+        ? swapAccounts(
+            accounts,
+            payer,
+            read,
+            { ...route, mintOut: swap.mintOut },
+            { in: program, out: programOf(swap.mintOut) },
+          )
+        : transactAccounts(accounts, payer, read, program);
+    const taken = swap ? swap.mintOut : mint;
+    const [paidOut, isFirst] = await Promise.all([
       read.kind === KIND.withdraw && mint !== zeroAddress
-        ? await rpc.account(tokenAccountOf(recipient, mint, TOKEN_PROGRAM))
-        : undefined;
+        ? rpc.account(tokenAccountOf(recipient, mint, program))
+        : undefined,
+      (swap || read.kind === KIND.deposit) && needsVault(taken),
+    ]);
     return {
       payload,
-      before: paidOut === null ? [createTokenAccount(payer, recipient, mint)] : [],
-      beforeCost: paidOut === null ? await rpc.rent(TOKEN_ACCOUNT_BYTES) : 0n,
+      before: [
+        ...(paidOut === null ? [createTokenAccount(payer, recipient, mint, program)] : []),
+        ...(isFirst ? [openVault(accounts, payer, taken, programOf(taken))] : []),
+      ],
+      beforeCost:
+        (paidOut === null ? await rpc.rent(TOKEN_ACCOUNT_BYTES) : 0n) +
+        (isFirst ? await vaultRent() : 0n),
       ...(read.kind === KIND.deposit && mint === zeroAddress && { deposits: read.amount }),
       pay: (envelope: Envelope) => transactEnvelope(accounts, metas, envelope, !!swap),
     };
@@ -693,7 +755,12 @@ export async function openSolanaPool(
         const { tx, proofSeconds } = await timed(progress, () => build({ relayerFee: terms.fee }));
         progress(`Sending through relayer ${shortAddress(relayer)}`);
         once.handOver(tx, Number(tx.extData.deadline) * 1000 + CLOCKS_MS);
-        const post = () => relayer.relay.send(tx.data, routes.get(tx)?.accounts);
+        const { mint, swap } = decodePayload(hexToBytes(tx.data));
+        const post = () =>
+          relayer.relay.send(tx.data, {
+            route: routes.get(tx)?.accounts ?? [],
+            programs: { in: programOf(mint), ...(swap && { out: programOf(swap.mintOut) }) },
+          });
         let first: SolanaJob | null = null;
         try {
           first = await post();
@@ -743,7 +810,8 @@ export async function openSolanaPool(
 
   /** What a relayer says it wrote down, once it is there as it should be. With anything else the wallet does it alone. */
   const checkedEnvelope = async (payload: Hex) => {
-    const said = await writtenByRelayer(payload);
+    const { mint } = decodePayload(hexToBytes(payload));
+    const said = await writtenByRelayer(payload, programOf(mint));
     for (let look = 0; said && look < ENVELOPE_LOOKS; look++) {
       if (look > 0) await wait(POLL_MS);
       const account = await rpc.account(said.address).catch(() => null);
@@ -769,14 +837,19 @@ export async function openSolanaPool(
       return { txHash: signature, sender: from.address };
     }
     const payload = hexToBytes(tx.data);
-    const [{ blockhash, lastValidBlockHeight }, holds, rent] = await Promise.all([
+    const { mint, amount } = decodePayload(payload);
+    const [{ blockhash, lastValidBlockHeight }, holds, rent, isFirst] = await Promise.all([
       rpc.blockhash(),
       rpc.balance(payer),
       rpc.rent(0),
+      needsVault(mint),
     ]);
     // The marks of three spent notes, and what the network has every wallet keep.
-    const besides = 4n * rent + SIGNATURE_LAMPORTS + DEPOSIT_PRIORITY_LAMPORTS;
-    const { mint, amount } = decodePayload(payload);
+    const besides =
+      4n * rent +
+      SIGNATURE_LAMPORTS +
+      DEPOSIT_PRIORITY_LAMPORTS +
+      (isFirst ? await vaultRent() : 0n);
     if (holds < besides + (mint === zeroAddress ? amount : 0n))
       throw new NotPossibleError(
         `Your Solana wallet needs about ${sol(besides)} SOL besides what you deposit.`,
@@ -790,9 +863,10 @@ export async function openSolanaPool(
         loadedBytes: LOADED_BYTES,
       },
       instructions: [
+        ...(isFirst ? [openVault(accounts, payer, mint, programOf(mint))] : []),
         transactEnvelope(
           accounts,
-          transactAccounts(accounts, payer, decodePayload(payload), TOKEN_PROGRAM),
+          transactAccounts(accounts, payer, decodePayload(payload), programOf(mint)),
           { ...envelope, payload },
         ),
       ],
@@ -864,72 +938,47 @@ export async function openSolanaPool(
       ),
     );
 
-  /** What the exchange pays for `amountIn`, at the price it always has. */
-  const exchangeOut = (from: LocalToken, to: LocalToken, amountIn: bigint) => {
-    const usdcPerSol = toUnits(String(chain.exchange!.usdcPerSol), 6);
-    const one = 10n ** BigInt(SOL_DECIMALS);
-    if (from === NATIVE && to === 'USDC') return (amountIn * usdcPerSol) / one;
-    return (amountIn * one) / usdcPerSol;
+  /** What is traded of an amount entered: the Moor fee and the relayer's come out first. */
+  const tradedOf = (from: LocalToken, entered: bigint, fee: DirectFee | null) =>
+    entered - swapFeeOf(entered) - (fee?.direct ?? 0n);
+  /** What the relayer takes out of the amount of a swap, or null when its fee comes from a note of its own. */
+  const takenFrom = (from: LocalToken, to: LocalToken, terms: Terms): DirectFee | null => {
+    const own = terms.feeIn(from);
+    return own && { direct: own.direct + terms.vaultFee(from, to).inToken };
   };
-  const exchangeRoute = (from: LocalToken, to: LocalToken, amountIn: bigint): SwapRoute => {
-    const { program } = chain.exchange!;
-    const desk = programAddress(program, ['exchange']).address;
-    const [mintIn, mintOut] = [from, to].map((t) => mintOf(tokenAddress(t))) as [
-      SolanaAddress,
-      SolanaAddress,
-    ];
-    const plain = (address: SolanaAddress, writable = false) => ({
-      address,
-      writable,
-      signer: false,
-    });
-    const data = new DataView(new ArrayBuffer(17));
-    data.setUint8(0, 1);
-    data.setBigUint64(1, amountIn, true);
-    data.setBigUint64(9, exchangeOut(from, to, amountIn), true);
-    return {
-      program,
-      accounts: [
-        { address: accounts.scratch, writable: false, signer: true },
-        plain(accounts.scratchIn, true),
-        plain(accounts.scratchOut, true),
-        plain(tokenAccountOf(desk, mintIn, TOKEN_PROGRAM), true),
-        plain(tokenAccountOf(desk, mintOut, TOKEN_PROGRAM), true),
-        plain(desk),
-        plain(TOKEN_PROGRAM),
-      ],
-      data: new Uint8Array(data.buffer),
-    };
-  };
-
-  /** What reaches the exchange of an amount entered: the Moor fee and the relayer's come out first. */
-  const tradedOf = (from: LocalToken, entered: bigint, terms: Terms) =>
-    entered - swapFeeOf(entered) - (terms.feeIn(from)?.direct ?? 0n);
   const tradeOf = (p: LocalSwapParams, terms: Terms) => {
     const amount = spendUnits(p.from, p.amount);
-    const source = terms.feeIn(p.from);
-    const traded = tradedOf(p.from, amount, terms);
+    const source = takenFrom(p.from, p.to, terms);
+    const onTop = source ? 0n : terms.vaultFee(p.from, p.to).inNative;
+    const traded = tradedOf(p.from, amount, source);
     if (traded <= 0n) throw new NotPossibleError('This swap can’t cover the relayer fee');
-    const call = exchangeRoute(p.from, p.to, traded);
     return {
-      call,
+      traded,
       params: {
         tokenIn: tokenAddress(p.from),
         tokenOut: tokenAddress(p.to),
         amount,
         minOut: p.minOut,
-        route: { call },
         recipients: p.recipients.map((r) => ({ to: r.to.trim(), amount: units(p.to, r.amount) })),
         ...(terms.fee > 0n && {
-          relay: { relayerFee: terms.fee, ...(source && { fromAmount: source }) },
+          relay: { relayerFee: terms.fee + onTop, ...(source && { fromAmount: source }) },
         }),
       },
     };
   };
   const planTrade = (p: LocalSwapParams, terms: Terms): SwapPlan & { mergesFrom: PaidFrom } => ({
-    ...builder.planSwap(tradeOf(p, terms).params),
+    ...builder.planSwap({ ...tradeOf(p, terms).params, route: { call: ANY_ROUTE } }),
     mergesFrom: terms.feeIn(p.from) ? 'amount' : 'note',
   });
+  /** The call as the pools stand now, which is not begun when it would bring less than was agreed to. */
+  const callFor = async (p: LocalSwapParams, traded: bigint): Promise<SwapRoute> => {
+    const pair = [tokenAddress(p.from), tokenAddress(p.to)] as const;
+    await untilAnswered(() => market.look(...pair, true), asking);
+    const trade = market.best(...pair, traded);
+    if (!trade || trade.out < p.minOut)
+      throw new NotPossibleError(POOL_ERRORS['Too little received']);
+    return trade.call;
+  };
 
   /** An empty account has to be left with the rent of one, or the network refuses the payment. */
   const checkRecipient = async (to: string, token: LocalToken, received: bigint) => {
@@ -962,9 +1011,8 @@ export async function openSolanaPool(
     loadProver: deposits.loadProver,
     receipt: deposits.receipt,
     chain: 'solana',
-    canSwap: chain.exchange !== null,
+    canSwap: true,
     feeFromAmount: true,
-    venue: chain.exchange ? 'test' : null,
     mainAddress,
     keysChecked,
     confirmKeys,
@@ -1017,20 +1065,27 @@ export async function openSolanaPool(
       const reserve = (each * payers * 1_002n) / 1_000n + payers;
       return fromUnits(balance > reserve ? balance - reserve : 0n, decimalsOf(token));
     },
-    quoteSwap: (from, to, amount, relayFee = 0): Promise<LocalQuote | null> => {
-      if (!chain.exchange || from === to) return Promise.resolve(null);
+    quoteSwap: async (from, to, amount, relayFee = 0): Promise<LocalQuote | null> => {
       const entered = spendUnits(from, amount);
       const terms = termsNow(relayFee);
-      const traded = tradedOf(from, entered, terms);
-      if (traded <= 0n) return Promise.resolve(null);
-      const amountOut = exchangeOut(from, to, traded);
-      return Promise.resolve({
-        amountOut,
-        out: fromUnits(amountOut, decimalsOf(to)),
+      const pair = [tokenAddress(from), tokenAddress(to)] as const;
+      if (from === to || entered <= 0n) return null;
+      await Promise.all([market.look(...pair), needsVault(pair[1])]);
+      const traded = tradedOf(from, entered, takenFrom(from, to, terms));
+      if (traded <= 0n) return null;
+      if (!market.joins(...pair)) throw new Error(NO_SOLANA_ROUTE);
+      const trade = market.best(...pair, traded);
+      if (trade ? losesTooMuch(trade) : isTooLarge(market, ...pair, traded))
+        throw new Error(TOO_LARGE);
+      if (!trade) return null;
+      const through = trade.via.map((mint) => tokenOf(mint) ?? NATIVE).join(' and ');
+      return {
+        amountOut: trade.out,
+        out: fromUnits(trade.out, decimalsOf(to)),
         swapFee: fromUnits(swapFeeOf(entered), decimalsOf(from)),
-        route: null,
+        route: chain.exchange ? null : `Raydium${through && `, through ${through}`}`,
         paysRelayer: terms.feeIn(from) !== null,
-      });
+      };
     },
     planSwap: (params, relayFee = 0): LocalSwapPlan =>
       planned(() => {
@@ -1041,6 +1096,7 @@ export async function openSolanaPool(
         return {
           inRoute: own !== null,
           ownFee: own ? { fromPaid: 0, onTop } : null,
+          accountFee: fromUnits(terms.vaultFee(params.from, params.to).inNative, SOL_DECIMALS),
           notes: plan.notes,
           merges: plan.merges,
           mixesLabels: plan.mixesLabels,
@@ -1059,6 +1115,9 @@ export async function openSolanaPool(
       const way = wayOf(relay);
       const terms = () => termsFor(relay);
       const { from, to, amount, recipients } = params;
+      await throughSilence(progress, () =>
+        untilAnswered(() => needsVault(tokenAddress(to)), asking),
+      );
       const payment = ['swap', from, to, amount, ...recipients.flatMap((r) => [r.to, r.amount])];
       const { tx, ...done } = await onlyOnce(progress, payment.join(), (own) =>
         pay(
@@ -1068,8 +1127,9 @@ export async function openSolanaPool(
           async () => {
             onStep?.({ phase: 'swap', index: 1, total: 1 });
             const trade = tradeOf(params, terms());
-            const made = own(await builder.swap(trade.params));
-            routes.set(made, trade.call);
+            const call = await callFor(params, trade.traded);
+            const made = own(await builder.swap({ ...trade.params, route: { call } }));
+            routes.set(made, call);
             return made;
           },
           way,

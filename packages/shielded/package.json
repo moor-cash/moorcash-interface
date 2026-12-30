@@ -19,7 +19,10 @@
     "./pool-list": "./src/pool-list.ts",
     "./proof-worker": "./src/proof-worker.ts",
     "./solana": "./src/solana/index.ts",
+    "./solana-tokens": "./src/solana/listed.ts",
     "./solana/fake-node": "./test/fake-solana.ts",
+    "./solana/recorded-pools": "./test/fixtures/raydium/recorded.ts",
+    "./solana/recorded-pools/amm4": "./test/fixtures/raydium/amm4.json",
     "./transaction-list": "./src/transaction-list.ts",
     "./username": "./src/username.ts",
     "./username-rules": "./src/username-rules.ts"

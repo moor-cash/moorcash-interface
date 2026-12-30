@@ -3,6 +3,7 @@ import { NETWORKS } from './onchain';
 import { ROBINHOOD_TOKENS, type RobinhoodSymbol } from './robinhoodTokens';
 import { priceOf, setPrices, type ListedSymbol, type Symbol } from './market';
 import { SOLANA_LISTED } from './bridge';
+import { SOLANA_CHAIN } from './solanaChain';
 
 /**
  * Live USD prices from the DefiLlama coins API (public, no key). The request carries only token ids, never a wallet address.
@@ -11,7 +12,12 @@ import { SOLANA_LISTED } from './bridge';
 const token = (chain: 'ethereum' | 'robinhood', s: Symbol) =>
   `${chain}:${NETWORKS[chain].tokens[s]?.address}`;
 
+const onSolana = Object.fromEntries(
+  (SOLANA_CHAIN?.tokens ?? []).map((t) => [t.symbol, `solana:${t.base58}`]),
+);
+
 export const PRICE_IDS: Record<ListedSymbol, string> = {
+  ...onSolana,
   ETH: 'coingecko:ethereum',
   BNB: 'coingecko:binancecoin',
   SOL: 'coingecko:solana',

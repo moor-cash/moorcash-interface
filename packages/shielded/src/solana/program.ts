@@ -217,6 +217,10 @@ export function initialize(
   };
 }
 
+/** Bytes of a vault itself, next to the token account it owns. Whoever opens one pays the rent of both. */
+export const VAULT_BYTES = 152;
+
+/** Makes a token's vault, which has to be there before the pool takes any of it. Anybody can, once per token. */
 export function openVault(
   pool: PoolAccounts,
   payer: SolanaAddress,

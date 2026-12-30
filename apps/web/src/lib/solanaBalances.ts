@@ -1,6 +1,5 @@
-import { TOKEN_PROGRAM, fromBase58, solanaRpc, tokenAccountOf } from '@moor/shielded/solana';
+import { fromBase58, solanaRpc, tokenAccountOf } from '@moor/shielded/solana';
 import type { Symbol } from './market';
-import { NETWORKS } from './onchain';
 import { SOLANA_CHAIN } from './solanaChain';
 import { fromUnits } from './units';
 
@@ -11,17 +10,14 @@ const AMOUNT_AT = 64;
 export async function readSolanaBalances(
   address: string,
 ): Promise<Partial<Record<Symbol, number>>> {
-  const { tokens } = NETWORKS.solana;
-  const rpc = solanaRpc(SOLANA_CHAIN!.rpcs);
+  const { tokens, rpcs } = SOLANA_CHAIN!;
+  const rpc = solanaRpc(rpcs);
   const owner = fromBase58(address);
-  const listed = Object.entries(tokens).flatMap(([symbol, t]) => (t ? [{ symbol, ...t }] : []));
   const [lamports, accounts] = await Promise.all([
     rpc.balance(owner),
-    rpc.accounts(
-      listed.map((t) => tokenAccountOf(owner, t.address as `0x${string}`, TOKEN_PROGRAM)),
-    ),
+    rpc.accounts(tokens.map((t) => tokenAccountOf(owner, t.mint, t.tokenProgram))),
   ]);
-  const held = listed.map(({ symbol, decimals }, i) => {
+  const held = tokens.map(({ symbol, decimals }, i) => {
     const data = accounts[i]?.data;
     const units = data
       ? new DataView(data.buffer, data.byteOffset).getBigUint64(AMOUNT_AT, true)

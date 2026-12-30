@@ -4,6 +4,7 @@ import { publicSignalsOf } from '@moor/circuits';
 import type * as Shielded from '@moor/shielded';
 import { hexToBytes, type Hex } from 'viem';
 import { fromBase58, toBase58, type SolanaAddress } from '@moor/shielded/solana';
+import { LISTED_TOKENS } from '@moor/shielded/solana-tokens';
 import type * as OnSolana from '@moor/shielded/solana';
 
 import {
@@ -75,6 +76,7 @@ vi.mock('../src/private/keyRootSession', () => ({
 }));
 vi.mock('../src/lib/solanaRelayers', () => ({
   solanaRelayers: () => [],
+  solanaMiddles: () => new Map(),
   writtenByRelayer: (payload: Hex) => {
     if (at.envelope)
       node.envelopes.set(toBase58(at.envelope.address), {
@@ -107,7 +109,7 @@ const chain: SolanaChain = {
   program: PROGRAM,
   pool: POOL,
   relayerUrl: '',
-  usdc: USDC_MINT,
+  tokens: [{ ...LISTED_TOKENS[0]!, mint: USDC_MINT, pools: [] }],
   exchange: null,
 };
 const [OWNER, PAYER] = [

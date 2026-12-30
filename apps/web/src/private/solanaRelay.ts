@@ -6,6 +6,7 @@ import {
   type KeptRecord,
   type RouteAccount,
   type SolanaAddress,
+  type TokenPrograms,
 } from '@moor/shielded/solana';
 import type { Hex } from 'viem';
 
@@ -14,13 +15,22 @@ export type SolanaFee = {
   transaction: bigint;
   /** On top, when the recipient's account for the token has to be made first. */
   tokenAccount: bigint;
+  /** On top, for the first swap that buys a token the pool has never had. */
+  vault: bigint;
 };
 
 export type SolanaTerms = {
   relayer: SolanaAddress;
   /** By token; the zero address is SOL. */
   fees: ReadonlyMap<SolanaAddress, SolanaFee>;
+  /** Accounts it keeps for swaps that go through a third token, by that token. */
+  middles: ReadonlyMap<SolanaAddress, readonly SolanaAddress[]>;
 };
+
+/** What a payment names besides its payload: the accounts of a swap's route, and the programs of its tokens. */
+type Around = { route?: readonly RouteAccount[]; programs?: TokenPrograms };
+/** More than these are not looked at. */
+const MAX_MIDDLES = 4;
 
 export type SolanaJob = {
   id: string;
@@ -64,6 +74,23 @@ const amount = (v: unknown): bigint => {
   return BigInt(v);
 };
 
+/** The accounts it keeps for swaps through a third token. One that keeps none, or answers nonsense here, still pays. */
+function parseMiddles(answer: unknown): SolanaTerms['middles'] {
+  const middles = new Map<SolanaAddress, SolanaAddress[]>();
+  for (const [mint, listed] of Object.entries(isObject(answer) ? answer : {})) {
+    try {
+      const addresses = (Array.isArray(listed) ? listed : []).slice(0, MAX_MIDDLES);
+      middles.set(
+        fromBase58(mint),
+        addresses.map((a) => fromBase58(String(a))),
+      );
+    } catch {
+      // Not an address: then there is no such account.
+    }
+  }
+  return middles;
+}
+
 /** Strict: a relayer that answers with anything else is not used. */
 export function parseTerms(answer: unknown, pool: SolanaAddress, chainId: number): SolanaTerms {
   if (!isObject(answer) || answer.version !== 1 || answer.chainId !== chainId)
@@ -75,11 +102,19 @@ export function parseTerms(answer: unknown, pool: SolanaAddress, chainId: number
       if (!isObject(fee)) throw new Error('not a fee');
       return [
         solanaAddress(fromBase58(mint)),
-        { transaction: amount(fee.transaction), tokenAccount: amount(fee.tokenAccount) },
+        {
+          transaction: amount(fee.transaction),
+          tokenAccount: amount(fee.tokenAccount),
+          vault: amount(fee.vault),
+        },
       ] as const;
     }),
   );
-  return { relayer: fromBase58(String(answer.relayer)), fees };
+  return {
+    relayer: fromBase58(String(answer.relayer)),
+    fees,
+    middles: parseMiddles(answer.middles),
+  };
 }
 
 type HistoryPage = { records: (KeptRecord & { leaf: number })[]; next: number | null };
@@ -145,15 +180,15 @@ export function solanaRelay(url: string, pool: SolanaAddress, chainId: number) {
   return {
     terms: async () => parseTerms(await ask(''), pool, chainId),
     /** Writes a deposit where the wallet's own small transaction can point at it. */
-    prepareDeposit: async (payload: Hex): Promise<SolanaEnvelope> => {
-      const answer = await ask('/deposit', { payload });
+    prepareDeposit: async (payload: Hex, program: SolanaAddress): Promise<SolanaEnvelope> => {
+      const answer = await ask('/deposit', { payload, tokenProgram: toBase58(program) });
       if (!isObject(answer)) throw new SolanaRelayError('unavailable', 'no envelope');
       return {
         address: fromBase58(String(answer.envelope)),
         writer: fromBase58(String(answer.writer)),
       };
     },
-    send: async (payload: Hex, route: readonly RouteAccount[] = []) =>
+    send: async (payload: Hex, { route = [], programs = {} }: Around = {}) =>
       job(
         await ask('/relay', {
           payload,
@@ -161,6 +196,8 @@ export function solanaRelay(url: string, pool: SolanaAddress, chainId: number) {
             address: toBase58(address),
             writable,
           })),
+          ...(programs.in && { tokenProgram: toBase58(programs.in) }),
+          ...(programs.out && { tokenProgramOut: toBase58(programs.out) }),
         }),
       ),
     job: async (id: string) => job(await ask(`/jobs/${id}`)),

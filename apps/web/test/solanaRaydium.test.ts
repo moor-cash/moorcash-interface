@@ -1,0 +1,272 @@
+import '../../../packages/shielded/node_modules/fake-indexeddb/auto';
+import './pageBytes';
+
+import type * as Shielded from '@moor/shielded';
+import {
+  TOKEN_2022_PROGRAM,
+  TOKEN_PROGRAM,
+  decodePayload,
+  fromBase58,
+  toBase58,
+  tokenAccountOf,
+} from '@moor/shielded/solana';
+import { LISTED_TOKENS } from '@moor/shielded/solana-tokens';
+import { concatBytes, hexToBytes } from 'viem';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import recordings from '@moor/shielded/solana/recorded-pools/amm4';
+import { recordedPool, written, type Recording } from '@moor/shielded/solana/recorded-pools';
+import { solanaTestWallet } from '../src/dev/solanaTestWallet';
+import { NO_SOLANA_ROUTE, TOO_LARGE } from '../src/lib/market';
+import { loadSolanaRelayers } from '../src/lib/solanaRelayers';
+import { connectSolana, disconnectSolana } from '../src/lib/solanaWallet';
+import type { LocalPool, LocalRelay } from '../src/private/localPool';
+import { openSolanaPool } from '../src/private/solanaPool';
+import { CHAIN, FakeSolanaChain, RELAYER, accounts, callsOf } from './fakeSolanaChain';
+
+/** Swaps of the private balance through real pools of Raydium, as mainnet had them, against a pretend chain. */
+
+vi.mock('../src/lib/solanaChain', async () => {
+  const [{ CHAIN: play }, { LISTED_TOKENS: tokens }] = await Promise.all([
+    import('./fakeSolanaChain'),
+    import('@moor/shielded/solana-tokens'),
+  ]);
+  return { SOLANA_MAINNET: 101, SOLANA_CHAIN: { ...play, tokens, exchange: null } };
+});
+vi.mock('../src/private/scanKernel', () => ({ scanKernel: () => Promise.reject(new Error('no')) }));
+vi.mock('../src/private/walletRoot', () => ({
+  walletRoot: () =>
+    Promise.resolve({
+      root: new Uint8Array(64).fill(1),
+      isChecked: () => true,
+      confirm: () => Promise.resolve(),
+    }),
+}));
+vi.mock('@moor/shielded', async (importOriginal) => {
+  const real = await importOriginal<typeof Shielded>();
+  const fake = await import('./fakeSolanaChain');
+  return {
+    ...real,
+    workerProver: () => ({ ...fake.prover, load: () => {}, terminate: () => {} }),
+    workerNoteFinder: ({ keys }: { keys: Parameters<typeof real.noteFinder>[0] }) => ({
+      find: real.noteFinder(keys),
+      close: () => {},
+    }),
+  };
+});
+
+const recorded = (id: string) =>
+  recordedPool((recordings as unknown as Recording[]).find((r) => r.pool.startsWith(id))!);
+const solUsdc = recorded('58oQ');
+const rayUsdc = recorded('6Umm');
+const tokenOf = (symbol: string) => LISTED_TOKENS.find((t) => t.symbol === symbol)!;
+const USDC = tokenOf('USDC').mint;
+const PUMP = tokenOf('PUMP').mint;
+const PAYER = 'FLDdCkJxsFKAK9b5LCY7qLwZ45mLQyxwpkjqmYoWUrsR';
+const SOL = 1_000_000_000n;
+
+vi.setConfig({ testTimeout: 40_000 });
+let chain: FakeSolanaChain;
+const opened: LocalPool[] = [];
+const progress = () => undefined;
+const relay: LocalRelay = {
+  order: [{ address: RELAYER }],
+  confirmFeeIncrease: () => Promise.resolve(false),
+};
+
+async function holding(sol: string) {
+  await connectSolana(solanaTestWallet);
+  const pool = await openSolanaPool(
+    { ...CHAIN, tokens: LISTED_TOKENS, exchange: null },
+    {
+      kind: 'solana',
+      address: PAYER,
+      signsAlike: true,
+      signMessage: () => Promise.reject(new Error('not asked')),
+    },
+  );
+  opened.push(pool);
+  await pool.deposits.deposit('SOL', sol, progress);
+  await pool.sync();
+  await loadSolanaRelayers();
+  return pool;
+}
+/** Everything the quote promises, less half a percent. */
+const least = (amountOut: bigint) => (amountOut * 995n) / 1_000n;
+
+beforeEach(async () => {
+  vi.stubGlobal('Worker', class {});
+  localStorage.clear();
+  chain = new FakeSolanaChain();
+  chain.others = [solUsdc, rayUsdc];
+  chain.holds.set(fromBase58(PAYER), 100n * SOL);
+  vi.stubGlobal('fetch', (url: string, init?: { body?: string }) => chain.fetch(url, init));
+  await loadSolanaRelayers();
+});
+afterEach(async () => {
+  for (const pool of opened.splice(0)) pool.close();
+  disconnectSolana();
+  for (const { name } of await indexedDB.databases()) indexedDB.deleteDatabase(name!);
+  vi.unstubAllGlobals();
+});
+
+describe('a swap of the private balance on Solana', () => {
+  it('is priced by the pool and sent through the relayer with the accounts of the route', async () => {
+    const pool = await holding('10');
+    expect(pool.canSwap).toBe(true);
+    const quote = (await pool.quoteSwap('SOL', 'USDC', '2'))!;
+    expect(quote.route).toBe('Raydium');
+    // At some 60 dollars per SOL that day, without the 0.2% that stay with Moor and the 0.25% of the pool.
+    const perSol = Number(quote.out) / 2;
+    expect(perSol).toBeGreaterThan(50);
+    expect(perSol).toBeLessThan(100);
+
+    const minOut = least(quote.amountOut);
+    await pool.swap(
+      { from: 'SOL', to: 'USDC', amount: '2', minOut, recipients: [] },
+      progress,
+      relay,
+    );
+    const { swap } = decodePayload(chain.relayed.at(-1)!);
+    expect(swap).toMatchObject({ mintOut: USDC, minOut });
+    const named = chain.posted.accounts as { address: string; writable: boolean }[];
+    expect(named.map((a) => a.address)).toEqual(
+      expect.arrayContaining([toBase58(accounts.scratchIn), toBase58(accounts.scratchOut)]),
+    );
+    expect(chain.posted).toMatchObject({
+      tokenProgram: toBase58(TOKEN_PROGRAM),
+      tokenProgramOut: toBase58(TOKEN_PROGRAM),
+    });
+    await pool.sync();
+    expect(pool.balances().USDC).toBeGreaterThanOrEqual(Number(minOut) / 1e6);
+  });
+
+  it('goes through a third token where the relayer keeps an account for it, and the form says so', async () => {
+    const between = fromBase58('B7b7k3RZHtMWHUj3jDD87srQD7ae8HnnhZa4DkYBUTUt');
+    const data = new Uint8Array(165);
+    data.set(concatBytes([hexToBytes(USDC), hexToBytes(accounts.scratch)]));
+    data[108] = 1;
+    chain.others.push({ get: (a) => (a === between ? { owner: TOKEN_PROGRAM, data } : null) });
+    const pool = await holding('10');
+    await expect(pool.quoteSwap('SOL', 'RAY', '1')).rejects.toThrow(NO_SOLANA_ROUTE);
+    chain.middles = { [toBase58(USDC)]: [toBase58(between)] };
+    await loadSolanaRelayers();
+    // The answer without that account is still fresh, so only a while later the form asks again.
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 60_000);
+    const quote = (await pool.quoteSwap('SOL', 'RAY', '1'))!;
+    expect(quote.route).toBe('Raydium, through USDC');
+    expect(quote.out).toBeGreaterThan(0);
+    vi.restoreAllMocks();
+  });
+
+  it('is not begun when the price fell below what the person agreed to', async () => {
+    const pool = await holding('10');
+    const { amountOut } = (await pool.quoteSwap('SOL', 'USDC', '2'))!;
+    // Somebody bought most of the USDC meanwhile.
+    const vaults = solUsdc.addresses.filter((a) => solUsdc.get(a)!.owner === TOKEN_PROGRAM);
+    const dollars = vaults.find((a) =>
+      concatBytes([solUsdc.get(a)!.data.slice(0, 32)]).every((b, i) => b === hexToBytes(USDC)[i]),
+    )!;
+    chain.others = [solUsdc.with(dollars, written(64, [0, 0, 0, 1, 0, 0, 0, 0]))];
+    const sent = chain.relayed.length;
+    await expect(
+      pool.swap(
+        { from: 'SOL', to: 'USDC', amount: '2', minOut: least(amountOut), recipients: [] },
+        progress,
+        relay,
+      ),
+    ).rejects.toThrow('The price moved below your minimum, so nothing was swapped.');
+    expect(chain.relayed).toHaveLength(sent);
+    expect(pool.balances().SOL).toBe(9.985);
+  });
+
+  it('says that nothing trades a pair no pool has', async () => {
+    const pool = await holding('10');
+    await expect(pool.quoteSwap('SOL', 'WIF', '1')).rejects.toThrow(NO_SOLANA_ROUTE);
+    expect(await pool.quoteSwap('SOL', 'SOL', '1')).toBeNull();
+  });
+
+  it('says so when a trade is too large for the pools, before it costs anybody more than 5%', async () => {
+    const pool = await holding('10');
+    expect((await pool.quoteSwap('SOL', 'USDC', '1000'))!.out).toBeGreaterThan(0);
+    for (const amount of ['5000', '1000000', '9000000000'])
+      await expect(pool.quoteSwap('SOL', 'USDC', amount)).rejects.toThrow(TOO_LARGE);
+    // Too little to buy one unit of it is no question of size.
+    expect(await pool.quoteSwap('SOL', 'USDC', '0.000000001')).toBeNull();
+  });
+});
+
+describe('a token the pool has never had', () => {
+  const VAULT_FEE = 3_483_648n;
+
+  it('gets its vault with the first swap that buys it, which pays the relayer for that once', async () => {
+    const pool = await holding('10');
+    const params = { from: 'SOL', to: 'USDC', amount: '2', minOut: 1n, recipients: [] };
+    const usual = (await pool.quoteSwap('SOL', 'USDC', '2', 0.002500464))!;
+    const plan = () => pool.planSwap(params, 0.002500464);
+    expect(plan().accountFee).toBe(0);
+    await pool.swap(params, progress, relay);
+    const { feeFromAmount } = decodePayload(chain.relayed.at(-1)!);
+    await pool.sync();
+
+    chain.vaultless.add(USDC);
+    const fresh = await holding('10');
+    const first = (await fresh.quoteSwap('SOL', 'USDC', '2', 0.002500464))!;
+    expect(first.amountOut).toBeLessThan(usual.amountOut);
+    expect(fresh.planSwap(params, 0.002500464).accountFee).toBe(0.003483648);
+    await fresh.swap(params, progress, relay);
+    const paid = decodePayload(chain.relayed.at(-1)!);
+    expect(paid.feeFromAmount).toBe(feeFromAmount + VAULT_FEE);
+    await fresh.sync();
+
+    // Somebody made it meanwhile, which the press finds out.
+    await fresh.quoteSwap('SOL', 'USDC', '1', 0.002500464);
+    chain.vaultless.clear();
+    await fresh.swap({ ...params, amount: '1' }, progress, relay);
+    expect(decodePayload(chain.relayed.at(-1)!).feeFromAmount).toBe(feeFromAmount);
+  });
+
+  it('gets it with the first deposit, in the wallet’s own transaction', async () => {
+    const pool = await holding('1');
+    chain.vaultless.add(PUMP);
+    let sent = new Uint8Array();
+    chain.change = (method, [transaction], honest) => {
+      if (method === 'sendTransaction')
+        sent = Uint8Array.from(atob(transaction), (c) => c.charCodeAt(0));
+      return honest();
+    };
+    await pool.deposits.deposit('PUMP', '5', progress);
+    const calls = callsOf(sent).filter((c) => c.program === CHAIN.program);
+    expect(calls).toHaveLength(2);
+    expect([...calls[0]!.data]).toEqual([1]);
+    expect(calls[0]!.accounts.map((a) => a.address)).toEqual([
+      fromBase58(PAYER),
+      CHAIN.pool,
+      PUMP,
+      accounts.vault(PUMP).vault,
+      accounts.vault(PUMP).token,
+      TOKEN_2022_PROGRAM,
+      `0x${'00'.repeat(32)}`,
+    ]);
+  });
+});
+
+describe('a token of the newer token program', () => {
+  it('goes in from the account that program made for the wallet', async () => {
+    const pool = await holding('1');
+    let sent = new Uint8Array();
+    chain.change = (method, [transaction], honest) => {
+      if (method === 'sendTransaction')
+        sent = Uint8Array.from(atob(transaction), (c) => c.charCodeAt(0));
+      return honest();
+    };
+    await pool.deposits.deposit('PUMP', '5', progress);
+    const call = callsOf(sent).find((c) => c.program === CHAIN.program)!;
+    const named = call.accounts.map((a) => a.address);
+    expect(named).toContain(TOKEN_2022_PROGRAM);
+    expect(named).not.toContain(TOKEN_PROGRAM);
+    expect(named).toContain(tokenAccountOf(fromBase58(PAYER), PUMP, TOKEN_2022_PROGRAM));
+    await pool.sync();
+    expect(pool.balances().PUMP).toBeCloseTo(4.9925, 6);
+  });
+});
