@@ -1,7 +1,7 @@
 import type { PoolEvent } from '@moor/shielded';
 import { GroupBuilder, PIECE_GROUPS, listDigest, piecesOf } from '@moor/shielded/pool-list';
 
-import { eventOf } from './logs';
+import { EVENTS, eventOf } from './logs';
 import type { RawLog } from './logs';
 import { ask, read } from './node';
 import type { Call } from './node';
@@ -97,7 +97,7 @@ async function grow(env: ListEnv, chain: Chain, row: ListRow, tools: Tools): Pro
     return block > row.block || (block === row.block && Number(log.logIndex) > row.log);
   };
   const logs = (await logsOf(chain, from, to, tools)).filter(isNew).sort(byPlace);
-  const taken = wholeBlocks(logs, env.MOST_TRANSACTIONS);
+  const taken = firstOf(logs, env.MOST_TRANSACTIONS);
   await confirm(chain, taken, tools);
 
   const builder = new GroupBuilder(row.groups, row.open ? fromBase64(row.open) : undefined);
@@ -146,28 +146,37 @@ const commitmentOf = (event: PoolEvent) => ('commitment' in event ? [event.commi
 const byPlace = (a: RawLog, b: RawLog) =>
   Number(a.blockNumber) - Number(b.blockNumber) || Number(a.logIndex) - Number(b.logIndex);
 
-/** One request for each contract: nodes search far more blocks for one than for two. */
+/**
+ * One request for each contract: nodes search far more blocks for one than for two. The payouts are asked for in two
+ * ways, since no leaf would tell of one that a node left out, and the relayer's list would differ from then on.
+ */
 async function logsOf(chain: Chain, from: number, to: number, tools: Tools): Promise<RawLog[]> {
   const range = { fromBlock: hex(from), toBlock: hex(to) };
-  const told = await Promise.all(
-    [chain.pool, chain.forwarder].map(async (address) => {
-      const [logs] = await ask(tools.fetch, chain.node, [['eth_getLogs', [{ address, ...range }]]]);
-      return logs as RawLog[];
-    }),
-  );
-  return told.flat();
+  const search = async (filter: object) => {
+    const [logs] = await ask(tools.fetch, chain.node, [['eth_getLogs', [{ ...filter, ...range }]]]);
+    return logs as RawLog[];
+  };
+  const { pool, forwarder: address } = chain;
+  const [moves, passed, payouts] = await Promise.all([
+    search({ address: pool }),
+    search({ address }),
+    search({ address, topics: [PAYOUTS] }),
+  ]);
+  if (wordsOf(passed.filter(({ topics }) => PAYOUTS.includes(topics[0]!))) !== wordsOf(payouts))
+    throw new Trouble('the node gave two answers');
+  return [...moves, ...passed];
 }
+
+const PAYOUTS = [EVENTS.Released, EVENTS.Claimed];
 
 const hex = (n: number) => `0x${n.toString(16)}`;
 
-/** The first blocks that have no more transactions than this together, and always one. */
-function wholeBlocks(logs: readonly RawLog[], most: number): RawLog[] {
+/** The logs of the first so many transactions, cut where one of them ends: a crowded block takes several runs. */
+function firstOf(logs: readonly RawLog[], most: number): RawLog[] {
   const seen = new Set<string>();
-  let end = 0;
   for (const [i, log] of logs.entries()) {
-    if (i > 0 && log.blockNumber !== logs[i - 1]!.blockNumber) end = i;
     seen.add(log.transactionHash);
-    if (seen.size > most && end > 0) return logs.slice(0, end);
+    if (seen.size > most) return logs.slice(0, i);
   }
   return [...logs];
 }

@@ -147,6 +147,32 @@ describe('the list', () => {
     expect((await call('/v1/31337/1/roots/0/5')).status).toBe(200);
   });
 
+  it('hands out whole files, and the last one as long as it was a little while ago', async () => {
+    const signed = (groups: number) =>
+      lists.sql.prepare('UPDATE lists SET signed_groups = ?').run(groups);
+    try {
+      // Nothing that only one builder has said may stay in a cache for a year.
+      signed(16);
+      for (const path of ['groups/0/17', 'roots/0/18', 'pieces/18'])
+        expect((await call(`/v1/31337/1/${path}`)).status, path).toBe(404);
+      // As if the list were far longer than what these ask for: each would be one more file to make.
+      signed(100);
+      for (const path of ['groups/0/16', 'roots/0/18', 'pieces/18'])
+        expect(await error(await call(`/v1/31337/1/${path}`)), path).toEqual({
+          status: 404,
+          error: 'missing',
+        });
+      signed(80);
+      expect((await call('/v1/31337/1/roots/0/18')).status).toBe(200);
+      expect((await call('/v1/31337/1/pieces/18')).status).toBe(200);
+    } finally {
+      signed(18);
+    }
+    for (const path of ['groups/0/018', 'groups/00/18', 'pieces/018', 'roots/0/0018'])
+      expect((await call(`/v1/31337/1/${path}`)).status, path).toBe(404);
+    expect((await call('/v1/31337/01/pieces/18')).status).toBe(404);
+  });
+
   it('has nothing where there is nothing', async () => {
     for (const path of [
       '/v1/1/head',

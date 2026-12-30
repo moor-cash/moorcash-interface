@@ -22,6 +22,8 @@ declare const caches: CacheStorage & { default: Cache };
 /** Groups and roots come in files of so many, from a multiple of it on. The newest file is shorter. */
 const FILE_GROUPS = 64;
 const FILE_ROOTS = 4_096;
+/** How far behind the list a device may be that is still working with an earlier head. */
+const RECENT_GROUPS = 64;
 
 const FOR_GOOD = 'public, max-age=31536000, immutable';
 // A browser asks each time; the edge answers for a while.
@@ -144,13 +146,26 @@ function joined(parts: readonly Uint8Array[]): Uint8Array<ArrayBuffer> {
   return out;
 }
 
-function inFile(first: number, count: number, size: number) {
+async function inFile(env: Env, chain: Chain, first: number, count: number, size: number) {
   if (first % size !== 0 || count < 1 || count > size) throw new Refused('invalid');
+  await upTo(env, chain, first + count, count === size);
+}
+
+/**
+ * Only what both builders have said goes out, since it stays in caches for good. A file that is not whole ends where
+ * the list does, or did a little while ago: any other length would be one more file to make for whoever thinks of it.
+ */
+async function upTo(env: Env, chain: Chain, end: number, isWhole = false) {
+  const { signed_groups: signed = 0 } =
+    (await env.LISTS.prepare('SELECT signed_groups FROM lists WHERE name = ?')
+      .bind(listName(chain))
+      .first<Pick<ListRow, 'signed_groups'>>()) ?? {};
+  if (end > signed || (!isWhole && end < signed - RECENT_GROUPS)) throw new Refused('missing');
 }
 
 /** The length of each group, 4 bytes little-endian, and then the groups. */
 async function groupFile(env: Env, chain: Chain, first: number, count: number) {
-  inFile(first, count, FILE_GROUPS);
+  await inFile(env, chain, first, count, FILE_GROUPS);
   const groups = await column(env, chain, 'rows', first, count);
   const lengths = new DataView(new ArrayBuffer(4 * count));
   groups.forEach((group, i) => lengths.setUint32(4 * i, group.length, true));
@@ -158,11 +173,12 @@ async function groupFile(env: Env, chain: Chain, first: number, count: number) {
 }
 
 async function rootFile(env: Env, chain: Chain, first: number, count: number) {
-  inFile(first, count, FILE_ROOTS);
+  await inFile(env, chain, first, count, FILE_ROOTS);
   return joined(await column(env, chain, 'root', first, count));
 }
 
 async function pieceFile(env: Env, chain: Chain, groups: number) {
+  await upTo(env, chain, groups);
   const pieces = await piecesUpTo(env.LISTS, listName(chain), groups);
   if (pieces === undefined) throw new Refused('missing');
   return joined(pieces);
@@ -222,7 +238,9 @@ async function route(request: Request, env: Env, ctx: Context): Promise<Response
     if (chain) return kept(request, env, ctx, HEAD_CACHING, () => head(env, chain));
   }
   const file =
-    /^GET \/v1\/(\d{1,10})\/(\d{1,4})\/(groups|roots|pieces)\/(\d{1,9})(?:\/(\d{1,4}))?$/.exec(at);
+    /^GET \/v1\/(\d{1,10})\/([1-9]\d{0,3})\/(groups|roots|pieces)\/(0|[1-9]\d{0,8})(?:\/(0|[1-9]\d{0,3}))?$/.exec(
+      at,
+    );
   if (file) {
     const [, id, edition, kind, first, count] = file;
     const chain = chainOf(id!);

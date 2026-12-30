@@ -105,6 +105,22 @@ describe('the list', { timeout: 30_000 }, () => {
     expect(state().block).toBe(end);
   });
 
+  it('takes a crowded block in over several runs', async () => {
+    pool.transactions(3);
+    for (let i = 0; i < 250; i++) pool.transaction({ sameBlock: true });
+    pool.payOut();
+    pool.transactions(3);
+    network.latest = pool.block + CHAIN.settledAfter;
+    for (let i = 0; i < 15; i++) {
+      network.asked.length = 0;
+      await run();
+      const receipts = network.asked.filter((a) => a === 'second eth_getTransactionReceipt');
+      expect(receipts.length).toBeLessThanOrEqual(40);
+    }
+    expect(kept()).toEqual(pool.list().groups);
+    expect(bytes(state().open)).toEqual(pool.list().open);
+  });
+
   it('takes nothing on the word of one node', async () => {
     pool.transactions(5);
     const wrong = pool.logs.find((log) => log.data.length > 1_000)!;
@@ -158,6 +174,26 @@ describe('the list', { timeout: 30_000 }, () => {
     await pass(30);
     expect(bytes(state().open)).toEqual(pool.list().open);
     expect(state().problem).toBeNull();
+  });
+
+  it('takes nothing in while the node leaves out a payout, which no later log would tell', async () => {
+    pool.transactions(3);
+    pool.payOut('Released');
+    pool.transactions(3);
+    for (const lie of [0, 1]) {
+      let asked = 0;
+      network.main = (method, [filter], truth) =>
+        method === 'eth_getLogs' && (filter as { address: string }).address === CHAIN.forwarder
+          ? asked++ % 2 === lie
+            ? []
+            : truth
+          : truth;
+      await pass(5);
+      expect(state()).toMatchObject({ block: 0, problem: 'the node gave two answers' });
+    }
+    network.main = undefined;
+    await pass(5);
+    expect(bytes(state().open)).toEqual(pool.list().open);
   });
 
   it('asks for fewer blocks after an answer that was too much, and for more again later', async () => {

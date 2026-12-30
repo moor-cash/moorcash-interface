@@ -76,7 +76,8 @@ export class Pool {
   #put(logs: ReturnType<typeof logOf>[], sameBlock = false) {
     if (!sameBlock) this.block += 3;
     const blockNumber = numberToHex(this.block);
-    const before = this.logs.slice(-50).filter((log) => log.blockNumber === blockNumber).length;
+    const last = this.logs.at(-1);
+    const before = last?.blockNumber === blockNumber ? Number(last.logIndex) + 1 : 0;
     const transactionHash = this.#noise(32);
     const told = logs.map((log, i) => ({
       ...{ ...log, blockNumber, transactionHash, logIndex: numberToHex(before + i) },

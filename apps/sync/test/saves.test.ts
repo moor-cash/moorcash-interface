@@ -101,6 +101,24 @@ describe('a save', () => {
     expect(await open(idOf(mine))).toEqual(next);
   });
 
+  it('longer than most accounts need gets half of the room', async () => {
+    await put(token(), sealed(1_024));
+    const size = Number(env.SAVES.sql.prepare('PRAGMA page_count').get()!.page_count) * 4_096;
+    env.MOST_BYTES = 1.5 * size;
+    await expect(put(token(), sealed(64))).rejects.toThrow('full');
+    await put(token(), sealed(16));
+  });
+
+  it('does not grow in a full database', async () => {
+    const mine = token();
+    await put(mine, sealed(16));
+    env.MOST_BYTES = 1;
+    await expect(put(mine, sealed(64))).rejects.toThrow('full');
+    const shorter = sealed();
+    await put(mine, shorter);
+    expect(await open(idOf(mine))).toEqual(shorter);
+  });
+
   it('goes after a year in which nobody opened it', async () => {
     const [opened, left] = [token(), token()];
     await put(opened, sealed());

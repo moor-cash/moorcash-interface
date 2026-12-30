@@ -15,6 +15,8 @@ const DAY_MS = 86_400_000;
 /** How closely the last use of a save is known: enough to clear out by, and no diary. */
 const USE_DAYS = 30;
 const YEAR_DAYS = 365;
+/** Most accounts fit in this. Longer saves get half of the room, so nobody fills all of it with a few of them. */
+const USUAL_SAVE = 16 * 1_024;
 /** Cleared out by one run. */
 const MOST_CLEARED = 500;
 
@@ -66,18 +68,19 @@ export async function putSave(env: SaveEnv, body: Uint8Array, now: number): Prom
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', token.slice()));
   const id = Array.from(digest, (b) => b.toString(16).padStart(2, '0')).join('');
   const text = toBase64(sealed);
+  const room = sealed.length > USUAL_SAVE ? env.MOST_BYTES / 2 : env.MOST_BYTES;
   const each = await Promise.allSettled(
-    placesOf(env).map((db) => write(db, id, text, dayOf(now), env.MOST_BYTES)),
+    placesOf(env).map((db) => write(db, id, text, dayOf(now), room)),
   );
   if (each.some((result) => result.status === 'fulfilled' && result.value)) return;
   throw new Refused(each.some(({ status }) => status === 'fulfilled') ? 'full' : 'failed');
 }
 
-/** False when it is new and there is no room for it. */
+/** False when it takes more room than before and there is none. */
 async function write(db: Database, id: string, sealed: string, used: number, most: number) {
   const { meta } = await db
-    .prepare('UPDATE saves SET sealed = ?, used = ? WHERE id = ?')
-    .bind(sealed, used, id)
+    .prepare('UPDATE saves SET sealed = ?, used = ? WHERE id = ? AND length(sealed) >= ?')
+    .bind(sealed, used, id, sealed.length)
     .run();
   if (meta.changes > 0) return true;
   if (meta.size_after > most) return false;
