@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as Onchain from '../src/lib/onchain';
@@ -28,6 +28,9 @@ const state = vi.hoisted(() => ({
   received: [] as { id: string; amount: number; token: string; block: number; older?: boolean }[],
   readsOlder: false,
   waits: 0,
+  held: Object.create(null) as Record<string, Record<string, number>>,
+  lookedUp: [] as string[],
+  slowHeld: null as Promise<void> | null,
 }));
 
 vi.mock('../src/lib/onchain', async (importOriginal) => {
@@ -142,6 +145,14 @@ vi.mock('../src/private/localPool', () => ({
   },
 }));
 
+vi.mock('../src/private/lastSeen', () => ({
+  heldHere: async (chain: { id: string }) => {
+    state.lookedUp.push(chain.id);
+    if (state.slowHeld) await state.slowHeld;
+    return state.held[chain.id];
+  },
+}));
+
 vi.mock('../src/lib/lastWallet', () => ({
   hasLastWallet: () => true,
   lastWalletAccount: () =>
@@ -184,6 +195,7 @@ function Probe() {
       <span data-testid="seen">
         {JSON.stringify(s.seenByChain, (_, v: unknown) => v || undefined)}
       </span>
+      <span data-testid="spendable">{String(s.unlocked || !!s.localPool)}</span>
       <span data-testid="older">{s.readingOlder?.join(',')}</span>
       <span data-testid="kinds">{s.allActivity.map((a) => a.kind).join(',')}</span>
       <span data-testid="news">{String(news)}</span>
@@ -235,6 +247,9 @@ beforeEach(() => {
     received: [],
     readsOlder: false,
     waits: 0,
+    held: {},
+    lookedUp: [],
+    slowHeld: null,
   });
   localStorage.clear();
   (window as unknown as { ethereum: unknown }).ethereum = wallet;
@@ -605,11 +620,53 @@ describe('what was held when a chain was last read', () => {
     expect(text('chains')).toBe('');
     tell('robinhood', 4);
     expect(seen()).toBe('{"robinhood":{"ETH":4}}');
+    // Something to look at: no form can spend before the chain was read to its end.
+    expect(text('spendable')).toBe('false');
     await open();
     await waitFor(() => expect(text('chains')).toBe('base,robinhood'));
+    expect(text('spendable')).toBe('true');
     expect(seen()).toBe('{}');
     // It can come in late, from the server.
     tell('robinhood', 3);
+    expect(seen()).toBe('{}');
+  });
+
+  it('is there for the other chains before the first one is in', async () => {
+    state.held = { base: { ETH: 7 }, robinhood: { ETH: 9 } };
+    const open = await opening();
+    await waitFor(() => expect(seen()).toBe('{"base":{"ETH":7}}'));
+    // Not opened for that, and the chain on screen tells its own.
+    expect(state.seen.has('base')).toBe(false);
+    expect(state.lookedUp).toEqual(['base']);
+    await open();
+    await waitFor(() => expect(text('chains')).toBe('base,robinhood'));
+    expect(seen()).toBe('{}');
+  });
+
+  it('does not stay for the other chains when the first one cannot be opened', async () => {
+    state.held = { base: { ETH: 7 } };
+    const open = await opening();
+    await waitFor(() => expect(seen()).toBe('{"base":{"ETH":7}}'));
+    state.fails = true;
+    await open();
+    await waitFor(() => expect(seen()).toBe('{}'));
+  });
+
+  it('does not come late for another chain, over its balance or after a lock', async () => {
+    state.held = { base: { ETH: 7 } };
+    let tellHeld = () => {};
+    state.slowHeld = new Promise<void>((resolve) => (tellHeld = resolve));
+    const open = await opening();
+    await open();
+    await waitFor(() => expect(text('chains')).toBe('base,robinhood'));
+    await act(() => Promise.resolve(tellHeld()));
+    expect(seen()).toBe('{}');
+    cleanup();
+    state.slowHeld = new Promise<void>((resolve) => (tellHeld = resolve));
+    state.seen.clear();
+    await opening();
+    fireEvent.click(screen.getByRole('button', { name: 'Lock' }));
+    await act(() => Promise.resolve(tellHeld()));
     expect(seen()).toBe('{}');
   });
 

@@ -5,7 +5,7 @@ import { deriveShieldedKeys, evmChain, tokenAssetId } from '@moor/shielded';
 import type * as Shielded from '@moor/shielded';
 import type { ScanState } from '@moor/shielded';
 import type { PoolChain } from '../src/lib/poolChains';
-import { balancesIn, lastSeen, newestSeen } from '../src/private/lastSeen';
+import { balancesIn, heldHere, lastSeen, newestSeen } from '../src/private/lastSeen';
 
 const { kept, opened, close } = vi.hoisted(() => {
   const kept: { state?: unknown } = {};
@@ -24,6 +24,13 @@ vi.mock('@moor/shielded', async (original) => ({
   },
 }));
 
+const root = new Uint8Array(64).fill(1);
+const sealed = vi.hoisted(() => ({ for: '' }));
+vi.mock('../src/private/keyRootSession', () => ({
+  loadKeyRoot: (_: number, account: string) =>
+    Promise.resolve(account === sealed.for ? new Uint8Array(64).fill(1) : null),
+}));
+
 const POOL = `0x${'11'.repeat(20)}` as const;
 const USDG = `0x${'33'.repeat(20)}` as const;
 const chain = {
@@ -33,7 +40,7 @@ const chain = {
 const here = evmChain(4_663);
 const eth = nativeAssetId(here.chainFamily, here.chainId);
 const usdg = tokenAssetId(here, USDG);
-const options = { keys: deriveShieldedKeys(new Uint8Array(64).fill(1), here), pool: POOL };
+const options = { keys: deriveShieldedKeys(root, here), pool: POOL };
 
 const holding = (...notes: [value: bigint, assetId: bigint, spent?: boolean][]) =>
   ({
@@ -66,6 +73,18 @@ describe('what the last visit left of a private balance', () => {
     const state = holding(...(notes as Parameters<typeof holding>));
     expect(balancesIn(state, chain)).toEqual({ ETH: 1.5, USDG: 2.5 });
     expect(balancesIn(holding(), chain)).toEqual({ ETH: 0, USDG: 0 });
+  });
+
+  it('is read for an account whose root is sealed here, without its wallet', async () => {
+    const account = '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266';
+    kept.state = holding([10n ** 18n, eth]);
+    expect(await heldHere(chain, account)).toBeUndefined();
+    expect(opened).toEqual([]);
+    sealed.for = account;
+    expect(await heldHere(chain, account.toLowerCase())).toEqual({ ETH: 1, USDG: 0 });
+    expect(opened).toEqual([options]);
+    kept.state = undefined;
+    expect(await heldHere(chain, account)).toBeUndefined();
   });
 
   it('is told as each reading comes in, unless one before it knew more', () => {

@@ -1,8 +1,11 @@
-import { IndexedDbStore } from '@moor/shielded';
+import { deriveShieldedKeys, evmChain, IndexedDbStore } from '@moor/shielded';
 import type { IndexedDbStoreOptions, ScanState } from '@moor/shielded';
+import { getAddress } from 'viem';
 
 import type { PoolChain } from '../lib/poolChains';
 import { fromUnits } from '../lib/units';
+import { keyRootChainId } from './keyRootChain';
+import { loadKeyRoot } from './keyRootSession';
 import type { LocalBalances } from './localPool';
 import { assetsOf } from './poolTokens';
 
@@ -49,4 +52,16 @@ export async function lastSeen(
   } finally {
     store.close();
   }
+}
+
+/** What an account held by that scan, on a chain that is not being opened yet. Undefined before it signed here. */
+export async function heldHere(
+  chain: PoolChain,
+  owner: string,
+): Promise<LocalBalances | undefined> {
+  const root = await loadKeyRoot(keyRootChainId(chain), getAddress(owner));
+  if (!root) return undefined;
+  const keys = deriveShieldedKeys(root, evmChain(chain.chainId));
+  const state = await lastSeen({ keys, pool: chain.pool });
+  return state && balancesIn(state, chain);
 }

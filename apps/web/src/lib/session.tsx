@@ -908,10 +908,32 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         inFlight.current[place] = run;
         return run;
       };
+      // What the others held last needs no node, so it does not wait for the first one to open.
+      const notBegun = new Set(
+        poolChainIds.filter(
+          (id) =>
+            id !== first && !opened.current.has(id) && !inFlight.current[`${id} ${settings.rpc}`],
+        ),
+      );
+      import('../private/lastSeen')
+        .then(({ heldHere }) =>
+          [...notBegun].forEach((id) => {
+            heldHere(poolChain(id)!, owner).then(
+              (held) => {
+                if (held && notBegun.has(id) && wanted())
+                  setSeen((all) => ({ ...all, [id]: { ...ZERO, ...held } }));
+              },
+              () => undefined,
+            );
+          }),
+        )
+        .catch(() => undefined);
       // The chain on screen first: it asks for the signature if this browser holds no sealed root.
       if (!opened.current.has(first))
         await keepPage(openOne(first, ask)).catch((e: unknown) => {
           arrived();
+          if (epoch.current === started) notBegun.forEach((id) => setSeen(without(id)));
+          notBegun.clear();
           throw e;
         });
       // The rest open from that root in the background. Only chains that share the root, and only while it is
@@ -923,6 +945,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
               id !== first && !opened.current.has(id) && keyRootChainId(poolChain(id)!) === home,
           )
         : [];
+      // From here on each tells what it held by itself.
+      notBegun.clear();
       void Promise.allSettled(rest.map((id) => openOne(id, false))).then(arrived);
     },
     [account, settings.rpc, showLocal, readPaidNames, tellWaiting, closePool],

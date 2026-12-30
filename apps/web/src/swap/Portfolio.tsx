@@ -1214,7 +1214,7 @@ export function Portfolio({
           : pubTotal + privTotal;
   // The private view has nothing to show until the pool is live here and the balance is opened.
   const privateBlocked = scope === 'private' && (!selPrivate || !unlocked);
-  const totalWaits = scope !== 'public' && selPrivate && privateComing;
+  const totalWaits = scope !== 'public' && selPrivate && (privateComing || reopening);
   const showFigures = !loading && !privateBlocked && !totalWaits && total !== null;
   /** What to say of the private figures as long as the chain has not had its last word. */
   const unsettled = !selPrivate

@@ -8,7 +8,7 @@ import type * as Session from '../src/lib/session';
 const now = vi.hoisted(() => {
   const older: string[] = [];
   const seen: Record<string, Record<string, number>> = {};
-  return { older, seen, hidden: false };
+  return { older, seen, hidden: false, deposits: false };
 });
 vi.mock('../src/lib/session', async (original) => {
   const real = await original<typeof Session>();
@@ -20,6 +20,10 @@ vi.mock('../src/lib/session', async (original) => {
         ...session,
         chain: 'robinhood',
         connected: true,
+        unlocked: false,
+        deposits: now.deposits
+          ? { chain: 'robinhood', loadProver: () => Promise.resolve(), dropAhead: () => undefined }
+          : null,
         readingOlder: now.older,
         seenByChain: now.seen,
         settings: { ...session.settings, hideBalances: now.hidden },
@@ -31,6 +35,7 @@ vi.mock('../src/lib/session', async (original) => {
 
 const { SessionProvider } = await import('../src/lib/session');
 const { FormWaiting, PrivateGate, PrivateSend } = await import('../src/swap/PrivatePanel');
+const { PrivateDeposit } = await import('../src/swap/PrivateDeposit');
 const { PrivateSwap } = await import('../src/swap/PrivateSwap');
 const { PrivateWithdraw } = await import('../src/swap/PrivateWithdraw');
 const { CHECKING_OLDER } = await import('../src/swap/OlderPayments');
@@ -69,6 +74,18 @@ describe('the card while a private balance opens', () => {
     expect(textOf(Card)).toContain('Last private balance: 0.071 ETH, 40 USDG. Updating…');
     now.hidden = true;
     expect(textOf(Card)).toContain('Last private balance: ••••. Updating…');
+  });
+
+  it('says it on the deposit form too, which can be used meanwhile', () => {
+    now.hidden = false;
+    now.seen = { robinhood: { USDG: 40 } };
+    now.deposits = true;
+    expect(textOf(PrivateDeposit)).toContain(
+      'Last private balance: 40 USDG. Updating… You can deposit now.',
+    );
+    now.seen = {};
+    expect(textOf(PrivateDeposit)).toContain('Your private balance is still loading.');
+    now.deposits = false;
   });
 
   it('counts the tokens it does not name', () => {

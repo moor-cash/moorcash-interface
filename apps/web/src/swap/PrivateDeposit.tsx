@@ -17,6 +17,7 @@ import { usePoolLive } from '../lib/pool';
 import { useSession, type NewActivity } from '../lib/session';
 import { useChainReset } from '../lib/useChainReset';
 import { sanctionsBlock, useSanctions } from '../lib/sanctions';
+import { LastSeen } from './LastSeen';
 import { localToken, useLocalAction, useProvingFiles } from '../lib/localAction';
 import { Well } from '../components/Well';
 import { Reveal } from '../components/Presence';
@@ -161,10 +162,15 @@ export function PrivateDeposit() {
         </TradeSummary>
       </Reveal>
       <Reveal show={!unlocked && !!local.deposits}>
-        <p className="rate__note" role="status">
-          Your private balance is still loading. You can deposit now, and it shows here once
-          everything is read.
-        </p>
+        <LastSeen
+          then="You can deposit now."
+          otherwise={
+            <p className="rate__note" role="status">
+              Your private balance is still loading. You can deposit now, and it shows here once
+              everything is read.
+            </p>
+          }
+        />
       </Reveal>
       <ActionButton
         label={action.label}

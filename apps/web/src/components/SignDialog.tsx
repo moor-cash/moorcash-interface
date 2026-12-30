@@ -6,6 +6,7 @@ import { Overlay } from './Overlay';
 import { FadeRow, Swap } from './Presence';
 import { isUserRejection } from '../lib/onchain';
 import { useSession } from '../lib/session';
+import { useLastBalance } from '../swap/lastBalance';
 import { OpenSign, OpenTab } from '../swap/connect';
 import '../ux-sign.css';
 
@@ -138,6 +139,7 @@ function SignBody({
 }) {
   const failed = !!error;
   const canDeposit = !!onDeposit;
+  const last = useLastBalance();
   const [long, setLong] = useState(false);
   useEffect(() => {
     if (!canDeposit) return;
@@ -174,6 +176,9 @@ function SignBody({
             </p>
           )}
         </Swap>
+        <FadeRow show={!failed && !!last} className="sigdlg__last">
+          {last}
+        </FadeRow>
         <FadeRow show={failed} className="sigdlg__retry">
           <button type="button" className="act act--primary" onClick={onRetry}>
             Try again

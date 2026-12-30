@@ -565,6 +565,24 @@ describe('portfolio dashboard', () => {
     name.on = false;
   });
 
+  it('gives no total of both sides while a private balance signed for before is opening', () => {
+    name.on = true;
+    session.publicByChain = Object.fromEntries(
+      CHAINS.map((c) => [c.id, { ...ZERO_BALANCES, USDC: 1 }]),
+    );
+    const figure = () => document.querySelector('.pfd__figure');
+    renderPage();
+    // Locked: the public side is all there is to tell.
+    expect(figure()).toHaveTextContent('$4.00');
+    cleanup();
+    session.reopening = true;
+    renderPage();
+    expect(figure()).not.toHaveTextContent('$');
+    expect(figure()?.querySelector('.skel')).not.toBeNull();
+    fireEvent.click(screen.getByRole('radio', { name: 'Public' }));
+    expect(figure()).toHaveTextContent('$4.00');
+  });
+
   it('shows neither the sample nor a guest while the wallet of the last visit is picked up', () => {
     name.on = true;
     session.connected = false;

@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { domAnimation, LazyMotion } from 'motion/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -14,9 +14,13 @@ const session = {
   chain: 'local',
   opening: null as 'reading' | 'silent' | 'checking' | null,
   deposits: null as object | null,
+  seenByChain: {} as Record<string, Record<string, number>>,
 };
 
-vi.mock('../src/lib/session', () => ({ useSession: () => session }));
+vi.mock('../src/lib/session', () => ({
+  useSession: () => session,
+  useMask: () => (text: string) => text,
+}));
 vi.mock('../src/lib/pool', async (importOriginal) => {
   const real = await importOriginal<typeof Pool>();
   return { ...real, usePoolLive: () => true };
@@ -71,10 +75,29 @@ beforeEach(() => {
   session.unlocked = false;
   session.opening = null;
   session.deposits = null;
+  session.seenByChain = {};
   session.openLocal.mockReset();
 });
 
 describe('sign dialog', () => {
+  it('says what was held last once that is known, and nothing of it before', async () => {
+    const answer = walletRequest();
+    session.opening = 'reading';
+    renderWith();
+    press();
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).not.toHaveTextContent('Last private balance');
+    session.seenByChain = { base: { ETH: 3 }, local: { ETH: 0.5 } };
+    cleanup();
+    const second = walletRequest();
+    renderWith();
+    press();
+    expect(await screen.findByRole('dialog')).toHaveTextContent('Last private balance: 0.5 ETH');
+    expect(screen.getByRole('dialog')).toHaveTextContent('Reading your private balance');
+    await settle(() => second().resolve());
+    void answer;
+  });
+
   it('asks the wallet in a dialog over the page and closes itself once the balance is open', async () => {
     const answer = walletRequest();
     renderWith();
