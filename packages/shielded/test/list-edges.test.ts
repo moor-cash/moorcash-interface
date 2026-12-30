@@ -15,6 +15,7 @@ import type {
   NodesDisagreeError,
   PoolEvent,
   PreparedTransaction,
+  ScannerOptions,
   ShieldedStore,
   Witness,
 } from '../src/index';
@@ -316,6 +317,24 @@ describe('reading by the short list', { timeout: 60_000 }, () => {
       expect(story(again)).toEqual(await inFull(source, bob));
     });
 
+    it('another node that is slow, goes on saving what it confirms, and writes down once it is through', async () => {
+      let answer!: () => void;
+      const slow = new Promise<void>((resolve) => (answer = resolve));
+      const { source, session } = await twoNodes(slow);
+      const store = new MemoryStore();
+      const { scanner } = await session(store);
+      source.strangers([5]);
+      await scanner.sync();
+      const { nextBlock, unconfirmed } = (await store.load())!;
+      expect(nextBlock).toBe(source.block + 1n);
+      expect(unconfirmed!.length).toBeGreaterThan(200);
+      answer();
+      await vi.waitFor(async () => {
+        await scanner.sync();
+        expect((await store.load())!.unconfirmed).toBeUndefined();
+      });
+    });
+
     it('another node that says nothing at all, saves what there is and what is left to ask with it', async () => {
       const { source, list } = await paidPool();
       for (let i = 0; i < 6; i++) source.strangers([5]);
@@ -349,9 +368,149 @@ describe('reading by the short list', { timeout: 60_000 }, () => {
       answer();
       await vi.waitFor(() => expect(scanner.sync()).rejects.toMatchObject({ taken: true }), 20_000);
       expect(scanner.notes()).toEqual([]);
-      const { notes, unconfirmed } = (await store.load())!;
-      expect(notes).toEqual([]);
-      expect(unconfirmed ?? []).toEqual([]);
+      expect(await store.load()).toBeUndefined();
+    });
+
+    describe('and what a session leaves unasked', () => {
+      const wrongly = (e: PoolEvent) => (e.type === 'nullifier' ? { ...e, nullifier: 5n } : e);
+      const lacking: Witness = () => Promise.resolve(new Map());
+
+      /** A pool read by the list and saved, while another node had none of its transactions. */
+      async function saved() {
+        const { source, list } = await paidPool();
+        const telling =
+          (say = (e: PoolEvent) => e): Witness =>
+          (asked) => {
+            const of = (hash: Hex) => source.log.filter((e) => e.transactionHash === hash).map(say);
+            return Promise.resolve(new Map(asked.map((hash) => [hash, of(hash)])));
+          };
+        const indexedDB = new IDBFactory();
+        const open = () => IndexedDbStore.open({ keys: bob, pool: PAYEE, indexedDB });
+        const session = async (witness?: Witness, more: Partial<ScannerOptions> = {}) =>
+          scan(source, bob, {
+            ...(await listOptions(bob, list)),
+            source: witnessedSource(asNode(source), () => (witness ? [witness] : [])),
+            store: await open(),
+            ...more,
+          });
+        await session(lacking);
+        const waiting = (await (await open()).load())!.unconfirmed!;
+        expect(waiting.length).toBeGreaterThan(200);
+        return { source, list, open, session, telling, waiting };
+      }
+
+      it('is still to be asked after one with a node of the user’s own', async () => {
+        const { open, session, waiting } = await saved();
+        const { scanner } = await session();
+        await scanner.sync();
+        expect((await (await open()).load())!.unconfirmed).toEqual(waiting);
+      });
+
+      it('goes with all that was made of it when it turns out wrong, also when the list stops coming then', async () => {
+        const { source, list, session, telling } = await saved();
+        source.strangersTo(8 * GROUP_LEAVES + 40);
+        await list.follow(source);
+        // The other node speaks while the groups come in, and from then on there is no list any more.
+        let speak!: () => void;
+        const spoken = new Promise<void>((resolve) => (speak = resolve));
+        let isFirst = true;
+        const other: Witness = async (asked) => {
+          const answer = isFirst ? telling(wrongly) : telling();
+          isFirst = false;
+          await spoken;
+          return answer(asked);
+        };
+        const groups = list.groups.bind(list);
+        vi.spyOn(list, 'groups').mockImplementation(async (first, count) => {
+          const files = await groups(first, count);
+          speak();
+          await new Promise((resolve) => setTimeout(resolve, 100));
+          return files;
+        });
+        const head = await list.head();
+        vi.spyOn(list, 'head').mockRejectedValue(new Error('down')).mockResolvedValueOnce(head);
+        const whole = await inFull(source, bob);
+        const { scanner } = await session(other);
+        expect(story(scanner)).toEqual(whole);
+        // What was saved then opens as it should.
+        expect(story((await session(telling())).scanner)).toEqual(whole);
+      });
+
+      it('does not keep newer blocks from being saved, also when reading by the list broke off', async () => {
+        const { source, list, open, session, telling, waiting } = await saved();
+        const old = new Set(source.log.map((e) => e.transactionHash));
+        const other: Witness = (asked) => (old.has(asked[0]) ? lacking : telling())(asked);
+        const { scanner } = await session(other);
+        source.strangersTo(8 * GROUP_LEAVES + 40);
+        await list.follow(source);
+        list.asked.length = 0;
+        const events = source.events.bind(source);
+        const broken = vi.spyOn(source, 'events').mockImplementation((from, to) => {
+          if (to === source.block) return Promise.reject(new Error('no answer'));
+          return events(from, to);
+        });
+        await expect(scanner.sync()).rejects.toThrow('no answer');
+        expect(list.asked.some((what) => what.startsWith('groups'))).toBe(true);
+
+        broken.mockRestore();
+        list.down = true;
+        await scanner.sync();
+        const { nextBlock, unconfirmed } = (await (await open()).load())!;
+        expect(nextBlock).toBe(source.block + 1n);
+        expect(unconfirmed).toEqual(waiting);
+      });
+
+      it('stays when it is something else that turns out wrong', async () => {
+        const { source, open, session, telling, waiting } = await saved();
+        const old = new Set(source.log.map((e) => e.transactionHash));
+        let say = lacking;
+        const { scanner } = await session((asked) => (old.has(asked[0]) ? lacking : say)(asked));
+        source.strangers([5]);
+        await scanner.sync();
+        say = telling(wrongly);
+        const refused = () => expect(scanner.sync()).rejects.toMatchObject({ taken: true });
+        await vi.waitFor(refused, { timeout: 15_000, interval: 500 });
+        expect(scanner.balance(usdcAsset)).toBe(7n);
+        expect((await (await open()).load())!.unconfirmed).toEqual(waiting);
+      });
+
+      it('takes the balance back at once when it turns out wrong, also when the store cannot be emptied', async () => {
+        const { open, session, telling, waiting } = await saved();
+        const store = await open();
+        vi.spyOn(store, 'refuse').mockRejectedValue(new Error('the disk is gone'));
+        const onDoubt = vi.fn();
+        const { scanner } = await session(telling(wrongly), { store, onDoubt });
+        await vi.waitFor(() => expect(onDoubt).toHaveBeenCalled());
+        await expect(scanner.sync()).rejects.toMatchObject({ taken: true });
+        expect((await store.load())!.unconfirmed).toEqual(waiting);
+      });
+    });
+
+    it('a list that stops coming, holds back what the chain tells again until it is confirmed', async () => {
+      const { source, list } = await paidPool();
+      const store = new MemoryStore();
+      const silent: Witness = () => Promise.reject(new Error('no answer'));
+      const options = await listOptions(bob, list);
+      const node = asNode(source);
+      let reads = 0;
+      const { scanner } = await scan(source, bob, {
+        ...options,
+        ...{ store, pageSize: 40n },
+        source: witnessedSource(
+          {
+            ...node,
+            // The blocks after the list do not come at first, so that all is read from the chain.
+            isKnownRoot: (root) =>
+              reads++ < 2 ? Promise.resolve(false) : source.isKnownRoot(root),
+          },
+          () => [silent],
+        ),
+      });
+      expect(scanner.balance(usdcAsset)).toBe(7n);
+      const state = await store.load();
+      const first = source.log[0]!.blockNumber;
+      // Either it is not saved, or it is written down that it waits.
+      if (state && state.nextBlock > first) expect(state.unconfirmed?.length).toBeGreaterThan(0);
     });
 
     it('a node that another one contradicts later, drops what it gave', async () => {

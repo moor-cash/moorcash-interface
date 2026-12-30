@@ -411,21 +411,40 @@ export class IndexedDbStore implements ShieldedStore {
     await this.write([...tree, rest], state.list, state.unconfirmed ?? []);
   }
 
-  async confirm(transactions: readonly Hex[]): Promise<void> {
+  async confirm(told: readonly Unconfirmed[]): Promise<void> {
     const tx = this.begin(META, 'readwrite');
     const record = await request<unknown>(tx.objectStore(META).get('unconfirmed'));
     if (record !== undefined) {
-      this.putUnconfirmed(tx, without(this.openUnconfirmed(record), transactions));
+      this.putUnconfirmed(tx, without(this.openUnconfirmed(record), told));
     }
     await transactionDone(tx);
   }
 
+  async refuse(told: readonly Unconfirmed[]): Promise<void> {
+    const tx = this.begin(ALL_STORES, 'readwrite');
+    const record = await request<unknown>(tx.objectStore(META).get('unconfirmed'));
+    const waiting = record === undefined ? [] : this.openUnconfirmed(record);
+    const isMeant = (without(waiting, told)?.length ?? 0) < waiting.length;
+    if (isMeant) {
+      this.clear(tx);
+      tx.objectStore(META).delete('scan');
+    }
+    await transactionDone(tx);
+    if (isMeant) this.scan = undefined;
+  }
+
+  /** Everything the scan found. The place it got to is for the caller to change. */
+  private clear(tx: IDBTransaction): void {
+    for (const name of ALL_STORES) if (name !== META) tx.objectStore(name).clear();
+    this.putUnconfirmed(tx);
+  }
+
   private openUnconfirmed(record: unknown): Unconfirmed[] {
     const text = decoder.decode(this.open(META, 'unconfirmed', record));
-    return (JSON.parse(text) as [Hex, string, Hex][]).map(([transaction, block, story]) => ({
-      transaction,
-      block: BigInt(block),
-      story,
+    const entries = JSON.parse(text) as [Hex, string, Hex, string?][];
+    return entries.map(([transaction, block, story, teller]) => ({
+      ...{ transaction, block: BigInt(block), story },
+      ...(teller !== undefined && { teller }),
     }));
   }
 
@@ -435,7 +454,10 @@ export class IndexedDbStore implements ShieldedStore {
       meta.delete('unconfirmed');
       return;
     }
-    const entries = unconfirmed.map((one) => [one.transaction, one.block.toString(), one.story]);
+    const entries = unconfirmed.map(({ transaction, block, story, teller }) => [
+      ...[transaction, block.toString(), story],
+      ...(teller === undefined ? [] : [teller]),
+    ]);
     meta.put(
       this.seal(META, 'unconfirmed', encoder.encode(JSON.stringify(entries))),
       'unconfirmed',
@@ -463,7 +485,7 @@ export class IndexedDbStore implements ShieldedStore {
     }
     const fresh = unconfirmed !== undefined;
     if (fresh) {
-      for (const name of ALL_STORES) if (name !== META) tx.objectStore(name).clear();
+      this.clear(tx);
       this.putUnconfirmed(tx, unconfirmed);
     }
     let scan: Scan = { nextBlock: 0n, leafCount: fresh ? 0 : (this.scan?.leafCount ?? 0) };

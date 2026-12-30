@@ -181,14 +181,15 @@ describe('a source that another node confirms', () => {
   it('never takes the word of a node for its own', async () => {
     const itself = knowing(history(3));
     const other = knowing([]);
-    const told = new WeakSet<readonly PoolEvent[]>();
+    const told = new WeakMap<readonly PoolEvent[], string>();
     const { source, events } = reading(history(3));
     events.mockImplementation(() => {
       const answer = history(3);
-      told.add(answer);
+      told.set(answer, 'itself');
       return Promise.resolve(answer);
     });
-    const checked = witnessedSource(source, (of) => (told.has(of) ? [other] : [itself]));
+    const besides = (teller?: string) => (teller === 'itself' ? [other] : [itself]);
+    const checked = witnessedSource(source, besides, { tellerOf: (events) => told.get(events) });
     await checked.events(1n, 9n);
     await vi.advanceTimersByTimeAsync(10_000);
     await checked.recheck(10n);
@@ -302,6 +303,18 @@ describe('a source that another node confirms', () => {
       expect(node).toHaveBeenCalledTimes(asked);
     });
 
+    it('does not count the time in which it says nothing', async () => {
+      const node = silent();
+      const checked = witnessedSource(reading(history(3)).source, () => [node]);
+      await checked.events(1n, 9n);
+      await scanning(checked, 15 * 60_000);
+      node.mockImplementation(knowing(history(2)));
+      await scanning(checked, 5 * 60_000 + 30_000);
+      expect(checked.unconfirmedFrom).toBe(3n);
+      await scanning(checked, 12 * 60_000);
+      expect(checked.unconfirmedFrom).toBeUndefined();
+    });
+
     it('finds out that it is told otherwise minutes later', async () => {
       const { node, checked } = await behind();
       await scanning(checked, 120_000);
@@ -327,6 +340,8 @@ describe('a source that another node confirms', () => {
       expect(other).toHaveBeenCalledTimes(1);
       expect(source.unconfirmed().map((one) => one.block)).toEqual([1n, 2n, 3n]);
       // What was found in them may be saved, as long as that goes with it.
+      expect(source.unconfirmedFrom).toBe(1n);
+      source.askAbout(source.unconfirmed());
       expect(source.unconfirmedFrom).toBeUndefined();
       expect(await source.recheck(10n)).toBe(true);
     });
@@ -352,11 +367,89 @@ describe('a source that another node confirms', () => {
       expect(contradicted.unconfirmed().map((one) => one.block)).toEqual([2n]);
       expect(contradicted.unconfirmedFrom).toBe(2n);
       expect(await contradicted.recheck(10n)).toBe(false);
+      expect(contradicted.refused().map((one) => one.block)).toEqual([2n]);
+      expect(contradicted.told(left).map((one) => one.block)).toEqual([1n, 3n]);
+      contradicted.heeded(contradicted.refused());
+      expect(await contradicted.recheck(10n)).toBe(true);
       expect(contradicted.unconfirmed()).toEqual([]);
+    });
 
+    it('keeps what was left to ask where there is nobody to ask', async () => {
+      const first = witnessedSource(reading(history(3)).source, () => [never()]);
+      (await first.listed(1n, 9n)).askLater();
+      const left = structuredClone(first.unconfirmed());
       const alone = witnessedSource(reading(history(3)).source, () => []);
       alone.askAbout(left);
-      expect(alone.unconfirmed()).toEqual([]);
+      expect(await alone.recheck(10n)).toBe(true);
+      await flush();
+      expect(alone.unconfirmed()).toEqual(left);
+      expect(alone.told(left)).toEqual([]);
+      // It is written down already, so nothing newer has to wait for it.
+      expect(alone.unconfirmedFrom).toBeUndefined();
+    });
+
+    it('does not have a node confirm in a later session what it told itself', async () => {
+      const spare = knowing(wrong());
+      const main = silent();
+      const besides = (teller?: string) => (teller === 'spare' ? [main] : [main, spare]);
+      const first = witnessedSource(reading(wrong()).source, besides, { tellerOf: () => 'spare' });
+      (await first.listed(1n, 9n)).askLater();
+      const left = structuredClone(first.unconfirmed());
+
+      const next = witnessedSource(reading(history(3)).source, besides, { tellerOf: () => 'main' });
+      next.askAbout(left);
+      await next.recheck(10n);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(spare).not.toHaveBeenCalled();
+      expect(next.told(left)).toEqual([]);
+      main.mockImplementation(knowing(history(3)));
+      await vi.advanceTimersByTimeAsync(40_000);
+      await next.recheck(10n);
+      await flush();
+      expect(next.refused().map((one) => one.block)).toEqual([2n]);
+    });
+
+    it('goes by what was told, not by which transaction it was', async () => {
+      const first = witnessedSource(reading(wrong()).source, () => [never()]);
+      (await first.listed(1n, 9n)).askLater();
+      const left = structuredClone(first.unconfirmed());
+
+      // The same payment is read again and told right this time, and it is that which gets confirmed.
+      const other = knowing(history(3));
+      const next = witnessedSource(reading(history(3)).source, () => [other]);
+      next.askAbout(left);
+      expect(await next.events(1n, 9n)).toEqual(history(3));
+      expect(next.told(left).map((one) => one.block)).toEqual([1n, 3n]);
+      expect(next.unconfirmed().map((one) => one.block)).toEqual([2n]);
+      await next.recheck(10n);
+      await flush();
+      expect(next.refused()).toEqual([left[1]]);
+      expect(await next.recheck(10n)).toBe(false);
+    });
+
+    it('holds back what is read again without the word of another node', async () => {
+      const source = witnessedSource(reading(history(3)).source, () => [silent()]);
+      (await source.listed(1n, 9n)).askLater();
+      await flush();
+      expect(source.unconfirmedFrom).toBe(1n);
+      source.askAbout(source.unconfirmed());
+      expect(source.unconfirmedFrom).toBeUndefined();
+      await source.events(2n, 2n);
+      expect(source.unconfirmedFrom).toBe(1n);
+      // The store was emptied: nothing is written down any more.
+      source.askAbout([]);
+      expect(source.unconfirmedFrom).toBe(1n);
+    });
+
+    it('says at once when something written down is told otherwise', async () => {
+      const first = witnessedSource(reading(history(3)).source, () => [never()]);
+      (await first.listed(1n, 9n)).askLater();
+      const onRefused = vi.fn();
+      const next = witnessedSource(reading(history(3)).source, () => [knowing(wrong())]);
+      next.askAbout(structuredClone(first.unconfirmed()), onRefused);
+      await next.recheck(10n);
+      await flush();
+      expect(onRefused).toHaveBeenCalledTimes(1);
     });
 
     it('is done with them once they are confirmed', async () => {
@@ -376,8 +469,11 @@ describe('a source that another node confirms', () => {
       // Whoever would save it has to know before the next scan asks.
       expect(source.unconfirmedFrom).toBe(2n);
       expect(await source.recheck(10n)).toBe(false);
-      expect(source.unconfirmedFrom).toBeUndefined();
       expect(onDispute).toHaveBeenCalledTimes(1);
+      // It stays so until whoever used it has thrown it away.
+      expect(await source.recheck(10n)).toBe(false);
+      source.heeded(source.refused());
+      expect(source.unconfirmedFrom).toBeUndefined();
       expect(await source.recheck(10n)).toBe(true);
       await expect(over(source.listed(1n, 9n))).rejects.toBeInstanceOf(NodesDisagreeError);
     });

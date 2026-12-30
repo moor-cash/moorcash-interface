@@ -222,14 +222,14 @@ function poolHistory(chain: PoolChain, rpcUrl: string) {
       forwarder,
     ),
   }));
-  const besides = (teller: string | null) =>
-    witnesses.filter(({ url }) => url !== teller).map(({ ask }) => ask);
-  const besidesMain = besides(logUrl);
-  const besidesSpare = besides(spare);
   const confirmed = witnessedSource(
     steady,
-    (events) => (tellers.get(events) === spare ? besidesSpare : besidesMain),
-    { onDispute: () => waiting.onDispute(), disputed: disputedOn(place(chain, rpcUrl)) },
+    (teller = logUrl) => witnesses.filter(({ url }) => url !== teller).map(({ ask }) => ask),
+    {
+      tellerOf: (events) => tellers.get(events),
+      onDispute: () => waiting.onDispute(),
+      disputed: disputedOn(place(chain, rpcUrl)),
+    },
   );
   const source = readAheadSource(confirmed, {
     startBlock,

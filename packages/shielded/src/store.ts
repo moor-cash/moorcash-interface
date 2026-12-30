@@ -122,7 +122,13 @@ export interface Unconfirmed {
   block: bigint;
   /** SHA-256 of all the first node told of it (witness.ts). */
   story: Hex;
+  /** That node, whose own word confirms nothing. */
+  teller?: string;
 }
+
+/** One transaction can have been told in two ways, and only the one that was used matters. */
+export const keyOf = ({ transaction, story }: Pick<Unconfirmed, 'transaction' | 'story'>) =>
+  transaction + story;
 
 export interface ScanState {
   /** First block not yet scanned. */
@@ -183,7 +189,9 @@ export interface ShieldedStore {
   /** Puts a whole scan in place of what it has, holds excepted. */
   replace(state: ScanState): Promise<void>;
   /** Another node has told these the same (ScanState.unconfirmed). */
-  confirm(transactions: readonly Hex[]): Promise<void>;
+  confirm(told: readonly Unconfirmed[]): Promise<void>;
+  /** Another node tells these otherwise. When it still waits for one of them all goes, holds excepted. */
+  refuse(told: readonly Unconfirmed[]): Promise<void>;
   /** The notes held by transactions built before a reload (TransactionBuilder's `holds`). */
   loadHolds(): Promise<Holds>;
   saveHolds(holds: Holds): Promise<void>;
@@ -205,10 +213,10 @@ const copyOf = (state: ScanState) => ({
 /** What is left of them, if anything. */
 export function without(
   unconfirmed: readonly Unconfirmed[] = [],
-  transactions: readonly Hex[],
+  told: readonly Unconfirmed[],
 ): Unconfirmed[] | undefined {
-  const told = new Set(transactions);
-  const left = unconfirmed.filter(({ transaction }) => !told.has(transaction));
+  const keys = new Set(told.map(keyOf));
+  const left = unconfirmed.filter((one) => !keys.has(keyOf(one)));
   return left.length > 0 ? left : undefined;
 }
 
@@ -229,11 +237,17 @@ export class MemoryStore implements ShieldedStore {
     return Promise.resolve();
   }
 
-  confirm(transactions: readonly Hex[]): Promise<void> {
+  confirm(told: readonly Unconfirmed[]): Promise<void> {
     if (this.state) {
       const { unconfirmed, ...rest } = this.state;
-      this.state = copyOf({ ...rest, unconfirmed: without(unconfirmed, transactions) ?? [] });
+      this.state = copyOf({ ...rest, unconfirmed: without(unconfirmed, told) ?? [] });
     }
+    return Promise.resolve();
+  }
+
+  refuse(told: readonly Unconfirmed[]): Promise<void> {
+    const { unconfirmed = [] } = this.state ?? {};
+    if ((without(unconfirmed, told)?.length ?? 0) < unconfirmed.length) this.state = undefined;
     return Promise.resolve();
   }
 
