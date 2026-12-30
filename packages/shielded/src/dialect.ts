@@ -8,7 +8,14 @@ import {
 } from '@moor/circuits';
 import type { ExtData, SwapData } from '@moor/circuits';
 import { moorPoolAbi } from '@moor/contracts';
-import { encodeFunctionData, getAddress, hexToBytes, zeroAddress } from 'viem';
+import {
+  InvalidAddressError,
+  encodeFunctionData,
+  getAddress,
+  hexToBytes,
+  isAddress,
+  zeroAddress,
+} from 'viem';
 import type { Address, Hex } from 'viem';
 
 import { toHex } from './bytes';
@@ -34,6 +41,8 @@ export interface PoolCall {
 export interface Dialect {
   /** `text` in the one spelling addresses are compared in. Throws when it is no address of this kind of chain. */
   address(text: string): Address;
+  /** As `address`, for one that is paid for good: capitals that do not add up mean a wrong letter, and it throws. */
+  recipient(text: string): Address;
   toInt(address: Address): bigint;
   fromInt(value: bigint): Address;
   assetId(chain: ChainRef, token: Address): bigint;
@@ -47,6 +56,10 @@ const word = (value: bigint): Hex => `0x${value.toString(16).padStart(64, '0')}`
 
 const evm: Dialect = {
   address: (text) => getAddress(text),
+  recipient(text) {
+    if (!isAddress(text)) throw new InvalidAddressError({ address: text });
+    return getAddress(text);
+  },
   toInt: (address) => BigInt(getAddress(address)),
   fromInt: (value) => getAddress(`0x${value.toString(16).padStart(40, '0')}`),
   assetId: (chain, token) =>
@@ -103,6 +116,7 @@ const evm: Dialect = {
 
 const solana: Dialect = {
   address: solanaAddress,
+  recipient: solanaAddress,
   toInt: (address) => BigInt(address),
   fromInt: (value) => (value === 0n ? zeroAddress : word(value)),
   assetId: (chain, token) => assetIdOf(chain.chainFamily, chain.chainId, keyBytes(token)),
