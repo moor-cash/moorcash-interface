@@ -1,6 +1,8 @@
 import { hexToBytes, isHex } from 'viem';
 import type { Address, Hex } from 'viem';
 
+import { NoAnswerError } from './keepAsking';
+
 /**
  * The bridge that carries a swap to Solana (ADR-0058), as this page asks it: what it would pay for an amount, and how an
  * order nobody fills is cancelled. It never learns which private balance is asking. What became of an order is read from
@@ -67,15 +69,19 @@ export class BridgeRefusal extends Error {
 type Json = Record<string, unknown>;
 const text = (value: unknown) => (typeof value === 'string' ? value : '');
 
+/** Silence, which is asked again by itself, as against a refusal. */
+const noAnswer = (cause?: unknown) => new NoAnswerError('The bridge is not answering.', { cause });
+
 async function ask(path: string): Promise<Json> {
   const response = await fetch(`${API}${path}`, {
     signal: AbortSignal.timeout(TIMEOUT_MS),
     referrerPolicy: 'no-referrer',
     credentials: 'omit',
+  }).catch((e: unknown) => {
+    throw noAnswer(e);
   });
   const body = (await response.json().catch(() => null)) as Json | null;
-  if (!body || (!response.ok && typeof body.errorId !== 'string'))
-    throw new Error('The bridge is not answering.');
+  if (!body || (!response.ok && typeof body.errorId !== 'string')) throw noAnswer();
   return body;
 }
 

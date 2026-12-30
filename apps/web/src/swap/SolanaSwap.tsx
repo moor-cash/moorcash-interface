@@ -128,7 +128,7 @@ export function SolanaSwap({
     previous,
     failed,
     loading,
-    silent,
+    waiting,
     refresh: askPrice,
   } = useQuote<SolanaQuote>(
     pool,
@@ -201,7 +201,7 @@ export function SolanaSwap({
     disabled = !(planned.deposit && depositForFees);
   } else if (relayFees > (privateBalance[native] ?? 0) + 1e-12)
     label = `Not enough private ${native} for the relayer fees`;
-  else if (loading && !quote) label = silent ? 'Waiting for the network…' : 'Getting a quote…';
+  else if (waiting) label = waiting;
   else if (askAgain) {
     label = 'Couldn’t get a price. Try again';
     disabled = false;

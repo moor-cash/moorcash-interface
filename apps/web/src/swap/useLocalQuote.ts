@@ -63,15 +63,19 @@ export function useQuote<Q>(
   const loading = asks && !current;
   // Stable, so the refresh ring's timer is not restarted by every keystroke's render.
   const refresh = useCallback(() => setTick((t) => t + 1), []);
+  // While the next quote loads, the last one for the same pair stays on screen, faded. Blanking it would empty the
+  // Buy side and fold the details away on every keystroke, then open them again a moment later.
+  const previous = loading && result?.pair === pair ? result.quote : null;
+  // Nobody answers. The price is asked for again until somebody does, and an old one cannot be used until then.
+  const missed = loading && silent === key;
+  const waiting = missed ? 'Waiting for the network…' : 'Getting a quote…';
   return {
     quote: current?.quote ?? null,
-    // While the next quote loads, the last one for the same pair stays on screen, faded. Blanking it would empty the
-    // Buy side and fold the details away on every keystroke, then open them again a moment later.
-    previous: loading && result?.pair === pair ? result.quote : null,
+    previous,
     failed: current?.failed ?? null,
     loading,
-    /** No node answers; the price is asked for again until one does. */
-    silent: loading && silent === key,
+    /** What the button says while there is no price to use. */
+    waiting: loading && (missed || !previous) ? waiting : null,
     refresh,
   };
 }

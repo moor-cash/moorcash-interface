@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BridgeRefusal, bridgeQuote, cancelTransaction } from '../src/lib/bridge';
+import { unanswered } from '../src/lib/keepAsking';
 
 const SOL = '11111111111111111111111111111111';
 const STABLE = '0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168';
@@ -28,6 +29,16 @@ const quote = (over: Record<string, unknown> = {}) => ({
 const ask = () => bridgeQuote({ chainId: 4663, stable: STABLE, amount: 100_000_000n, mint: SOL });
 
 describe('the price of a swap to Solana', () => {
+  // The form asks again by itself after silence, and only after silence.
+  it('tells a bridge out of reach from one that says no', async () => {
+    vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Failed to fetch')));
+    expect(unanswered(await ask().catch((e: unknown) => e))).toBe(true);
+    vi.stubGlobal('fetch', () => Promise.resolve(new Response('<html>', { status: 502 })));
+    expect(unanswered(await ask().catch((e: unknown) => e))).toBe(true);
+    answer({ errorId: 'INVALID_QUERY_PARAMETERS', errorMessage: 'no' }, 400);
+    expect(unanswered(await ask().catch((e: unknown) => e))).toBe(false);
+  });
+
   it('is what the bridge recommends to ask for, not the most it could pay', async () => {
     const asked = answer(quote());
     const got = await ask();

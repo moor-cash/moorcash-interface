@@ -173,7 +173,7 @@ function PrivateSwapForm({ onSolana }: { onSolana?: OnSolana }) {
     previous,
     failed,
     loading,
-    silent,
+    waiting,
     refresh,
   } = useLocalQuote(from, to, toPicked ? amount : '', relayFee);
   // The quote refreshes quietly on a timer while the form is idle; no countdown is drawn beside the amount.
@@ -268,7 +268,7 @@ function PrivateSwapForm({ onSolana }: { onSolana?: OnSolana }) {
   else if (value > balance) {
     label = `Deposit ${plainSymbol(from)} first`;
     disabled = !depositFirst;
-  } else if (loading && !quote) label = silent ? 'Waiting for the network…' : 'Getting a quote…';
+  } else if (waiting) label = waiting;
   else if (askAgain) {
     label = 'Couldn’t get a price. Try again';
     disabled = false;
