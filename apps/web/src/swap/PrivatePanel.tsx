@@ -25,7 +25,7 @@ import { shortMoor } from '../lib/address';
 import { recipientHints, useRecipient } from '../lib/recipient';
 import { usernamesOn } from '../lib/usernames';
 import { OlderPayments } from './OlderPayments';
-import { useSession, type NewActivity } from '../lib/session';
+import { useMask, useSession, type NewActivity } from '../lib/session';
 import type { OpeningStep } from '../private/localPool';
 import { useChainReset } from '../lib/useChainReset';
 import { InfoTip, Term } from '../components/InfoTip';
@@ -68,6 +68,29 @@ const stepLabel = (step: OpeningStep | null | undefined) => {
   return step === 'checking' ? 'Checking your balance…' : 'Opening…';
 };
 
+/** The largest holdings a line names; the rest are counted. */
+const SEEN_NAMED = 3;
+
+/** What the private balance held when it was last read, under a card that waits for the new reading. */
+function LastSeen() {
+  const { seenByChain, chain } = useSession();
+  const mask = useMask();
+  const held = Object.entries(seenByChain?.[chain] ?? {})
+    .filter(([, amount]) => amount > 0)
+    .sort(([a, x], [b, y]) => (usdOf(y, b) ?? 0) - (usdOf(x, a) ?? 0));
+  if (!held.length) return null;
+  const named = held
+    .slice(0, SEEN_NAMED)
+    .map(([token, amount]) => `${shortAmount(amount)} ${plainSymbol(token)}`)
+    .join(', ');
+  const more = held.length > SEEN_NAMED ? ` and ${held.length - SEEN_NAMED} more` : '';
+  return (
+    <p className="rate__note" role="status">
+      Last private balance: {mask(named + more)}. Updating…
+    </p>
+  );
+}
+
 /**
  * The outline of a form while the balance signed for before opens by itself. Pressing the button shows how far it is.
  */
@@ -93,6 +116,7 @@ export function FormWaiting({ onConnect }: { onConnect: () => void }) {
         label={stepLabel(opening)}
         onClick={connected && openSign ? openSign : onConnect}
       />
+      <LastSeen />
     </>
   );
 }
@@ -138,6 +162,7 @@ export function PrivateGate({ onConnect }: { onConnect: () => void }) {
         onClick={connected && openSign ? openSign : onConnect}
         primary
       />
+      <LastSeen />
     </div>
   );
 }
