@@ -360,6 +360,8 @@ export class Scanner {
   private changed = 0;
   /** Set once a page fails: the in-memory tree and notes may hold that page, the store does not. Cleared by a reload. */
   private failed = false;
+  /** What it saves is in memory, and whoever opened it sees to it that it is confirmed before it is kept. */
+  private isDraft = false;
   private disputes = 0;
   /** Whether a scan resumed from the store has been matched against the chain once. */
   private storeChecked = false;
@@ -604,6 +606,11 @@ export class Scanner {
     return unconfirmedFrom === undefined || block < unconfirmedFrom;
   }
 
+  /** What is on its way to the store waits in memory for that word, and does not keep the scan waiting for it too. */
+  private maySave(block: bigint): boolean {
+    return this.isDraft || this.store !== this.options.store || this.isConfirmed(block);
+  }
+
   /**
    * The blocks from `from` to `last` in order. The next pages are asked for while one is taken in, since most of a long
    * scan is waiting for the node. A page is a fixed range of blocks, so the node still sees the same from every wallet.
@@ -766,6 +773,7 @@ export class Scanner {
     await store.replace(state);
     const { ahead: _, list: __, ...options } = this.options;
     const scanner = await Scanner.open({ ...options, store });
+    scanner.isDraft = true;
     await scanner.scan(last, false);
     await scanner.checkAgainstPool(scanner.tree.root, scanner.tree.size, last);
     return store;
@@ -900,7 +908,7 @@ export class Scanner {
   private async keep(pages: readonly HeldPage[], settled: bigint): Promise<void> {
     for (const page of pages) {
       const end = page.update.nextBlock - 1n;
-      const lasts = end <= settled && this.isConfirmed(end);
+      const lasts = end <= settled && this.maySave(end);
       if (lasts && this.held.length === 0) await this.save(page.update);
       else this.held.push(page);
     }
@@ -932,7 +940,7 @@ export class Scanner {
   private async saveSettled(settled: bigint): Promise<void> {
     for (let page = this.held[0]; page !== undefined; page = this.held[0]) {
       const { update, root, leaves } = page;
-      if (update.nextBlock > settled + 1n || !this.isConfirmed(update.nextBlock - 1n)) return;
+      if (update.nextBlock > settled + 1n || !this.maySave(update.nextBlock - 1n)) return;
       if (update.leaves.length > 0) {
         await this.checkAgainstPool(root, leaves, update.nextBlock - 1n);
       }

@@ -192,9 +192,12 @@ describe('reading by the short list', { timeout: 60_000 }, () => {
       const { source, list } = await paidPool();
       const store = new MemoryStore();
       const witnessed = Object.assign<LongChain, Unsure>(source, { unconfirmedFrom: 1n });
+      source.requests.length = 0;
       const { scanner } = await byList(witnessed, bob, list, { store });
       expect(scanner.balance(usdcAsset)).toBe(7n);
       expect(await store.load()).toBeUndefined();
+      const newest = source.requests.filter(([, end]) => end === source.block);
+      expect(newest).toHaveLength(1);
 
       delete witnessed.unconfirmedFrom;
       await scanner.sync();

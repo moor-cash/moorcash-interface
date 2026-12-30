@@ -84,6 +84,7 @@ function node(logs: Log[], { refuses, headers }: Limits = {}) {
   };
   const answers: Record<string, unknown> = { nativeReserve: NATIVE_RESERVE, tokens: [USDC] };
   const client = {
+    getBlockNumber: () => Promise.resolve(10_000n),
     getLogs: ({ address, events, fromBlock, toBlock }: LogQuery) => {
       asked.logs.push(address);
       asked.ranges.push([fromBlock, toBlock]);
@@ -165,6 +166,21 @@ describe('events over RPC', () => {
     // A reserve never changes, so it is looked up once.
     await source.events(1n, 100n);
     expect(asked.calls.filter((c) => c === 'reserveOf')).toHaveLength(1);
+  });
+
+  it('ask once which tokens the pool has for blocks well behind the head', async () => {
+    const { source, asked } = node([spent(20n), spent(120n), spent(220n), spent(9_990n)]);
+    const lists = () => asked.calls.filter((c) => c === 'tokens').length;
+    await source.events(1n, 100n);
+    expect(lists()).toBe(1);
+    await source.latestBlock();
+    await Promise.all([source.events(1n, 100n), source.events(101n, 200n)]);
+    await source.events(201n, 300n);
+    expect(lists()).toBe(2);
+    // A token added a moment ago can still be missing from what the node says.
+    await source.events(301n, 10_000n);
+    await source.events(301n, 10_000n);
+    expect(lists()).toBe(4);
   });
 
   it('read no reserves where the pool logged nothing', async () => {

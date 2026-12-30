@@ -47,6 +47,9 @@ type LogOf<E extends readonly AbiEvent[]> = ParseEventLogsReturnType<
 const LOGS_AT_ONCE = 4;
 const READS_AT_ONCE = 10;
 
+/** So long after a block every node behind one address knows it, and the tokens that were in the pool by then. */
+const KNOWN_AFTER = 1_000n;
+
 /** A range this short is not cut any further: the node refuses it for another reason. */
 const SHORT_RANGE = 1_000n;
 
@@ -263,6 +266,20 @@ export function rpcEventSource(
 
   const read = poolReader(client, pool, readTurn);
 
+  let head = 0n;
+  let known: { upTo: bigint; reserves: Promise<Address[]> } | undefined;
+  /** The reserves there were by `block`: asked for once for all the old blocks of a long scan. */
+  const reservesBy = (block: bigint): Promise<Address[]> => {
+    if (known && block <= known.upTo) return known.reserves;
+    const asked = { upTo: head - KNOWN_AFTER, reserves: read.reserves() };
+    if (block > asked.upTo) return asked.reserves;
+    known = asked;
+    asked.reserves.catch(() => {
+      if (known === asked) known = undefined;
+    });
+    return asked.reserves;
+  };
+
   /**
    * Fills in the block times a node leaves out of its logs; Robinhood Chain's sends zero. It asks for every block the
    * pool logged in, never for the account's own alone, since that would say which transactions are its.
@@ -290,7 +307,11 @@ export function rpcEventSource(
   };
 
   return {
-    latestBlock: () => client.getBlockNumber({ cacheTime: 0 }),
+    async latestBlock() {
+      const latest = await client.getBlockNumber({ cacheTime: 0 });
+      if (latest > head) head = latest;
+      return latest;
+    },
 
     async events(fromBlock, toBlock) {
       const logs = await logsOf(
@@ -301,7 +322,7 @@ export function rpcEventSource(
       );
       const events = read.poolEvents(logs);
       if (events.length === 0) return events;
-      const reserveLogs = await logsOf(await read.reserves(), RESERVE_LOGS, fromBlock, toBlock);
+      const reserveLogs = await logsOf(await reservesBy(toBlock), RESERVE_LOGS, fromBlock, toBlock);
       return withTimes([...events, ...read.reserveEvents(reserveLogs)]);
     },
 
