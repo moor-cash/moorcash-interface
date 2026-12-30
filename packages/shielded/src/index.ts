@@ -164,6 +164,7 @@ export {
   InsufficientFundsError,
   PAYMENTS_PER_SEND,
   TransactionBuilder,
+  depositBuilder,
   tokenAssetId,
 } from './tx';
 export type {

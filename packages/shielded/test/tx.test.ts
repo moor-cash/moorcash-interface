@@ -21,6 +21,7 @@ import {
   TransactionBuilder,
   ciphertextHash,
   decryptNote,
+  depositBuilder,
   depositFeeOf,
   deriveShieldedKeys,
   encodeAddress,
@@ -159,10 +160,16 @@ describe('transaction builder', () => {
     expect(tx.spends).toHaveLength(0);
   });
 
-  it('makes a deposit before the scan is done, over any root the pool has had', async () => {
-    const root = 77n;
-    const tx = await (await builder()).deposit({ token: USDC, amount: 25_000_000n, root });
-    expect(decode(tx.data)[0].root).toBe(root);
+  it('makes a deposit without any scan, over a root the pool has had', async () => {
+    const deposit = depositBuilder({
+      keys: alice,
+      pool: { address: POOL, chain, domain, feeAsset },
+      prover: stubProver,
+      now: () => 1_000n,
+    });
+    const tx = await deposit({ token: USDC, amount: 25_000_000n, root: 77n });
+    expect(decode(tx.data)[0].root).toBe(77n);
+    expect(tx.spends).toEqual([]);
   });
 
   it('takes the 0.15% deposit fee from the amount entered: the sender pays E, the note holds E - fee', async () => {

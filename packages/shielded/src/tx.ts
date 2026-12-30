@@ -317,7 +317,7 @@ export interface TransactionBuilderOptions {
   keys: ShieldedKeys;
   pool: PoolContext;
   /** A synced scanner for this account and pool: the tree to prove against and the notes to spend. */
-  scanner: Scanner;
+  scanner: Pick<Scanner, 'tree' | 'notes'>;
   prover: Prover;
   /** Seconds a prepared transaction stays valid (ExtData.deadline); by default SELF_SENT_SECONDS or RELAYED_SECONDS. */
   validFor?: bigint;
@@ -1290,6 +1290,24 @@ const feeNoteError = (amount: bigint, set?: IncrementalMerkleTree) =>
   );
 
 /** The fewest of `notes` (already largest first) whose sum covers `amount`, or undefined if all of them do not. */
+/** Deposits alone, for an account whose pool is not scanned yet: they spend nothing, so all they need is a root. */
+export function depositBuilder(
+  options: Omit<TransactionBuilderOptions, 'scanner' | 'holds' | 'onHoldsChange'>,
+) {
+  const unscanned = (): never => {
+    throw new Error('the pool is not scanned yet');
+  };
+  const scanner = {
+    get tree() {
+      return unscanned();
+    },
+    notes: unscanned,
+  };
+  const builder = new TransactionBuilder({ ...options, scanner });
+  return (params: Parameters<TransactionBuilder['deposit']>[0] & { root: bigint }) =>
+    builder.deposit(params);
+}
+
 function largestFirst(notes: readonly OwnedNote[], amount: bigint): OwnedNote[] | undefined {
   const chosen: OwnedNote[] = [];
   for (const note of notes) {
