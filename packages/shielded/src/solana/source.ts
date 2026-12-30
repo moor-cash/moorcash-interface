@@ -19,8 +19,11 @@ import type { TreeState } from './state';
 export interface PoolTransaction {
   slot: bigint;
   signature: string;
+  time: number | null;
   record: PoolRecord;
   events: PoolEvent[];
+  /** The record as it was written, where `keepData` asks for it. */
+  data?: Uint8Array;
 }
 
 export interface SolanaSource extends PoolEventSource {
@@ -51,10 +54,12 @@ export interface SolanaSourceOptions {
   chain: ChainRef;
   domain: bigint;
   /**
-   * The pool's records from this leaf on, from whoever has them ready. Nothing in them is taken on trust: they have to
-   * lead to the running hash the pool has, and the node is asked for whatever they lack.
+   * The pool's records from this leaf on, up to the leaves it has now, from whoever has them ready. Nothing in them is
+   * taken on trust: they have to lead to the running hash the pool has, and the node is asked for whatever they lack.
    */
-  kept?: (fromLeaf: number) => Promise<readonly KeptRecord[]>;
+  kept?: (fromLeaf: number, toLeaf: number) => Promise<readonly KeptRecord[]>;
+  /** Holds on to each record as it was written, to hand it on as a `KeptRecord`. */
+  keepData?: boolean;
 }
 
 /** How long a node may know less than another before it is taken at its word, as with a chain that was started anew. */
@@ -80,7 +85,7 @@ const EVERY_SLOT = 1n << 62n;
 export function solanaSource(
   rpc: SolanaRpc,
   pool: PoolAccounts,
-  { chain, domain, kept }: SolanaSourceOptions,
+  { chain, domain, kept, keepData }: SolanaSourceOptions,
 ): SolanaSource {
   const fromTheStart: HistoryMark = { slot: -1n, leaves: 0, history: domain };
   /** What is behind the saved scan; `known` begins after it. */
@@ -157,7 +162,9 @@ export function solanaSource(
     known.push({
       slot,
       signature,
+      time: time ?? null,
       record,
+      ...(keepData && { data }),
       events: recordEvents(record, {
         chain,
         slot,
@@ -191,8 +198,8 @@ export function solanaSource(
     tree.history === base.history || known.some((t) => t.record.history === tree.history);
 
   /** Takes what follows on from here out of the ready-made records. Whether it is right shows at the end. */
-  async function readKept(): Promise<void> {
-    const records = (await kept?.(leaves()).catch(() => undefined)) ?? [];
+  async function readKept(queued: bigint): Promise<void> {
+    const records = (await kept?.(leaves(), Number(queued)).catch(() => undefined)) ?? [];
     for (const { signature, slot, time, data } of records) {
       const before = known.length;
       try {
@@ -242,7 +249,7 @@ export function solanaSource(
 
   async function catchUp({ tree, slot }: Awaited<ReturnType<typeof readState>>): Promise<void> {
     if (leadsTo(tree)) return;
-    await readKept();
+    await readKept(tree.queued);
     if (!leadsTo(tree)) await readFromNode();
     if (!leadsTo(tree) && hasKept) {
       goBack();

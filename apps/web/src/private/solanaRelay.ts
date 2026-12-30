@@ -3,6 +3,7 @@ import {
   isSignature,
   solanaAddress,
   toBase58,
+  type KeptRecord,
   type RouteAccount,
   type SolanaAddress,
 } from '@moor/shielded/solana';
@@ -47,6 +48,11 @@ const CODE = /^[a-z_]{1,40}$/;
 const REASON = /^\d{1,10}$/;
 
 const TIMEOUT_MS = 10_000;
+/** The history is asked for from a round place, so nobody learns how far this visitor had read the last time. */
+const HISTORY_STEP = 1_000;
+/** Below this many notes the node tells it just as fast. */
+const WORTH_ASKING = 50;
+const MAX_PAGES = 200;
 
 const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -72,6 +78,25 @@ export function parseTerms(answer: unknown, pool: SolanaAddress, chainId: number
     }),
   );
   return { relayer: fromBase58(String(answer.relayer)), fees };
+}
+
+type HistoryPage = { records: (KeptRecord & { leaf: number })[]; next: number | null };
+const isCount = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) >= 0;
+
+/** Only the form is checked here. Whether it is the pool's history shows against the pool itself (solana/source.ts). */
+function parseHistory(answer: unknown): HistoryPage {
+  if (!isObject(answer) || !Array.isArray(answer.records)) throw new Error('not a history');
+  const { next } = answer;
+  if (next !== null && !isCount(next)) throw new Error('not a history');
+  const records = answer.records.map((r: unknown) => {
+    if (!isObject(r) || !isCount(r.leaf) || !isCount(r.slot) || !isSignature(r.signature))
+      throw new Error('not a record');
+    if (typeof r.data !== 'string' || (r.time !== null && !isCount(r.time)))
+      throw new Error('not a record');
+    const data = Uint8Array.from(atob(r.data), (c) => c.charCodeAt(0));
+    return { leaf: r.leaf, slot: r.slot, signature: r.signature, time: r.time, data };
+  });
+  return { records, next };
 }
 
 /** Talks to one relayer of the pool on Solana. It is told nothing but the transaction itself. */
@@ -137,6 +162,21 @@ export function solanaRelay(url: string, pool: SolanaAddress, chainId: number) {
         }),
       ),
     job: async (id: string) => job(await ask(`/jobs/${id}`)),
+    /** The pool's records between two leaves, where it saves asking a node for each of them. */
+    history: async (fromLeaf: number, toLeaf: number): Promise<KeptRecord[]> => {
+      const found: KeptRecord[] = [];
+      if (toLeaf - fromLeaf < WORTH_ASKING) return found;
+      let from = fromLeaf - (fromLeaf % HISTORY_STEP);
+      for (let page = 0; from < toLeaf && page < MAX_PAGES; page++) {
+        const { records, next } = parseHistory(await ask(`/history?from=${from}`));
+        for (const { leaf, ...record } of records)
+          if (leaf >= fromLeaf && leaf < toLeaf) found.push(record);
+        if (next === null) break;
+        if (next <= from) throw new Error('the same page again');
+        from = next;
+      }
+      return found;
+    },
   };
 }
 

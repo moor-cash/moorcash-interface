@@ -96,7 +96,7 @@ import { NotPossibleError, RejectedError, solanaRefusal } from './refusals';
 import { scanKernel } from './scanKernel';
 import { SIGNATURE_LAMPORTS, sendFromWallet, sol, type Envelope } from './solanaOwnSend';
 import { walletProblem } from './solanaRecipient';
-import { SolanaRelayError, type SolanaJob, type SolanaRelay } from './solanaRelay';
+import { SolanaRelayError, solanaRelay, type SolanaJob, type SolanaRelay } from './solanaRelay';
 import { NOT_ARRIVED, SOLANA_ERRORS, relayRefusal } from './solanaErrors';
 import { stillPaying } from './stillPaying';
 import { walletRoot, type Owner } from './walletRoot';
@@ -196,7 +196,10 @@ export async function openSolanaPool(
   const found = await untilAnswered(() => loadPool(rpc, chain.program, chain.pool), asking);
   const accounts = new PoolAccounts(found.ref);
   const { domain, feeAsset } = found.state;
-  const source = solanaSource(rpc, accounts, { chain: ref, domain });
+  const source = solanaSource(rpc, accounts, {
+    ...{ chain: ref, domain },
+    kept: solanaRelay(chain.relayerUrl, chain.pool, chain.chainId).history,
+  });
   const notes = workerNoteFinder({
     spawn: () => new Worker(new URL('./notes.worker.ts', import.meta.url), { type: 'module' }),
     workers: NOTE_WORKERS,

@@ -71,3 +71,72 @@ describe('talking to a relayer on Solana', () => {
     await expect(relay.send('0x01')).rejects.toThrow();
   });
 });
+
+describe('the history a relayer has ready', () => {
+  const SIGNATURE = '5'.repeat(88);
+  const entry = (leaf: number) => ({
+    ...{ leaf, slot: 100 + leaf, signature: SIGNATURE, time: 1_700_000_000 },
+    data: btoa(String.fromCharCode(leaf % 256, 7)),
+  });
+  /** A pool of `leaves` notes, five to a transaction, told ten transactions at a time. */
+  const serve = (leaves: number, change: (page: unknown) => unknown = (page) => page) => {
+    const asked: string[] = [];
+    vi.stubGlobal('fetch', (url: string) => {
+      asked.push(url.split('/v1/solana')[1]!);
+      const from = Number(new URL(url).searchParams.get('from'));
+      const all = Array.from({ length: leaves / 5 }, (_, i) => entry(5 * i));
+      const records = all.filter((r) => r.leaf >= from).slice(0, 10);
+      const next = (records.at(-1)?.leaf ?? leaves) + 5;
+      return Promise.resolve(Response.json(change({ records, next: next < leaves ? next : null })));
+    });
+    return asked;
+  };
+  const relay = solanaRelay('http://relayer.test', pool, 104);
+
+  it('is not asked for the little a node tells as fast', async () => {
+    const asked = serve(120);
+    expect(await relay.history(75, 120)).toEqual([]);
+    expect(asked).toEqual([]);
+  });
+
+  it('is read page by page', async () => {
+    const asked = serve(120);
+    const records = await relay.history(0, 120);
+    expect(asked).toEqual(['/history?from=0', '/history?from=50', '/history?from=100']);
+    expect(records).toHaveLength(24);
+    expect(records[1]).toEqual({
+      ...{ slot: 105, signature: SIGNATURE, time: 1_700_000_000 },
+      data: Uint8Array.of(5, 7),
+    });
+  });
+
+  it('is asked for from a round place, which does not say how far this visitor had read', async () => {
+    const asked = serve(1_200);
+    const records = await relay.history(1_105, 1_200);
+    expect(asked[0]).toBe('/history?from=1000');
+    expect(records.map((r) => r.slot)).toEqual(Array.from({ length: 19 }, (_, i) => 1_205 + 5 * i));
+  });
+
+  it('ends where the pool does, however much a relayer goes on telling', async () => {
+    const asked = serve(100_000);
+    expect(await relay.history(0, 60)).toHaveLength(12);
+    expect(asked).toHaveLength(2);
+    const stuck = serve(120, (page) => ({ ...(page as object), next: 0 }));
+    await expect(relay.history(0, 120)).rejects.toThrow();
+    expect(stuck).toHaveLength(1);
+  });
+
+  it.each([
+    ['no list', () => ({ next: null })],
+    ['no data', () => ({ records: [{ ...entry(0), data: 7 }], next: null })],
+    ['data that is no base64', () => ({ records: [{ ...entry(0), data: '%%' }], next: null })],
+    ['a slot that is no number', () => ({ records: [{ ...entry(0), slot: '1' }], next: null })],
+    [
+      'a signature that is none',
+      () => ({ records: [{ ...entry(0), signature: 'x' }], next: null }),
+    ],
+  ])('is not used when it has %s', async (_, page) => {
+    serve(60, page);
+    await expect(relay.history(0, 60)).rejects.toThrow();
+  });
+});

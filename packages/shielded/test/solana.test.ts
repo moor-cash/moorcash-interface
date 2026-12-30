@@ -496,6 +496,33 @@ describe('the history a node shows', () => {
     expect(new Set(balances).size).toBe(1);
   });
 
+  it('is handed on by one who has read it, and then no transaction is asked for', async () => {
+    const node = await threeDeposits();
+    const options = { chain: LOCAL, domain: solanaDomain };
+    const read = () => solanaRpc('http://node', { fetch: node.fetch });
+    const reader = solanaSource(read(), pool, { ...options, keepData: true });
+    await reader.refresh();
+    const records = reader.transactions().map(({ slot, signature, time, data }) => ({
+      ...{ slot: Number(slot), signature, time, data: data! },
+    }));
+    expect(records.map((r) => r.signature)).toEqual(node.sent.map((t) => t.signature));
+
+    node.calls.length = 0;
+    const asked: number[][] = [];
+    const other = solanaSource(read(), pool, {
+      ...options,
+      kept: (from, to) => {
+        asked.push([from, to]);
+        return Promise.resolve(records);
+      },
+    });
+    const tree = await other.refresh();
+    expect(asked).toEqual([[0, Number(tree.queued)]]);
+    expect(node.calls).not.toContain('getTransaction');
+    expect(other.transactions().map((t) => t.signature)).toEqual(records.map((r) => r.signature));
+    expect(other.transactions()[0]!.data).toBeUndefined();
+  });
+
   it('can be spent against a root made in the middle of a transaction', async () => {
     const node = new FakeSolana();
     for (const payload of await (deposits ??= makeDeposits())) node.include(payload, DEPOSITOR);
