@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { fromUnits } from '../src/lib/units';
 import {
   CHAINS,
   COMING_SOON,
@@ -23,6 +24,7 @@ import {
   startChain,
   tokensFor,
   shareText,
+  shortAmount,
   toInput,
   usdOf,
   usdText,
@@ -110,6 +112,17 @@ describe('formatting', () => {
   it('floors to the given decimals, never rounding up', () => {
     expect(floorTo(1.239, 2)).toBe(1.23);
     expect(floorTo(0.99999, 4)).toBe(0.9999);
+    // 0.071 × 100,000 is 7,099.999… to a computer.
+    for (let i = 1; i < 20_000; i++) {
+      expect(floorTo(i / 1e5, 5)).toBe(i / 1e5);
+      expect(floorTo(fromUnits(BigInt(i), 18), 18)).toBe(fromUnits(BigInt(i), 18));
+    }
+    expect(shortAmount(0.071)).toBe('0.071');
+    // 12,345.67 ETH and the like, as the chain keeps them.
+    for (let i = 100; i < 9_000_000; i += 997) {
+      const wei = BigInt(i) * 10n ** 16n;
+      expect(floorTo(fromUnits(wei, 18), 2)).toBe(i / 100);
+    }
   });
 
   it('shows fee rates as percentages with two decimals', () => {

@@ -365,8 +365,12 @@ export function toInput(n: number, decimals: number) {
 }
 
 /** Largest amount with these decimals that does not exceed n. */
-export const floorTo = (n: number, decimals: number) =>
-  Math.floor(n * 10 ** decimals) / 10 ** decimals;
+export function floorTo(n: number, decimals: number) {
+  const unit = 10 ** decimals;
+  // The product can land just under a whole number, so the nearest one is taken unless it is too much.
+  const nearest = Math.round(n * unit);
+  return nearest / unit <= n ? nearest / unit : (nearest - 1) / unit;
+}
 
 /** Figures kept of a share. A balance reaches the page as a number good for about 15; past that it can say too much. */
 const SHARE_DIGITS = 12;
