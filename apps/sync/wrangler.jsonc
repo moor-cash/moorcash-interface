@@ -52,11 +52,13 @@
         "pool": "0x00000000333a85a114daE0eC29c4A626caEcd1bd",
         "forwarder": "0xB33e6b2CF664b53870C94F6414Fc2Bd20214fe4C",
         "firstBlock": 144984531,
-        "node": "https://rpc.mainnet.chain.robinhood.com",
+        // Not the chain's own node, nor publicnode for Base: they count by address, a Worker shares its address with many
+        // others, and nearly every search for logs was turned down (2026-12-30).
+        "node": "https://robinhood.api.pocket.network",
         "second": "https://robinhood-rpc.publicnode.com",
         // About an hour.
         "settledAfter": 33000,
-        "mostBlocks": 10000000,
+        "mostBlocks": 10000,
       },
       // The pools of the next three were still empty at the first block (2026-12-30).
       {
@@ -78,12 +80,12 @@
         "pool": "0x00000000F1B3e335043A20F6647F4f3D51F4979D",
         "forwarder": "0xAD473cB88C8755a9878E043CaFAF60816d414fA0",
         "firstBlock": 77207000,
-        "node": "https://base-rpc.publicnode.com",
+        "node": "https://base.api.pocket.network",
         "second": "https://rpc.sentio.xyz/base",
         "secondTakes": 5,
         // Half an hour.
         "settledAfter": 9000,
-        "mostBlocks": 50000,
+        "mostBlocks": 10000,
       },
       {
         "id": 56,
