@@ -43,14 +43,15 @@ import type { Address, Hex } from 'viem';
 import { decodeAddress } from './address';
 import { toHex } from './bytes';
 import type { ChainRef } from './chain';
-import { ciphertextHash, encryptNote, encryptSurplusNote, padMemo } from './encryption';
+import { ciphertextHash, encryptSurplusNote, padMemo, sealNote } from './encryption';
 import { feeAccountAddress, feePartOf, newFeeTerms } from './fee-terms';
 import type { FeeFromAmount, FeeTerms } from './fee-terms';
 import { parseWithdrawalMemos, withdrawalMemos } from './withdrawal-memo';
 import { depositFeeOf, moorFeeOf } from './fees';
 import { followUpMemo } from './follow-up-memo';
-import { newPaymentAddress } from './keys';
+import { isOwnAddress, newPaymentAddress } from './keys';
 import type { PaymentAddress, ShieldedKeys } from './keys';
+import { markKindOf, withMarks } from './marks';
 import { encodeProof } from './proof';
 import type { Prover } from './proof';
 import { SURPLUS_OUTPUT_INDEX } from './scanner';
@@ -953,8 +954,13 @@ export class TransactionBuilder {
     // Four main outputs in every transaction (ADR-0030 P3); the slots a plan does not use carry zero-value notes.
     if (plan.mainOutputs.length > MAIN_OUTPUTS)
       throw new Error('too many outputs for one transaction');
+    const isPaid = (out: OutputPlan) => !isOwnAddress(keys, out.recipient);
+    const paid = plan.mainOutputs.filter(isPaid);
+    // The marks of a transaction that pays one other account say it is in the first slot (marks.ts).
     const mainOutputPlans = [
-      ...plan.mainOutputs,
+      ...(paid.length === 1
+        ? [...paid, ...plan.mainOutputs.filter((out) => out !== paid[0])]
+        : plan.mainOutputs),
       ...Array.from({ length: MAIN_OUTPUTS - plan.mainOutputs.length }, () => this.toSelf(0n)),
     ];
     const outputPlans = [...mainOutputPlans, feeOutput].map((out, j) => {
@@ -981,8 +987,8 @@ export class TransactionBuilder {
       rseed: randomBytes(32),
       label: j === FEE_OUTPUT_SLOT ? feeInput.note.label : mainLabel,
     }));
-    const ciphertexts = outputs.map((note, j) =>
-      encryptNote({
+    const sealed = outputs.map((note, j) =>
+      sealNote({
         note,
         recipient: outputPlans[j]!.recipient,
         domain: pool.domain,
@@ -990,6 +996,11 @@ export class TransactionBuilder {
         ...(outputPlans[j]!.memo ? { memo: outputPlans[j]!.memo } : {}),
       }),
     );
+    const marked = { ovk: keys.ovk, nullifier: nullifiers[0] };
+    const paidSlots = mainOutputPlans.flatMap((out, j) => (isPaid(out) ? [j] : []));
+    const isPublic = plan.kind === 'deposit' || plan.kind === 'withdraw';
+    const kind = markKindOf(isPublic, paidSlots, marked);
+    const ciphertexts = withMarks(sealed, { ...marked, kind });
 
     const swap = plan.swap && this.surplus(plan.swap, nullifiers, mainLabel);
 
@@ -1196,11 +1207,13 @@ export class TransactionBuilder {
   /** The scanner's unspent notes minus those held by a transaction still waiting to be seen or to expire. */
   private spendable(): OwnedNote[] {
     const now = this.now();
-    const unspent = new Set(this.options.scanner.notes().map((n) => n.nullifier));
+    const known = this.options.scanner.notes({ includeSpent: true });
+    const spent = new Set(known.filter((n) => n.spent).map((n) => n.nullifier));
     let changed = false;
     for (const [nf, deadline] of this.pending) {
-      // Spent notes no longer need holding: the scanner already leaves them out.
-      if (deadline < now || !unspent.has(nf)) {
+      // Spent notes no longer need holding: the scanner already leaves them out. One it does not know may be a note it
+      // has yet to find, while a long history is being read.
+      if (deadline < now || spent.has(nf)) {
         this.pending.delete(nf);
         changed = true;
       }

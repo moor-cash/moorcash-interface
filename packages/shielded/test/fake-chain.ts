@@ -16,6 +16,9 @@ import {
 import { moorPoolAbi } from '@moor/contracts';
 
 import {
+  MemoryStore,
+  Scanner,
+  TransactionBuilder,
   encryptNote,
   evmChain,
   loadScanKernel,
@@ -29,6 +32,7 @@ import type {
   PoolEventSource,
   PreparedTransaction,
   Prover,
+  ShieldedKeys,
   ViewingKeys,
 } from '../src/index';
 
@@ -313,4 +317,23 @@ export class FakeChain implements PoolEventSource {
     this.calls.push('isKnownRoot');
     return Promise.resolve(this.roots.has(root));
   }
+}
+
+/** An account with 3,000 USDC in two notes and 1 ETH on this chain, read to the end. */
+export async function accountOn(source: FakeChain, keys: ShieldedKeys) {
+  source.fund(keys, [
+    [1_000_000_000n, usdcAsset],
+    [2_000_000_000n, usdcAsset],
+    [10n ** 18n, feeAsset],
+  ]);
+  const store = new MemoryStore();
+  const scanner = await Scanner.open({ confirmations: 0n, keys, domain, source, store });
+  await scanner.sync();
+  const builder = new TransactionBuilder({
+    keys,
+    pool: poolContext,
+    scanner,
+    prover: stubProver,
+  });
+  return { source, store, scanner, builder };
 }

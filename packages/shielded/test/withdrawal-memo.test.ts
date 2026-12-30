@@ -103,7 +103,8 @@ describe('terms in memos', () => {
         paidOut: 49_925_000n,
       };
       const memos = withdrawalMemos(withdrawal);
-      expect(memos.length).toBeLessThanOrEqual(5);
+      // The fifth output has no room for one its sender could read.
+      expect(memos.length).toBeLessThanOrEqual(4);
       expect(parseWithdrawalMemos(padded(memos).reverse())).toEqual({
         ...withdrawal,
         account: feeAccountAddress(forwarder, withdrawal.terms),

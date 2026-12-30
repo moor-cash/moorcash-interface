@@ -148,12 +148,13 @@ export interface JoinSplitWitness {
   surplusP: bigint;
 }
 
-function pathFor(tree: NoteTreeView, position: number) {
+function pathFor(tree: NoteTreeView, position: number, isDummy = false) {
   if (!Number.isInteger(position) || position < 0 || position >= 2 ** tree.depth) {
     throw new RangeError(`position must be an integer below 2^${tree.depth}`);
   }
-  if (position < tree.size) return tree.path(position);
-  // A dummy outside the filled part of the tree: the circuit only needs boolean bits that encode its position.
+  if (!isDummy && position < tree.size) return tree.path(position);
+  // A dummy, which the circuit does not look for in the tree: it only needs boolean bits that encode its position. The
+  // tree may not even know a path there.
   return {
     pathElements: tree.zeros.slice(0, tree.depth),
     pathIndices: Array.from({ length: tree.depth }, (_, h) => (position >> h) & 1),
@@ -171,7 +172,7 @@ export function buildJoinSplit(request: JoinSplitRequest): JoinSplitWitness {
     throw new RangeError(`the circuit takes a depth-${TREE_DEPTH} tree`);
   const assetOut = request.assetOut ?? 0n;
   const spends = [...request.mainInputs, request.feeInput];
-  const paths = spends.map((s) => pathFor(tree, s.position));
+  const paths = spends.map((s) => pathFor(tree, s.position, s.note.value === 0n));
   const nullifiers = spends.map((s) =>
     spendNullifier(domain, key.nk, s.note, BigInt(s.position)),
   ) as [bigint, bigint, bigint];
