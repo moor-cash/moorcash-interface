@@ -116,6 +116,17 @@ export interface ListStamp {
   digest: Uint8Array;
 }
 
+/**
+ * A transaction in a group whose contents a list answers for, told by one node so far. The list does not say what it moved
+ * in and out of the pool, so another node is asked.
+ */
+export interface Unconfirmed {
+  transaction: Hex;
+  block: bigint;
+  /** SHA-256 of all the first node told of it (witness.ts). */
+  story: Hex;
+}
+
 export interface ScanState {
   /** First block not yet scanned. */
   nextBlock: bigint;
@@ -134,6 +145,8 @@ export interface ScanState {
   transfers: readonly PublicTransfer[];
   /** Withdrawals paid to a one-time address and not passed on since. */
   withdrawals: readonly OpenWithdrawal[];
+  /** Once another node tells one of these otherwise, all of this has to go. Absent when there are none. */
+  unconfirmed?: readonly Unconfirmed[];
 }
 
 /** A note of this account that a page saw spent. */
@@ -172,6 +185,8 @@ export interface ShieldedStore {
   apply(update: ScanUpdate): Promise<void>;
   /** Puts a whole scan in place of what it has, holds excepted. */
   replace(state: ScanState): Promise<void>;
+  /** Another node has told these the same (ScanState.unconfirmed). */
+  confirm(transactions: readonly Hex[]): Promise<void>;
   /** The notes held by transactions built before a reload (TransactionBuilder's `holds`). */
   loadHolds(): Promise<Holds>;
   saveHolds(holds: Holds): Promise<void>;
@@ -187,7 +202,18 @@ const copyOf = (state: ScanState) => ({
   swaps: state.swaps.map((s) => ({ ...s })),
   transfers: state.transfers.map((t) => ({ ...t })),
   withdrawals: [...state.withdrawals],
+  ...(state.unconfirmed?.length && { unconfirmed: [...state.unconfirmed] }),
 });
+
+/** What is left of them, if anything. */
+export function without(
+  unconfirmed: readonly Unconfirmed[] = [],
+  transactions: readonly Hex[],
+): Unconfirmed[] | undefined {
+  const told = new Set(transactions);
+  const left = unconfirmed.filter(({ transaction }) => !told.has(transaction));
+  return left.length > 0 ? left : undefined;
+}
 
 export class MemoryStore implements ShieldedStore {
   private state: ReturnType<typeof copyOf> | undefined;
@@ -203,6 +229,14 @@ export class MemoryStore implements ShieldedStore {
 
   replace(state: ScanState): Promise<void> {
     this.state = copyOf(state);
+    return Promise.resolve();
+  }
+
+  confirm(transactions: readonly Hex[]): Promise<void> {
+    if (this.state) {
+      const { unconfirmed, ...rest } = this.state;
+      this.state = copyOf({ ...rest, unconfirmed: without(unconfirmed, transactions) ?? [] });
+    }
     return Promise.resolve();
   }
 

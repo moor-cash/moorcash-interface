@@ -325,15 +325,45 @@ describe('a source that another node confirms', () => {
       expect(source.unconfirmedFrom).toBeUndefined();
       askLater();
       expect(other).toHaveBeenCalledTimes(1);
-      expect(source.unconfirmedFrom).toBe(1n);
+      expect(source.unconfirmed().map((one) => one.block)).toEqual([1n, 2n, 3n]);
+      // What was found in them may be saved, as long as that goes with it.
+      expect(source.unconfirmedFrom).toBeUndefined();
       expect(await source.recheck(10n)).toBe(true);
+    });
+
+    it('goes on asking where an earlier session left off', async () => {
+      const first = witnessedSource(reading(history(3)).source, () => [never()]);
+      (await first.listed(1n, 9n)).askLater();
+      const left = structuredClone(first.unconfirmed());
+
+      const other = knowing(history(3));
+      const next = witnessedSource(reading(history(3)).source, () => [other]);
+      next.askAbout(left);
+      expect(next.unconfirmed()).toEqual(left);
+      expect(await next.recheck(10n)).toBe(true);
+      await flush();
+      expect(other).toHaveBeenCalledTimes(1);
+      expect(next.unconfirmed()).toEqual([]);
+
+      const contradicted = witnessedSource(reading(history(3)).source, () => [knowing(wrong())]);
+      contradicted.askAbout(left);
+      await contradicted.recheck(10n);
+      await flush();
+      expect(contradicted.unconfirmed().map((one) => one.block)).toEqual([2n]);
+      expect(contradicted.unconfirmedFrom).toBe(2n);
+      expect(await contradicted.recheck(10n)).toBe(false);
+      expect(contradicted.unconfirmed()).toEqual([]);
+
+      const alone = witnessedSource(reading(history(3)).source, () => []);
+      alone.askAbout(left);
+      expect(alone.unconfirmed()).toEqual([]);
     });
 
     it('is done with them once they are confirmed', async () => {
       const source = witnessedSource(reading(history(3)).source, () => [knowing(history(3))]);
       (await source.listed(1n, 9n)).askLater();
       await flush();
-      expect(source.unconfirmedFrom).toBeUndefined();
+      expect(source.unconfirmed()).toEqual([]);
       expect(await source.recheck(10n)).toBe(true);
     });
 
@@ -357,17 +387,17 @@ describe('a source that another node confirms', () => {
       const source = witnessedSource(reading(history(3)).source, () => [other]);
       (await source.listed(1n, 9n)).askLater();
       await vi.advanceTimersByTimeAsync(40_000);
-      expect(source.unconfirmedFrom).toBe(1n);
+      expect(source.unconfirmed()).toHaveLength(3);
       let answer!: () => void;
       other.mockImplementation(async (asked) => {
         await new Promise<void>((resolve) => (answer = resolve));
         return knowing(history(3))(asked);
       });
       expect(await source.recheck(10n)).toBe(true);
-      expect(source.unconfirmedFrom).toBe(1n);
+      expect(source.unconfirmed()).toHaveLength(3);
       answer();
       await flush();
-      expect(source.unconfirmedFrom).toBeUndefined();
+      expect(source.unconfirmed()).toEqual([]);
     });
 
     it('confirms newer blocks meanwhile', async () => {
@@ -381,13 +411,13 @@ describe('a source that another node confirms', () => {
       const source = witnessedSource(node, () => [other]);
       (await source.listed(1n, 899n)).askLater();
       expect(await source.events(900n, 900n)).toEqual(payment(900));
-      expect(source.unconfirmedFrom).toBe(1n);
+      expect(source.unconfirmed()).toHaveLength(899);
     });
 
     it('has nothing left to ask where there is no other node', async () => {
       const source = witnessedSource(reading(history(3)).source, () => []);
       (await source.listed(1n, 9n)).askLater();
-      expect(source.unconfirmedFrom).toBeUndefined();
+      expect(source.unconfirmed()).toEqual([]);
     });
   });
 

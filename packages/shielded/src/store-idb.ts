@@ -2,7 +2,7 @@ import { bigIntToBytesLE } from '@moor/circuits';
 import { xchacha20poly1305 } from '@noble/ciphers/chacha';
 import { blake2b } from '@noble/hashes/blake2';
 import { randomBytes } from '@noble/hashes/utils';
-import type { Address } from 'viem';
+import type { Address, Hex } from 'viem';
 
 import { concatBytes, fromHex, toHex } from './bytes';
 import {
@@ -29,7 +29,9 @@ import type {
   ScanUpdate,
   SentPayment,
   ShieldedStore,
+  Unconfirmed,
 } from './store';
+import { without } from './store';
 
 /**
  * Schema of the IndexedDB database; each step in MIGRATIONS takes a database from one version to the next, so a
@@ -85,6 +87,7 @@ const ALL_STORES = [...V4_STORES, TRANSFERS, NODES];
 /** Forgets the scan and everything it found, but not the holds. */
 function rescan(db: IDBDatabase, upgrade: IDBTransaction) {
   upgrade.objectStore(META).delete('scan');
+  upgrade.objectStore(META).delete('unconfirmed');
   for (const name of V4_STORES) {
     if (name === META) continue;
     db.deleteObjectStore(name);
@@ -258,6 +261,7 @@ export class IndexedDbStore implements ShieldedStore {
     const tx = this.begin(ALL_STORES, 'readonly');
     const [
       scanRecord,
+      unconfirmedRecord,
       leafKeys,
       leafChunks,
       nodeKeys,
@@ -276,6 +280,7 @@ export class IndexedDbStore implements ShieldedStore {
       transfers,
     ] = await Promise.all([
       request<unknown>(tx.objectStore(META).get('scan')),
+      request<unknown>(tx.objectStore(META).get('unconfirmed')),
       request(tx.objectStore(LEAVES).getAllKeys()),
       request(tx.objectStore(LEAVES).getAll()),
       request(tx.objectStore(NODES).getAllKeys()),
@@ -377,6 +382,9 @@ export class IndexedDbStore implements ShieldedStore {
       swaps: swapRecords,
       transfers: publicTransfers,
       withdrawals: open,
+      ...(unconfirmedRecord !== undefined && {
+        unconfirmed: this.openUnconfirmed(unconfirmedRecord),
+      }),
     };
     return { scan, state };
   }
@@ -400,14 +408,46 @@ export class IndexedDbStore implements ShieldedStore {
       ...(known !== undefined && { known }),
       ...{ leaves: new Uint8Array(), nodes: new Uint8Array() },
     };
-    await this.write([...tree, rest], state.list, true);
+    await this.write([...tree, rest], state.list, state.unconfirmed ?? []);
+  }
+
+  async confirm(transactions: readonly Hex[]): Promise<void> {
+    const tx = this.begin(META, 'readwrite');
+    const record = await request<unknown>(tx.objectStore(META).get('unconfirmed'));
+    if (record !== undefined) {
+      this.putUnconfirmed(tx, without(this.openUnconfirmed(record), transactions));
+    }
+    await transactionDone(tx);
+  }
+
+  private openUnconfirmed(record: unknown): Unconfirmed[] {
+    const text = decoder.decode(this.open(META, 'unconfirmed', record));
+    return (JSON.parse(text) as [Hex, string, Hex][]).map(([transaction, block, story]) => ({
+      transaction,
+      block: BigInt(block),
+      story,
+    }));
+  }
+
+  private putUnconfirmed(tx: IDBTransaction, unconfirmed: readonly Unconfirmed[] = []): void {
+    const meta = tx.objectStore(META);
+    if (unconfirmed.length === 0) {
+      meta.delete('unconfirmed');
+      return;
+    }
+    const entries = unconfirmed.map((one) => [one.transaction, one.block.toString(), one.story]);
+    meta.put(
+      this.seal(META, 'unconfirmed', encoder.encode(JSON.stringify(entries))),
+      'unconfirmed',
+    );
   }
 
   /** One transaction: all of it lands, or none. */
   private async write(
     updates: readonly ScanUpdate[],
     list: ListStamp | undefined,
-    fresh = false,
+    /** Given when this takes the place of all there is. */
+    unconfirmed?: readonly Unconfirmed[],
   ): Promise<void> {
     const tx = this.begin(ALL_STORES, 'readwrite');
     // Another tab on the same account may have saved pages cut at other block boundaries since this instance read
@@ -421,7 +461,11 @@ export class IndexedDbStore implements ShieldedStore {
       tx.abort();
       throw new StoreConflictError('the store was updated in another tab; load it again');
     }
-    if (fresh) for (const name of ALL_STORES) if (name !== META) tx.objectStore(name).clear();
+    const fresh = unconfirmed !== undefined;
+    if (fresh) {
+      for (const name of ALL_STORES) if (name !== META) tx.objectStore(name).clear();
+      this.putUnconfirmed(tx, unconfirmed);
+    }
     let scan: Scan = { nextBlock: 0n, leafCount: fresh ? 0 : (this.scan?.leafCount ?? 0) };
     for (const update of updates) {
       const { nextBlock, known } = update;

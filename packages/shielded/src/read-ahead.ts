@@ -171,6 +171,8 @@ export function readAheadSource(
     get unconfirmedFrom() {
       return source.unconfirmedFrom;
     },
+    unconfirmed: () => source.unconfirmed?.() ?? [],
+    askAbout: (unconfirmed) => source.askAbout?.(unconfirmed),
     isKnownRoot: (root) => source.isKnownRoot(root),
     leavesNow: async () => source.leavesNow?.(),
     async leafCount(block) {

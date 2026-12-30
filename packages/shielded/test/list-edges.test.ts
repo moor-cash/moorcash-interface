@@ -264,16 +264,17 @@ describe('reading by the short list', { timeout: 60_000 }, () => {
       expect((await store.load())!.nextBlock).toBe(source.block - 19n);
     });
 
-    it('another node that is slow, shows the balance and saves it when that one is through', async () => {
+    /** The pool as one node tells it, and another node that is asked about it. */
+    async function twoNodes(answers: Promise<unknown>, tell = (e: PoolEvent) => e) {
       const { source, list } = await paidPool();
-      const store = new MemoryStore();
-      let answer!: () => void;
-      const slow = new Promise<void>((resolve) => (answer = resolve));
+      const ofTheList = (e: PoolEvent) => 'leafIndex' in e && e.leafIndex < 4 * GROUP_LEAVES - 6;
       const witness: Witness = async (asked) => {
         const told = source.log.filter((e) => asked.includes(e.transactionHash!));
         // What lies after the list is confirmed right away.
-        if (told.some((e) => 'leafIndex' in e && e.leafIndex < 4 * GROUP_LEAVES - 6)) await slow;
-        return new Map(asked.map((h) => [h, told.filter((e) => e.transactionHash === h)]));
+        const isListed = told.some(ofTheList);
+        if (isListed) await answers;
+        const say = (e: PoolEvent) => (isListed ? tell(e) : e);
+        return new Map(asked.map((h) => [h, told.filter((e) => e.transactionHash === h).map(say)]));
       };
       const node: FullSource = {
         ...{ latestBlock: () => source.latestBlock(), pageSize: 1_000_000n },
@@ -281,18 +282,54 @@ describe('reading by the short list', { timeout: 60_000 }, () => {
         isKnownRoot: (root) => source.isKnownRoot(root),
         leafCount: (block) => source.leafCount(block),
       };
-      const { scanner } = await scan(source, bob, {
-        ...(await listOptions(bob, list)),
-        ...{ source: witnessedSource(node, () => [witness]), store },
-      });
+      const session = async (store: ShieldedStore) => {
+        const options = { ...(await listOptions(bob, list)), store };
+        return scan(source, bob, { ...options, source: witnessedSource(node, () => [witness]) });
+      };
+      return { source, list, session };
+    }
+
+    it('another node that is slow, saves the balance at once and what is left to ask with it', async () => {
+      let answer!: () => void;
+      const slow = new Promise<void>((resolve) => (answer = resolve));
+      const { source, list, session } = await twoNodes(slow);
+      const store = new MemoryStore();
+      const { scanner } = await session(store);
       expect(scanner.balance(usdcAsset)).toBe(7n);
-      expect(await store.load()).toBeUndefined();
+      const { list: stamp, unconfirmed } = (await store.load())!;
+      expect(stamp!.groups).toBe(4);
+      expect(unconfirmed!.length).toBeGreaterThan(200);
+
+      // The page is closed before the other node was through, and opened again.
+      list.asked.length = 0;
+      const { scanner: again } = await session(store);
+      expect(again.balance(usdcAsset)).toBe(7n);
+      expect(list.asked.filter((what) => what.startsWith('groups'))).toEqual([]);
+      expect((await store.load())!.unconfirmed).toHaveLength(unconfirmed!.length);
       answer();
       await vi.waitFor(async () => {
-        await scanner.sync();
-        expect((await store.load())?.list?.groups).toBe(4);
+        await again.sync();
+        expect((await store.load())!.unconfirmed ?? []).toEqual([]);
       });
-      expect(story(scanner)).toEqual(await inFull(source, bob));
+      expect(story(again)).toEqual(await inFull(source, bob));
+    });
+
+    it('another node that contradicts what was saved, throws that away in a later session too', async () => {
+      let answer!: () => void;
+      const slow = new Promise<void>((resolve) => (answer = resolve));
+      const { session } = await twoNodes(slow, (e) =>
+        e.type === 'nullifier' ? { ...e, nullifier: 5n } : e,
+      );
+      const store = new MemoryStore();
+      await session(store);
+      const { scanner } = await session(store);
+      expect(scanner.balance(usdcAsset)).toBe(7n);
+      answer();
+      await vi.waitFor(() => expect(scanner.sync()).rejects.toMatchObject({ taken: true }), 20_000);
+      expect(scanner.notes()).toEqual([]);
+      const { notes, unconfirmed } = (await store.load())!;
+      expect(notes).toEqual([]);
+      expect(unconfirmed ?? []).toEqual([]);
     });
 
     it('a node that another one contradicts later, drops what it gave', async () => {

@@ -1,3 +1,5 @@
+import { sha256 } from '@noble/hashes/sha2';
+import { utf8ToBytes } from '@noble/hashes/utils';
 import {
   BaseError,
   RpcRequestError,
@@ -99,16 +101,28 @@ const wording = ({ blockTimestamp: _, ...event }: PoolEvent) =>
       return value instanceof Uint8Array ? bytesToHex(value) : value;
     },
   );
-const story = (events: readonly PoolEvent[]) => events.map(wording).sort().join('\n');
+const storyOf = (events: readonly PoolEvent[]): Hex =>
+  bytesToHex(sha256(utf8ToBytes(events.map(wording).sort().join('\n'))));
 
-function byTransaction(events: readonly PoolEvent[]) {
+/** What one node told of a transaction: enough to compare, and small enough to keep. */
+interface Told {
+  block: bigint;
+  story: Hex;
+}
+
+function byTransaction(events: readonly PoolEvent[]): Map<Hex, Told> {
   const transactions = new Map<Hex, PoolEvent[]>();
   for (const event of events) {
     const own = transactions.get(event.transactionHash!);
     if (own) own.push(event);
     else transactions.set(event.transactionHash!, [event]);
   }
-  return transactions;
+  return new Map(
+    [...transactions].map(([hash, own]) => [
+      hash,
+      { block: own[0]!.blockNumber, story: storyOf(own) },
+    ]),
+  );
 }
 
 function within<T>(work: Promise<T>, ms: number): Promise<T> {
@@ -120,10 +134,9 @@ function within<T>(work: Promise<T>, ms: number): Promise<T> {
 }
 
 /** A transaction that went out without the word of another node. */
-interface Open {
+interface Open extends Told {
   /** A list answers for it, so no scan waits while it is asked about. */
   listed: boolean;
-  events: PoolEvent[];
   /** The nodes that can speak to it: all but the one that told it. */
   witnesses: readonly Witness[];
   since: number;
@@ -137,8 +150,9 @@ interface Open {
  * word. Every transaction is asked for, whoever is scanning, so the other node learns nothing about the account.
  *
  * One node siding with the source is enough. While none answers the events pass, since nobody can wait for a node that
- * is down, and the scan asks again later (`recheck`) and saves none of it before (`unconfirmedFrom`). Once a node has
- * told a transaction otherwise, silence does not let it pass any more.
+ * is down, and the scan asks again later (`recheck`) and saves none of it before (`unconfirmedFrom`). What a list
+ * answers for is saved right away, together with what is left to ask (`unconfirmed`), and the next session goes on with
+ * that (`askAbout`). Once a node has told a transaction otherwise, silence does not let it pass any more.
  */
 export function witnessedSource(
   source: FullSource,
@@ -161,13 +175,13 @@ export function witnessedSource(
   /** Until when a node is left alone, and for how long after the next time it does not answer. */
   const resting = new Map<Witness, { until: number; next: number }>();
   const open = new Map<Hex, Open>();
-  /** The first block of what a list answers for that was told otherwise, until the scan has heard of it. */
-  let refusedFrom: bigint | undefined;
+  /** What a list answers for and was told otherwise, until the scan has heard of it. */
+  const refusedLater = new Map<Hex, Told>();
 
   const isResting = (witness: Witness) => performance.now() < (resting.get(witness)?.until ?? 0);
 
   /** What no other node confirms, whether one tells it otherwise, and whether any of them answered. */
-  async function ask(told: ReadonlyMap<Hex, PoolEvent[]>, others: readonly Witness[]) {
+  async function ask(told: ReadonlyMap<Hex, Told>, others: readonly Witness[]) {
     const left = new Map(told);
     const against = new Set<Hex>();
     let answered = false;
@@ -187,10 +201,10 @@ export function witnessedSource(
       }
       answered = true;
       resting.set(witness, { until: 0, next: SLIP_MS });
-      for (const [hash, events] of left) {
+      for (const [hash, { story }] of left) {
         const other = theirs.get(hash);
         if (other === undefined) continue;
-        if (story(other) === story(events)) left.delete(hash);
+        if (storyOf(other) === story) left.delete(hash);
         else against.add(hash);
       }
     }
@@ -198,21 +212,17 @@ export function witnessedSource(
   }
 
   /** Some at a time. Returns those that cannot count; the rest is confirmed, or open until someone can speak to it. */
-  async function confirm(
-    told: ReadonlyMap<Hex, PoolEvent[]>,
-    others: readonly Witness[],
-    inTurn = turn,
-  ) {
+  async function confirm(told: ReadonlyMap<Hex, Told>, others: readonly Witness[], inTurn = turn) {
     if (others.length === 0) return [];
     const all = [...told];
-    const parts: [Hex, PoolEvent[]][][] = [];
+    const parts: [Hex, Told][][] = [];
     for (let i = 0; i < all.length; i += ASKED_AT_ONCE) parts.push(all.slice(i, i + ASKED_AT_ONCE));
     const refused: Hex[] = [];
     await Promise.all(
       parts.map(async (part) => {
         const { left, against, answered } = await inTurn(() => ask(new Map(part), others));
         const now = performance.now();
-        for (const [hash, events] of part) {
+        for (const [hash, { block, story }] of part) {
           if (!left.has(hash)) {
             open.delete(hash);
             disputed.delete(hash);
@@ -220,8 +230,7 @@ export function witnessedSource(
           }
           if (against.has(hash)) disputed.add(hash);
           if (disputed.has(hash)) {
-            const { blockNumber } = events[0]!;
-            if (open.get(hash)?.listed && !(refusedFrom! <= blockNumber)) refusedFrom = blockNumber;
+            if (open.get(hash)?.listed) refusedLater.set(hash, { block, story });
             open.delete(hash);
             refused.push(hash);
             continue;
@@ -237,7 +246,8 @@ export function witnessedSource(
           const pause = answered
             ? Math.min(ASK_AGAIN_MS * 2 ** (looks - 1), LONGEST_PAUSE_MS)
             : ASK_AGAIN_MS;
-          open.set(hash, { events, witnesses: others, since, askAt: now + pause, looks, listed });
+          const asked = { witnesses: others, since, askAt: now + pause, looks };
+          open.set(hash, { block, story, listed, ...asked });
         }
       }),
     );
@@ -245,15 +255,12 @@ export function witnessedSource(
   }
 
   /** The same for what a list answers for, behind the scan's back. `recheck` says how it went. */
-  function confirmLater(told: ReadonlyMap<Hex, PoolEvent[]>, others: readonly Witness[]) {
-    if (others.length === 0) return;
+  function confirmLater(told: ReadonlyMap<Hex, Told>, others: readonly Witness[]) {
     const now = performance.now();
-    for (const [hash, events] of told) {
+    for (const [hash, one] of told) {
       const { since = now, looks = 0 } = open.get(hash) ?? {};
-      open.set(hash, {
-        ...{ events, witnesses: others, since, looks },
-        ...{ askAt: Infinity, listed: true },
-      });
+      const asked = { witnesses: others, since, askAt: Infinity, looks };
+      open.set(hash, { ...one, listed: true, ...asked });
     }
     void confirm(told, others, laterTurn);
   }
@@ -274,32 +281,49 @@ export function witnessedSource(
     events: readConfirmed,
     async listed(fromBlock, toBlock): Promise<ListedEvents> {
       const events = await source.events(fromBlock, toBlock);
-      const told = byTransaction(events);
-      if ([...told.keys()].some((hash) => disputed.has(hash)))
+      if (events.some((event) => disputed.has(event.transactionHash!)))
         return { events: await readConfirmed(fromBlock, toBlock), askLater: () => undefined };
-      return { events, askLater: () => confirmLater(told, witnesses(events)) };
+      const askLater = () => {
+        const others = witnesses(events);
+        if (others.length > 0) confirmLater(byTransaction(events), others);
+      };
+      return { events, askLater };
+    },
+    unconfirmed: () =>
+      [...refusedLater, ...[...open].filter(([, { listed }]) => listed)].map(
+        ([transaction, { block, story }]) => ({ transaction, block, story }),
+      ),
+    askAbout(unconfirmed) {
+      const others = witnesses([]);
+      if (others.length === 0) return;
+      const now = performance.now();
+      for (const { transaction, block, story } of unconfirmed) {
+        if (open.has(transaction) || refusedLater.has(transaction)) continue;
+        const asked = { witnesses: others, since: now, askAt: now, looks: 0 };
+        open.set(transaction, { block, story, listed: true, ...asked });
+      }
     },
     async recheck(next) {
       const now = performance.now();
-      const [due, later] = [0, 1].map(() => new Map<readonly Witness[], Map<Hex, PoolEvent[]>>());
+      const [due, later] = [0, 1].map(() => new Map<readonly Witness[], Map<Hex, Told>>());
       for (const [hash, one] of open) {
-        if (one.askAt > now || one.events[0]!.blockNumber >= next) continue;
+        if (one.askAt > now || one.block >= next) continue;
         const those = one.listed ? later! : due!;
-        const group = those.get(one.witnesses) ?? new Map<Hex, PoolEvent[]>();
-        those.set(one.witnesses, group.set(hash, one.events));
+        const group = those.get(one.witnesses) ?? new Map<Hex, Told>();
+        those.set(one.witnesses, group.set(hash, one));
       }
       for (const [others, told] of later!) confirmLater(told, others);
       const refused = await Promise.all([...due!].map(([others, told]) => confirm(told, others)));
-      if (refused.flat().length === 0 && refusedFrom === undefined) return true;
-      refusedFrom = undefined;
+      if (refused.flat().length === 0 && refusedLater.size === 0) return true;
+      refusedLater.clear();
       onDispute?.();
       return false;
     },
     get unconfirmedFrom() {
-      let first = refusedFrom;
-      for (const { events } of open.values()) {
-        const { blockNumber } = events[0]!;
-        if (first === undefined || blockNumber < first) first = blockNumber;
+      const waiting = [...open.values()].filter(({ listed }) => !listed);
+      let first: bigint | undefined;
+      for (const { block } of [...refusedLater.values(), ...waiting]) {
+        if (first === undefined || block < first) first = block;
       }
       return first;
     },

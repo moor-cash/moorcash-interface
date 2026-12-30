@@ -28,6 +28,7 @@ import type {
   SentPayment,
   ShieldedStore,
   SwapRecord,
+  Unconfirmed,
 } from './store';
 import type { OpenWithdrawal } from './withdrawal-memo';
 
@@ -103,6 +104,10 @@ export interface PoolEventSource {
   recheck?(next: bigint): Promise<boolean>;
   /** The first block with something in it that no other node has confirmed yet. It counts, and is not saved. */
   readonly unconfirmedFrom?: bigint | undefined;
+  /** What a list answers for that no other node has confirmed yet: saved along with what was found in it. */
+  unconfirmed?(): readonly Unconfirmed[];
+  /** Goes on with what an earlier session had left to ask. `recheck` says how it went. */
+  askAbout?(unconfirmed: readonly Unconfirmed[]): void;
 }
 
 export interface ListedEvents {
@@ -113,7 +118,10 @@ export interface ListedEvents {
 
 /** A source that can say everything one node knows. */
 export type FullSource = Required<
-  Omit<PoolEventSource, 'listed' | 'recheck' | 'unconfirmedFrom' | 'leavesNow'>
+  Omit<
+    PoolEventSource,
+    'listed' | 'recheck' | 'unconfirmedFrom' | 'unconfirmed' | 'askAbout' | 'leavesNow'
+  >
 > &
   Pick<PoolEventSource, 'leavesNow'>;
 /** One whose events other nodes confirm (witness.ts). */
@@ -121,6 +129,8 @@ export interface WitnessedSource extends FullSource {
   listed(fromBlock: bigint, toBlock: bigint): Promise<ListedEvents>;
   recheck(next: bigint): Promise<boolean>;
   readonly unconfirmedFrom: bigint | undefined;
+  unconfirmed(): readonly Unconfirmed[];
+  askAbout(unconfirmed: readonly Unconfirmed[]): void;
 }
 
 /** Ten blocks is about 20 s on Base: balances lag slightly but a shallow reorg never reaches a saved page. */
@@ -360,6 +370,8 @@ export class Scanner {
   private known: number | undefined;
   /** The one of the options, or one in memory while what it holds cannot be saved for good. */
   private store: ShieldedStore;
+  /** What the store of the options holds without the word of another node. */
+  private waiting: readonly Unconfirmed[] = [];
   /** When to try the short list again, after it did not fit or could not be had. */
   private tryListAt: number | undefined;
   /** What kept the scan from going by the list the last time it could have. */
@@ -403,6 +415,7 @@ export class Scanner {
   /** Takes over what the store holds. The swap at the end is one step, so nobody reads a half-loaded account. */
   private async reload(): Promise<void> {
     const state = await this.store.load();
+    if (this.store === this.options.store) this.takeUp(state);
     const mirror = new NoteTree();
     for (const part of state?.tree ?? []) mirror.restore(part);
     for (const { position, commitment, siblings } of state?.notes ?? []) {
@@ -416,6 +429,36 @@ export class Scanner {
     this.records.load(state);
     this.failed = false;
     this.changed++;
+  }
+
+  /** Has the source go on with what a saved scan was still waiting for. */
+  private takeUp(state: ScanState | undefined): void {
+    this.waiting = state?.unconfirmed ?? [];
+    if (this.waiting.length > 0) this.options.source.askAbout?.(this.waiting);
+  }
+
+  /** Lets the store know what another node has confirmed since. */
+  private async settleWaiting(): Promise<void> {
+    if (this.waiting.length === 0) return;
+    const left = new Set(this.options.source.unconfirmed?.().map((one) => one.transaction));
+    const still = this.waiting.filter(({ transaction }) => left.has(transaction));
+    if (still.length === this.waiting.length) return;
+    const told = this.waiting.filter(({ transaction }) => !left.has(transaction));
+    await this.options.store.confirm(told.map(({ transaction }) => transaction));
+    this.waiting = still;
+  }
+
+  /** Empties the store of a scan that another node has contradicted. */
+  private async throwAway(): Promise<void> {
+    const { store, startBlock = 0n } = this.options;
+    const nothing = { tree: [], notes: [], sent: [], swaps: [], transfers: [], withdrawals: [] };
+    try {
+      await store.load();
+      await store.replace({ nextBlock: startBlock, ...nothing });
+    } catch (error) {
+      // Another tab saved in between. What that is still waiting for goes with it, and is asked about again.
+      if (!(error instanceof StoreConflictError)) throw error;
+    }
   }
 
   /**
@@ -540,13 +583,10 @@ export class Scanner {
         return { fromBlock, toBlock: last, ...this.foundSince(before) };
       } catch (error) {
         // What another node has contradicted since goes with it.
-        if (
-          error instanceof NodesDisagreeError &&
-          error.taken &&
-          this.store !== this.options.store
-        ) {
+        if (error instanceof NodesDisagreeError && error.taken) {
+          if (this.waiting.length > 0) await this.throwAway();
+          if (this.store !== this.options.store) this.failed = true;
           this.store = this.options.store;
-          this.failed = true;
         }
         if (this.failed) await this.reload().catch(() => undefined);
         const packed = error instanceof PackedHistoryError;
@@ -740,6 +780,7 @@ export class Scanner {
     if (last - this.nextBlock < LONG_GAP) return false;
     // Only looked at: this scan goes on from where it is when the list is of no use.
     const start = await this.store.peek();
+    if (start?.unconfirmed) source.askAbout?.(start.unconfirmed);
     const atHand = Math.max(start ? knownLeaves(start) : 0, ahead?.held ?? 0);
     const isWorthIt = (groups: number) =>
       groups * GROUP_LEAVES - atHand > (list.worthFrom ?? WORTH_THE_LIST);
@@ -790,7 +831,7 @@ export class Scanner {
   /** Reads from the end of a list to `last`, where the pool has to agree with all of it, before anything of it counts. */
   private async readOn(state: ScanState, last: bigint, kernel: Hasher): Promise<Scanner> {
     const store = new MemoryStore();
-    await store.replace(state);
+    await store.replace({ ...state, unconfirmed: [] });
     const { ahead: _, list: __, ...options } = this.options;
     const scanner = await Scanner.open({ ...options, store });
     scanner.isDraft = true;
@@ -815,7 +856,10 @@ export class Scanner {
     this.changed++;
   }
 
-  /** Moves what the list gave into the store of the options, once another node has confirmed what was read for it. */
+  /**
+   * Moves what the list gave into the store of the options, with what another node has yet to confirm of it. That takes a
+   * minute or more, and a page that is closed before would have all of it to do again.
+   */
   private async saveForGood(): Promise<void> {
     const { store } = this.options;
     if (this.store === store) return;
@@ -824,7 +868,9 @@ export class Scanner {
     try {
       // Another tab may have saved since. What is put in its place is as right as that.
       await store.load();
-      await store.replace(state);
+      const unconfirmed = this.options.source.unconfirmed?.() ?? [];
+      await store.replace({ ...state, unconfirmed });
+      this.waiting = unconfirmed;
       this.store = store;
     } catch (error) {
       if (!(error instanceof StoreConflictError)) throw error;
@@ -859,6 +905,7 @@ export class Scanner {
       this.failed = true;
       throw new NodesDisagreeError(true);
     }
+    await this.settleWaiting();
     const head = toBlock ?? (await source.latestBlock(this.nextBlock)) - this.confirmations;
     const last = head < this.nextBlock - 1n ? this.nextBlock - 1n : head;
     const settled = last - this.unsettled;

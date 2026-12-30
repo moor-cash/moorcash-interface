@@ -94,7 +94,8 @@ export function saveKeeper(
         }
         if (last > 0 && leaves - last < EVERY) return;
         const state = await load();
-        if (state === undefined) return;
+        // Another device could not tell that a second node has yet to speak.
+        if (state === undefined || state.unconfirmed?.length) return;
         const sealed = await save.seal(state);
         if (sealed) await write(sealed);
         // One too long to be kept is tried again when a further one is due, not each time.

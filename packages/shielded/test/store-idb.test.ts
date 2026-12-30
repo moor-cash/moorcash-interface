@@ -561,6 +561,29 @@ describe('IndexedDbStore', () => {
     expect((await tabA.load())!.nextBlock).toBe(9n);
   });
 
+  it('keeps what another node has yet to confirm, until it has', async () => {
+    const indexedDB = new IDBFactory();
+    const of = (n: number) =>
+      ({ transaction: `0x${n}a`, block: BigInt(n), story: `0x${n}b` }) as const;
+    for (const store of [new MemoryStore(), await open(indexedDB)]) {
+      await store.apply({ ...EMPTY_UPDATE, nextBlock: 9n });
+      const state = (await store.load())!;
+      expect(state.unconfirmed).toBeUndefined();
+      await store.replace({ ...state, unconfirmed: [of(1), of(2), of(3)] });
+      await store.apply({ ...EMPTY_UPDATE, nextBlock: 10n });
+      await store.confirm(['0x2a', '0x7a']);
+      expect((await store.load())!.unconfirmed).toEqual([of(1), of(3)]);
+      expect(await rawDump(indexedDB, (await indexedDB.databases())[0]?.name ?? '')).not.toContain(
+        '0x1a',
+      );
+      await store.confirm(['0x1a', '0x3a']);
+      expect((await store.load())!.unconfirmed).toBeUndefined();
+      await store.replace({ ...state, unconfirmed: [of(1)] });
+      await store.replace(state);
+      expect((await store.load())!.unconfirmed).toBeUndefined();
+    }
+  });
+
   it('refuses a saved scan from a chain that was restarted, and starts clean once it is deleted', async () => {
     const indexedDB = new IDBFactory();
     const { store } = await scenario(indexedDB);

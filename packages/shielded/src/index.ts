@@ -146,6 +146,7 @@ export type {
   ScanUpdate,
   SentPayment,
   ShieldedStore,
+  Unconfirmed,
   SwapRecord,
 } from './store';
 export {

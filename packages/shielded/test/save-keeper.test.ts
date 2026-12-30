@@ -98,6 +98,16 @@ describe('an account’s save', () => {
     expect(kept()).toBe(42);
   });
 
+  it('is not written while another node has yet to confirm what is in it', async () => {
+    const waiting = { transaction: '0x01', block: 1n, story: '0x02' } as const;
+    await keeper().keep(12 * GROUP_LEAVES, () =>
+      Promise.resolve({ ...upTo(12), unconfirmed: [waiting] }),
+    );
+    expect(there).toBeUndefined();
+    await keeper().keep(12 * GROUP_LEAVES, () => Promise.resolve({ ...upTo(12), unconfirmed: [] }));
+    expect(there).toBeDefined();
+  });
+
   it('that another device wrote is gone on from, not written again', async () => {
     there = await save.seal(upTo(30));
     const own = keeper();
