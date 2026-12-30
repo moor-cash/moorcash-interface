@@ -235,6 +235,35 @@ describe('a relayer that asks more than it showed', () => {
   }, 30_000);
 });
 
+describe('a token the relayer takes no fee in', () => {
+  const shownFee = Number(FEE) / 1e9;
+  const paidOf = (i: number) => decodePayload(chain.relayed[i]!);
+
+  it('goes to a wallet without an account for it when the SOL beside it pays for that too', async () => {
+    delete chain.fees[toBase58(USDC)];
+    const pool = await holding('1');
+    await pool.deposits.deposit('USDC', '1000', progress);
+    await pool.sync();
+    await loadSolanaRelayers();
+
+    chain.existing.set(tokenAccountOf(fromBase58(BOB), USDC), USDC);
+    await pool.withdraw(BOB, 'USDC', '500', progress, relay);
+    expect(pool.planWithdraw('USDC', '100', shownFee, BOB)).toMatchObject({
+      ownFee: null,
+      accountFee: 0,
+    });
+    expect(paidOf(0)).toMatchObject({ relayerFee: FEE, feeFromAmount: 0n });
+
+    chain.existing.delete(tokenAccountOf(fromBase58(PAYER), USDC));
+    await pool.withdraw(PAYER, 'USDC', '100', progress, relay);
+    expect(pool.planWithdraw('USDC', '100', shownFee, PAYER)).toMatchObject({
+      ownFee: null,
+      accountFee: 0.001786128,
+    });
+    expect(paidOf(1)).toMatchObject({ relayerFee: FEE + 1_786_128n, feeFromAmount: 0n });
+  }, 40_000);
+});
+
 describe('a relayer that lies about what became of a payment', () => {
   it('is not believed when it says a payment landed', async () => {
     const pool = await holding('10');
@@ -242,6 +271,19 @@ describe('a relayer that lies about what became of a payment', () => {
     const told = await messageFrom(pool.withdraw(BOB, 'SOL', '2', progress, relay));
     expect(chain.payouts).toEqual([]);
     expect(told, 'the app says it was paid').not.toBe('');
+  }, 30_000);
+
+  it('is asked again when its answer got lost, and pays once', async () => {
+    const pool = await holding('10');
+    const honest = chain.onRelay;
+    chain.onRelay = (payload) => {
+      if (chain.relayed.length === 1) throw new TypeError('Failed to fetch');
+      return honest(payload);
+    };
+    await pool.withdraw(BOB, 'SOL', '2', progress, relay);
+    expect(chain.payouts).toHaveLength(1);
+    expect(chain.relayed).toHaveLength(2);
+    expect(chain.relayed[1]).toEqual(chain.relayed[0]);
   }, 30_000);
 
   it('cannot make one look paid by sending a coin to the mark of its note', async () => {

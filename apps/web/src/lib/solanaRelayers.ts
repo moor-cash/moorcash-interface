@@ -56,8 +56,8 @@ export async function writtenByRelayer(payload: Hex): Promise<SolanaEnvelope | n
   try {
     return await relayer.relay.prepareDeposit(payload);
   } catch (e) {
-    // With a reason it is the pool that refuses, and it would refuse the wallet as well.
-    if (e instanceof SolanaRelayError && e.reason !== undefined) throw e;
+    // Then it is the pool that refuses, and it would refuse the wallet as well.
+    if (e instanceof SolanaRelayError && e.code === 'simulation_failed' && e.reason) throw e;
     return null;
   }
 }

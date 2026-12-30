@@ -1,7 +1,7 @@
 import { POOL_ERRORS } from './poolErrors';
 
 /** What the pool's program refuses a transaction for, by its error number (solana/SPEC.md), in the user's words. */
-export const SOLANA_ERRORS: Readonly<Record<number, string>> = {
+const SOLANA_ERRORS: Readonly<Record<number, string>> = {
   54: 'This took too long to send, so the pool turned it away. Try again.',
   55: POOL_ERRORS.UnknownRoot!,
   65: POOL_ERRORS.InvalidProof!,
@@ -12,6 +12,21 @@ export const SOLANA_ERRORS: Readonly<Record<number, string>> = {
   98: POOL_ERRORS['Too little received']!,
   100: 'The pool is busy for a moment. Try again.',
 };
+
+/** What a relayer finds wrong before the program is asked, by its word for it. */
+const RELAYER_REASONS: ReadonlyMap<string, string> = new Map([
+  [
+    'token_account',
+    'The recipient’s account for this token can’t be used. Nothing was sent. Try another address.',
+  ],
+  ['rent', 'Solana wouldn’t keep an account with so little in it. Try a larger amount.'],
+  ['balance', 'Your Solana wallet doesn’t hold enough for that.'],
+  ['fee_token', 'The relayer takes no fee in this token right now. Nothing was sent. Try again.'],
+]);
+
+/** Undefined for a reason this page has no words for. */
+export const refusalText = (reason: string | number | undefined): string | undefined =>
+  RELAYER_REASONS.get(String(reason)) ?? SOLANA_ERRORS[Number(reason)];
 
 /** For a payment nobody can say the end of. Trying again is safe: the second try spends the same notes. */
 export const NOT_ARRIVED =

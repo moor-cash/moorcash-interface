@@ -143,21 +143,22 @@ export type RelayerPart = { amount: number; token: Symbol; from?: number };
 
 /**
  * The relayers' part of an action of `transactions` transactions. `ownFee` is the plan's, made for a fee of
- * `plannedFee` each; a relayer drawn since may charge less.
+ * `plannedFee` each; a relayer drawn since may charge less. `once` is what one of them takes besides, in the native coin.
  */
 export function relayerPart(
   relay: Relay,
   transactions: number,
   ownFee?: { fee: OwnFee; token: Symbol; plannedFee: number } | null,
+  once = 0,
 ): RelayerPart {
   if (relay.relay !== 'network') return { amount: 0, token: relay.native };
   const each = ownFee
     ? (ownFee.fee.fromPaid + ownFee.fee.onTop) / (ownFee.plannedFee || 1)
     : transactions;
   return {
-    amount: relay.fee * each,
+    amount: relay.fee * each + once,
     token: ownFee ? ownFee.token : relay.native,
-    ...(relay.auto && !relay.order && { from: relay.feeFrom * each }),
+    ...(relay.auto && !relay.order && { from: relay.feeFrom * each + once }),
   };
 }
 

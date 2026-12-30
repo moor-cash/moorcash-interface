@@ -24,9 +24,10 @@ export type SolanaTerms = {
 
 export type SolanaJob = {
   id: string;
-  status: 'sending' | 'landed' | 'failed';
+  /** `unknown`: it may be on chain, and no node can tell. */
+  status: 'sending' | 'landed' | 'failed' | 'unknown';
   signature?: string;
-  /** The program's own error number, when the pool refused it. */
+  /** The program's own error number when the pool refused it, or a word of the relayer's. */
   reason?: string;
 };
 
@@ -37,7 +38,7 @@ export class SolanaRelayError extends Error {
   constructor(
     readonly code: string,
     message: string,
-    /** The program's own error number, when the pool refused. */
+    /** The program's own error number when the pool refused, or a word of the relayer's. */
     readonly reason?: string,
   ) {
     super(message);
@@ -45,14 +46,15 @@ export class SolanaRelayError extends Error {
 }
 
 const CODE = /^[a-z_]{1,40}$/;
-const REASON = /^\d{1,10}$/;
+const REASON = /^(\d{1,10}|[a-z_]{1,40})$/;
+const STATUS: readonly unknown[] = ['sending', 'landed', 'failed', 'unknown'];
 
 const TIMEOUT_MS = 10_000;
 /** The history is asked for from a round place, so nobody learns how far this visitor had read the last time. */
 const HISTORY_STEP = 1_000;
 /** Below this many notes the node tells it just as fast. */
 const WORTH_ASKING = 50;
-const MAX_PAGES = 200;
+const MAX_PAGES = 4_000;
 
 const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -129,9 +131,9 @@ export function solanaRelay(url: string, pool: SolanaAddress, chainId: number) {
   const job = (answer: unknown): SolanaJob => {
     if (!isObject(answer) || typeof answer.id !== 'string' || !/^[0-9a-f]{32}$/.test(answer.id))
       throw new Error('the relayer gave no job');
-    const { id, status, signature, error } = answer;
-    if (status !== 'sending' && status !== 'landed' && status !== 'failed')
-      throw new Error('the relayer says nothing of the job');
+    const { id, signature, error } = answer;
+    if (!STATUS.includes(answer.status)) throw new Error('the relayer says nothing of the job');
+    const status = answer.status as SolanaJob['status'];
     const { reason } = isObject(error) ? error : {};
     return {
       ...{ id, status },
@@ -168,12 +170,17 @@ export function solanaRelay(url: string, pool: SolanaAddress, chainId: number) {
       if (toLeaf - fromLeaf < WORTH_ASKING) return found;
       let from = fromLeaf - (fromLeaf % HISTORY_STEP);
       for (let page = 0; from < toLeaf && page < MAX_PAGES; page++) {
-        const { records, next } = parseHistory(await ask(`/history?from=${from}`));
-        for (const { leaf, ...record } of records)
+        const answer = await ask(`/history?from=${from}`)
+          .then(parseHistory)
+          .catch((error: unknown) => {
+            // The node goes on from what is there.
+            if (found.length > 0) return { records: [], next: null };
+            throw error;
+          });
+        for (const { leaf, ...record } of answer.records)
           if (leaf >= fromLeaf && leaf < toLeaf) found.push(record);
-        if (next === null) break;
-        if (next <= from) throw new Error('the same page again');
-        from = next;
+        if (answer.next === null || answer.next <= from) break;
+        from = answer.next;
       }
       return found;
     },

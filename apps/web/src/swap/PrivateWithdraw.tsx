@@ -49,7 +49,9 @@ import {
 } from './privacy';
 import { TokenAmount } from '../components/figures/TokenAmount';
 
-type Plan = Pick<LocalPlan, 'merges' | 'mixesLabels' | 'ownFee'> & { problem: PlanProblem | null };
+type Plan = Pick<LocalPlan, 'merges' | 'mixesLabels' | 'ownFee' | 'accountFee'> & {
+  problem: PlanProblem | null;
+};
 const NO_PLAN: Plan = { merges: 0, mixesLabels: false, ownFee: null, problem: null };
 
 /**
@@ -114,12 +116,13 @@ export function PrivateWithdraw() {
       return { ...NO_PLAN, problem: planProblem(e, 'Can’t withdraw this amount') };
     }
   };
-  const { merges, mixesLabels, ownFee, problem: planned } = drawn?.plan ?? planWith(relayFee);
+  const plan = drawn?.plan ?? planWith(relayFee);
+  const { merges, mixesLabels, ownFee, accountFee = 0, problem: planned } = plan;
   const received = value - value * FEE.withdraw - (ownFee?.fromPaid ?? 0);
   const own = ownFee && { fee: ownFee, token, plannedFee: relayFee };
-  const relayerFees = relayerPart(relay, merges + 1, own);
+  const relayerFees = relayerPart(relay, merges + 1, own, accountFee);
   // What a private note of the native coin still has to pay.
-  const relayFees = ownFee ? 0 : swapRelayFees(relayFee, merges + 1);
+  const relayFees = ownFee ? 0 : swapRelayFees(relayFee, merges + 1) + accountFee;
   const depositFirst = useDepositFirst()(token);
   const depositForFees = useDepositForFees()(relayFees);
   const maxOut = local.pool?.spendable('withdraw', token, relayFee) ?? balance;
@@ -181,7 +184,7 @@ export function PrivateWithdraw() {
       from: PRIVATE_BALANCE,
       to: dest,
       moorFee: paid(value * FEE.withdraw, token),
-      ...relayerFeeFacts(terms, relayerPart(terms, merges + 1, own)),
+      ...relayerFeeFacts(terms, relayerPart(terms, merges + 1, own, accountFee)),
     };
     setDrawn({
       relay: terms,

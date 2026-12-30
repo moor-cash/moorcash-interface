@@ -88,7 +88,7 @@ import { countAhead } from './countAhead';
 import { lookOut } from './lookOut';
 import { mainAddressOf, mainDiversifierOf } from './mainAddress';
 import { resumeScan } from './openScan';
-import { localPlan, paymentPlanner, type PaidFrom } from './paymentPlan';
+import { localPlan, paymentPlanner, type AccountFee, type PaidFrom } from './paymentPlan';
 import { paymentSteps, type Sent, type Way } from './paymentSteps';
 import { UnsettledError, payOnce, type Own } from './payOnce';
 import { POOL_ERRORS } from './poolErrors';
@@ -97,7 +97,7 @@ import { scanKernel } from './scanKernel';
 import { SIGNATURE_LAMPORTS, sendFromWallet, sol, type Envelope } from './solanaOwnSend';
 import { walletProblem } from './solanaRecipient';
 import { SolanaRelayError, solanaRelay, type SolanaJob, type SolanaRelay } from './solanaRelay';
-import { NOT_ARRIVED, SOLANA_ERRORS, relayRefusal } from './solanaErrors';
+import { NOT_ARRIVED, refusalText, relayRefusal } from './solanaErrors';
 import { stillPaying } from './stillPaying';
 import { walletRoot, type Owner } from './walletRoot';
 
@@ -330,9 +330,8 @@ export async function openSolanaPool(
       );
     if (e instanceof InvalidAddressError)
       return new Error("That Moor address isn't valid on this network.", { cause: e });
-    const refused = e instanceof SolanaRelayError ? Number(e.reason) : programError(e);
-    if (refused !== undefined && SOLANA_ERRORS[refused])
-      return new Error(SOLANA_ERRORS[refused], { cause: e });
+    const refused = refusalText(e instanceof SolanaRelayError ? e.reason : programError(e));
+    if (refused) return new Error(refused, { cause: e });
     if (e instanceof SolanaRelayError) return new Error(relayRefusal(e.code), { cause: e });
     if (e instanceof TransactionExpiredError)
       return new Error('The network did not take it in time. Nothing was sent.', { cause: e });
@@ -388,18 +387,24 @@ export async function openSolanaPool(
       if (asked) return { direct: asked.transaction };
       return token === NATIVE ? { direct: fee } : null;
     };
-    /** It makes a missing token account and is paid for it, in the token. */
-    const accountFee = (to: string | undefined, token: LocalToken) => {
-      if (fee === 0n || !to || ready.get(readyKey(to.trim(), token)) !== false) return 0n;
-      return fees?.get(tokenAddress(token))?.tokenAccount ?? 0n;
+    /** It makes a missing token account and is paid for it, in what it takes its fee in. */
+    const accountFee = (to: string | undefined, token: LocalToken): AccountFee => {
+      const isMissing = fee > 0n && !!to && ready.get(readyKey(to.trim(), token)) === false;
+      const asked = (mint: SolanaAddress) =>
+        (isMissing ? fees?.get(mint)?.tokenAccount : undefined) ?? 0n;
+      return { inToken: asked(tokenAddress(token)), inNative: asked(zeroAddress) };
     };
     /** Its fee as a proof pays it: from a note of its own, or out of `token`'s amount. */
-    const lane = (from: PaidFrom, token: LocalToken, extra = 0n): FeeLaneTerms | undefined => {
+    const lane = (
+      from: PaidFrom,
+      token: LocalToken,
+      extra?: AccountFee,
+    ): FeeLaneTerms | undefined => {
       if (fee === 0n) return undefined;
-      if (from === 'note') return { relayerFee: fee };
+      if (from === 'note') return { relayerFee: fee + (extra?.inNative ?? 0n) };
       const source = feeIn(token);
       if (!source) throw new NotPossibleError(`No relayer takes its fee in ${token} right now.`);
-      return { relayerFee: fee, fromAmount: { direct: source.direct + extra } };
+      return { relayerFee: fee, fromAmount: { direct: source.direct + (extra?.inToken ?? 0n) } };
     };
     const plan = paymentPlanner<DirectFee>({
       builder,
@@ -417,7 +422,7 @@ export async function openSolanaPool(
       feeIn,
       lane,
       plan: (kind: 'send' | 'withdraw', token: LocalToken, amount: bigint, to?: string) =>
-        plan(kind, token, amount, fee, kind === 'withdraw' ? accountFee(to, token) : 0n),
+        plan(kind, token, amount, fee, kind === 'withdraw' ? accountFee(to, token) : undefined),
     };
   };
   type Terms = ReturnType<typeof termsOf>;
@@ -457,7 +462,7 @@ export async function openSolanaPool(
     amount: bigint;
   };
   const laneOf = ({ kind, to, token }: Payment, from: PaidFrom, terms: Terms) =>
-    terms.lane(from, token, kind === 'withdraw' ? terms.accountFee(to, token) : 0n);
+    terms.lane(from, token, kind === 'withdraw' ? terms.accountFee(to, token) : undefined);
   const buildPayment = (p: Payment, relay: FeeLaneTerms | undefined, signal?: AbortSignal) => {
     const params = {
       token: tokenAddress(p.token),
@@ -618,21 +623,34 @@ export async function openSolanaPool(
   };
 
   /** Waits for the pool to have what a relayer was given; null when it is given up. */
-  const arrival = async (tx: PreparedTransaction, relay: SolanaRelay, first: SolanaJob | null) => {
+  const arrival = async (
+    tx: PreparedTransaction,
+    relay: SolanaRelay,
+    post: () => Promise<SolanaJob>,
+    first: SolanaJob | null,
+  ) => {
     let job = first;
     let until = Date.now() + (job ? LANDED_MS : SETTLE_MS);
     for (let round = 1; ; round++) {
       const isSending = job?.status === 'sending';
+      const isOver = job?.status === 'landed' || job?.status === 'failed';
       if (!isSending || round % LOOK_EVERY === 0) {
         const signature = await landed(tx);
         if (signature || Date.now() >= until) return { signature, job };
       }
       await wait(POLL_MS);
-      if (!job || !isSending) continue;
+      if (isOver) continue;
+      if (!job) {
+        // The same request has the same job, however often it is posted.
+        job = await post().catch(() => null);
+        if (job) until = Date.now() + LANDED_MS;
+        continue;
+      }
       const last = job;
       job = await relay.job(last.id).catch(() => last);
       // What it says is over can still be on its way to the node this page asks.
-      if (job.status !== 'sending') until = Math.min(until, Date.now() + SETTLE_MS);
+      if (job.status === 'landed' || job.status === 'failed')
+        until = Math.min(until, Date.now() + SETTLE_MS);
     }
   };
   /** After a relayer turned a fee down: whether it lists a higher one by now, and the person pays that. */
@@ -675,9 +693,10 @@ export async function openSolanaPool(
         const { tx, proofSeconds } = await timed(progress, () => build({ relayerFee: terms.fee }));
         progress(`Sending through relayer ${shortAddress(relayer)}`);
         once.handOver(tx, Number(tx.extData.deadline) * 1000 + CLOCKS_MS);
+        const post = () => relayer.relay.send(tx.data, routes.get(tx)?.accounts);
         let first: SolanaJob | null = null;
         try {
-          first = await relayer.relay.send(tx.data, routes.get(tx)?.accounts);
+          first = await post();
         } catch (e) {
           if (e instanceof SolanaRelayError) {
             builder.release(tx);
@@ -688,7 +707,7 @@ export async function openSolanaPool(
           // An answer that got lost says nothing: the relayer may have sent it. The pool knows.
         }
         progress('Waiting for the network');
-        const { signature, job } = await arrival(tx, relayer.relay, first);
+        const { signature, job } = await arrival(tx, relayer.relay, post, first);
         if (!signature) throw notArrived(tx, job);
         return {
           proofSeconds,
@@ -705,8 +724,7 @@ export async function openSolanaPool(
     const taken = new Set(spent.map((n) => n.nullifier));
     if (tx.spends.some((n) => taken.has(n.nullifier)))
       return new NotPossibleError(POOL_ERRORS.NullifierAlreadySpent);
-    const why = job?.reason === undefined ? undefined : SOLANA_ERRORS[Number(job.reason)];
-    return new UnsettledError(why ?? NOT_ARRIVED, tx);
+    return new UnsettledError(refusalText(job?.reason) ?? NOT_ARRIVED, tx);
   };
 
   const { pay, followUp } = paymentSteps({
@@ -1063,7 +1081,7 @@ export async function openSolanaPool(
     planSend: (token, amount, relayFee = 0): LocalPlan =>
       localPlan(planOf('send', token, amount, relayFee)),
     planWithdraw: (token, amount, relayFee = 0, to?: string): LocalPlan =>
-      localPlan(planOf('withdraw', token, amount, relayFee, to)),
+      localPlan(planOf('withdraw', token, amount, relayFee, to), SOL_DECIMALS),
     proveAhead: (kind, to, token, amount, relay) => {
       ahead.drop();
       if (!relay) return;

@@ -2,6 +2,7 @@ import { fromBase58, SYSTEM_PROGRAM } from '@moor/shielded/solana';
 import { zeroAddress } from 'viem';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { refusalText } from '../src/private/solanaErrors';
 import { parseTerms, solanaRelay, SolanaRelayError } from '../src/private/solanaRelay';
 
 const POOL = '7xDFzvdtEFAxepHToWKJjTaXwk2kZYFh4sjUsVkaQisS';
@@ -56,6 +57,29 @@ describe('talking to a relayer on Solana', () => {
     expect(refused).toBeInstanceOf(SolanaRelayError);
     expect(refused).toMatchObject({ code: 'simulation_failed', reason: '54' });
   });
+
+  it('knows a payment nobody can say the end of from one that was refused', async () => {
+    const id = 'a'.repeat(32);
+    answers({ id, status: 'unknown', error: { code: 'unavailable', message: 'no node' } });
+    expect(await relay.send('0x01')).toEqual({ id, status: 'unknown' });
+  });
+
+  it.each([
+    ['token_account', 'account for this token'],
+    ['rent', 'larger amount'],
+    ['balance', 'Solana wallet'],
+    ['fee_token', 'Try again'],
+  ])('says what the matter is when that is %j', async (reason, words) => {
+    answers({ error: { code: 'simulation_failed', message: '…', reason } }, 422);
+    const refused = await relay.send('0x01').catch((e: unknown) => e as SolanaRelayError);
+    expect(refused).toMatchObject({ reason });
+    expect(refusalText(reason)).toContain(words);
+  });
+
+  it.each(['constructor', '__proto__', 'something_new', '54.5', '<b>'])(
+    'has nothing of its own to say about %j',
+    (reason) => expect(refusalText(reason)).toBeUndefined(),
+  );
 
   it('says nothing about who asks', async () => {
     const asked = answers(said);
@@ -122,8 +146,14 @@ describe('the history a relayer has ready', () => {
     expect(await relay.history(0, 60)).toHaveLength(12);
     expect(asked).toHaveLength(2);
     const stuck = serve(120, (page) => ({ ...(page as object), next: 0 }));
-    await expect(relay.history(0, 120)).rejects.toThrow();
+    expect(await relay.history(0, 120)).toHaveLength(10);
     expect(stuck).toHaveLength(1);
+  });
+
+  it('is of use as far as it came when a later page fails', async () => {
+    let pages = 0;
+    serve(120, (page) => (++pages < 3 ? page : { error: { code: 'rate_limited' } }));
+    expect(await relay.history(0, 120)).toHaveLength(20);
   });
 
   it.each([

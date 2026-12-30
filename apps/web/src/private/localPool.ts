@@ -149,6 +149,11 @@ export type LocalPlan = {
   mixesLabels: boolean;
   /** Set when the relayers are paid in the token that moves; null when a private ETH note pays them. */
   ownFee: OwnFee | null;
+  /**
+   * What the note pays on top, once and in the native coin: on Solana a wallet needs an account for each token, and a
+   * relayer that makes the missing one is paid for it.
+   */
+  accountFee?: number;
 };
 /** Relayer fees paid in the token that moves (ADR-0049), in that token. */
 export type OwnFee = {

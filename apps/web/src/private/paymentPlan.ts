@@ -16,7 +16,15 @@ import { NotPossibleError } from './refusals';
 
 /** Where a payment's relayers are paid from: a separate private note of the native coin, or the amount itself. */
 export type PaidFrom = 'note' | 'amount';
-export type PaymentPlan = SpendPlan & { from: PaidFrom; ownFee: OwnFee | null };
+export type PaymentPlan = SpendPlan & {
+  from: PaidFrom;
+  ownFee: OwnFee | null;
+  /** What the note pays on top of the relayers' fees, in units of the native coin. */
+  accountFee: bigint;
+};
+/** More that a withdrawal's relayer takes for this recipient alone, by what it is paid in. */
+export type AccountFee = { inToken: bigint; inNative: bigint };
+const NO_ACCOUNT_FEE: AccountFee = { inToken: 0n, inNative: 0n };
 
 /**
  * Plans a payment and picks where its relayer fee comes from. A withdrawal pays out of the amount whenever the token
@@ -50,24 +58,25 @@ export function paymentPlanner<Source extends FeeFromAmount>({
     token: LocalToken,
     amount: bigint,
     fee: bigint,
-    /** More that a withdrawal's relayer takes for this recipient alone, in the token. */
-    extra = 0n,
+    extra = NO_ACCOUNT_FEE,
   ): PaymentPlan => {
     const plan = (relay?: FeeLaneTerms) => {
       const params = { token: tokenAddress(token), amount, ...(relay && { relay }) };
       return kind === 'send' ? builder.planSend(params) : builder.planWithdraw(params);
     };
     const fromNote = (): PaymentPlan => ({
-      ...plan(fee > 0n ? { relayerFee: fee } : undefined),
+      // Asked of every merge too, which only makes it careful.
+      ...plan(fee > 0n ? { relayerFee: fee + extra.inNative } : undefined),
       from: 'note',
       ownFee: null,
+      accountFee: extra.inNative,
     });
     const source = feeIn(token, fee);
     if (!source) return fromNote();
 
     const show = (value: bigint) => fromUnits(value, decimalsOf(token));
     const each = feePartOf(fee, source);
-    const taken = takenFor(fee, source) + extra;
+    const taken = takenFor(fee, source) + extra.inToken;
     const fromAmount = (): PaymentPlan => {
       try {
         const spend = plan({ relayerFee: fee, fromAmount: source });
@@ -79,6 +88,7 @@ export function paymentPlanner<Source extends FeeFromAmount>({
             fromPaid: kind === 'withdraw' ? show(taken) : 0,
             onTop: show(each * BigInt(payers)),
           },
+          accountFee: 0n,
         };
       } catch (e) {
         if (!(e instanceof InsufficientFundsError) || amount > scanner.balance(assetOf(token)))
@@ -110,9 +120,13 @@ export function paymentPlanner<Source extends FeeFromAmount>({
 }
 
 /** The plan as the forms show it. */
-export const localPlan = ({ notes, merges, mixesLabels, ownFee }: PaymentPlan): LocalPlan => ({
+export const localPlan = (
+  { notes, merges, mixesLabels, ownFee, accountFee }: PaymentPlan,
+  nativeDecimals = 18,
+): LocalPlan => ({
   notes,
   merges,
   mixesLabels,
   ownFee,
+  accountFee: fromUnits(accountFee, nativeDecimals),
 });
