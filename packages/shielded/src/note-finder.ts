@@ -2,8 +2,9 @@ import { TREE_DEPTH } from '@moor/circuits';
 
 import { FIELD_BYTES, fieldBytes } from './field-bytes';
 import { nodesOver } from './note-tree';
+import type { ListSearch, SearchedGroup } from './pool-list';
 import { OUTPUT_BYTES, RECEIVED, isOutput, unpackEvents } from './pool-page';
-import { slowKernel } from './scan-kernel';
+import { listSearch, slowKernel } from './scan-kernel';
 import type { FinderKeys, ScanKernel } from './scan-kernel';
 import type { PoolEvent } from './scanner';
 
@@ -154,17 +155,17 @@ export function noteFinder(
   };
 }
 
-export interface FinderRequest {
-  id: number;
-  keys: FinderKeys;
-  page: Uint8Array;
-  from: bigint | undefined;
-}
+/** What a worker is asked: to find notes in a page, or to search groups of the short list. */
+export type FinderTask =
+  { page: Uint8Array; from: bigint | undefined } | { groups: readonly Uint8Array[]; known: number };
 
-export interface FinderResponse {
-  id: number;
-  found: FoundPage;
-}
+export type FinderRequest = FinderTask & { id: number; keys: FinderKeys };
+
+export type FinderResponse =
+  | { id: number; found: FoundPage }
+  | { id: number; searched: SearchedGroup[] }
+  /** The groups are not what a list has. */
+  | { id: number; misfit: string };
 
 /** The part of a Worker this uses. */
 export interface FinderWorker {
@@ -197,13 +198,13 @@ export function workerNoteFinder(options: {
   workers: number;
   keys: FinderKeys;
   loadKernel?: () => Promise<ScanKernel>;
-}): { find: NoteFinder; close: () => void } {
+}): { find: NoteFinder; search: ListSearch; close: () => void } {
   const { spawn, workers, loadKernel } = options;
   const keys = { ivk: options.keys.ivk, ovk: options.keys.ovk };
   const here = noteFinder(keys, loadKernel);
   const asked = new Map<
     number,
-    { answer: (found: FoundPage) => void; fail: (error: Error) => void }
+    { answer: (response: FinderResponse) => void; fail: (error: Error) => void }
   >();
   let running: { worker: FinderWorker; busy: number }[] = [];
   let lastId = 0;
@@ -227,33 +228,46 @@ export function workerNoteFinder(options: {
     started.worker.addEventListener('error', giveUp);
     started.worker.addEventListener('message', ({ data }) => {
       started.busy--;
-      asked.get(data.id)?.answer(data.found);
+      asked.get(data.id)?.answer(data);
       asked.delete(data.id);
       if (asked.size === 0) idle = setTimeout(stop, IDLE_MS);
     });
     return started;
   };
-  const ask = (page: Uint8Array, from: bigint | undefined) =>
-    new Promise<FoundPage>((answer, fail) => {
+  const ask = (task: FinderTask) =>
+    new Promise<FinderResponse>((answer, fail) => {
       const [first, ...others] = running;
       let next = others.reduce((a, b) => (b.busy < a.busy ? b : a), first ?? start());
       if (next.busy > 0 && running.length < workers) next = start();
       next.busy++;
       const id = ++lastId;
       asked.set(id, { answer, fail });
-      next.worker.postMessage({ id, keys, page, from });
+      next.worker.postMessage({ ...task, id, keys });
     });
+  /** What a worker says, or undefined when there is none to ask. */
+  const askSomeone = async (task: FinderTask): Promise<FinderResponse | undefined> => {
+    if (unusable) return undefined;
+    try {
+      clearTimeout(idle);
+      return await ask(task);
+    } catch {
+      giveUp();
+      return undefined;
+    }
+  };
 
   return {
     async find(page, from) {
-      if (unusable || page.length < WORTH_A_WORKER) return here(page, from);
-      try {
-        clearTimeout(idle);
-        return await ask(page, from);
-      } catch {
-        giveUp();
-        return here(page, from);
-      }
+      if (page.length < WORTH_A_WORKER) return here(page, from);
+      const answer = await askSomeone({ page, from });
+      return answer && 'found' in answer ? answer.found : here(page, from);
+    },
+    async search(groups, known) {
+      const answer = await askSomeone({ groups, known });
+      if (answer && 'misfit' in answer) throw new RangeError(answer.misfit);
+      if (answer && 'searched' in answer) return answer.searched;
+      const kernel = await (loadKernel?.() ?? slowKernel);
+      return listSearch(keys, kernel)(groups, known);
     },
     close: giveUp,
   };

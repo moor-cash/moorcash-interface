@@ -1,6 +1,7 @@
 // The worker side of workerNoteFinder (note-finder.ts): import this in a worker entry and call serveNoteFinder.
 import { noteFinder } from './note-finder';
 import type { FinderRequest, FinderResponse } from './note-finder';
+import { listSearch, slowKernel } from './scan-kernel';
 import type { ScanKernel } from './scan-kernel';
 
 export { loadScanKernel } from './scan-kernel';
@@ -15,9 +16,23 @@ export function serveNoteFinder(scope: FinderScope, loadKernel?: () => Promise<S
   // Loaded once, before the first page is here.
   const kernel = loadKernel?.();
   kernel?.catch(() => undefined);
-  scope.addEventListener('message', ({ data: { id, keys, page, from } }) => {
-    void noteFinder(keys, kernel && (() => kernel))(page, from).then(
-      (found) => scope.postMessage({ id, found }),
+  const answer = async ({ id, keys, ...task }: FinderRequest): Promise<FinderResponse> => {
+    if ('page' in task) {
+      const found = await noteFinder(keys, kernel && (() => kernel))(task.page, task.from);
+      return { id, found };
+    }
+    try {
+      const search = listSearch(keys, (await kernel) ?? slowKernel);
+      return { id, searched: await search(task.groups, task.known) };
+    } catch (error) {
+      // The list's doing, not the worker's.
+      if (error instanceof RangeError) return { id, misfit: error.message };
+      throw error;
+    }
+  };
+  scope.addEventListener('message', ({ data }) => {
+    void answer(data).then(
+      (response) => scope.postMessage(response),
       // Thrown outside the promise, it reaches the page as the worker's error, and the page does the work itself.
       (error: unknown) =>
         setTimeout(() => {

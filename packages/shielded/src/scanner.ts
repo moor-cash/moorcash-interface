@@ -1,4 +1,4 @@
-import { outputRho } from '@moor/circuits';
+import { TREE_DEPTH, outputRho } from '@moor/circuits';
 import type { Address, Hex } from 'viem';
 
 import { bytesEqual } from './bytes';
@@ -7,15 +7,23 @@ import { FIELD_BYTES } from './field-bytes';
 import type { ViewingKeys } from './keys';
 import { noteFinder } from './note-finder';
 import type { FoundPage, NoteFinder } from './note-finder';
-import { NoteTree } from './note-tree';
+import { ListError, StartError, fieldsOf, knownLeaves, readByList } from './list-reader';
+import type { ListSource } from './list-reader';
+import { GROUP_LEAVES, NoteTree, nodesOver } from './note-tree';
 import type { PackedPart } from './packed';
+import { PAGES_AT_ONCE, inLogOrder } from './pool-events';
 import { packEvents } from './pool-page';
 import type { ReadAheadSource } from './read-ahead';
+import type { ListSearch } from './pool-list';
 import { AccountRecords, ScanIntegrityError } from './records';
+import { slowKernel } from './scan-kernel';
+import type { ScanKernel } from './scan-kernel';
+import { MemoryStore } from './store';
 import { StoreConflictError } from './store-idb';
 import type {
   OwnedNote,
   PublicTransfer,
+  ScanState,
   ScanUpdate,
   SentPayment,
   ShieldedStore,
@@ -132,6 +140,14 @@ export interface ScannerOptions {
    * makes at this one is a payment to itself, not change.
    */
   mainDiversifier?: Uint8Array;
+  /** The short list of the pool, for when much of it is not read yet (list-reader.ts). */
+  list?: {
+    source: ListSource;
+    search: ListSearch;
+    kernel: () => Promise<Pick<ScanKernel, 'parents'>>;
+    /** Leaves not at hand from which on it is used. A node learns which groups are read then (default: ten groups). */
+    worthFrom?: number;
+  };
   /**
    * The figures this account was given may be wrong, or are getting old: two nodes tell its history differently and a
    * scan could not settle it. A later one may.
@@ -199,8 +215,13 @@ const DISPUTED_SCANS = 2;
 /** Pause before blocks that did not fit are read again, for the node to catch up with the chain. */
 const UNDONE_PAUSE_MS = 500;
 
-/** Pages asked of the source at the same time. They are taken in one after another. */
-export const PAGES_AT_ONCE = 4;
+/** Leaves not at hand from which on the short list is worth telling a node which groups an account looks at. */
+const WORTH_THE_LIST = 10 * GROUP_LEAVES;
+/** A stretch of blocks too short to miss that much. */
+const LONG_GAP = 1_000n;
+/** Before a list that could not be had is asked for again, and one that did not fit. */
+const LIST_PAUSE_MS = 30_000;
+const WRONG_LIST_PAUSE_MS = 600_000;
 
 /** A page with more events than this is taken in and saved in parts, so the thread is never held for long. */
 const EVENTS_AT_ONCE = 1_000;
@@ -213,9 +234,17 @@ interface Page extends FoundPage {
   toBlock: bigint;
   /** What the tree has to be after it, for a page that came with the app. */
   expected?: Pick<PackedPart, 'leaves' | 'root'>;
+  /** Leaves of it that the tree has already. */
+  had?: number;
   /** Another part of the same answer follows. The check after the last one speaks for all of them. */
   more?: boolean;
 }
+
+/** Tells records apart, also when a block is undone and something else takes the place. */
+const byPlace = (record: { position: number; blockNumber: bigint; transactionHash?: Hex }) =>
+  `${record.position} ${record.transactionHash ?? record.blockNumber}`;
+
+const slowParents = (level: number, row: Uint8Array) => slowKernel.parents(level, row);
 
 const emptyPage = (toBlock: bigint): Page => ({
   toBlock,
@@ -231,15 +260,6 @@ interface HeldPage {
   root: bigint;
   leaves: number;
 }
-
-const inLogOrder = (events: PoolEvent[]): PoolEvent[] =>
-  [...events].sort((a, b) =>
-    a.blockNumber === b.blockNumber
-      ? a.logIndex - b.logIndex
-      : a.blockNumber < b.blockNumber
-        ? -1
-        : 1,
-  );
 
 /**
  * Where to start reading a pool: less than `near` blocks before its first payment, or past `last` when there is none
@@ -266,17 +286,17 @@ export async function firstPaidBlock(
 }
 
 /**
- * Cuts the events up to `toBlock` into parts of about `EVENTS_AT_ONCE`, never inside a block, and before the block
- * `unconfirmed`, so that what comes earlier can be saved.
+ * Cuts the events up to `toBlock` into parts of about `EVENTS_AT_ONCE`, never inside a block, and before each block of
+ * `before`.
  */
-function inParts(events: PoolEvent[], toBlock: bigint, unconfirmed: bigint | undefined) {
+function inParts(events: PoolEvent[], toBlock: bigint, before: readonly bigint[]) {
   const parts: { events: PoolEvent[]; toBlock: bigint }[] = [];
   let start = 0;
   for (let i = 1; i < events.length; i++) {
     const { blockNumber } = events[i - 1]!;
     const after = events[i]!.blockNumber;
     if (after === blockNumber) continue;
-    const parted = unconfirmed !== undefined && blockNumber < unconfirmed && after >= unconfirmed;
+    const parted = before.some((block) => blockNumber < block && after >= block);
     if (i - start < EVENTS_AT_ONCE && !parted) continue;
     parts.push({ events: events.slice(start, i), toBlock: blockNumber });
     start = i;
@@ -295,6 +315,14 @@ export class Scanner {
   private mirror = new NoteTree();
   private readonly records: AccountRecords;
   private nextBlock: bigint;
+  /** Everything but the tree is known of the transactions that begin before this leaf (ScanState). */
+  private known: number | undefined;
+  /** The one of the options, or one in memory while what it holds cannot be saved for good. */
+  private store: ShieldedStore;
+  /** When to try the short list again, after it did not fit or could not be had. */
+  private tryListAt: number | undefined;
+  /** What kept the scan from going by the list the last time it could have. */
+  listError: Error | undefined;
   /** Where the store's scan ends; it can be behind `nextBlock` by blocks with nothing in them. */
   private savedBlock: bigint;
   /** Pages taken in since then that the chain may still undo, oldest first. */
@@ -316,6 +344,7 @@ export class Scanner {
   ) {
     this.findNotes = options.findNotes ?? noteFinder(options.keys);
     this.records = new AccountRecords(options.keys, options.domain);
+    this.store = options.store;
     this.nextBlock = nextBlock;
     this.savedBlock = nextBlock;
   }
@@ -328,10 +357,14 @@ export class Scanner {
 
   /** Takes over what the store holds. The swap at the end is one step, so nobody reads a half-loaded account. */
   private async reload(): Promise<void> {
-    const state = await this.options.store.load();
+    const state = await this.store.load();
     const mirror = new NoteTree();
     for (const part of state?.tree ?? []) mirror.restore(part);
+    for (const { position, commitment, siblings } of state?.notes ?? []) {
+      if (siblings) mirror.hold(position, commitment, fieldsOf(siblings));
+    }
     this.mirror = mirror;
+    this.known = state?.known;
     this.nextBlock = state?.nextBlock ?? this.options.startBlock ?? 0n;
     this.savedBlock = this.nextBlock;
     this.held = [];
@@ -450,14 +483,26 @@ export class Scanner {
 
   private async scanFromStore(toBlock?: bigint): Promise<SyncResult> {
     if (this.failed) await this.reload();
-    const known = new Set(this.records.owned.map((n) => n.nullifier));
+    const before = this.foundSoFar();
     let taken = false;
     let usePacked = true;
     for (let attempt = 1; ; attempt++) {
       try {
-        const result = await this.scan(toBlock, usePacked);
-        return { ...result, found: this.records.owned.filter((n) => !known.has(n.nullifier)) };
+        let result = await this.scan(toBlock, usePacked);
+        while (result.unfinished) result = await this.scan(toBlock, usePacked);
+        await this.saveForGood();
+        const { fromBlock, toBlock: last } = result;
+        return { fromBlock, toBlock: last, ...this.foundSince(before) };
       } catch (error) {
+        // What another node has contradicted since goes with it.
+        if (
+          error instanceof NodesDisagreeError &&
+          error.taken &&
+          this.store !== this.options.store
+        ) {
+          this.store = this.options.store;
+          this.failed = true;
+        }
         if (this.failed) await this.reload().catch(() => undefined);
         const packed = error instanceof PackedHistoryError;
         // One that did not load may do so the next time.
@@ -477,6 +522,28 @@ export class Scanner {
         await new Promise((resolve) => setTimeout(resolve, UNDONE_PAUSE_MS));
       }
     }
+  }
+
+  private foundSoFar() {
+    const { owned, sent, swaps, transfers } = this.records;
+    return {
+      found: new Set(owned.map(byPlace)),
+      spent: new Set(owned.filter((n) => n.spent).map(byPlace)),
+      sent: new Set(sent.map(byPlace)),
+      swaps: new Set(swaps.map(byPlace)),
+      transfers: new Set(transfers.map(byPlace)),
+    };
+  }
+
+  private foundSince(before: ReturnType<Scanner['foundSoFar']>) {
+    const { owned, sent, swaps, transfers } = this.records;
+    return {
+      found: owned.filter((n) => !before.found.has(byPlace(n))),
+      spent: owned.filter((n) => n.spent && !before.spent.has(byPlace(n))),
+      sent: sent.filter((s) => !before.sent.has(byPlace(s))),
+      swaps: swaps.filter((s) => !before.swaps.has(byPlace(s))),
+      transfers: transfers.filter((t) => !before.transfers.has(byPlace(t))),
+    };
   }
 
   private get pageSize(): bigint {
@@ -533,22 +600,40 @@ export class Scanner {
 
   private async readPage(from: bigint, toBlock: bigint): Promise<Page[]> {
     const { source } = this.options;
+    // The tree can have leaves of the first block when the records are ahead of it.
+    const isPartial = this.known !== undefined && from === this.nextBlock;
     const events = inLogOrder(await source.events(from, toBlock));
+    const { unconfirmedFrom } = source;
+    const cuts = [unconfirmedFrom ?? [], isPartial ? from + 1n : []].flat();
     return Promise.all(
-      inParts(events, toBlock, source.unconfirmedFrom).map(async (part, i, { length }) =>
-        part.events.length === 0
-          ? emptyPage(part.toBlock)
-          : {
-              toBlock: part.toBlock,
-              more: i < length - 1,
-              ...(await this.findNotes(packEvents(part.events))),
-            },
-      ),
+      inParts(events, toBlock, cuts).map(async (part, i, { length }) => {
+        if (part.events.length === 0) return emptyPage(part.toBlock);
+        const found = await this.findNotes(packEvents(part.events));
+        const page = { toBlock: part.toBlock, more: i < length - 1, ...found };
+        return isPartial && i === 0 ? this.withoutFirst(page) : page;
+      }),
     );
+  }
+
+  /** A page short of the leaves the tree has. */
+  private async withoutFirst(page: Page): Promise<Page> {
+    const first = page.log.find(
+      (entry): entry is Extract<Page['log'][number], { leafIndex: number }> => 'leafIndex' in entry,
+    );
+    const had = Math.min(
+      this.tree.size - (first?.leafIndex ?? 0),
+      page.leaves.length / FIELD_BYTES,
+    );
+    if (had <= 0) return page;
+    const leaves = page.leaves.slice(had * FIELD_BYTES);
+    const nodes = await nodesOver(this.tree.size, leaves, TREE_DEPTH, slowParents);
+    return { ...page, leaves, nodes, had };
   }
 
   /** The parts of the history that came with the app and hold blocks this scan has yet to read. */
   private packedParts(settled: bigint): readonly PackedPart[] {
+    // They cannot begin inside a block.
+    if (this.known !== undefined) return [];
     const parts = this.options.ahead?.packed ?? [];
     const end = parts.at(-1)?.to;
     // A node that is behind them could not say whether they are the pool's.
@@ -585,6 +670,86 @@ export class Scanner {
     }
   }
 
+  /**
+   * Goes to the end of the short list when much of the pool is missing. False when there is nothing to gain or the list
+   * is of no use now: the chain has it all, and is read as ever.
+   */
+  private async readList(last: bigint, settled: bigint, isSecondTry = false): Promise<boolean> {
+    const { list, source, ahead } = this.options;
+    if (!list || !source.isKnownRoot) return false;
+    if (!isSecondTry && this.tryListAt !== undefined && Date.now() < this.tryListAt) return false;
+    this.tryListAt = undefined;
+    this.listError = undefined;
+    if (last - this.nextBlock < LONG_GAP) return false;
+    const head = await list.source.head().catch((cause: unknown) => {
+      this.listError = new ListError('its head did not come', false, { cause });
+      return undefined;
+    });
+    if (head === undefined) {
+      this.tryListAt = Date.now() + LIST_PAUSE_MS;
+      return false;
+    }
+    const start = await this.store.load();
+    const atHand = Math.max(start ? knownLeaves(start) : 0, ahead?.packed.at(-1)?.leaves ?? 0);
+    if (head.groups * GROUP_LEAVES - atHand <= (list.worthFrom ?? WORTH_THE_LIST)) return false;
+    try {
+      const { keys, domain } = this.options;
+      const { findNotes, pageSize } = this;
+      const { search, source: from } = list;
+      const about = { keys, domain, head, source, settled, pageSize };
+      const reading = { ...about, list: from, findNotes, search };
+      const kernel = await list.kernel().catch((cause: unknown) => {
+        throw new ListError('its roots cannot be hashed', false, { cause });
+      });
+      const state = await readByList({ ...reading, start, kernel }).catch((error: unknown) => {
+        if (start === undefined || !(error instanceof StartError)) throw error;
+        return readByList({ ...reading, start: undefined, kernel });
+      });
+      this.store = await this.readOn(state, last);
+    } catch (error) {
+      const isWrong =
+        error instanceof ScanIntegrityError ||
+        // Rows, roots or paths that do not fit one another.
+        error instanceof RangeError ||
+        (error instanceof ListError && error.wrong);
+      if (!isWrong && !(error instanceof ListError)) throw error;
+      // A block the node left out looks the same, so it gets a second try.
+      if (isWrong && !isSecondTry) return this.readList(last, settled, true);
+      this.listError = error;
+      this.tryListAt = Date.now() + (isWrong ? WRONG_LIST_PAUSE_MS : LIST_PAUSE_MS);
+      return false;
+    }
+    await this.reload();
+    return true;
+  }
+
+  /** Reads from the end of a list to `last`, where the pool has to agree with all of it, before anything of it counts. */
+  private async readOn(state: ScanState, last: bigint): Promise<ShieldedStore> {
+    const store = new MemoryStore();
+    await store.replace(state);
+    const { ahead: _, list: __, ...options } = this.options;
+    const scanner = await Scanner.open({ ...options, store });
+    await scanner.scan(last, false);
+    await scanner.checkAgainstPool(scanner.tree.root, scanner.tree.size, last);
+    return store;
+  }
+
+  /** Moves what the list gave into the store of the options, once another node has confirmed what was read for it. */
+  private async saveForGood(): Promise<void> {
+    const { store } = this.options;
+    if (this.store === store) return;
+    const state = await this.store.load();
+    if (state === undefined || !this.isConfirmed(state.nextBlock - 1n)) return;
+    try {
+      // Another tab may have saved since. What is put in its place is as right as that.
+      await store.load();
+      await store.replace(state);
+      this.store = store;
+    } catch (error) {
+      if (!(error instanceof StoreConflictError)) throw error;
+    }
+  }
+
   /** What came with the app, then the blocks after it. Those are asked for right away: most of the wait is the node's. */
   private async *allPages(
     parts: readonly PackedPart[],
@@ -599,7 +764,10 @@ export class Scanner {
     for (let page = await first; !page.done; page = await pages.next()) yield page.value;
   }
 
-  private async scan(toBlock: bigint | undefined, usePacked: boolean): Promise<SyncResult> {
+  private async scan(
+    toBlock: bigint | undefined,
+    usePacked: boolean,
+  ): Promise<Pick<SyncResult, 'fromBlock' | 'toBlock'> & { unfinished?: boolean }> {
     const { source } = this.options;
     if (!this.storeChecked) {
       await this.checkResumedScan();
@@ -612,15 +780,8 @@ export class Scanner {
     const head = toBlock ?? (await source.latestBlock(this.nextBlock)) - this.confirmations;
     const last = head < this.nextBlock - 1n ? this.nextBlock - 1n : head;
     const settled = last - this.unsettled;
-    const result: SyncResult = {
-      fromBlock: this.nextBlock,
-      toBlock: last,
-      found: [],
-      spent: [],
-      sent: [],
-      swaps: [],
-      transfers: [],
-    };
+    const result = { fromBlock: this.nextBlock, toBlock: last };
+    if (await this.readList(last, settled)) return { ...result, unfinished: true };
     const parts = usePacked ? this.packedParts(settled) : [];
     const packedTo = parts.at(-1)?.to;
     const from = packedTo === undefined ? await this.firstPaidPage(last) : packedTo + 1n;
@@ -681,11 +842,6 @@ export class Scanner {
         throw new PackedHistoryError('the packed history is wrong', true, { cause: error });
       }
       waiting.push(this.asItStands(update));
-      result.found.push(...update.notes);
-      result.spent.push(...update.spent.map((s) => this.records.byNullifier.get(s.nullifier)!));
-      result.sent.push(...update.sent);
-      result.swaps.push(...update.swaps);
-      result.transfers.push(...update.transfers);
       this.records.add(update);
       const { notes, spent, sent, swaps, transfers } = update;
       if ([notes, spent, sent, swaps, transfers].some((list) => list.length > 0)) this.changed++;
@@ -693,6 +849,9 @@ export class Scanner {
       if (expected === undefined && !checked) continue;
       await this.keep(waiting, settled);
       waiting = [];
+      // The rest may be a long read that the list saves.
+      if (this.tryListAt !== undefined && Date.now() >= this.tryListAt)
+        return { ...result, unfinished: true };
     }
     if ((this.holdsPages || waiting.length > 0) && !checked) await this.checkMirror(last, inTheEnd);
     await this.keep(waiting, settled);
@@ -764,7 +923,7 @@ export class Scanner {
 
   /** The mirror already holds this page; a store that refuses it (another tab saved first) leaves them apart. */
   private async save(update: ScanUpdate): Promise<void> {
-    await this.options.store.apply(update).catch((error: unknown) => {
+    await this.store.apply(update).catch((error: unknown) => {
       this.failed = true;
       throw error;
     });
@@ -794,7 +953,11 @@ export class Scanner {
     if (this.nextBlock <= startBlock) return;
     const stale =
       this.nextBlock - 1n > (await source.latestBlock()) ||
-      (this.tree.size > 0 && source.isKnownRoot && !(await source.isKnownRoot(this.tree.root)));
+      // With leaves of the next block in it the tree can stand inside a transaction. The next check says.
+      (this.tree.size > 0 &&
+        this.known === undefined &&
+        source.isKnownRoot &&
+        !(await source.isKnownRoot(this.tree.root)));
     if (stale) {
       throw new StaleStoreError(
         'the saved scan does not match this chain; delete it and scan again',
@@ -858,15 +1021,19 @@ export class Scanner {
   }
 
   private applyPage(page: Page): ScanUpdate {
-    const { leaves, nodes, toBlock } = page;
-    const { leafCount, ...reading } = this.records.read(page, this.tree.size);
-    if (leaves.length !== leafCount * FIELD_BYTES) {
+    const { leaves, nodes, toBlock, had = 0 } = page;
+    const window = { from: this.known ?? 0, until: Infinity };
+    const { leafCount, own: _, ...reading } = this.records.read(page, this.tree.size - had, window);
+    if (leaves.length !== (leafCount - had) * FIELD_BYTES) {
       throw new ScanIntegrityError('a page has other leaves than its transactions');
     }
+    const completed = this.tree.append({ leaves, nodes });
+    if (this.known !== undefined && this.known <= this.tree.size) this.known = undefined;
     return {
       nextBlock: toBlock + 1n,
+      ...(this.known !== undefined && { known: this.known }),
       leaves,
-      nodes: this.tree.append({ leaves, nodes }),
+      nodes: completed,
       ...reading,
     };
   }

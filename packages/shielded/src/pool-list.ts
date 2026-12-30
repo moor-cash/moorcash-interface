@@ -162,6 +162,49 @@ export function waysOf(row: ListedRow, { ivk, ovk }: Pick<ViewingKeys, 'ivk' | '
   return (sent ? SENT : 0) | (received ? RECEIVED : 0);
 }
 
+/** A full group as one account sees it. */
+export interface SearchedGroup extends Pick<
+  ListedGroup,
+  'firstBlock' | 'lastBlock' | 'offset' | 'end'
+> {
+  /** The ways each row is the account's. */
+  ways: Uint8Array;
+  /** The one-time addresses in it that were paid out, 8 bytes each. */
+  payouts: Uint8Array;
+}
+
+/** Looks through full groups in a row, of which the first `known` leaves need no looking at. */
+export type ListSearch = (groups: readonly Uint8Array[], known: number) => Promise<SearchedGroup[]>;
+
+export function searchGroup(blob: Uint8Array, ways: Uint8Array, known: number): SearchedGroup {
+  const view = new DataView(blob.buffer, blob.byteOffset, blob.byteLength);
+  const offset = blob[16]!;
+  const payouts: Uint8Array[] = [];
+  let [at, end, last] = [GROUP_HEADER_BYTES, offset, -1];
+  // There can be ten million of these, so no object is made of each.
+  for (let row = 0; row < ways.length; row++) {
+    const type = blob[at]!;
+    const kind = ROW_KINDS[type & ~SIXTH_OUTPUT]!;
+    const next = at + 1 + ROW_BYTES[kind];
+    if (end < known) ways[row] = 0;
+    if (kind === 'passedOn') {
+      last = -1;
+      if (end >= known) payouts.push(blob.subarray(at + 1, next));
+    } else {
+      last = end;
+      end += type & SIXTH_OUTPUT ? OUTPUTS + 1 : OUTPUTS;
+    }
+    at = next;
+  }
+  if (end < GROUP_LEAVES || last < 0 || last >= GROUP_LEAVES)
+    throw new RangeError('a group of the list does not fill its leaves');
+  return {
+    firstBlock: view.getBigUint64(0, true),
+    lastBlock: view.getBigUint64(8, true),
+    ...{ offset, end, ways, payouts: concatBytes(...payouts) },
+  };
+}
+
 /** Throws when the rows do not fill the group exactly. */
 export function readGroup(blob: Uint8Array): ListedGroup {
   const group = readOpenGroup(blob);

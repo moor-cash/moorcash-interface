@@ -512,7 +512,8 @@ describe('IndexedDbStore', () => {
       const tree = [{ leaves: new Uint8Array(), groups, nodes: fieldBytes([7n]) }];
       const siblings = fieldBytes(Array.from({ length: 10 }, (_, i) => BigInt(i)));
       const notes = scanner.notes({ includeSpent: true }).map((note) => ({ ...note, siblings }));
-      const state = { ...before, nextBlock: 77n, midBlock: true, tree, notes };
+      const list = { version: 1, groups: 2, digest: new Uint8Array(32).fill(9) };
+      const state = { ...before, nextBlock: 77n, known: 2_050, list, tree, notes };
 
       const other = await made();
       await other.apply({ ...EMPTY_UPDATE, nextBlock: 9n, leaves: fieldBytes([1n, 2n, 3n]) });
@@ -523,7 +524,8 @@ describe('IndexedDbStore', () => {
       await other.apply({ ...EMPTY_UPDATE, nextBlock: 80n, leaves: fieldBytes([4n]) });
       const after = (await other.load())!;
       expect(after.nextBlock).toBe(80n);
-      expect(after.midBlock).toBeUndefined();
+      expect(after.known).toBeUndefined();
+      expect(after.list).toEqual(list);
       expect(after.tree).toEqual([...tree, { leaves: fieldBytes([4n]), nodes: new Uint8Array() }]);
     });
   });

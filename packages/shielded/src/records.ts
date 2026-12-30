@@ -5,7 +5,7 @@ import {
   nullifier as noteNullifier,
   outputRho,
 } from '@moor/circuits';
-import { getAddress, hexToBytes, zeroAddress } from 'viem';
+import { bytesToHex, getAddress, hexToBytes, zeroAddress } from 'viem';
 import type { Address, Hex } from 'viem';
 
 import { encodeAddress } from './address';
@@ -15,6 +15,7 @@ import { parseFollowUpMemo } from './follow-up-memo';
 import { isOwnAddress } from './keys';
 import type { ViewingKeys } from './keys';
 import type { FoundPage, OthersTransactions } from './note-finder';
+import { PAYOUT_BYTES } from './pool-list';
 import type { PoolEvent } from './scanner';
 import type {
   OwnedNote,
@@ -78,9 +79,11 @@ export interface LeafRange {
   until: number;
 }
 
-/** What an account did or was paid in some blocks, and how many leaves those have. */
-export type Reading = Omit<ScanUpdate, 'nextBlock' | 'midBlock' | 'leaves' | 'nodes' | 'groups'> & {
+/** What an account did or was paid in some blocks, in which transactions, and how many leaves the blocks have. */
+export type Reading = Omit<ScanUpdate, 'nextBlock' | 'known' | 'leaves' | 'nodes' | 'groups'> & {
   leafCount: number;
+  /** The first leaf of each transaction with something of the account's in it. */
+  own: readonly number[];
 };
 
 /**
@@ -145,6 +148,19 @@ export class AccountRecords {
     for (const w of state?.withdrawals ?? []) this.open.set(w.account, w);
   }
 
+  /** Closes the withdrawals that the short list says were passed on: the first bytes of each one's address. */
+  passOn(payouts: Uint8Array): void {
+    if (this.open.size === 0) return;
+    for (let at = 0; at < payouts.length; at += PAYOUT_BYTES) {
+      const start = bytesToHex(payouts.subarray(at, at + PAYOUT_BYTES));
+      for (const account of this.open.keys()) {
+        if (!account.toLowerCase().startsWith(start)) continue;
+        this.open.delete(account);
+        this.paid.add(account);
+      }
+    }
+  }
+
   /** Lists what was read, once it is known to be right. Its notes are there already. */
   add({ sent, swaps, transfers }: Pick<Reading, 'sent' | 'swaps' | 'transfers'>): void {
     this.sent.push(...sent);
@@ -171,6 +187,7 @@ export class AccountRecords {
     const transfers: PublicTransfer[] = [];
     const opened = new Map<Address, OpenWithdrawal>();
     const settled: Address[] = [];
+    const own: number[] = [];
     let pending: bigint[] = [];
     let pendingSwap: SwapEvent | undefined;
     let current: TransactionScan | undefined;
@@ -179,6 +196,7 @@ export class AccountRecords {
       if (current === undefined) return;
       const txn = current;
       current = undefined;
+      if (txn.mine || txn.owned.length > 0) own.push(txn.firstPosition);
       if (!txn.mine) {
         for (const note of txn.owned) {
           note.received = true;
@@ -390,6 +408,7 @@ export class AccountRecords {
     finish();
     return {
       leafCount,
+      own,
       notes,
       spent,
       sent,

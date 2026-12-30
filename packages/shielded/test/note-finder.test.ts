@@ -1,9 +1,13 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { deriveShieldedKeys, noteFinder, packEvents, workerNoteFinder } from '../src/index';
 import type { FinderRequest, FinderResponse, FinderWorker, ScanKernel } from '../src/index';
 import { serveNoteFinder } from '../src/note-finder-worker';
-import { FakeChain, chain, usdcAsset } from './fake-chain';
+import { GROUP_LEAVES } from '../src/note-tree';
+import { GroupBuilder } from '../src/pool-list';
+import { listSearch } from '../src/scan-kernel';
+import { FakeChain, chain, compiledKernel, usdcAsset } from './fake-chain';
+import { LongChain } from './long-chain';
 
 const alice = deriveShieldedKeys(new Uint8Array(64).fill(1), chain);
 const bob = deriveShieldedKeys(new Uint8Array(64).fill(2), chain);
@@ -132,6 +136,47 @@ describe('workerNoteFinder', () => {
     expect(await find(long)).toEqual(await here(long));
     expect(await find(short)).toEqual(await here(short));
     expect(loadKernel).toHaveBeenCalledTimes(2);
+  });
+
+  describe('searches groups of the short list', () => {
+    let groups: Uint8Array[];
+    beforeAll(() => {
+      const source = new LongChain();
+      source.strangersTo(300);
+      source.fund(alice, [[5n, usdcAsset]]);
+      source.strangersTo(2 * GROUP_LEAVES + 3);
+      groups = new GroupBuilder().add(source.log);
+    });
+
+    it('as this thread would, each lot in a worker that is free', async () => {
+      const { spawn, started } = workers({ loadKernel: compiledKernel });
+      const { search, find } = workerNoteFinder({ spawn, workers: 2, keys: alice });
+      const expected = await listSearch(alice, await compiledKernel())(groups, 7);
+      expect(expected[0]!.ways.filter((way) => way !== 0)).toHaveLength(1);
+      const lots = await Promise.all([search(groups, 7), search(groups, 7), find(long)]);
+      expect(lots.slice(0, 2)).toEqual([expected, expected]);
+      expect(started.map((w) => w.messages)).toEqual([2, 1]);
+      expect(await search(groups, 400)).toEqual(
+        await listSearch(alice, await compiledKernel())(groups, 400),
+      );
+    });
+
+    it('and says when one of them is no group, without giving up on its workers', async () => {
+      const { spawn, started } = workers({ loadKernel: compiledKernel });
+      const { search, find } = workerNoteFinder({ spawn, workers: 1, keys: alice });
+      const cut = groups[1]!.slice(0, -1);
+      await expect(search([groups[0]!, cut], 0)).rejects.toThrow(RangeError);
+      expect(await find(long)).toEqual(await here(long));
+      expect(started).toEqual([{ messages: 2, terminated: false }]);
+    });
+
+    it('here once a worker fails', async () => {
+      const broken = workers({ breaks: true, loadKernel: compiledKernel });
+      const options = { spawn: broken.spawn, workers: 2, keys: alice, loadKernel: compiledKernel };
+      const { search } = workerNoteFinder(options);
+      const expected = await listSearch(alice, await compiledKernel())(groups, 0);
+      expect(await search(groups, 0)).toEqual(expected);
+    });
   });
 
   it('stops its workers when closed', async () => {

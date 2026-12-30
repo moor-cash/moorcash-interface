@@ -32,6 +32,7 @@ import type {
   PoolEventSource,
   PreparedTransaction,
   Prover,
+  ScannerOptions,
   ShieldedKeys,
   ViewingKeys,
 } from '../src/index';
@@ -320,14 +321,21 @@ export class FakeChain implements PoolEventSource {
 }
 
 /** An account with 3,000 USDC in two notes and 1 ETH on this chain, read to the end. */
-export async function accountOn(source: FakeChain, keys: ShieldedKeys) {
+export async function accountOn<C extends FakeChain>(
+  source: C,
+  keys: ShieldedKeys,
+  options: Partial<ScannerOptions> = {},
+) {
   source.fund(keys, [
     [1_000_000_000n, usdcAsset],
     [2_000_000_000n, usdcAsset],
     [10n ** 18n, feeAsset],
   ]);
   const store = new MemoryStore();
-  const scanner = await Scanner.open({ confirmations: 0n, keys, domain, source, store });
+  const scanner = await Scanner.open({
+    ...{ confirmations: 0n, keys, domain, source, store },
+    ...options,
+  });
   await scanner.sync();
   const builder = new TransactionBuilder({
     keys,

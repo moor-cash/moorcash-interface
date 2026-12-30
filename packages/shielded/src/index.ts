@@ -55,8 +55,13 @@ export type {
   NoteFinder,
 } from './note-finder';
 export { NoteTree } from './note-tree';
-export { loadScanKernel } from './scan-kernel';
+export { listSearch, loadScanKernel } from './scan-kernel';
 export type { ScanKernel } from './scan-kernel';
+export { FILE_GROUPS, ListError } from './list-reader';
+export type { ListHead, ListSource } from './list-reader';
+export { GROUP_LEAVES } from './note-tree';
+export { GroupBuilder, LIST_VERSION, PIECE_GROUPS, listDigest, piecesOf } from './pool-list';
+export type { ListSearch } from './pool-list';
 export { inTurns } from './pace';
 export { encodeProof, releaseProver, snarkjsProver, stringifyInput, workerProver } from './proof';
 export type {

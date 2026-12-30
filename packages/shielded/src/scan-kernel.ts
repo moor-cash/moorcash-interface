@@ -18,7 +18,9 @@ import type { ViewingKeys } from './keys';
 import { breather } from './pace';
 import { ownMarkKey, withMarks } from './marks';
 import type { MarkKind } from './marks';
-import { GROUP_HEADER_BYTES, readOpenGroup, rowOf, waysOf } from './pool-list';
+import { GROUP_LEAVES } from './note-tree';
+import { GROUP_HEADER_BYTES, readOpenGroup, rowOf, searchGroup, waysOf } from './pool-list';
+import type { ListSearch, SearchedGroup } from './pool-list';
 import { OUTPUT_BYTES, RECEIVED, SENT } from './pool-page';
 
 export type FinderKeys = Pick<ViewingKeys, 'ivk' | 'ovk'>;
@@ -31,6 +33,18 @@ export interface ScanKernel {
   /** Hashes a row of tree nodes at `level` two and two. */
   parents(level: number, nodes: Uint8Array): Uint8Array | Promise<Uint8Array>;
 }
+
+/** Looks through groups of the short list with a kernel. */
+export const listSearch =
+  (keys: FinderKeys, kernel: Pick<ScanKernel, 'search'>): ListSearch =>
+  async (groups, known) => {
+    const searched: SearchedGroup[] = [];
+    for (const [i, group] of groups.entries()) {
+      const ways = await kernel.search(keys, group);
+      searched.push(searchGroup(group, ways, known - i * GROUP_LEAVES));
+    }
+    return searched;
+  };
 
 /** About a hundred times slower than the compiled one, with pauses for whatever else the thread has to do. */
 export const slowKernel: ScanKernel = {

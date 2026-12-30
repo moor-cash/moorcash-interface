@@ -109,11 +109,23 @@ export interface PublicTransfer {
   transactionHash?: Hex;
 }
 
+/** A short list as far as it went. */
+export interface ListStamp {
+  version: number;
+  groups: number;
+  digest: Uint8Array;
+}
+
 export interface ScanState {
   /** First block not yet scanned. */
   nextBlock: bigint;
-  /** Set when the tree has some of that block's leaves already. */
-  midBlock?: boolean;
+  /**
+   * Set while the tree is behind the rest, or has some of the next block's leaves already: everything is known of the
+   * transactions that begin before this leaf.
+   */
+  known?: number;
+  /** The short list this was found with (pool-list.ts), when it was not all read from the chain. */
+  list?: ListStamp;
   /** The pool's note tree in the parts it was saved in. */
   tree: readonly TreePart[];
   notes: readonly OwnedNote[];
@@ -133,7 +145,7 @@ export interface SpentNote {
 /** What one scanned page adds; a store applies it all or nothing. */
 export interface ScanUpdate extends TreePart {
   nextBlock: bigint;
-  midBlock?: boolean;
+  known?: number;
   notes: readonly OwnedNote[];
   /** This account's notes that were spent in the page. */
   spent: readonly SpentNote[];
@@ -164,7 +176,8 @@ export interface ShieldedStore {
 
 const copyOf = (state: ScanState) => ({
   nextBlock: state.nextBlock,
-  ...(state.midBlock && { midBlock: true }),
+  ...(state.known !== undefined && { known: state.known }),
+  ...(state.list && { list: state.list }),
   tree: [...state.tree],
   notes: state.notes.map((n) => ({ ...n })),
   sent: state.sent.map((p) => ({ ...p })),
@@ -197,8 +210,8 @@ export class MemoryStore implements ShieldedStore {
       withdrawals: [],
     }));
     state.nextBlock = update.nextBlock;
-    if (update.midBlock) state.midBlock = true;
-    else delete state.midBlock;
+    if (update.known === undefined) delete state.known;
+    else state.known = update.known;
     const { leaves, nodes, groups } = update;
     if (groups || leaves.length > 0) state.tree.push({ leaves, nodes, ...(groups && { groups }) });
     for (const note of update.notes) state.notes.push({ ...note });

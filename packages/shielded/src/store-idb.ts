@@ -11,6 +11,7 @@ import { GROUP_LEAVES } from './note-tree';
 import type { TreePart } from './note-tree';
 import type {
   Holds,
+  ListStamp,
   OwnedNote,
   PublicTransfer,
   ScanState,
@@ -151,7 +152,8 @@ export interface IndexedDbStoreOptions {
 interface Scan {
   nextBlock: bigint;
   leafCount: number;
-  midBlock?: boolean;
+  known?: number;
+  list?: ListStamp;
 }
 
 /** Whole groups the store has only the roots of, in the place of their leaves. */
@@ -352,7 +354,8 @@ export class IndexedDbStore implements ShieldedStore {
     this.scan = scan;
     return {
       nextBlock: scan.nextBlock,
-      ...(scan.midBlock && { midBlock: true }),
+      ...(scan.known !== undefined && { known: scan.known }),
+      ...(scan.list && { list: scan.list }),
       tree,
       notes: owned,
       sent: payments,
@@ -363,11 +366,11 @@ export class IndexedDbStore implements ShieldedStore {
   }
 
   async apply(update: ScanUpdate): Promise<void> {
-    await this.write([update], false);
+    await this.write([update], this.scan?.list);
   }
 
   async replace(state: ScanState): Promise<void> {
-    const { nextBlock, midBlock, notes, sent, swaps, transfers, withdrawals } = state;
+    const { nextBlock, known, notes, sent, swaps, transfers, withdrawals } = state;
     const nothing = { notes: [], spent: [], sent: [], swaps: [], transfers: [], withdrawals: [] };
     const tree = state.tree.map((part) => ({ ...part, ...nothing, nextBlock, settled: [] }));
     const spent = notes
@@ -378,14 +381,18 @@ export class IndexedDbStore implements ShieldedStore {
       }));
     const rest = {
       ...{ nextBlock, notes, spent, sent, swaps, transfers, withdrawals, settled: [] },
-      ...(midBlock && { midBlock }),
+      ...(known !== undefined && { known }),
       ...{ leaves: new Uint8Array(), nodes: new Uint8Array() },
     };
-    await this.write([...tree, rest], true);
+    await this.write([...tree, rest], state.list, true);
   }
 
   /** One transaction: all of it lands, or none. */
-  private async write(updates: readonly ScanUpdate[], fresh: boolean): Promise<void> {
+  private async write(
+    updates: readonly ScanUpdate[],
+    list: ListStamp | undefined,
+    fresh = false,
+  ): Promise<void> {
     const tx = this.begin(ALL_STORES, 'readwrite');
     // Another tab on the same account may have saved pages cut at other block boundaries since this instance read
     // the store; writing on top of them would leave overlapping leaf chunks. Same transaction, so nothing slips in.
@@ -401,14 +408,15 @@ export class IndexedDbStore implements ShieldedStore {
     if (fresh) for (const name of ALL_STORES) if (name !== META) tx.objectStore(name).clear();
     let scan: Scan = { nextBlock: 0n, leafCount: fresh ? 0 : (this.scan?.leafCount ?? 0) };
     for (const update of updates) {
-      const { nextBlock, midBlock } = update;
+      const { nextBlock, known } = update;
       const added = leavesIn(update);
       if (added > 0) {
         const { leaves, groups } = update;
         tx.objectStore(LEAVES).put(groups ? { groups } : leaves, scan.leafCount);
         tx.objectStore(NODES).put(update.nodes, scan.leafCount);
       }
-      scan = { nextBlock, leafCount: scan.leafCount + added, ...(midBlock && { midBlock }) };
+      const leafCount = scan.leafCount + added;
+      scan = { nextBlock, leafCount, ...(known !== undefined && { known }), ...(list && { list }) };
       this.putRecords(tx, update);
     }
     tx.objectStore(META).put(this.seal(META, 'scan', encodeScan(scan)), 'scan');
@@ -578,12 +586,19 @@ function encodeScan(scan: Scan): Uint8Array {
   return json(scan);
 }
 
+const decodeStamp = (v: Record<string, unknown>): ListStamp => ({
+  version: Number(v.version),
+  groups: Number(v.groups),
+  digest: bytes(v.digest),
+});
+
 function decodeScan(plaintext: Uint8Array): Scan {
   const v = parse(plaintext);
   return {
     nextBlock: big(v.nextBlock),
     leafCount: Number(v.leafCount),
-    ...(v.midBlock === true && { midBlock: true }),
+    ...(v.known !== undefined && { known: Number(v.known) }),
+    ...(v.list !== undefined && { list: decodeStamp(v.list as Record<string, unknown>) }),
   };
 }
 

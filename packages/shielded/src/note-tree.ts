@@ -198,6 +198,13 @@ export class NoteTree {
     return { leaf, index, pathElements, pathIndices };
   }
 
+  /** The root of a whole group. */
+  groupRoot(group: number): bigint {
+    const root = this.#kept[GROUP_HEIGHT]![group];
+    if (root === undefined) throw new RangeError(`group ${group} is not whole`);
+    return root;
+  }
+
   hasPath(index: number): boolean {
     return index < this.#size && (this.#held.has(index) || this.#leaves.has(groupOf(index)));
   }

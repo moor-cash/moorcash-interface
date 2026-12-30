@@ -1,0 +1,250 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { concatHex, getAddress, numberToHex } from 'viem';
+import type { Hex } from 'viem';
+
+import { MemoryStore, accountImplementationOf, feeAccountAddress } from '../src/index';
+import type { NodesDisagreeError, PreparedTransaction, ShieldedStore } from '../src/index';
+import { GROUP_LEAVES } from '../src/note-tree';
+import { readGroup } from '../src/pool-list';
+import { DAI, USDC, WETH, accountOn, usdcAsset } from './fake-chain';
+import {
+  List,
+  LongChain,
+  alice,
+  bob,
+  byList,
+  inFull,
+  listOptions,
+  scan,
+  story,
+  to,
+  tryList,
+} from './long-chain';
+
+const PAYEE = getAddress('0x00000000000000000000000000000000000000b0');
+const FORWARDER = getAddress('0x00000000000000000000000000000000000000f1');
+const forwarder = {
+  address: FORWARDER,
+  accountImplementation: accountImplementationOf(FORWARDER),
+  wrappedNative: WETH,
+};
+
+/** Alice's wallet on a long chain, where each of her transactions begins at a leaf of the test's choice. */
+async function walletOn(source: LongChain) {
+  const { findNotes } = await listOptions(alice, new List());
+  const options = { findNotes, pageSize: 1_000_000n };
+  const { builder, scanner } = await accountOn(source, alice, options);
+  const at = async (leaf: number, make: () => Promise<PreparedTransaction>) => {
+    source.strangersTo(leaf);
+    await scanner.sync();
+    const tx = await make();
+    source.include(tx);
+    builder.release(tx);
+    await scanner.sync();
+    return tx;
+  };
+  return { builder, scanner, at };
+}
+
+/** The chain as it was up to a block. */
+function until(chain: LongChain, block: bigint): LongChain {
+  const early = new LongChain();
+  early.adopt(chain.log.filter((e) => e.blockNumber <= block));
+  chain.remember(early.tree.root);
+  return early;
+}
+
+// Thousands of leaves are hashed in JavaScript to make the pools.
+describe('reading by the short list', { timeout: 60_000 }, () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('keeps a transaction whole wherever the end of a group cuts it', async () => {
+    const source = new LongChain();
+    const { builder, at } = await walletOn(source);
+    const deposit = () => builder.deposit({ token: USDC, amount: 1_000_000n });
+    const swap = () =>
+      builder.swap({
+        ...{ tokenIn: USDC, tokenOut: DAI, amount: 1_000n, minOut: 500n },
+        route: { fees: [500] },
+        recipients: [{ to: to(bob), amount: 200n }],
+      });
+    const cuts = [...[1, 2, 3, 4, 5].map((n) => [n, deposit] as const)];
+    cuts.push(...[1, 2, 3, 4, 5, 6].map((n) => [n, swap] as const));
+    const devices = [alice, bob].map((keys) => {
+      return { keys, byChain: new MemoryStore(), byList: new MemoryStore() };
+    });
+    const list = new List();
+    for (const [i, [before, make]] of cuts.entries()) {
+      const end = (i + 1) * GROUP_LEAVES;
+      await at(end - before, make);
+      source.strangersTo(end + 30);
+      await list.follow(source);
+      // The transaction ends the list, and the rest of it is only on the chain.
+      expect(list.blobs).toHaveLength(i + 1);
+      for (const { keys, ...stores } of devices) {
+        const { findNotes } = await listOptions(keys, list);
+        const { scanner } = await scan(source, keys, { findNotes, store: stores.byChain });
+        list.asked.length = 0;
+        const other = await byList(source, keys, list, { store: stores.byList });
+        expect(story(other.scanner), `${before} before the end`).toEqual(story(scanner));
+        expect(list.asked.at(-1)).not.toBe('head');
+      }
+    }
+    // And in the middle of it.
+    for (const { keys } of devices)
+      expect(story((await byList(source, keys, list)).scanner)).toEqual(await inFull(source, keys));
+  });
+
+  it('reads the next group too when a transaction reaches into it', async () => {
+    const source = new LongChain();
+    const { builder, at } = await walletOn(source);
+    const send = { to: to(bob), token: USDC, amount: 2_500_000_000n };
+    await at(3 * GROUP_LEAVES - 1, () => builder.send(send));
+    source.strangersTo(9 * GROUP_LEAVES + 20);
+    const list = await List.of(source);
+    source.requests.length = 0;
+    const { scanner } = await byList(source, alice, list);
+    const starts = list.blobs.map((blob) => readGroup(blob).firstBlock);
+    const read = source.requests
+      .map(([from]) => starts.indexOf(from))
+      .filter((group) => group >= 0);
+    // Where she was paid and paid, what is left of that, and two more.
+    expect(read).toEqual(expect.arrayContaining([0, 2, 3]));
+    expect(read).toHaveLength(5);
+    expect(story(scanner)).toEqual(await inFull(source, alice));
+  });
+
+  it('asks the pool about the roots also when nothing follows the list', async () => {
+    const source = new LongChain();
+    source.strangersTo(4 * GROUP_LEAVES);
+    const list = await List.of(source);
+    expect((await byList(source, bob, list)).scanner.tree.size).toBe(4 * GROUP_LEAVES);
+    for (let group = 0; group < 4; group++) {
+      list.rootsOf[group * 32]! ^= 1;
+      const { scanner, used } = await tryList(source, bob, list);
+      expect(used, `with root ${group} wrong`).toBeUndefined();
+      expect(await source.isKnownRoot(scanner.tree.root)).toBe(true);
+      list.rootsOf[group * 32]! ^= 1;
+    }
+  });
+
+  it('closes the withdrawals that were passed on, in groups it does not read too', async () => {
+    const source = new LongChain();
+    const { builder, at } = await walletOn(source);
+    const path = concatHex([USDC, numberToHex(3000, { size: 3 }), WETH]).toLowerCase() as Hex;
+    const relay = {
+      relayerFee: 10n ** 15n,
+      fromAmount: { forwarder, sale: { sold: 2_000_000n, path } },
+    };
+    const accounts: Hex[] = [];
+    for (let i = 0; i < 3; i++) {
+      const withdraw = { recipient: PAYEE, token: USDC, amount: 40_000_000n, relay };
+      const tx = await at(100 + i * 200, () => builder.withdraw(withdraw));
+      accounts.push(feeAccountAddress(forwarder, tx.terms!));
+    }
+    for (let group = 2; group < 8; group++) {
+      source.strangersTo(group * GROUP_LEAVES + 100);
+      if (group === 3) source.payOut(accounts[0]!);
+      if (group === 6) source.payOut(accounts[2]!);
+    }
+    const list = await List.of(source);
+    const { scanner } = await byList(source, alice, list);
+    expect(scanner.openWithdrawals().map(({ account }) => account)).toEqual([accounts[1]]);
+    expect(story(scanner)).toEqual(await inFull(source, alice));
+
+    // A device that still has them open, and reads on by the list.
+    const early = until(source, source.log.find((e) => e.type === 'settled')!.blockNumber - 1n);
+    const { findNotes } = await listOptions(alice, new List());
+    const { scanner: before, store } = await scan(early, alice, { findNotes });
+    expect(before.openWithdrawals()).toHaveLength(3);
+    expect(story((await byList(source, alice, list, { store })).scanner)).toEqual(story(scanner));
+  });
+
+  describe('with', () => {
+    interface Unsure {
+      unconfirmedFrom?: bigint;
+      recheck?: () => Promise<boolean>;
+    }
+    async function paidPool() {
+      const source = new LongChain();
+      source.strangersTo(1_500);
+      source.fund(bob, [[7n, usdcAsset]]);
+      source.strangersTo(4 * GROUP_LEAVES + 40);
+      return { source, list: await List.of(source) };
+    }
+
+    it('a node that nobody has confirmed yet, saves nothing until somebody does', async () => {
+      const { source, list } = await paidPool();
+      const store = new MemoryStore();
+      const witnessed = Object.assign<LongChain, Unsure>(source, { unconfirmedFrom: 1n });
+      const { scanner } = await byList(witnessed, bob, list, { store });
+      expect(scanner.balance(usdcAsset)).toBe(7n);
+      expect(await store.load()).toBeUndefined();
+
+      delete witnessed.unconfirmedFrom;
+      await scanner.sync();
+      expect((await store.load())!.notes).toHaveLength(1);
+      expect((await store.load())!.list!.groups).toBe(4);
+      expect(story((await byList(source, bob, list, { store })).scanner)).toEqual(story(scanner));
+    });
+
+    it('a node that another one contradicts later, drops what it gave', async () => {
+      const { source, list } = await paidPool();
+      const store = new MemoryStore();
+      const witnessed = Object.assign<LongChain, Unsure>(source, {
+        unconfirmedFrom: 1n,
+        recheck: () => Promise.resolve(true),
+      });
+      const { scanner } = await byList(witnessed, bob, list, { store });
+      expect(scanner.balance(usdcAsset)).toBe(7n);
+
+      witnessed.recheck = () => Promise.resolve(false);
+      await expect(scanner.sync()).rejects.toMatchObject({
+        name: 'NodesDisagreeError',
+        taken: true,
+      } satisfies Partial<NodesDisagreeError>);
+      expect(scanner.notes()).toEqual([]);
+      expect(await store.load()).toBeUndefined();
+    });
+
+    it('a list that comes back while the chain is read, goes on by it', async () => {
+      const { source, list } = await paidPool();
+      let now = 1_000_000;
+      vi.spyOn(Date, 'now').mockImplementation(() => now);
+      list.down = true;
+      source.events = (from, to) => {
+        now += 20_000;
+        if (now > 1_100_000) list.down = false;
+        return LongChain.prototype.events.call(source, from, to);
+      };
+      // Each block's root is one of the pool's: the reading breaks off between two pages.
+      source.isKnownRoot = () => Promise.resolve(true);
+      const { scanner } = await byList(source, bob, list, { pageSize: 500n });
+      expect(scanner.balance(usdcAsset)).toBe(7n);
+      expect(list.asked.filter((what) => what === 'head').length).toBeGreaterThan(1);
+      expect(list.asked.some((what) => what.startsWith('groups'))).toBe(true);
+      delete (source as Partial<LongChain>).events;
+      delete (source as Partial<LongChain>).isKnownRoot;
+      expect(story(scanner)).toEqual(await inFull(source, bob));
+    });
+
+    it('another tab that saves in the meantime, loses nothing', async () => {
+      const { source, list } = await paidPool();
+      const store: ShieldedStore = new MemoryStore();
+      const replace = store.replace.bind(store);
+      let refusals = 0;
+      store.replace = async (state) => {
+        if (refusals++ === 0) {
+          const { StoreConflictError } = await import('../src/index');
+          throw new StoreConflictError();
+        }
+        return replace(state);
+      };
+      const { scanner } = await byList(source, bob, list, { store });
+      expect(scanner.balance(usdcAsset)).toBe(7n);
+      expect(await store.load()).toBeUndefined();
+      await scanner.sync();
+      expect((await store.load())!.notes).toHaveLength(1);
+    });
+  });
+});

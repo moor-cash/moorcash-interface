@@ -1,6 +1,7 @@
 import type { PackedPart } from './packed';
+import { eventsBetween } from './pool-events';
 import { isOutput } from './pool-page';
-import { PAGES_AT_ONCE, firstPaidBlock } from './scanner';
+import { firstPaidBlock } from './scanner';
 import type { FullSource, PoolEvent, WitnessedSource } from './scanner';
 
 /** Leaves of a pool worth reading from a node for a scan that may never come: some 6,000 transactions. */
@@ -83,19 +84,7 @@ export function readAheadSource(
     return loaded?.catch(() => part.load()) ?? part.load();
   };
 
-  /** In requests the node takes, some at a time. */
-  async function fromNode(from: bigint, to: bigint) {
-    const events: PoolEvent[] = [];
-    for (let next = from; next <= to;) {
-      const pages: Promise<PoolEvent[]>[] = [];
-      for (; next <= to && pages.length < PAGES_AT_ONCE; next += source.pageSize) {
-        const end = next + source.pageSize - 1n;
-        pages.push(source.events(next, end < to ? end : to));
-      }
-      for (const page of await Promise.all(pages)) for (const event of page) events.push(event);
-    }
-    return events;
-  }
+  const fromNode = (from: bigint, to: bigint) => eventsBetween(source, from, to, source.pageSize);
 
   async function read() {
     for (const part of packed.slice(0, PARTS_AHEAD)) {
