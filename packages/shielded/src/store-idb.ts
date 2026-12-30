@@ -2,9 +2,21 @@ import { bigIntToBytesLE } from '@moor/circuits';
 import { xchacha20poly1305 } from '@noble/ciphers/chacha';
 import { blake2b } from '@noble/hashes/blake2';
 import { randomBytes } from '@noble/hashes/utils';
-import type { Address, Hex } from 'viem';
+import type { Address } from 'viem';
 
 import { concatBytes, fromHex, toHex } from './bytes';
+import {
+  big,
+  decodeNote,
+  decodeSent,
+  decodeStamp,
+  decodeSwap,
+  decodeTransfer,
+  decodeWithdrawal,
+  json,
+  parse,
+} from './record-codec';
+import type { Fields } from './record-codec';
 import { FIELD_BYTES } from './field-bytes';
 import type { ViewingKeys } from './keys';
 import { GROUP_LEAVES } from './note-tree';
@@ -13,14 +25,11 @@ import type {
   Holds,
   ListStamp,
   OwnedNote,
-  PublicTransfer,
   ScanState,
   ScanUpdate,
   SentPayment,
   ShieldedStore,
-  SwapRecord,
 } from './store';
-import type { OpenWithdrawal } from './withdrawal-memo';
 
 /**
  * Schema of the IndexedDB database; each step in MIGRATIONS takes a database from one version to the next, so a
@@ -310,14 +319,14 @@ export class IndexedDbStore implements ShieldedStore {
     // Each record is sealed to its own id, and the id is a keyed hash of what the record holds: both are checked.
     const owned = notes.map((record, i) => {
       const id = idOf(noteIds[i]);
-      const note = decodeNote(this.open(NOTES, id, record));
+      const note = decodeNote(parse(this.open(NOTES, id, record)));
       if (noteId(this.key, note.nullifier) !== id)
         throw new StoreError('a note record is misplaced');
       return { ...note, spent: spent.has(id), ...spent.get(id) };
     });
     const payments = sent.map((record, i) => {
       const id = idOf(sentIds[i]);
-      const payment = decodeSent(this.open(SENT, id, record));
+      const payment = decodeSent(parse(this.open(SENT, id, record)));
       if (sentId(this.key, payment.position) !== id) {
         throw new StoreError('a sent record is misplaced');
       }
@@ -325,14 +334,14 @@ export class IndexedDbStore implements ShieldedStore {
     });
     const swapRecords = swaps.map((record, i) => {
       const id = idOf(swapIds[i]);
-      const swap = decodeSwap(this.open(SWAPS, id, record));
+      const swap = decodeSwap(parse(this.open(SWAPS, id, record)));
       if (swapId(this.key, swap.position) !== id)
         throw new StoreError('a swap record is misplaced');
       return swap;
     });
     const open = withdrawals.map((record, i) => {
       const id = idOf(withdrawalIds[i]);
-      const withdrawal = decodeWithdrawal(this.open(WITHDRAWALS, id, record));
+      const withdrawal = decodeWithdrawal(parse(this.open(WITHDRAWALS, id, record)));
       if (withdrawalId(this.key, withdrawal.account) !== id) {
         throw new StoreError('a withdrawal record is misplaced');
       }
@@ -340,7 +349,7 @@ export class IndexedDbStore implements ShieldedStore {
     });
     const publicTransfers = transfers.map((record, i) => {
       const id = idOf(transferIds[i]);
-      const transfer = decodeTransfer(this.open(TRANSFERS, id, record));
+      const transfer = decodeTransfer(parse(this.open(TRANSFERS, id, record)));
       if (transferId(this.key, transfer.position) !== id) {
         throw new StoreError('a transfer record is misplaced');
       }
@@ -569,28 +578,9 @@ function idOf(key: IDBValidKey | undefined): string {
 
 const aad = (store: string, id: string) => encoder.encode(`${store}/${id}`);
 
-const json = (value: unknown) =>
-  encoder.encode(
-    JSON.stringify(value, (_, v: unknown) =>
-      typeof v === 'bigint' ? v.toString() : v instanceof Uint8Array ? toHex(v) : v,
-    ),
-  );
-const parse = (bytes: Uint8Array) => JSON.parse(decoder.decode(bytes)) as Record<string, unknown>;
-const big = (v: unknown) => BigInt(v as string);
-/** Records saved before the hash was kept have none; they stay readable. */
-const txHash = (v: Record<string, unknown>): { transactionHash?: Hex } =>
-  typeof v.transactionHash === 'string' ? { transactionHash: v.transactionHash as Hex } : {};
-const bytes = (v: unknown) => fromHex(v as string);
-
 function encodeScan(scan: Scan): Uint8Array {
   return json(scan);
 }
-
-const decodeStamp = (v: Record<string, unknown>): ListStamp => ({
-  version: Number(v.version),
-  groups: Number(v.groups),
-  digest: bytes(v.digest),
-});
 
 function decodeScan(plaintext: Uint8Array): Scan {
   const v = parse(plaintext);
@@ -598,7 +588,7 @@ function decodeScan(plaintext: Uint8Array): Scan {
     nextBlock: big(v.nextBlock),
     leafCount: Number(v.leafCount),
     ...(v.known !== undefined && { known: Number(v.known) }),
-    ...(v.list !== undefined && { list: decodeStamp(v.list as Record<string, unknown>) }),
+    ...(v.list !== undefined && { list: decodeStamp(v.list as Fields) }),
   };
 }
 
@@ -612,102 +602,8 @@ function decodeSpent(plaintext: Uint8Array): { spentTime?: bigint } {
   return spentTime === undefined ? {} : { spentTime: big(spentTime) };
 }
 
-function decodeNote(plaintext: Uint8Array): Omit<OwnedNote, 'spent' | 'spentTime'> {
-  const v = parse(plaintext);
-  const note = v.note as Record<string, unknown>;
-  return {
-    note: {
-      value: big(note.value),
-      assetId: big(note.assetId),
-      owner: big(note.owner),
-      rho: big(note.rho),
-      rseed: bytes(note.rseed),
-      label: big(note.label),
-    },
-    diversifier: bytes(v.diversifier),
-    position: Number(v.position),
-    commitment: big(v.commitment),
-    nullifier: big(v.nullifier),
-    memo: bytes(v.memo),
-    blockNumber: big(v.blockNumber),
-    ...(v.received === true ? { received: true } : {}),
-    ...(v.time === undefined ? {} : { time: big(v.time) }),
-    ...txHash(v),
-    ...(v.siblings === undefined ? {} : { siblings: bytes(v.siblings) }),
-  };
-}
-
 function encodeSent(payment: SentPayment): Uint8Array {
   return json(payment);
-}
-
-function decodeSent(plaintext: Uint8Array): SentPayment {
-  const v = parse(plaintext);
-  return {
-    position: Number(v.position),
-    commitment: big(v.commitment),
-    recipient: String(v.recipient),
-    value: big(v.value),
-    assetId: big(v.assetId),
-    memo: bytes(v.memo),
-    blockNumber: big(v.blockNumber),
-    ...(v.time === undefined ? {} : { time: big(v.time) }),
-    ...txHash(v),
-    ...(v.swap === undefined ? {} : { swap: Number(v.swap) }),
-    ...(v.followUp === undefined ? {} : { followUp: v.followUp === true }),
-  };
-}
-
-function decodeWithdrawal(plaintext: Uint8Array): OpenWithdrawal {
-  const v = parse(plaintext);
-  const terms = v.terms as Record<string, unknown>;
-  return {
-    account: v.account as Address,
-    terms: {
-      recipient: terms.recipient as Address,
-      token: terms.token as Address,
-      fee: big(terms.fee),
-      sold: big(terms.sold),
-      path: terms.path as Hex,
-      salt: terms.salt as Hex,
-    },
-    forwarder: v.forwarder as Address,
-    paidOut: big(v.paidOut),
-  };
-}
-
-function decodeTransfer(plaintext: Uint8Array): PublicTransfer {
-  const v = parse(plaintext);
-  return {
-    kind: v.kind as PublicTransfer['kind'],
-    position: Number(v.position),
-    token: v.token as Address,
-    amount: big(v.amount),
-    fee: big(v.fee),
-    account: v.account as Address,
-    ...(v.via === undefined ? {} : { via: v.via as Address }),
-    blockNumber: big(v.blockNumber),
-    ...(v.time === undefined ? {} : { time: big(v.time) }),
-    ...txHash(v),
-  };
-}
-
-function decodeSwap(plaintext: Uint8Array): SwapRecord {
-  const v = parse(plaintext);
-  return {
-    position: Number(v.position),
-    commitment: big(v.commitment),
-    tokenIn: String(v.tokenIn) as SwapRecord['tokenIn'],
-    tokenOut: String(v.tokenOut) as SwapRecord['tokenOut'],
-    amountIn: big(v.amountIn),
-    swapFee: big(v.swapFee),
-    amountOut: big(v.amountOut),
-    minOut: big(v.minOut),
-    kept: big(v.kept),
-    blockNumber: big(v.blockNumber),
-    ...(v.time === undefined ? {} : { time: big(v.time) }),
-    ...txHash(v),
-  };
 }
 
 export function request<T>(req: IDBRequest<T>): Promise<T> {

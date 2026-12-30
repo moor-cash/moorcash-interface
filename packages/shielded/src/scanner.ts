@@ -145,6 +145,8 @@ export interface ScannerOptions {
     source: ListSource;
     search: ListSearch;
     kernel: () => Promise<Pick<ScanKernel, 'parents'>>;
+    /** What another device or an earlier visit saved of this account (save.ts), asked for when it would be of use. */
+    saved?: () => Promise<ScanState | undefined>;
     /** Leaves not at hand from which on it is used. A node learns which groups are read then (default: ten groups). */
     worthFrom?: number;
   };
@@ -243,6 +245,19 @@ interface Page extends FoundPage {
 /** Tells records apart, also when a block is undone and something else takes the place. */
 const byPlace = (record: { position: number; blockNumber: bigint; transactionHash?: Hex }) =>
   `${record.position} ${record.transactionHash ?? record.blockNumber}`;
+
+/** Goes on from the first of these that belongs to the list and the pool. */
+async function readFrom(
+  [start, ...others]: readonly (ScanState | undefined)[],
+  read: (start: ScanState | undefined) => Promise<ScanState>,
+): Promise<ScanState> {
+  try {
+    return await read(start);
+  } catch (error) {
+    if (others.length === 0 || !(error instanceof StartError)) throw error;
+    return readFrom(others, read);
+  }
+}
 
 const slowParents = (level: number, row: Uint8Array) => slowKernel.parents(level, row);
 
@@ -701,10 +716,12 @@ export class Scanner {
       const kernel = await list.kernel().catch((cause: unknown) => {
         throw new ListError('its roots cannot be hashed', false, { cause });
       });
-      const state = await readByList({ ...reading, start, kernel }).catch((error: unknown) => {
-        if (start === undefined || !(error instanceof StartError)) throw error;
-        return readByList({ ...reading, start: undefined, kernel });
-      });
+      const saved = await list.saved?.().catch(() => undefined);
+      const further = saved && knownLeaves(saved) > (start ? knownLeaves(start) : 0);
+      const starts = [...(further ? [saved] : []), ...(start ? [start] : []), undefined];
+      const state = await readFrom(starts, (from) =>
+        readByList({ ...reading, start: from, kernel }),
+      );
       this.store = await this.readOn(state, last);
     } catch (error) {
       const isWrong =

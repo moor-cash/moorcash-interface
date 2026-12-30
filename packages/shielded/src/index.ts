@@ -59,6 +59,8 @@ export { listSearch, loadScanKernel } from './scan-kernel';
 export type { ScanKernel } from './scan-kernel';
 export { FILE_GROUPS, ListError } from './list-reader';
 export type { ListHead, ListSource } from './list-reader';
+export { saveOf } from './save';
+export type { AccountSave } from './save';
 export { GROUP_LEAVES } from './note-tree';
 export { GroupBuilder, LIST_VERSION, PIECE_GROUPS, listDigest, piecesOf } from './pool-list';
 export type { ListSearch } from './pool-list';
