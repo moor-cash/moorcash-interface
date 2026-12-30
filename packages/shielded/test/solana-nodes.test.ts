@@ -163,6 +163,46 @@ describe('sending through several nodes', () => {
     );
   });
 
+  it('asks a node only as much as it has to while the transaction is on its way', async () => {
+    let looks = 0;
+    const { rpc, asked } = network({
+      one: (method) => {
+        if (method === 'getBlockHeight') return 1;
+        if (method === 'sendTransaction') return signature;
+        return {
+          value: [++looks === 10 ? { slot: 5, err: null, confirmationStatus: 'confirmed' } : null],
+        };
+      },
+    });
+    await sendAndConfirm(rpc, transaction, 10n, { everyMs: 1 });
+    expect(asked.filter((a) => a.endsWith('getSignatureStatuses'))).toHaveLength(10);
+    expect(asked.filter((a) => a.endsWith('getBlockHeight'))).toHaveLength(2);
+  });
+
+  it('leaves a node alone for longer each time it refuses', async () => {
+    vi.useFakeTimers();
+    try {
+      let looks = 0;
+      const { rpc } = network({
+        one: (method) => {
+          if (method === 'sendTransaction') return signature;
+          if (method === 'getSignatureStatuses') looks++;
+          return refused(429, 'Connection rate limits exceeded');
+        },
+      });
+      const stop = new AbortController();
+      const ended = sendAndConfirm(rpc, transaction, 10n, { signal: stop.signal }).catch(() => 0);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(looks).toBeLessThan(8);
+      expect(looks).toBeGreaterThan(3);
+      stop.abort();
+      await vi.advanceTimersByTimeAsync(10_000);
+      await ended;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('sends the same bytes to each', async () => {
     const seen: unknown[] = [];
     const take: Answer = (_, [bytes]) => (seen.push(bytes), signature);
