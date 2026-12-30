@@ -79,7 +79,7 @@ function setup({ payments = 6, pageSize = 100n, keep, packed, pool: made }: Setu
     startBlock: START,
     saveEvery: 10n,
     settledAfter: SETTLED_AFTER,
-    ...(keep !== undefined && { keep }),
+    ...(keep !== undefined && { keep: () => keep }),
     ...(packed && { packed }),
   });
   const forgetAsked = () => Object.assign(asked, { heads: 0, logs: [], counts: [], roots: 0 });

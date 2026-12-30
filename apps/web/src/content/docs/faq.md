@@ -61,6 +61,8 @@ No. The app uses no analytics or cookies. Moor runs a server that tells the app 
 
 At first the app reads every transaction of the pool, which is the same work for everyone. Once more than about 2,000 of them are new to your device, it asks Moor's server for a short list of all of them instead. It finds yours on your device, then loads them from the chain and checks that they match the list. Moor's relayer builds the same list on its own and signs it, and the app uses only a list that both agree on.
 
+BNB Chain is slower to read, so there the app asks from about 200 transactions on. No free node searches old blocks on that chain, and the server also says which transactions to load. The app counts what it got against the pool's contract, and searches by itself when something is missing.
+
 The server also keeps an encrypted copy of what your device found, so that a new phone or browser does not start from the beginning. Moor cannot open that copy or tell whose it is. If it is ever lost, your money is not: the app reads the chain again and says that it is still checking until it is sure of the number.
 
 You can deposit while that check runs. If you set your own node in Settings, the app does not use this server and reads everything itself.

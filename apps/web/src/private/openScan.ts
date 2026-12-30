@@ -42,7 +42,7 @@ interface Opening {
  */
 function fromServer({ keys, notes, chain, rpcUrl }: Opening, store: IndexedDbStore) {
   if (!chain.sync || rpcUrl !== chain.rpc) return null;
-  const { url, signers } = chain.sync;
+  const { url, signers, worthFrom } = chain.sync;
   const source = listServer(url, {
     chain: chain.chainId,
     pool: chain.pool,
@@ -54,7 +54,10 @@ function fromServer({ keys, notes, chain, rpcUrl }: Opening, store: IndexedDbSto
     work: notes.work,
   });
   return {
-    list: { source, search: notes.search, kernel: scanKernel, saved: () => saves.saved() },
+    list: {
+      ...{ source, search: notes.search, kernel: scanKernel, saved: () => saves.saved() },
+      ...(worthFrom !== undefined && { worthFrom }),
+    },
     keep: (leaves: number) => saves.keep(leaves, () => store.peek()),
   };
 }

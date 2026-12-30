@@ -130,9 +130,9 @@ A username is a name people can check before they pay your Moor address. You do 
 
 ### 1.6 The transaction list and your encrypted copy
 
-A pool with many thousands of transactions takes long to read in full. When more than about 2,000 of them are new to your device, the Interface asks our sync server for a short list of all of them and searches it on your device. We run that server at `sync.moor.cash`, hosted by Cloudflare. The Interface does not contact it while a pool is smaller than that, or when you set your own node in Settings.
+A pool with many thousands of transactions takes long to read in full. When more than about 2,000 of them are new to your device, the Interface asks our sync server for a short list of all of them and searches it on your device. We run that server at `sync.moor.cash`, hosted by Cloudflare. On BNB Chain, which takes longer to read, it does so from about 200 transactions on. The Interface does not contact it while a pool is smaller than that, or when you set your own node in Settings.
 
-- **The list:** made from public blockchain data and the same for everyone. We never learn what your device found in it.
+- **The list:** made from public blockchain data and the same for everyone. We never learn what your device found in it. On BNB Chain your device also asks us where some of the transactions are, in batches of about 3,000, so there the server sees which batches it asked for. The blockchain node that hands the transactions over sees that more closely on every chain.
 - **What we keep:** an encrypted copy of your private balance cache, so that a new device does not have to search from the start. It lies in two databases under a number that only your keys lead to. We cannot open it, and nothing stored with it says whose it is. Beside it stands a date that tells, to within a month, when it was last used. We delete a copy that nobody has used for a year.
 - **What the server sees and does not keep:** your IP address, that a copy was opened or saved, when, and its size, rounded up to one of five steps. If you deposit from your wallet moments later, someone who saw both could guess that the copy is yours. The server counts requests per IP address in memory to limit abuse, and keeps no logs. Cloudflare sees your IP address too.
 

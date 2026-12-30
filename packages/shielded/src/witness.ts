@@ -13,9 +13,16 @@ import type { Address, Hex, PublicClient } from 'viem';
 import { inTurns } from './pace';
 import { POOL_LOGS, RESERVE_LOGS, poolReader } from './rpc';
 import { NodesDisagreeError } from './scanner';
-import type { FullSource, ListedEvents, PoolEvent, WitnessedSource } from './scanner';
+import type {
+  FullSource,
+  ListedEvents,
+  PoolEvent,
+  PoolEventSource,
+  WitnessedSource,
+} from './scanner';
 import { keyOf } from './store';
 import type { Unconfirmed } from './store';
+import type { PoolList } from './transaction-list';
 
 /**
  * What another node tells of some transactions: every event of the pool in each. One it does not have, too old or too
@@ -313,9 +320,11 @@ export function witnessedSource(
     }
   };
 
-  async function readConfirmed(fromBlock: bigint, toBlock: bigint): Promise<PoolEvent[]> {
+  async function readConfirmed(
+    ...blocks: Parameters<PoolEventSource['events']>
+  ): Promise<PoolEvent[]> {
     for (let readings = 1; ; readings++) {
-      const events = await source.events(fromBlock, toBlock);
+      const events = await source.events(...blocks);
       const others = witnesses(tellerOf(events));
       if (others.length === 0) return events;
       const told = toldIn(events);
@@ -330,10 +339,10 @@ export function witnessedSource(
   return {
     latestBlock: (from) => source.latestBlock(from),
     events: readConfirmed,
-    async listed(fromBlock, toBlock): Promise<ListedEvents> {
-      const events = await source.events(fromBlock, toBlock);
+    async listed(...blocks): Promise<ListedEvents> {
+      const events = await source.events(...blocks);
       if (events.some((event) => disputed.has(event.transactionHash!)))
-        return { events: await readConfirmed(fromBlock, toBlock), askLater: () => undefined };
+        return { events: await readConfirmed(...blocks), askLater: () => undefined };
       const askLater = () => {
         const others = witnesses(tellerOf(events));
         if (others.length === 0) return;
@@ -343,6 +352,9 @@ export function witnessedSource(
       };
       return { events, askLater };
     },
+    ...(source.nameTransactions && {
+      nameTransactions: (list: PoolList) => source.nameTransactions!(list),
+    }),
     unconfirmed: () => [...refused.values(), ...open.values()].map(plain),
     askAbout(written, whenRefused) {
       onRefused = whenRefused;

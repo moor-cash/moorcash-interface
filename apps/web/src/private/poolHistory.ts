@@ -1,4 +1,6 @@
 import {
+  GROUP_LEAVES,
+  KEPT_LEAVES,
   inTurns,
   readAheadSource,
   readPoolContext,
@@ -190,6 +192,7 @@ function poolHistory(chain: PoolChain, rpcUrl: string) {
   };
   // What a user's own node serves is not known, and a refused page is read in halves from the start, so it gets less.
   const { pageSize, severalUpTo, saveEvery, settledAfter, fromBlock: startBlock } = chain;
+  const worthFrom = chain.sync?.worthFrom;
   const recent = steadySource(
     byDefault
       ? eventsFrom(logUrl, logClient, pageSize, {
@@ -256,6 +259,11 @@ function poolHistory(chain: PoolChain, rpcUrl: string) {
     saveEvery,
     settledAfter,
     packed: packedFor(chain),
+    // With a list there is nothing to gain from searching for more than it would be asked about.
+    ...(byDefault &&
+      worthFrom !== undefined && {
+        keep: (leaves: number) => (leaves < GROUP_LEAVES ? KEPT_LEAVES : worthFrom),
+      }),
   });
   const readContext = () => readPoolContext(patient, chain.pool);
   let early: Promise<PoolContext> | undefined;

@@ -172,6 +172,20 @@ describe('a pool read before its private balance opens', () => {
     expect(asked).toHaveLength(before);
   });
 
+  it.each([
+    [900n, true],
+    [5_000n, false],
+  ])('with %s leaves is searched ahead: %s, where a list saves that', async (size, isRead) => {
+    leaves = size;
+    const { readHistoryAhead, takeHistory } = await load();
+    const sync = { url: 'https://sync.example', signers: [], worthFrom: 100 };
+    const searched = { ...chain, sync } as PoolChain;
+    readHistoryAhead(searched, NODE);
+    await settled();
+    await takeHistory(searched, NODE).source.latestBlock();
+    expect(asked.some((what) => what.endsWith(' eth_getLogs'))).toBe(isRead);
+  });
+
   it('is not read ahead once the balance is opening', async () => {
     const { readHistoryAhead, takeHistory } = await load();
     const history = takeHistory(chain, NODE);

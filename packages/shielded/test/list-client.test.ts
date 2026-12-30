@@ -1,9 +1,11 @@
+import { numberToHex } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { listServer, listStatement } from '../src/index';
 import { toHex } from '../src/bytes';
 import { ListError } from '../src/list-reader';
+import { encodePoolList, encodeTransactions } from '../src/transaction-list';
 import { POOL } from './fake-chain';
 import { List } from './long-chain';
 
@@ -78,6 +80,30 @@ describe('the list from its server', () => {
       '/v1/4663/3/roots/0/4096',
       '/v1/4663/3/roots/4096/4',
     ]);
+  });
+
+  it('names the transactions of its groups, each of them once', async () => {
+    const source = client();
+    await source.head();
+    const names = [1, 2, 3].map((n) => ({
+      block: n,
+      leaves: 5 * n,
+      hash: numberToHex(n, { size: 32 }),
+    }));
+    const bytes = encodeTransactions([...names.slice(0, 2), ...names.slice(1)]);
+    said['/v1/4663/3/names/16/16'] = () => new Response(bytes);
+    expect(await source.names(16, 16)).toEqual(names);
+    said['/v1/4663/3/names/32/2'] = () => new Response(bytes.slice(1));
+    await expect(source.names(32, 2)).rejects.toThrow(ListError);
+
+    const newest = (to: number) =>
+      new Response(encodePoolList({ to, transactions: [names[0]!, ...names] }));
+    said['/v1/4663/newest'] = () => newest(9);
+    expect(await source.newest()).toEqual({ to: 9, transactions: names });
+    said['/v1/4663/newest'] = () => newest(2);
+    await expect(source.newest()).rejects.toThrow();
+    said['/v1/4663/newest'] = () => new Response('', { status: 404 });
+    expect(await source.newest()).toBeUndefined();
   });
 
   it('counts for nothing without the word of the second builder', async () => {

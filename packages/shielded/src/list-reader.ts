@@ -22,6 +22,7 @@ import { AccountRecords } from './records';
 import type { ScanKernel } from './scan-kernel';
 import type { ListedEvents, PoolEventSource } from './scanner';
 import type { OwnedNote, ScanState } from './store';
+import type { ListedTransaction, PoolList } from './transaction-list';
 
 /** The short list as far as both of its builders stand behind it. */
 export interface ListHead {
@@ -39,10 +40,18 @@ export interface ListSource {
   groups(first: number, count: number): Promise<readonly Uint8Array[]>;
   /** The roots of groups in a row, 32 bytes little-endian each. */
   roots(first: number, count: number): Promise<Uint8Array>;
+  /**
+   * The transactions of groups in a row that make up a file of `NAME_GROUPS`, or its beginning, in the chain's order.
+   * Nobody signs for these: they only save a source with `nameTransactions` the search.
+   */
+  names(first: number, count: number): Promise<readonly ListedTransaction[]>;
+  /** Those from the last group on, and up to which block that is all of them. Undefined when it does not say. */
+  newest(): Promise<PoolList | undefined>;
 }
 
 /** Groups are fetched so many at a time, from a multiple of it on. */
 export const FILE_GROUPS = 4 * PIECE_GROUPS;
+export const NAME_GROUPS = PIECE_GROUPS;
 /** More than there are workers to search them, so that none of those waits for the server. */
 const FILES_AT_ONCE = 12;
 /** Groups on their way from the chain at the same time. */
@@ -208,7 +217,8 @@ export async function readByList(reading: ListReading): Promise<ScanState> {
   };
   const loads = chosen.map((group) => async () => {
     const blob = kept.get(group) ?? (await files.group(group));
-    return loadGroup({ ...reading, group, blob, root: tree.groupRoot(group) });
+    const names = reading.source.nameTransactions && (await files.names(group));
+    return loadGroup({ ...reading, group, blob, root: tree.groupRoot(group) }, names);
   });
   for await (const loaded of inOrder(loads, GROUPS_AT_ONCE)) {
     const { group, listed, page, firstLeaf, leaves } = loaded;
@@ -283,7 +293,17 @@ function filesOf({ list, head }: Pick<ListReading, 'list' | 'head'>) {
   };
   const group = async (index: number) =>
     (await load(Math.floor(index / FILE_GROUPS)))[index % FILE_GROUPS]!;
-  return { load, group };
+  /** Groups are read in their order, so the last file is the one that is asked for again. */
+  let last: { first: number; names: ReturnType<ListSource['names']> } | undefined;
+  const names = (index: number) => {
+    const first = index - (index % NAME_GROUPS);
+    if (last?.first !== first) {
+      const count = Math.min(NAME_GROUPS, head.groups - first);
+      last = { first, names: asked(list.names(first, count)) };
+    }
+    return last.names;
+  };
+  return { load, group, names };
 }
 
 /** Whether today's list still begins with what a scan was made from. */
@@ -314,12 +334,16 @@ interface LoadedGroup {
 
 type ToLoad = ListReading & { group: number; blob: Uint8Array; root: bigint };
 
-async function loadGroup(wanted: ToLoad): Promise<LoadedGroup> {
+type Names = readonly ListedTransaction[];
+
+async function loadGroup(wanted: ToLoad, names: Names | undefined): Promise<LoadedGroup> {
   for (let readings = 1; ; readings++) {
+    // They may be what is wrong. The last time the source finds out by itself.
+    const byName = readings < READINGS ? names : undefined;
     try {
-      return await readFromChain(wanted);
+      return await readFromChain(wanted, byName);
     } catch (error) {
-      if (!(error instanceof ListError) || readings === READINGS) throw error;
+      if (readings === READINGS || !(error instanceof ListError || byName)) throw error;
       await new Promise((resolve) => setTimeout(resolve, PAUSE_MS));
     }
   }
@@ -329,22 +353,17 @@ async function loadGroup(wanted: ToLoad): Promise<LoadedGroup> {
  * Reads the blocks of a group from the chain. They have to give the same rows, the same contents and the same root: then
  * the builders of the list have seen the same, and one node is enough.
  */
-async function readFromChain({
-  group,
-  blob,
-  root,
-  source,
-  pageSize,
-  findNotes,
-  kernel,
-}: ToLoad): Promise<LoadedGroup> {
+async function readFromChain(
+  { group, blob, root, source, pageSize, findNotes, kernel }: ToLoad,
+  names: Names | undefined,
+): Promise<LoadedGroup> {
   const listed = readGroup(blob);
   const { firstBlock, lastBlock } = listed;
   const answers: ListedEvents[] = [];
   const one = {
     async events(from: bigint, to: bigint) {
-      if (!source.listed) return source.events(from, to);
-      const answer = await source.listed(from, to);
+      if (!source.listed) return source.events(from, to, names);
+      const answer = await source.listed(from, to, names);
       answers.push(answer);
       return answer.events;
     },

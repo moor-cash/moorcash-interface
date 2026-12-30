@@ -6,6 +6,8 @@ import { ListError } from './list-reader';
 import type { ListHead, ListSource } from './list-reader';
 import { isStatedBy } from './list-statement';
 import { listDigest } from './pool-list';
+import { decodePoolList, decodeTransactions } from './transaction-list';
+import type { ListedTransaction } from './transaction-list';
 
 export interface ListServer {
   chain: number;
@@ -106,6 +108,22 @@ export function listServer(url: string, options: ListServer): ListSource {
       return groups;
     },
 
+    async names(first, count) {
+      const bytes = await file(`names/${first}/${count}`);
+      try {
+        return withoutRepeats(decodeTransactions(bytes));
+      } catch (cause) {
+        throw new ListError('a file of it cannot be read', true, { cause });
+      }
+    },
+
+    async newest() {
+      const answer = await ask('newest', headPatienceMs, HEAD_TRIES, pauseMs / 4);
+      if (answer === undefined) return undefined;
+      const { to, transactions } = decodePoolList(answer);
+      return { to, transactions: withoutRepeats(transactions) };
+    },
+
     async roots(first, count) {
       if (count === 0) return new Uint8Array();
       const end = first + count;
@@ -123,6 +141,10 @@ export function listServer(url: string, options: ListServer): ListSource {
     },
   };
 }
+
+/** Two groups that share a transaction both name it. */
+const withoutRepeats = (transactions: readonly ListedTransaction[]) =>
+  transactions.filter(({ hash }, i) => hash !== transactions[i - 1]?.hash);
 
 /** The length of each group, 4 bytes little-endian, and then the groups. */
 function splitGroups(bytes: Uint8Array, count: number): Uint8Array[] | undefined {

@@ -119,7 +119,7 @@ export type {
   RelayStatus,
   RelayerListing,
 } from './relayer';
-export { readAheadSource } from './read-ahead';
+export { KEPT_LEAVES, readAheadSource } from './read-ahead';
 export type { ReadAheadOptions, ReadAheadSource } from './read-ahead';
 export { ANSWER_TOO_LARGE, readPoolContext, rpcEventSource } from './rpc';
 export type { HeaderSource, NodeLimits } from './rpc';

@@ -17,10 +17,11 @@ import type {
 } from '../src/index';
 import { GROUP_LEAVES } from '../src/note-tree';
 import { fieldBytes } from '../src/field-bytes';
-import { FILE_GROUPS } from '../src/list-reader';
+import { FILE_GROUPS, NAME_GROUPS } from '../src/list-reader';
 import type { ListHead, ListSource } from '../src/list-reader';
 import { GroupBuilder, listDigest, piecesOf } from '../src/pool-list';
 import { listSearch } from '../src/scan-kernel';
+import type { ListedTransaction, PoolList } from '../src/transaction-list';
 import {
   DAI,
   FakeChain,
@@ -129,6 +130,9 @@ export const OTHER_ASSET = 1n;
 /** What a builder makes of the chain as it is, and serves. */
 export class List implements ListSource {
   blobs: Uint8Array[] = [];
+  transactions: ListedTransaction[] = [];
+  /** The last block the builder has read. */
+  newestTo = 0n;
   rootsOf = new Uint8Array();
   /** What was asked for. */
   readonly asked: string[] = [];
@@ -142,6 +146,13 @@ export class List implements ListSource {
 
   async follow(chain: LongChain): Promise<void> {
     this.blobs = new GroupBuilder().add(chain.log);
+    this.newestTo = chain.block;
+    let count = 0;
+    this.transactions = chain.log.flatMap((e, i) => {
+      if ('commitment' in e) count++;
+      if (chain.log[i + 1]?.blockNumber === e.blockNumber || !e.transactionHash) return [];
+      return { block: Number(e.blockNumber), leaves: count, hash: e.transactionHash };
+    });
     const kernel = await compiledKernel();
     const commitments = chain.log.flatMap((e) => ('commitment' in e ? [e.commitment] : []));
     const leaves = fieldBytes(commitments.slice(0, this.blobs.length * GROUP_LEAVES));
@@ -163,6 +174,26 @@ export class List implements ListSource {
       throw new Error('groups of two files');
     if (this.down) return Promise.reject(new Error('down'));
     return Promise.resolve(this.blobs.slice(first, first + count));
+  }
+
+  /** Those with leaves from `first` groups on, and the one that ends there. */
+  #from(first: number) {
+    return this.transactions.filter(({ leaves }) => leaves >= first * GROUP_LEAVES);
+  }
+
+  names(first: number, count: number): Promise<ListedTransaction[]> {
+    this.asked.push(`names ${first}+${count}`);
+    if (first % NAME_GROUPS !== 0 || count > NAME_GROUPS) throw new Error('not a file of names');
+    if (this.down) return Promise.reject(new Error('down'));
+    const end = this.#from(first + count)[0]?.leaves ?? Infinity;
+    return Promise.resolve(this.#from(first).filter(({ leaves }) => leaves <= end));
+  }
+
+  newest(): Promise<PoolList | undefined> {
+    this.asked.push('newest');
+    if (this.down) return Promise.reject(new Error('down'));
+    const transactions = this.#from(this.blobs.length - 1);
+    return Promise.resolve({ to: Number(this.newestTo), transactions });
   }
 
   roots(first: number, count: number): Promise<Uint8Array> {

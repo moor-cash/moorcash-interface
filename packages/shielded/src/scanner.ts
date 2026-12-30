@@ -30,6 +30,7 @@ import type {
   SwapRecord,
   Unconfirmed,
 } from './store';
+import type { ListedTransaction, PoolList } from './transaction-list';
 import type { OpenWithdrawal } from './withdrawal-memo';
 
 export { OUTPUTS_PER_TRANSACTION, SURPLUS_OUTPUT_INDEX, ScanIntegrityError } from './records';
@@ -82,13 +83,27 @@ export interface PoolEventSource {
   /**
    * The pool's NullifierSpent, SwapExecuted, NoteCommitted and SurplusNoteCommitted events in [fromBlock, toBlock],
    * with the FeeForwarder's Released and Claimed ones where there is a forwarder and what the pool's reserves logged.
+   * `names` are the transactions of these blocks as someone lists them, for a source with `nameTransactions`.
    */
-  events(fromBlock: bigint, toBlock: bigint): Promise<PoolEvent[]>;
+  events(
+    fromBlock: bigint,
+    toBlock: bigint,
+    names?: readonly ListedTransaction[],
+  ): Promise<PoolEvent[]>;
+  /**
+   * Set where no node searches old logs, and a source without `names` has to search for the transactions first. It
+   * takes those of the newest blocks that someone lists, and drops them when the pool does not agree.
+   */
+  nameTransactions?(list: PoolList): void;
   /**
    * When present, the same as `events` for blocks whose contents a signed list answers for, so that nobody has to wait
    * for the word of another node.
    */
-  listed?(fromBlock: bigint, toBlock: bigint): Promise<ListedEvents>;
+  listed?(
+    fromBlock: bigint,
+    toBlock: bigint,
+    names?: readonly ListedTransaction[],
+  ): Promise<ListedEvents>;
   /** When present, the scanner checks its mirror's root against the pool before saving each page. */
   isKnownRoot?(root: bigint): Promise<boolean>;
   /** Leaves in the pool's tree after `block`. When present, blocks from before the first payment are not read. */
@@ -128,8 +143,9 @@ export interface ListedEvents {
 }
 
 /** A source that can say everything one node knows. */
-export type FullSource = Required<Omit<PoolEventSource, OfOthers | 'leavesNow'>> &
-  Pick<PoolEventSource, 'leavesNow'>;
+export type FullSource = Required<Omit<PoolEventSource, OfOthers | OfSome>> &
+  Pick<PoolEventSource, OfSome>;
+type OfSome = 'leavesNow' | 'nameTransactions';
 /** What it takes other nodes to say. */
 type OfOthers =
   | 'listed'
@@ -815,11 +831,13 @@ export class Scanner {
     // Another tab may have saved since, and this goes on from what that is waiting for.
     if (start?.unconfirmed) this.takeUp(start.unconfirmed);
     const atHand = Math.max(start ? knownLeaves(start) : 0, ahead?.held ?? 0);
-    const isWorthIt = (groups: number) =>
-      groups * GROUP_LEAVES - atHand > (list.worthFrom ?? WORTH_THE_LIST);
+    const isWorthIt = (known: number) => known - atHand > (list.worthFrom ?? WORTH_THE_LIST);
     // Asked of the pool first: the list's server need not hear of a device that does without it.
     const leaves = ahead?.leaves ?? (await leavesNow) ?? (await this.leavesAt(last));
-    if (leaves !== undefined && !isWorthIt(Math.floor(leaves / GROUP_LEAVES))) return false;
+    if (leaves !== undefined && !isWorthIt(leaves - (leaves % GROUP_LEAVES))) {
+      if (leaves >= GROUP_LEAVES && isWorthIt(leaves)) await this.hearNewest();
+      return false;
+    }
     const head = await list.source.head().catch((cause: unknown) => {
       this.listError = new ListError('its head did not come', false, { cause });
       return undefined;
@@ -828,7 +846,8 @@ export class Scanner {
       this.tryListAt = Date.now() + LIST_PAUSE_MS;
       return false;
     }
-    if (!isWorthIt(head.groups)) return false;
+    if (!isWorthIt(head.groups * GROUP_LEAVES)) return false;
+    const heard = this.hearNewest();
     try {
       const { keys, domain } = this.options;
       const { findNotes, pageSize } = this;
@@ -844,6 +863,7 @@ export class Scanner {
       const state = await readFrom(starts, (from) =>
         readByList({ ...reading, start: from, kernel }),
       );
+      await heard;
       this.goOnFrom(await this.readOn(state, last, kernel));
     } catch (error) {
       const isWrong =
@@ -859,6 +879,14 @@ export class Scanner {
       return false;
     }
     return true;
+  }
+
+  /** Where transactions have to be searched for, the newest ones by name. Without that it only takes longer. */
+  private async hearNewest(): Promise<void> {
+    const { list, source } = this.options;
+    if (!list || !source.nameTransactions) return;
+    const names = await list.source.newest().catch(() => undefined);
+    if (names) source.nameTransactions(names);
   }
 
   /** Reads from the end of a list to `last`, where the pool has to agree with all of it, before anything of it counts. */

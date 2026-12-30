@@ -4,7 +4,11 @@ import { readFileSync } from 'node:fs';
 import { listDigest, piecesOf } from '@moor/shielded';
 import { GroupBuilder } from '@moor/shielded/pool-list';
 import { saveWork, saveWorkFor } from '@moor/shielded/save-work';
-import { decodeTransactions, listTransactions } from '@moor/shielded/transaction-list';
+import {
+  decodePoolList,
+  decodeTransactions,
+  listTransactions,
+} from '@moor/shielded/transaction-list';
 import { bytesToHex } from 'viem';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -167,36 +171,36 @@ describe('the list', () => {
       expect(response.headers.get('cache-control')).toBe(
         'public, max-age=0, must-revalidate, s-maxage=20',
       );
-      const bytes = await bytesOf(response);
-      const view = new DataView(bytes.buffer);
       cached.clear();
-      return {
-        to: view.getUint32(0),
-        first: view.getUint32(4),
-        transactions: decodeTransactions(bytes.slice(8)),
-      };
+      return decodePoolList(await bytesOf(response));
     };
     const all = listTransactions(pool.logs, 0);
     try {
-      for (const [count, first] of [
-        [18, 17],
-        [3, 2],
-        [0, 0],
-      ] as const) {
+      for (const count of [18, 3, 1]) {
         signed(count);
-        const { to, transactions, ...rest } = await newest();
-        expect(rest.first).toBe(first);
+        const { to, transactions } = await newest();
         expect(to).toBe(pool.block);
-        const start = all.findIndex(({ leaves }) => leaves > first * 1_024);
+        const start = all.findIndex(({ leaves }) => leaves > (count - 1) * 1_024);
         expect([...new Set(transactions.map(({ hash }) => hash))]).toEqual(
           all.slice(start).map(({ hash }) => hash),
         );
       }
+      // Read up to the middle of a block: what is said of it could be a part.
+      const { block } = all.at(-4)!;
+      lists.sql.prepare("UPDATE lists SET read_to = ? WHERE name = '31338.1'").run(block - 1);
+      const cut = await newest();
+      expect(cut.to).toBe(block - 1);
+      expect(cut.transactions.at(-1)).toEqual(all.findLast((one) => one.block < block));
+      signed(0);
+      expect((await call('/v1/31338/newest')).status).toBe(404);
+      signed(3);
       // The relayer has not signed for long: that would be a file without an end.
       lists.sql.prepare("UPDATE lists SET groups = 70 WHERE name = '31338.1'").run();
       expect((await call('/v1/31338/newest')).status).toBe(404);
     } finally {
-      lists.sql.prepare("UPDATE lists SET groups = 18 WHERE name = '31338.1'").run();
+      lists.sql
+        .prepare("UPDATE lists SET groups = 18, read_to = ? WHERE name = '31338.1'")
+        .run(pool.block);
       signed(18);
     }
     expect((await call('/v1/31337/newest')).status).toBe(404);

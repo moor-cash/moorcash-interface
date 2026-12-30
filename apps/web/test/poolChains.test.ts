@@ -65,6 +65,12 @@ describe('pool chains', () => {
       signers: [POOL],
     });
     expect(poolChain('base')?.sync).toBeNull();
+    const bnb = await builtWith({
+      ...{ ...pools('BNB'), ...url },
+      VITE_MOOR_LIST_SIGNERS_BNB: POOL,
+    });
+    // Everything it does without the list has to be searched for.
+    expect(bnb.poolChain('bnb')?.sync?.worthFrom).toBeLessThan(200);
     const insecure = { ...base, VITE_MOOR_SYNC_URL: 'http://sync.example' };
     const other = await builtWith({ ...insecure, VITE_MOOR_LIST_SIGNERS_ROBINHOOD: POOL });
     expect(other.poolChain('robinhood')?.sync).toBeNull();

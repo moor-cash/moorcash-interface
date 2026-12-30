@@ -1,4 +1,5 @@
 import { SAVE_NONCE_BYTES, SAVE_SIZES, SAVE_TOKEN_BYTES } from '@moor/shielded/save-work';
+import { TRANSACTION_BYTES } from '@moor/shielded/transaction-list';
 
 import { extend, listName, piecesUpTo } from './list';
 import type { ListRow, Tools } from './list';
@@ -191,22 +192,24 @@ async function nameFile(env: Env, chain: Chain, first: number, count: number) {
 }
 
 /**
- * The last block up to which none is missing, the number of the first group, and the transactions from that one on. It
- * is the last signed one, so that they go on from where the list does.
+ * The transactions from the last signed group on, so that they go on from where the list ends, after the block up to
+ * which none is missing.
  */
 async function newest(env: Env, chain: Chain): Promise<Response> {
   const row = await rowOf(env, chain);
-  if (!chain.names || !row || row.read_to === null) throw new Refused('missing');
+  if (!chain.names || !row || row.signed_groups === 0) throw new Refused('missing');
   if (row.groups - row.signed_groups > MOST_UNSIGNED) throw new Refused('missing');
-  const first = Math.max(0, row.signed_groups - 1);
+  const first = row.signed_groups - 1;
   const full = await column(env, chain, 'names', first, row.groups - first);
-  const place = new DataView(new ArrayBuffer(8));
-  place.setUint32(0, row.read_to);
-  place.setUint32(4, first);
-  return binary(joined([new Uint8Array(place.buffer), ...full, fromBase64(row.names)]), {
-    ...EVERYONE,
-    'cache-control': HEAD_CACHING,
-  });
+  const to = new DataView(new ArrayBuffer(4));
+  to.setUint32(0, row.read_to!);
+  const names = joined([new Uint8Array(to.buffer), ...full, fromBase64(row.names)]);
+  let end = names.length;
+  // A run that was cut inside a block has some of that one, and can only say so of the one before.
+  const view = new DataView(names.buffer);
+  while (end > 4 && view.getUint32(end - TRANSACTION_BYTES) > row.read_to!)
+    end -= TRANSACTION_BYTES;
+  return binary(names.slice(0, end), { ...EVERYONE, 'cache-control': HEAD_CACHING });
 }
 
 async function pieceFile(env: Env, chain: Chain, groups: number) {

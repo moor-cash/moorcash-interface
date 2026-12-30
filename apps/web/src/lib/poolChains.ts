@@ -107,7 +107,12 @@ export type PoolChain = {
 export type ConfirmNode = { url: string; receipts: number };
 
 /** Where the pool's short list and the accounts' sealed saves lie, and whose word makes the list count. */
-export type SyncServer = { url: string; signers: readonly `0x${string}`[] };
+export type SyncServer = {
+  url: string;
+  signers: readonly `0x${string}`[];
+  /** Leaves missing from which on the list is of use, where reading the chain takes longer than elsewhere. */
+  worthFrom?: number;
+};
 
 type LiveChainId = Exclude<ChainId, 'local'>;
 
@@ -126,8 +131,17 @@ const addresses = (v: unknown) =>
   typeof v === 'string' ? v.split(',').flatMap((one) => address(one) ?? []) : [];
 
 /** A list nobody but the server speaks for would be its word alone, so without a signer there is none. */
-const syncServer = (url: string | null, signers: readonly `0x${string}`[]): SyncServer | null =>
-  url && signers.length > 0 ? { url: url.replace(/\/+$/, ''), signers } : null;
+const syncServer = (
+  url: string | null,
+  signers: readonly `0x${string}`[],
+  worthFrom?: number,
+): SyncServer | null =>
+  url && signers.length > 0
+    ? {
+        ...{ url: url.replace(/\/+$/, ''), signers },
+        ...(worthFrom !== undefined && { worthFrom }),
+      }
+    : null;
 
 /** Where the proving files are served, without a trailing slash: a folder of this site or another https host. */
 const provingBase = (() => {
@@ -165,6 +179,7 @@ const SCAN: Record<
     historyRpc?: string | null;
     spareHistoryRpc?: string;
     confirmNodes?: readonly ConfirmNode[];
+    worthFrom?: number;
   }
 > = {
   robinhood: {
@@ -197,6 +212,8 @@ const SCAN: Record<
       { url: 'https://rpc.sentio.xyz/bsc', receipts: 5 },
       { url: 'https://56.rpc.thirdweb.com', receipts: 10 },
     ],
+    // Twenty transactions take about four seconds to search for, and as long by the list and all that belongs to it.
+    worthFrom: 100,
   },
 };
 
@@ -250,6 +267,7 @@ function deployed(id: LiveChainId): PoolChain | null {
     historyRpc = null,
     spareHistoryRpc = null,
     confirmNodes = [],
+    worthFrom,
   } = SCAN[id];
   return {
     id,
@@ -277,6 +295,7 @@ function deployed(id: LiveChainId): PoolChain | null {
     sync: syncServer(
       httpsUrl(env.VITE_MOOR_SYNC_URL),
       addresses(env[`VITE_MOOR_LIST_SIGNERS_${key}`]),
+      worthFrom,
     ),
   };
 }
@@ -314,7 +333,7 @@ function local(chain: LocalChain): PoolChain {
     blocksPerSecond: 1,
     pageSize: 100_000n,
     saveEvery: 100_000n,
-    sync: chain.sync && syncServer(chain.sync.url, chain.sync.signers),
+    sync: chain.sync,
   };
 }
 

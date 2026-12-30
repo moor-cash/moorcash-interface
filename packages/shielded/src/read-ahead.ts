@@ -3,9 +3,10 @@ import { eventsBetween } from './pool-events';
 import { isOutput } from './pool-page';
 import { firstPaidBlock } from './scanner';
 import type { FullSource, PoolEvent, WitnessedSource } from './scanner';
+import type { PoolList } from './transaction-list';
 
 /** Leaves of a pool worth reading from a node for a scan that may never come: some 6,000 transactions. */
-const KEPT_LEAVES = 30_000;
+export const KEPT_LEAVES = 30_000;
 
 /** Packed parts loaded for the same scan, a megabyte each. The rest of a long history comes in while it is read. */
 const PARTS_AHEAD = 32;
@@ -17,8 +18,8 @@ export interface ReadAheadOptions {
   saveEvery: bigint;
   /** Blocks behind the head the chain can still change (`ScannerOptions.settledAfter`). They are left to the scan. */
   settledAfter: bigint;
-  /** The most leaves to read ahead from the node. A longer stretch is left to the scan. */
-  keep?: number;
+  /** The most leaves to read ahead from the node, by how many the pool has. A longer stretch is left to the scan. */
+  keep?: (leaves: number) => number;
   /** The start of the history, when it is at hand without a node. It stands only if the pool agrees with it. */
   packed?: readonly PackedPart[];
 }
@@ -57,7 +58,13 @@ interface Kept {
  */
 export function readAheadSource(
   source: FullSource & Partial<WitnessedSource>,
-  { startBlock, saveEvery, settledAfter, keep = KEPT_LEAVES, packed: parts = [] }: ReadAheadOptions,
+  {
+    startBlock,
+    saveEvery,
+    settledAfter,
+    keep = () => KEPT_LEAVES,
+    packed: parts = [],
+  }: ReadAheadOptions,
 ): ReadAheadSource {
   let packed = parts;
   const loading = new Map<PackedPart, Promise<Uint8Array>>();
@@ -105,7 +112,7 @@ export function readAheadSource(
     const leaves = await leafCount(settled);
     counted = leaves;
     const held = kept;
-    if (leaves === undefined || leaves - held.before > keep || settled <= held.to) return;
+    if (leaves === undefined || leaves - held.before > keep(leaves) || settled <= held.to) return;
     // Nothing needs reading before the pool's first payment.
     const firstPaid =
       held.before > 0 || held.events.length > 0
@@ -163,10 +170,13 @@ export function readAheadSource(
       ]);
       return [...before, ...held, ...after];
     },
-    async listed(from, to) {
-      if (source.listed) return source.listed(from, to);
-      return { events: await source.events(from, to), askLater: () => undefined };
+    async listed(from, to, names) {
+      if (source.listed) return source.listed(from, to, names);
+      return { events: await source.events(from, to, names), askLater: () => undefined };
     },
+    ...(source.nameTransactions && {
+      nameTransactions: (list: PoolList) => source.nameTransactions!(list),
+    }),
     recheck: async (next) => (await source.recheck?.(next)) ?? true,
     get unconfirmedFrom() {
       return source.unconfirmedFrom;
