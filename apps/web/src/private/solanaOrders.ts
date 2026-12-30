@@ -336,7 +336,7 @@ export function solanaOrdering<Wallet>({
   const checkLoss = (loss: number | null, accepted = 0, slippage = 0) => {
     if (loss !== null && loss > Math.max(BIG_LOSS, accepted + slippage))
       throw new NotPossibleError(
-        `This swap would lose about ${Math.round(loss * 100)}% of its value. Nothing was sent.`,
+        `This swap would lose about ${Math.round(loss * 100)}% of its value on top of the fees. Nothing was sent.`,
       );
   };
 

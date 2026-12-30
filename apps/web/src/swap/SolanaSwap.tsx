@@ -212,7 +212,7 @@ export function SolanaSwap({
   else if (receiver.reading) label = 'Checking the address…';
   else {
     disabled = false;
-    if (acceptedLoss && !bigLoss) label = `Yes, lose about ${percent(loss)}`;
+    if (acceptedLoss && !bigLoss) label = `Swap anyway, lose about ${percent(loss)}`;
   }
   const action = poolAction(live, label, disabled);
 
@@ -408,7 +408,7 @@ export function SolanaSwap({
       <WalletWarning
         text={
           value <= balance && idle && loss > BIG_LOSS
-            ? `What arrives is worth about ${percent(loss)} less than what you sell. A smaller amount may lose less.`
+            ? `On top of the fees, this swap loses about ${percent(loss)} of its value. A smaller amount may lose less.`
             : null
         }
       />
