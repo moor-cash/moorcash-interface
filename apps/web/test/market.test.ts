@@ -26,6 +26,7 @@ import {
   tokensFor,
   shareText,
   heldAmount,
+  movedAmount,
   shortAmount,
   toInput,
   usdOf,
@@ -124,6 +125,9 @@ describe('formatting', () => {
       expect(floorTo(fromUnits(BigInt(i), 18), 18)).toBe(fromUnits(BigInt(i), 18));
     }
     expect(shortAmount(0.071)).toBe('0.071');
+    // One lamport and one wei are something, so they never read as nothing.
+    expect([1e-9, 1e-18].map(shortAmount)).toEqual(['<0.00000001', '<0.00000001']);
+    expect(shortAmount(0.000009985)).toBe('0.00000998');
     // 12,345.67 ETH and the like, as the chain keeps them.
     for (let i = 100; i < 9_000_000; i += 997) {
       const wei = BigInt(i) * 10n ** 16n;
@@ -135,6 +139,12 @@ describe('formatting', () => {
     const held = [0.0499256, 1234.5678909, 0.00012345678, 0.0000009, 2_000_000_000.5, 0.07, 0];
     expect(held.map(heldAmount)).toEqual([
       ...['0.049925', '1,234.56789', '0.0001234', '0.0000009', '2,000,000,000.5', '0.07', '0'],
+    ]);
+  });
+
+  it('writes what was moved to nine places, and never more', () => {
+    expect([1e-9, 0.0499256, 1_603.99059, 0.1234567899].map(movedAmount)).toEqual([
+      ...['0.000000001', '0.0499256', '1,603.99059', '0.123456789'],
     ]);
   });
 

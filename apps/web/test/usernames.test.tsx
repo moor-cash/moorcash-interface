@@ -295,6 +295,7 @@ describe('after a payment', () => {
       receipt: () => Promise.resolve(null),
       head: () => Promise.resolve(1),
       hasScanned: () => true,
+      isSettling: () => false,
       isCounted: () => true,
     };
     session.localPool = engine;

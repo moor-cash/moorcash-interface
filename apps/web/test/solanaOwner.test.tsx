@@ -95,6 +95,7 @@ const engine = async (
     received: () => [],
     swaps: () => [],
     hasScanned: () => true,
+    isSettling: () => false,
     isCounted: () => true,
     scannedTo: () => 100,
     readingOlder: () => false,

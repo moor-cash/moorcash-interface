@@ -83,6 +83,7 @@ describe('a deposit made while the balance is still being read', () => {
       ...waits,
       deposits: waits,
       hasScanned: () => true,
+      isSettling: () => false,
       isCounted: () => true,
       head: () => 9,
     };
@@ -105,6 +106,7 @@ describe('a deposit made while the balance is still being read', () => {
       ...deposits,
       deposits,
       hasScanned: () => true,
+      isSettling: () => false,
       isCounted: () => true,
       head,
       sync: vi.fn(),

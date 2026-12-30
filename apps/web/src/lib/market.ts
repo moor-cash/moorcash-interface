@@ -381,6 +381,9 @@ export function fmt(n: number, max = 6) {
   return n.toLocaleString('en-US', { maximumFractionDigits: max });
 }
 
+/** An amount as history keeps it: to the last place Solana has, and never more than was moved. */
+export const movedAmount = (n: number) => fmt(floorTo(n, 9), 9);
+
 /**
  * An amount for reading, in a balance line or a result: two places from 1 up, four significant figures below it. Rounded
  * down, so the figure never promises more than is there; Max still takes the exact balance.
@@ -388,7 +391,8 @@ export function fmt(n: number, max = 6) {
 export function shortAmount(n: number) {
   if (!(n > 0)) return '0';
   const places = n >= 1 ? 2 : Math.min(8, 3 - Math.floor(Math.log10(n)));
-  return fmt(floorTo(n, places), places);
+  const shown = floorTo(n, places);
+  return shown > 0 ? fmt(shown, places) : '<0.00000001';
 }
 
 /** A holding in a list, where there is room for more digits: six places, or four significant figures of a small one. */

@@ -16,7 +16,7 @@ import {
   ZERO_BALANCES,
   chainOf,
   countedChains,
-  fmt,
+  movedAmount,
   poolLive,
   startChain,
   PRIVATE_BALANCE,
@@ -769,7 +769,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           chain: pool.chain,
           hash: r.id,
           block: r.block,
-          amount: `${fmt(r.amount)} ${r.token}`,
+          amount: `${movedAmount(r.amount)} ${r.token}`,
           received: true,
         }));
       setArriving((l) => {
@@ -806,7 +806,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
             title: deposit
               ? 'Into private balance'
               : `To ${shortHex(t.wallet)}${t.order ? ' on Solana' : ''}`,
-            amount: `${deposit ? '+' : '−'}${fmt(t.amount)} ${t.token}`,
+            amount: `${deposit ? '+' : '−'}${movedAmount(t.amount)} ${t.token}`,
             status: waitsAt ? 'Pending' : t.order?.end === 'back' ? 'Failed' : 'Completed',
             from: deposit ? t.wallet : PRIVATE_BALANCE,
             to: deposit ? PRIVATE_BALANCE : t.wallet,
@@ -826,7 +826,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
               id: p.id,
               kind: 'Send',
               title: `To ${p.to.slice(0, 9)}…${p.to.slice(-4)}${p.viaSwap ? ' from a swap' : ''}`,
-              amount: `−${fmt(p.amount)} ${p.token}`,
+              amount: `−${movedAmount(p.amount)} ${p.token}`,
               from: PRIVATE_BALANCE,
               to: p.to,
             },
@@ -842,7 +842,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
               kind: 'Receive',
               status: r.pending ? 'Pending' : 'Completed',
               title: 'From a Moor address',
-              amount: `+${fmt(r.amount)} ${r.token}`,
+              amount: `+${movedAmount(r.amount)} ${r.token}`,
               to: PRIVATE_BALANCE,
             },
             r.time,
@@ -856,10 +856,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
             {
               id: s.id,
               kind: 'Swap',
-              title: `${fmt(s.entered)} ${s.from} → ${s.to}`,
-              amount: `+${fmt(s.amountOut)} ${s.to}`,
+              title: `${movedAmount(s.entered)} ${s.from} → ${s.to}`,
+              amount: `+${movedAmount(s.amountOut)} ${s.to}`,
               pair: [s.from, s.to],
-              sold: `${fmt(s.entered)} ${s.from}`,
+              sold: `${movedAmount(s.entered)} ${s.from}`,
               from: PRIVATE_BALANCE,
               to: PRIVATE_BALANCE,
               // No dollar figure: today's price would misstate what the fee was worth then.
