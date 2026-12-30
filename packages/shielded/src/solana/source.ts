@@ -31,6 +31,8 @@ export interface SolanaSource extends PoolEventSource {
 /** Transactions fetched at once. */
 const AT_ONCE = 8;
 const SIGNATURES_AT_ONCE = 1_000;
+/** The whole history is read at once, so a scan takes it in one page however many slots the chain has behind it. */
+const EVERY_SLOT = 1n << 62n;
 
 /**
  * Reads a pool's history from a node: the transactions in which the program wrote a record, in order. Every record is
@@ -142,6 +144,7 @@ export function solanaSource(
   const refresh = () => (reading ??= read().finally(() => (reading = undefined)));
 
   return {
+    pageSize: EVERY_SLOT,
     refresh,
     tree: () => state,
     transactions: () => known,
