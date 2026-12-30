@@ -35,7 +35,7 @@ import type { OnSolana } from '../components/SolanaToken';
 import { Well } from '../components/Well';
 import { TokenAmount } from '../components/figures/TokenAmount';
 import { ActionButton, Details, FeeCell, FlipArrows, TradeSummary, WalletWarning } from './parts';
-import { useInlineRun } from './inlineRun';
+import { clearSent, useInlineRun } from './inlineRun';
 import { keepSwap, keptSwap } from './keptSwap';
 import { AddressWell } from './PrivatePanel';
 import {
@@ -47,7 +47,7 @@ import {
   useRelay,
 } from './privacy';
 import { useSolanaReceiver } from './recipient';
-import { relayerRow, useDepositFirst, useDepositForFees } from './rows';
+import { relayerRow, useDepositFirst, useDepositForFees, useShort } from './rows';
 import { TIPS } from './tips';
 import { QUOTE_REFRESH_MS, useQuote } from './useLocalQuote';
 
@@ -171,6 +171,7 @@ export function SolanaSwap({
   const relayFees = ownFee ? 0 : swapRelayFees(relayFee, merges + 1);
   const depositFirst = useDepositFirst()(from);
   const depositForFees = useDepositForFees()(relayFees);
+  const { behind, short } = useShort();
   const missingFee = missingFeeNote(relay, payerShort);
   const sender = usePayingWallet(relay.relay === 'self');
 
@@ -193,14 +194,14 @@ export function SolanaSwap({
     disabled = false;
   } else if (!value) label = 'Enter an amount';
   else if (value > balance) {
-    label = `Deposit ${plainSymbol(from)} first`;
+    label = short(`Deposit ${plainSymbol(from)} first`);
     disabled = !depositFirst;
   } else if (pricing) label = 'Getting the relayer fee…';
   else if (planned) {
-    label = planned.label;
+    label = short(planned.label);
     disabled = !(planned.deposit && depositForFees);
   } else if (relayFees > (privateBalance[native] ?? 0) + 1e-12)
-    label = `Not enough private ${native} for the relayer fees`;
+    label = short(`Not enough private ${native} for the relayer fees`);
   else if (waiting) label = waiting;
   else if (askAgain) {
     label = 'Couldn’t get a price. Try again';
@@ -264,7 +265,7 @@ export function SolanaSwap({
       },
       {
         onDone: () => {
-          setAmount('');
+          setAmount(clearSent(amount));
           setTyped(null);
         },
       },
@@ -438,7 +439,7 @@ export function SolanaSwap({
           onCancel={() => local.feeAsk?.answer(false)}
         />
       )}
-      <Reveal show={!!planned?.note && !pricing && run.phase !== 'running'}>
+      <Reveal show={!!planned?.note && !behind && !pricing && run.phase !== 'running'}>
         <p className="rate__note rate__note--warn" role="status">
           {planned?.note}
         </p>

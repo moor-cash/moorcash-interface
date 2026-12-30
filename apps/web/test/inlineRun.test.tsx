@@ -9,7 +9,7 @@ vi.mock('../src/lib/session', async (importOriginal) => ({
   useSession: () => ({ notify }),
 }));
 
-const { useInlineRun } = await import('../src/swap/inlineRun');
+const { clearSent, useInlineRun } = await import('../src/swap/inlineRun');
 
 describe('the steps under a button', () => {
   const steps = async (task: Parameters<ReturnType<typeof useInlineRun>['start']>[0]) => {
@@ -28,5 +28,12 @@ describe('the steps under a button', () => {
     const task = () => Promise.resolve({ text: 'It’s on its way.', last: 'On its way' });
     expect(await steps(task)).toEqual(['On its way']);
     expect(notify).toHaveBeenLastCalledWith('It’s on its way.');
+  });
+});
+
+describe('what is typed while an action runs', () => {
+  it('stays for the next one, and what the action was for goes', () => {
+    expect(clearSent('0.5')('0.5')).toBe('');
+    expect(clearSent('0.5')('2')).toBe('2');
   });
 });

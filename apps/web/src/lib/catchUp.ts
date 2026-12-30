@@ -1,3 +1,5 @@
+import { useSyncExternalStore } from 'react';
+
 import type { LocalPool } from '../private/localPool';
 import { scanDelay } from './countdown';
 import { untilAnswered } from './keepAsking';
@@ -37,6 +39,33 @@ export const depositedText = (amount: string, chain: ChainId) =>
 /** The same while the balance it went to is still being opened. */
 export const earlyDepositText = (amount: string) =>
   `${amount} deposited. Shows once your balance has loaded.`;
+
+/** Actions that went through and are not in the balance on screen yet, by network. */
+const unread = new Map<ChainId, number>();
+const watching = new Set<() => void>();
+const count = (chain: ChainId, by: 1 | -1) => {
+  unread.set(chain, (unread.get(chain) ?? 0) + by);
+  watching.forEach((see) => see());
+};
+
+export const isBehind = (chain: ChainId) => (unread.get(chain) ?? 0) > 0;
+/** Counts the balance on `chain` as behind until the function it returns is called. */
+export function untilRead(chain: ChainId) {
+  count(chain, 1);
+  let read = false;
+  return () => {
+    if (!read) count(chain, -1);
+    read = true;
+  };
+}
+
+const watch = (see: () => void) => {
+  watching.add(see);
+  return () => void watching.delete(see);
+};
+/** True while the balance may still grow from what was just done, so that "too little" is not known yet. */
+export const useBehind = (chain: ChainId) => useSyncExternalStore(watch, () => isBehind(chain));
+export const UPDATING = 'Updating your balance…';
 
 /** The first looks come quickly, for a chain read a second behind its head; later ones every three seconds. */
 const FIRST_RESCAN_MS = 500;

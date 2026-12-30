@@ -1,15 +1,27 @@
-import { render } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { domAnimation, LazyMotion } from 'motion/react';
 import type { FC } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import type * as Session from '../src/lib/session';
 
 const now = vi.hoisted(() => {
   const older: string[] = [];
   const seen: Record<string, Record<string, number>> = {};
-  return { older, seen, hidden: false, deposits: false };
+  return { older, seen, hidden: false, deposits: false, live: false };
 });
+/** An open private balance with nothing in it. */
+const emptyPool = {
+  canSwap: true,
+  spendable: () => 0,
+  loadProver: () => Promise.resolve(),
+  dropAhead: () => undefined,
+  waitingWithdrawals: () => Promise.resolve([]),
+};
+vi.mock('../src/lib/pool', async (original) => ({
+  ...(await original<object>()),
+  usePoolLive: () => now.live,
+}));
 vi.mock('../src/lib/session', async (original) => {
   const real = await original<typeof Session>();
   return {
@@ -19,6 +31,7 @@ vi.mock('../src/lib/session', async (original) => {
       return {
         ...session,
         chain: 'robinhood',
+        ...(now.live && { localPool: emptyPool }),
         connected: true,
         unlocked: false,
         deposits: now.deposits
@@ -33,9 +46,11 @@ vi.mock('../src/lib/session', async (original) => {
   };
 });
 
+const { untilRead } = await import('../src/lib/catchUp');
 const { setPrices } = await import('../src/lib/market');
 const { SessionProvider } = await import('../src/lib/session');
 const { FormWaiting, PrivateGate, PrivateSend } = await import('../src/swap/PrivatePanel');
+const { keepSwap } = await import('../src/swap/keptSwap');
 const { PrivateDeposit } = await import('../src/swap/PrivateDeposit');
 const { PrivateSwap } = await import('../src/swap/PrivateSwap');
 const { PrivateWithdraw } = await import('../src/swap/PrivateWithdraw');
@@ -60,6 +75,27 @@ describe('a form that spends from the private balance', () => {
     expect(textOf(Form)).toContain(CHECKING_OLDER);
     now.older = ['base'];
     expect(textOf(Form)).not.toContain(CHECKING_OLDER);
+  });
+});
+
+// A deposit is said to be in the balance once it landed, which a slow node has yet to show.
+describe('a form while the last action is still being read', () => {
+  it.each([
+    ['swap', PrivateSwap, 'Sell amount'],
+    ['send', PrivateSend, 'Send amount'],
+    ['withdraw', PrivateWithdraw, 'Withdraw amount'],
+  ])('does not say the balance is too small: %s', async (_, Form, field) => {
+    now.live = true;
+    onTestFinished(() => void (now.live = false));
+    keepSwap({ chain: 'robinhood', from: 'ETH', to: 'USDG', toPicked: true, amount: '' });
+    const read = untilRead('robinhood');
+    onTestFinished(read);
+    textOf(Form);
+    fireEvent.change(screen.getByLabelText(field), { target: { value: '5' } });
+    // The label it had before fades out in the same button.
+    expect(screen.getByRole('button', { name: /Updating your balance…$/ })).toBeDisabled();
+    act(read);
+    expect(await screen.findByRole('button', { name: /Deposit ETH first$/ })).toBeInTheDocument();
   });
 });
 

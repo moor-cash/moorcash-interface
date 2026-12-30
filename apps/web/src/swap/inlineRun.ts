@@ -67,6 +67,9 @@ function afterMorph() {
 /** An amount for a result line, the same figure the form showed and the balance will. */
 export const resultAmount = shortAmount;
 
+/** Empties a field once what it said went through. What was typed meanwhile is for the next action and stays. */
+export const clearSent = (sent: string) => (now: string) => (now === sent ? '' : now);
+
 /** Wallet and node errors carry raw hex and library versions; the line under the button says only what to do. */
 export function runErrorText(e: unknown) {
   if (isUserRejection(e)) return 'You said no in your wallet. Nothing was sent.';

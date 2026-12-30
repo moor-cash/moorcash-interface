@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { waitingEntryId } from './activityFacts';
 import { keepPage } from './busy';
-import { scannedPast, waitIsLong, waitText } from './catchUp';
+import { scannedPast, untilRead, waitIsLong, waitText } from './catchUp';
 import { LOCAL_CHAIN } from './localChain';
 import { SOLANA_CHAIN, SOLANA_MAINNET } from './solanaChain';
 import { useSession, type ActivityFacts, type NewActivity } from './session';
@@ -125,6 +125,7 @@ export function useLocalAction() {
     before: string | undefined,
     sync = syncLocal,
   ) => {
+    const read = untilRead(localPool.chain);
     // Sent already: a read that fails here must not make it look as if it was not. The scan below tries again.
     await sync().catch(() => 0);
     refreshBalance();
@@ -145,7 +146,7 @@ export function useLocalAction() {
     }
     const scanned = scannedPast(localPool, sync, landed);
     // Nothing waits on this: the action is done, and the balance catches up on its own.
-    scanned.catch(() => undefined);
+    scanned.then(read, read);
     if (!entry) return;
     const sent = sentFacts(localPool.chain, result, receipt);
     if (!('engine' in entry)) return noteEntry(localPool.chain, entry, sent, result);

@@ -1,4 +1,5 @@
 import { useContext, type ReactNode } from 'react';
+import { UPDATING, useBehind } from '../lib/catchUp';
 import {
   chainOf,
   decimalsOf,
@@ -16,13 +17,24 @@ import type { Relay, RelayerPart } from './privacy';
 import { TIPS } from './tips';
 
 /**
+ * What a button says when the private balance falls short. That is not known while the last action is still being read
+ * into it, so until then it says the balance is being updated.
+ */
+export function useShort() {
+  const { chain } = useSession();
+  const behind = useBehind(chain);
+  return { behind, short: (label: string) => (behind ? UPDATING : label) };
+}
+
+/**
  * The way out of "Insufficient private balance": a press that opens Deposit on the token that ran short. Null where
- * no trade box is around to switch.
+ * no trade box is around to switch, and while the balance is still being updated.
  */
 export function useDepositFirst() {
   const openTab = useContext(OpenTab);
+  const { behind } = useShort();
   return (token: Symbol, amount?: string) =>
-    openTab
+    openTab && !behind
       ? () => {
           askDeposit(token, amount);
           openTab('deposit');

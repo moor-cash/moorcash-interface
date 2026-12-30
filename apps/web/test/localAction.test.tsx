@@ -1,6 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { isBehind } from '../src/lib/catchUp';
 import { useLocalAction } from '../src/lib/localAction';
 import type { NewActivity } from '../src/lib/session';
 
@@ -34,6 +35,26 @@ describe('a payment that ends without an answer', () => {
       await expect(result.current.run(() => Promise.reject(lost), null)).rejects.toBe(lost);
     });
     expect(session.syncLocal).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the balance after an action', () => {
+  it('counts as behind until the scan has the action, on its own network only', async () => {
+    let scanned = false;
+    const pool = {
+      chain: 'robinhood',
+      receipt: () => Promise.resolve({ block: 9, gas: 0 }),
+      isCounted: () => true,
+      isClosed: () => false,
+      hasScanned: () => scanned,
+    };
+    Object.assign(session, { localPool: pool });
+    const { result } = renderHook(() => useLocalAction());
+    expect(isBehind('robinhood')).toBe(false);
+    await act(() => result.current.run(() => Promise.resolve({ txHash: '0xd1' } as never), null));
+    expect([isBehind('robinhood'), isBehind('base')]).toEqual([true, false]);
+    scanned = true;
+    await vi.waitFor(() => expect(isBehind('robinhood')).toBe(false), { timeout: 3_000 });
   });
 });
 

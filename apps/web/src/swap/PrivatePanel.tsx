@@ -31,8 +31,8 @@ import type { OpeningStep } from '../private/localPool';
 import { useChainReset } from '../lib/useChainReset';
 import { InfoTip, Term } from '../components/InfoTip';
 import { ActionButton, Details, TradeSummary, WalletWarning } from './parts';
-import { useInlineRun } from './inlineRun';
-import { relayerRow, useDepositFirst, useDepositForFees, visibleRow } from './rows';
+import { clearSent, useInlineRun } from './inlineRun';
+import { relayerRow, useDepositFirst, useDepositForFees, useShort, visibleRow } from './rows';
 import { TIPS } from './tips';
 import { AnimatePresence, m } from 'motion/react';
 import { DURATION, EASE_EXIT, SPRING, exitTween, tween } from '../lib/motion';
@@ -607,6 +607,7 @@ export function PrivateSend() {
   const relayFees = ownFee ? 0 : swapRelayFees(relayFee, transactions);
   const depositFirst = useDepositFirst()(token);
   const depositForFees = useDepositForFees()(relayFees);
+  const { behind, short } = useShort();
   const maxSend = local.pool?.spendable('send', token, relayFee) ?? balance;
   const fromWallet = relay.relay !== 'network';
   const walletWarning = missingFeeNote(relay, payerShort);
@@ -623,19 +624,19 @@ export function PrivateSend() {
     label = 'Enter an amount';
     disabled = true;
   } else if (value > balance) {
-    label = `Deposit ${plainSymbol(token)} first`;
+    label = short(`Deposit ${plainSymbol(token)} first`);
     disabled = !depositFirst;
   } else if (pricing) {
     label = 'Getting the relayer fee…';
     disabled = true;
   } else if (planned) {
-    label = planned.label;
+    label = short(planned.label);
     disabled = !(planned.deposit && depositForFees);
   } else if (token === native && value + relayFees > balance + 1e-12) {
-    label = `Leave ${fmt(relayFees, 6)} ${native} for relayer fees`;
+    label = short(`Leave ${fmt(relayFees, 6)} ${native} for relayer fees`);
     disabled = true;
   } else if (relayFees > (privateBalance[native] ?? 0) + 1e-12) {
-    label = `Not enough private ${native} for the relayer fees`;
+    label = short(`Not enough private ${native} for the relayer fees`);
     disabled = true;
   } else if (!typed) {
     label = 'Add a recipient';
@@ -715,8 +716,8 @@ export function PrivateSend() {
       },
       {
         onDone: () => {
-          setAmount('');
-          setTo('');
+          setAmount(clearSent(amount));
+          setTo(clearSent(to));
         },
       },
     );
@@ -842,7 +843,7 @@ export function PrivateSend() {
       />
       {sender.dialog}
       <OlderPayments />
-      <Reveal show={!!planned?.note && !isWallet && !pricing && run.phase !== 'running'}>
+      <Reveal show={!!planned?.note && !behind && !isWallet && !pricing && run.phase !== 'running'}>
         <p className="rate__note rate__note--warn" role="status">
           {planned?.note}
         </p>

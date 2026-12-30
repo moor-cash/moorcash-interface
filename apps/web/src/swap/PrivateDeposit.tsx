@@ -26,7 +26,7 @@ import { usePayingWallet } from '../components/PayingWallet';
 import { feeSummary } from './privacy';
 import { useDepositAhead } from './proofAhead';
 import { ActionButton, Details, FeeCell, TradeSummary } from './parts';
-import { resultAmount, useInlineRun } from './inlineRun';
+import { clearSent, resultAmount, useInlineRun } from './inlineRun';
 import { visibleRow, walletGasRow } from './rows';
 import { takeDepositPick } from './connect';
 import { TokenAmount } from '../components/figures/TokenAmount';
@@ -120,7 +120,7 @@ export function PrivateDeposit() {
         );
         return open ? depositedText(paidIn, chain) : earlyDepositText(paidIn);
       },
-      { onDone: () => setAmount('') },
+      { onDone: () => setAmount(clearSent(amount)) },
     );
   };
 

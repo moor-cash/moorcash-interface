@@ -30,8 +30,8 @@ import { Term } from '../components/InfoTip';
 import { TIPS } from './tips';
 import { swapRelayFees } from '../lib/split';
 import { ActionButton, Details, FeeCell, TradeSummary, WalletWarning } from './parts';
-import { useInlineRun } from './inlineRun';
-import { relayerRow, useDepositFirst, useDepositForFees, visibleRow } from './rows';
+import { clearSent, useInlineRun } from './inlineRun';
+import { relayerRow, useDepositFirst, useDepositForFees, useShort, visibleRow } from './rows';
 import { AddressWell } from './PrivatePanel';
 import { WaitingWithdrawals } from './WaitingList';
 import { useWaitingWithdrawals } from './waitingWithdrawals';
@@ -125,6 +125,7 @@ export function PrivateWithdraw() {
   const relayFees = ownFee ? 0 : swapRelayFees(relayFee, merges + 1) + accountFee;
   const depositFirst = useDepositFirst()(token);
   const depositForFees = useDepositForFees()(relayFees);
+  const { behind, short } = useShort();
   const maxOut = local.pool?.spendable('withdraw', token, relayFee) ?? balance;
   const feeLine = withdrawFeeNote(relay, FEE.withdraw);
   const missingFee = missingFeeNote(relay, payerShort);
@@ -143,16 +144,16 @@ export function PrivateWithdraw() {
     disabled = false;
   } else if (!value) label = 'Enter an amount';
   else if (value > balance) {
-    label = `Deposit ${plainSymbol(token)} first`;
+    label = short(`Deposit ${plainSymbol(token)} first`);
     disabled = !depositFirst;
   } else if (pricing) label = 'Getting the relayer fee…';
   else if (planned) {
-    label = planned.label;
+    label = short(planned.label);
     disabled = !(planned.deposit && depositForFees);
   } else if (token === native && value + relayFees > balance + 1e-12)
-    label = `Leave ${fmt(relayFees, 6)} ${native} for relayer fees`;
+    label = short(`Leave ${fmt(relayFees, 6)} ${native} for relayer fees`);
   else if (relayFees > (privateBalance[native] ?? 0) + 1e-12)
-    label = `Not enough private ${native} for the relayer fees`;
+    label = short(`Not enough private ${native} for the relayer fees`);
   else if (!dest) label = 'Add a destination address';
   else if (!destValid) label = 'Check the destination address';
   else if (recipient.reading) label = 'Checking the address…';
@@ -218,8 +219,9 @@ export function PrivateWithdraw() {
       },
       {
         onDone: () => {
-          setAmount('');
-          setTo('');
+          setAmount(clearSent(amount));
+          setTypedTo(clearSent(typedTo));
+          if (toMine) setToMine(false);
         },
       },
     );
@@ -330,7 +332,7 @@ export function PrivateWithdraw() {
       />
       {sender.dialog}
       <OlderPayments />
-      <Reveal show={!!planned?.note && !pricing && run.phase !== 'running'}>
+      <Reveal show={!!planned?.note && !behind && !pricing && run.phase !== 'running'}>
         <p className="rate__note rate__note--warn" role="status">
           {planned?.note}
         </p>

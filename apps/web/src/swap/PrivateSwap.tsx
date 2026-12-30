@@ -49,8 +49,8 @@ import {
   TradeSummary,
   WalletWarning,
 } from './parts';
-import { useInlineRun } from './inlineRun';
-import { relayerRow, useDepositFirst, useDepositForFees, visibleRow } from './rows';
+import { clearSent, useInlineRun } from './inlineRun';
+import { relayerRow, useDepositFirst, useDepositForFees, useShort, visibleRow } from './rows';
 import { TIPS } from './tips';
 import { QUOTE_REFRESH_MS, useLocalQuote } from './useLocalQuote';
 import { minOutFor, splitProblem, swapRelayFees } from '../lib/split';
@@ -259,6 +259,7 @@ function PrivateSwapForm({ onSolana }: { onSolana?: OnSolana }) {
   const relayFees = plan?.inRoute ? 0 : swapRelayFees(relayFee, transactions);
   const depositFirst = useDepositFirst()(from);
   const depositForFees = useDepositForFees()(relayFees);
+  const { behind, short } = useShort();
 
   const askAgain = failed === 'quote-failed' ? refresh : null;
   let label = liveRelay.relay === 'network' ? 'Swap privately' : 'Swap';
@@ -266,7 +267,7 @@ function PrivateSwapForm({ onSolana }: { onSolana?: OnSolana }) {
   if (!toPicked) label = 'Select a token';
   else if (!value) label = 'Enter an amount';
   else if (value > balance) {
-    label = `Deposit ${plainSymbol(from)} first`;
+    label = short(`Deposit ${plainSymbol(from)} first`);
     disabled = !depositFirst;
   } else if (waiting) label = waiting;
   else if (askAgain) {
@@ -286,12 +287,12 @@ function PrivateSwapForm({ onSolana }: { onSolana?: OnSolana }) {
   else if (unchecked) label = 'Check the Moor addresses';
   else if (pricing) label = 'Getting the relayer fee…';
   else if (planned) {
-    label = planned.label;
+    label = short(planned.label);
     disabled = !(planned.deposit && depositForFees);
   } else if (from === native && value + relayFees > balance + 1e-12)
-    label = `Leave ${fmt(relayFees, 6)} ${native} for relayer fees`;
+    label = short(`Leave ${fmt(relayFees, 6)} ${native} for relayer fees`);
   else if (relayFees > (privateBalance[native] ?? 0) + 1e-12)
-    label = `Not enough private ${native} for the relayer fees`;
+    label = short(`Not enough private ${native} for the relayer fees`);
   else disabled = false;
   if (unpaid > 0) {
     label = `Pay the ${unpaid} remaining`;
@@ -334,7 +335,7 @@ function PrivateSwapForm({ onSolana }: { onSolana?: OnSolana }) {
     throw e;
   };
   const clearForm = () => {
-    setAmount('');
+    setAmount(clearSent(amount));
     setSendOn(false);
     setRecipients([{ address: '', amount: '' }]);
   };
@@ -625,7 +626,7 @@ function PrivateSwapForm({ onSolana }: { onSolana?: OnSolana }) {
         />
       )}
       <OlderPayments />
-      <Reveal show={!!planned?.note && !pricing && run.phase !== 'running'}>
+      <Reveal show={!!planned?.note && !behind && !pricing && run.phase !== 'running'}>
         <p className="rate__note rate__note--warn" role="status">
           {planned?.note}
         </p>
