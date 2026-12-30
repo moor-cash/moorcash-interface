@@ -24,6 +24,7 @@ import {
   startChain,
   tokensFor,
   shareText,
+  heldAmount,
   shortAmount,
   toInput,
   usdOf,
@@ -32,6 +33,7 @@ import {
   type StakedRelayer,
 } from '../src/lib/market';
 import { ROBINHOOD_TOKENS } from '../src/lib/robinhoodTokens';
+import { resultAmount } from '../src/swap/inlineRun';
 import { toUnits } from '../src/lib/units';
 
 const relayer = (address: string, fee: number, staked: bigint): StakedRelayer => ({
@@ -123,6 +125,20 @@ describe('formatting', () => {
       const wei = BigInt(i) * 10n ** 16n;
       expect(floorTo(fromUnits(wei, 18), 2)).toBe(i / 100);
     }
+  });
+
+  it('writes a holding in more digits, and never as more than there is', () => {
+    const held = [0.0499256, 1234.5678909, 0.00012345678, 0.0000009, 2_000_000_000.5, 0.07, 0];
+    expect(held.map(heldAmount)).toEqual([
+      ...['0.049925', '1,234.56789', '0.0001234', '0.0000009', '2,000,000,000.5', '0.07', '0'],
+    ]);
+  });
+
+  it('writes the result of a payment as the form and the balance write it, never more', () => {
+    // 0.05 less the fee, a swap of 10.009 and a withdrawal of 0.00123456.
+    expect([0.049925, 10.009, 0.00123456].map(resultAmount)).toEqual(['0.04992', '10', '0.001234']);
+    for (const n of [0.049925, 10.009, 1.999, 0.99999, 0])
+      expect(resultAmount(n)).toBe(shortAmount(n));
   });
 
   it('shows fee rates as percentages with two decimals', () => {

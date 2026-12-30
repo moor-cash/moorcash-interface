@@ -4,6 +4,7 @@ import {
   baseUnits,
   decimalsOf,
   allText,
+  floorTo,
   fmt,
   shortAmount,
   shareText,
@@ -201,7 +202,10 @@ export function Well({
           {usdNote}
         </span>
         {editable && connected && balance !== undefined && (
-          <span className="well__bal" title={mask(`${fmt(balance, 8)} ${plainSymbol(token)}`)}>
+          <span
+            className="well__bal"
+            title={mask(`${fmt(floorTo(balance, 8), 8)} ${plainSymbol(token)}`)}
+          >
             <Swap
               k={loading ? 'loading' : 'value'}
               className="well__balval"

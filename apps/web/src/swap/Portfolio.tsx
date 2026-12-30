@@ -35,7 +35,7 @@ import {
   COMING_SOON,
   TOKENS,
   ZERO_BALANCES,
-  fmt,
+  heldAmount,
   tokenInfo,
   poolLive,
   priceOf,
@@ -1502,7 +1502,7 @@ export function Portfolio({
               <RollMoney text={usdText(h.price)} />
             </td>
             <td>
-              {mask(fmt(h.amt))} <small>{h.t.symbol}</small>
+              {mask(heldAmount(h.amt))} <small>{h.t.symbol}</small>
             </td>
             <td>{hidden ? mask('') : <RollMoney text={usdText(h.v)} />}</td>
             <td>
@@ -1898,7 +1898,7 @@ export function Portfolio({
                           )}
                         </td>
                         <td>
-                          {mask(fmt(h.amt))} <small>{h.t.symbol}</small>
+                          {mask(heldAmount(h.amt))} <small>{h.t.symbol}</small>
                         </td>
                         <td>{hidden ? mask('') : <RollMoney text={usdText(h.v)} />}</td>
                         <td className="pfd__soft">—</td>

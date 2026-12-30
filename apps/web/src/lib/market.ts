@@ -352,6 +352,13 @@ export function shortAmount(n: number) {
   return fmt(floorTo(n, places), places);
 }
 
+/** A holding in a list, where there is room for more digits: six places, or four significant figures of a small one. */
+export function heldAmount(n: number) {
+  if (!(n > 0)) return '0';
+  const places = n >= 0.001 ? 6 : Math.min(8, 3 - Math.floor(Math.log10(n)));
+  return fmt(floorTo(n, places), places);
+}
+
 /** Number as typed input text: fixed decimals, no exponent form, no trailing zeros. */
 export function toInput(n: number, decimals: number) {
   if (!(n > 0)) return '';
