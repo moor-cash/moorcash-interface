@@ -6,6 +6,7 @@ import type { ListSearch, SearchedGroup } from './pool-list';
 import { OUTPUT_BYTES, RECEIVED, isOutput, unpackEvents } from './pool-page';
 import { listSearch, slowKernel } from './scan-kernel';
 import type { FinderKeys, ScanKernel } from './scan-kernel';
+import { doSaveWork } from './save-work';
 import type { PoolEvent } from './scanner';
 
 /** Transactions in a row with no output that opens with the account's keys. */
@@ -155,15 +156,18 @@ export function noteFinder(
   };
 }
 
-/** What a worker is asked: to find notes in a page, or to search groups of the short list. */
+/** What a worker is asked: to find notes in a page, to search groups of the short list, or to do the work for a save. */
 export type FinderTask =
-  { page: Uint8Array; from: bigint | undefined } | { groups: readonly Uint8Array[]; known: number };
+  | { page: Uint8Array; from: bigint | undefined }
+  | { groups: readonly Uint8Array[]; known: number }
+  | { job: Uint8Array; bits: number };
 
 export type FinderRequest = FinderTask & { id: number; keys: FinderKeys };
 
 export type FinderResponse =
   | { id: number; found: FoundPage }
   | { id: number; searched: SearchedGroup[] }
+  | { id: number; nonce: Uint8Array }
   /** The groups are not what a list has. */
   | { id: number; misfit: string };
 
@@ -198,7 +202,12 @@ export function workerNoteFinder(options: {
   workers: number;
   keys: FinderKeys;
   loadKernel?: () => Promise<ScanKernel>;
-}): { find: NoteFinder; search: ListSearch; close: () => void } {
+}): {
+  find: NoteFinder;
+  search: ListSearch;
+  work: typeof doSaveWork;
+  close: () => void;
+} {
   const { spawn, workers, loadKernel } = options;
   const keys = { ivk: options.keys.ivk, ovk: options.keys.ovk };
   const here = noteFinder(keys, loadKernel);
@@ -268,6 +277,10 @@ export function workerNoteFinder(options: {
       if (answer && 'searched' in answer) return answer.searched;
       const kernel = await (loadKernel?.() ?? slowKernel);
       return listSearch(keys, kernel)(groups, known);
+    },
+    async work(job, bits) {
+      const answer = await askSomeone({ job, bits });
+      return answer && 'nonce' in answer ? answer.nonce : doSaveWork(job, bits);
     },
     close: giveUp,
   };

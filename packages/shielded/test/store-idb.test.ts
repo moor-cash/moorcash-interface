@@ -184,6 +184,17 @@ describe('IndexedDbStore', () => {
     expect([...holds.values()]).toEqual(tx.spends.map(() => tx.extData.deadline));
   });
 
+  it('remembers how far the save on a server goes, across a reload', async () => {
+    const indexedDB = new IDBFactory();
+    const store = await open(indexedDB);
+    expect(await store.loadSaved()).toBeUndefined();
+    await store.saveSaved(16_384);
+    store.close();
+    const again = await open(indexedDB);
+    expect(await again.loadSaved()).toBe(16_384);
+    expect(await again.load()).toBeUndefined();
+  });
+
   it('stores no note value, secret, nullifier, recipient or account in the clear', async () => {
     const indexedDB = new IDBFactory();
     const { store, scanner, bobAddress } = await scenario(indexedDB);

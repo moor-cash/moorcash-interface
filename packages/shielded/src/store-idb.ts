@@ -484,6 +484,20 @@ export class IndexedDbStore implements ShieldedStore {
     await transactionDone(tx);
   }
 
+  /** How far the account's save on a server goes, in leaves (save-client.ts). */
+  async loadSaved(): Promise<number | undefined> {
+    const tx = this.begin(META, 'readonly');
+    const record = await request<unknown>(tx.objectStore(META).get('saved'));
+    if (record === undefined) return undefined;
+    return Number(decoder.decode(this.open(META, 'saved', record)));
+  }
+
+  async saveSaved(leaves: number): Promise<void> {
+    const tx = this.begin(META, 'readwrite');
+    tx.objectStore(META).put(this.seal(META, 'saved', encoder.encode(String(leaves))), 'saved');
+    await transactionDone(tx);
+  }
+
   private async readScan(): Promise<Scan | undefined> {
     const tx = this.begin(META, 'readonly');
     const record = await request<unknown>(tx.objectStore(META).get('scan'));

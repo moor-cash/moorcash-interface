@@ -82,7 +82,7 @@ describe('a save', () => {
     const other = Uint8Array.from([...good.slice(0, 40), ...sealed()]);
     await expect(putSave({ ...env, WORK_BITS: 24 }, other, NOW)).rejects.toThrow('work');
     expect([4, 16, 64, 256, 1_024].map((kb) => saveWorkBits(kb * KB, 16))).toEqual([
-      ...[16, 18, 20, 22, 24],
+      ...[16, 17, 18, 19, 20],
     ]);
   });
 

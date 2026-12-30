@@ -3,6 +3,7 @@ import { noteFinder } from './note-finder';
 import type { FinderRequest, FinderResponse } from './note-finder';
 import { listSearch, slowKernel } from './scan-kernel';
 import type { ScanKernel } from './scan-kernel';
+import { doSaveWork } from './save-work';
 
 export { loadScanKernel } from './scan-kernel';
 
@@ -21,6 +22,7 @@ export function serveNoteFinder(scope: FinderScope, loadKernel?: () => Promise<S
       const found = await noteFinder(keys, kernel && (() => kernel))(task.page, task.from);
       return { id, found };
     }
+    if ('job' in task) return { id, nonce: await doSaveWork(task.job, task.bits) };
     try {
       const search = listSearch(keys, (await kernel) ?? slowKernel);
       return { id, searched: await search(task.groups, task.known) };

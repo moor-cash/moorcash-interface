@@ -6,6 +6,7 @@ import { serveNoteFinder } from '../src/note-finder-worker';
 import { GROUP_LEAVES } from '../src/note-tree';
 import { GroupBuilder } from '../src/pool-list';
 import { listSearch } from '../src/scan-kernel';
+import { checkSaveWork } from '../src/save-work';
 import { FakeChain, chain, compiledKernel, usdcAsset } from './fake-chain';
 import { LongChain } from './long-chain';
 
@@ -177,6 +178,18 @@ describe('workerNoteFinder', () => {
       const expected = await listSearch(alice, await compiledKernel())(groups, 0);
       expect(await search(groups, 0)).toEqual(expected);
     });
+  });
+
+  it('does the work for a save in a worker, or here without one', async () => {
+    const job = new Uint8Array(32).fill(9);
+    const { spawn, started } = workers();
+    const fine = workerNoteFinder({ spawn, workers: 2, keys: alice });
+    expect(checkSaveWork(job, 12, await fine.work(job, 12))).toBe(true);
+    expect(started.map((w) => w.messages)).toEqual([1]);
+    const broken = workerNoteFinder({
+      ...{ spawn: workers({ breaks: true }).spawn, workers: 2, keys: alice },
+    });
+    expect(checkSaveWork(job, 12, await broken.work(job, 12))).toBe(true);
   });
 
   it('stops its workers when closed', async () => {

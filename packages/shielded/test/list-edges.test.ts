@@ -58,23 +58,27 @@ function until(chain: LongChain, block: bigint): LongChain {
 describe('reading by the short list', { timeout: 60_000 }, () => {
   afterEach(() => vi.restoreAllMocks());
 
-  it('keeps a transaction whole wherever the end of a group cuts it', async () => {
+  it.each([
+    ['deposit', [1, 2, 3]],
+    ['deposit', [4, 5]],
+    ['swap', [1, 2, 3]],
+    ['swap', [4, 5, 6]],
+  ] as const)('keeps a %s whole where the end of a group cuts it: %o', async (kind, befores) => {
     const source = new LongChain();
     const { builder, at } = await walletOn(source);
-    const deposit = () => builder.deposit({ token: USDC, amount: 1_000_000n });
-    const swap = () =>
-      builder.swap({
-        ...{ tokenIn: USDC, tokenOut: DAI, amount: 1_000n, minOut: 500n },
-        route: { fees: [500] },
-        recipients: [{ to: to(bob), amount: 200n }],
-      });
-    const cuts = [...[1, 2, 3, 4, 5].map((n) => [n, deposit] as const)];
-    cuts.push(...[1, 2, 3, 4, 5, 6].map((n) => [n, swap] as const));
+    const make = () =>
+      kind === 'deposit'
+        ? builder.deposit({ token: USDC, amount: 1_000_000n })
+        : builder.swap({
+            ...{ tokenIn: USDC, tokenOut: DAI, amount: 1_000n, minOut: 500n },
+            route: { fees: [500] },
+            recipients: [{ to: to(bob), amount: 200n }],
+          });
     const devices = [alice, bob].map((keys) => {
       return { keys, byChain: new MemoryStore(), byList: new MemoryStore() };
     });
     const list = new List();
-    for (const [i, [before, make]] of cuts.entries()) {
+    for (const [i, before] of befores.entries()) {
       const end = (i + 1) * GROUP_LEAVES;
       await at(end - before, make);
       source.strangersTo(end + 30);
