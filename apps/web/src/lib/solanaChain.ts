@@ -18,6 +18,11 @@ export type SolanaChain = {
   relayerUrl: string;
   /** What can be held and swapped here besides SOL, USDC first. Swaps go through the pools each one names. */
   tokens: readonly ListedToken[];
+  /**
+   * The table on the chain with the addresses swaps name again and again. A swap through two pools that a wallet sends
+   * itself only has room with it.
+   */
+  table: SolanaAddress | null;
   /** With play money: the exchange swaps go through instead, and what it always pays for one SOL. */
   exchange: { program: SolanaAddress; usdcPerSol: number } | null;
 };
@@ -38,12 +43,13 @@ function tokensWith(usdc: Key): readonly ListedToken[] {
 }
 
 function read(): SolanaChain | null {
-  const [program, pool, usdc, exchange] = [
+  const [program, pool, usdc, exchange, table] = [
     env.VITE_MOOR_SOLANA_PROGRAM,
     env.VITE_MOOR_SOLANA_POOL,
     env.VITE_MOOR_SOLANA_USDC,
     env.VITE_MOOR_SOLANA_EXCHANGE,
-  ].map(key) as [Key, Key, Key, Key];
+    env.VITE_MOOR_SOLANA_TABLE,
+  ].map(key) as [Key, Key, Key, Key, Key];
   if (!program || !pool) return null;
   return {
     rpcs: String(env.VITE_MOOR_SOLANA_RPC || 'http://127.0.0.1:8899').split(','),
@@ -52,6 +58,7 @@ function read(): SolanaChain | null {
     pool,
     relayerUrl: String(env.VITE_MOOR_SOLANA_RELAYER_URL || 'http://127.0.0.1:8790'),
     tokens: tokensWith(usdc),
+    table,
     exchange: exchange && {
       program: exchange,
       usdcPerSol: Number(env.VITE_MOOR_SOLANA_USDC_PER_SOL || 60),

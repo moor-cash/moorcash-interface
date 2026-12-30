@@ -31,6 +31,7 @@ import {
   WRAPPED_SOL,
   createTokenAccount,
   openVault,
+  readTable,
   decodePayload,
   fromBase58,
   legacyMessage,
@@ -577,6 +578,9 @@ export async function openSolanaPool(
   const routes = new WeakMap<PreparedTransaction, SwapRoute>();
 
   /** The payment itself, for a wallet that sends it: a missing token account is made first, and the wallet pays. */
+  /** Read for each swap a wallet pays for: one that was taken down meanwhile would only waste its yes. */
+  const tableNow = async () =>
+    chain.table && readTable(chain.table, await rpc.account(chain.table));
   const ownPayment = async (tx: PreparedTransaction, payer: SolanaAddress) => {
     const payload = hexToBytes(tx.data);
     const read = decodePayload(payload);
@@ -594,14 +598,16 @@ export async function openSolanaPool(
           )
         : transactAccounts(accounts, payer, read, program);
     const taken = swap ? swap.mintOut : mint;
-    const [paidOut, isFirst] = await Promise.all([
+    const [paidOut, isFirst, table] = await Promise.all([
       read.kind === KIND.withdraw && mint !== zeroAddress
         ? rpc.account(tokenAccountOf(recipient, mint, program))
         : undefined,
       (swap || read.kind === KIND.deposit) && needsVault(taken),
+      swap ? tableNow() : null,
     ]);
     return {
       payload,
+      table,
       before: [
         ...(paidOut === null ? [createTokenAccount(payer, recipient, mint, program)] : []),
         ...(isFirst ? [openVault(accounts, payer, taken, programOf(taken))] : []),

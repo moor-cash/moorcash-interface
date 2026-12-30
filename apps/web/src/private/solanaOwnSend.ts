@@ -12,9 +12,11 @@ import {
   sendAndConfirm,
   signatureText,
   signedTransaction,
+  tableMessage,
   transactionBytes,
   writeEnvelope,
   type Instruction,
+  type LookupTable,
   type PoolAccounts,
   type SolanaAddress,
   type SolanaRpc,
@@ -39,6 +41,8 @@ type OwnSend = {
   beforeCost: bigint;
   /** Lamports the payment itself puts into the pool. */
   deposits?: bigint;
+  /** Addresses the payment may point at instead of naming them, when it is too long otherwise. */
+  table?: LookupTable | null;
   pay: (envelope: Envelope) => Instruction;
 };
 
@@ -71,20 +75,46 @@ export const sol = (lamports: bigint) => (Number(lamports) / 1e9).toFixed(4).rep
  * that empties the envelope again, which is only sent if the payment fails.
  */
 export async function sendFromWallet(
-  { rpc, pool, payer, sign, landed, payload, before, beforeCost, deposits = 0n, pay }: OwnSend,
+  {
+    rpc,
+    pool,
+    payer,
+    sign,
+    landed,
+    payload,
+    before,
+    beforeCost,
+    deposits = 0n,
+    table,
+    pay,
+  }: OwnSend,
   progress: (text: string) => void,
 ): Promise<{ signature: string; settled: Promise<void> }> {
   const nonce = crypto.getRandomValues(new BigUint64Array(1))[0]!;
   const envelope = { address: pool.envelope(payer, nonce), writer: payer, payload };
 
   let blockhash = new Uint8Array(32);
+  const params = (instructions: readonly Instruction[], units: number) => ({
+    payer,
+    instructions,
+    blockhash,
+    limits: { units, priorityFee: PRIORITY_LAMPORTS, loadedBytes: LOADED_BYTES },
+  });
   const message = (instructions: readonly Instruction[], units: number) =>
-    legacyMessage({
-      payer,
-      instructions,
-      blockhash,
-      limits: { units, priorityFee: PRIORITY_LAMPORTS, loadedBytes: LOADED_BYTES },
-    });
+    legacyMessage(params(instructions, units));
+  const fits = (written: Uint8Array) => transactionBytes(written) <= LEGACY_TRANSACTION_BYTES;
+  const paymentMessage = () => {
+    const all = params([...before, pay(envelope)], MAX_UNITS);
+    const ordinary = legacyMessage(all);
+    if (fits(ordinary)) return ordinary;
+    const short = table && tableMessage({ ...all, table });
+    if (short && fits(short)) return short;
+    throw new NotPossibleError(
+      'This swap is too long for one wallet transaction. Send it through a relayer instead.',
+    );
+  };
+  // Found out before anything is asked.
+  paymentMessage();
   const piece = (offset: number, bytes: Uint8Array) =>
     writeEnvelope(pool, { writer: payer, nonce, totalLength: payload.length, offset, bytes });
   // Two bytes, because the length of the data takes two once there is any.
@@ -122,7 +152,7 @@ export async function sendFromWallet(
     blockhash = new Uint8Array(recent.blockhash);
     const messages = [
       ...pieces.map((p) => message([p], WRITE_UNITS)),
-      message([...before, pay(envelope)], MAX_UNITS),
+      paymentMessage(),
       message([closeEnvelope(pool, payer, nonce)], WRITE_UNITS),
       // Two transactions alike in one block count as one, so each asks for a little less than the last.
       ...Array.from({ length: advances }, (_, i) =>

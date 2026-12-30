@@ -42,6 +42,8 @@ import {
   transferSol,
 } from '../src/solana/index';
 import type { Instruction, SolanaAddress } from '../src/solana/index';
+import { LISTED_TOKENS } from '../src/solana/listed';
+import { makeTable, tableAddresses } from './solana-table';
 
 const SOL = 1_000_000_000n;
 const USDC = 1_000_000n;
@@ -177,10 +179,20 @@ for (const mint of copies) {
         createTokenAccount(creator, owner, mint, program),
         mintTo(owner, amount, mint, program),
       );
-  if (await missing(accounts.vault(mint).vault))
-    await run(openVault(accounts, creator, mint, program));
 }
+// A copied token gets its vault as it does on the real chain: with the first deposit or swap that brings it.
 if (await missing(accounts.vault(usdc).vault)) await run(openVault(accounts, creator, usdc));
+
+// With the real pools: what a wallet's own swap points at instead of naming it.
+const listed = LISTED_TOKENS.filter(({ mint }) => copies.includes(mint));
+const table =
+  listed.length > 0 &&
+  (await makeTable({
+    rpc,
+    authority: creator,
+    addresses: await tableAddresses(rpc, accounts, listed),
+    run,
+  }));
 
 if (keyFolder) {
   const secret = [...seeds.get(relayer)!, ...keyBytes(relayer)];
@@ -193,6 +205,7 @@ const named = {
   tree,
   usdc,
   ...(copies.length === 0 && { exchange }),
+  ...(table && { table }),
   depositor,
   relayer,
   recipient: keyOf('recipient'),

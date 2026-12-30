@@ -110,6 +110,7 @@ const chain: SolanaChain = {
   pool: POOL,
   relayerUrl: '',
   tokens: [{ ...LISTED_TOKENS[0]!, mint: USDC_MINT, pools: [] }],
+  table: null,
   exchange: null,
 };
 const [OWNER, PAYER] = [

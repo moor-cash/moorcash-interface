@@ -99,6 +99,7 @@ export const SYSTEM_PROGRAM = toHex(new Uint8Array(KEY_BYTES));
 export const TOKEN_PROGRAM = fromBase58('TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA');
 export const TOKEN_2022_PROGRAM = fromBase58('TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb');
 export const ASSOCIATED_TOKEN_PROGRAM = fromBase58('ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL');
+export const LOOKUP_TABLE_PROGRAM = fromBase58('AddressLookupTab1e1111111111111111111111111');
 export const COMPUTE_BUDGET_PROGRAM = fromBase58('ComputeBudget111111111111111111111111111111');
 /** Wrapped SOL, which routes trade in place of the coin. */
 export const WRAPPED_SOL = fromBase58('So11111111111111111111111111111111111111112');

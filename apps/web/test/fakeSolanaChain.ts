@@ -11,6 +11,7 @@ import {
   RECENT_ROOTS,
   SYSTEM_PROGRAM,
   TOKEN_PROGRAM,
+  LOOKUP_TABLE_PROGRAM,
   accountKeys,
   decodePayload,
   firstSignature,
@@ -62,6 +63,7 @@ export const CHAIN: SolanaChain = {
   pool: poolAddress(PROGRAM, key(0x12)),
   relayerUrl: RELAY,
   tokens: [{ ...LISTED_TOKENS[0]!, pools: [] }],
+  table: null,
   exchange: { program: EXCHANGE, usdcPerSol: 60 },
 };
 
@@ -103,9 +105,16 @@ export type Call = {
 };
 
 /** The calls a transaction in the format of every wallet makes, with what it lets each do. */
-export function callsOf(transaction: Uint8Array): Call[] {
-  const message = messageOf(transaction);
-  const keys = accountKeys(transaction);
+export function callsOf(
+  transaction: Uint8Array,
+  tables: ReadonlyMap<SolanaAddress, readonly SolanaAddress[]> = new Map(),
+): Call[] {
+  const signed = messageOf(transaction);
+  const throughTable = signed[0] === 0x80;
+  const message = throughTable ? signed.slice(1) : signed;
+  const own = accountKeys(transaction);
+  const keys = [...own];
+  let looked = 0;
   const [signers, readonlySigners, readonlyOthers] = message as unknown as [number, number, number];
   let at = 3;
   const length = () => {
@@ -117,25 +126,45 @@ export function callsOf(transaction: Uint8Array): Call[] {
     }
   };
   length();
-  at += keys.length * 32 + 32;
+  at += own.length * 32 + 32;
   const meta = (i: number) => ({
     address: keys[i]!,
     signer: i < signers,
-    writable: i < signers ? i < signers - readonlySigners : i < keys.length - readonlyOthers,
+    writable:
+      i < signers
+        ? i < signers - readonlySigners
+        : i < own.length
+          ? i < own.length - readonlyOthers
+          : i < own.length + looked,
   });
-  return Array.from({ length: length() }, () => {
-    const program = keys[message[at++]!]!;
-    const count = length();
-    const named = Array.from({ length: count }, () => meta(message[at++]!));
+  const calls = Array.from({ length: length() }, () => {
+    const program = own[message[at++]!]!;
+    const named = Array.from({ length: length() }, () => message[at++]!);
     const size = length();
     const data = message.slice(at, at + size);
     at += size;
-    return { program, accounts: named, data };
+    return { program, named, data };
   });
+  for (let left = throughTable ? length() : 0; left > 0; left--) {
+    const table = tables.get(bytesToHex(message.slice(at, at + 32)));
+    at += 32;
+    const take = () => Array.from({ length: length() }, () => table?.[message[at++]!] as Hex);
+    const writable = take();
+    looked = writable.length;
+    keys.push(...writable, ...take());
+  }
+  if (keys.some((k) => !k)) throw new Error('InvalidAddressLookupTableIndex');
+  return calls.map(({ program, named, data }) => ({ program, accounts: named.map(meta), data }));
 }
 
 /** What an instruction of the pool's program does, by its first byte (solana/SPEC.md). */
-const TAG = { transactEnvelope: 3, advance: 6, writeEnvelope: 7, closeEnvelope: 8 };
+const TAG = {
+  transactEnvelope: 3,
+  swapEnvelope: 5,
+  advance: 6,
+  writeEnvelope: 7,
+  closeEnvelope: 8,
+};
 
 /** The program turned a transaction away, with the number of the reason. */
 export class ProgramError extends Error {
@@ -304,7 +333,7 @@ export class FakeSolanaChain {
       new Uint8Array(messageOf(transaction)),
     );
     if (!signed) throw new Error('signature verification failure');
-    for (const call of callsOf(transaction)) {
+    for (const call of callsOf(transaction, this.tables)) {
       if (call.program !== PROGRAM) continue;
       const [first, second] = call.accounts.map((a) => a.address) as [Hex, Hex];
       switch (call.data[0]) {
@@ -322,7 +351,8 @@ export class FakeSolanaChain {
         case TAG.closeEnvelope:
           if (!this.envelopes.delete(second)) throw new ProgramError(80);
           break;
-        case TAG.transactEnvelope: {
+        case TAG.transactEnvelope:
+        case TAG.swapEnvelope: {
           const envelope = this.envelopes.get(first);
           if (!envelope) throw new ProgramError(80);
           if (envelope.writer !== second) throw new ProgramError(81);
@@ -408,6 +438,18 @@ export class FakeSolanaChain {
     const written = this.envelopes.get(address);
     if (written)
       return shown(PROGRAM, envelopeAccount(CHAIN.pool, written.writer, written.payload));
+    const table = this.tables.get(address);
+    if (table) {
+      const head = Uint8Array.of(
+        1,
+        0,
+        0,
+        0,
+        ...new Uint8Array(8).fill(0xff),
+        ...new Uint8Array(44),
+      );
+      return shown(LOOKUP_TABLE_PROGRAM, concatBytes([head, ...table.map(keyBytes)]));
+    }
     const token = TOKENS.find((mint) => accounts.vault(mint).vault === address);
     if (token) return this.vaultless.has(token) ? null : shown(PROGRAM);
     const other = this.others.map((o) => o.get(address)).find((o) => o);
@@ -500,6 +542,8 @@ export class FakeSolanaChain {
   };
   /** Payloads it was handed, in order. */
   readonly relayed: Uint8Array[] = [];
+  /** Addresses written down for transactions to point at, by the table they are in. */
+  readonly tables = new Map<SolanaAddress, readonly SolanaAddress[]>();
   /** Tokens the pool has never had, so nobody has made their vaults. */
   readonly vaultless = new Set<SolanaAddress>();
   /** The last request for a payment, as it was posted. */

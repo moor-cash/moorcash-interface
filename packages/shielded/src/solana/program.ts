@@ -159,7 +159,7 @@ export interface TokenPrograms {
 export function swapAccounts(
   pool: PoolAccounts,
   submitter: SolanaAddress,
-  payload: Omit<AnyPayload, 'swap'>,
+  payload: Pick<AnyPayload, 'nullifiers' | 'mint' | 'feeFromAmount'>,
   swap: { mintOut: SolanaAddress; program: SolanaAddress; accounts: readonly RouteAccount[] },
   programs: TokenPrograms = {},
 ): AccountMeta[] {

@@ -5,10 +5,13 @@ import type * as Shielded from '@moor/shielded';
 import {
   TOKEN_2022_PROGRAM,
   TOKEN_PROGRAM,
+  accountKeys,
   decodePayload,
   fromBase58,
+  messageOf,
   toBase58,
   tokenAccountOf,
+  type SolanaAddress,
 } from '@moor/shielded/solana';
 import { LISTED_TOKENS } from '@moor/shielded/solana-tokens';
 import { concatBytes, hexToBytes } from 'viem';
@@ -74,10 +77,20 @@ const relay: LocalRelay = {
   confirmFeeIncrease: () => Promise.resolve(false),
 };
 
-async function holding(sol: string) {
+/** The relayer keeps an account for swaps through USDC. */
+function setMiddle() {
+  const between = fromBase58('B7b7k3RZHtMWHUj3jDD87srQD7ae8HnnhZa4DkYBUTUt');
+  const data = new Uint8Array(165);
+  data.set(concatBytes([hexToBytes(USDC), hexToBytes(accounts.scratch)]));
+  data[108] = 1;
+  chain.others.push({ get: (a) => (a === between ? { owner: TOKEN_PROGRAM, data } : null) });
+  chain.middles = { [toBase58(USDC)]: [toBase58(between)] };
+}
+
+async function holding(sol: string, table?: SolanaAddress) {
   await connectSolana(solanaTestWallet);
   const pool = await openSolanaPool(
-    { ...CHAIN, tokens: LISTED_TOKENS, exchange: null },
+    { ...CHAIN, tokens: LISTED_TOKENS, exchange: null, table: table ?? null },
     {
       kind: 'solana',
       address: PAYER,
@@ -142,14 +155,9 @@ describe('a swap of the private balance on Solana', () => {
   });
 
   it('goes through a third token where the relayer keeps an account for it, and the form says so', async () => {
-    const between = fromBase58('B7b7k3RZHtMWHUj3jDD87srQD7ae8HnnhZa4DkYBUTUt');
-    const data = new Uint8Array(165);
-    data.set(concatBytes([hexToBytes(USDC), hexToBytes(accounts.scratch)]));
-    data[108] = 1;
-    chain.others.push({ get: (a) => (a === between ? { owner: TOKEN_PROGRAM, data } : null) });
     const pool = await holding('10');
     await expect(pool.quoteSwap('SOL', 'RAY', '1')).rejects.toThrow(NO_SOLANA_ROUTE);
-    chain.middles = { [toBase58(USDC)]: [toBase58(between)] };
+    setMiddle();
     await loadSolanaRelayers();
     // The answer without that account is still fresh, so only a while later the form asks again.
     vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 60_000);
@@ -193,6 +201,70 @@ describe('a swap of the private balance on Solana', () => {
       await expect(pool.quoteSwap('SOL', 'USDC', amount)).rejects.toThrow(TOO_LARGE);
     // Too little to buy one unit of it is no question of size.
     expect(await pool.quoteSwap('SOL', 'USDC', '0.000000001')).toBeNull();
+  });
+});
+
+describe('a swap the wallet sends itself', () => {
+  const TABLE = fromBase58('8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR');
+  const params = { from: 'SOL', to: 'RAY', amount: '1', minOut: 1n, recipients: [] };
+  let sent: Uint8Array[] = [];
+  /** The transaction that made the swap, whichever of the many sent. */
+  const swapping = () =>
+    sent.find((t) =>
+      callsOf(t, chain.tables).some((c) => c.program === CHAIN.program && c.data[0] === 5),
+    )!;
+  beforeEach(() => {
+    sent = [];
+    chain.change = (method, [transaction], honest) => {
+      if (method === 'sendTransaction')
+        sent.push(Uint8Array.from(atob(transaction), (c) => c.charCodeAt(0)));
+      return honest();
+    };
+  });
+  const readyFor = async (table?: SolanaAddress) => {
+    setMiddle();
+    await loadSolanaRelayers();
+    const pool = await holding('10', table);
+    await pool.quoteSwap('SOL', 'RAY', '1');
+    return pool;
+  };
+
+  it('goes through two pools with a table of addresses, which one transaction has no room for otherwise', async () => {
+    chain.tables.set(TABLE, [...solUsdc.addresses, ...rayUsdc.addresses, TOKEN_PROGRAM]);
+    const pool = await readyFor(TABLE);
+    await pool.swap(params, progress);
+    const swap = swapping();
+    expect(messageOf(swap)[0]).toBe(0x80);
+    expect(swap.length).toBeLessThanOrEqual(1_232);
+    // Our own program still gets every account by its full address.
+    const named = callsOf(swap, chain.tables)
+      .find((c) => c.program === CHAIN.program)!
+      .accounts.map((a) => a.address);
+    expect(named).toEqual(
+      expect.arrayContaining([accounts.scratch, ...rayUsdc.addresses.slice(0, 1)]),
+    );
+    expect(accountKeys(swap).length).toBeLessThan(named.length);
+  });
+
+  it('is an ordinary transaction, which every wallet knows, whenever that has room', async () => {
+    chain.tables.set(TABLE, [...solUsdc.addresses, TOKEN_PROGRAM]);
+    const pool = await holding('10', TABLE);
+    await pool.quoteSwap('SOL', 'USDC', '1');
+    await pool.swap({ ...params, to: 'USDC' }, progress);
+    expect(messageOf(swapping())[0]).not.toBe(0x80);
+  });
+
+  it.each([
+    ['there is no table', undefined],
+    ['the table is gone', TABLE],
+  ])('says that a relayer can send it when %s', async (_what, table) => {
+    const pool = await readyFor(table);
+    const landed = chain.landed.length;
+    await expect(pool.swap(params, progress)).rejects.toThrow(
+      'This swap is too long for one wallet transaction. Send it through a relayer instead.',
+    );
+    expect(chain.landed).toHaveLength(landed);
+    expect(pool.balances().SOL).toBe(9.985);
   });
 });
 

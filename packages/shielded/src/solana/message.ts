@@ -3,6 +3,7 @@ import { zeroAddress } from 'viem';
 import { concatBytes, toHex } from '../bytes';
 import { COMPUTE_BUDGET_PROGRAM, SYSTEM_PROGRAM, keyBytes } from './address';
 import type { SolanaAddress } from './address';
+import type { LookupTable } from './lookup';
 
 export interface AccountMeta {
   address: SolanaAddress;
@@ -63,6 +64,8 @@ export function compactLength(length: number): Uint8Array {
 
 interface Compiled {
   keys: SolanaAddress[];
+  /** Places in the table of what is taken from it, instead of being among `keys`. */
+  looked: { writable: number[]; readonly: number[] };
   header: Uint8Array;
   instructions: { program: number; accounts: Uint8Array; data: Uint8Array }[];
 }
@@ -74,7 +77,11 @@ const accountOf = (address: SolanaAddress) => (address === zeroAddress ? SYSTEM_
  * Every address once, in the order the format asks for: signers first, the writable ones first among each kind. Within
  * a kind they are sorted, as Solana's own tools do it, so that the order says nothing about who built the transaction.
  */
-function compile(payer: SolanaAddress, instructions: readonly Instruction[]): Compiled {
+function compile(
+  payer: SolanaAddress,
+  instructions: readonly Instruction[],
+  table: readonly SolanaAddress[] = [],
+): Compiled {
   const seen = new Map<SolanaAddress, { signer: boolean; writable: boolean }>();
   const payerKey = accountOf(payer);
   const add = ({ address: named, signer = false, writable = false }: AccountMeta) => {
@@ -95,18 +102,26 @@ function compile(payer: SolanaAddress, instructions: readonly Instruction[]): Co
       .filter(([, k]) => k.signer === signer && k.writable === writable)
       .map(([address]) => address)
       .sort((a, b) => (a === payerKey ? -1 : b === payerKey ? 1 : a < b ? -1 : 1));
+  if (seen.size > MAX_KEYS)
+    throw new RangeError(`a transaction names ${MAX_KEYS} accounts at most`);
+  // Signers and the programs called have to be in the transaction itself.
+  const called = new Set(instructions.map(({ program }) => accountOf(program)));
+  const place = new Map(table.map((key, i) => [accountOf(key), i]));
+  const isLooked = (key: SolanaAddress) => place.has(key) && !called.has(key);
+  const [writable, readonly] = [kind(false, true), kind(false, false)];
+  const looked = { writable: writable.filter(isLooked), readonly: readonly.filter(isLooked) };
   const groups = [
     kind(true, true),
     kind(true, false),
-    kind(false, true),
-    kind(false, false),
+    writable.filter((key) => !isLooked(key)),
+    readonly.filter((key) => !isLooked(key)),
   ] as const;
   const keys = groups.flat();
-  if (keys.length > MAX_KEYS)
-    throw new RangeError(`a transaction names ${MAX_KEYS} accounts at most`);
-  const at = new Map(keys.map((key, i) => [key, i]));
+  const at = new Map([...keys, ...looked.writable, ...looked.readonly].map((key, i) => [key, i]));
+  const places = (from: SolanaAddress[]) => from.map((key) => place.get(key)!);
   return {
     keys,
+    looked: { writable: places(looked.writable), readonly: places(looked.readonly) },
     header: Uint8Array.of(groups[0].length + groups[1].length, groups[1].length, groups[3].length),
     instructions: instructions.map(({ program, accounts, data }) => ({
       program: at.get(accountOf(program))!,
@@ -136,19 +151,12 @@ function budget({ units, priorityFee, loadedBytes }: MessageLimits): Instruction
   ];
 }
 
-/** The bytes that are signed, in the format every wallet knows. */
-export function legacyMessage({
-  payer,
-  instructions,
-  blockhash,
-  limits,
-}: MessageParams): Uint8Array {
-  const {
-    keys,
-    header,
-    instructions: compiled,
-  } = compile(payer, [...budget(limits), ...instructions]);
-  return concatBytes(
+/** What the two older formats have in common. */
+const smallMessage = (
+  { keys, header, instructions: compiled }: Compiled,
+  blockhash: Uint8Array,
+): Uint8Array =>
+  concatBytes(
     header,
     compactLength(keys.length),
     ...keys.map(keyBytes),
@@ -163,6 +171,38 @@ export function legacyMessage({
         i.data,
       ),
     ),
+  );
+
+/** The bytes that are signed, in the format every wallet knows. */
+export const legacyMessage = ({
+  payer,
+  instructions,
+  blockhash,
+  limits,
+}: MessageParams): Uint8Array =>
+  smallMessage(compile(payer, [...budget(limits), ...instructions]), blockhash);
+
+/** The same for a version 0 transaction, which takes from `table` every address it can. */
+export function tableMessage({
+  payer,
+  instructions,
+  blockhash,
+  limits,
+  table,
+}: MessageParams & { table: LookupTable }): Uint8Array {
+  const compiled = compile(payer, [...budget(limits), ...instructions], table.addresses);
+  const { writable, readonly } = compiled.looked;
+  const taken = writable.length + readonly.length > 0;
+  return concatBytes(
+    Uint8Array.of(V0_PREFIX),
+    smallMessage(compiled, blockhash),
+    compactLength(taken ? 1 : 0),
+    ...(taken
+      ? [
+          keyBytes(table.address),
+          ...[writable, readonly].flatMap((at) => [compactLength(at.length), Uint8Array.from(at)]),
+        ]
+      : []),
   );
 }
 

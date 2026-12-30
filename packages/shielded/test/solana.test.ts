@@ -1,5 +1,5 @@
 import { bls12_381 } from '@noble/curves/bls12-381';
-import { zeroAddress } from 'viem';
+import { concatBytes, hexToBytes, numberToHex, zeroAddress } from 'viem';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -30,7 +30,11 @@ import {
   isOnCurve,
   keyBytes,
   largeMessage,
+  LOOKUP_TABLE_PROGRAM,
   legacyMessage,
+  readTable,
+  tableMessage,
+  transactionBytes,
   messageOf,
   programAddress,
   provableTree,
@@ -160,6 +164,74 @@ describe('Solana addresses and transactions, against those of its own crates', (
       ...[writable, readable].sort(),
     ]);
     expect(accountKeys(theirs)).toContain(program);
+  });
+
+  describe('a transaction that takes addresses from a table', () => {
+    const table = {
+      address: fromBase58(vectors.table),
+      addresses: vectors.tableAddresses.map(fromBase58),
+    };
+    const through: Instruction[] = [
+      ...instructions,
+      {
+        program,
+        accounts: [{ address: mint }, { address: writable, writable: true }],
+        data: Uint8Array.of(6),
+      },
+    ];
+
+    it('is written as Solana’s own library writes it', () => {
+      const theirs = fromHex(`0x${vectors.short}`);
+      const message = tableMessage({ ...params, instructions: through, table });
+      expect(message).toEqual(messageOf(theirs));
+      expect(transactionBytes(message)).toBe(theirs.length);
+      expect(signedTransaction(message, [firstSignature(theirs), secondSignature(theirs)])).toEqual(
+        theirs,
+      );
+      // Whoever signs and whatever is called stays in the transaction itself, also when the table has it.
+      expect(accountKeys(theirs)).toEqual(expect.arrayContaining([payer, second, program]));
+      expect(accountKeys(theirs)).not.toContain(writable);
+    });
+
+    it('names no table it takes nothing from', () => {
+      const other = { ...table, addresses: [table.address] };
+      const bare = tableMessage({ ...params, table: other });
+      expect(bare.length).toBe(legacyMessage(params).length + 2);
+    });
+
+    it('has room for many accounts, though no more than the network locks at once', () => {
+      const addresses = Array.from({ length: 80 }, (_, i) => numberToHex(i + 1, { size: 32 }));
+      const naming = (count: number) =>
+        tableMessage({
+          ...params,
+          instructions: [
+            {
+              program,
+              accounts: addresses.slice(0, count).map((address) => ({ address })),
+              data: new Uint8Array(),
+            },
+          ],
+          table: { ...table, addresses },
+        });
+      // With the payer, the program and the one that sets the limits: 64.
+      expect(transactionBytes(naming(61))).toBeLessThan(600);
+      expect(() => naming(62)).toThrow(RangeError);
+    });
+
+    it('is read from the account that holds the table', () => {
+      const head = new Uint8Array(56);
+      head[0] = 1;
+      head.fill(0xff, 4, 12);
+      const data = concatBytes([head, ...table.addresses.map((a) => hexToBytes(a))]);
+      const held = { lamports: 1n, owner: LOOKUP_TABLE_PROGRAM, data };
+      expect(readTable(table.address, held)).toEqual(table);
+      expect(readTable(table.address, null)).toBeNull();
+      expect(readTable(table.address, { ...held, owner: program })).toBeNull();
+      // One that is being taken down cannot be counted on.
+      expect(readTable(table.address, { ...held, data: data.with(5, 0) })).toBeNull();
+      expect(readTable(table.address, { ...held, data: data.with(0, 0) })).toBeNull();
+      expect(readTable(table.address, { ...held, data: data.slice(0, 60) })).toBeNull();
+    });
   });
 
   const secondSignature = (tx: Uint8Array) => (tx[0] === 0x81 ? tx.slice(-64) : tx.slice(65, 129));
