@@ -12,7 +12,7 @@ import {
   type Symbol,
   shortAmount,
 } from '../lib/market';
-import type { BridgeToken } from '../lib/bridge';
+import { BIG_LOSS, type BridgeToken } from '../lib/bridge';
 import { shortHex } from '../lib/address';
 import { plainSymbol } from '../lib/tokens';
 import { usePoolLive } from '../lib/pool';
@@ -46,6 +46,7 @@ import {
   useFeePricing,
   useRelay,
 } from './privacy';
+import { useSolanaReceiver } from './recipient';
 import { relayerRow, useDepositFirst, useDepositForFees } from './rows';
 import { TIPS } from './tips';
 import { QUOTE_REFRESH_MS, useQuote } from './useLocalQuote';
@@ -63,6 +64,7 @@ const WORDED = new Set(['BridgeRefusal', 'NotPossibleError']);
 type Plan = Pick<LocalPlan, 'merges' | 'ownFee'> & { problem: PlanProblem | null };
 const NO_PLAN: Plan = { merges: 0, ownFee: null, problem: null };
 
+const percent = (part: number) => `${Math.round(part * 100)}%`;
 const arrival = (seconds: number) =>
   seconds < 60 ? 'In under a minute' : `In about ${Math.ceil(seconds / 60)} min`;
 
@@ -148,7 +150,9 @@ export function SolanaSwap({
 
   const balance = privateBalance[from] ?? 0;
   const dest = to.trim();
-  const destProblem = dest ? (engine?.checkWallet(dest) ?? WALLET.problem(dest)) : null;
+  const misspelt = dest ? (engine?.checkWallet(dest) ?? WALLET.problem(dest)) : null;
+  const receiver = useSolanaReceiver(engine, misspelt ? '' : dest);
+  const destProblem = misspelt ?? receiver.problem;
   const destValid = !!dest && !destProblem;
   const shortTo = destValid ? shortHex(dest) : '';
 
@@ -169,6 +173,13 @@ export function SolanaSwap({
   const depositForFees = useDepositForFees()(relayFees);
   const missingFee = missingFeeNote(relay, payerShort);
   const sender = usePayingWallet(relay.relay === 'self');
+
+  // A big loss is asked about once more, and the yes holds for this swap at about this price.
+  const pair = `${from}:${amount}>${token.mint}`;
+  const [yes, setYes] = useState({ pair: '', loss: 0 });
+  const acceptedLoss = yes.pair === pair ? yes.loss : 0;
+  const loss = fresh?.loss ?? quote?.loss ?? 0;
+  const bigLoss = loss > Math.max(BIG_LOSS, acceptedLoss + settings.slippage);
 
   const noWallet = !dest && !mine;
   const askAgain = failed === 'quote-failed' ? askPrice : null;
@@ -198,11 +209,19 @@ export function SolanaSwap({
   else if (!quote) label = 'The fee is more than the amount';
   else if (!dest) label = 'Add a Solana wallet';
   else if (!destValid) label = 'Check the Solana address';
-  else disabled = false;
+  else if (receiver.reading) label = 'Checking the address…';
+  else {
+    disabled = false;
+    if (acceptedLoss && !bigLoss) label = `Yes, lose about ${percent(loss)}`;
+  }
   const action = poolAction(live, label, disabled);
 
   const swap = () => {
     if (!fresh || !engine) return;
+    if (bigLoss) {
+      setYes({ pair, loss });
+      return;
+    }
     const terms = drawRelay(relay);
     const sold = `${shortAmount(value)} ${plainSymbol(from)}`;
     const entry: NewActivity = {
@@ -228,6 +247,7 @@ export function SolanaSwap({
               to: dest,
               slippage: settings.slippage,
               quote: fresh,
+              acceptedLoss,
             },
             progress,
             local.relayFor(terms),
@@ -385,6 +405,13 @@ export function SolanaSwap({
       </Reveal>
       {/* No relayer can take it: this changes who shows as the sender, so it stays in view above the button. */}
       <WalletWarning text={quote && idle && !sender.missing ? missingFee : null} />
+      <WalletWarning
+        text={
+          value <= balance && idle && loss > BIG_LOSS
+            ? `What arrives is worth about ${percent(loss)} less than what you sell. A smaller amount may lose less.`
+            : null
+        }
+      />
 
       <ActionButton
         label={action.label}
@@ -403,7 +430,7 @@ export function SolanaSwap({
       />
       {local.feeAsk && (
         <FeeIncrease
-          native={native}
+          unit={local.feeAsk.token ?? native}
           previousFee={local.feeAsk.previousFee}
           newFee={local.feeAsk.newFee}
           relayer={local.feeAsk.relayer}

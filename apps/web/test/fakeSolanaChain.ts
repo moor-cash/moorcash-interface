@@ -1,0 +1,528 @@
+import {
+  IncrementalMerkleTree,
+  domainValue,
+  noteCommitmentFromOwner,
+  publicSignalsOf,
+} from '@moor/circuits';
+import { solanaChain, tokenAssetId, type Prover } from '@moor/shielded';
+import {
+  KIND,
+  PoolAccounts,
+  RECENT_ROOTS,
+  SYSTEM_PROGRAM,
+  TOKEN_PROGRAM,
+  accountKeys,
+  decodePayload,
+  firstSignature,
+  fromBase58,
+  historyAfter,
+  keyBytes,
+  legacyMessage,
+  messageOf,
+  poolAddress,
+  signatureText,
+  signedTransaction,
+  toBase58,
+  type SolanaAddress,
+} from '@moor/shielded/solana';
+import { envelopeAccount } from '@moor/shielded/solana/fake-node';
+import {
+  bytesToHex,
+  concatBytes,
+  hexToBytes,
+  numberToBytes,
+  sha256,
+  zeroAddress,
+  type Hex,
+} from 'viem';
+
+import type { SolanaChain } from '../src/lib/solanaChain';
+
+/**
+ * A Solana with one pool on it and a relayer beside it, for the app's engine to run against whole. It keeps the
+ * program's rules about notes, envelopes, signatures and rent, checks no proof, and hashes a payment's notes at once.
+ * Every answer can be changed on its way to the app, and every call is written down.
+ */
+
+const key = (byte: number): SolanaAddress => bytesToHex(new Uint8Array(32).fill(byte));
+/** Real addresses are spread evenly; these two are the public ones of USDC and of a well-known wallet program. */
+export const USDC = fromBase58('EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v');
+export const EXCHANGE = fromBase58('JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4');
+const PROGRAM = key(0x11);
+export const RELAYER = key(0x13);
+export const NODE = 'http://node.test';
+export const SPARE = 'http://spare.test';
+export const RELAY = 'http://relayer.test';
+
+export const CHAIN: SolanaChain = {
+  rpcs: [NODE, SPARE],
+  chainId: 104,
+  program: PROGRAM,
+  pool: poolAddress(PROGRAM, key(0x12)),
+  relayerUrl: RELAY,
+  usdc: USDC,
+  exchange: { program: EXCHANGE, usdcPerSol: 60 },
+};
+
+export const accounts = new PoolAccounts({
+  program: PROGRAM,
+  pool: CHAIN.pool,
+  tree: fromBase58('A5wEEs5abyGcnpiwL43y1VVKG8GsoitgNjSrKeAxMP2s'),
+  feeRecipient: key(0x18),
+});
+const { ref } = accounts;
+const chainRef = solanaChain(CHAIN.chainId);
+const domain = domainValue(2, BigInt(CHAIN.chainId), keyBytes(CHAIN.pool));
+
+const word = (value: bigint) => numberToBytes(value, { size: 32 });
+const u64 = (value: bigint | number) => numberToBytes(BigInt(value), { size: 8 }).reverse();
+
+/** Proves nothing, but hands back what the proof would make public, so the builder's own checks run. */
+export const prover: Prover = {
+  prove: (input) =>
+    Promise.resolve({
+      proof: {
+        pi_a: ['1', '2'],
+        pi_b: [
+          ['3', '4'],
+          ['5', '6'],
+        ],
+        pi_c: ['7', '8'],
+        protocol: 'groth16',
+        curve: 'bls12381',
+      },
+      publicSignals: publicSignalsOf(input),
+    }),
+};
+
+export type Call = {
+  program: SolanaAddress;
+  accounts: { address: SolanaAddress; signer: boolean; writable: boolean }[];
+  data: Uint8Array;
+};
+
+/** The calls a transaction in the format of every wallet makes, with what it lets each do. */
+export function callsOf(transaction: Uint8Array): Call[] {
+  const message = messageOf(transaction);
+  const keys = accountKeys(transaction);
+  const [signers, readonlySigners, readonlyOthers] = message as unknown as [number, number, number];
+  let at = 3;
+  const length = () => {
+    let value = 0;
+    for (let shift = 0; ; shift += 7) {
+      const byte = message[at++]!;
+      value |= (byte & 0x7f) << shift;
+      if (byte < 0x80) return value;
+    }
+  };
+  length();
+  at += keys.length * 32 + 32;
+  const meta = (i: number) => ({
+    address: keys[i]!,
+    signer: i < signers,
+    writable: i < signers ? i < signers - readonlySigners : i < keys.length - readonlyOthers,
+  });
+  return Array.from({ length: length() }, () => {
+    const program = keys[message[at++]!]!;
+    const count = length();
+    const named = Array.from({ length: count }, () => meta(message[at++]!));
+    const size = length();
+    const data = message.slice(at, at + size);
+    at += size;
+    return { program, accounts: named, data };
+  });
+}
+
+/** What an instruction of the pool's program does, by its first byte (solana/SPEC.md). */
+const TAG = { transactEnvelope: 3, advance: 6, writeEnvelope: 7, closeEnvelope: 8 };
+
+/** The program turned a transaction away, with the number of the reason. */
+export class ProgramError extends Error {
+  constructor(readonly code: number) {
+    super(`custom program error: ${code}`);
+  }
+}
+
+export type Payout = {
+  to: SolanaAddress;
+  mint: SolanaAddress;
+  /** What the recipient got, and what the relayer took out of it. */
+  amount: bigint;
+  fee: bigint;
+};
+
+type Landed = {
+  signature: string;
+  slot: number;
+  transaction: Uint8Array;
+  records: Uint8Array[];
+};
+type Slice = { offset: number; length: number };
+type Params = [string, Record<string, unknown> & { dataSlice?: Slice }];
+
+const base64 = (bytes: Uint8Array) => {
+  let text = '';
+  for (const byte of bytes) text += String.fromCharCode(byte);
+  return btoa(text);
+};
+
+/** A wrong or late answer in place of the true one: throw for a broken connection. */
+type Change = (method: string, params: Params, honest: () => unknown, url: string) => unknown;
+
+const RENT = { empty: 890_880n, perByte: 6_960n };
+
+export class FakeSolanaChain {
+  slot = 1_000;
+  height = 500;
+  readonly payouts: Payout[] = [];
+  readonly deposits: { from: SolanaAddress; mint: SolanaAddress; amount: bigint }[] = [];
+  readonly landed: Landed[] = [];
+  readonly calls: string[] = [];
+  readonly holds = new Map<SolanaAddress, bigint>();
+  /** Accounts that are there from the start or were made since, by who owns them. */
+  readonly existing = new Map<SolanaAddress, SolanaAddress>();
+  readonly envelopes = new Map<SolanaAddress, { writer: SolanaAddress; payload: Uint8Array }>();
+  /** The payload of the last deposit a wallet sent through an envelope. */
+  landedPayload: Uint8Array | undefined;
+  change: Change = (_method, _params, honest) => honest();
+  private readonly spent = new Set<bigint>();
+  private readonly tree = new IncrementalMerkleTree();
+  private readonly roots = [this.tree.root];
+  private history = domain;
+
+  constructor() {
+    this.existing.set(USDC, TOKEN_PROGRAM);
+    this.existing.set(EXCHANGE, fromBase58('BPFLoaderUpgradeab1e11111111111111111111111'));
+    this.existing.set(ref.tree, PROGRAM);
+  }
+
+  paidTo(to: string): Payout[] {
+    return this.payouts.filter((p) => p.to === fromBase58(to));
+  }
+
+  /** The program's `transact`: its checks in their order, then the notes and the money. */
+  transact(payload: Uint8Array, submitter: SolanaAddress, transaction?: Uint8Array): string {
+    const p = decodePayload(payload);
+    if (p.nullifiers.some((n) => this.spent.has(n))) throw new ProgramError(67);
+    if (!this.roots.includes(p.root)) throw new ProgramError(55);
+    if (p.kind === KIND.withdraw && p.recipient === zeroAddress && p.feeFromAmount !== p.amount)
+      throw new ProgramError(59);
+    if (p.kind === KIND.deposit) {
+      const has = this.holds.get(submitter) ?? 0n;
+      if (p.mint === zeroAddress && has < p.amount) throw new Error('insufficient lamports');
+      if (p.mint === zeroAddress) this.holds.set(submitter, has - p.amount);
+      this.deposits.push({ from: submitter, mint: p.mint, amount: p.amount });
+    }
+    if (p.kind === KIND.withdraw && p.recipient !== zeroAddress) {
+      const paid = p.amount - p.feeFromAmount;
+      const has = this.holds.get(p.recipient) ?? 0n;
+      if (p.mint === zeroAddress) {
+        if (has + paid < RENT.empty) throw new Error('insufficient funds for rent');
+        this.holds.set(p.recipient, has + paid);
+      }
+      this.payouts.push({ to: p.recipient, mint: p.mint, amount: paid, fee: p.feeFromAmount });
+    }
+    p.nullifiers.forEach((n) => this.spent.add(n));
+    return this.record(p, submitter, transaction);
+  }
+
+  private record(
+    p: ReturnType<typeof decodePayload>,
+    submitter: SolanaAddress,
+    transaction?: Uint8Array,
+  ): string {
+    const { swap } = p;
+    const amountOut = swap ? swap.minOut + 1n : 0n;
+    const commitments = [
+      ...p.commitments,
+      ...(swap
+        ? [
+            noteCommitmentFromOwner(
+              domain,
+              amountOut - swap.minOut,
+              tokenAssetId(chainRef, swap.mintOut),
+              swap.surplusP,
+            ),
+          ]
+        : []),
+    ];
+    const body = concatBytes([
+      Uint8Array.of(255, 1, p.kind, commitments.length),
+      u64(this.tree.size),
+      ...p.nullifiers.map(word),
+      ...commitments.map(word),
+      ...p.ciphertexts,
+      ...(swap ? [swap.surplusCiphertext] : []),
+      word(p.assocRoot),
+      ...[submitter, p.recipient, p.mint].map(keyBytes),
+      ...[p.amount, p.relayerFee, p.refund, p.moorFee, p.feeFromAmount].map(u64),
+      ...(swap ? [keyBytes(swap.mintOut), u64(amountOut), u64(swap.minOut)] : []),
+    ]);
+    this.history = historyAfter(this.history, concatBytes([body, new Uint8Array(32)]));
+    this.tree.insertMany(commitments);
+    this.roots.push(this.tree.root);
+    this.slot += 1;
+    this.height += 1;
+    const id = transaction
+      ? firstSignature(transaction)
+      : numberToBytes(BigInt(this.slot), { size: 64 });
+    const signature = signatureText(bytesToHex(id));
+    this.landed.push({
+      signature,
+      slot: this.slot,
+      transaction: signedTransaction(
+        legacyMessage({
+          payer: submitter,
+          instructions: [{ program: PROGRAM, accounts: [], data: new Uint8Array(1) }],
+          blockhash: new Uint8Array(32),
+          limits: { units: 1 },
+        }),
+        [id],
+      ),
+      records: [concatBytes([body, word(this.history)])],
+    });
+    this.slot += 1;
+    return signature;
+  }
+
+  /** A transaction signed by a wallet: refused unless that wallet itself signed exactly this. */
+  private async take(transaction: Uint8Array): Promise<string> {
+    const signature = signatureText(bytesToHex(firstSignature(transaction)));
+    if (this.landed.some((t) => t.signature === signature)) return signature;
+    const [payer] = accountKeys(transaction);
+    const raw = new Uint8Array(keyBytes(payer!));
+    const by = await crypto.subtle.importKey('raw', raw, 'Ed25519', false, ['verify']);
+    const signed = await crypto.subtle.verify(
+      'Ed25519',
+      by,
+      new Uint8Array(firstSignature(transaction)),
+      new Uint8Array(messageOf(transaction)),
+    );
+    if (!signed) throw new Error('signature verification failure');
+    for (const call of callsOf(transaction)) {
+      if (call.program !== PROGRAM) continue;
+      const [first, second] = call.accounts.map((a) => a.address) as [Hex, Hex];
+      switch (call.data[0]) {
+        case TAG.writeEnvelope: {
+          const view = new DataView(call.data.buffer, call.data.byteOffset);
+          const at = call.accounts[2]!.address;
+          const envelope = this.envelopes.get(at) ?? {
+            writer: first,
+            payload: new Uint8Array(view.getUint16(9, true)),
+          };
+          envelope.payload.set(call.data.slice(13), view.getUint16(11, true));
+          this.envelopes.set(at, envelope);
+          break;
+        }
+        case TAG.closeEnvelope:
+          if (!this.envelopes.delete(second)) throw new ProgramError(80);
+          break;
+        case TAG.transactEnvelope: {
+          const envelope = this.envelopes.get(first);
+          if (!envelope) throw new ProgramError(80);
+          if (envelope.writer !== second) throw new ProgramError(81);
+          if (sha256(envelope.payload) !== bytesToHex(call.data.slice(1)))
+            throw new ProgramError(83);
+          const id = this.transact(envelope.payload, call.accounts[2]!.address, transaction);
+          this.landedPayload = envelope.payload;
+          this.envelopes.delete(first);
+          return id;
+        }
+        default:
+      }
+    }
+    this.landed.push({ signature, slot: this.slot, transaction, records: [] });
+    return signature;
+  }
+
+  /** Stands in for the browser's `fetch`; what is not this chain or its relayer is offline. */
+  fetch = async (url: string, init?: { body?: string }): Promise<Response> => {
+    if (url.startsWith(RELAY)) return this.relayer(url.slice(RELAY.length), init?.body);
+    if (url !== NODE && url !== SPARE) throw new TypeError('fetch failed');
+    const { method, params } = JSON.parse(init!.body!) as { method: string; params: Params };
+    this.calls.push(method);
+    try {
+      const result: unknown = await this.change(
+        method,
+        params,
+        () => this.answer(method, params),
+        url,
+      );
+      return Response.json({ jsonrpc: '2.0', id: 1, result });
+    } catch (e) {
+      if (e instanceof TypeError) throw e;
+      const data =
+        e instanceof ProgramError
+          ? { err: { InstructionError: [2, { Custom: e.code }] } }
+          : { err: 'Other' };
+      const { message } = e as Error;
+      return Response.json({ jsonrpc: '2.0', id: 1, error: { code: -32002, message, data } });
+    }
+  };
+
+  /** Its head, and the ring of the roots it had. */
+  private treeAccount(): Uint8Array {
+    const { size } = this.tree;
+    const ring = new Uint8Array(RECENT_ROOTS * 32);
+    this.roots.forEach((root, i) => ring.set(word(root), 32 * (i % RECENT_ROOTS)));
+    return concatBytes([
+      Uint8Array.of(2),
+      new Uint8Array(7),
+      keyBytes(CHAIN.pool),
+      ...[size, size, size, this.roots.length, this.slot].map(u64),
+      word(this.history),
+      ring,
+    ]);
+  }
+
+  private poolAccount(): Uint8Array {
+    return concatBytes([
+      Uint8Array.of(1),
+      new Uint8Array(7),
+      u64(CHAIN.chainId),
+      word(domain),
+      word(tokenAssetId(chainRef, zeroAddress)),
+      keyBytes(ref.tree),
+      keyBytes(ref.feeRecipient),
+      u64(100_000_000),
+      u64(100_000_000),
+    ]);
+  }
+
+  private accountAt(
+    address: SolanaAddress,
+    { offset, length }: Slice = { offset: 0, length: Infinity },
+  ) {
+    const shown = (owner: SolanaAddress, data: Uint8Array = new Uint8Array()) => ({
+      lamports: Number(this.holds.get(address) ?? 1n),
+      owner: toBase58(owner),
+      data: [base64(data.slice(offset, offset + length)), 'base64'],
+    });
+    if (address === CHAIN.pool) return shown(PROGRAM, this.poolAccount());
+    if (address === ref.tree) return shown(PROGRAM, this.treeAccount());
+    const written = this.envelopes.get(address);
+    if (written)
+      return shown(PROGRAM, envelopeAccount(CHAIN.pool, written.writer, written.payload));
+    const owner = this.existing.get(address);
+    if (owner) return shown(owner);
+    if ([...this.spent].some((n) => accounts.spent(n) === address)) return shown(PROGRAM);
+    return this.holds.has(address) ? shown(SYSTEM_PROGRAM) : null;
+  }
+
+  private answer(method: string, params: Params): unknown {
+    switch (method) {
+      case 'getSlot':
+        return this.slot;
+      case 'getBlockHeight':
+        return this.height;
+      case 'getLatestBlockhash':
+        return {
+          value: {
+            blockhash: toBase58(bytesToHex(numberToBytes(BigInt(this.slot), { size: 32 }))),
+            lastValidBlockHeight: this.height + 150,
+          },
+        };
+      case 'getBalance':
+        return { value: Number(this.holds.get(fromBase58(params[0])) ?? 0n) };
+      case 'getMinimumBalanceForRentExemption':
+        return Number(RENT.empty + RENT.perByte * BigInt(params[0]));
+      case 'getAccountInfo':
+        return {
+          context: { slot: this.slot },
+          value: this.accountAt(fromBase58(params[0]), params[1].dataSlice),
+        };
+      case 'getSignaturesForAddress': {
+        const newest = [...this.landed].reverse();
+        const until = newest.findIndex((t) => t.signature === params[1].until);
+        return newest
+          .slice(0, until === -1 ? undefined : until)
+          .map(({ signature, slot }) => ({ signature, slot, err: null, blockTime: 1_800_000_000 }));
+      }
+      case 'getTransaction': {
+        const found = this.landed.find((t) => t.signature === params[0]);
+        if (!found) return null;
+        return {
+          slot: found.slot,
+          blockTime: 1_800_000_000,
+          transaction: [btoa(String.fromCharCode(...found.transaction)), 'base64'],
+          meta: {
+            err: null,
+            fee: 5_000,
+            innerInstructions: [
+              {
+                index: 0,
+                instructions: found.records.map((r) => ({
+                  programIdIndex: accountKeys(found.transaction).indexOf(PROGRAM),
+                  data: signatureText(bytesToHex(r)),
+                })),
+              },
+            ],
+          },
+        };
+      }
+      case 'sendTransaction':
+        return this.take(Uint8Array.from(atob(params[0]), (c) => c.charCodeAt(0)));
+      case 'getSignatureStatuses':
+        return {
+          value: (params[0] as unknown as string[])
+            .map((signature) => {
+              const found = this.landed.find((t) => t.signature === signature);
+              return found && { slot: found.slot, err: null, confirmationStatus: 'confirmed' };
+            })
+            .map((status) => status ?? null),
+        };
+      default:
+        throw new Error(`the fake node has no ${method}`);
+    }
+  }
+
+  // The relayer. An honest one by default; tests put their own answers in its place.
+  fees: Record<string, { transaction: string; tokenAccount: string }> = {
+    [toBase58(SYSTEM_PROGRAM)]: { transaction: '2500464', tokenAccount: '1786128' },
+    [toBase58(USDC)]: { transaction: '375070', tokenAccount: '267920' },
+  };
+  /** Payloads it was handed, in order. */
+  readonly relayed: Uint8Array[] = [];
+  readonly jobs = new Map<string, unknown>();
+  onRelay: (payload: Uint8Array) => Response | Promise<Response> = (payload) => {
+    try {
+      return this.job({ status: 'landed', signature: this.transact(payload, RELAYER) });
+    } catch (e) {
+      const reason = e instanceof ProgramError ? String(e.code) : undefined;
+      return Response.json(
+        { error: { code: 'simulation_failed', message: 'the pool refuses it', reason } },
+        { status: 422 },
+      );
+    }
+  };
+  onDeposit: (payload: Uint8Array) => Response = (payload) => {
+    const at = accounts.envelope(RELAYER, BigInt(this.envelopes.size + 1));
+    this.envelopes.set(at, { writer: RELAYER, payload });
+    return Response.json({ envelope: toBase58(at), writer: toBase58(RELAYER) });
+  };
+
+  /** Answers with a job that first is on its way and then, when asked again, is what `end` says. */
+  job(end: Record<string, unknown>): Response {
+    const id = String(this.jobs.size + 1).padStart(32, '0');
+    this.jobs.set(id, { id, ...end });
+    return Response.json({ id, status: 'sending' });
+  }
+
+  private async relayer(path: string, body?: string): Promise<Response> {
+    const payload = body && hexToBytes((JSON.parse(body) as { payload: Hex }).payload);
+    if (path === '/v1/solana')
+      return Response.json({
+        version: 1,
+        chainId: CHAIN.chainId,
+        pool: toBase58(CHAIN.pool),
+        relayer: toBase58(RELAYER),
+        fees: this.fees,
+      });
+    if (path === '/v1/solana/deposit' && payload) return this.onDeposit(payload);
+    if (path === '/v1/solana/relay' && payload) {
+      this.relayed.push(payload);
+      return this.onRelay(payload);
+    }
+    return Response.json(this.jobs.get(path.split('/').at(-1)!) ?? null);
+  }
+}

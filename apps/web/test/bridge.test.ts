@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { BridgeRefusal, bridgeQuote, orderState } from '../src/lib/bridge';
+import { BridgeRefusal, bridgeQuote, cancelTransaction } from '../src/lib/bridge';
 
 const SOL = '11111111111111111111111111111111';
 const STABLE = '0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168';
@@ -61,18 +61,17 @@ describe('the price of a swap to Solana', () => {
   });
 });
 
-describe('where an order is', () => {
-  const state = (body: unknown, status = 200) => {
+describe('how an order is cancelled', () => {
+  const cancelled = (body: unknown, status = 200) => {
     answer(body, status);
-    return orderState(`0x${'ab'.repeat(32)}`);
+    return cancelTransaction(`0x${'ab'.repeat(32)}`);
   };
-  it('follows it from placed to arrived, or back', async () => {
-    expect(await state({ errorId: 'UNKNOWN_ORDER' }, 404)).toBe('open');
-    expect(await state({ status: 'Created' })).toBe('open');
-    for (const status of ['Fulfilled', 'SentUnlock', 'ClaimedUnlock'])
-      expect(await state({ status })).toBe('arrived');
-    expect(await state({ status: 'SentOrderCancel' })).toBe('cancelled');
-    expect(await state({ status: 'ClaimedOrderCancel' })).toBe('returned');
-    await expect(state({ errorId: 'INTERNAL_SERVER_ERROR' }, 500)).rejects.toThrow();
+  it('is the transaction the bridge prepares, or its refusal', async () => {
+    expect(await cancelled({ data: '0x0102' })).toEqual(Uint8Array.of(1, 2));
+    await expect(cancelled({ errorId: 'ORDER_ALREADY_FULFILLED' }, 400)).rejects.toThrow(
+      'ORDER_ALREADY_FULFILLED',
+    );
+    for (const data of [undefined, 'AQID', 7, '0xzz'])
+      await expect(cancelled({ data })).rejects.toThrow('did not say how');
   });
 });

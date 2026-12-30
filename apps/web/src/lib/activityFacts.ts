@@ -36,12 +36,32 @@ export const waitingEntryId = (account: string) => `waiting-${account.toLowerCas
 const pick = (facts: ActivityFacts): ActivityFacts =>
   Object.fromEntries(KEPT.filter((k) => facts[k] !== undefined).map((k) => [k, facts[k]]));
 
+const isAmount = (v: unknown) =>
+  typeof v === 'object' && v !== null && typeof (v as { amount?: unknown }).amount === 'number';
+const EXPECTED: Record<(typeof KEPT)[number], (v: unknown) => boolean> = {
+  kind: (v) => typeof v === 'string',
+  hash: (v) => typeof v === 'string',
+  block: Number.isFinite,
+  sender: (v) => typeof v === 'string',
+  relayed: (v) => typeof v === 'boolean',
+  moorFee: isAmount,
+  relayerFee: isAmount,
+  gas: isAmount,
+};
+/** A fact of the wrong kind would break the list at every visit from then on. */
+const sound = (facts: ActivityFacts): ActivityFacts =>
+  Object.fromEntries(KEPT.filter((k) => EXPECTED[k](facts[k])).map((k) => [k, facts[k]]));
+
 /** Storage can be blocked or hold something else under the key; then nothing is restored. */
 export function loadFacts(): Map<string, ActivityFacts> {
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}') as unknown;
     if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return new Map();
-    return new Map(Object.entries(saved as Saved).filter(([, v]) => !!v && typeof v === 'object'));
+    return new Map(
+      Object.entries(saved as Saved)
+        .filter(([, v]) => !!v && typeof v === 'object')
+        .map(([k, v]) => [k, sound(v)]),
+    );
   } catch {
     return new Map();
   }

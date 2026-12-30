@@ -1,5 +1,5 @@
 import type { OwnedNote, Scanner, ViewingKeys } from '@moor/shielded';
-import { waitingMoney } from '@moor/shielded/solana';
+import { provableTree, waitingMoney } from '@moor/shielded/solana';
 import type { SolanaSource, WaitingMoney } from '@moor/shielded/solana';
 
 const NOTHING: WaitingMoney = { change: new Map(), spent: new Set(), incoming: [] };
@@ -15,14 +15,14 @@ export function countAhead(
   account: { keys: ViewingKeys; domain: bigint; mainDiversifier: Uint8Array },
 ) {
   let waiting = NOTHING;
-  let lastSlot = -1n;
+  let reach = source.reach();
   let read = '';
   let changes = 0;
   const effectOf = ({ change, spent }: WaitingMoney) => [...change, ...spent].join();
 
   const count = () => {
     const all = source.transactions();
-    lastSlot = all.at(-1)?.slot ?? -1n;
+    reach = source.reach();
     const ahead = all.filter(({ slot }) => slot >= scanner.next);
     const now = [scanner.changes, ...ahead.map((t) => t.signature)].join();
     if (now === read) return;
@@ -32,10 +32,11 @@ export function countAhead(
     if (effectOf(waiting) !== before) changes += 1;
   };
   count();
+  const tree = provableTree(scanner, source);
 
   return {
     get tree() {
-      return scanner.tree;
+      return tree();
     },
     get changes() {
       return scanner.changes + changes;
@@ -53,6 +54,9 @@ export function countAhead(
         .map((n) => (waiting.spent.has(n.nullifier) ? { ...n, spent: true } : n));
       return options.includeSpent ? notes : notes.filter((n) => !n.spent);
     },
+    /** The transaction that made this note, by the pool's own record of it. */
+    signatureOf: (commitment: bigint): string | undefined =>
+      source.transactions().find((t) => t.record.commitments.includes(commitment))?.signature,
     balance: (assetId: bigint) => scanner.balance(assetId) + (waiting.change.get(assetId) ?? 0n),
     /** What others have paid and waits. */
     incoming: () => Promise.resolve([...waiting.incoming]),
@@ -60,6 +64,8 @@ export function countAhead(
     moves: (assetId?: bigint) =>
       assetId === undefined ? waiting.change.size > 0 : waiting.change.has(assetId),
     /** Whether the figures count what happened in `block`. */
-    isCounted: (block: bigint) => scanner.next > block || lastSlot >= block,
+    isCounted: (block: bigint) => scanner.next > block || reach.known >= block,
+    /** Whether what happened in it can be spent by now as well. */
+    hasScanned: (block: bigint) => scanner.next > block || reach.rooted >= block,
   };
 }

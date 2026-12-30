@@ -6,6 +6,7 @@ import {
   routeMiddle,
   solanaOrderAddress,
   solanaOrderRefund,
+  solanaOrderSignature,
   solanaOrderTerms,
 } from '@moor/shielded';
 import type {
@@ -21,7 +22,7 @@ import type {
   TransactionBuilder,
 } from '@moor/shielded';
 import { moorSolanaOrdersAbi } from '@moor/contracts';
-import { fromBase58, isOnCurve, toBase58 } from '@moor/shielded/solana';
+import { fromBase58, toBase58, type SolanaRpc } from '@moor/shielded/solana';
 import {
   encodeFunctionData,
   erc20Abi,
@@ -34,17 +35,20 @@ import {
 } from 'viem';
 import type { Address, Hex, PublicClient } from 'viem';
 
-import { bridgeQuote, orderState, type BridgeToken } from '../lib/bridge';
+import { BIG_LOSS, SOLANA_LISTED, bridgeQuote, type BridgeToken } from '../lib/bridge';
 import { NO_ROUTE } from '../lib/market';
 import { minOutFor } from '../lib/split';
 import { fromUnits } from '../lib/units';
 import { SOLANA_ADDRESS_HINT } from '../lib/walletAddress';
+import type { SolanaWallet } from '../lib/solanaWallet';
+import { bridgeOrders } from './bridgeOrders';
 import type { Done, LocalRelay, LocalToken, Progress } from './localPool';
 import { priceSale, salePath } from './feeRoute';
 import type { PaymentPlan } from './paymentPlan';
 import type { Sent, Way } from './paymentSteps';
 import { NotPossibleError } from './refusals';
 import type { Route } from './route';
+import { walletProblem } from './solanaRecipient';
 
 /**
  * Swaps from the private balance to a token in a Solana wallet (ADR-0058): a withdrawal to a one-time address whose terms
@@ -56,6 +60,8 @@ const FRESH_MS = 60_000;
 /** How long a swap waits, on its button, for the money to arrive. The bridge usually takes a few seconds. */
 const ARRIVAL_MS = 60_000;
 const ARRIVAL_POLL_MS = 1_500;
+/** How long the bridge gets before an order can be cancelled. It fills one in seconds, or the price has left it behind. */
+const PATIENCE_SECONDS = 300;
 /** Stablecoins in the question that only wants a token's name back. */
 const LOOKUP_AMOUNT = 100n;
 const BRIDGE_FEE_ABI = [
@@ -80,12 +86,17 @@ export type SolanaQuote = {
   /** The bridge's own fixed fee, in the native coin. */
   bridgeFee: number;
   seconds: number | null;
+  /** The part of its value the swap loses on top of the fees above; null when nobody knows the prices. */
+  loss: number | null;
   /** For the engine alone: what the order's terms are made from. */
   priced: PricedOrder;
 };
 type PricedOrder = {
   entered: bigint;
   fee: bigint;
+  /** What is swapped once the fees are out, and what one more unit of the native coin in fees would take from it. */
+  left: bigint;
+  forFees: { sold: bigint; owed: bigint };
   maxBridgeFee: bigint;
   feeSale?: { sold: bigint; path: Hex };
   stablePath?: Hex;
@@ -101,6 +112,8 @@ export type SolanaSwapParams = {
   to: string;
   slippage: number;
   quote: SolanaQuote;
+  /** The loss the user said yes to, when it was a big one. */
+  acceptedLoss?: number;
 };
 export type SolanaSwapDone = Done & {
   /** What the order brings, in the token bought. Zero while it is still waiting at `waiting`. */
@@ -121,6 +134,8 @@ export type OpenOrder = {
   /** SOL is a line of ones. */
   mint: string;
   to: string;
+  /** The bridge has had its time, and only the order's own key can end it now. */
+  overdue?: boolean;
   hash?: string;
   /** What came back, which is the stablecoin the order was paid in and not the token sold. */
   back?: { amount: number; token: LocalToken };
@@ -144,6 +159,9 @@ export function solanaOrdering<Wallet>({
   orders,
   dlnSource,
   read,
+  solana,
+  usd,
+  usdOnSolana,
   keys,
   scanner,
   builder,
@@ -168,6 +186,10 @@ export function solanaOrdering<Wallet>({
   dlnSource: Address;
   /** Waits out a lost connection. */
   read: PublicClient;
+  solana: SolanaRpc;
+  /** Dollars for one whole token, from a source that is not the bridge. */
+  usd: (token: LocalToken) => number | null;
+  usdOnSolana: (mint: string) => Promise<number | null>;
   keys: ShieldedKeys;
   scanner: Scanner;
   builder: TransactionBuilder;
@@ -212,18 +234,13 @@ export function solanaOrdering<Wallet>({
   const paysAsIs = (token: Address) =>
     token === zeroAddress || isAddressEqual(token, wrappedNative);
 
-  let fixedFee: Promise<bigint> | null = null;
+  const bridge = bridgeOrders({ read, dlnSource, solana });
   const readFixedFee = () =>
-    (fixedFee ??= read
-      .readContract({
-        address: dlnSource,
-        abi: BRIDGE_FEE_ABI,
-        functionName: 'globalFixedNativeFee',
-      })
-      .catch((e: unknown) => {
-        fixedFee = null;
-        throw e;
-      }));
+    read.readContract({
+      address: dlnSource,
+      abi: BRIDGE_FEE_ABI,
+      functionName: 'globalFixedNativeFee',
+    });
 
   /** What selling `token` for `owed` of the native coin takes, with a little to spare. */
   const saleFor = async (token: Address, owed: bigint) => {
@@ -264,22 +281,35 @@ export function solanaOrdering<Wallet>({
     const give = route?.amountOut ?? left;
     const minStable = route ? minOutFor(give, slippage) : give;
     const asked = roughly(give);
-    const bridge = await bridgeQuote({ chainId, stable, amount: asked, mint });
-    const takeFor = (amount: bigint) => (bridge.out * amount) / asked;
+    const [offer, worth] = await Promise.all([
+      bridgeQuote({ chainId, stable, amount: asked, mint }),
+      usdOnSolana(mint).catch(() => null),
+    ]);
+    const takeFor = (amount: bigint) => (offer.out * amount) / asked;
     const minTake = takeFor(minStable);
     if (minTake === 0n) throw new NotPossibleError('Too little to send to Solana');
-    const show = (amount: bigint) => fromUnits(amount, bridge.token.decimals);
+    // Of a token that hardly divides, rounding down may cost no more than the price is allowed to move.
+    if (minTake * asked < minOutFor(offer.out * minStable, slippage))
+      throw new NotPossibleError('This token doesn’t divide that finely. Swap a larger amount.');
+    const show = (amount: bigint) => fromUnits(amount, offer.token.decimals);
+    const price = worth ?? offer.price;
+    const sold = usd(from);
+    const before = sold ? fromUnits(left, decimalsOf(from)) * sold : dollars(give);
+    const after = price && price * show(takeFor(give));
     return {
-      token: bridge.token,
+      token: offer.token,
       out: show(takeFor(give)),
       least: show(minTake),
-      price: bridge.price,
+      price,
+      loss: after && before ? Math.max(1 - after / before, 0) : null,
       moorFee: fromUnits(moorFee, decimalsOf(from)),
       bridgeFee: fromUnits(maxBridgeFee, 18),
-      seconds: bridge.seconds,
+      seconds: offer.seconds,
       priced: {
         entered,
         fee,
+        left,
+        forFees: { sold: feeSale?.sold ?? owed, owed },
         maxBridgeFee,
         ...(feeSale && { feeSale }),
         ...(stablePath && { stablePath }),
@@ -288,6 +318,36 @@ export function solanaOrdering<Wallet>({
         at: Date.now(),
       },
     };
+  };
+
+  const dollars = (amount: bigint) => fromUnits(amount, decimalsOf(tokenOf(stable) ?? ''));
+
+  /**
+   * The least an order may ask for after what was agreed to. A pricier relayer was agreed to on its own, and takes only
+   * what its fee costs. Whatever else moved has to stay within the price protection.
+   */
+  const leastFor = (agreed: PricedOrder, now: PricedOrder, slippage: number) => {
+    const least = minOutFor(agreed.minTake, slippage);
+    if (now.fee <= agreed.fee) return least;
+    const { sold, owed } = now.forFees;
+    const more = ((now.fee - agreed.fee) * sold) / owed;
+    return more < agreed.left ? (least * (agreed.left - more)) / agreed.left : 0n;
+  };
+  const checkLoss = (loss: number | null, accepted = 0, slippage = 0) => {
+    if (loss !== null && loss > Math.max(BIG_LOSS, accepted + slippage))
+      throw new NotPossibleError(
+        `This swap would lose about ${Math.round(loss * 100)}% of its value. Nothing was sent.`,
+      );
+  };
+
+  /** Wallets the chain was asked about, and what it said. */
+  const wallets = new Map<string, string | null>();
+  const readWallet = async (to: string) => {
+    const known = wallets.get(to.trim());
+    if (known !== undefined) return known;
+    const problem = await walletProblem(solana, to);
+    wallets.set(to.trim(), problem);
+    return problem;
   };
 
   const orderIn = (logs: Parameters<typeof parseEventLogs>[0]['logs'], account: Address) =>
@@ -300,7 +360,7 @@ export function solanaOrdering<Wallet>({
   const outcomeOf = async (orderId: Hex) => {
     const until = Date.now() + ARRIVAL_MS;
     while (Date.now() < until && !isClosed()) {
-      const state = await orderState(orderId).catch(() => 'open' as const);
+      const state = await bridge.stateOf(orderId).catch(() => 'open' as const);
       if (state !== 'open') return state;
       await new Promise((resolve) => setTimeout(resolve, ARRIVAL_POLL_MS));
     }
@@ -335,6 +395,11 @@ export function solanaOrdering<Wallet>({
     return /^0x0+$/.test(id) ? null : id;
   };
 
+  const isOverdue = async ({ time, blockNumber }: Ours) => {
+    const placed = time ?? (await read.getBlock({ blockNumber })).timestamp;
+    return Date.now() / 1000 - Number(placed) > PATIENCE_SECONDS;
+  };
+
   const find = (id: Address) => {
     const found = unsettled().find((t) => t.account === id);
     if (!found) throw new Error('This swap has already arrived.');
@@ -366,11 +431,14 @@ export function solanaOrdering<Wallet>({
     /** What is wrong with a wallet on Solana, in words for its field; null when money can go there. */
     checkWallet: (to: string): string | null => {
       try {
-        return isOnCurve(fromBase58(to.trim())) ? null : SOLANA_ADDRESS_HINT.notWallet;
+        const written = toBase58(fromBase58(to.trim()));
+        return SOLANA_LISTED.some((t) => t.mint === written) ? SOLANA_ADDRESS_HINT.program : null;
       } catch {
         return SOLANA_ADDRESS_HINT.format;
       }
     },
+    /** The same, by what the chain has at that address. */
+    readWallet,
     /** The token at an address there, by the bridge's own list; it says so when nobody trades it. */
     tokenAt: async (mint: string): Promise<BridgeToken> => {
       const amount = LOOKUP_AMOUNT * 10n ** BigInt(decimalsOf(tokenOf(stable) ?? ''));
@@ -388,7 +456,7 @@ export function solanaOrdering<Wallet>({
       return entered > 0n ? price(from, entered, mint, wei(relayFee), slippage) : null;
     },
     swap: async (
-      { from, amount, to, slippage, quote }: SolanaSwapParams,
+      { from, amount, to, slippage, quote, acceptedLoss }: SolanaSwapParams,
       progress: Progress,
       relay?: LocalRelay | null,
     ): Promise<SolanaSwapDone> => {
@@ -397,6 +465,9 @@ export function solanaOrdering<Wallet>({
       const receiver = fromBase58(to.trim());
       const { mint, decimals } = quote.token;
       const fee = firstFee(relay);
+      checkLoss(quote.loss, acceptedLoss);
+      const problem = await readWallet(to);
+      if (problem) throw new NotPossibleError(problem);
       await beforePaying(progress, from, fee, way);
       const { tx, ...done } = await pay(
         progress,
@@ -404,11 +475,17 @@ export function solanaOrdering<Wallet>({
         mergeFor(from),
         async (_, terms) => {
           const now = terms?.relayerFee ?? 0n;
-          let priced = quote.priced;
-          if (priced.fee !== now || priced.entered !== entered || Date.now() - priced.at > FRESH_MS)
-            priced = (await price(from, entered, mint, now, slippage)).priced;
-          // A pricier relayer was agreed to on its own. Whatever else moved has to stay within the price protection.
-          if (priced.minTake < minOutFor(quote.priced.minTake, slippage) && priced.fee <= fee)
+          let { priced } = quote;
+          if (
+            priced.fee !== now ||
+            priced.entered !== entered ||
+            Date.now() - priced.at > FRESH_MS
+          ) {
+            const again = await price(from, entered, mint, now, slippage);
+            checkLoss(again.loss, Math.max(quote.loss ?? 0, acceptedLoss ?? 0), slippage);
+            priced = again.priced;
+          }
+          if (priced.minTake < leastFor(quote.priced, priced, slippage))
             throw new NotPossibleError('The price moved. Check the new one and try again.');
           const order = newSolanaOrder({
             ...priced,
@@ -443,7 +520,7 @@ export function solanaOrdering<Wallet>({
       const found = await Promise.all(
         unsettled().map(async (t): Promise<OpenOrder | null> => {
           const orderId = await placedId(t);
-          const state = orderId ? await orderState(orderId) : 'waiting';
+          const state = orderId ? await bridge.stateOf(orderId) : 'waiting';
           if (state === 'arrived') {
             settled.add(t.account, 'arrived');
             return null;
@@ -468,6 +545,7 @@ export function solanaOrdering<Wallet>({
             from,
             mint: toBase58(t.order.takeToken),
             to: toBase58(t.order.receiver),
+            ...(state === 'open' && { overdue: await isOverdue(t) }),
             ...(t.transactionHash && { hash: t.transactionHash }),
             ...(back && { back }),
           };
@@ -486,6 +564,25 @@ export function solanaOrdering<Wallet>({
         });
       });
       return send({ to: orders.address, data: encodeFunctionData(call) }, 'The swap', progress);
+    },
+    /**
+     * Ends an order the bridge has not filled, so that its money comes back to the order's address. Only the order's own
+     * key can, on Solana, where it holds nothing: `wallet` pays.
+     */
+    cancel: async (id: Address, wallet: SolanaWallet, progress: Progress): Promise<string> => {
+      const found = find(id);
+      const orderId = await placedId(found);
+      if (!orderId) throw new NotPossibleError('This swap was never placed. Take the money back.');
+      return bridge.cancel(
+        {
+          orderId,
+          orderKey: termsOf(found).orderKey,
+          refundTo: id,
+          sign: (message) => solanaOrderSignature(keys.spending, found.order.salt, message),
+        },
+        wallet,
+        progress,
+      );
     },
     /** Puts the money of an order that was never placed, or came back, into the private balance again. */
     takeBack: async (id: Address, progress: Progress): Promise<Hex> => {

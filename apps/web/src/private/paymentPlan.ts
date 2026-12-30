@@ -34,7 +34,7 @@ export function paymentPlanner<Source extends FeeFromAmount>({
   takenFor,
 }: {
   builder: TransactionBuilder;
-  scanner: Scanner;
+  scanner: Pick<Scanner, 'balance'>;
   tokenAddress: (token: LocalToken) => Address;
   assetOf: (token: LocalToken) => bigint;
   decimalsOf: (token: LocalToken) => number;

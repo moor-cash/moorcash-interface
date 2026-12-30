@@ -73,6 +73,9 @@ describe('a deposit a relayer writes down', () => {
   it('fails when the pool would refuse it, since the wallet would only pay for the same answer', async () => {
     answers['/v1/solana/deposit'] = () =>
       json({ error: { code: 'simulation_failed', message: 'unknown root', reason: '20' } }, 400);
-    await expect(written()).rejects.toThrow('unknown root');
+    const refused = await written().catch((e: unknown) => e);
+    expect(refused).toMatchObject({ code: 'simulation_failed', reason: '20' });
+    // Its own words could say anything, so they are not passed on to the user.
+    expect(String(refused)).not.toContain('unknown root');
   });
 });

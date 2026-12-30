@@ -334,7 +334,7 @@ export function PrivateWithdraw() {
       </Reveal>
       {local.feeAsk && (
         <FeeIncrease
-          native={native}
+          unit={local.feeAsk.token ?? native}
           previousFee={local.feeAsk.previousFee}
           newFee={local.feeAsk.newFee}
           relayer={local.feeAsk.relayer}

@@ -72,6 +72,7 @@ export function paymentSteps<Wallet>({
   fromAmount: (
     token: LocalToken,
     terms: FeeLaneTerms | undefined,
+    way: Way<Wallet>,
   ) => Promise<FeeLaneTerms | undefined>;
   /** The wallet connected now, for a press of its own. */
   payingNow: () => Wallet;
@@ -213,7 +214,7 @@ export function paymentSteps<Wallet>({
                   return await prepareSend(terms);
                 } catch (e) {
                   if (!(e instanceof FeeNoteError)) throw e;
-                  return prepareSend(await fromAmount(token, terms));
+                  return prepareSend(await fromAmount(token, terms, by));
                 }
               },
               by,

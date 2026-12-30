@@ -5,6 +5,7 @@ import {
   PaidNames,
   TransactionBuilder,
   deriveShieldedKeys,
+  moorFeeOf,
   signUsername,
   solanaChain as chainRef,
   tokenAssetId,
@@ -12,6 +13,7 @@ import {
   workerProver,
   type DirectFee,
   type FeeLaneTerms,
+  type Holds,
   type PaidName,
   type PreparedTransaction,
   type ProveStage,
@@ -23,18 +25,17 @@ import {
   PoolAccounts,
   SolanaNodeError,
   TOKEN_ACCOUNT_BYTES,
-  SYSTEM_PROGRAM,
   TOKEN_PROGRAM,
   TransactionExpiredError,
   WRAPPED_SOL,
   createTokenAccount,
   decodePayload,
   fromBase58,
-  isOnCurve,
   legacyMessage,
   loadPool,
   programAddress,
   programError,
+  readEnvelope,
   sendAndConfirm,
   signedTransaction,
   solanaRpc,
@@ -49,14 +50,18 @@ import {
   type SwapRoute,
 } from '@moor/shielded/solana';
 import { swapFeeOf } from '@moor/circuits';
-import { getAddress, hexToBytes, zeroAddress } from 'viem';
+import { bytesToHex, getAddress, hexToBytes, zeroAddress, type Hex } from 'viem';
 import { silentLine, untilAnswered } from '../lib/keepAsking';
 import { waitText } from '../lib/catchUp';
 import type { SolanaChain } from '../lib/solanaChain';
-import { solanaRelayers, writtenByRelayer, type SolanaRelayer } from '../lib/solanaRelayers';
+import {
+  loadSolanaRelayers,
+  solanaRelayers,
+  writtenByRelayer,
+  type SolanaRelayer,
+} from '../lib/solanaRelayers';
 import { solanaWallet, type SolanaWallet } from '../lib/solanaWallet';
 import { fromUnits, toUnits } from '../lib/units';
-import { SOLANA_ADDRESS_HINT } from '../lib/walletAddress';
 import { accountHistory } from './accountHistory';
 import { aheadSlot } from './ahead';
 import { depositor } from './deposits';
@@ -85,11 +90,14 @@ import { mainAddressOf, mainDiversifierOf } from './mainAddress';
 import { resumeScan } from './openScan';
 import { localPlan, paymentPlanner, type PaidFrom } from './paymentPlan';
 import { paymentSteps, type Sent, type Way } from './paymentSteps';
+import { UnsettledError, payOnce, type Own } from './payOnce';
+import { POOL_ERRORS } from './poolErrors';
 import { NotPossibleError, RejectedError, solanaRefusal } from './refusals';
 import { scanKernel } from './scanKernel';
 import { SIGNATURE_LAMPORTS, sendFromWallet, sol, type Envelope } from './solanaOwnSend';
-import { SolanaRelayError, type SolanaJob } from './solanaRelay';
-import { SOLANA_ERRORS } from './solanaErrors';
+import { walletProblem } from './solanaRecipient';
+import { SolanaRelayError, type SolanaJob, type SolanaRelay } from './solanaRelay';
+import { NOT_ARRIVED, SOLANA_ERRORS, relayRefusal } from './solanaErrors';
 import { stillPaying } from './stillPaying';
 import { walletRoot, type Owner } from './walletRoot';
 
@@ -100,6 +108,16 @@ const NOTE_WORKERS = Math.max(1, Math.min(8, (navigator.hardwareConcurrency || 2
 const POLL_MS = 500;
 /** How long a relayer has to get a transaction onto the chain: longer than the 150 blocks it can land in. */
 const LANDED_MS = 90_000;
+/** How long the pool is still looked at once a relayer says it is done, or says nothing at all. */
+const SETTLE_MS = 10_000;
+/** While a relayer is sending, the pool itself is asked only every so many looks. */
+const LOOK_EVERY = 5;
+/** How far the clock of this device may be from the network's. */
+const CLOCKS_MS = 60_000;
+/** A transaction the wallet has signed is good for 150 blocks, about a minute; the rest is margin. */
+const SIGNED_MS = 180_000;
+/** A relayer's node can have an envelope a moment before the one this page asks. */
+const ENVELOPE_LOOKS = 4;
 
 /** A deposit checks one proof and takes the money; the notes are hashed later, by whoever sends `advance`. */
 const DEPOSIT_UNITS = 700_000;
@@ -232,8 +250,19 @@ export async function openSolanaPool(
     scanner: counted,
     prover,
     holds: await store.loadHolds(),
-    onHoldsChange: (holds) => void store.saveHolds(holds).catch(() => undefined),
+    onHoldsChange: (holds) => saveHolds(holds),
   });
+  /** Until when a note is held for a transaction the wallet pays for: null while the wallet has yet to sign it. */
+  const signedUntil = new Map<bigint, bigint | null>();
+  /** What a later visit has to know. One the wallet never signed can't be sent, so its notes are free again by then. */
+  const saveHolds = (holds: Holds) => {
+    const kept = [...holds].flatMap(([nullifier, deadline]) => {
+      const until = signedUntil.get(nullifier);
+      if (until === null) return [];
+      return [[nullifier, until !== undefined && until < deadline ? until : deadline] as const];
+    });
+    void store.saveHolds(new Map(kept)).catch(() => undefined);
+  };
 
   const known = (token: LocalToken) => {
     const at = tokens[token];
@@ -264,13 +293,18 @@ export async function openSolanaPool(
   const confirmKeys = () => (keysChecked() ? Promise.resolve() : root.confirm(() => closed));
 
   const settling = (token?: LocalToken) =>
-    counted.moves(token && assetOf(token)) ||
+    counted.moves(token === undefined ? undefined : assetOf(token)) ||
     counted
       .notes()
       .some((n) => builder.holds.has(n.nullifier) && (!token || n.note.assetId === assetOf(token)));
 
   const readable = (e: unknown): Error => {
-    if (e instanceof NotPossibleError || e instanceof FeeNoteShort || e instanceof RejectedError)
+    if (
+      e instanceof NotPossibleError ||
+      e instanceof FeeNoteShort ||
+      e instanceof RejectedError ||
+      e instanceof UnsettledError
+    )
       return e;
     if (e instanceof FeeNoteError)
       return new FeeNoteShort(
@@ -296,10 +330,7 @@ export async function openSolanaPool(
     const refused = e instanceof SolanaRelayError ? Number(e.reason) : programError(e);
     if (refused !== undefined && SOLANA_ERRORS[refused])
       return new Error(SOLANA_ERRORS[refused], { cause: e });
-    if (e instanceof SolanaRelayError)
-      return new Error(`The relayer did not send it: ${e.message}. Nothing was sent.`, {
-        cause: e,
-      });
+    if (e instanceof SolanaRelayError) return new Error(relayRefusal(e.code), { cause: e });
     if (e instanceof TransactionExpiredError)
       return new Error('The network did not take it in time. Nothing was sent.', { cause: e });
     if (e instanceof SolanaNodeError)
@@ -331,69 +362,71 @@ export async function openSolanaPool(
     }
   };
 
-  /** What a relayer asks for one transaction, in the units of `token`; null when it takes no fee in it. */
-  const feeIn = (token: LocalToken, fee: bigint): DirectFee | null => {
-    if (fee === 0n) return null;
-    const asked = solanaRelayers()
-      .find((r) => r.fees.get(zeroAddress)?.transaction === fee)
-      ?.fees.get(tokenAddress(token));
-    if (asked) return { direct: asked.transaction };
-    return token === NATIVE ? { direct: fee } : null;
-  };
-
   /** Whether a wallet already has what it needs to be paid, by wallet and token; asked before the form is sent. */
   const ready = new Map<string, boolean>();
   const readyKey = (to: string, token: LocalToken) => `${to}:${token}`;
   const readRecipient = async (to: string, token: LocalToken): Promise<string | null> => {
-    let address: SolanaAddress;
-    try {
-      address = fromBase58(to.trim());
-    } catch {
-      return SOLANA_ADDRESS_HINT.format;
-    }
-    // Money sent to a token or a program is lost. The system program owns every wallet, and also what a wallet with
-    // several owners keeps its money in, whose address has no key. A new wallet is not there yet.
-    const holder = await rpc.account(address, { offset: 0, length: 0 });
-    if (holder && holder.owner !== SYSTEM_PROGRAM) return SOLANA_ADDRESS_HINT.program;
-    if (!holder && !isOnCurve(address)) return SOLANA_ADDRESS_HINT.notWallet;
-    if (token === NATIVE) return null;
-    const at = tokenAccountOf(address, tokenAddress(token), TOKEN_PROGRAM);
+    const problem = await walletProblem(rpc, to);
+    if (problem || token === NATIVE) return problem;
+    const at = tokenAccountOf(fromBase58(to.trim()), tokenAddress(token), TOKEN_PROGRAM);
     ready.set(readyKey(to.trim(), token), (await rpc.account(at)) !== null);
     return null;
   };
-  /** The relayer makes a missing token account and is paid for it, in the token. */
-  const accountFee = (to: string | undefined, token: LocalToken, fee: bigint) => {
-    if (fee === 0n || !to || ready.get(readyKey(to.trim(), token)) !== false) return 0n;
-    return (
-      solanaRelayers()
-        .find((r) => r.fees.get(zeroAddress)?.transaction === fee)
-        ?.fees.get(tokenAddress(token))?.tokenAccount ?? 0n
-    );
+
+  /** What a relayer asks for one action: as it stood at the press, or as it stands for a form still being filled in. */
+  const termsOf = (
+    fees: SolanaRelayer['fees'] | undefined,
+    fee = fees?.get(zeroAddress)?.transaction ?? 0n,
+  ) => {
+    /** For one transaction, in the units of `token`; null when it takes no fee in it. */
+    const feeIn = (token: LocalToken): DirectFee | null => {
+      if (fee === 0n) return null;
+      const asked = fees?.get(tokenAddress(token));
+      if (asked) return { direct: asked.transaction };
+      return token === NATIVE ? { direct: fee } : null;
+    };
+    /** It makes a missing token account and is paid for it, in the token. */
+    const accountFee = (to: string | undefined, token: LocalToken) => {
+      if (fee === 0n || !to || ready.get(readyKey(to.trim(), token)) !== false) return 0n;
+      return fees?.get(tokenAddress(token))?.tokenAccount ?? 0n;
+    };
+    /** Its fee as a proof pays it: from a note of its own, or out of `token`'s amount. */
+    const lane = (from: PaidFrom, token: LocalToken, extra = 0n): FeeLaneTerms | undefined => {
+      if (fee === 0n) return undefined;
+      if (from === 'note') return { relayerFee: fee };
+      const source = feeIn(token);
+      if (!source) throw new NotPossibleError(`No relayer takes its fee in ${token} right now.`);
+      return { relayerFee: fee, fromAmount: { direct: source.direct + extra } };
+    };
+    const plan = paymentPlanner<DirectFee>({
+      builder,
+      scanner: counted,
+      tokenAddress,
+      assetOf,
+      decimalsOf,
+      settling,
+      feeIn,
+      takenFor: (_fee, { direct }) => direct,
+    });
+    return {
+      fee,
+      accountFee,
+      feeIn,
+      lane,
+      plan: (kind: 'send' | 'withdraw', token: LocalToken, amount: bigint, to?: string) =>
+        plan(kind, token, amount, fee, kind === 'withdraw' ? accountFee(to, token) : 0n),
+    };
+  };
+  type Terms = ReturnType<typeof termsOf>;
+  const NO_RELAYER = termsOf(undefined);
+  /** As the relayer that asks `fee` lists them now. */
+  const termsNow = (fee: number) => {
+    const asked = lamports(fee);
+    if (asked === 0n) return NO_RELAYER;
+    const listed = solanaRelayers().find((r) => r.fees.get(zeroAddress)?.transaction === asked);
+    return termsOf(listed?.fees, asked);
   };
 
-  const planPayment = paymentPlanner<DirectFee>({
-    builder,
-    scanner: counted,
-    tokenAddress,
-    assetOf,
-    decimalsOf,
-    settling,
-    feeIn,
-    takenFor: (_fee, { direct }) => direct,
-  });
-
-  /** A relayer's terms, with its fee out of the amount where that is what pays it. */
-  const paidFrom = (
-    from: PaidFrom,
-    token: LocalToken,
-    terms: FeeLaneTerms | undefined,
-    extra = 0n,
-  ): FeeLaneTerms | undefined => {
-    if (!terms || from === 'note') return terms;
-    const source = feeIn(token, terms.relayerFee);
-    if (!source) throw new NotPossibleError(`No relayer takes its fee in ${token} right now.`);
-    return { ...terms, fromAmount: { direct: source.direct + extra } };
-  };
   const relayerFor = (relay: LocalRelay): SolanaRelayer => {
     const relayers = solanaRelayers();
     for (const { address } of relay.order) {
@@ -402,11 +435,16 @@ export async function openSolanaPool(
     }
     throw new Error('No relayer can send this now. Nothing was sent.');
   };
-  const firstFee = (relay: LocalRelay | null | undefined) => {
-    const first = relay?.order[0]?.address.toLowerCase();
-    const listed = solanaRelayers().find((r) => r.address === first);
-    return listed?.fees.get(zeroAddress)?.transaction ?? 0n;
+  /** Who sends an action, on the terms that were shown when it was pressed. More than that is only paid after a yes. */
+  const agreed = new WeakMap<LocalRelay, { relayer: SolanaRelayer; terms: Terms }>();
+  const agree = (relay: LocalRelay) => {
+    const relayer = relayerFor(relay);
+    const now = { relayer, terms: termsOf(relayer.fees) };
+    agreed.set(relay, now);
+    return now;
   };
+  const termsFor = (relay: LocalRelay | null | undefined) =>
+    relay ? (agreed.get(relay) ?? agree(relay)).terms : NO_RELAYER;
 
   const ahead = aheadSlot();
   type Payment = {
@@ -415,42 +453,34 @@ export async function openSolanaPool(
     token: LocalToken;
     amount: bigint;
   };
-  const buildPayment = (
-    { kind, to, token, amount }: Payment,
-    from: PaidFrom,
-    terms: FeeLaneTerms | undefined,
-    signal?: AbortSignal,
-  ) => {
-    const extra = kind === 'withdraw' ? accountFee(to, token, terms?.relayerFee ?? 0n) : 0n;
-    const relay = paidFrom(from, token, terms, extra);
+  const laneOf = ({ kind, to, token }: Payment, from: PaidFrom, terms: Terms) =>
+    terms.lane(from, token, kind === 'withdraw' ? terms.accountFee(to, token) : 0n);
+  const buildPayment = (p: Payment, relay: FeeLaneTerms | undefined, signal?: AbortSignal) => {
     const params = {
-      token: tokenAddress(token),
-      amount,
+      token: tokenAddress(p.token),
+      amount: p.amount,
       ...(relay && { relay }),
       ...(signal && { ahead: { signal } }),
     };
-    return kind === 'send'
-      ? builder.send({ ...params, to })
-      : builder.withdraw({ ...params, recipient: to });
+    return p.kind === 'send'
+      ? builder.send({ ...params, to: p.to })
+      : builder.withdraw({ ...params, recipient: p.to });
   };
-  const aheadKey = (p: Payment, from: PaidFrom, terms: FeeLaneTerms | undefined) =>
+  const paymentKey = (p: Payment) => [p.kind, p.to, p.token, p.amount].join();
+  const aheadKey = (p: Payment, relay: FeeLaneTerms | undefined) =>
     [
-      p.kind,
-      p.to,
-      p.token,
-      p.amount,
-      from,
-      terms?.relayerFee ?? 'wallet',
-      p.kind === 'withdraw' ? ready.get(readyKey(p.to, p.token)) : '',
+      paymentKey(p),
+      relay?.relayerFee ?? 'wallet',
+      relay?.fromAmount && 'direct' in relay.fromAmount ? relay.fromAmount.direct : '',
     ].join();
-  const provePayment = async (p: Payment, from: PaidFrom, terms: FeeLaneTerms | undefined) => {
-    const early = ahead.take(aheadKey(p, from, terms));
+  const provePayment = async (p: Payment, relay: FeeLaneTerms | undefined) => {
+    const early = ahead.take(aheadKey(p, relay));
     if (early) {
       if (!early.ready) onStage(stageNow);
       const tx = await early.tx.catch(() => null);
       if (tx && builder.hold(tx)) return tx;
     }
-    return buildPayment(p, from, terms);
+    return buildPayment(p, relay);
   };
   /** Builds and proves; the time covers note selection, encryption and the proof, as the user waits for it. */
   const timed = async (progress: Progress, build: () => Promise<PreparedTransaction>) => {
@@ -467,9 +497,26 @@ export async function openSolanaPool(
   };
 
   const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-  /** Whether the pool took a transaction in: its first note is spent. The pool's word, not the relayer's. */
+  /** Whether its first note is spent. Anybody can send a coin to that address; only the program makes it its own. */
   const isSpent = async (tx: PreparedTransaction) =>
-    (await rpc.account(accounts.spent(tx.nullifiers[0]))) !== null;
+    (await rpc.account(accounts.spent(tx.nullifiers[0]), { offset: 0, length: 0 }))?.owner ===
+    chain.program;
+  /**
+   * The signature under which the pool took a transaction in; null when it did not. The word of the pool, never of a
+   * relayer. Another payment can have spent the same note, so it is the transaction's own note that has to be there.
+   */
+  const landed = async (tx: PreparedTransaction): Promise<string | null> => {
+    if (!(await untilAnswered(() => isSpent(tx), asking))) return null;
+    for (const until = Date.now() + SETTLE_MS; ; await wait(POLL_MS)) {
+      await untilAnswered(() => counted.sync(), asking);
+      const signature = counted.signatureOf(tx.commitments[0]);
+      if (signature || Date.now() >= until) return signature ?? null;
+    }
+  };
+  const once = payOnce({
+    hasLanded: async (tx) => (await landed(tx)) !== null,
+    release: (tx) => builder.release(tx),
+  });
 
   /** The route of a swap, with the accounts its payload only counts. */
   const routes = new WeakMap<PreparedTransaction, SwapRoute>();
@@ -509,24 +556,42 @@ export async function openSolanaPool(
     return { address, payer: fromBase58(address), sign };
   };
   type PayingWallet = ReturnType<typeof paying>;
-  const wayOf = (relay: LocalRelay | null | undefined): Way<PayingWallet> =>
-    relay ? { relay } : { relay: null, wallet: paying() };
+  const wayOf = (relay: LocalRelay | null | undefined): Way<PayingWallet> => {
+    if (!relay) return { relay: null, wallet: paying() };
+    agree(relay);
+    return { relay };
+  };
   const fromOwnWallet = async (
     tx: PreparedTransaction,
     { payer, sign }: PayingWallet,
     progress: Progress,
-  ) =>
-    sendFromWallet(
-      {
-        rpc,
-        pool: accounts,
-        payer,
-        sign,
-        isPaid: () => untilAnswered(() => isSpent(tx), asking),
-        ...(await ownPayment(tx, payer)),
-      },
-      progress,
-    );
+  ) => {
+    const holdUntil = (until: bigint | null) => {
+      for (const { nullifier } of tx.spends) signedUntil.set(nullifier, until);
+      saveHolds(builder.holds);
+    };
+    holdUntil(null);
+    try {
+      return await sendFromWallet(
+        {
+          rpc,
+          pool: accounts,
+          payer,
+          sign: async (transactions) => {
+            const signed = await sign(transactions);
+            holdUntil(BigInt(Math.floor((Date.now() + SIGNED_MS) / 1000)));
+            once.handOver(tx, Date.now() + SIGNED_MS);
+            return signed;
+          },
+          landed: () => landed(tx),
+          ...(await ownPayment(tx, payer)),
+        },
+        progress,
+      );
+    } finally {
+      for (const { nullifier } of tx.spends) signedUntil.delete(nullifier);
+    }
+  };
   const sendOwn = async (
     progress: Progress,
     build: () => Promise<PreparedTransaction>,
@@ -549,6 +614,52 @@ export async function openSolanaPool(
     }
   };
 
+  /** Waits for the pool to have what a relayer was given; null when it is given up. */
+  const arrival = async (tx: PreparedTransaction, relay: SolanaRelay, first: SolanaJob | null) => {
+    let job = first;
+    let until = Date.now() + (job ? LANDED_MS : SETTLE_MS);
+    for (let round = 1; ; round++) {
+      const isSending = job?.status === 'sending';
+      if (!isSending || round % LOOK_EVERY === 0) {
+        const signature = await landed(tx);
+        if (signature || Date.now() >= until) return { signature, job };
+      }
+      await wait(POLL_MS);
+      if (!job || !isSending) continue;
+      const last = job;
+      job = await relay.job(last.id).catch(() => last);
+      // What it says is over can still be on its way to the node this page asks.
+      if (job.status !== 'sending') until = Math.min(until, Date.now() + SETTLE_MS);
+    }
+  };
+  /** After a relayer turned a fee down: whether it lists a higher one by now, and the person pays that. */
+  const paysMore = async (relay: LocalRelay, tx: PreparedTransaction) => {
+    const before = termsFor(relay);
+    await loadSolanaRelayers().catch(() => undefined);
+    const { relayer, terms } = agree(relay);
+    const token = tx.extData.feeFromAmount
+      ? tokenOf(decodePayload(hexToBytes(tx.data)).mint)
+      : NATIVE;
+    const [was, asks] = [before, terms].map((t) => (token && t.feeIn(token)?.direct) ?? 0n) as [
+      bigint,
+      bigint,
+    ];
+    if (!token || asks <= was) return false;
+    const shown = (fee: bigint) => fromUnits(fee, decimalsOf(token));
+    const isFine = await relay.confirmFeeIncrease({
+      previousFee: shown(was),
+      newFee: shown(asks),
+      token,
+      relayer: shortAddress(relayer),
+    });
+    if (isFine) return true;
+    throw new NotPossibleError('Stopped before a higher fee. Nothing was sent.');
+  };
+  const shortAddress = ({ address }: SolanaRelayer) => {
+    const text = toBase58(address);
+    return `${text.slice(0, 6)}…${text.slice(-4)}`;
+  };
+
   const runOne = (
     progress: Progress,
     build: (relay?: FeeLaneTerms) => Promise<PreparedTransaction>,
@@ -556,49 +667,44 @@ export async function openSolanaPool(
   ): Promise<Sent> =>
     throughSilence(progress, async () => {
       if (!way.relay) return sendOwn(progress, build, way.wallet);
-      const relayer = relayerFor(way.relay);
-      const fee = relayer.fees.get(zeroAddress)!.transaction;
-      const { tx, proofSeconds } = await timed(progress, () => build({ relayerFee: fee }));
-      const shown = toBase58(relayer.address);
-      progress(`Sending through relayer ${shown.slice(0, 6)}…${shown.slice(-4)}`);
-      let job: SolanaJob;
-      try {
-        job = await relayer.relay.send(tx.data, routes.get(tx)?.accounts);
-      } catch (e) {
-        // An answer that got lost says nothing: the relayer may have sent it. The pool knows.
-        if (!(e instanceof SolanaRelayError)) await wait(3_000);
-        if (e instanceof SolanaRelayError || !(await isSpent(tx).catch(() => true))) {
-          builder.release(tx);
-          await counted.sync().catch(() => undefined);
-          throw readable(e);
+      for (;;) {
+        const { relayer, terms } = agreed.get(way.relay) ?? agree(way.relay);
+        const { tx, proofSeconds } = await timed(progress, () => build({ relayerFee: terms.fee }));
+        progress(`Sending through relayer ${shortAddress(relayer)}`);
+        once.handOver(tx, Number(tx.extData.deadline) * 1000 + CLOCKS_MS);
+        let first: SolanaJob | null = null;
+        try {
+          first = await relayer.relay.send(tx.data, routes.get(tx)?.accounts);
+        } catch (e) {
+          if (e instanceof SolanaRelayError) {
+            builder.release(tx);
+            if (e.code === 'fee_too_low' && (await paysMore(way.relay, tx))) continue;
+            await counted.sync().catch(() => undefined);
+            throw readable(e);
+          }
+          // An answer that got lost says nothing: the relayer may have sent it. The pool knows.
         }
-        throw new Error(
-          'The relayer went quiet, and your transaction may still go through. Look at your balance in a minute before you try again.',
-          { cause: e },
-        );
+        progress('Waiting for the network');
+        const { signature, job } = await arrival(tx, relayer.relay, first);
+        if (!signature) throw notArrived(tx, job);
+        return {
+          proofSeconds,
+          txHash: signature,
+          relayer: toBase58(relayer.address),
+          proofs: 1,
+          tx,
+        };
       }
-      progress('Waiting for the network');
-      const until = Date.now() + LANDED_MS;
-      while (job.status === 'sending' && Date.now() < until) {
-        await wait(POLL_MS);
-        const last = job;
-        job = await relayer.relay.job(last.id).catch(() => last);
-      }
-      if (job.status !== 'landed' && !(await untilAnswered(() => isSpent(tx), asking))) {
-        builder.release(tx);
-        throw new Error(
-          `The network did not take it: ${job.error?.message ?? 'it came too late'}. Nothing was sent.`,
-        );
-      }
-      return {
-        proofSeconds,
-        // Solana writes both in base58, which is how they are shown and looked up everywhere outside the proof.
-        txHash: job.signature ?? '',
-        relayer: shown,
-        proofs: 1,
-        tx,
-      };
     });
+  /** Its notes stay held: whatever the relayer says, it can still send it. */
+  const notArrived = (tx: PreparedTransaction, job: SolanaJob | null) => {
+    const spent = counted.notes({ includeSpent: true }).filter((n) => n.spent);
+    const taken = new Set(spent.map((n) => n.nullifier));
+    if (tx.spends.some((n) => taken.has(n.nullifier)))
+      return new NotPossibleError(POOL_ERRORS.NullifierAlreadySpent);
+    const why = job?.reason === undefined ? undefined : SOLANA_ERRORS[Number(job.reason)];
+    return new UnsettledError(why ?? NOT_ARRIVED, tx);
+  };
 
   const { pay, followUp } = paymentSteps({
     chain: { id: 'solana', name: NAME },
@@ -608,10 +714,26 @@ export async function openSolanaPool(
     builder,
     runOne,
     planned,
-    fromAmount: (token, terms) => Promise.resolve(paidFrom('amount', token, terms)),
+    fromAmount: (token, _terms, { relay }) =>
+      Promise.resolve(termsFor(relay).lane('amount', token)),
     payingNow: paying,
     isClosed: () => closed,
   });
+
+  /** What a relayer says it wrote down, once it is there as it should be. With anything else the wallet does it alone. */
+  const checkedEnvelope = async (payload: Hex) => {
+    const said = await writtenByRelayer(payload);
+    for (let look = 0; said && look < ENVELOPE_LOOKS; look++) {
+      if (look > 0) await wait(POLL_MS);
+      const account = await rpc.account(said.address).catch(() => null);
+      if (!account || account.owner !== chain.program) continue;
+      const { writer, pool, payload: written } = readEnvelope(account.data);
+      const isOurs =
+        writer === said.writer && pool === chain.pool && bytesToHex(written) === payload;
+      return isOurs ? said : null;
+    }
+    return null;
+  };
 
   /**
    * The wallet's own transaction, small enough for every wallet: it points at the deposit the relayer wrote down. When
@@ -620,7 +742,7 @@ export async function openSolanaPool(
   const sendDeposit = async (tx: PreparedTransaction, from: PayingWallet, progress: Progress) => {
     progress('Preparing the deposit');
     const { payer } = from;
-    const envelope = await writtenByRelayer(tx.data);
+    const envelope = await checkedEnvelope(tx.data);
     if (!envelope) {
       const { signature } = await fromOwnWallet(tx, from, progress);
       return { txHash: signature, sender: from.address };
@@ -661,8 +783,15 @@ export async function openSolanaPool(
         throw solanaRefusal(e);
       });
     progress('Waiting for the network');
-    const { signature } = await sendAndConfirm(rpc, signed!, lastValidBlockHeight);
-    return { txHash: signature, sender: from.address };
+    const sent = await sendAndConfirm(rpc, signed!, lastValidBlockHeight).catch(
+      async (e: unknown) => {
+        // Before anybody is told that nothing was sent, the pool is asked.
+        const signature = await landed(tx);
+        if (!signature) throw e;
+        return { signature };
+      },
+    );
+    return { txHash: sent.signature, sender: from.address };
   };
 
   const deposits: Deposits = {
@@ -692,6 +821,27 @@ export async function openSolanaPool(
       return { block: info.slot, gas: fromUnits(info.fee, SOL_DECIMALS) };
     },
   };
+
+  const merge = (token: LocalToken, amount: bigint, relay: FeeLaneTerms | undefined) =>
+    builder.merge({ token: tokenAddress(token), amount, ...(relay && { relay }) });
+  const onlyOnce = <T>(progress: Progress, payment: string, pay: (own: Own) => Promise<T>) =>
+    throughSilence(progress, () => once.run(payment, pay));
+  const payOut = (
+    payment: Payment,
+    progress: Progress,
+    relay: LocalRelay | null | undefined,
+    way: Way<PayingWallet>,
+  ) =>
+    onlyOnce(progress, paymentKey(payment), (own) =>
+      pay(
+        progress,
+        () => termsFor(relay).plan(payment.kind, payment.token, payment.amount, payment.to),
+        ({ needs, from }) => merge(payment.token, needs, termsFor(relay).lane(from, payment.token)),
+        async ({ from }) =>
+          own(await provePayment(payment, laneOf(payment, from, termsFor(relay)))),
+        way,
+      ),
+    );
 
   /** What the exchange pays for `amountIn`, at the price it always has. */
   const exchangeOut = (from: LocalToken, to: LocalToken, amountIn: bigint) => {
@@ -732,12 +882,12 @@ export async function openSolanaPool(
   };
 
   /** What reaches the exchange of an amount entered: the Moor fee and the relayer's come out first. */
-  const tradedOf = (from: LocalToken, entered: bigint, fee: bigint) =>
-    entered - swapFeeOf(entered) - (feeIn(from, fee)?.direct ?? 0n);
-  const tradeOf = (p: LocalSwapParams, fee: bigint) => {
+  const tradedOf = (from: LocalToken, entered: bigint, terms: Terms) =>
+    entered - swapFeeOf(entered) - (terms.feeIn(from)?.direct ?? 0n);
+  const tradeOf = (p: LocalSwapParams, terms: Terms) => {
     const amount = spendUnits(p.from, p.amount);
-    const source = feeIn(p.from, fee);
-    const traded = tradedOf(p.from, amount, fee);
+    const source = terms.feeIn(p.from);
+    const traded = tradedOf(p.from, amount, terms);
     if (traded <= 0n) throw new NotPossibleError('This swap can’t cover the relayer fee');
     const call = exchangeRoute(p.from, p.to, traded);
     return {
@@ -749,13 +899,15 @@ export async function openSolanaPool(
         minOut: p.minOut,
         route: { call },
         recipients: p.recipients.map((r) => ({ to: r.to.trim(), amount: units(p.to, r.amount) })),
-        ...(fee > 0n && { relay: { relayerFee: fee, ...(source && { fromAmount: source }) } }),
+        ...(terms.fee > 0n && {
+          relay: { relayerFee: terms.fee, ...(source && { fromAmount: source }) },
+        }),
       },
     };
   };
-  const planTrade = (p: LocalSwapParams, fee: bigint): SwapPlan & { mergesFrom: PaidFrom } => ({
-    ...builder.planSwap(tradeOf(p, fee).params),
-    mergesFrom: feeIn(p.from, fee) ? 'amount' : 'note',
+  const planTrade = (p: LocalSwapParams, terms: Terms): SwapPlan & { mergesFrom: PaidFrom } => ({
+    ...builder.planSwap(tradeOf(p, terms).params),
+    mergesFrom: terms.feeIn(p.from) ? 'amount' : 'note',
   });
 
   /** An empty account has to be left with the rent of one, or the network refuses the payment. */
@@ -771,8 +923,13 @@ export async function openSolanaPool(
   // Every token here has its name already, so nothing has to be looked up before a change is shown.
   const lookout = lookOut(counted, { readsAhead: true, onChange: () => Promise.resolve() });
 
-  const planOf = (kind: 'send' | 'withdraw', token: LocalToken, amount: string, relayFee: number) =>
-    planned(() => planPayment(kind, token, spendUnits(token, amount), lamports(relayFee)));
+  const planOf = (
+    kind: 'send' | 'withdraw',
+    token: LocalToken,
+    amount: string,
+    relayFee: number,
+    to?: string,
+  ) => planned(() => termsNow(relayFee).plan(kind, token, spendUnits(token, amount), to));
 
   opened = true;
   onSilent = () => undefined;
@@ -810,7 +967,7 @@ export async function openSolanaPool(
       if (closed) throw new Error('This private balance was closed.');
       return moved;
     },
-    hasScanned: (block: number) => scanner.next > BigInt(block),
+    hasScanned: (block: number) => counted.hasScanned(BigInt(block)),
     isCounted: (block: number) => counted.isCounted(BigInt(block)),
     isSettling: () => counted.moves(),
     scannedTo: () => Number(scanner.next) - 1,
@@ -833,7 +990,7 @@ export async function openSolanaPool(
       if (!tokens[token]) return 0;
       const balance = counted.balance(assetOf(token));
       const count = counted.notes().filter((n) => n.note.assetId === assetOf(token)).length;
-      const each = feeIn(token, lamports(relayFee))?.direct ?? 0n;
+      const each = termsNow(relayFee).feeIn(token)?.direct ?? 0n;
       const payers = BigInt(Math.max(count - 2, 0) + (kind === 'send' ? 1 : 0));
       // The pool keeps 0.15% of what leaves it, the relayer's part included, so a little more than the fee is left.
       const reserve = (each * payers * 1_002n) / 1_000n + payers;
@@ -842,7 +999,8 @@ export async function openSolanaPool(
     quoteSwap: (from, to, amount, relayFee = 0): Promise<LocalQuote | null> => {
       if (!chain.exchange || from === to) return Promise.resolve(null);
       const entered = spendUnits(from, amount);
-      const traded = tradedOf(from, entered, lamports(relayFee));
+      const terms = termsNow(relayFee);
+      const traded = tradedOf(from, entered, terms);
       if (traded <= 0n) return Promise.resolve(null);
       const amountOut = exchangeOut(from, to, traded);
       return Promise.resolve({
@@ -850,14 +1008,14 @@ export async function openSolanaPool(
         out: fromUnits(amountOut, decimalsOf(to)),
         swapFee: fromUnits(swapFeeOf(entered), decimalsOf(from)),
         route: null,
-        paysRelayer: feeIn(from, lamports(relayFee)) !== null,
+        paysRelayer: terms.feeIn(from) !== null,
       });
     },
     planSwap: (params, relayFee = 0): LocalSwapPlan =>
       planned(() => {
-        const fee = lamports(relayFee);
-        const plan = planTrade(params, fee);
-        const own = feeIn(params.from, fee);
+        const terms = termsNow(relayFee);
+        const plan = planTrade(params, terms);
+        const own = terms.feeIn(params.from);
         const onTop = fromUnits((own?.direct ?? 0n) * BigInt(plan.merges), decimalsOf(params.from));
         return {
           inRoute: own !== null,
@@ -878,97 +1036,69 @@ export async function openSolanaPool(
       onStep?: (step: SwapStep) => void,
     ): Promise<Done> => {
       const way = wayOf(relay);
-      const fee = firstFee(relay);
-      const { tx, ...done } = await pay(
-        progress,
-        () => planTrade(params, fee),
-        ({ needs, mergesFrom }, terms) => {
-          const paid = paidFrom(mergesFrom, params.from, terms);
-          return builder.merge({
-            token: tokenAddress(params.from),
-            amount: needs,
-            ...(paid && { relay: paid }),
-          });
-        },
-        async (_plan, terms) => {
-          onStep?.({ phase: 'swap', index: 1, total: 1 });
-          const trade = tradeOf(params, terms?.relayerFee ?? 0n);
-          const made = await builder.swap(trade.params);
-          routes.set(made, trade.call);
-          return made;
-        },
-        way,
-        onStep,
+      const terms = () => termsFor(relay);
+      const { from, to, amount, recipients } = params;
+      const payment = ['swap', from, to, amount, ...recipients.flatMap((r) => [r.to, r.amount])];
+      const { tx, ...done } = await onlyOnce(progress, payment.join(), (own) =>
+        pay(
+          progress,
+          () => planTrade(params, terms()),
+          ({ needs, mergesFrom }) => merge(from, needs, terms().lane(mergesFrom, from)),
+          async () => {
+            onStep?.({ phase: 'swap', index: 1, total: 1 });
+            const trade = tradeOf(params, terms());
+            const made = own(await builder.swap(trade.params));
+            routes.set(made, trade.call);
+            return made;
+          },
+          way,
+          onStep,
+        ),
       );
-      return followUp(tx, params.to, done, progress, way, onStep);
+      return followUp(tx, to, done, progress, way, onStep);
     },
     planSend: (token, amount, relayFee = 0): LocalPlan =>
       localPlan(planOf('send', token, amount, relayFee)),
     planWithdraw: (token, amount, relayFee = 0, to?: string): LocalPlan =>
-      planned(() => {
-        const fee = lamports(relayFee);
-        const extra = accountFee(to, token, fee);
-        return localPlan(planPayment('withdraw', token, spendUnits(token, amount), fee, extra));
-      }),
+      localPlan(planOf('withdraw', token, amount, relayFee, to)),
     proveAhead: (kind, to, token, amount, relay) => {
       ahead.drop();
       if (!relay) return;
       try {
         const payment = { kind, to: to.trim(), token, amount: spendUnits(token, amount) };
-        const fee = firstFee(relay);
-        const plan = planPayment(kind, token, payment.amount, fee, accountFee(to, token, fee));
+        const terms = termsOf(relayerFor(relay).fees);
+        const plan = terms.plan(kind, token, payment.amount, payment.to);
         if (plan.merges > 0) return;
-        const terms = { relayerFee: fee };
-        ahead.start(aheadKey(payment, plan.from, terms), (signal) =>
-          buildPayment(payment, plan.from, terms, signal),
-        );
+        const lane = laneOf(payment, plan.from, terms);
+        ahead.start(aheadKey(payment, lane), (signal) => buildPayment(payment, lane, signal));
       } catch {
         // The form says what is wrong with it, and so does the press.
       }
     },
     dropAhead: () => ahead.drop(),
     send: async (to, token, amount, progress, relay): Promise<Done> => {
-      const params = { token: tokenAddress(token), amount: spendUnits(token, amount) };
-      const way = wayOf(relay);
-      const fee = firstFee(relay);
-      const { tx: _tx, ...done } = await pay(
-        progress,
-        () => planPayment('send', token, params.amount, fee),
-        ({ needs, from }, terms) => {
-          const paid = paidFrom(from, token, terms);
-          return builder.merge({ ...params, amount: needs, ...(paid && { relay: paid }) });
-        },
-        ({ from }, terms) =>
-          provePayment({ kind: 'send', to: to.trim(), token, amount: params.amount }, from, terms),
-        way,
-      );
+      const payment = {
+        kind: 'send' as const,
+        to: to.trim(),
+        token,
+        amount: spendUnits(token, amount),
+      };
+      const { tx: _tx, ...done } = await payOut(payment, progress, relay, wayOf(relay));
       return done;
     },
     withdraw: async (recipient, token, amount, progress, relay): Promise<Done> => {
       const to = recipient.trim();
-      const params = { token: tokenAddress(token), amount: spendUnits(token, amount) };
+      const payment = { kind: 'withdraw' as const, to, token, amount: spendUnits(token, amount) };
       const way = wayOf(relay);
-      const fee = firstFee(relay);
       await throughSilence(progress, async () => {
         const problem = await untilAnswered(() => readRecipient(to, token), asking);
         if (problem) throw new NotPossibleError(problem);
-        const plan = planned(() =>
-          planPayment('withdraw', token, params.amount, fee, accountFee(to, token, fee)),
-        );
-        const taken = plan.from === 'amount' ? (feeIn(token, fee)?.direct ?? 0n) : 0n;
-        await checkRecipient(to, token, params.amount - taken);
+        const terms = termsFor(relay);
+        const plan = planned(() => terms.plan('withdraw', token, payment.amount, to));
+        const taken = plan.from === 'amount' ? (terms.feeIn(token)?.direct ?? 0n) : 0n;
+        await checkRecipient(to, token, payment.amount - moorFeeOf(payment.amount) - taken);
       });
-      const { tx, ...done } = await pay(
-        progress,
-        () => planPayment('withdraw', token, params.amount, fee, accountFee(to, token, fee)),
-        ({ needs, from }, terms) => {
-          const paid = paidFrom(from, token, terms);
-          return builder.merge({ ...params, amount: needs, ...(paid && { relay: paid }) });
-        },
-        ({ from }, terms) =>
-          provePayment({ kind: 'withdraw', to, token, amount: params.amount }, from, terms),
-        way,
-      );
+      const { tx, ...done } = await payOut(payment, progress, relay, way);
       const received = -tx.extData.extAmount - (tx.extData.feeFromAmount ?? 0n);
       return { ...done, received: fromUnits(received, decimalsOf(token)) };
     },

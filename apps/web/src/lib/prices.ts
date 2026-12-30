@@ -1,7 +1,8 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import { NETWORKS } from './onchain';
 import { ROBINHOOD_TOKENS, type RobinhoodSymbol } from './robinhoodTokens';
-import { setPrices, type ListedSymbol, type Symbol } from './market';
+import { priceOf, setPrices, type ListedSymbol, type Symbol } from './market';
+import { SOLANA_LISTED } from './bridge';
 
 /**
  * Live USD prices from the DefiLlama coins API (public, no key). The request carries only token ids, never a wallet address.
@@ -26,6 +27,8 @@ export const PRICE_IDS: Record<ListedSymbol, string> = {
 
 const PRICE_URL = `https://coins.llama.fi/prices/current/${[...new Set(Object.values(PRICE_IDS))].join(',')}`;
 const REFRESH_MS = 30_000;
+/** A swap does not wait longer than this to hear what a token is worth. */
+const TOKEN_TIMEOUT_MS = 4_000;
 
 /** 'unavailable': the feed never answered, so the app shows no dollar values rather than made-up ones. */
 export type PriceFeed = { status: 'loading' | 'live' | 'unavailable'; updatedAt: number | null };
@@ -70,6 +73,22 @@ const subscribe = (l: () => void) => {
     listeners.delete(l);
   };
 };
+
+/** A token on Solana by its address, for the swaps that end there (ADR-0058). Null when the feed does not know it. */
+export async function solanaTokenPrice(mint: string): Promise<number | null> {
+  const listed = SOLANA_LISTED.find((t) => t.mint === mint);
+  const known = listed && priceOf(listed.symbol);
+  if (known) return known;
+  const id = `solana:${mint}`;
+  const res = await fetch(`https://coins.llama.fi/prices/current/${id}`, {
+    credentials: 'omit',
+    referrerPolicy: 'no-referrer',
+    signal: AbortSignal.timeout(TOKEN_TIMEOUT_MS),
+  });
+  const body = (await res.json()) as { coins?: Record<string, { price?: unknown }> };
+  const price = body.coins?.[id]?.price;
+  return typeof price === 'number' && price > 0 ? price : null;
+}
 
 /** Polls while the tab is visible; mount once near the root. Re-renders nothing by itself. */
 export function usePricePolling() {

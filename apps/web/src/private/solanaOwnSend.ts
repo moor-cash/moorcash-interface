@@ -1,5 +1,6 @@
 import {
   LEGACY_TRANSACTION_BYTES,
+  QUEUE_LENGTH,
   TransactionExpiredError,
   SolanaRpcError,
   TREE_HEAD_BYTES,
@@ -29,8 +30,8 @@ type OwnSend = {
   pool: PoolAccounts;
   payer: SolanaAddress;
   sign: SolanaWallet['sign'];
-  /** The pool's own word on whether the payment went through. */
-  isPaid: () => Promise<boolean>;
+  /** The transaction that made the payment, by the pool's own word; null when none has. */
+  landed: () => Promise<string | null>;
   payload: Uint8Array;
   /** What the payment needs first, in the same transaction. */
   before: readonly Instruction[];
@@ -70,7 +71,7 @@ export const sol = (lamports: bigint) => (Number(lamports) / 1e9).toFixed(4).rep
  * that empties the envelope again, which is only sent if the payment fails.
  */
 export async function sendFromWallet(
-  { rpc, pool, payer, sign, isPaid, payload, before, beforeCost, deposits = 0n, pay }: OwnSend,
+  { rpc, pool, payer, sign, landed, payload, before, beforeCost, deposits = 0n, pay }: OwnSend,
   progress: (text: string) => void,
 ): Promise<{ signature: string; settled: Promise<void> }> {
   const nonce = crypto.getRandomValues(new BigUint64Array(1))[0]!;
@@ -102,7 +103,8 @@ export async function sendFromWallet(
     rpc.account(pool.ref.tree, { offset: 0, length: TREE_HEAD_BYTES }),
   ]);
   const tree = readTree(head!.data);
-  const waiting = Number(tree.queued - tree.rootLeaves);
+  // No more than the queue holds, whatever a node says of it: each is one more signature for the wallet.
+  const waiting = Math.min(Number(tree.queued - tree.rootLeaves), QUEUE_LENGTH);
   const advances = ADVANCES + Math.ceil(waiting / HASHES_PER_ADVANCE);
   const needed =
     envelopeRent +
@@ -144,17 +146,20 @@ export async function sendFromWallet(
       Uint8Array,
       ...Uint8Array[],
     ];
+    let signature: string | null = signatureText(bytesToHex(firstSignature(payment)));
     try {
       await Promise.all(written.map(land));
       await land(payment);
     } catch (e) {
-      if (isLate(e) && ask < ASKS && !(await isPaid())) continue;
+      signature = await landed();
+      if (!signature && isLate(e) && ask < ASKS) continue;
       // Emptying the envelope gives its rent back, and settles it: a payment still on its way finds nothing to pay with.
-      await land(close).catch(() => undefined);
-      if (!(await isPaid())) throw e;
+      if (!signature) await land(close).catch(() => undefined);
+      signature ??= await landed();
+      if (!signature) throw e;
     }
     return {
-      signature: signatureText(bytesToHex(firstSignature(payment))),
+      signature,
       settled: Promise.allSettled(hashing.map(land)).then(() => undefined),
     };
   }

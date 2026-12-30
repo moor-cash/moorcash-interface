@@ -12,3 +12,29 @@ export const SOLANA_ERRORS: Readonly<Record<number, string>> = {
   98: POOL_ERRORS['Too little received']!,
   100: 'The pool is busy for a moment. Try again.',
 };
+
+/** For a payment nobody can say the end of. Trying again is safe: the second try spends the same notes. */
+export const NOT_ARRIVED =
+  'This did not arrive in time, and it still may. You can try again: only one of the two can go through.';
+
+const FROM_WALLET = 'You can send it from your wallet, which then shows as the sender.';
+
+/** Why a relayer turned a transaction down, by its code. Its own words are never shown: they could say anything. */
+export function relayRefusal(code: string): string {
+  switch (code) {
+    case 'fee_too_low':
+      return 'The relayer asks for more than the fee you saw. Nothing was sent. Try again.';
+    case 'deadline_too_soon':
+      return 'The clock on this device is wrong. Nothing was sent. Set the clock, then try again.';
+    case 'conflict':
+      return 'A payment with the same funds is already on its way. Look at your balance in a minute.';
+    case 'rate_limited':
+      return 'The relayer is busy. Nothing was sent. Try again in a minute.';
+    case 'unsupported_transaction':
+      return `The relayer does not send this kind of payment. Nothing was sent. ${FROM_WALLET}`;
+    case 'simulation_failed':
+      return 'The pool would refuse this now. Nothing was sent. Try again in a moment.';
+    default:
+      return `The relayer cannot send anything right now. Nothing was sent. ${FROM_WALLET}`;
+  }
+}

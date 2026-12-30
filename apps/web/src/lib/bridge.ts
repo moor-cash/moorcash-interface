@@ -1,17 +1,24 @@
+import { hexToBytes, isHex } from 'viem';
 import type { Address, Hex } from 'viem';
 
 /**
- * The bridge that carries a swap to Solana (ADR-0058), as this page asks it: what it would pay for an amount, and
- * whether an order has arrived. It never learns which private balance is asking.
+ * The bridge that carries a swap to Solana (ADR-0058), as this page asks it: what it would pay for an amount, and how an
+ * order nobody fills is cancelled. It never learns which private balance is asking. What became of an order is read from
+ * the chains instead (private/bridgeOrders.ts).
  */
 const API =
   (import.meta.env.DEV && String(import.meta.env.VITE_MOOR_BRIDGE_API ?? '')) ||
   'https://dln.debridge.finance/v1.0';
+/** Where the bridge's program on Solana is read. */
+export const BRIDGE_NODES: readonly string[] =
+  import.meta.env.DEV && import.meta.env.VITE_MOOR_BRIDGE_NODE
+    ? [String(import.meta.env.VITE_MOOR_BRIDGE_NODE)]
+    : ['https://solana-rpc.publicnode.com', 'https://solana.api.pocket.network'];
 /** The bridge's own number for Solana, which has no chain id. */
 const SOLANA = 7565164;
 const TIMEOUT_MS = 15_000;
-/** The error it gives for an order it has not seen yet, which one placed a moment ago is. */
-const UNKNOWN_ORDER = 'UNKNOWN_ORDER';
+/** A swap that loses more of its value than this is asked about once more (ADR-0058 S4). */
+export const BIG_LOSS = 0.05;
 const TOO_LITTLE = 'ERROR_LOW_GIVE_AMOUNT';
 const NOT_A_TOKEN = 'NOT_A_TOKEN';
 const TOO_LITTLE_TEXT = 'Too little to send to Solana';
@@ -120,23 +127,11 @@ export async function bridgeQuote({
   };
 }
 
-/** `cancelled` while the money is on its way back, `returned` once it is at the order's own address again. */
-export type OrderState = 'open' | 'arrived' | 'cancelled' | 'returned';
-const STATES: Record<string, OrderState> = {
-  Created: 'open',
-  Fulfilled: 'arrived',
-  SentUnlock: 'arrived',
-  ClaimedUnlock: 'arrived',
-  OrderCancelled: 'cancelled',
-  SentOrderCancel: 'cancelled',
-  ClaimedOrderCancel: 'returned',
-};
-
-export async function orderState(orderId: Hex): Promise<OrderState> {
-  const body = await ask(`/dln/order/${orderId}/status`);
-  if (typeof body.errorId === 'string') {
-    if (body.errorId === UNKNOWN_ORDER) return 'open';
-    throw new Error(`The bridge did not say where the order is (${body.errorId}).`);
-  }
-  return STATES[String(body.status)] ?? 'open';
+/** The transaction on Solana that cancels an order, for the order's own key to sign once it has been checked. */
+export async function cancelTransaction(orderId: Hex): Promise<Uint8Array> {
+  const body = await ask(`/dln/order/${orderId}/cancel-tx`);
+  if (typeof body.errorId === 'string')
+    throw new Error(`The bridge would not cancel the order (${body.errorId}).`);
+  if (!isHex(body.data)) throw new Error('The bridge did not say how to cancel the order.');
+  return hexToBytes(body.data);
 }

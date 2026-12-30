@@ -13,6 +13,8 @@ import type { Deposits, Done, LocalPool, LocalRelay, LocalToken } from '../priva
 export type FeeAsk = {
   previousFee: number;
   newFee: number;
+  /** What the fee is paid in, when that is not the chain's own coin. */
+  token?: LocalToken;
   relayer: string;
   answer: (yes: boolean) => void;
 };

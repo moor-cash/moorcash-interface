@@ -2,8 +2,8 @@ import { formatUnits } from 'viem';
 
 /** Decimal input text to base units, without going through floating point. */
 export function toUnits(text: string, decimals: number) {
-  const [whole = '0', frac = ''] = text.trim().split('.');
-  if (!/^\d*$/.test(whole) || !/^\d*$/.test(frac)) return 0n;
+  const [whole = '0', frac = '', ...more] = text.trim().split('.');
+  if (more.length > 0 || !/^\d*$/.test(whole) || !/^\d*$/.test(frac)) return 0n;
   return BigInt((whole || '0') + frac.slice(0, decimals).padEnd(decimals, '0'));
 }
 

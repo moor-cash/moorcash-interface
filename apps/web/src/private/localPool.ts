@@ -51,7 +51,8 @@ import {
   type Hex,
   type PublicClient,
 } from 'viem';
-import { NO_ROUTE, TOO_LARGE } from '../lib/market';
+import { NO_ROUTE, TOO_LARGE, priceOf } from '../lib/market';
+import { solanaTokenPrice } from '../lib/prices';
 import { silentLine, unanswered, untilAnswered } from '../lib/keepAsking';
 import { nodes } from '../lib/nodes';
 import { matchWalletChain, nodesOf, type Eip1193 } from '../lib/onchain';
@@ -282,6 +283,8 @@ export type LocalRelay = {
   confirmFeeIncrease: (increase: {
     previousFee: number;
     newFee: number;
+    /** What the fee is paid in, when that is not the chain's own coin. */
+    token?: LocalToken;
     relayer: string;
   }) => Promise<boolean>;
 };
@@ -1207,6 +1210,9 @@ export async function openLocalPool(
   const toSolana = chain.solanaOrders
     ? (await import('./solanaOrders')).solanaOrdering({
         chainId: chain.chainId,
+        solana: (await import('./bridgeOrders')).bridgeNode(),
+        usd: (token) => priceOf(token),
+        usdOnSolana: solanaTokenPrice,
         orders: {
           address: getAddress(chain.solanaOrders.address),
           accountImplementation: accountImplementationOf(getAddress(chain.solanaOrders.address)),

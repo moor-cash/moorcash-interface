@@ -141,6 +141,8 @@ function treeHead(rootLeaves: number, queued: number): Uint8Array {
 
 let node: Node;
 const sign = vi.fn();
+/** What the pool says the payment came in with. */
+const LANDED = 'by-the-pools-own-record';
 const said: string[] = [];
 
 const send = (overrides = {}) =>
@@ -150,7 +152,7 @@ const send = (overrides = {}) =>
       pool,
       payer: PAYER,
       sign,
-      isPaid: () => Promise.resolve(node.paid),
+      landed: () => Promise.resolve(node.paid ? LANDED : null),
       payload,
       before: [],
       beforeCost: 0n,

@@ -1,6 +1,7 @@
 import {
   IndexedDbStore,
   LEAST_SAVE_WORK,
+  MemoryStore,
   NodesDisagreeError,
   ScanIntegrityError,
   Scanner,
@@ -14,9 +15,11 @@ import {
 } from '@moor/shielded';
 import type {
   IndexedDbStoreOptions,
+  SaveMemory,
   ScannerOptions,
   ScanState,
   ShieldedKeys,
+  ShieldedStore,
   workerNoteFinder,
 } from '@moor/shielded';
 
@@ -37,10 +40,12 @@ interface Resuming {
   /** Whether a spare node answers now. Only the main one's word is enough to throw a scan away. */
   onSpare?: () => boolean;
   /** What a server has for this scan; null where there is none for it. */
-  server?: (store: IndexedDbStore) => Server | null;
+  server?: (store: ScanStore) => Server | null;
   /** What this shows may be wrong, or can no longer be brought up to date. Never called before `show`. */
   onDoubt: () => void;
 }
+
+type ScanStore = ShieldedStore & SaveMemory & Pick<IndexedDbStore, 'close'>;
 
 type Server = {
   list: NonNullable<ScannerOptions['list']>;
@@ -65,7 +70,7 @@ interface Opening extends Pick<Resuming, 'store' | 'onDoubt'> {
  */
 function fromServer(
   { keys, notes, chain, rpcUrl, onSaved }: Opening,
-  store: IndexedDbStore,
+  store: ScanStore,
 ): Server | null {
   if (!chain.sync || rpcUrl !== chain.rpc) return null;
   const { url, signers, worthFrom } = chain.sync;
@@ -93,14 +98,51 @@ function fromServer(
   };
 }
 
-async function attempt({ scan, store: options, server: serverFor, onDoubt }: Resuming) {
+/** What a browser says that has no room left, whichever way a store was told. */
+const isFull = (e: unknown): boolean => {
+  const { name, cause } = (e ?? {}) as { name?: unknown; cause?: unknown };
+  return name === 'QuotaExceededError' || (cause !== undefined && isFull(cause));
+};
+
+/** The saved scan, or none, to go on with in memory where the browser takes nothing more: only the next visit is slower. */
+async function inMemory(options: IndexedDbStoreOptions): Promise<ScanStore> {
+  let savedTo: number | undefined;
+  const store = Object.assign(new MemoryStore(), {
+    close: () => undefined,
+    loadSaved: () => Promise.resolve(savedTo),
+    saveSaved: (leaves: number) => Promise.resolve(void (savedTo = leaves)),
+  });
+  const saved = await IndexedDbStore.open(options).catch(() => undefined);
+  try {
+    const [state, mark, holds, leaves] = await Promise.all([
+      saved?.peek(),
+      saved?.loadMark(),
+      saved?.loadHolds(),
+      saved?.loadSaved(),
+    ]);
+    savedTo = leaves;
+    if (state) await store.replace(state);
+    if (mark) await store.saveMark(mark);
+    if (holds) await store.saveHolds(holds);
+  } catch {
+    // Then it is read from the chain.
+  } finally {
+    saved?.close();
+  }
+  return store;
+}
+
+async function attempt(
+  { scan, store: options, server: serverFor, onDoubt }: Resuming,
+  openStore: (options: IndexedDbStoreOptions) => Promise<ScanStore> = (o) => IndexedDbStore.open(o),
+) {
   let isShown = false;
   let isDoubtful = false;
   const doubt = () => {
     isDoubtful = true;
     if (isShown) onDoubt();
   };
-  const store = await IndexedDbStore.open({ ...options, onLost: doubt });
+  const store = await openStore({ ...options, onLost: doubt });
   try {
     const server = serverFor?.(store);
     const scanner = await Scanner.open({
@@ -151,6 +193,7 @@ export async function resumeScan(resuming: Resuming) {
   } catch (e) {
     // Another tab saved first: its pages are good, read them again.
     if (e instanceof StoreConflictError) return attempt(resuming);
+    if (isFull(e)) return attempt(resuming, inMemory);
     // A saved scan the chain has since moved away from either has a root the pool never had, or stops fitting the
     // events that follow it.
     const mismatch = e instanceof StaleStoreError || e instanceof ScanIntegrityError;

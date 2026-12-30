@@ -10,7 +10,7 @@ it('answers Escape itself when another dialog asked it', async () => {
   render(
     <div onKeyDown={outer}>
       <FeeIncrease
-        native="ETH"
+        unit="ETH"
         previousFee={0.001}
         newFee={0.002}
         relayer="0x12…34"

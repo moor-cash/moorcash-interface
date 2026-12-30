@@ -616,7 +616,7 @@ function PrivateSwapForm({ onSolana }: { onSolana?: OnSolana }) {
       {sender.dialog}
       {local.feeAsk && (
         <FeeIncrease
-          native={chainOf(chain).native}
+          unit={local.feeAsk.token ?? chainOf(chain).native}
           previousFee={local.feeAsk.previousFee}
           newFee={local.feeAsk.newFee}
           relayer={local.feeAsk.relayer}

@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryStore, deriveShieldedKeys, encodeAddress, newPaymentAddress } from '@moor/shielded';
 import { publicSignalsOf } from '@moor/circuits';
 import type * as Shielded from '@moor/shielded';
-import { fromBase58, toBase58 } from '@moor/shielded/solana';
+import { hexToBytes, type Hex } from 'viem';
+import { fromBase58, toBase58, type SolanaAddress } from '@moor/shielded/solana';
 import type * as OnSolana from '@moor/shielded/solana';
 
 import {
@@ -20,7 +21,6 @@ import { settle } from './solanaWallets';
 import type { SolanaChain } from '../src/lib/solanaChain';
 import type * as SolanaWalletModule from '../src/lib/solanaWallet';
 import type * as OwnSend from '../src/private/solanaOwnSend';
-import type { LocalBalances } from '../src/private/localPool';
 import { openSolanaPool } from '../src/private/solanaPool';
 
 /** Three points of the curve; the stand-in node checks no proof. */
@@ -38,7 +38,7 @@ const at = vi.hoisted(() => ({
   paidBy: [] as string[],
   submit: undefined as ((payload: Uint8Array) => void) | undefined,
   /** The deposit a relayer has written down. */
-  envelope: null as { address: string; writer: string } | null,
+  envelope: null as { address: SolanaAddress; writer: SolanaAddress } | null,
   /** Whose private balance opens: the same number, the same account. */
   account: 1,
 }));
@@ -75,7 +75,14 @@ vi.mock('../src/private/keyRootSession', () => ({
 }));
 vi.mock('../src/lib/solanaRelayers', () => ({
   solanaRelayers: () => [],
-  writtenByRelayer: () => Promise.resolve(at.envelope),
+  writtenByRelayer: (payload: Hex) => {
+    if (at.envelope)
+      node.envelopes.set(toBase58(at.envelope.address), {
+        writer: at.envelope.writer,
+        payload: hexToBytes(payload),
+      });
+    return Promise.resolve(at.envelope);
+  },
 }));
 vi.mock('../src/lib/solanaWallet', async (original) => ({
   ...(await original<typeof SolanaWalletModule>()),

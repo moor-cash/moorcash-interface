@@ -4,7 +4,8 @@ import { useDialogFocus, useExit } from '../lib/hooks';
 import { fmt, type Symbol } from '../lib/market';
 
 type Props = {
-  native: Symbol;
+  /** What the fee is paid in: the chain's coin, or the token it comes out of. */
+  unit: Symbol;
   /** The fee the user accepted for this transaction, per transaction. */
   previousFee: number;
   newFee: number;
@@ -19,7 +20,7 @@ type Props = {
  * order charges more, or gas has risen and the same one asks for more (ADR-0029 S2, RelayClient's confirmFeeIncrease).
  * The wallet goes on only after a yes; an equal or lower fee never asks.
  */
-export function FeeIncrease({ native, previousFee, newFee, relayer, onContinue, onCancel }: Props) {
+export function FeeIncrease({ unit, previousFee, newFee, relayer, onContinue, onCancel }: Props) {
   const panel = useRef<HTMLDivElement>(null);
   useDialogFocus(panel);
   const [leaving, leave] = useExit(onCancel);
@@ -71,13 +72,13 @@ export function FeeIncrease({ native, previousFee, newFee, relayer, onContinue, 
           <div>
             <dt>Fee you accepted</dt>
             <dd>
-              {fmt(previousFee, 6)} {native}
+              {fmt(previousFee, 6)} {unit}
             </dd>
           </div>
           <div className="is-strong">
             <dt>New fee</dt>
             <dd>
-              {fmt(newFee, 6)} {native}
+              {fmt(newFee, 6)} {unit}
             </dd>
           </div>
           <div>
@@ -86,7 +87,7 @@ export function FeeIncrease({ native, previousFee, newFee, relayer, onContinue, 
           </div>
         </dl>
         <button type="button" className="act act--primary" onClick={onContinue}>
-          Pay {fmt(newFee, 6)} {native} and continue
+          Pay {fmt(newFee, 6)} {unit} and continue
         </button>
         <button type="button" className="act act--quiet" onClick={leave} autoFocus>
           Stop here

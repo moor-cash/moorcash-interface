@@ -1,5 +1,6 @@
 import {
   fromBase58,
+  isSignature,
   solanaAddress,
   toBase58,
   type RouteAccount,
@@ -24,11 +25,13 @@ export type SolanaJob = {
   id: string;
   status: 'sending' | 'landed' | 'failed';
   signature?: string;
-  error?: { code: string; message: string };
+  /** The program's own error number, when the pool refused it. */
+  reason?: string;
 };
 
 export type SolanaEnvelope = { address: SolanaAddress; writer: SolanaAddress };
 
+/** The relayer turned a transaction down before it sent anything. What it writes besides is never shown. */
 export class SolanaRelayError extends Error {
   constructor(
     readonly code: string,
@@ -39,6 +42,9 @@ export class SolanaRelayError extends Error {
     super(message);
   }
 }
+
+const CODE = /^[a-z_]{1,40}$/;
+const REASON = /^\d{1,10}$/;
 
 const TIMEOUT_MS = 10_000;
 
@@ -84,18 +90,29 @@ export function solanaRelay(url: string, pool: SolanaAddress, chainId: number) {
     });
     const said: unknown = await answer.json().catch(() => null);
     if (answer.ok) return said;
-    const error = isObject(said) && isObject(said.error) ? said.error : {};
+    const { code, reason } = isObject(said) && isObject(said.error) ? said.error : {};
+    // Something in between can answer for a relayer that took the transaction and is still sending it.
+    if (typeof code !== 'string' || !CODE.test(code))
+      throw new Error(`the relayer gave no answer (${answer.status})`);
     throw new SolanaRelayError(
-      typeof error.code === 'string' ? error.code : 'unavailable',
-      typeof error.message === 'string' ? error.message : 'the relayer did not answer',
-      typeof error.reason === 'string' ? error.reason : undefined,
+      code,
+      `the relayer refused: ${code}`,
+      typeof reason === 'string' && REASON.test(reason) ? reason : undefined,
     );
   }
 
   const job = (answer: unknown): SolanaJob => {
     if (!isObject(answer) || typeof answer.id !== 'string' || !/^[0-9a-f]{32}$/.test(answer.id))
-      throw new SolanaRelayError('unavailable', 'the relayer gave no job');
-    return answer as SolanaJob;
+      throw new Error('the relayer gave no job');
+    const { id, status, signature, error } = answer;
+    if (status !== 'sending' && status !== 'landed' && status !== 'failed')
+      throw new Error('the relayer says nothing of the job');
+    const { reason } = isObject(error) ? error : {};
+    return {
+      ...{ id, status },
+      ...(isSignature(signature) && { signature }),
+      ...(typeof reason === 'string' && REASON.test(reason) && { reason }),
+    };
   };
 
   return {
