@@ -12,7 +12,12 @@ import {
   saveKeeper,
   saveOf,
 } from '@moor/shielded';
-import type { IndexedDbStoreOptions, ShieldedKeys, workerNoteFinder } from '@moor/shielded';
+import type {
+  IndexedDbStoreOptions,
+  ScanState,
+  ShieldedKeys,
+  workerNoteFinder,
+} from '@moor/shielded';
 
 import { NoAnswerError } from '../lib/keepAsking';
 import type { PoolChain } from '../lib/poolChains';
@@ -32,6 +37,8 @@ interface Opening {
   store: Omit<IndexedDbStoreOptions, 'onLost'>;
   chain: PoolChain;
   rpcUrl: string;
+  /** What another device of this account has saved, before the pool is read on from there. */
+  onSaved?: (state: ScanState) => void;
   /** What this shows may be wrong, or can no longer be brought up to date. Never called before `show`. */
   onDoubt: () => void;
 }
@@ -40,7 +47,7 @@ interface Opening {
  * What a large pool is opened with from Moor's server: the short list, and what another device of this account has
  * saved (ADR-0071). Someone who picked their own node trusts it alone, and the server does not hear of them.
  */
-function fromServer({ keys, notes, chain, rpcUrl }: Opening, store: IndexedDbStore) {
+function fromServer({ keys, notes, chain, rpcUrl, onSaved }: Opening, store: IndexedDbStore) {
   if (!chain.sync || rpcUrl !== chain.rpc) return null;
   const { url, signers, worthFrom } = chain.sync;
   const source = listServer(url, {
@@ -53,9 +60,14 @@ function fromServer({ keys, notes, chain, rpcUrl }: Opening, store: IndexedDbSto
     leastBits: LEAST_SAVE_WORK,
     work: notes.work,
   });
+  const saved = async () => {
+    const state = await saves.saved();
+    if (state) onSaved?.(state);
+    return state;
+  };
   return {
     list: {
-      ...{ source, search: notes.search, kernel: scanKernel, saved: () => saves.saved() },
+      ...{ source, search: notes.search, kernel: scanKernel, saved },
       ...(worthFrom !== undefined && { worthFrom }),
     },
     keep: (leaves: number) => saves.keep(leaves, () => store.peek()),

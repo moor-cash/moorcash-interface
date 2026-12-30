@@ -627,6 +627,7 @@ function BalanceCards({
   priv,
   pub,
   privState,
+  unsettled,
   loading,
   hidden,
   mask,
@@ -638,6 +639,8 @@ function BalanceCards({
   priv: number | null;
   pub: number | null;
   privState: PrivState;
+  /** What stands in for "nothing" while the private side can still turn out to have something. */
+  unsettled: string | null;
   loading: boolean;
   hidden: boolean;
   mask: (s: string) => string;
@@ -667,6 +670,7 @@ function BalanceCards({
       );
     if ((side === 'private' ? priv : pub) !== 0) return null;
     if (side === 'public') return 'No tokens in this wallet yet';
+    if (unsettled) return unsettled;
     return (
       <>
         Nothing private yet
@@ -769,6 +773,7 @@ function Figure({
   inflow,
   paidIn,
   rangeText,
+  unsettled,
   hidden,
   mask,
 }: {
@@ -779,6 +784,8 @@ function Figure({
   inflow: (from: number, to: number) => number;
   paidIn: ((from: number, to: number) => number) | undefined;
   rangeText: string;
+  /** Said in place of the change: a total that can still move has none yet. */
+  unsettled: string | null;
   hidden: boolean;
   mask: (s: string) => string;
 }) {
@@ -797,31 +804,37 @@ function Figure({
           <TweenNumber value={picked ? picked.v : total} format={usdFast} />
         )}
       </p>
-      <p
-        className="pfd__pnl"
-        aria-live={picked ? 'off' : undefined}
-        data-picked={(picked && phone) || undefined}
-      >
-        <Delta tone={gainTone(shown)} />
-        {/* The amount and percent take the move's colour; the date or range words keep the muted ink. */}
-        <span className="pfd__move" data-tone={gainTone(shown)}>
-          {mask(moveText(shown))}
-        </span>
-        {/* A phone writes the moment on the chart, over the finger; here it would wrap and push the chart down. */}
-        <span className="pfd__when">{picked && !phone ? utcTime(picked.t) : rangeText}</span>
-        {CHART_TIP}
-        {/* Why the line rose or fell when the change beside it did not. It keeps its place while the pointer is on a
-            moment before the money moved, so nothing under it shifts. */}
-        {toneOf(change?.moved ?? 0) !== 'flat' || way !== 'flat' ? (
-          <span className="pfd__moved" data-off={way === 'flat' || undefined}>
-            <Delta tone={way} />
-            <span className="pfd__move" data-tone={way}>
-              {mask(usd(Math.abs(moved)))}
-            </span>
-            {moved < 0 ? 'moved out' : 'moved in'}
+      {unsettled && !picked ? (
+        <p className="pfd__pnl" role="status">
+          {unsettled}
+        </p>
+      ) : (
+        <p
+          className="pfd__pnl"
+          aria-live={picked ? 'off' : undefined}
+          data-picked={(picked && phone) || undefined}
+        >
+          <Delta tone={gainTone(shown)} />
+          {/* The amount and percent take the move's colour; the date or range words keep the muted ink. */}
+          <span className="pfd__move" data-tone={gainTone(shown)}>
+            {mask(moveText(shown))}
           </span>
-        ) : null}
-      </p>
+          {/* A phone writes the moment on the chart, over the finger; here it would wrap and push the chart down. */}
+          <span className="pfd__when">{picked && !phone ? utcTime(picked.t) : rangeText}</span>
+          {CHART_TIP}
+          {/* Why the line rose or fell when the change beside it did not. It keeps its place while the pointer is on a
+            moment before the money moved, so nothing under it shifts. */}
+          {toneOf(change?.moved ?? 0) !== 'flat' || way !== 'flat' ? (
+            <span className="pfd__moved" data-off={way === 'flat' || undefined}>
+              <Delta tone={way} />
+              <span className="pfd__move" data-tone={way}>
+                {mask(usd(Math.abs(moved)))}
+              </span>
+              {moved < 0 ? 'moved out' : 'moved in'}
+            </span>
+          ) : null}
+        </p>
+      )}
     </div>
   );
 }
@@ -954,11 +967,25 @@ export function Portfolio({
   const returning = !!session.returning;
   const demo = !connected && !returning;
   const chains = chain === 'local' && !demo ? [chainOf('local'), ...CHAINS] : CHAINS;
-  const unlocked = demo || session.unlocked;
+  const poolHere = demo ? demoPoolLive : (id: ChainId) => poolLive(id);
+  const opened = demo || session.unlocked;
+  const seenByChain = demo ? {} : (session.seenByChain ?? {});
+  const isRead = (id: ChainId) => !poolHere(id) || !!session.privateByChain[id];
+  /**
+   * The last figures stand in for the networks whose private balance is still opening. All of them or none: a total
+   * with one missing would pass for less than there is.
+   */
+  const updating =
+    !demo &&
+    chains.some((c) => !isRead(c.id)) &&
+    chains.every((c) => isRead(c.id) || !!seenByChain[c.id]);
+  const unlocked = opened || updating;
+  const readingOlder = session.readingOlder ?? [];
   /** Signed for before: the balance is on its way, so the page waits instead of asking to sign. */
-  const reopening = !unlocked && (returning || !!session.reopening);
+  const coming = !opened && (returning || !!session.reopening);
+  const reopening = coming && !updating;
   /** Private figures are still arriving, network by network; a total before they are in would only be replaced. */
-  const privateComing = !demo && !!session.privateComing;
+  const privateComing = !demo && !updating && !!session.privateComing;
   const naming =
     !demo &&
     (returning || (usernamesOn() && poolLive(chain) && (reopening || mine.state === 'loading')));
@@ -968,13 +995,12 @@ export function Portfolio({
     : session.publicByChain;
   const privateByChain = demo
     ? Object.fromEntries(chains.map((c) => [c.id, DEMO_PRIVATE[c.id] ?? ZERO_BALANCES]))
-    : session.privateByChain;
+    : { ...(updating && seenByChain), ...session.privateByChain };
   const priceFor: PriceOf = demo ? demoPrice : priceOf;
   const usdFor = (amount: number, s: Symbol) => {
     const p = priceFor(s);
     return p === null ? null : amount * p;
   };
-  const poolHere = demo ? demoPoolLive : (id: ChainId) => poolLive(id);
   const liveMask = useMask();
   const mask = demo ? (text: string) => text : liveMask;
   const uid = useId();
@@ -1048,8 +1074,10 @@ export function Portfolio({
     const pub = pb ? value(pb, priceFor) : null;
     // Private is known when the pool is not here (nothing to hold) or the balance is open and read.
     const privKnown = !live || (unlocked && !!qb && value(qb, priceFor) !== null);
+    // The last figures, and those of an account that is still looked for, are to look at and not to be recorded.
+    const isFinal = !live || demo || (isRead(c.id) && !readingOlder.includes(c.id));
     const priv = live && unlocked && qb ? value(qb, priceFor) : 0;
-    return { c, pub, priv, privKnown };
+    return { c, pub, priv, isKnown: privKnown && isFinal };
   });
 
   // Record what the page knows across every network, and per network for the filter.
@@ -1059,12 +1087,12 @@ export function Portfolio({
     for (const x of perChain) {
       const cv: ScopeValues = {};
       if (x.pub !== null) cv.public = x.pub;
-      if (x.privKnown && anyPrivate) cv.private = x.priv ?? 0;
-      if (x.pub !== null && x.privKnown) cv.all = x.pub + (x.priv ?? 0);
+      if (x.isKnown && anyPrivate) cv.private = x.priv ?? 0;
+      if (x.pub !== null && x.isKnown) cv.all = x.pub + (x.priv ?? 0);
       if (Object.keys(cv).length) byChain[x.c.id] = cv;
     }
     const pubAll = sumOrNull(perChain.map((x) => x.pub));
-    const privAll = perChain.every((x) => x.privKnown)
+    const privAll = perChain.every((x) => x.isKnown)
       ? sumOrNull(perChain.map((x) => x.priv))
       : null;
     if (pubAll !== null) known.public = pubAll;
@@ -1188,6 +1216,14 @@ export function Portfolio({
   const privateBlocked = scope === 'private' && (!selPrivate || !unlocked);
   const totalWaits = scope !== 'public' && selPrivate && privateComing;
   const showFigures = !loading && !privateBlocked && !totalWaits && total !== null;
+  /** What to say of the private figures as long as the chain has not had its last word. */
+  const unsettled = !selPrivate
+    ? null
+    : updating
+      ? 'Updating…'
+      : opened && sel.some((x) => readingOlder.includes(x.c.id))
+        ? 'Checking older payments…'
+        : null;
 
   // Everything Moor lists, then the unlisted tokens this wallet has a balance of on any network.
   const unlisted = new Set(
@@ -1247,8 +1283,8 @@ export function Portfolio({
   const activity = demo ? demoActivity(now) : (session.allActivity ?? []);
   const flows = activity.filter((a) => selIds.has(a.chain));
   // Activity is decrypted with the same signature as the private balance, so until then there is nothing to list.
-  const activityLocked = anyPrivate && !unlocked;
-  const activityAsks = activityLocked && !reopening;
+  const activityLocked = anyPrivate && !opened;
+  const activityAsks = activityLocked && !coming;
   // Before the private balance is opened the "All" total holds the public side only, so its chart and change read
   // the public history too; the recorded "All" points include private funds this total cannot show yet.
   const seriesScope: Scope = scope === 'all' && !unlocked && selPrivate ? 'public' : scope;
@@ -1432,7 +1468,7 @@ export function Portfolio({
         ? 'ok'
         : 'locked';
   // With both sides open and empty, one drawing says so for the whole table.
-  const listsPrivate = selPrivate && (held.length > 0 || privState !== 'ok');
+  const listsPrivate = selPrivate && (held.length > 0 || privState !== 'ok' || unsettled !== null);
   // The overview lists each side on its own: the private side once the pool is here.
   const sides: Side[] = scope === 'all' ? ['public', 'private'] : [scope];
   const groups =
@@ -1452,7 +1488,7 @@ export function Portfolio({
   const tokenLines = groups.reduce((n, g) => n + Math.max(g.rows.length, 1) + 1, 0);
   const recent = flows.slice(0, Math.min(RECENT_MAX, Math.max(RECENT_MIN, tokenLines)));
   // Entries can arrive before the balances do; only an empty list still being read waits on a skeleton.
-  const actPending = (loading || (activityLocked && reopening)) && flows.length === 0;
+  const actPending = (loading || (activityLocked && coming)) && flows.length === 0;
   // Rows keep counting across the groups, so the second group's rows follow the first's.
   const firstRow = groups.map((_, gi) =>
     groups.slice(0, gi).reduce((n, g) => n + g.rows.length, 0),
@@ -1483,14 +1519,18 @@ export function Portfolio({
           ) : (
             <tr className="pfd__group-none">
               <td colSpan={5}>
-                {privState === 'locked' ? 'Only your signature opens it' : 'Nothing private yet'}
-                <button
-                  type="button"
-                  className="pfd__link"
-                  onClick={privState === 'locked' ? onOpenPrivate : () => onTab('deposit')}
-                >
-                  {privState === 'locked' ? 'Sign to see' : 'Deposit'}
-                </button>
+                {privState === 'locked'
+                  ? 'Only your signature opens it'
+                  : (unsettled ?? 'Nothing private yet')}
+                {!unsettled && (
+                  <button
+                    type="button"
+                    className="pfd__link"
+                    onClick={privState === 'locked' ? onOpenPrivate : () => onTab('deposit')}
+                  >
+                    {privState === 'locked' ? 'Sign to see' : 'Deposit'}
+                  </button>
+                )}
               </td>
             </tr>
           ))}
@@ -1535,6 +1575,7 @@ export function Portfolio({
               inflow={inflow}
               paidIn={paidIn}
               rangeText={RANGE_TEXT[range]}
+              unsettled={scope === 'public' ? null : unsettled}
               hidden={hidden}
               mask={mask}
             />
@@ -1618,6 +1659,7 @@ export function Portfolio({
           priv={unlocked ? privTotal : null}
           pub={pubTotal}
           privState={privState}
+          unsettled={unsettled}
           loading={loading}
           hidden={hidden}
           mask={mask}
@@ -1655,7 +1697,7 @@ export function Portfolio({
                 key={name}
                 name={name}
                 r={r ?? null}
-                loading={loading}
+                loading={loading || (activityLocked && coming)}
                 hidden={hidden}
                 mask={mask}
               />

@@ -103,7 +103,7 @@ describe('the server a large pool is read with', () => {
     const { list } = opened[0]!;
     expect(list?.search).toBe(notes.search);
     expect(await list?.source.head()).toBeUndefined();
-    expect(await list?.saved?.()).toBeUndefined();
+    expect(await list?.saved?.()).toBeNull();
     expect(asked).toEqual(['https://sync.test/v1/4663/head', 'https://sync.test/v1/saves/open']);
   });
 

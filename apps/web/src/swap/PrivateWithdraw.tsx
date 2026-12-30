@@ -13,6 +13,7 @@ import {
 } from '../lib/market';
 import { plainSymbol } from '../lib/tokens';
 import { usePoolLive } from '../lib/pool';
+import { OlderPayments } from './OlderPayments';
 import { useSession, type NewActivity } from '../lib/session';
 import { planProblem, type PlanProblem } from '../private/feeNoteShort';
 import type { LocalPlan } from '../private/localPool';
@@ -299,6 +300,7 @@ export function PrivateWithdraw() {
           (value > balance && depositFirst) || (planned?.deposit && depositForFees) || withdraw
         }
       />
+      <OlderPayments />
       <Reveal show={!!planned?.note && !pricing && run.phase !== 'running'}>
         <p className="rate__note rate__note--warn" role="status">
           {planned?.note}

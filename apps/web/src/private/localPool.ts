@@ -68,9 +68,9 @@ import {
   nodesOf,
   type Eip1193,
 } from '../lib/onchain';
-import type { PoolChain, PoolToken } from '../lib/poolChains';
+import type { PoolChain } from '../lib/poolChains';
 import type { Move } from '../lib/portfolioHistory';
-import { addCustomToken, customTokenAt, customTokens, readToken } from '../lib/tokens';
+import { addCustomToken, customTokenAt, readToken } from '../lib/tokens';
 import { aheadSlot } from './ahead';
 import { depositor } from './deposits';
 import { LEAST_GAS, needGasMoney } from './gasMoney';
@@ -97,9 +97,11 @@ import { depositLimit, POOL_ERRORS } from './poolErrors';
 import { isRootChecked, keyRootTag, rememberRootChecked } from './keyRootCheck';
 import { keyRootChainId } from './keyRootChain';
 import { loadKeyRoot, saveKeyRoot } from './keyRootSession';
+import { lastSeen, newestSeen } from './lastSeen';
 import { lookOut } from './lookOut';
 import { mainAddressOf } from './mainAddress';
 import { openScan } from './openScan';
+import { poolTokensOf } from './poolTokens';
 import { networkOf, takeHistory } from './poolHistory';
 import { scanKernel } from './scanKernel';
 import { RejectedError, UnconfirmedError, isRejection, selfSender } from './selfSend';
@@ -182,6 +184,8 @@ export type LocalReceived = {
   id: string;
   /** On the chain, but in a block the scan still stays behind: it shows, and cannot be spent yet. */
   pending: boolean;
+  /** From a part of the pool that was looked through only after the balance was open. */
+  older: boolean;
   amount: number;
   token: LocalToken;
   time: number | null;
@@ -355,6 +359,11 @@ type Opening = {
    * opening it again shows none until they are settled.
    */
   onDoubt?: () => void;
+  /**
+   * What the balance was when this device, or another one of the account, last read it. It can be out of date, so it is
+   * only to look at until the balance itself is open.
+   */
+  onSeen?: (balances: LocalBalances) => void;
   /** The wallet can pay in from here on, while the balance itself is still being read. */
   onDeposits?: (deposits: Deposits) => void;
   /** False opens from the sealed root only: the wallet is never asked without a press. */
@@ -375,12 +384,13 @@ export async function openLocalPool(
   listRelayers: () => readonly RelayerListing[] = () => [],
   rpcUrl: string = chain.rpc,
   /** The registry's relay router for this chain; a relayer that sends around it is not offered again. */
-  relayRouter: string | null = null,
+  relayRouter: string | null | Promise<string | null> = null,
   {
     wanted = () => true,
     onStep = () => undefined,
     onDoubt = () => undefined,
     onDeposits = () => undefined,
+    onSeen = () => undefined,
     mayAsk = true,
     signsAlike = false,
   }: Opening = {},
@@ -438,6 +448,13 @@ export async function openLocalPool(
     return keyRootFromSignature(signature);
   }
 
+  const showSeen = newestSeen(chain, (balances) => {
+    if (!opened && !closed) onSeen(balances);
+  });
+  const storeOptions = { keys, pool: chain.pool };
+  // A store that cannot be read is the scan's to deal with.
+  lastSeen(storeOptions).then(showSeen, () => undefined);
+
   onStep('reading');
   const history = takeHistory(chain, rpcUrl);
   history.follow({
@@ -451,7 +468,8 @@ export async function openLocalPool(
   });
   const { patient } = history;
   const pool = await history.context();
-  const router = relayRouter ? getAddress(relayRouter) : undefined;
+  const named = await relayRouter;
+  const router = named ? getAddress(named) : undefined;
   // Neither waits for the scan, nor holds it up.
   const readForwarder = router ? forwarderOf(patient, router, chain) : null;
   // Every token that already has a reserve here becomes known before the first balance read, so notes of a token
@@ -469,13 +487,7 @@ export async function openLocalPool(
       onStage(stage);
     },
   });
-  /** The listed tokens and every token added by address or found in the pool, read fresh each time. */
-  const poolTokens = (): PoolToken[] => [
-    ...chain.tokens,
-    ...customTokens(chain.id)
-      .filter((c) => !chain.tokens.some((t) => t.address.toLowerCase() === c.address.toLowerCase()))
-      .map((c) => ({ symbol: c.label, address: c.address, decimals: c.decimals })),
-  ];
+  const poolTokens = () => poolTokensOf(chain);
   const tokens = (): LocalToken[] => [chain.native, ...poolTokens().map((t) => t.symbol)];
   const tokenAddress = (token: LocalToken): Address => {
     if (token === chain.native) return zeroAddress;
@@ -607,7 +619,6 @@ export async function openLocalPool(
     },
   };
   onDeposits(deposits);
-  const storeOptions = { keys, pool: pool.address };
   const notes = workerNoteFinder({
     spawn: () => new Worker(new URL('./notes.worker.ts', import.meta.url), { type: 'module' }),
     workers: NOTE_WORKERS,
@@ -625,6 +636,7 @@ export async function openLocalPool(
       openScan({
         ...{ keys, domain: pool.domain, history, notes, chain, rpcUrl },
         store: storeOptions,
+        onSaved: showSeen,
         onDoubt: () => {
           if (!closed) onDoubt();
         },
@@ -721,6 +733,8 @@ export async function openLocalPool(
   const seconds = (time: bigint | undefined) => (time === undefined ? null : Number(time));
 
   const mainAddress = mainAddressOf(keys);
+  /** Leaves that had yet to be looked through when the balance opened. */
+  let olderLeaves = 0;
 
   /** Whether a transaction that has not been scanned yet still holds notes of `token`, or of any token. */
   const settling = (token?: LocalToken) => {
@@ -1559,6 +1573,13 @@ export async function openLocalPool(
     },
     /** Whether the scan is past `block`; it stays some blocks behind the head, so a new transaction shows later. */
     hasScanned: (block: number) => scanner.next > BigInt(block),
+    /** The last block that is in. */
+    scannedTo: () => Number(scanner.next) - 1,
+    /**
+     * The older part of the pool is still being looked through for this account, which nothing was saved of. Until that
+     * is over it can have more than the balance says, and never less.
+     */
+    readingOlder: () => scanner.unread > 0,
     /** The chain's newest block, which the scan stays behind. */
     head: async () => Number(await client.getBlockNumber({ cacheTime: 0 })),
     isClosed: () => closed,
@@ -1593,6 +1614,7 @@ export async function openLocalPool(
     },
     /** Payments to this account's Moor address, newest first. */
     received: (): LocalReceived[] => {
+      olderLeaves = Math.max(olderLeaves, scanner.unread);
       const settled = [
         ...scanner.notes({ includeSpent: true }).filter((n) => n.received),
         ...scanner.paidToSelf(),
@@ -1610,6 +1632,7 @@ export async function openLocalPool(
           {
             id: `recv-${p.position}`,
             pending: p.pending,
+            older: p.position < olderLeaves,
             amount: fromUnits(p.value, decimalsOf(token)),
             token,
             time: seconds(p.time),

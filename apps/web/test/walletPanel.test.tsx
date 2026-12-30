@@ -19,6 +19,8 @@ const session = {
   publicBalance: { ETH: 0, USDC: 12 },
   publicByChain: { local: { ETH: 0, USDC: 12 } },
   privateBalance: { ETH: 0, USDC: 250 },
+  seenByChain: {} as Record<string, Record<string, number>>,
+  readingOlder: [] as string[],
   balanceStatus: 'ready',
   arriving: [] as { amount: string }[],
   settings: { hideBalances: false },
@@ -60,6 +62,8 @@ beforeEach(() => {
   Object.assign(session, {
     unlocked: true,
     reopening: false,
+    seenByChain: {},
+    readingOlder: [],
     arriving: [],
     settings: { hideBalances: false },
     localPool: null,
@@ -85,6 +89,37 @@ describe('Wallet panel', () => {
     pickPrivate();
     expect(screen.queryByRole('button', { name: 'Sign to open' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Opening…' })).toBeInTheDocument();
+  });
+
+  it('shows what was held last while the private balance opens, and that it is being updated', () => {
+    Object.assign(session, { unlocked: false, reopening: true });
+    session.seenByChain = { local: { ETH: 0, USDC: 40 } };
+    open();
+    pickPrivate();
+    const side = within(section('Private balance'));
+    expect(tokensIn('Private balance')).toEqual(['USDC']);
+    expect(section('Private balance')).toHaveTextContent('40');
+    expect(side.getByText('Updating…')).toBeInTheDocument();
+    // Neither a way to open it again nor one to scan what is being scanned.
+    expect(side.queryByRole('button')).toBeNull();
+    expect(within(section('Connected wallet')).getByText('Opening…')).toBeInTheDocument();
+  });
+
+  it('says that older payments are still looked for, only beside the private balance', () => {
+    session.readingOlder = ['local'];
+    const text = 'Checking older payments. Your balance can still go up.';
+    open();
+    expect(screen.queryByText(text)).toBeNull();
+    pickPrivate();
+    expect(screen.getByText(text)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Sync private balance' })).toBeInTheDocument();
+  });
+
+  it('says so for the network on screen alone', () => {
+    session.readingOlder = ['base'];
+    open();
+    pickPrivate();
+    expect(screen.queryByText(/older payments/)).toBeNull();
   });
 
   it('keeps the Moor address back until the wallet has signed for it a second time', async () => {

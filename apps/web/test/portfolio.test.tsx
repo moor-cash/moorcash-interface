@@ -10,7 +10,7 @@ import {
   type ChainId,
 } from '../src/lib/market';
 import type * as Market from '../src/lib/market';
-import { recordSnapshot, type Move } from '../src/lib/portfolioHistory';
+import { recordSnapshot, type Move, type Snapshot } from '../src/lib/portfolioHistory';
 import { clearPriceHistory } from '../src/lib/priceHistory';
 import { PRICE_IDS } from '../src/lib/prices';
 import { addCustomToken, removeCustomToken } from '../src/lib/tokens';
@@ -24,6 +24,8 @@ const session = {
   privateComing: false,
   publicByChain: {} as Record<string, typeof ZERO_BALANCES>,
   privateByChain: {} as Record<string, typeof ZERO_BALANCES>,
+  seenByChain: {} as Record<string, typeof ZERO_BALANCES>,
+  readingOlder: [] as string[],
   privateMoves: {} as Record<string, Move[] | null>,
   loadAllChains: vi.fn(),
   allLoading: false,
@@ -85,6 +87,8 @@ beforeEach(() => {
   session.silentChains = [];
   session.publicByChain = {};
   session.privateByChain = {};
+  session.seenByChain = {};
+  session.readingOlder = [];
   session.privateMoves = {};
   session.settings.hideBalances = false;
   session.allActivity = [];
@@ -628,6 +632,122 @@ describe('portfolio dashboard', () => {
       session.unlocked = true;
       renderPage();
       expect(tokens()).toHaveTextContent('No data found');
+    });
+  });
+
+  describe('what was held when the networks were last read', () => {
+    const each = (b: Record<string, number>) =>
+      Object.fromEntries(CHAINS.map((c) => [c.id, { ...ZERO_BALANCES, ...b }]));
+    const total = () => document.querySelector('.pfd__figure')!;
+    const tokens = () => screen.getByRole('region', { name: /^Tokens/ });
+    const priv = () => within(tokens()).getByRole('rowgroup', { name: 'Private tokens' });
+    const first = CHAINS[0]!.id;
+    const recorded = () =>
+      Object.entries(localStorage)
+        .map(([, v]) => String(v))
+        .join(' ');
+    beforeEach(() => {
+      localStorage.clear();
+      name.on = true;
+      session.reopening = true;
+      session.privateComing = true;
+      session.publicByChain = each({ USDC: 1 });
+    });
+
+    it('stands in while they open, with a word that it is being updated', () => {
+      session.seenByChain = each({ USDC: 5 });
+      renderPage();
+      expect(total()).toHaveTextContent('$24.00');
+      expect(within(total() as HTMLElement).getByRole('status')).toHaveTextContent('Updating…');
+      expect(priv()).toHaveTextContent('20 USDC');
+      expect(screen.queryByRole('button', { name: /^Sign to/ })).toBeNull();
+      fireEvent.click(screen.getByRole('radio', { name: 'Public' }));
+      expect(total()).toHaveTextContent('$4.00');
+      expect(total()).not.toHaveTextContent('Updating…');
+    });
+
+    it('fills in for the networks that are still to open once the first one has', () => {
+      session.unlocked = true;
+      session.reopening = false;
+      session.privateComing = true;
+      const { [first]: _, ...others } = each({ USDC: 5 });
+      session.seenByChain = others;
+      session.privateByChain = { [first]: { ...ZERO_BALANCES, USDC: 6 } };
+      renderPage();
+      expect(total()).toHaveTextContent('$25.00');
+      expect(total()).toHaveTextContent('Updating…');
+    });
+
+    it('is not shown in part when one network has never been read', () => {
+      const { [first]: _, ...others } = each({ USDC: 5 });
+      session.seenByChain = others;
+      renderPage();
+      expect(total()).not.toHaveTextContent('$');
+      expect(total().querySelector('.skel')).not.toBeNull();
+      expect(priv().querySelectorAll('.skel').length).toBeGreaterThan(0);
+    });
+
+    it('is not recorded, and says nothing yet of what happened or what was earned', () => {
+      session.seenByChain = each({ USDC: 5 });
+      renderPage();
+      expect(recorded()).not.toContain('"private"');
+      expect(recorded()).not.toContain('"all"');
+      expect(screen.queryByText('Nothing here yet.')).toBeNull();
+      const performance = screen.getByRole('region', { name: 'Performance' });
+      expect(performance.querySelectorAll('.skel').length).toBeGreaterThan(0);
+      cleanup();
+      session.unlocked = true;
+      session.reopening = false;
+      session.privateComing = false;
+      session.seenByChain = {};
+      session.privateByChain = each({ USDC: 5 });
+      renderPage();
+      expect(recorded()).toContain('"private":20');
+    });
+
+    it('offers no deposit into a balance that only was empty then', () => {
+      session.seenByChain = each({});
+      renderPage();
+      expect(priv()).toHaveTextContent('Updating…');
+      expect(priv()).not.toHaveTextContent('Nothing private yet');
+      expect(within(priv()).queryByRole('button')).toBeNull();
+    });
+  });
+
+  describe('an account whose older payments are still being looked for', () => {
+    const text = 'Checking older payments…';
+    beforeEach(() => {
+      localStorage.clear();
+      name.on = true;
+      session.unlocked = true;
+      session.publicByChain = Object.fromEntries(
+        CHAINS.map((c) => [c.id, { ...ZERO_BALANCES, USDC: 1 }]),
+      );
+      session.privateByChain = session.publicByChain;
+      session.readingOlder = [CHAINS[0]!.id];
+    });
+
+    it('sees what is known, and that more can come', () => {
+      renderPage();
+      const figure = document.querySelector('.pfd__figure')!;
+      expect(figure).toHaveTextContent('$8.00');
+      expect(figure).toHaveTextContent(text);
+      const saved = Object.values(localStorage)
+        .map(String)
+        .find((v) => v.startsWith('[{"v"'));
+      const [{ v, c }] = JSON.parse(saved!) as [Snapshot];
+      expect(v).toEqual({ public: 4 });
+      expect(c?.[CHAINS[0]!.id]).toEqual({ public: 1 });
+      expect(c?.[CHAINS[1]!.id]).toEqual({ public: 1, private: 1, all: 2 });
+    });
+
+    it('is not told that nothing is private yet', () => {
+      session.privateByChain = {};
+      renderPage();
+      const tokens = screen.getByRole('region', { name: /^Tokens/ });
+      const priv = within(tokens).getByRole('rowgroup', { name: 'Private tokens' });
+      expect(priv).toHaveTextContent(text);
+      expect(document.body).not.toHaveTextContent('Nothing private yet');
     });
   });
 

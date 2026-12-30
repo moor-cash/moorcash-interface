@@ -24,6 +24,7 @@ import { usePoolLive } from '../lib/pool';
 import { shortMoor } from '../lib/address';
 import { recipientHints, useRecipient } from '../lib/recipient';
 import { usernamesOn } from '../lib/usernames';
+import { OlderPayments } from './OlderPayments';
 import { useSession, type NewActivity } from '../lib/session';
 import type { OpeningStep } from '../private/localPool';
 import { useChainReset } from '../lib/useChainReset';
@@ -823,6 +824,7 @@ export function PrivateSend() {
         run={run}
         onClick={(value > balance && depositFirst) || (planned?.deposit && depositForFees) || send}
       />
+      <OlderPayments />
       <Reveal show={!!planned?.note && !isWallet && !pricing && run.phase !== 'running'}>
         <p className="rate__note rate__note--warn" role="status">
           {planned?.note}

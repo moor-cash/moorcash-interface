@@ -1,0 +1,52 @@
+import { IndexedDbStore } from '@moor/shielded';
+import type { IndexedDbStoreOptions, ScanState } from '@moor/shielded';
+
+import type { PoolChain } from '../lib/poolChains';
+import { fromUnits } from '../lib/units';
+import type { LocalBalances } from './localPool';
+import { assetsOf } from './poolTokens';
+
+/** What a kept scan holds. Undefined when it holds a token that has no name here: a part would pass for all of it. */
+export function balancesIn(
+  { notes }: Pick<ScanState, 'notes'>,
+  chain: PoolChain,
+): LocalBalances | undefined {
+  const assets = assetsOf(chain);
+  const totals = new Map([...assets.keys()].map((id) => [id, 0n]));
+  for (const { note, spent } of notes) {
+    if (spent) continue;
+    const total = totals.get(note.assetId);
+    if (total === undefined) return undefined;
+    totals.set(note.assetId, total + note.value);
+  }
+  return Object.fromEntries(
+    [...assets].map(([id, { symbol, decimals }]) => [symbol, fromUnits(totals.get(id)!, decimals)]),
+  );
+}
+
+/** Tells what each of an account's scans holds, as they come in. One that got less far than another before says nothing. */
+export function newestSeen(chain: PoolChain, onSeen: (balances: LocalBalances) => void) {
+  let seenTo = -1n;
+  return (state: ScanState | undefined) => {
+    if (!state || state.nextBlock <= seenTo) return;
+    const balances = balancesIn(state, chain);
+    if (!balances) return;
+    seenTo = state.nextBlock;
+    onSeen(balances);
+  };
+}
+
+/**
+ * The scan as this browser last saved it. That asks no node, so it is there at once and can be out of date: something to
+ * look at while the pool is read, and never to spend from.
+ */
+export async function lastSeen(
+  options: Omit<IndexedDbStoreOptions, 'onLost'>,
+): Promise<ScanState | undefined> {
+  const store = await IndexedDbStore.open(options);
+  try {
+    return await store.peek();
+  } finally {
+    store.close();
+  }
+}

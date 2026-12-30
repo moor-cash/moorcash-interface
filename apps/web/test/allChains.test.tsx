@@ -21,6 +21,13 @@ const state = vi.hoisted(() => ({
   doubt: new Map<string, () => void>(),
   // Fails the opening once it is let go on.
   fails: false,
+  // The engine's way to say what was held when the chain was last read.
+  seen: new Map<string, (balances: Record<string, number>) => void>(),
+  step: new Map<string, (step: string) => void>(),
+  // What each pool has, and whether the older part of it is still being read.
+  received: [] as { id: string; amount: number; token: string; block: number; older?: boolean }[],
+  readsOlder: false,
+  waits: 0,
 }));
 
 vi.mock('../src/lib/onchain', async (importOriginal) => {
@@ -81,15 +88,19 @@ vi.mock('../src/private/localPool', () => ({
       onStep,
       onDoubt,
       onDeposits,
+      onSeen,
     }: {
       mayAsk: boolean;
-      onStep: (step: 'reading') => void;
+      onStep: (step: string) => void;
       onDoubt: () => void;
+      onSeen: (balances: Record<string, number>) => void;
       onDeposits: (deposits: unknown) => void;
     },
   ) => {
     state.answered.push(() => onStep('reading'));
     onStep('reading');
+    state.seen.set(chain.id, onSeen);
+    state.step.set(chain.id, onStep);
     const deposits = { of: chain.id };
     onDeposits(deposits);
     if (state.hold) await state.hold;
@@ -110,9 +121,11 @@ vi.mock('../src/private/localPool', () => ({
       moves: () => [],
       transfers: () => [],
       sent: () => [],
-      received: () => [],
+      received: () => (chain.id === 'robinhood' ? [...state.received] : []),
       swaps: () => [],
       hasScanned: () => true,
+      scannedTo: () => 100,
+      readingOlder: () => chain.id === 'robinhood' && state.readsOlder,
       isClosed: () => false,
       head: () => {
         state.onOpened?.();
@@ -120,7 +133,10 @@ vi.mock('../src/private/localPool', () => ({
       },
       sync: () => Promise.resolve(0),
       watch: () => Promise.resolve(false),
-      waitingWithdrawals: () => Promise.resolve([]),
+      waitingWithdrawals: () => {
+        if (chain.id === 'robinhood') state.waits++;
+        return Promise.resolve([]);
+      },
       close: vi.fn(),
     };
   },
@@ -148,12 +164,13 @@ const wallet = {
 };
 
 import { busyWith } from '../src/lib/busy';
-import { SessionProvider, useSession } from '../src/lib/session';
+import { SessionProvider, useSession, useSessionStatus, useToasts } from '../src/lib/session';
 
 let openAgain: (() => Promise<void>) | undefined;
 
 function Probe() {
   const s = useSession();
+  const { newMoney: news } = useSessionStatus();
   useEffect(() => {
     openAgain = s.openLocal;
   });
@@ -164,6 +181,15 @@ function Probe() {
       <span data-testid="opening">{String(s.opening)}</span>
       <span data-testid="deposits">{(s.deposits as { of?: string } | null)?.of ?? 'none'}</span>
       <span data-testid="coming">{String(s.privateComing)}</span>
+      <span data-testid="seen">
+        {JSON.stringify(s.seenByChain, (_, v: unknown) => v || undefined)}
+      </span>
+      <span data-testid="older">{s.readingOlder?.join(',')}</span>
+      <span data-testid="kinds">{s.allActivity.map((a) => a.kind).join(',')}</span>
+      <span data-testid="news">{String(news)}</span>
+      <button type="button" onClick={() => void s.syncLocal()}>
+        Sync
+      </button>
       <span data-testid="reopening">{String(!!s.reopening)}</span>
       <span data-testid="chains">{Object.keys(s.privateByChain).sort().join(',')}</span>
       <button type="button" onClick={() => void s.openLocal?.()}>
@@ -182,6 +208,16 @@ function Probe() {
   );
 }
 
+function Toasts() {
+  return (
+    <span data-testid="toasts">
+      {useToasts()
+        .toasts.map((t) => t.text)
+        .join(',')}
+    </span>
+  );
+}
+
 beforeEach(() => {
   Object.assign(state, {
     sealed: false,
@@ -194,7 +230,13 @@ beforeEach(() => {
     readAhead: [],
     doubt: new Map(),
     fails: false,
+    seen: new Map(),
+    step: new Map(),
+    received: [],
+    readsOlder: false,
+    waits: 0,
   });
+  localStorage.clear();
   (window as unknown as { ethereum: unknown }).ethereum = wallet;
   vi.stubGlobal(
     'fetch',
@@ -534,5 +576,134 @@ describe('one signature, every chain', () => {
     expect(state.signs).toBe(1);
     expect(state.sealed).toBe(false);
     expect(screen.getByTestId('chains').textContent).toBe('');
+  });
+});
+
+describe('what was held when a chain was last read', () => {
+  const text = (id: string) => screen.getByTestId(id).textContent;
+  const seen = () => text('seen');
+  /** Opens by itself, and waits on both chains until the returned call. */
+  const opening = async () => {
+    state.sealed = true;
+    let open = () => {};
+    state.hold = new Promise<void>((resolve) => (open = resolve));
+    render(
+      <SessionProvider>
+        <Probe />
+      </SessionProvider>,
+    );
+    await waitFor(() => expect(state.seen.has('robinhood')).toBe(true));
+    return () => act(() => Promise.resolve(open()));
+  };
+  const tell = (chain: string, ETH: number) => act(() => state.seen.get(chain)!({ ETH }));
+
+  it('is there while the chain is read, apart from the balance, and gone once that is in', async () => {
+    const open = await opening();
+    expect(seen()).toBe('{}');
+    tell('robinhood', 3);
+    expect(seen()).toBe('{"robinhood":{"ETH":3}}');
+    expect(text('chains')).toBe('');
+    tell('robinhood', 4);
+    expect(seen()).toBe('{"robinhood":{"ETH":4}}');
+    await open();
+    await waitFor(() => expect(text('chains')).toBe('base,robinhood'));
+    expect(seen()).toBe('{}');
+    // It can come in late, from the server.
+    tell('robinhood', 3);
+    expect(seen()).toBe('{}');
+  });
+
+  it('goes with a lock, and does not come after one', async () => {
+    await opening();
+    tell('robinhood', 3);
+    fireEvent.click(screen.getByRole('button', { name: 'Lock' }));
+    expect(seen()).toBe('{}');
+    tell('robinhood', 3);
+    expect(seen()).toBe('{}');
+  });
+
+  it('goes when two nodes tell different things, and stays away until they agree', async () => {
+    const open = await opening();
+    tell('robinhood', 3);
+    act(() => state.step.get('robinhood')!('checking'));
+    expect(seen()).toBe('{}');
+    tell('robinhood', 3);
+    expect(seen()).toBe('{}');
+    await open();
+    await waitFor(() => expect(text('chains')).toBe('base,robinhood'));
+  });
+
+  it('goes when the balance cannot be opened', async () => {
+    const open = await opening();
+    tell('robinhood', 3);
+    state.fails = true;
+    await open();
+    await waitFor(() => expect(seen()).toBe('{}'));
+  });
+
+  it('is not shown for a balance that was closed in doubt', async () => {
+    const open = await opening();
+    await open();
+    await waitFor(() => expect(text('chains')).toBe('base,robinhood'));
+    let again = () => {};
+    state.hold = new Promise<void>((resolve) => (again = resolve));
+    state.seen.clear();
+    act(() => state.doubt.get('robinhood')!());
+    await waitFor(() => expect(state.seen.has('robinhood')).toBe(true));
+    tell('robinhood', 3);
+    expect(seen()).toBe('{}');
+    await act(() => Promise.resolve(again()));
+    await waitFor(() => expect(text('chains')).toBe('base,robinhood'));
+  });
+});
+
+describe('an account whose older payments are still being looked for', () => {
+  const text = (id: string) => screen.getByTestId(id).textContent;
+  const payment = (at: number, older = false) => ({
+    ...{ id: `recv-${at}`, amount: 1, token: 'ETH', block: at, older },
+  });
+  const sync = async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Sync' }));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+  };
+  const visit = async () => {
+    state.sealed = true;
+    render(
+      <SessionProvider>
+        <Probe />
+        <Toasts />
+      </SessionProvider>,
+    );
+    await waitFor(() => expect(text('chains')).toBe('base,robinhood'));
+  };
+
+  it('says so until they are in, and they are no news then', async () => {
+    state.readsOlder = true;
+    await visit();
+    expect(text('older')).toBe('robinhood');
+    await sync();
+    expect(text('older')).toBe('robinhood');
+    const before = state.waits;
+
+    state.readsOlder = false;
+    state.received = [payment(40, true), payment(50, true)];
+    await sync();
+    expect(text('older')).toBe('');
+    expect(text('kinds')).toBe('Receive,Receive');
+    expect(text('toasts')).toBe('');
+    expect(text('news')).toBe('false');
+    // One of them can have left a withdrawal on its way.
+    expect(state.waits).toBe(before + 1);
+    await sync();
+    expect(state.waits).toBe(before + 1);
+  });
+
+  it('hears of what comes in meanwhile', async () => {
+    state.readsOlder = true;
+    await visit();
+    state.received = [payment(110)];
+    await sync();
+    expect(text('toasts')).toContain('received');
+    expect(text('news')).toBe('true');
   });
 });
