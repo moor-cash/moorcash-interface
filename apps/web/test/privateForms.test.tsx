@@ -33,6 +33,7 @@ vi.mock('../src/lib/session', async (original) => {
   };
 });
 
+const { setPrices } = await import('../src/lib/market');
 const { SessionProvider } = await import('../src/lib/session');
 const { FormWaiting, PrivateGate, PrivateSend } = await import('../src/swap/PrivatePanel');
 const { PrivateDeposit } = await import('../src/swap/PrivateDeposit');
@@ -88,10 +89,14 @@ describe('the card while a private balance opens', () => {
     now.deposits = false;
   });
 
-  it('counts the tokens it does not name', () => {
+  it('names the largest and counts the rest', () => {
     now.hidden = false;
     now.seen = { robinhood: { ETH: 1, USDG: 2, CASHCAT: 3, PONS: 4, AAPL: 5 } };
-    expect(textOf(Waiting)).toMatch(/Last private balance: [^.]+ and 2 more\. Updating…/);
+    setPrices({ ETH: 2000, USDG: 1, AAPL: 300 });
+    expect(textOf(Waiting)).toContain(
+      'Last private balance: 1 ETH, 5 AAPL, 2 USDG and 2 more. Updating…',
+    );
+    setPrices({});
   });
 
   it('says nothing of a balance that held nothing, or was never read', () => {
