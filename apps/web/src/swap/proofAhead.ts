@@ -2,15 +2,19 @@ import { useEffect, useEffectEvent, useRef } from 'react';
 
 import { localToken, type useLocalAction } from '../lib/localAction';
 import type { Symbol } from '../lib/market';
+import type { Deposits } from '../private/localPool';
 import { drawRelay, type Relay } from './privacy';
 
 /** A form untouched for this long counts as filled in. */
 const SETTLED_MS = 400;
 
-type Pool = ReturnType<typeof useLocalAction>['pool'];
-
 /** Starts the proof of a filled-in form once `key`, all it says, has settled. An empty key is a form that cannot be sent. */
-function useSettled(pool: Pool, key: string, running: boolean, prove: () => void) {
+function useSettled(
+  pool: Pick<Deposits, 'dropAhead'> | null,
+  key: string,
+  running: boolean,
+  prove: () => void,
+) {
   const start = useEffectEvent(prove);
   useEffect(() => {
     // The run has taken the proof by now, or makes its own.
@@ -25,12 +29,12 @@ function useSettled(pool: Pool, key: string, running: boolean, prove: () => void
 
 /** Has the deposit proved as soon as its form is filled in. `deposit` is null while the form cannot be sent. */
 export function useDepositAhead(
-  pool: Pool,
+  deposits: Pick<Deposits, 'proveDepositAhead' | 'dropAhead'> | null,
   deposit: { token: Symbol; amount: string } | null,
   running: boolean,
 ) {
-  useSettled(pool, deposit ? JSON.stringify(deposit) : '', running, () => {
-    if (deposit) pool?.proveDepositAhead(localToken(deposit.token), deposit.amount);
+  useSettled(deposits, deposit ? JSON.stringify(deposit) : '', running, () => {
+    if (deposit) deposits?.proveDepositAhead(localToken(deposit.token), deposit.amount);
   });
 }
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { AutoHeight } from './AutoHeight';
 import { CloseLinear } from './icons';
@@ -6,10 +6,13 @@ import { Overlay } from './Overlay';
 import { FadeRow, Swap } from './Presence';
 import { isUserRejection } from '../lib/onchain';
 import { useSession } from '../lib/session';
-import { OpenSign } from '../swap/connect';
+import { OpenSign, OpenTab } from '../swap/connect';
 import '../ux-sign.css';
 
 const SIGN_TITLE = 'Open your private balance';
+
+/** Most balances open sooner than this, and then nothing else is worth offering. */
+const LONG_WAIT_MS = 3_000;
 
 /** One short line for the dialog; wallet and engine errors can run to several lines of detail. */
 function signErrorText(e: unknown) {
@@ -29,7 +32,8 @@ export function SignProvider({
   onConnect: () => void;
   children: ReactNode;
 }) {
-  const { connected, openLocal, opening } = useSession();
+  const { connected, openLocal, opening, deposits } = useSession();
+  const openTab = useContext(OpenTab);
   // The session object changes on every balance read; read through a ref, OpenSign stays one function for good and
   // the buttons that use it do not re-render with the figures.
   const latest = useRef({ connected, openLocal, onConnect });
@@ -104,6 +108,14 @@ export function SignProvider({
           }
           onRetry={sign}
           onClose={close}
+          onDeposit={
+            deposits &&
+            openTab &&
+            (() => {
+              close();
+              openTab('deposit');
+            })
+          }
         />
       </Overlay>
     </OpenSign.Provider>
@@ -115,13 +127,26 @@ function SignBody({
   waiting,
   onRetry,
   onClose,
+  onDeposit,
 }: {
   error: string;
   waiting: string;
   onRetry: () => void;
   onClose: () => void;
+  /** Goes to the deposit form, which works while the balance is still being read; null before that. */
+  onDeposit: (() => void) | null;
 }) {
   const failed = !!error;
+  const canDeposit = !!onDeposit;
+  const [long, setLong] = useState(false);
+  useEffect(() => {
+    if (!canDeposit) return;
+    const timer = setTimeout(() => setLong(true), LONG_WAIT_MS);
+    return () => {
+      clearTimeout(timer);
+      setLong(false);
+    };
+  }, [canDeposit]);
   return (
     <AutoHeight>
       <div className="sigdlg__body">
@@ -152,6 +177,11 @@ function SignBody({
         <FadeRow show={failed} className="sigdlg__retry">
           <button type="button" className="act act--primary" onClick={onRetry}>
             Try again
+          </button>
+        </FadeRow>
+        <FadeRow show={!failed && long} className="sigdlg__retry">
+          <button type="button" className="act" onClick={onDeposit ?? undefined}>
+            Deposit while it opens
           </button>
         </FadeRow>
       </div>

@@ -57,7 +57,7 @@ import { localRelayers, readRelayRouter, registryRelayers } from './registry';
 import { useCustomTokens } from './tokens';
 import { signsAlike } from './wallets';
 import type { PaidName } from '@moor/shielded';
-import type { LocalPool, OpeningStep } from '../private/localPool';
+import type { Deposits, LocalPool, OpeningStep } from '../private/localPool';
 import {
   factsFor,
   factsKey,
@@ -202,6 +202,8 @@ type Session = {
   refreshBalance: () => void;
   /** The engine for this chain's pool, once opened with the wallet's signature; null on a chain without a pool. */
   localPool: LocalPool | null;
+  /** Pays in from the wallet: there from the moment it has signed, while the balance itself is still being read. */
+  deposits: Deposits | null;
   /** Every chain's engine that is open for this account. */
   openPools: readonly LocalPool[];
   /** The usernames of the addresses paid from this device, by chain. */
@@ -242,6 +244,7 @@ export type SessionStatus = Pick<
   | 'walletShort'
   | 'unlocked'
   | 'reopening'
+  | 'deposits'
   | 'moorAddress'
   | 'chain'
   | 'switchingTo'
@@ -320,6 +323,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   // Keys and notes of each chain's pool, all opened from one signature (ADR-0055); memory only, dropped on lock,
   // disconnect or an account change.
   const [pools, setPools] = useState<Partial<Record<ChainId, LocalPool>>>({});
+  /** Those of the chains whose balance is still opening. */
+  const [early, setEarly] = useState<Partial<Record<ChainId, Deposits>>>({});
   const [addresses, setAddresses] = useState<Partial<Record<ChainId, string>>>({});
   const [paidNames, setPaidNames] = useState<Session['paidNames']>({});
   const poolsNow = useRef(pools);
@@ -351,6 +356,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     opened.current = new Set();
     setOpening({});
     setPools({});
+    setEarly({});
     setAddresses({});
     setPaidNames({});
     setPrivate({});
@@ -799,6 +805,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
             onStep,
             // Closing it would cut off a transaction that is under way.
             onDoubt: () => afterWork(takeDown),
+            onDeposits: (deposits) => {
+              if (wanted()) setEarly((all) => ({ ...all, [id]: deposits }));
+            },
             mayAsk,
             signsAlike: signsAlike(p),
           });
@@ -840,6 +849,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         })().finally(() => {
           onStep(null);
           settled = true;
+          if (epoch.current === started) setEarly(({ [id]: _, ...others }) => others);
           if (epoch.current === started)
             setDoubted((all) =>
               all.has(id) ? new Set([...all].filter((one) => one !== id)) : all,
@@ -1029,6 +1039,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       },
       // Only the chain the pool was opened on; on any other nothing may plan, quote or send through it.
       localPool: here ? localPool : null,
+      deposits: (here ? localPool.deposits : early[chain]) ?? null,
       openPools: openForAccount,
       paidNames,
       keepPaidName,
@@ -1063,6 +1074,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       walletProvider,
       walletName,
       here,
+      early,
       chain,
       publicByChain,
       privateByChain,
@@ -1127,6 +1139,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       walletShort: value.walletShort,
       unlocked: value.unlocked,
       reopening: value.reopening,
+      deposits: value.deposits,
       moorAddress: value.moorAddress,
       chain: value.chain,
       switchingTo: value.switchingTo,
@@ -1141,6 +1154,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       value.walletShort,
       value.unlocked,
       value.reopening,
+      value.deposits,
       value.moorAddress,
       value.chain,
       value.switchingTo,

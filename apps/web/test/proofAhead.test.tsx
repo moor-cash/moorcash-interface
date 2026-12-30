@@ -74,7 +74,7 @@ describe('proving a filled-in form ahead', () => {
     const pool = { proveDepositAhead: vi.fn(), dropAhead: vi.fn() };
     const { rerender } = renderHook(
       (p: { deposit: { token: string; amount: string } | null }) =>
-        useDepositAhead(pool as unknown as Local['pool'], p.deposit, false),
+        useDepositAhead(pool, p.deposit, false),
       { initialProps: { deposit: null as { token: string; amount: string } | null } },
     );
     wait(1_000);

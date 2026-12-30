@@ -194,7 +194,7 @@ export default function App() {
 
 function Shell() {
   // Status only: balance reads, history and notices re-render the parts that show them, not this shell.
-  const { connected, returning, unlocked, reopening, connectError, switchingTo, chain } =
+  const { connected, returning, unlocked, reopening, deposits, connectError, switchingTo, chain } =
     useSessionStatus();
   const { path, entrance } = useNavigation();
   const route = resolveRoute(path);
@@ -248,7 +248,9 @@ function Shell() {
   const openWallet = () => setWalletOpen(true);
   // A chain without a pool keeps every screen; only the primary buttons wait (poolAction).
   const live = poolLive(chain);
-  const gated = live && !(connected && unlocked);
+  // A deposit needs no private balance, so its form does not wait for a long history to be read.
+  const ready = unlocked || (tab === 'deposit' && !!deposits);
+  const gated = live && !(connected && ready);
   // Seen on an earlier visit: the form's own outline stands in until the wallet and its balance are there.
   const waits = returning || (gated && reopening);
   const panelKey = `${tab}:${waits ? 'wait' : gated ? 'gate' : 'form'}`;

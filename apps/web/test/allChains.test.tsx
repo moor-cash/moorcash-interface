@@ -19,6 +19,8 @@ const state = vi.hoisted(() => ({
   balances: false,
   readAhead: [] as string[],
   doubt: new Map<string, () => void>(),
+  // Fails the opening once it is let go on.
+  fails: false,
 }));
 
 vi.mock('../src/lib/onchain', async (importOriginal) => {
@@ -78,11 +80,20 @@ vi.mock('../src/private/localPool', () => ({
       mayAsk,
       onStep,
       onDoubt,
-    }: { mayAsk: boolean; onStep: (step: 'reading') => void; onDoubt: () => void },
+      onDeposits,
+    }: {
+      mayAsk: boolean;
+      onStep: (step: 'reading') => void;
+      onDoubt: () => void;
+      onDeposits: (deposits: unknown) => void;
+    },
   ) => {
     state.answered.push(() => onStep('reading'));
     onStep('reading');
+    const deposits = { of: chain.id };
+    onDeposits(deposits);
     if (state.hold) await state.hold;
+    if (state.fails) throw new Error('no room to keep it');
     if (!state.sealed) {
       if (!mayAsk) throw new Error('asked the wallet without a press');
       state.signs++;
@@ -93,6 +104,7 @@ vi.mock('../src/private/localPool', () => ({
     return {
       chain: chain.id,
       account,
+      deposits,
       mainAddress: `moor1${chain.id}`,
       balances: () => ({ ETH: chain.id === 'base' ? 2 : 1 }),
       moves: () => [],
@@ -150,6 +162,7 @@ function Probe() {
       <span data-testid="connected">{String(s.connected)}</span>
       <span data-testid="returning">{String(s.returning)}</span>
       <span data-testid="opening">{String(s.opening)}</span>
+      <span data-testid="deposits">{(s.deposits as { of?: string } | null)?.of ?? 'none'}</span>
       <span data-testid="coming">{String(s.privateComing)}</span>
       <span data-testid="reopening">{String(!!s.reopening)}</span>
       <span data-testid="chains">{Object.keys(s.privateByChain).sort().join(',')}</span>
@@ -180,6 +193,7 @@ beforeEach(() => {
     balances: false,
     readAhead: [],
     doubt: new Map(),
+    fails: false,
   });
   (window as unknown as { ethereum: unknown }).ethereum = wallet;
   vi.stubGlobal(
@@ -214,6 +228,39 @@ describe('the pool of the chain on screen', () => {
     await waitFor(() => expect(state.readAhead).toHaveLength(1));
     expect(state.readAhead[0]).toMatch(/^robinhood https:/);
     expect(state.signs).toBe(0);
+  });
+
+  describe('while it is being read', () => {
+    const deposits = () => screen.getByTestId('deposits').textContent;
+    const reading = async () => {
+      state.sealed = true;
+      let open = () => {};
+      state.hold = new Promise<void>((resolve) => (open = resolve));
+      await visit();
+      await waitFor(() => expect(deposits()).toBe('robinhood'));
+      return () => act(() => Promise.resolve(open()));
+    };
+
+    it('takes deposits before there is a balance, and after', async () => {
+      const open = await reading();
+      expect(screen.getByTestId('chains').textContent).toBe('');
+      await open();
+      await waitFor(() => expect(screen.getByTestId('chains').textContent).not.toBe(''));
+      expect(deposits()).toBe('robinhood');
+    });
+
+    it('takes none once it is locked', async () => {
+      await reading();
+      fireEvent.click(screen.getByRole('button', { name: 'Lock' }));
+      expect(deposits()).toBe('none');
+    });
+
+    it('takes none when it could not be opened', async () => {
+      const open = await reading();
+      state.fails = true;
+      await open();
+      await waitFor(() => expect(deposits()).toBe('none'));
+    });
   });
 
   describe('when figures are in doubt', () => {
