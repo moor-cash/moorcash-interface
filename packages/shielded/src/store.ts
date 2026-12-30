@@ -28,6 +28,8 @@ export interface OwnedNote {
   spentTime?: bigint;
   /** The transaction that made the note. Missing from notes saved before it was kept. */
   transactionHash?: Hex;
+  /** The way up to the root of its group, 32 bytes a step, where the tree has only that root (note-tree.ts). */
+  siblings?: Uint8Array;
 }
 
 /**
@@ -110,6 +112,8 @@ export interface PublicTransfer {
 export interface ScanState {
   /** First block not yet scanned. */
   nextBlock: bigint;
+  /** Set when the tree has some of that block's leaves already. */
+  midBlock?: boolean;
   /** The pool's note tree in the parts it was saved in. */
   tree: readonly TreePart[];
   notes: readonly OwnedNote[];
@@ -129,6 +133,7 @@ export interface SpentNote {
 /** What one scanned page adds; a store applies it all or nothing. */
 export interface ScanUpdate extends TreePart {
   nextBlock: bigint;
+  midBlock?: boolean;
   notes: readonly OwnedNote[];
   /** This account's notes that were spent in the page. */
   spent: readonly SpentNote[];
@@ -150,42 +155,39 @@ export type Holds = ReadonlyMap<bigint, bigint>;
 export interface ShieldedStore {
   load(): Promise<ScanState | undefined>;
   apply(update: ScanUpdate): Promise<void>;
+  /** Puts a whole scan in place of what it has, holds excepted. */
+  replace(state: ScanState): Promise<void>;
   /** The notes held by transactions built before a reload (TransactionBuilder's `holds`). */
   loadHolds(): Promise<Holds>;
   saveHolds(holds: Holds): Promise<void>;
 }
 
+const copyOf = (state: ScanState) => ({
+  nextBlock: state.nextBlock,
+  ...(state.midBlock && { midBlock: true }),
+  tree: [...state.tree],
+  notes: state.notes.map((n) => ({ ...n })),
+  sent: state.sent.map((p) => ({ ...p })),
+  swaps: state.swaps.map((s) => ({ ...s })),
+  transfers: state.transfers.map((t) => ({ ...t })),
+  withdrawals: [...state.withdrawals],
+});
+
 export class MemoryStore implements ShieldedStore {
-  private state:
-    | {
-        nextBlock: bigint;
-        tree: TreePart[];
-        notes: OwnedNote[];
-        sent: SentPayment[];
-        swaps: SwapRecord[];
-        transfers: PublicTransfer[];
-        withdrawals: OpenWithdrawal[];
-      }
-    | undefined;
+  private state: ReturnType<typeof copyOf> | undefined;
   private holds = new Map<bigint, bigint>();
 
   load(): Promise<ScanState | undefined> {
-    const { state } = this;
-    return Promise.resolve(
-      state && {
-        nextBlock: state.nextBlock,
-        tree: [...state.tree],
-        notes: state.notes.map((n) => ({ ...n })),
-        sent: state.sent.map((p) => ({ ...p })),
-        swaps: state.swaps.map((s) => ({ ...s })),
-        transfers: state.transfers.map((t) => ({ ...t })),
-        withdrawals: [...state.withdrawals],
-      },
-    );
+    return Promise.resolve(this.state && copyOf(this.state));
+  }
+
+  replace(state: ScanState): Promise<void> {
+    this.state = copyOf(state);
+    return Promise.resolve();
   }
 
   apply(update: ScanUpdate): Promise<void> {
-    const state = (this.state ??= {
+    const state = (this.state ??= copyOf({
       nextBlock: 0n,
       tree: [],
       notes: [],
@@ -193,9 +195,12 @@ export class MemoryStore implements ShieldedStore {
       swaps: [],
       transfers: [],
       withdrawals: [],
-    });
+    }));
     state.nextBlock = update.nextBlock;
-    if (update.leaves.length > 0) state.tree.push({ leaves: update.leaves, nodes: update.nodes });
+    if (update.midBlock) state.midBlock = true;
+    else delete state.midBlock;
+    const { leaves, nodes, groups } = update;
+    if (groups || leaves.length > 0) state.tree.push({ leaves, nodes, ...(groups && { groups }) });
     for (const note of update.notes) state.notes.push({ ...note });
     for (const payment of update.sent) state.sent.push({ ...payment });
     for (const swap of update.swaps) state.swaps.push({ ...swap });

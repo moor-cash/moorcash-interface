@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   IndexedDbStore,
+  MemoryStore,
   STORE_SCHEMA_VERSION,
   StoreTooNewError,
   Scanner,
@@ -112,6 +113,19 @@ function openAt(factory: IDBFactory, name: string, version?: number, stores: str
   req.onupgradeneeded = () => stores.forEach((s) => req.result.createObjectStore(s));
   return done(req);
 }
+
+const EMPTY_UPDATE = {
+  nextBlock: 1n,
+  leaves: new Uint8Array(),
+  nodes: new Uint8Array(),
+  notes: [],
+  spent: [],
+  sent: [],
+  swaps: [],
+  transfers: [],
+  withdrawals: [],
+  settled: [],
+};
 
 describe('IndexedDbStore', () => {
   it('resumes a scanner after a reload: same notes, spent set, sent history and tree, no rescan', async () => {
@@ -464,20 +478,7 @@ describe('IndexedDbStore', () => {
     const scannerA = await scanWith(tabA);
     pool.fund(alice, [[3n, usdcAsset]]);
     await scannerA.sync();
-    await expect(
-      tabB.apply({
-        nextBlock: 1n,
-        leaves: new Uint8Array(),
-        nodes: new Uint8Array(),
-        notes: [],
-        spent: [],
-        sent: [],
-        swaps: [],
-        transfers: [],
-        withdrawals: [],
-        settled: [],
-      }),
-    ).rejects.toThrow(StoreConflictError);
+    await expect(tabB.apply(EMPTY_UPDATE)).rejects.toThrow(StoreConflictError);
     const { found } = await scannerB.sync();
     expect(found.filter((n) => n.note.value > 0n).map((n) => n.note.value)).toEqual([2n, 3n]);
     expect(scannerB.balance(usdcAsset)).toBe(6n);
@@ -498,6 +499,42 @@ describe('IndexedDbStore', () => {
       ),
     );
     expect((await scanWith(reopened)).balance(usdcAsset)).toBe(15n);
+  });
+
+  describe.each([
+    ['in the browser', () => open(new IDBFactory())],
+    ['in memory', () => Promise.resolve(new MemoryStore())],
+  ])('takes a whole scan in place of what it has, %s', (_, made) => {
+    it('with groups by their roots, paths beside notes, and a block read in part', async () => {
+      const { scanner, store } = await scenario(new IDBFactory());
+      const before = (await store.load())!;
+      const groups = fieldBytes([5n, 6n]);
+      const tree = [{ leaves: new Uint8Array(), groups, nodes: fieldBytes([7n]) }];
+      const siblings = fieldBytes(Array.from({ length: 10 }, (_, i) => BigInt(i)));
+      const notes = scanner.notes({ includeSpent: true }).map((note) => ({ ...note, siblings }));
+      const state = { ...before, nextBlock: 77n, midBlock: true, tree, notes };
+
+      const other = await made();
+      await other.apply({ ...EMPTY_UPDATE, nextBlock: 9n, leaves: fieldBytes([1n, 2n, 3n]) });
+      await other.replace(state);
+      expect(await other.load()).toEqual(state);
+
+      // What comes next goes on top of it.
+      await other.apply({ ...EMPTY_UPDATE, nextBlock: 80n, leaves: fieldBytes([4n]) });
+      const after = (await other.load())!;
+      expect(after.nextBlock).toBe(80n);
+      expect(after.midBlock).toBeUndefined();
+      expect(after.tree).toEqual([...tree, { leaves: fieldBytes([4n]), nodes: new Uint8Array() }]);
+    });
+  });
+
+  it('does not put a whole scan over what another tab saved since', async () => {
+    const indexedDB = new IDBFactory();
+    const [tabA, tabB] = [await open(indexedDB), await open(indexedDB)];
+    await tabA.apply({ ...EMPTY_UPDATE, nextBlock: 9n, leaves: fieldBytes([1n]) });
+    const state = { ...(await tabA.load())!, nextBlock: 5n };
+    await expect(tabB.replace(state)).rejects.toThrow(StoreConflictError);
+    expect((await tabA.load())!.nextBlock).toBe(9n);
   });
 
   it('refuses a saved scan from a chain that was restarted, and starts clean once it is deleted', async () => {

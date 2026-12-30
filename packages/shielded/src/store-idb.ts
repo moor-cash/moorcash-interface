@@ -7,6 +7,7 @@ import type { Address, Hex } from 'viem';
 import { concatBytes, fromHex, toHex } from './bytes';
 import { FIELD_BYTES } from './field-bytes';
 import type { ViewingKeys } from './keys';
+import { GROUP_LEAVES } from './note-tree';
 import type { TreePart } from './note-tree';
 import type {
   Holds,
@@ -150,7 +151,21 @@ export interface IndexedDbStoreOptions {
 interface Scan {
   nextBlock: bigint;
   leafCount: number;
+  midBlock?: boolean;
 }
+
+/** Whole groups the store has only the roots of, in the place of their leaves. */
+interface StoredGroups {
+  groups: Uint8Array;
+}
+const isGroups = (value: unknown): value is StoredGroups =>
+  typeof value === 'object' &&
+  value !== null &&
+  'groups' in value &&
+  value.groups instanceof Uint8Array;
+
+const leavesIn = ({ leaves, groups }: TreePart) =>
+  groups ? (groups.length / FIELD_BYTES) * GROUP_LEAVES : leaves.length / FIELD_BYTES;
 
 /**
  * The scanner's progress in IndexedDB, one database per account and pool, so a reload resumes from the last scanned
@@ -269,13 +284,16 @@ export class IndexedDbStore implements ShieldedStore {
       if (
         leafKeys[i] !== leafCount ||
         nodeKeys[i] !== leafCount ||
-        !(leaves instanceof Uint8Array) ||
+        !(leaves instanceof Uint8Array || isGroups(leaves)) ||
         !(nodes instanceof Uint8Array)
       ) {
         throw new StoreError('the stored leaves are not contiguous');
       }
-      tree.push({ leaves, nodes });
-      leafCount += leaves.length / FIELD_BYTES;
+      const part: TreePart = isGroups(leaves)
+        ? { leaves: new Uint8Array(), nodes, groups: leaves.groups }
+        : { leaves, nodes };
+      tree.push(part);
+      leafCount += leavesIn(part);
     });
     if (leafCount !== scan.leafCount) {
       throw new StoreError(`expected ${scan.leafCount} stored leaves, found ${leafCount}`);
@@ -334,6 +352,7 @@ export class IndexedDbStore implements ShieldedStore {
     this.scan = scan;
     return {
       nextBlock: scan.nextBlock,
+      ...(scan.midBlock && { midBlock: true }),
       tree,
       notes: owned,
       sent: payments,
@@ -344,11 +363,29 @@ export class IndexedDbStore implements ShieldedStore {
   }
 
   async apply(update: ScanUpdate): Promise<void> {
-    const before = this.scan ?? { nextBlock: 0n, leafCount: 0 };
-    const scan: Scan = {
-      nextBlock: update.nextBlock,
-      leafCount: before.leafCount + update.leaves.length / FIELD_BYTES,
+    await this.write([update], false);
+  }
+
+  async replace(state: ScanState): Promise<void> {
+    const { nextBlock, midBlock, notes, sent, swaps, transfers, withdrawals } = state;
+    const nothing = { notes: [], spent: [], sent: [], swaps: [], transfers: [], withdrawals: [] };
+    const tree = state.tree.map((part) => ({ ...part, ...nothing, nextBlock, settled: [] }));
+    const spent = notes
+      .filter((note) => note.spent)
+      .map(({ nullifier, spentTime }) => ({
+        nullifier,
+        ...(spentTime !== undefined && { time: spentTime }),
+      }));
+    const rest = {
+      ...{ nextBlock, notes, spent, sent, swaps, transfers, withdrawals, settled: [] },
+      ...(midBlock && { midBlock }),
+      ...{ leaves: new Uint8Array(), nodes: new Uint8Array() },
     };
+    await this.write([...tree, rest], true);
+  }
+
+  /** One transaction: all of it lands, or none. */
+  private async write(updates: readonly ScanUpdate[], fresh: boolean): Promise<void> {
     const tx = this.begin(ALL_STORES, 'readwrite');
     // Another tab on the same account may have saved pages cut at other block boundaries since this instance read
     // the store; writing on top of them would leave overlapping leaf chunks. Same transaction, so nothing slips in.
@@ -361,11 +398,25 @@ export class IndexedDbStore implements ShieldedStore {
       tx.abort();
       throw new StoreConflictError('the store was updated in another tab; load it again');
     }
-    tx.objectStore(META).put(this.seal(META, 'scan', encodeScan(scan)), 'scan');
-    if (update.leaves.length > 0) {
-      tx.objectStore(LEAVES).put(update.leaves, before.leafCount);
-      tx.objectStore(NODES).put(update.nodes, before.leafCount);
+    if (fresh) for (const name of ALL_STORES) if (name !== META) tx.objectStore(name).clear();
+    let scan: Scan = { nextBlock: 0n, leafCount: fresh ? 0 : (this.scan?.leafCount ?? 0) };
+    for (const update of updates) {
+      const { nextBlock, midBlock } = update;
+      const added = leavesIn(update);
+      if (added > 0) {
+        const { leaves, groups } = update;
+        tx.objectStore(LEAVES).put(groups ? { groups } : leaves, scan.leafCount);
+        tx.objectStore(NODES).put(update.nodes, scan.leafCount);
+      }
+      scan = { nextBlock, leafCount: scan.leafCount + added, ...(midBlock && { midBlock }) };
+      this.putRecords(tx, update);
     }
+    tx.objectStore(META).put(this.seal(META, 'scan', encodeScan(scan)), 'scan');
+    await transactionDone(tx);
+    this.scan = scan;
+  }
+
+  private putRecords(tx: IDBTransaction, update: ScanUpdate): void {
     for (const note of update.notes) {
       const id = noteId(this.key, note.nullifier);
       tx.objectStore(NOTES).put(this.seal(NOTES, id, encodeNote(note)), id);
@@ -393,8 +444,6 @@ export class IndexedDbStore implements ShieldedStore {
       const id = withdrawalId(this.key, withdrawal.account);
       tx.objectStore(WITHDRAWALS).put(this.seal(WITHDRAWALS, id, json(withdrawal)), id);
     }
-    await transactionDone(tx);
-    this.scan = scan;
   }
 
   async loadHolds(): Promise<Holds> {
@@ -531,7 +580,11 @@ function encodeScan(scan: Scan): Uint8Array {
 
 function decodeScan(plaintext: Uint8Array): Scan {
   const v = parse(plaintext);
-  return { nextBlock: big(v.nextBlock), leafCount: Number(v.leafCount) };
+  return {
+    nextBlock: big(v.nextBlock),
+    leafCount: Number(v.leafCount),
+    ...(v.midBlock === true && { midBlock: true }),
+  };
 }
 
 function encodeNote(owned: OwnedNote): Uint8Array {
@@ -565,6 +618,7 @@ function decodeNote(plaintext: Uint8Array): Omit<OwnedNote, 'spent' | 'spentTime
     ...(v.received === true ? { received: true } : {}),
     ...(v.time === undefined ? {} : { time: big(v.time) }),
     ...txHash(v),
+    ...(v.siblings === undefined ? {} : { siblings: bytes(v.siblings) }),
   };
 }
 
