@@ -32,6 +32,25 @@ async function grown(sizes: number[], depth = 32) {
 }
 
 describe('NoteTree', () => {
+  it.each([[[0]], [[3]], [[31]], [[64, 5]], [[GROUP_LEAVES]], [[GROUP_LEAVES - 2]]])(
+    'proves against a few leaves more than it has, after %j',
+    async (sizes) => {
+      const { tree, reference } = await grown(sizes);
+      const [size, root] = [tree.size, tree.root];
+      for (const more of [1, 6, 40]) {
+        const added = Array.from({ length: more }, (_, i) => leaf(size + i));
+        const larger = tree.with(added);
+        const plain = new IncrementalMerkleTree(32);
+        plain.insertMany(Array.from({ length: size + more }, (_, i) => leaf(i)));
+        expect(larger.root).toBe(plain.root);
+        for (const i of [0, Math.max(0, size - 1), size + more - 1])
+          expect(larger.path(i)).toEqual(plain.path(i));
+      }
+      expect([tree.size, tree.root]).toEqual([size, root]);
+      expect(reference.root).toBe(root);
+    },
+  );
+
   it('has the root and the paths of the plain tree, however the leaves come in', async () => {
     const { tree, reference } = await grown([1, 4, 26, 1, 1, 31, 64, 5, 200, 0, 3]);
     expect(tree.size).toBe(reference.size);

@@ -1,4 +1,5 @@
 export * from './address';
+export * from './bridge';
 export * from './events';
 export * from './message';
 export * from './payload';

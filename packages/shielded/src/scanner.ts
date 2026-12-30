@@ -33,6 +33,7 @@ import type {
   ScanState,
   ScanUpdate,
   SentPayment,
+  MarkStore,
   ShieldedStore,
   SwapRecord,
   Unconfirmed,
@@ -141,6 +142,11 @@ export interface PoolEventSource {
   /** What counted and is told otherwise. `recheck` goes on saying so until it is `heeded`. */
   refused?(): readonly Unconfirmed[];
   heeded?(refused: readonly Unconfirmed[]): void;
+  /**
+   * Hears that everything before `nextBlock` is in the store, when a scan takes over what is there and whenever more of
+   * it is saved. The source can keep in the same store where its own reading goes on (solana/source.ts).
+   */
+  onSaved?(nextBlock: bigint, store: MarkStore): void;
 }
 
 export interface ListedEvents {
@@ -150,7 +156,7 @@ export interface ListedEvents {
 }
 
 /** A source that can say everything one node knows. */
-export type FullSource = Required<Omit<PoolEventSource, OfOthers | OfSome>> &
+export type FullSource = Required<Omit<PoolEventSource, OfOthers | OfSome | OfLists>> &
   Pick<PoolEventSource, OfSome>;
 type OfSome = 'leavesNow' | 'nameTransactions';
 /** What it takes other nodes to say. */
@@ -163,6 +169,8 @@ type OfOthers =
   | 'told'
   | 'refused'
   | 'heeded';
+/** What only a source that reads a list of transactions keeps. */
+type OfLists = 'onSaved';
 /** One whose events other nodes confirm (witness.ts). */
 export type WitnessedSource = FullSource & Required<Pick<PoolEventSource, OfOthers>>;
 
@@ -518,6 +526,13 @@ export class Scanner {
     this.records.load(state);
     this.failed = false;
     this.changed++;
+    this.tellSaved();
+  }
+
+  private tellSaved(): void {
+    const { store } = this;
+    if (this.savesForGood && store.loadMark && store.saveMark)
+      this.options.source.onSaved?.(this.savedBlock, store as MarkStore);
   }
 
   /** Whether what this saves is there in a later session. */
@@ -1293,6 +1308,7 @@ export class Scanner {
       throw error;
     });
     this.savedBlock = update.nextBlock;
+    this.tellSaved();
     if (unconfirmed.length > 0) this.takeUp([...this.waiting, ...unconfirmed]);
   }
 

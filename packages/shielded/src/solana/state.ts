@@ -34,6 +34,12 @@ export interface VaultState {
   accruedFees: bigint;
 }
 
+export interface EnvelopeState {
+  writer: SolanaAddress;
+  pool: SolanaAddress;
+  payload: Uint8Array;
+}
+
 const KINDS = { pool: 1, tree: 2, vault: 3, envelope: 4 } as const;
 
 export const TREE_HEAD_BYTES = 112;
@@ -70,6 +76,13 @@ export function readTree(data: Uint8Array): TreeState {
     rootSlot: from.u64(),
     history: from.word(),
   };
+}
+
+/** A payload somebody wrote down for a transaction to point at. */
+export function readEnvelope(data: Uint8Array): EnvelopeState {
+  const from = open(data, 'envelope').skip(7);
+  const [writer, pool, length] = [from.address(), from.address(), from.u32()];
+  return { writer, pool, payload: from.take(length) };
 }
 
 export function readVault(data: Uint8Array): VaultState {

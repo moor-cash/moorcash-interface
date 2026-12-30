@@ -212,7 +212,7 @@ export function signedTransaction(
 
 /** How many bytes the transaction will have once every signer has signed. */
 export function transactionBytes(message: Uint8Array): number {
-  const signers = isLarge(message) ? message[1]! : message[0]!;
+  const signers = message[isLarge(message) || message[0] === V0_PREFIX ? 1 : 0]!;
   return message.length + SIGNATURE_BYTES * signers + (isLarge(message) ? 0 : 1);
 }
 

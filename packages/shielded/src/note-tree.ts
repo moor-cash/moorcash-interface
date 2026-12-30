@@ -198,6 +198,27 @@ export class NoteTree {
     return { leaf, index, pathElements, pathIndices };
   }
 
+  /** A tree with a few more leaves than this one, to prove against while this one stays as it is. */
+  with(leaves: readonly bigint[]): NoteTree {
+    if (leaves.length === 0) return this;
+    const tree = new NoteTree(this.depth);
+    // Only the last group is written to: the others can be shared.
+    const last = groupOf(this.#size);
+    for (const [group, row] of this.#leaves)
+      tree.#leaves.set(group, group === last ? row.slice() : row);
+    for (const [index, path] of this.#held) tree.#held.set(index, path);
+    this.#kept.forEach((row, height) => (tree.#kept[height] = [...row]));
+    tree.#size = this.#size;
+    tree.#take({ leaves: fieldBytes(leaves), nodes: new Uint8Array() });
+    for (let height = KEPT_FROM; height <= this.depth; height++) {
+      const end = Math.floor(tree.#size / 2 ** height);
+      const from = Math.floor(this.#size / 2 ** height);
+      for (let position = from; position < end; position++)
+        tree.#kept[height]![position] = tree.#hashed(height, position);
+    }
+    return tree;
+  }
+
   /** The root of a whole group. */
   groupRoot(group: number): bigint {
     const root = this.#kept[GROUP_HEIGHT]![group];

@@ -154,7 +154,9 @@ export type {
 } from './scanner';
 export { MemoryStore } from './store';
 export type {
+  HistoryMark,
   Holds,
+  MarkStore,
   OwnedNote,
   PublicTransfer,
   ScanState,
@@ -229,6 +231,7 @@ export {
   solanaOrderKeys,
   solanaOrderMemos,
   solanaOrderRefund,
+  solanaOrderSignature,
   solanaOrderTerms,
 } from './solana-orders';
 export type {

@@ -13,6 +13,7 @@ import {
   EVENT_TAG,
   KIND,
   PoolAccounts,
+  RECENT_ROOTS,
   TREE_HEAD_BYTES,
   decodePayload,
   historyAfter,
@@ -57,6 +58,13 @@ interface Sent {
   records: Uint8Array[];
 }
 
+/** A payload somebody wrote down, as the program keeps it (solana/SPEC.md). */
+export const envelopeAccount = (at: SolanaAddress, writer: SolanaAddress, payload: Uint8Array) => {
+  const length = new Uint8Array(4);
+  new DataView(length.buffer).setUint32(0, payload.length, true);
+  return concatBytes(u8(4), new Uint8Array(7), keyBytes(writer), keyBytes(at), length, payload);
+};
+
 /**
  * A node with one pool on it, which writes down what the program would for a payload. It checks no proof and moves no
  * money: that is for the tests that run the program itself. Notes wait for `advance` before a root covers them.
@@ -69,6 +77,8 @@ export class FakeSolana {
   readonly calls: string[] = [];
   /** Who owns what sits at an address, besides the pool's own. */
   readonly owners = new Map<string, string>();
+  /** Payloads written down, by the address in base58. */
+  readonly envelopes = new Map<string, { writer: SolanaAddress; payload: Uint8Array }>();
   /** Lamports of a wallet. */
   wallet = 1_000_000_000;
   private inserted = 0;
@@ -133,17 +143,19 @@ export class FakeSolana {
     this.sent.push({ signature, slot: this.slot, transaction, records });
   }
 
-  /** Works everything that waits into the tree, and makes a root of it. */
-  advance(): void {
+  /** Works what waits into the tree, or the first of it, and makes a root of that. */
+  advance(notes = this.waiting.length): void {
     this.slot += 1;
-    for (const leaf of this.waiting.splice(0)) this.tree.insert(leaf);
+    for (const leaf of this.waiting.splice(0, notes)) this.tree.insert(leaf);
     this.inserted = this.tree.size;
     this.roots.push(this.tree.root);
   }
 
   private treeAccount(): Uint8Array {
     const queued = this.inserted + this.waiting.length;
-    return concatBytes(
+    const ring = new Uint8Array(RECENT_ROOTS * 32);
+    this.roots.forEach((root, i) => ring.set(word(root), 32 * (i % RECENT_ROOTS)));
+    const head = concatBytes(
       u8(2),
       new Uint8Array(7),
       keyBytes(this.at.ref.pool),
@@ -152,6 +164,8 @@ export class FakeSolana {
       ),
       word(this.history),
     );
+    if (head.length !== TREE_HEAD_BYTES) throw new Error('the head of the tree has changed');
+    return concatBytes(head, ring);
   }
 
   /** Stands in for `fetch`, so the client's own reading of a node's answers runs too. */
@@ -166,7 +180,13 @@ export class FakeSolana {
     );
   };
 
-  private answer(method: string, params: [string, { until?: string; before?: string }]): unknown {
+  private answer(
+    method: string,
+    params: [
+      string,
+      { until?: string; before?: string; dataSlice?: { offset: number; length: number } },
+    ],
+  ): unknown {
     switch (method) {
       case 'getSlot':
         return this.slot;
@@ -179,10 +199,17 @@ export class FakeSolana {
       case 'getAccountInfo': {
         const owner = this.owners.get(params[0]);
         if (owner) return { value: { lamports: 1, owner, data: ['', 'base64'] } };
+        const written = this.envelopes.get(params[0]);
+        if (written) {
+          const data = envelopeAccount(this.at.ref.pool, written.writer, written.payload);
+          const owner = toBase58(this.at.ref.program);
+          return { value: { lamports: 1, owner, data: [base64.encode(data), 'base64'] } };
+        }
         if (params[0] !== toBase58(this.at.ref.tree)) return { value: null };
-        const data = this.treeAccount();
-        if (data.length !== TREE_HEAD_BYTES) throw new Error('the head of the tree has changed');
+        const { offset, length } = params[1].dataSlice!;
+        const data = this.treeAccount().slice(offset, offset + length);
         return {
+          context: { slot: this.slot },
           value: {
             lamports: 1,
             owner: toBase58(this.at.ref.program),

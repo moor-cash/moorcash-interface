@@ -1,24 +1,31 @@
 /**
  * Stands in for the bridge on this computer: answers the two questions the app asks deBridge, reads the orders its real
- * contract takes on a local copy of a chain, and pays them on the local Solana chain out of play money (ADR-0058).
+ * contract takes on a local copy of a chain, and pays them on the local Solana chain out of play money (ADR-0058). It is
+ * also the app's Solana node for the bridge's own program, which the local chain does not have: what that program says of an
+ * order, and a cancellation, end here, and everything else is passed on.
  *
  *   npx tsx scripts/solana-bridge.ts <EVM node url> <Solana node url> [port]
  *
  * `POST /hold` stops it paying and `POST /pay` starts it again. `POST /return/<order id>` gives an order's money back, as the
- * bridge does once somebody cancels it.
+ * bridge does once somebody cancels it. `POST /rate/<percent>` makes it pay that much of what it should.
  */
-import { createServer } from 'node:http';
+import { readFileSync } from 'node:fs';
+import { createServer, type IncomingMessage } from 'node:http';
 
 import { ed25519 } from '@noble/curves/ed25519';
 import { sha256 } from '@noble/hashes/sha2';
+import { base64 } from '@scure/base';
 import {
   createPublicClient,
   createTestClient,
   decodeEventLog,
+  encodeAbiParameters,
   encodeFunctionData,
   erc20Abi,
   getAddress,
+  hexToBytes,
   http,
+  keccak256,
   parseAbi,
   toBytes,
   type Address,
@@ -27,14 +34,22 @@ import {
 
 import { concatBytes, toHex } from '../src/bytes';
 import {
+  BRIDGE_PROGRAM,
+  SYSTEM_PROGRAM,
   TOKEN_PROGRAM,
+  bridgeOrderAccount,
   createTokenAccount,
+  firstSignature,
   fromBase58,
   legacyMessage,
+  lookupTables,
+  messageOf,
   sendAndConfirm,
+  signatureText,
   signedTransaction,
   accountKeys,
   solanaRpc,
+  toBase58,
   tokenAccountOf,
   transferSol,
 } from '../src/solana/index';
@@ -79,12 +94,15 @@ type Placed = {
   take: string;
   takeAmount: bigint;
   receiver: SolanaAddress;
+  orderKey: SolanaAddress;
   cancelTo: Address;
   fixFee: bigint;
   status: string;
 };
 const orders = new Map<string, Placed>();
 let paying = true;
+/** Percent of the fair price it pays. */
+let rate = 100n;
 
 const decimalsAt = new Map<string, number>();
 const decimalsOf = async (token: Address) => {
@@ -98,7 +116,7 @@ const decimalsOf = async (token: Address) => {
 /** What it pays for `amount` of a stablecoin, in the smallest units of what is bought. */
 async function worth(give: Address, amount: bigint, take: string): Promise<bigint> {
   const usd = (amount * 1_000_000n) / 10n ** BigInt(await decimalsOf(give));
-  const left = (usd * (10_000n - MARGIN_BPS)) / 10_000n - COST;
+  const left = (((usd * (10_000n - MARGIN_BPS)) / 10_000n - COST) * rate) / 100n;
   if (left <= 0n) return 0n;
   return take === SOL ? (left * 1_000n) / USDC_PER_SOL : left;
 }
@@ -159,10 +177,125 @@ async function pay({ take, takeAmount, receiver }: Placed) {
   });
 }
 
+/** Where the bridge's contract keeps what became of an order, found by looking at the places it can be. */
+const PLACES = 400;
+async function tellSource(id: string) {
+  for (let slot = 0n; slot < PLACES; slot++) {
+    const at = keccak256(
+      encodeAbiParameters([{ type: 'bytes32' }, { type: 'uint256' }], [id as Hex, slot]),
+    );
+    const kept = BigInt((await evm.getStorageAt({ address: DLN_SOURCE, slot: at })) ?? 0n);
+    if ((kept & 0xffn) !== 1n) continue;
+    const value = toHexWord(kept - 1n + 3n);
+    await cheats.setStorageAt({ address: DLN_SOURCE, index: at, value });
+    return;
+  }
+  throw new Error('the bridge has no such order');
+}
+const toHexWord = (value: bigint): Hex => `0x${value.toString(16).padStart(64, '0')}`;
+
+/** A real cancellation from the bridge's server, with another order's number, key and address in it. */
+const SAMPLE = readFileSync(
+  new URL('../test/fixtures/bridge-cancel.txt', import.meta.url),
+  'utf8',
+).trim();
+const SAMPLE_ORDER = 'ab'.repeat(32);
+const SAMPLE_KEY = toHex(ed25519.getPublicKey(new Uint8Array(32).fill(9))).slice(2);
+const SAMPLE_REFUND = `${'00'.repeat(19)}a1`;
+const [SAMPLE_TABLE] = lookupTables(hexToBytes(`0x${SAMPLE}`));
+function cancelTx(id: string): [number, unknown] {
+  const order = orders.get(id);
+  if (order?.status !== 'Created')
+    return [400, { errorCode: 16, errorId: 'ORDER_ALREADY_FULFILLED' }];
+  const account = (number: string) => bridgeOrderAccount(`0x${number}`).slice(2);
+  const data = SAMPLE.replaceAll(account(SAMPLE_ORDER), account(id.slice(2)))
+    .replaceAll(SAMPLE_ORDER, id.slice(2))
+    .replaceAll(SAMPLE_KEY, order.orderKey.slice(2))
+    .replaceAll(SAMPLE_REFUND, order.cancelTo.slice(2).toLowerCase());
+  return [200, { data: `0x${data}` }];
+}
+
+const STATES: Record<string, number> = { Fulfilled: 4, SentOrderCancel: 3, ClaimedOrderCancel: 3 };
+/** An account of the bridge's program, or its table of addresses. */
+function bridgeAccount(address: string) {
+  const known = [...orders].find(([id]) => toBase58(bridgeOrderAccount(id as Hex)) === address);
+  if (known) {
+    const state = STATES[known[1].status];
+    if (!state) return { value: null };
+    const data = concatBytes(
+      hexToBytes('0x2aa95a78469f6f77'),
+      Uint8Array.of(state),
+      new Uint8Array(97),
+    );
+    return { value: wire(BRIDGE_PROGRAM, data) };
+  }
+  if (address !== toBase58(SAMPLE_TABLE!)) return null;
+  const table = new Uint8Array(56 + 64 * 32).map((_, i) => (i < 56 ? 0 : (i % 251) + 1));
+  return { value: wire(SYSTEM_PROGRAM, table) };
+}
+const wire = (owner: SolanaAddress, data: Uint8Array) => ({
+  owner: toBase58(owner),
+  lamports: 1_000_000,
+  executable: false,
+  data: [base64.encode(data), 'base64'],
+});
+
+const cancelled = new Set<string>();
+/** Takes a cancellation as the program would: signed by whoever pays and by the order's own key. */
+function takeCancel(transaction: Uint8Array): string {
+  const message = messageOf(transaction);
+  const [payerKey, orderKey] = accountKeys(transaction);
+  const valid = [payerKey!, orderKey!].every((key, i) =>
+    ed25519.verify(transaction.slice(1 + 64 * i, 65 + 64 * i), message, key.slice(2)),
+  );
+  const found = [...orders].find(([, o]) => o.orderKey === orderKey && o.status === 'Created');
+  if (!valid || !found) throw new Error('this cancellation is not signed by an open order');
+  const [id, order] = found;
+  order.status = 'SentOrderCancel';
+  say(`cancelled ${id.slice(0, 10)}`);
+  setTimeout(() => void giveBack(id).catch((e: unknown) => say(String(e))), CANCEL_MS);
+  const signature = signatureText(toHex(firstSignature(transaction)));
+  cancelled.add(signature);
+  return signature;
+}
+/** How long the money of a cancelled order takes to come back here. The real bridge takes minutes. */
+const CANCEL_MS = 6_000;
+
+type Call = { id: unknown; method: string; params: [never, ...unknown[]] };
+async function node(call: Call): Promise<unknown> {
+  const { id, method, params } = call;
+  const result = (value: unknown) => ({ jsonrpc: '2.0', id, result: value });
+  if (method === 'getAccountInfo') {
+    const own = bridgeAccount(params[0]);
+    if (own) return result({ context: { slot: 1 }, ...own });
+  }
+  if (method === 'getSignatureStatuses' && (params[0] as string[]).every((s) => cancelled.has(s)))
+    return result({
+      context: { slot: 1 },
+      value: [{ slot: 1, err: null, confirmations: 1, confirmationStatus: 'confirmed' }],
+    });
+  if (method === 'sendTransaction') {
+    const transaction = base64.decode(params[0]);
+    if (accountKeys(transaction).includes(BRIDGE_PROGRAM)) return result(takeCancel(transaction));
+  }
+  const passed = await fetch(solanaUrl, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(call),
+  });
+  return passed.json();
+}
+async function bodyOf(req: IncomingMessage): Promise<string> {
+  let text = '';
+  for await (const part of req) text += String(part);
+  return text;
+}
+
 /** Sends what an order holds back to where its maker said a cancelled one goes. */
 async function giveBack(id: string) {
   const order = orders.get(id);
-  if (!order || order.status !== 'Created') throw new Error('no open order of that number');
+  if (!order || !['Created', 'SentOrderCancel'].includes(order.status))
+    throw new Error('no open order of that number');
   await cheats.impersonateAccount({ address: DLN_SOURCE });
   const send = (tx: { to: Address; data?: Hex; value?: bigint }) =>
     evm.request({
@@ -188,6 +321,7 @@ async function giveBack(id: string) {
     const receipt = await evm.waitForTransactionReceipt({ hash: await send(tx) });
     if (receipt.status !== 'success') throw new Error('the money did not go back');
   }
+  await tellSource(id);
   order.status = 'ClaimedOrderCancel';
   say(`gave ${id.slice(0, 10)} back`);
 }
@@ -214,6 +348,7 @@ async function look() {
       take: take ?? '',
       takeAmount: order.takeAmount,
       receiver: order.receiverDst,
+      orderKey: order.orderAuthorityAddressDst,
       cancelTo: getAddress(order.allowedCancelBeneficiarySrc),
       fixFee: nativeFixFee,
       status: 'Created',
@@ -244,18 +379,17 @@ createServer((req, res) => {
   const url = new URL(req.url ?? '/', 'http://localhost');
   const id = url.pathname.split('/').find((part) => /^0x[0-9a-f]{64}$/.test(part)) ?? '';
   const answer = async (): Promise<[number, unknown]> => {
+    if (req.method === 'OPTIONS') return [200, {}];
     if (req.method === 'POST') {
+      const body = await bodyOf(req);
+      if (body) return [200, await node(JSON.parse(body) as Call)];
       if (id) await giveBack(id);
+      else if (url.pathname.startsWith('/rate/')) rate = BigInt(url.pathname.slice(6));
       else paying = url.pathname !== '/hold';
-      return [200, { paying }];
+      return [200, { paying, rate: String(rate) }];
     }
     if (url.pathname.endsWith('/order/quote')) return quote(url.searchParams);
-    if (url.pathname.endsWith('/status')) {
-      const order = orders.get(id);
-      return order
-        ? [200, { orderId: id, status: order.status }]
-        : [404, { errorCode: 15, errorId: 'UNKNOWN_ORDER' }];
-    }
+    if (url.pathname.endsWith('/cancel-tx')) return cancelTx(id);
     return [404, {}];
   };
   void answer()
@@ -267,6 +401,7 @@ createServer((req, res) => {
       res.writeHead(status, {
         'content-type': 'application/json',
         'access-control-allow-origin': '*',
+        'access-control-allow-headers': '*',
       });
       res.end(JSON.stringify(body));
     });

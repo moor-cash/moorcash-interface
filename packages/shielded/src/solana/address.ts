@@ -33,6 +33,19 @@ export function toBase58(address: SolanaAddress): string {
 /** A transaction's signature, or any other bytes in hex, the way Solana writes them. */
 export const signatureText = (signature: Hex): string => base58.encode(fromHex(signature));
 
+const SIGNATURE_BYTES = 64;
+const LONGEST_SIGNATURE = 88;
+
+/** Whether somebody else's word is a transaction's signature, the way Solana writes them. */
+export function isSignature(text: unknown): text is string {
+  if (typeof text !== 'string' || text.length > LONGEST_SIGNATURE) return false;
+  try {
+    return base58.decode(text).length === SIGNATURE_BYTES;
+  } catch {
+    return false;
+  }
+}
+
 /** The 32 bytes of an address; the native coin is 32 zero bytes. */
 export function keyBytes(address: SolanaAddress): Uint8Array {
   if (address === zeroAddress) return new Uint8Array(KEY_BYTES);

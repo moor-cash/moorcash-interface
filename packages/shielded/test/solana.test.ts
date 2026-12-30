@@ -20,6 +20,7 @@ import {
   KIND,
   PAYLOAD_BYTES,
   SYSTEM_PROGRAM,
+  SolanaNodeError,
   accountKeys,
   compressProof,
   decodePayload,
@@ -32,6 +33,7 @@ import {
   legacyMessage,
   messageOf,
   programAddress,
+  provableTree,
   signedTransaction,
   solanaAddress,
   solanaRpc,
@@ -62,7 +64,7 @@ const SOL = 1_000_000_000n;
 const alice = deriveShieldedKeys(new Uint8Array(64).fill(1), LOCAL);
 const bob = deriveShieldedKeys(new Uint8Array(64).fill(2), LOCAL);
 
-async function open(node: FakeSolana, keys = alice) {
+async function open(node: FakeSolana, keys = alice, store = new MemoryStore()) {
   const source = solanaSource(solanaRpc('http://node', { fetch: node.fetch }), pool, {
     chain: LOCAL,
     domain: solanaDomain,
@@ -70,13 +72,19 @@ async function open(node: FakeSolana, keys = alice) {
   const scanner = await Scanner.open({
     keys,
     source,
-    store: new MemoryStore(),
+    store,
     domain: solanaDomain,
     confirmations: 0n,
   });
+  const tree = provableTree(scanner, source);
   const builder = new TransactionBuilder({
     keys,
-    scanner,
+    scanner: {
+      get tree() {
+        return tree();
+      },
+      notes: (options) => scanner.notes(options),
+    },
     pool: solanaPool,
     prover: stubProver,
   });
@@ -396,8 +404,7 @@ describe('the history a node shows', () => {
     return made;
   }
 
-  async function threeDeposits() {
-    const node = new FakeSolana();
+  async function threeDeposits(node = new FakeSolana()) {
     for (const payload of await (deposits ??= makeDeposits())) node.include(payload, DEPOSITOR);
     node.advance();
     return node;
@@ -406,22 +413,110 @@ describe('the history a node shows', () => {
   it('is refused when a transaction is missing, changed or out of order', async () => {
     const missing = await threeDeposits();
     missing.sent.splice(1, 1);
-    await expect((await open(missing)).source.latestBlock()).rejects.toThrow(ScanIntegrityError);
+    await expect((await open(missing)).source.latestBlock()).rejects.toThrow(
+      'the pool has 15 notes',
+    );
 
     const changed = await threeDeposits();
     changed.sent[1]!.records[0]![200]! ^= 1;
-    await expect((await open(changed)).source.latestBlock()).rejects.toThrow(ScanIntegrityError);
+    await expect((await open(changed)).source.latestBlock()).rejects.toThrow(
+      'the pool has 15 notes',
+    );
 
     const swapped = await threeDeposits();
     swapped.sent.splice(0, 2, swapped.sent[1]!, swapped.sent[0]!);
-    await expect((await open(swapped)).source.latestBlock()).rejects.toThrow(ScanIntegrityError);
+    await expect((await open(swapped)).source.latestBlock()).rejects.toThrow(
+      'the pool has 15 notes',
+    );
+  });
+
+  it('is only wrong, and not merely late, when a node goes on lacking a transaction', async () => {
+    const node = await threeDeposits();
+    node.sent.pop();
+    const { source } = await open(node);
+    const clock = vi.spyOn(Date, 'now');
+    try {
+      await expect(source.latestBlock()).rejects.toThrow(SolanaNodeError);
+      clock.mockReturnValue(Date.now() + 19_000);
+      await expect(source.latestBlock()).rejects.toThrow(SolanaNodeError);
+      clock.mockReturnValue(Date.now() + 2_000);
+      await expect(source.latestBlock()).rejects.toThrow(ScanIntegrityError);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it('is read on from where the saved scan stopped, junk after it included', async () => {
+    const node = await threeDeposits();
+    for (let i = 0; i < 30; i++) node.land([]);
+    const store = new MemoryStore();
+    const first = await open(node, alice, store);
+    await first.scanner.sync();
+    const balance = first.scanner.balance(solanaPool.feeAsset);
+    expect(balance).toBeGreaterThan(0n);
+
+    node.calls.length = 0;
+    const again = await open(node, alice, store);
+    await again.scanner.sync();
+    expect(again.scanner.balance(solanaPool.feeAsset)).toBe(balance);
+    expect(node.calls).not.toContain('getTransaction');
+
+    await threeDeposits(node);
+    await again.scanner.sync();
+    expect(again.scanner.balance(solanaPool.feeAsset)).toBe(2n * balance);
+    expect(node.calls.filter((c) => c === 'getTransaction')).toHaveLength(3);
+  });
+
+  it('comes from whoever has it ready, and from the node when that is wrong or short', async () => {
+    const node = await threeDeposits();
+    const ready = node.sent.map(({ signature, slot, records }) => ({
+      ...{ signature, slot, time: 1_700_000_000, data: records[0]! },
+    }));
+    const wrong = ready.map((r, i) => (i === 1 ? { ...r, data: r.data.map((b) => b ^ 1) } : r));
+    const balances: bigint[] = [];
+    for (const [records, read] of [
+      [ready, 0],
+      [ready.slice(0, 2), 1],
+      [wrong, 2],
+      [[], 3],
+    ] as const) {
+      node.calls.length = 0;
+      const source = solanaSource(solanaRpc('http://node', { fetch: node.fetch }), pool, {
+        ...{ chain: LOCAL, domain: solanaDomain },
+        kept: (from) => Promise.resolve(from === 0 ? records : []),
+      });
+      const scanner = await Scanner.open({
+        ...{ keys: alice, source, store: new MemoryStore(), domain: solanaDomain },
+        confirmations: 0n,
+      });
+      await scanner.sync();
+      balances.push(scanner.balance(solanaPool.feeAsset));
+      expect(node.calls.filter((c) => c === 'getTransaction')).toHaveLength(read);
+    }
+    expect(new Set(balances).size).toBe(1);
+  });
+
+  it('can be spent against a root made in the middle of a transaction', async () => {
+    const node = new FakeSolana();
+    for (const payload of await (deposits ??= makeDeposits())) node.include(payload, DEPOSITOR);
+    // Two whole deposits and two notes of the third.
+    node.advance(12);
+    const { scanner, source, builder } = await open(node);
+    await scanner.sync();
+    expect(scanner.tree.size).toBe(10);
+    expect(source.covered(scanner.tree.size)).toHaveLength(2);
+    const { data } = await builder.withdraw({
+      ...{ token: zeroAddress, amount: SOL / 2n },
+      recipient: toBase58(RECIPIENT),
+    });
+    expect(() => node.include(fromHex(data), RELAYER)).not.toThrow();
   });
 
   it('comes in again whole once the node has caught up', async () => {
     const node = await threeDeposits();
     const [last] = node.sent.splice(-1);
     const { source, scanner } = await open(node);
-    await expect(source.latestBlock()).rejects.toThrow(ScanIntegrityError);
+    await expect(source.latestBlock()).rejects.toThrow(SolanaNodeError);
     node.sent.push(last!);
     await scanner.sync();
     expect(source.transactions()).toHaveLength(3);
@@ -441,6 +536,7 @@ describe('the history a node shows', () => {
   it('is scanned in a few steps on a chain as old as the real one', async () => {
     const node = new FakeSolana();
     node.slot = 538_000_000;
+    await threeDeposits(node);
     const store = new MemoryStore();
     const saves = vi.spyOn(store, 'apply');
     const source = solanaSource(solanaRpc('http://node', { fetch: node.fetch }), pool, {

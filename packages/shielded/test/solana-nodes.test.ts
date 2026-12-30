@@ -157,7 +157,7 @@ describe('sending through several nodes', () => {
   });
 
   it('calls it gone only when its blocks are over', async () => {
-    const { rpc } = network({ one: losing(null, 11) });
+    const { rpc } = network({ one: losing(null, 43) });
     await expect(sendAndConfirm(rpc, transaction, 10n, { everyMs: 1 })).rejects.toBeInstanceOf(
       TransactionExpiredError,
     );

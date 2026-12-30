@@ -22,6 +22,7 @@ import type { ViewingKeys } from './keys';
 import { GROUP_LEAVES } from './note-tree';
 import type { TreePart } from './note-tree';
 import type {
+  HistoryMark,
   Holds,
   ListStamp,
   OwnedNote,
@@ -552,6 +553,29 @@ export class IndexedDbStore implements ShieldedStore {
       const id = withdrawalId(this.key, withdrawal.account);
       tx.objectStore(WITHDRAWALS).put(this.seal(WITHDRAWALS, id, json(withdrawal)), id);
     }
+  }
+
+  async loadMark(): Promise<HistoryMark | undefined> {
+    const tx = this.begin(META, 'readonly');
+    const record = await request<unknown>(tx.objectStore(META).get('mark'));
+    if (record === undefined) return undefined;
+    const { newest, slot, leaves, history } = JSON.parse(
+      decoder.decode(this.open(META, 'mark', record)),
+    ) as { newest?: string; slot: string; leaves: number; history: string };
+    return {
+      ...(newest !== undefined && { newest }),
+      ...{ slot: BigInt(slot), leaves, history: BigInt(history) },
+    };
+  }
+
+  async saveMark(mark: HistoryMark): Promise<void> {
+    const entry = { ...mark, slot: mark.slot.toString(), history: mark.history.toString() };
+    const tx = this.begin(META, 'readwrite');
+    tx.objectStore(META).put(
+      this.seal(META, 'mark', encoder.encode(JSON.stringify(entry))),
+      'mark',
+    );
+    await transactionDone(tx);
   }
 
   async loadHolds(): Promise<Holds> {

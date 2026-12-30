@@ -2,6 +2,7 @@ import { base58, base64 } from '@scure/base';
 
 import type { SolanaAddress } from './address';
 import { fromBase58, toBase58 } from './address';
+import { fromLongBase58 } from './base58';
 import { accountKeys, firstSignature } from './message';
 
 /** How sure the network has to be of what it answers: about half a second for either. */
@@ -28,6 +29,8 @@ export interface AccountInfo {
   lamports: bigint;
   owner: SolanaAddress;
   data: Uint8Array;
+  /** The slot the node read it at, where it says so. */
+  slot?: bigint;
 }
 
 export interface SignatureInfo {
@@ -39,7 +42,7 @@ export interface SignatureInfo {
 
 export interface InnerInstruction {
   program: SolanaAddress;
-  data: Uint8Array;
+  readonly data: Uint8Array;
 }
 
 export interface TransactionInfo {
@@ -213,11 +216,12 @@ export function solanaRpc(
     });
   }
 
-  const accountOf = (value: WireAccount | null): AccountInfo | null =>
+  const accountOf = (value: WireAccount | null, slot?: number): AccountInfo | null =>
     value && {
       lamports: BigInt(value.lamports),
       owner: fromBase58(value.owner),
       data: base64.decode(value.data[0]),
+      ...(slot !== undefined && { slot: BigInt(slot) }),
     };
 
   return {
@@ -243,11 +247,14 @@ export function solanaRpc(
       return BigInt(value);
     },
     async account(address, slice) {
-      const { value } = await call<{ value: WireAccount | null }>('getAccountInfo', [
+      const { context, value } = await call<{
+        context?: { slot: number };
+        value: WireAccount | null;
+      }>('getAccountInfo', [
         toBase58(address),
         { commitment, encoding: 'base64', ...(slice && { dataSlice: slice }) },
       ]);
-      return accountOf(value);
+      return accountOf(value, context?.slot);
     },
     async accounts(addresses) {
       const parts: (AccountInfo | null)[][] = [];
@@ -256,7 +263,7 @@ export function solanaRpc(
           addresses.slice(i, i + ACCOUNTS_AT_ONCE).map(toBase58),
           { commitment, encoding: 'base64' },
         ]);
-        parts.push(value.map(accountOf));
+        parts.push(value.map((account) => accountOf(account)));
       }
       return parts.flat();
     },
@@ -306,7 +313,10 @@ export function solanaRpc(
         inner: (found.meta.innerInstructions ?? []).flatMap(({ instructions }) =>
           instructions.map(({ programIdIndex, data }) => ({
             program: keys[programIdIndex]!,
-            data: base58.decode(data),
+            // Decoded when somebody looks: most calls in a transaction are of no interest here.
+            get data() {
+              return fromLongBase58(data);
+            },
           })),
         ),
       };

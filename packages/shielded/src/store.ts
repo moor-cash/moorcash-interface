@@ -205,6 +205,24 @@ export interface ShieldedStore {
   /** The notes held by transactions built before a reload (TransactionBuilder's `holds`). */
   loadHolds(): Promise<Holds>;
   saveHolds(holds: Holds): Promise<void>;
+  loadMark?: MarkStore['loadMark'];
+  saveMark?: MarkStore['saveMark'];
+}
+
+/** Up to where a saved scan has everything, for a source that reads a list of transactions. */
+export interface HistoryMark {
+  /** The last transaction looked at, one that only names the pool included. */
+  newest?: string;
+  slot: bigint;
+  leaves: number;
+  /** The pool's running hash there. */
+  history: bigint;
+}
+
+/** Goes with the scan: when that is thrown away, so is the mark. */
+export interface MarkStore {
+  loadMark(): Promise<HistoryMark | undefined>;
+  saveMark(mark: HistoryMark): Promise<void>;
 }
 
 const copyOf = (state: ScanState) => ({
@@ -234,6 +252,16 @@ export function without(
 export class MemoryStore implements ShieldedStore {
   private state: ReturnType<typeof copyOf> | undefined;
   private holds = new Map<bigint, bigint>();
+  private mark: HistoryMark | undefined;
+
+  loadMark(): Promise<HistoryMark | undefined> {
+    return Promise.resolve(this.mark);
+  }
+
+  saveMark(mark: HistoryMark): Promise<void> {
+    this.mark = mark;
+    return Promise.resolve();
+  }
 
   load(): Promise<ScanState | undefined> {
     return this.peek();

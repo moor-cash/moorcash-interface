@@ -33,6 +33,11 @@ export interface ConfirmOptions {
 
 /** Every so many looks the block height is read, and the transaction sent again: nodes drop what they cannot place. */
 const EVERY = 5;
+/**
+ * How far past its last block a transaction is still looked for. The height can come from a node that is ahead, and the
+ * word that there is no such transaction from one that has yet to see the block it is in.
+ */
+const MARGIN_BLOCKS = 32n;
 /** A node that refuses is left alone for longer each time, up to so many times the usual pause. */
 const LONGEST_WAIT = 10;
 
@@ -63,7 +68,7 @@ export async function sendAndConfirm(
     if (status?.err) throw new TransactionFailedError(signature, status.err);
     if (status && status.confirmationStatus !== 'processed')
       return { signature, slot: status.slot };
-    if (status === null && height > lastValidBlockHeight)
+    if (status === null && height > lastValidBlockHeight + MARGIN_BLOCKS)
       throw new TransactionExpiredError(signature);
     if (occasionally && round > 0) await rpc.send(transaction).catch(() => undefined);
     refusals = status === undefined ? refusals + 1 : 0;

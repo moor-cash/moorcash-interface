@@ -15,6 +15,7 @@ import {
   size,
   slice,
   zeroAddress,
+  hexToBigInt,
 } from 'viem';
 import { privateKeyToAccount, privateKeyToAddress } from 'viem/accounts';
 import type { Address, Hex } from 'viem';
@@ -121,6 +122,13 @@ export function solanaOrderKeys(spending: Pick<SpendingKey, 'ask'>, salt: Hex) {
   };
 }
 
+/** The order's own key signs a transaction on Solana, which is how an order nobody fills is cancelled. */
+export const solanaOrderSignature = (
+  spending: Pick<SpendingKey, 'ask'>,
+  salt: Hex,
+  message: Uint8Array,
+): Uint8Array => ed25519.sign(message, solanaOrderKeys(spending, salt).orderSecret);
+
 const paysAsIs = (orders: SolanaOrdersRef, token: Address) =>
   token === zeroAddress || isAddressEqual(token, orders.wrappedNative);
 
@@ -158,7 +166,9 @@ export function newSolanaOrder(params: SolanaOrderParams): SolanaOrderTerms {
   const { orders, token, paidOut, fee, maxBridgeFee, feeSale, minStable, minTake } = params;
   if (fee < 0n || maxBridgeFee < 0n) throw new RangeError('a fee cannot be negative');
   if (minStable <= 0n || minTake <= 0n) throw new RangeError('an order needs a least amount');
-  if (minTake > MAX_TAKE) throw new RangeError('that is more than a Solana amount can hold');
+  // The order asks for more when the sale before it brings more, and that has to fit too.
+  if (minTake > MAX_TAKE / 2n) throw new RangeError('that is more than a Solana amount can hold');
+  if (hexToBigInt(params.receiver) === 0n) throw new RangeError('an order needs a wallet to pay');
   const native = paysAsIs(orders, token);
   const isStable = isAddressEqual(token, orders.stable);
   if (native === (feeSale !== undefined)) {
