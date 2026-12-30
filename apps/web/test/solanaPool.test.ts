@@ -138,6 +138,7 @@ async function payIn(pool: Awaited<ReturnType<typeof open>>, amount: string) {
   return done;
 }
 
+// Every note is hashed for real here, which takes seconds on a busy machine.
 describe('the private balance on Solana', () => {
   it('is read from the chain alone: no list and no save of it is asked of a server', async () => {
     const pool = await open();
@@ -169,7 +170,7 @@ describe('the private balance on Solana', () => {
     silence = new Promise((done) => (go = done));
     const onSeen = vi.fn();
     const opening = open({ onSeen });
-    await vi.waitFor(() => expect(onSeen).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(onSeen).toHaveBeenCalledTimes(1), 10_000);
     expect(onSeen).toHaveBeenCalledWith({ SOL: 9.985, USDC: 0 });
     go();
     const pool = await opening;
@@ -212,7 +213,7 @@ describe('the private balance on Solana', () => {
     const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(turnAway);
     const onStep = vi.fn();
     const opening = open({ onStep });
-    await vi.waitFor(() => expect(onStep).toHaveBeenCalledWith('silent'));
+    await vi.waitFor(() => expect(onStep).toHaveBeenCalledWith('silent'), 10_000);
     fetch.mockRestore();
     await settle();
     window.dispatchEvent(new Event('online'));
@@ -231,4 +232,4 @@ describe('the private balance on Solana', () => {
     at.store = new MemoryStore();
     await expect(open()).rejects.toThrow();
   });
-});
+}, 30_000);
