@@ -26,7 +26,7 @@
   "ratelimits": [
     { "name": "READS", "namespace_id": "5911", "simple": { "limit": 1500, "period": 60 } },
     { "name": "OPENS", "namespace_id": "5912", "simple": { "limit": 60, "period": 60 } },
-    { "name": "WRITES", "namespace_id": "5913", "simple": { "limit": 10, "period": 60 } },
+    { "name": "WRITES", "namespace_id": "5913", "simple": { "limit": 5, "period": 60 } },
   ],
   "vars": {
     "ORIGINS": "https://moor.cash",
