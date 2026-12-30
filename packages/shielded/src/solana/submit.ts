@@ -1,7 +1,7 @@
 import { base58 } from '@scure/base';
 
 import { firstSignature } from './message';
-import { SolanaRpcError } from './rpc';
+import { SolanaNodeError, SolanaRpcError } from './rpc';
 import type { SolanaRpc } from './rpc';
 
 /** The network took the transaction in and it failed there. */
@@ -44,7 +44,10 @@ export async function sendAndConfirm(
   { everyMs = 400, signal }: ConfirmOptions = {},
 ): Promise<{ signature: string; slot: number }> {
   const signature = base58.encode(firstSignature(transaction));
-  await rpc.send(transaction);
+  await rpc.send(transaction).catch((error: unknown) => {
+    // A lost answer says nothing about the transaction. It is looked for, and sent again, until its blocks are over.
+    if (!(error instanceof SolanaNodeError)) throw error;
+  });
   for (let round = 1; ; round++) {
     signal?.throwIfAborted();
     // The height first: a transaction that landed between the two answers must not pass for one that never did.

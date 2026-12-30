@@ -8,7 +8,8 @@ import type { SolanaAddress } from '@moor/shielded/solana';
  * a wallet sees.
  */
 export type SolanaChain = {
-  rpc: string;
+  /** The first is asked, the others when it refuses or stays silent. */
+  rpcs: readonly string[];
   /** 104 on this computer: Moor's own number, since Solana has none. */
   chainId: number;
   program: SolanaAddress;
@@ -36,7 +37,7 @@ function read(): SolanaChain | null {
   if (!program || !pool || !usdc) return null;
   const exchange = key(env.VITE_MOOR_SOLANA_EXCHANGE);
   return {
-    rpc: String(env.VITE_MOOR_SOLANA_RPC || 'http://127.0.0.1:8899'),
+    rpcs: String(env.VITE_MOOR_SOLANA_RPC || 'http://127.0.0.1:8899').split(','),
     chainId: Number(env.VITE_MOOR_SOLANA_CHAIN_ID || 104),
     program,
     pool,

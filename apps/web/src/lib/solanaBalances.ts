@@ -1,6 +1,7 @@
 import { TOKEN_PROGRAM, fromBase58, solanaRpc, tokenAccountOf } from '@moor/shielded/solana';
 import type { Symbol } from './market';
 import { NETWORKS } from './onchain';
+import { SOLANA_CHAIN } from './solanaChain';
 import { fromUnits } from './units';
 
 /** Where the amount sits in a token account. */
@@ -10,8 +11,8 @@ const AMOUNT_AT = 64;
 export async function readSolanaBalances(
   address: string,
 ): Promise<Partial<Record<Symbol, number>>> {
-  const { rpc: url, tokens } = NETWORKS.solana;
-  const rpc = solanaRpc(url);
+  const { tokens } = NETWORKS.solana;
+  const rpc = solanaRpc(SOLANA_CHAIN!.rpcs);
   const owner = fromBase58(address);
   const listed = Object.entries(tokens).flatMap(([symbol, t]) => (t ? [{ symbol, ...t }] : []));
   const [lamports, accounts] = await Promise.all([

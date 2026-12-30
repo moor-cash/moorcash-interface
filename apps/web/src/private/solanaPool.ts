@@ -146,7 +146,7 @@ export async function openSolanaPool(
   let closed = false;
   let opened = false;
   let onSilent = () => onStep('silent');
-  const rpc = solanaRpc(chain.rpc);
+  const rpc = solanaRpc(chain.rpcs);
   const root = await walletRoot({ owner, rootChainId: solanaRootChainId(), mayAsk });
   const ref = chainRef(chain.chainId);
   const keys = deriveShieldedKeys(root.root, ref);
@@ -196,6 +196,7 @@ export async function openSolanaPool(
           mainDiversifier: mainDiversifierOf(keys),
         },
         store: storeOptions,
+        onSpare: rpc.onSpare,
         onDoubt: () => {
           if (!closed) onDoubt();
         },

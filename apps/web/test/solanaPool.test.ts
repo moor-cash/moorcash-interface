@@ -86,7 +86,7 @@ vi.mock('../src/private/solanaOwnSend', () => ({
 
 const RPC = 'https://solana.test';
 const chain: SolanaChain = {
-  rpc: RPC,
+  rpcs: [RPC],
   chainId: 104,
   program: PROGRAM,
   pool: POOL,

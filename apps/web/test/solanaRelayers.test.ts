@@ -8,7 +8,12 @@ const RELAYER = key(0x31);
 const ENVELOPE = key(0x41);
 
 vi.mock('../src/lib/solanaChain', () => ({
-  SOLANA_CHAIN: { relayerUrl: 'http://relayer.test', pool: `0x${'12'.repeat(32)}`, chainId: 104 },
+  SOLANA_CHAIN: {
+    relayerUrl: 'http://relayer.test',
+    pool: `0x${'12'.repeat(32)}`,
+    chainId: 104,
+    rpcs: [],
+  },
 }));
 
 const terms = {

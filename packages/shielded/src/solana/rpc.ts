@@ -2,7 +2,7 @@ import { base58, base64 } from '@scure/base';
 
 import type { SolanaAddress } from './address';
 import { fromBase58, toBase58 } from './address';
-import { accountKeys } from './message';
+import { accountKeys, firstSignature } from './message';
 
 /** How sure the network has to be of what it answers: about half a second for either. */
 export type Commitment = 'processed' | 'confirmed' | 'finalized';
@@ -19,7 +19,7 @@ export class SolanaRpcError extends Error {
   }
 }
 
-/** The node did not answer, or not with anything usable: worth asking again, or asking another. */
+/** No node answered, or not with anything usable: worth asking again. */
 export class SolanaNodeError extends Error {
   override name = 'SolanaNodeError';
 }
@@ -82,6 +82,8 @@ export interface SolanaRpc {
   transaction(signature: string): Promise<TransactionInfo | null>;
   send(transaction: Uint8Array): Promise<string>;
   statuses(signatures: readonly string[]): Promise<(SignatureStatus | null)[]>;
+  /** Whether a spare node is being asked, which may be some blocks behind the first. */
+  onSpare(): boolean;
 }
 
 interface WireAccount {
@@ -104,15 +106,47 @@ interface WireTransaction {
 
 const ACCOUNTS_AT_ONCE = 100;
 
-/** A node over JSON-RPC, with just the calls the pool needs. */
+/** Answers to the question itself: a transaction that fails, or a call that is wrong. Any other error is the node's own. */
+const ANSWERS = new Set([-32002, -32003, -32006, -32013, -32015, -32602]);
+
+const failureOf = (error: SolanaRpcError) =>
+  (error.data as { err?: unknown } | null | undefined)?.err;
+/** A node this far behind says so about a transaction that another one takes. */
+const isBehind = (error: SolanaRpcError) => failureOf(error) === 'BlockhashNotFound';
+const isKnownAlready = (error: SolanaRpcError) => failureOf(error) === 'AlreadyProcessed';
+
+export interface SolanaRpcOptions {
+  fetch?: typeof fetch;
+  commitment?: Commitment;
+  timeoutMs?: number;
+  /** How long a node has to itself before the next one is asked too. */
+  patienceMs?: number;
+  /** How long the first node is left alone after it refused. */
+  spareMs?: number;
+}
+
+/**
+ * Nodes over JSON-RPC, with just the calls the pool needs. The first one is asked, and the next ones when it refuses
+ * or stays silent; every answer that matters is checked against the pool's own hash, so any of them will do.
+ */
 export function solanaRpc(
-  url: string,
-  options: { fetch?: typeof fetch; commitment?: Commitment; timeoutMs?: number } = {},
+  urls: string | readonly string[],
+  options: SolanaRpcOptions = {},
 ): SolanaRpc {
-  const { commitment = 'confirmed', timeoutMs = 15_000 } = options;
+  const {
+    commitment = 'confirmed',
+    timeoutMs = 15_000,
+    patienceMs = 2_500,
+    spareMs = 30_000,
+  } = options;
+  const nodes = typeof urls === 'string' ? [urls] : urls;
   const ask = options.fetch ?? ((...args: Parameters<typeof fetch>) => fetch(...args));
 
-  async function call<T>(method: string, params: readonly unknown[]): Promise<T> {
+  let current = 0;
+  let spareUntil = 0;
+  const first = () => (Date.now() < spareUntil ? current : 0);
+
+  async function askNode<T>(url: string, method: string, params: readonly unknown[]): Promise<T> {
     let body: { result?: T; error?: { message?: string; code?: number; data?: unknown } };
     try {
       const response = await ask(url, {
@@ -129,7 +163,54 @@ export function solanaRpc(
       throw new SolanaRpcError(body.error.message ?? method, body.error.code, body.error.data);
     }
     if (!('result' in body)) throw new SolanaNodeError(`${method}: the node gave no result`);
-    return body.result;
+    return body.result!;
+  }
+
+  /** `lost` hears of every node that may have taken the question without its answer getting here. */
+  function call<T>(method: string, params: readonly unknown[], lost?: () => void): Promise<T> {
+    return new Promise<T>((resolve, reject) => {
+      const start = first();
+      let asked = 0;
+      let failed = 0;
+      let behind: SolanaRpcError | undefined;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const askNext = () => {
+        clearTimeout(timer);
+        if (asked === nodes.length) return;
+        const node = (start + asked++) % nodes.length;
+        if (asked < nodes.length) {
+          timer = setTimeout(() => {
+            lost?.();
+            askNext();
+          }, patienceMs);
+        }
+        askNode<T>(nodes[node]!, method, params).then(
+          (result) => {
+            clearTimeout(timer);
+            if (node !== first()) {
+              current = node;
+              spareUntil = node === 0 ? 0 : Date.now() + spareMs;
+            }
+            resolve(result);
+          },
+          (error: SolanaRpcError | SolanaNodeError) => {
+            if (error instanceof SolanaRpcError) {
+              if (isBehind(error)) behind = error;
+              else if (ANSWERS.has(error.code!)) {
+                clearTimeout(timer);
+                return reject(error);
+              }
+            } else {
+              lost?.();
+            }
+            if (++failed === nodes.length)
+              reject(behind ?? new SolanaNodeError(`${method}: no node answers`, { cause: error }));
+            else if (failed === asked) askNext();
+          },
+        );
+      };
+      askNext();
+    });
   }
 
   const accountOf = (value: WireAccount | null): AccountInfo | null =>
@@ -230,11 +311,22 @@ export function solanaRpc(
         ),
       };
     },
-    send: (transaction) =>
-      call<string>('sendTransaction', [
-        base64.encode(transaction),
-        { encoding: 'base64', preflightCommitment: commitment },
-      ]),
+    async send(transaction) {
+      let maybeSent = false;
+      try {
+        return await call<string>(
+          'sendTransaction',
+          [base64.encode(transaction), { encoding: 'base64', preflightCommitment: commitment }],
+          () => (maybeSent = true),
+        );
+      } catch (error) {
+        if (!maybeSent || !(error instanceof SolanaRpcError)) throw error;
+        if (isKnownAlready(error)) return base58.encode(firstSignature(transaction));
+        if (isBehind(error))
+          throw new SolanaNodeError('sendTransaction: the answer was lost', { cause: error });
+        throw error;
+      }
+    },
     async statuses(signatures) {
       const { value } = await call<{ value: (SignatureStatus | null)[] }>('getSignatureStatuses', [
         [...signatures],
@@ -242,5 +334,6 @@ export function solanaRpc(
       ]);
       return value;
     },
+    onSpare: () => first() !== 0,
   };
 }
