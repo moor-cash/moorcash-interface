@@ -93,6 +93,21 @@ interface Exports {
   parents(hasher: number, level: number, nodes: number, count: number, out: number): number;
 }
 
+/** The tree hash of the compiled kernel alone, for a server that makes the roots of a pool's groups. */
+export function treeHasher(module: WebAssembly.Module): CompiledKernel['parents'] {
+  const kernel = new CompiledKernel(new WebAssembly.Instance(module));
+  if (!hashesRight(kernel)) throw new Error('the kernel does not compute what it should');
+  return (level, nodes) => kernel.parents(level, nodes);
+}
+
+function hashesRight(kernel: CompiledKernel): boolean {
+  const nodes = fieldBytes([1n, 2n, 3n, 4n]);
+  return bytesEqual(
+    kernel.parents(7, nodes),
+    fieldBytes([hashNode(7, 1n, 2n), hashNode(7, 3n, 4n)]),
+  );
+}
+
 class CompiledKernel implements ScanKernel {
   readonly #wasm: Exports;
   readonly #hasher: number;
@@ -225,12 +240,11 @@ export async function loadScanKernel(wasm: BufferSource): Promise<ScanKernel> {
   const { instance } = await WebAssembly.instantiate(wasm);
   const kernel = new CompiledKernel(instance);
   const { keys, outputs } = sample();
-  const nodes = fieldBytes([1n, 2n, 3n, 4n]);
   const rows = sampleRows();
   const right =
     bytesEqual(kernel.find(keys, outputs), Uint8Array.of(RECEIVED, SENT, RECEIVED | SENT, 0)) &&
     bytesEqual(kernel.search(rows.keys, rows.group), Uint8Array.of(SENT, RECEIVED, RECEIVED, 0)) &&
-    bytesEqual(kernel.parents(7, nodes), fieldBytes([hashNode(7, 1n, 2n), hashNode(7, 3n, 4n)]));
+    hashesRight(kernel);
   if (!right) throw new Error('the kernel does not compute what it should');
   return kernel;
 }

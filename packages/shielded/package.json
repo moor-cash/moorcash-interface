@@ -11,8 +11,12 @@
     "./address": "./src/address.ts",
     "./groth16-kernel": "./src/groth16-kernel.ts",
     "./groth16-kernel.wasm": "./src/groth16-kernel.wasm",
+    "./save-work": "./src/save-work.ts",
+    "./scan-kernel": "./src/scan-kernel.ts",
     "./scan-kernel.wasm": "./src/scan-kernel.wasm",
+    "./list-statement": "./src/list-statement.ts",
     "./note-finder-worker": "./src/note-finder-worker.ts",
+    "./pool-list": "./src/pool-list.ts",
     "./proof-worker": "./src/proof-worker.ts",
     "./username": "./src/username.ts",
     "./username-rules": "./src/username-rules.ts"

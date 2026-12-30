@@ -20,6 +20,7 @@ import {
   parse,
 } from './record-codec';
 import type { Fields } from './record-codec';
+import { SAVE_SIZES } from './save-work';
 import type { OwnedNote, ScanState } from './store';
 
 /**
@@ -40,7 +41,6 @@ const FORMAT = 1;
 const NONCE_BYTES = 24;
 const TAG_BYTES = 16;
 const LENGTH_BYTES = 4;
-const SIZES = [4, 16, 64, 256, 1_024].map((kilobytes) => kilobytes * 1_024);
 
 const encoder = new TextEncoder();
 const PERSONALIZATION = encoder.encode('MOOR_v1_SaveKeys');
@@ -65,7 +65,7 @@ export function saveOf(keys: ViewingKeys, pool: Address): AccountSave {
       if (typeof CompressionStream === 'undefined') return undefined;
       const packed = await through(new CompressionStream('gzip'), json(contentOf(state)));
       const overhead = 1 + NONCE_BYTES + TAG_BYTES;
-      const size = SIZES.find((s) => s >= overhead + LENGTH_BYTES + packed.length);
+      const size = SAVE_SIZES.find((s) => s >= overhead + LENGTH_BYTES + packed.length);
       if (size === undefined) return undefined;
       const plain = new Uint8Array(size - overhead);
       new DataView(plain.buffer).setUint32(0, packed.length, true);

@@ -64,6 +64,8 @@ export type { AccountSave } from './save';
 export { GROUP_LEAVES } from './note-tree';
 export { GroupBuilder, LIST_VERSION, PIECE_GROUPS, listDigest, piecesOf } from './pool-list';
 export type { ListSearch } from './pool-list';
+export { isStatedBy, listStatement } from './list-statement';
+export type { StatedList } from './list-statement';
 export { inTurns } from './pace';
 export { encodeProof, releaseProver, snarkjsProver, stringifyInput, workerProver } from './proof';
 export type {

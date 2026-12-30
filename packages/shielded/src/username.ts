@@ -10,6 +10,7 @@ import { GROUP_ORDER, decodeGroupElement, diversifiedBase, nonzeroScalar } from 
 import { newPaymentAddress } from './keys';
 import type { ViewingKeys } from './keys';
 import { usernameProblem } from './username-rules';
+import { leadingZeroBits } from './work';
 
 /**
  * Usernames for Moor addresses (ADR-0059). A name is signed with the address's own viewing scalar, so only its owner
@@ -140,15 +141,6 @@ export const usernameWorkHour = (now: number) => Math.floor(now / 3_600_000);
 
 const workInput = (name: string, tag: string, hour: number) =>
   encoder.encode([WORK_LABEL, name, tag, hour, ''].join('|'));
-
-function leadingZeroBits(hash: Uint8Array): number {
-  let bits = 0;
-  for (const byte of hash) {
-    if (byte !== 0) return bits + Math.clz32(byte) - 24;
-    bits += 8;
-  }
-  return bits;
-}
 
 /**
  * Some computing per sign-up, tied to the name, the address and the hour, so taking names in bulk costs something.
