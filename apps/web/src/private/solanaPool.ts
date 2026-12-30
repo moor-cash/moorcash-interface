@@ -196,7 +196,7 @@ export async function openSolanaPool(
           mainDiversifier: mainDiversifierOf(keys),
         },
         store: storeOptions,
-        onSpare: rpc.onSpare,
+        onSpare: () => rpc.onSpare(),
         onDoubt: () => {
           if (!closed) onDoubt();
         },
