@@ -5,6 +5,8 @@ import { chainOf, fmt } from './market';
 /** Between two looks at a pool: the one on screen, the others, and any while the page is out of sight. */
 const NEAR_MS = 6_000;
 const FAR_MS = 30_000;
+/** While money of this account waits for the network before it can be spent. */
+const SETTLING_MS = 1_500;
 /** Between two looks at the wallet's own balance, which mostly moves through this page or right before a visit to it. */
 const WALLET_MS = 10_000;
 /** The local test chain is asked for nothing else and has no limits. */
@@ -24,8 +26,11 @@ function keepLooking<T>(
   let busy = false;
   let misses = 0;
   let timer: ReturnType<typeof setTimeout>;
-  const next = () => {
-    timer = setTimeout(() => void step(), Math.min(every() * 2 ** misses, MAX_WAIT_MS));
+  // `every` can shrink during the wait, so it is asked again on the way.
+  const next = (since = Date.now()) => {
+    const left = since + Math.min(every() * 2 ** misses, MAX_WAIT_MS) - Date.now();
+    if (left <= 0) void step();
+    else timer = setTimeout(() => next(since), Math.min(left, SETTLING_MS));
   };
   const step = async () => {
     if (busy) return;
@@ -62,7 +67,7 @@ function keepLooking<T>(
  * `onChange` when something of this account's moved.
  */
 export const watchPool = (
-  pool: Pick<LocalPool, 'watch' | 'chain' | 'isClosed'>,
+  pool: Pick<LocalPool, 'watch' | 'chain' | 'isClosed' | 'isSettling'>,
   onScreen: boolean,
   onChange: () => void,
 ) =>
@@ -74,6 +79,7 @@ export const watchPool = (
     {
       every: () => {
         if (pool.chain === 'local') return LOCAL_MS;
+        if (pool.isSettling() && !document.hidden) return SETTLING_MS;
         return onScreen && !document.hidden ? NEAR_MS : FAR_MS;
       },
       over: () => pool.isClosed(),

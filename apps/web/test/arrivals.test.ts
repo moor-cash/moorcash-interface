@@ -19,6 +19,7 @@ const pool = (chain: ChainId = 'base') => ({
   chain,
   watch: vi.fn(() => Promise.resolve(false)),
   isClosed: () => false,
+  isSettling: vi.fn(() => false),
 });
 
 describe('watchPool', () => {
@@ -44,6 +45,41 @@ describe('watchPool', () => {
     expect(p.watch).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1_000);
     expect(p.watch).toHaveBeenCalledTimes(1);
+    stop();
+  });
+
+  it('looks every second and a half while money waits to be spendable, whichever network is on screen', async () => {
+    const p = pool('solana');
+    const changed = vi.fn();
+    const stop = watchPool(p, false, changed);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(p.watch).not.toHaveBeenCalled();
+    // A payment in between, long before the next look was due.
+    p.isSettling.mockReturnValue(true);
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(p.watch).toHaveBeenCalledTimes(2);
+    p.watch.mockImplementationOnce(() => {
+      p.isSettling.mockReturnValue(false);
+      return Promise.resolve(true);
+    });
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(changed).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(28_000);
+    expect(p.watch).toHaveBeenCalledTimes(3);
+    stop();
+  });
+
+  it('leaves a page out of sight at its slow pace, and a failing node its pauses', async () => {
+    const p = pool('solana');
+    p.isSettling.mockReturnValue(true);
+    hidden = true;
+    const stop = watchPool(p, true, vi.fn());
+    await vi.advanceTimersByTimeAsync(29_000);
+    expect(p.watch).not.toHaveBeenCalled();
+    hidden = false;
+    p.watch.mockRejectedValue(new Error('429'));
+    await vi.advanceTimersByTimeAsync(31_000);
+    expect(p.watch.mock.calls.length).toBeLessThan(7);
     stop();
   });
 

@@ -812,6 +812,7 @@ export async function openSolanaPool(
     },
     hasScanned: (block: number) => scanner.next > BigInt(block),
     isCounted: (block: number) => counted.isCounted(BigInt(block)),
+    isSettling: () => counted.moves(),
     scannedTo: () => Number(scanner.next) - 1,
     readingOlder: () => scanner.unread > 0,
     head: async () => Number(await rpc.slot()),
