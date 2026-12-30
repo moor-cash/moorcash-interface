@@ -1,7 +1,7 @@
 import { SAVE_NONCE_BYTES, SAVE_SIZES, SAVE_TOKEN_BYTES } from '@moor/shielded/save-work';
 
 import { extend, listName, piecesUpTo } from './list';
-import type { ListRow } from './list';
+import type { ListRow, Tools } from './list';
 import { fromBase64 } from './platform';
 import type { Chain, Context, Limiter, ListEnv, SaveEnv } from './platform';
 import { Refused, STATUS } from './refused';
@@ -22,8 +22,14 @@ declare const caches: CacheStorage & { default: Cache };
 /** Groups and roots come in files of so many, from a multiple of it on. The newest file is shorter. */
 const FILE_GROUPS = 64;
 const FILE_ROOTS = 4_096;
+const FILE_NAMES = 16;
 /** How far behind the list a device may be that is still working with an earlier head. */
 const RECENT_GROUPS = 64;
+/** Groups nobody has signed for yet that the newest names go through. */
+const MOST_UNSIGNED = 64;
+
+/** Readings of the chains in one run: each asks other servers four times, and the free plan allows fifty. */
+export const MOST_READS = 7;
 
 const FOR_GOOD = 'public, max-age=31536000, immutable';
 // A browser asks each time; the edge answers for a while.
@@ -123,7 +129,7 @@ async function head(env: Env, chain: Chain): Promise<Response> {
 async function column(
   env: Env,
   chain: Chain,
-  field: 'rows' | 'root',
+  field: 'rows' | 'root' | 'names',
   first: number,
   count: number,
 ) {
@@ -175,6 +181,32 @@ async function groupFile(env: Env, chain: Chain, first: number, count: number) {
 async function rootFile(env: Env, chain: Chain, first: number, count: number) {
   await inFile(env, chain, first, count, FILE_ROOTS);
   return joined(await column(env, chain, 'root', first, count));
+}
+
+/** The transactions each group is made of, one after the other. One that two groups share is in it twice. */
+async function nameFile(env: Env, chain: Chain, first: number, count: number) {
+  if (!chain.names) throw new Refused('missing');
+  await inFile(env, chain, first, count, FILE_NAMES);
+  return joined(await column(env, chain, 'names', first, count));
+}
+
+/**
+ * The last block up to which none is missing, the number of the first group, and the transactions from that one on. It
+ * is the last signed one, so that they go on from where the list does.
+ */
+async function newest(env: Env, chain: Chain): Promise<Response> {
+  const row = await rowOf(env, chain);
+  if (!chain.names || !row || row.read_to === null) throw new Refused('missing');
+  if (row.groups - row.signed_groups > MOST_UNSIGNED) throw new Refused('missing');
+  const first = Math.max(0, row.signed_groups - 1);
+  const full = await column(env, chain, 'names', first, row.groups - first);
+  const place = new DataView(new ArrayBuffer(8));
+  place.setUint32(0, row.read_to);
+  place.setUint32(4, first);
+  return binary(joined([new Uint8Array(place.buffer), ...full, fromBase64(row.names)]), {
+    ...EVERYONE,
+    'cache-control': HEAD_CACHING,
+  });
 }
 
 async function pieceFile(env: Env, chain: Chain, groups: number) {
@@ -232,13 +264,14 @@ async function route(request: Request, env: Env, ctx: Context): Promise<Response
   }
 
   const chainOf = (id: string) => env.CHAINS.find((chain) => String(chain.id) === id);
-  const wanted = /^GET \/v1\/(\d{1,10})\/head$/.exec(at);
+  const wanted = /^GET \/v1\/(\d{1,10})\/(head|newest)$/.exec(at);
   if (wanted) {
     const chain = chainOf(wanted[1]!);
-    if (chain) return kept(request, env, ctx, HEAD_CACHING, () => head(env, chain));
+    const make = wanted[2] === 'head' ? head : newest;
+    if (chain) return kept(request, env, ctx, HEAD_CACHING, () => make(env, chain));
   }
   const file =
-    /^GET \/v1\/(\d{1,10})\/([1-9]\d{0,3})\/(groups|roots|pieces)\/(0|[1-9]\d{0,8})(?:\/(0|[1-9]\d{0,3}))?$/.exec(
+    /^GET \/v1\/(\d{1,10})\/([1-9]\d{0,3})\/(groups|roots|names|pieces)\/(0|[1-9]\d{0,8})(?:\/(0|[1-9]\d{0,3}))?$/.exec(
       at,
     );
   if (file) {
@@ -246,8 +279,8 @@ async function route(request: Request, env: Env, ctx: Context): Promise<Response
     const chain = chainOf(id!);
     const known = chain && Number(edition) === chain.edition;
     if (known && (kind === 'pieces') === (count === undefined)) {
-      const make = { groups: groupFile, roots: rootFile, pieces: pieceFile }[
-        kind as 'groups' | 'roots' | 'pieces'
+      const make = { groups: groupFile, roots: rootFile, names: nameFile, pieces: pieceFile }[
+        kind as 'groups' | 'roots' | 'names' | 'pieces'
       ];
       return kept(request, env, ctx, FOR_GOOD, async () =>
         binary(await make(env, chain, Number(first), Number(count)), {
@@ -297,6 +330,25 @@ async function answer(request: Request, env: Env, ctx: Context): Promise<Respons
   }
 }
 
+/** One reading for each pool from the `first` on, and what is left of the run for those that have more to read. */
+async function growLists(env: Env, tools: Tools, first: number): Promise<void> {
+  const waiting = env.CHAINS.map((_, i) => env.CHAINS[(first + i) % env.CHAINS.length]!);
+  let left = env.MOST_TRANSACTIONS;
+  let fault: Error | undefined;
+  for (let reads = 0; reads < MOST_READS && left > 0; reads++) {
+    const chain = waiting.shift();
+    if (!chain) break;
+    try {
+      const { taken, more } = await extend(env, chain, tools, left);
+      left -= taken;
+      if (more) waiting.push(chain);
+    } catch (e) {
+      fault ??= e as Error;
+    }
+  }
+  if (fault !== undefined) throw fault;
+}
+
 export const createServer = (parents: ReturnType<typeof loadParents>) => ({
   fetch(request: Request, env: Env, ctx: Context): Promise<Response> {
     const url = new URL(request.url);
@@ -308,11 +360,10 @@ export const createServer = (parents: ReturnType<typeof loadParents>) => ({
     return answer(request, env, ctx);
   },
 
-  /** Every minute: the next pool's list, and once a day the old saves. */
+  /** Every minute: the pools' lists, each time another one first, and once a day the old saves. */
   async scheduled({ scheduledTime }: { scheduledTime: number }, env: Env, ctx: Context) {
     const minute = Math.floor(scheduledTime / MINUTE_MS);
     if (minute % DAY_MINUTES === 0) ctx.waitUntil(clearOut(env, scheduledTime));
-    const chain = env.CHAINS[minute % env.CHAINS.length];
-    if (chain) await extend(env, chain, { fetch, parents, now: scheduledTime });
+    await growLists(env, { fetch, parents, now: scheduledTime }, minute % env.CHAINS.length);
   },
 });

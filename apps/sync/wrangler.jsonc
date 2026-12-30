@@ -47,6 +47,48 @@
         "settledAfter": 33000,
         "mostBlocks": 10000000,
       },
+      // The pools of the next three were still empty at the first block (2026-12-30).
+      {
+        "id": 1,
+        "edition": 1,
+        "pool": "0x00000000B80ef2C89c470a743E8A7E9e1216DAbe",
+        "forwarder": "0x134CECb76DdC1C7d2Ed4e8b08C41D5DCa1e89a3C",
+        "firstBlock": 26742900,
+        "node": "https://eth.api.pocket.network",
+        "second": "https://rpc.sentio.xyz/mainnet",
+        "secondTakes": 5,
+        // Twenty minutes, when a block is final after thirteen.
+        "settledAfter": 100,
+        "mostBlocks": 10000,
+      },
+      {
+        "id": 8453,
+        "edition": 1,
+        "pool": "0x00000000F1B3e335043A20F6647F4f3D51F4979D",
+        "forwarder": "0xAD473cB88C8755a9878E043CaFAF60816d414fA0",
+        "firstBlock": 77207000,
+        "node": "https://base-rpc.publicnode.com",
+        "second": "https://rpc.sentio.xyz/base",
+        "secondTakes": 5,
+        // Half an hour.
+        "settledAfter": 9000,
+        "mostBlocks": 50000,
+      },
+      {
+        "id": 56,
+        "edition": 1,
+        "pool": "0x00000000F4CdA3678E4D463cC4173965233A6073",
+        "forwarder": "0x3f54FFAeFE87f454B745582D291e9471efac08b5",
+        "firstBlock": 142363000,
+        "node": "https://bsc-rpc.blockreq.com",
+        "second": "https://rpc.sentio.xyz/bsc",
+        "secondTakes": 5,
+        // Seven minutes, when a block is final after seconds.
+        "settledAfter": 1000,
+        "mostBlocks": 1000,
+        "older": { "node": "https://bsc.api.pocket.network", "mostBlocks": 500, "after": 8000 },
+        "names": true,
+      },
     ],
   },
 }

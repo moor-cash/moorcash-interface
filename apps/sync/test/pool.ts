@@ -86,7 +86,7 @@ export class Pool {
     this.byHash.set(transactionHash, told);
   }
 
-  transaction({ surplus = false, sameBlock = false, ciphertext = 348 } = {}) {
+  transaction({ surplus = false, sameBlock = false, ciphertext = 348, paysOut = false } = {}) {
     const number = () => BigInt(this.#noise(31));
     const output = (name: string, more = {}) =>
       logOf(POOL, name, {
@@ -103,26 +103,31 @@ export class Pool {
         ...(surplus ? [logOf(POOL, 'SwapExecuted', swap)] : []),
         ...[1, 2, 3, 4, 5].map(() => output('NoteCommitted')),
         ...(surplus ? [output('SurplusNoteCommitted', { value: 1n, assetId: 3n })] : []),
+        ...(paysOut ? [this.#payment('Released')] : []),
       ],
       sameBlock,
     );
   }
 
-  payOut(name: 'Released' | 'Claimed' = 'Claimed') {
+  #payment(name: 'Released' | 'Claimed') {
     const [account, recipient] = [this.#noise(20), STRANGER];
     const rest = { recipient, caller: STRANGER, token: STRANGER, paid: 1n, sent: 1n };
-    this.#put([logOf(FORWARDER, name, { ...rest, account })]);
+    return logOf(FORWARDER, name, { ...rest, account });
+  }
+
+  payOut(name: 'Released' | 'Claimed' = 'Claimed') {
+    this.#put([this.#payment(name)]);
   }
 
   transactions(count: number) {
     for (let i = 0; i < count; i++) this.transaction({ surplus: i % 7 === 0 });
   }
 
-  /** The events the app's own reader makes of the logs. */
-  events(): PoolEvent[] {
+  /** The events the app's own reader makes of the logs, or of those of some transactions. */
+  events(told: readonly Log[] = this.logs): PoolEvent[] {
     const logs = parseEventLogs({
       abi: [...moorPoolAbi, ...moorRelayFeesAbi],
-      logs: this.logs.map((log) => ({
+      logs: told.map((log) => ({
         ...log,
         blockNumber: BigInt(log.blockNumber),
         logIndex: Number(log.logIndex),
@@ -169,10 +174,14 @@ type Answer = (method: string, params: unknown[], logs: Log[]) => unknown;
 /** Two nodes that know the pool, and a relayer that says what it is told to. */
 export class Network {
   readonly asked: string[] = [];
+  /** How much was asked of a node in one request. */
+  readonly requests: { of: string; calls: number }[] = [];
   latest = 0;
   /** What a node says in place of the truth. */
   main: Answer | undefined;
   second: Answer | undefined;
+  /** The one for old blocks. */
+  old: Answer | undefined;
   relayer: ((groups: number) => Response | Promise<Response>) | undefined;
 
   constructor(readonly pool: Pool) {}
@@ -210,9 +219,11 @@ export class Network {
     }
     type Call = { id: number; method: string; params: unknown[] };
     const body = JSON.parse(init!.body as string) as Call | Call[];
-    const lie = url.host === 'node.test' ? this.main : this.second;
+    const of = url.host.split('.')[0]!;
+    this.requests.push({ of, calls: Array.isArray(body) ? body.length : 1 });
+    const lie = { node: this.main, second: this.second, old: this.old }[of];
     const answer = ({ id, method, params }: Call) => {
-      this.asked.push(`${url.host.split('.')[0]} ${method}`);
+      this.asked.push(`${of} ${method}`);
       const truth = this.#truth(method, params);
       return { jsonrpc: '2.0', id, result: lie ? lie(method, params, truth as Log[]) : truth };
     };

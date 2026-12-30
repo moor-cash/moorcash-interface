@@ -12,6 +12,10 @@ CREATE TABLE lists (
   -- The group being filled, and what is needed for its root.
   open TEXT NOT NULL,
   nodes TEXT NOT NULL,
+  -- Which transactions are in it, 40 bytes each, for a chain whose old ones a device cannot search for; empty elsewhere.
+  names TEXT NOT NULL DEFAULT '',
+  -- The last block up to which every transaction is in the list.
+  read_to INTEGER,
   groups INTEGER NOT NULL DEFAULT 0,
   -- The last the relayer has signed.
   signed_groups INTEGER NOT NULL DEFAULT 0,
@@ -28,6 +32,7 @@ CREATE TABLE groups (
   root TEXT NOT NULL,
   -- The hash of its piece up to this group.
   piece TEXT NOT NULL,
+  names TEXT,
   -- Last, so that the columns before it are read without it.
   rows TEXT NOT NULL,
   PRIMARY KEY (name, number)

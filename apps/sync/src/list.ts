@@ -1,5 +1,17 @@
 import type { PoolEvent } from '@moor/shielded';
-import { GroupBuilder, PIECE_GROUPS, listDigest, piecesOf } from '@moor/shielded/pool-list';
+import {
+  GROUP_LEAVES,
+  GroupBuilder,
+  PIECE_GROUPS,
+  listDigest,
+  piecesOf,
+} from '@moor/shielded/pool-list';
+import {
+  TRANSACTION_BYTES,
+  encodeTransactions,
+  listTransactions,
+} from '@moor/shielded/transaction-list';
+import type { ListedTransaction } from '@moor/shielded/transaction-list';
 
 import { EVENTS, eventOf } from './logs';
 import type { RawLog } from './logs';
@@ -26,6 +38,8 @@ export interface ListRow {
   span: number;
   open: string;
   nodes: string;
+  names: string;
+  read_to: number | null;
   groups: number;
   signed_groups: number;
   digest: string | null;
@@ -36,12 +50,26 @@ export interface ListRow {
 
 export const listName = ({ id, edition }: Pick<Chain, 'id' | 'edition'>) => `${id}.${edition}`;
 
+/** How one reading went. */
+export interface Progress {
+  /** Transactions. */
+  taken: number;
+  /** Whether another one would find something to do right away. */
+  more: boolean;
+}
+const NOTHING: Progress = { taken: 0, more: false };
+
 /**
  * Takes in the next few transactions of a pool, once a second node has told each the same, and asks the relayer to sign
  * for what is full. Everything is written at once at the end, so a run that is cut short did nothing, and of two that
  * overlap one does.
  */
-export async function extend(env: ListEnv, chain: Chain, tools: Tools): Promise<void> {
+export async function extend(
+  env: ListEnv,
+  chain: Chain,
+  tools: Tools,
+  most = env.MOST_TRANSACTIONS,
+): Promise<Progress> {
   const { LISTS: db } = env;
   const name = listName(chain);
   await db
@@ -60,8 +88,9 @@ export async function extend(env: ListEnv, chain: Chain, tools: Tools): Promise<
   const told = (problem: string) =>
     db.prepare('UPDATE lists SET problem = ? WHERE name = ?').bind(problem, name).run();
   let groups: number;
+  let progress: Progress;
   try {
-    groups = await grow(env, chain, row, tools);
+    ({ groups, ...progress } = await grow(env, chain, row, tools, most));
   } catch (e) {
     if (!(e instanceof Trouble)) throw e;
     // Something in the blocks before may have been left out, so they are read once more.
@@ -72,7 +101,7 @@ export async function extend(env: ListEnv, chain: Chain, tools: Tools): Promise<
       .bind(again, span, name, row.block, row.log)
       .run();
     await told(e.message);
-    return;
+    return NOTHING;
   }
   try {
     await getSigned(env, chain, { ...row, groups }, tools);
@@ -80,24 +109,34 @@ export async function extend(env: ListEnv, chain: Chain, tools: Tools): Promise<
     if (!(e instanceof Trouble)) throw e;
     await told(e.message);
   }
+  return progress;
 }
 
 /** The log does not go on where the list ends. */
 class Gap extends Trouble {}
 
-async function grow(env: ListEnv, chain: Chain, row: ListRow, tools: Tools): Promise<number> {
+async function grow(
+  env: ListEnv,
+  chain: Chain,
+  row: ListRow,
+  tools: Tools,
+  most: number,
+): Promise<Progress & { groups: number }> {
   const [latest] = await ask(tools.fetch, chain.node, [['eth_blockNumber', []]]);
   const settled = Number(latest) - chain.settledAfter;
   const from = row.next_block;
-  const to = Math.min(settled, from + row.span - 1);
-  if (!(to >= from)) return row.groups;
+  const { older } = chain;
+  const searched = older && Number(latest) - from > older.after ? older : chain;
+  const { mostBlocks } = searched;
+  const to = Math.min(settled, from + Math.min(row.span, mostBlocks) - 1);
+  if (!(to >= from)) return { ...NOTHING, groups: row.groups };
 
   const isNew = (log: RawLog) => {
     const block = Number(log.blockNumber);
     return block > row.block || (block === row.block && Number(log.logIndex) > row.log);
   };
-  const logs = (await logsOf(chain, from, to, tools)).filter(isNew).sort(byPlace);
-  const taken = firstOf(logs, env.MOST_TRANSACTIONS);
+  const logs = (await logsOf(chain, searched.node, from, to, tools)).filter(isNew).sort(byPlace);
+  const taken = firstOf(logs, most);
   await confirm(chain, taken, tools);
 
   const builder = new GroupBuilder(row.groups, row.open ? fromBase64(row.open) : undefined);
@@ -115,6 +154,9 @@ async function grow(env: ListEnv, chain: Chain, row: ListRow, tools: Tools): Pro
     row.nodes ? fromBase64(row.nodes) : undefined,
   );
   const roots = hasher.add(events.flatMap(commitmentOf));
+  const names = chain.names
+    ? named(fromBase64(row.names), before, listTransactions(taken, before))
+    : [];
 
   const last = taken.at(-1);
   const cut = taken.length < logs.length;
@@ -126,7 +168,7 @@ async function grow(env: ListEnv, chain: Chain, row: ListRow, tools: Tools): Pro
     // any is done with, and at the newest blocks only once it is as long as one request may be.
     next_block: last
       ? Number(last.blockNumber)
-      : done && to - from + 1 < chain.mostBlocks
+      : done && to - from + 1 < mostBlocks
         ? from
         : to + 1,
     span: cut
@@ -134,11 +176,54 @@ async function grow(env: ListEnv, chain: Chain, row: ListRow, tools: Tools): Pro
       : Math.min(chain.mostBlocks, 2 * row.span),
     open: toBase64(builder.open),
     nodes: toBase64(hasher.nodes),
+    names: toBase64(names[full.length] ?? new Uint8Array()),
+    // Where it was cut, the last block can have more.
+    read_to: cut ? Number(last!.blockNumber) - 1 : to,
     groups: row.groups + full.length,
     current_at: done ? Math.floor(tools.now / 1_000) : row.current_at,
   };
-  await write(env.LISTS, listName(chain), row, next, full, roots);
-  return next.groups;
+  const groups = full.map((rows, i) => ({
+    ...{ rows, root: roots[i]! },
+    names: chain.names ? toBase64(names[i]!) : null,
+  }));
+  await write(env.LISTS, listName(chain), row, next, groups);
+  return {
+    groups: next.groups,
+    taken: new Set(taken.map((log) => log.transactionHash)).size,
+    more: cut || to < settled,
+  };
+}
+
+/** What one group names at most, those with leaves aside. The list itself has a place for fewer payouts. */
+const MOST_NAMED = 4_400;
+
+/**
+ * What the group being filled names, and those that follow, with these new transactions. One is named wherever it has
+ * leaves, and where it ends: a payout in it counts there.
+ */
+function named(
+  open: Uint8Array,
+  before: number,
+  transactions: readonly ListedTransaction[],
+): Uint8Array[] {
+  const first = Math.floor(before / GROUP_LEAVES);
+  const added: ListedTransaction[][] = [[]];
+  let count = open.length / TRANSACTION_BYTES;
+  let leaves = before;
+  for (const transaction of transactions) {
+    const from = Math.floor(leaves / GROUP_LEAVES) - first;
+    const to = Math.floor(transaction.leaves / GROUP_LEAVES) - first;
+    const adds = transaction.leaves > leaves;
+    leaves = transaction.leaves;
+    if (to > from) count = 0;
+    if (++count > MOST_NAMED && !adds) continue;
+    for (let group = from; group <= to; group++) (added[group] ??= []).push(transaction);
+  }
+  const [mine, ...others] = added.map(encodeTransactions) as [Uint8Array, ...Uint8Array[]];
+  const filled = new Uint8Array(open.length + mine.length);
+  filled.set(open);
+  filled.set(mine, open.length);
+  return [filled, ...others];
 }
 
 const commitmentOf = (event: PoolEvent) => ('commitment' in event ? [event.commitment] : []);
@@ -150,10 +235,16 @@ const byPlace = (a: RawLog, b: RawLog) =>
  * One request for each contract: nodes search far more blocks for one than for two. The payouts are asked for in two
  * ways, since no leaf would tell of one that a node left out, and the relayer's list would differ from then on.
  */
-async function logsOf(chain: Chain, from: number, to: number, tools: Tools): Promise<RawLog[]> {
+async function logsOf(
+  chain: Chain,
+  node: string,
+  from: number,
+  to: number,
+  tools: Tools,
+): Promise<RawLog[]> {
   const range = { fromBlock: hex(from), toBlock: hex(to) };
   const search = async (filter: object) => {
-    const [logs] = await ask(tools.fetch, chain.node, [['eth_getLogs', [{ ...filter, ...range }]]]);
+    const [logs] = await ask(tools.fetch, node, [['eth_getLogs', [{ ...filter, ...range }]]]);
     return logs as RawLog[];
   };
   const { pool, forwarder: address } = chain;
@@ -189,11 +280,12 @@ async function confirm(chain: Chain, logs: readonly RawLog[], tools: Tools): Pro
     told.set(log.transactionHash, [...(told.get(log.transactionHash) ?? []), log]);
   if (told.size === 0) return;
   const hashes = [...told.keys()];
-  const receipts = (await ask(
-    tools.fetch,
-    chain.second,
-    hashes.map((hash): Call => ['eth_getTransactionReceipt', [hash]]),
-  )) as ({ logs: RawLog[] } | null)[];
+  const calls = hashes.map((hash): Call => ['eth_getTransactionReceipt', [hash]]);
+  const size = chain.secondTakes ?? calls.length;
+  const requests = Array.from({ length: Math.ceil(calls.length / size) }, (_, i) =>
+    ask(tools.fetch, chain.second, calls.slice(i * size, (i + 1) * size)),
+  );
+  const receipts = (await Promise.all(requests)).flat() as ({ logs: RawLog[] } | null)[];
   if (receipts.includes(null)) throw new Trouble('the second node lacks a transaction');
   receipts.forEach((receipt, i) => {
     const theirs = receipt!.logs.filter((log) => own.includes(log.address.toLowerCase()));
@@ -217,21 +309,22 @@ async function write(
   name: string,
   was: ListRow,
   next: Omit<ListRow, 'signed_groups' | 'digest' | 'signature' | 'problem'>,
-  full: readonly Uint8Array[],
-  roots: readonly Uint8Array[],
+  full: readonly { rows: Uint8Array; root: Uint8Array; names: string | null }[],
 ): Promise<void> {
   // Each of these does something only while the list is still as this run found it.
   const still = 'EXISTS (SELECT 1 FROM lists WHERE name = ? AND block = ? AND log = ?)';
   const place = [name, was.block, was.log];
-  const pieces = full.length > 0 ? await pieceHashes(db, name, was.groups, full) : [];
-  const added = full.flatMap((rows, i) => {
+  const blobs = full.map(({ rows }) => rows);
+  const pieces = full.length > 0 ? await pieceHashes(db, name, was.groups, blobs) : [];
+  const added = full.flatMap(({ rows, root, names }, i) => {
     const number = was.groups + i;
     const piece = toBase64(pieces[i]!);
     const group = db
       .prepare(
-        `INSERT INTO groups (name, number, root, piece, rows) SELECT ?, ?, ?, ?, ? WHERE ${still}`,
+        `INSERT INTO groups (name, number, root, piece, names, rows)
+         SELECT ?, ?, ?, ?, ?, ? WHERE ${still}`,
       )
-      .bind(name, number, toBase64(roots[i]!), piece, toBase64(rows), ...place);
+      .bind(name, number, toBase64(root), piece, names, toBase64(rows), ...place);
     if ((number + 1) % PIECE_GROUPS !== 0) return [group];
     const whole = db
       .prepare(`INSERT INTO pieces (name, number, hash) SELECT ?, ?, ? WHERE ${still}`)
@@ -242,12 +335,12 @@ async function write(
     ...added,
     db
       .prepare(
-        `UPDATE lists SET block = ?, log = ?, next_block = ?, span = ?, open = ?, nodes = ?, groups = ?,
-         current_at = ?, problem = NULL WHERE name = ? AND block = ? AND log = ?`,
+        `UPDATE lists SET block = ?, log = ?, next_block = ?, span = ?, open = ?, nodes = ?, names = ?,
+         read_to = ?, groups = ?, current_at = ?, problem = NULL WHERE name = ? AND block = ? AND log = ?`,
       )
       .bind(
-        ...[next.block, next.log, next.next_block, next.span, next.open, next.nodes, next.groups],
-        ...[next.current_at, ...place],
+        ...[next.block, next.log, next.next_block, next.span, next.open, next.nodes, next.names],
+        ...[next.read_to, next.groups, next.current_at, ...place],
       ),
   ]);
 }

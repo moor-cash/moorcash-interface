@@ -25,13 +25,13 @@ export interface RawLog {
   blockNumber: string;
   logIndex: string;
   transactionHash: string;
-  topics: string[];
+  topics: readonly string[];
 }
 
 const HEAD_BYTES = 4;
 const NUMBERS_BYTES = 8;
 const HASH_BYTES = 32;
-const TRANSACTION_BYTES = NUMBERS_BYTES + HASH_BYTES;
+export const TRANSACTION_BYTES = NUMBERS_BYTES + HASH_BYTES;
 
 /** NoteCommitted and SurplusNoteCommitted, the events that add a leaf. */
 export const LEAF_TOPICS: readonly string[] = [
@@ -56,12 +56,14 @@ export function listTransactions(logs: readonly RawLog[], leaves: number): Liste
   return transactions;
 }
 
-export function encodePoolList({ to, transactions }: PoolList): Uint8Array<ArrayBuffer> {
-  const bytes = new Uint8Array(HEAD_BYTES + transactions.length * TRANSACTION_BYTES);
+/** The transactions alone, as they stand in a list. */
+export function encodeTransactions(
+  transactions: readonly ListedTransaction[],
+): Uint8Array<ArrayBuffer> {
+  const bytes = new Uint8Array(transactions.length * TRANSACTION_BYTES);
   const view = new DataView(bytes.buffer);
-  view.setUint32(0, to);
   transactions.forEach(({ block, leaves, hash }, i) => {
-    const at = HEAD_BYTES + i * TRANSACTION_BYTES;
+    const at = i * TRANSACTION_BYTES;
     view.setUint32(at, block);
     view.setUint32(at + 4, leaves);
     for (let j = 0; j < HASH_BYTES; j++) {
@@ -71,26 +73,37 @@ export function encodePoolList({ to, transactions }: PoolList): Uint8Array<Array
   return bytes;
 }
 
-export function decodePoolList(bytes: Uint8Array): PoolList {
-  if (bytes.length < HEAD_BYTES || (bytes.length - HEAD_BYTES) % TRANSACTION_BYTES !== 0) {
-    throw new Error('The list was cut short.');
-  }
+export function decodeTransactions(bytes: Uint8Array): ListedTransaction[] {
+  if (bytes.length % TRANSACTION_BYTES !== 0) throw new Error('The list was cut short.');
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const to = view.getUint32(0);
   const transactions: ListedTransaction[] = [];
   let before = { block: 0, leaves: 0 };
-  for (let at = HEAD_BYTES; at < bytes.length; at += TRANSACTION_BYTES) {
+  for (let at = 0; at < bytes.length; at += TRANSACTION_BYTES) {
     const hash = bytes.subarray(at + NUMBERS_BYTES, at + TRANSACTION_BYTES);
     const next = {
       block: view.getUint32(at),
       leaves: view.getUint32(at + 4),
       hash: `0x${Array.from(hash, (b) => b.toString(16).padStart(2, '0')).join('')}` as const,
     };
-    if (next.block < before.block || next.leaves < before.leaves || next.block > to) {
+    if (next.block < before.block || next.leaves < before.leaves)
       throw new Error('The list is out of order.');
-    }
     transactions.push(next);
     before = next;
   }
+  return transactions;
+}
+
+export function encodePoolList({ to, transactions }: PoolList): Uint8Array<ArrayBuffer> {
+  const bytes = new Uint8Array(HEAD_BYTES + transactions.length * TRANSACTION_BYTES);
+  new DataView(bytes.buffer).setUint32(0, to);
+  bytes.set(encodeTransactions(transactions), HEAD_BYTES);
+  return bytes;
+}
+
+export function decodePoolList(bytes: Uint8Array): PoolList {
+  if (bytes.length < HEAD_BYTES) throw new Error('The list was cut short.');
+  const to = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(0);
+  const transactions = decodeTransactions(bytes.subarray(HEAD_BYTES));
+  if ((transactions.at(-1)?.block ?? 0) > to) throw new Error('The list is out of order.');
   return { to, transactions };
 }

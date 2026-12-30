@@ -2,9 +2,11 @@ import { createHash, randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
 import { listDigest, piecesOf } from '@moor/shielded';
+import { GroupBuilder } from '@moor/shielded/pool-list';
 import { saveWork, saveWorkFor } from '@moor/shielded/save-work';
+import { decodeTransactions, listTransactions } from '@moor/shielded/transaction-list';
 import { bytesToHex } from 'viem';
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { extend } from '../src/list';
 import type { Env } from '../src/server';
@@ -33,15 +35,19 @@ vi.stubGlobal('caches', {
 
 let lists: ReturnType<typeof testDatabase>;
 let groups: Uint8Array[];
+const pool = new Pool();
+/** The same pool on a chain where the list says which transactions they are too. */
+const NAMING = { ...CHAIN, id: 31_338, names: true };
 beforeAll(async () => {
-  const pool = new Pool();
   pool.transactions(3_600);
   groups = pool.list().groups;
   const network = new Network(pool);
   network.latest = pool.block + CHAIN.settledAfter;
   lists = testDatabase('lists');
   const env = { LISTS: lists, RELAYER: 'https://relayer.test', MOST_TRANSACTIONS: 300 };
-  for (let i = 1; i < 30; i++) await extend(env, CHAIN, { fetch: network.fetch, parents, now: i });
+  for (let i = 1; i < 30; i++)
+    for (const chain of [CHAIN, NAMING])
+      await extend(env, chain, { fetch: network.fetch, parents, now: i });
   expect(groups.length).toBe(18);
   const digest = bytesToHex(await listDigest(await piecesOf(groups)));
   lists.sql
@@ -69,7 +75,7 @@ beforeEach(() => {
   env = {
     ...{ LISTS: lists, SAVES: testDatabase('saves'), SAVES_TOO: testDatabase('saves') },
     ...{ READS: limiter('READS'), OPENS: limiter('OPENS'), WRITES: limiter('WRITES') },
-    ...{ CHAINS: [CHAIN], ORIGINS: SITE, RELAYER: 'https://relayer.test' },
+    ...{ CHAINS: [CHAIN, NAMING], ORIGINS: SITE, RELAYER: 'https://relayer.test' },
     ...{ MOST_TRANSACTIONS: 40, WORK_BITS: 4, MOST_BYTES: 50_000_000 },
   };
 });
@@ -121,7 +127,9 @@ describe('the list', () => {
     expect(at).toBe(file.length);
 
     const roots = await bytesOf(await call('/v1/31337/1/roots/0/18'));
-    const own = lists.sql.prepare('SELECT root FROM groups ORDER BY number').all();
+    const own = lists.sql
+      .prepare("SELECT root FROM groups WHERE name = '31337.1' ORDER BY number")
+      .all();
     expect(roots).toEqual(Uint8Array.from(own.flatMap(({ root }) => [...fromBase64(root)])));
 
     for (const count of [18, 16, 3]) {
@@ -130,6 +138,70 @@ describe('the list', () => {
         Uint8Array.from((await piecesOf(groups.slice(0, count))).flatMap((p) => [...p])),
       );
     }
+  });
+
+  it('hands out which transactions the groups are made of where it has them, for good', async () => {
+    const all = listTransactions(pool.logs, 0);
+    const told = async (path: string) => decodeTransactions(await bytesOf(await call(path)));
+    const response = await call('/v1/31338/1/names/0/16');
+    expect(response.headers.get('cache-control')).toBe('public, max-age=31536000, immutable');
+    expect(response.headers.get('access-control-allow-origin')).toBe('*');
+    const named = [
+      ...decodeTransactions(await bytesOf(response)),
+      ...(await told('/v1/31338/1/names/16/2')),
+    ];
+    const hashes = [...new Set(named.map(({ hash }) => hash))];
+    const end = all.findIndex(({ leaves }) => leaves >= 18 * 1_024) + 1;
+    expect(hashes).toEqual(all.slice(0, end).map(({ hash }) => hash));
+    for (const path of ['31338/1/names/0/17', '31338/1/names/8/8', '31338/1/names/0/0'])
+      expect((await call(`/v1/${path}`)).status, path).toBe(400);
+    for (const path of ['31338/1/names/16/3', '31337/1/names/0/16', '31338/2/names/0/16'])
+      expect((await call(`/v1/${path}`)).status, path).toBe(404);
+  });
+
+  it('names the newest ones too, that are in no signed group yet', async () => {
+    const signed = (groups: number) =>
+      lists.sql.prepare("UPDATE lists SET signed_groups = ? WHERE name = '31338.1'").run(groups);
+    const newest = async () => {
+      const response = await call('/v1/31338/newest');
+      expect(response.headers.get('cache-control')).toBe(
+        'public, max-age=0, must-revalidate, s-maxage=20',
+      );
+      const bytes = await bytesOf(response);
+      const view = new DataView(bytes.buffer);
+      cached.clear();
+      return {
+        to: view.getUint32(0),
+        first: view.getUint32(4),
+        transactions: decodeTransactions(bytes.slice(8)),
+      };
+    };
+    const all = listTransactions(pool.logs, 0);
+    try {
+      for (const [count, first] of [
+        [18, 17],
+        [3, 2],
+        [0, 0],
+      ] as const) {
+        signed(count);
+        const { to, transactions, ...rest } = await newest();
+        expect(rest.first).toBe(first);
+        expect(to).toBe(pool.block);
+        const start = all.findIndex(({ leaves }) => leaves > first * 1_024);
+        expect([...new Set(transactions.map(({ hash }) => hash))]).toEqual(
+          all.slice(start).map(({ hash }) => hash),
+        );
+      }
+      // The relayer has not signed for long: that would be a file without an end.
+      lists.sql.prepare("UPDATE lists SET groups = 70 WHERE name = '31338.1'").run();
+      expect((await call('/v1/31338/newest')).status).toBe(404);
+    } finally {
+      lists.sql.prepare("UPDATE lists SET groups = 18 WHERE name = '31338.1'").run();
+      signed(18);
+    }
+    expect((await call('/v1/31337/newest')).status).toBe(404);
+    env.CHAINS = [{ ...NAMING, edition: 2 }];
+    expect((await call('/v1/31338/newest')).status).toBe(404);
   });
 
   it('answers from the cache without counting it, and never keeps a refusal', async () => {
@@ -197,7 +269,10 @@ describe('the list', () => {
   it('says how it is for the status page', async () => {
     const response = await call('/health');
     expect(await response.json()).toEqual({
-      lists: { 31337: { groups: 18, signed: 18, currentAt: 600, problem: null } },
+      lists: {
+        31337: { groups: 18, signed: 18, currentAt: 600, problem: null },
+        31338: { groups: 18, signed: 18, currentAt: 600, problem: null },
+      },
     });
   });
 });
@@ -291,29 +366,92 @@ it('sends plain http over to https', async () => {
 });
 
 describe('each minute', () => {
-  it('one pool’s list grows, and the saves are cleared out once a day', async () => {
-    const pool = new Pool();
-    pool.transactions(3);
-    const network = new Network(pool);
-    network.latest = pool.block + CHAIN.settledAfter;
+  const day = 20_000 * 1_440;
+  let pool: Pool;
+  let network: Network;
+  beforeEach(() => {
+    pool = new Pool();
+    network = new Network(pool);
     vi.stubGlobal('fetch', network.fetch);
     env.LISTS = testDatabase('lists');
-    env.CHAINS = [CHAIN, { ...CHAIN, id: 31_338 }];
+    env.CHAINS = [1, 2, 3, 4].map((id) => ({ ...CHAIN, id }));
+  });
+  afterEach(() => void vi.unstubAllGlobals());
 
+  const settled = () => (network.latest = pool.block + CHAIN.settledAfter);
+  /** Transactions each list has after this minute. */
+  async function minute(n: number): Promise<number[]> {
+    await server.scheduled({ scheduledTime: (day + n) * 60_000 }, env, ctx);
+    await Promise.all(later);
+    const rows = (env.LISTS as typeof lists).sql.prepare('SELECT * FROM lists ORDER BY name');
+    const all = listTransactions(pool.logs, 0);
+    return rows.all().map((row) => {
+      const open = row.open ? fromBase64(row.open) : undefined;
+      const { leaves } = new GroupBuilder(row.groups as number, open);
+      return all.filter((transaction) => transaction.leaves <= leaves).length;
+    });
+  }
+
+  it('every pool’s list grows', async () => {
+    pool.transactions(3);
+    settled();
+    expect(await minute(1)).toEqual([3, 3, 3, 3]);
+  });
+
+  it('the pools share what one run may take in, and none waits for another to be done', async () => {
+    env.MOST_TRANSACTIONS = 15;
+    pool.transactions(40);
+    settled();
+    const all = [];
+    for (let n = 1; n <= 12; n++) all.push(await minute(n));
+    const sums = all.map((taken) => taken.reduce((a, b) => a + b));
+    expect(sums).toEqual([15, 30, 45, 60, 75, 90, 105, 120, 135, 150, 160, 160]);
+    // After four minutes each has had its turn.
+    expect(all[3]).toEqual([15, 15, 15, 15]);
+  });
+
+  it('one that is behind goes on with what the others leave, within what a run may ask', async () => {
+    pool.block += 200_000;
+    pool.transactions(2);
+    settled();
+    const [first, ...others] = env.CHAINS;
+    env.CHAINS = [first!, ...others.map((chain) => ({ ...chain, firstBlock: pool.block - 9 }))];
+    network.requests.length = 0;
+    expect(await minute(1)).toEqual([0, 2, 2, 2]);
+    // Seven readings of up to four requests each, and one for each pool’s receipts.
+    expect(network.requests.length).toBeLessThanOrEqual(7 * 4 + 3);
+    expect(network.requests.length).toBeGreaterThan(4 * 4);
+    for (let n = 2; n < 8; n++) await minute(n);
+    expect(await minute(8)).toEqual([2, 2, 2, 2]);
+  });
+
+  it('a fault with one pool does not keep the others from growing', async () => {
+    pool.transactions(3);
+    settled();
+    Object.defineProperty(env.CHAINS[1], 'edition', {
+      get: () => {
+        throw new Error('broken');
+      },
+    });
+    await expect(minute(1)).rejects.toThrow('broken');
+    const rows = (env.LISTS as typeof lists).sql.prepare('SELECT name, block FROM lists');
+    expect(rows.all().map(({ name, block }) => [name, block === pool.block])).toEqual([
+      ...[
+        ['3.1', true],
+        ['4.1', true],
+        ['1.1', true],
+      ],
+    ]);
+  });
+
+  it('the saves nobody uses are cleared out, once a day', async () => {
     const old = env.SAVES.prepare("INSERT INTO saves (id, used, sealed) VALUES ('old', 1, '')");
     await old.run();
-    const minute = async (n: number) => {
-      await server.scheduled({ scheduledTime: n * 60_000 }, env, ctx);
-      await Promise.all(later);
-      const rows = (env.LISTS as typeof lists).sql.prepare('SELECT name, block FROM lists').all();
-      const left = (env.SAVES as typeof lists).sql.prepare('SELECT id FROM saves').all().length;
-      return { grown: rows.filter(({ block }) => block === pool.block).length, left };
-    };
-    const day = 20_000 * 1_440;
-    expect(await minute(day + 1)).toEqual({ grown: 1, left: 1 });
-    expect(await minute(day + 2)).toEqual({ grown: 2, left: 1 });
-    expect(await minute(day + 1_440)).toEqual({ grown: 2, left: 0 });
-
-    vi.unstubAllGlobals();
+    const left = () => (env.SAVES as typeof lists).sql.prepare('SELECT id FROM saves').all().length;
+    settled();
+    await minute(1);
+    expect(left()).toBe(1);
+    await minute(1_440);
+    expect(left()).toBe(0);
   });
 });

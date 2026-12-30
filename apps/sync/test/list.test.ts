@@ -1,12 +1,14 @@
 import { readFileSync } from 'node:fs';
 
 import { listDigest, piecesOf } from '@moor/shielded';
+import { GroupBuilder, readGroup } from '@moor/shielded/pool-list';
+import { decodeTransactions, listTransactions } from '@moor/shielded/transaction-list';
 import { bytesToHex, numberToHex } from 'viem';
 import type { Hex } from 'viem';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { extend, listName } from '../src/list';
-import type { ListEnv } from '../src/platform';
+import type { Chain, ListEnv } from '../src/platform';
 import { loadParents } from '../src/roots';
 import { fromBase64 as bytes, groupRoots } from './bytes';
 import { testDatabase } from './database';
@@ -31,13 +33,13 @@ beforeEach(() => {
   };
 });
 
-const run = (chain = CHAIN) =>
-  extend(env, chain, { fetch: network.fetch, parents, now: ++minutes * 60_000 });
+const run = (chain = CHAIN, most?: number) =>
+  extend(env, chain, { fetch: network.fetch, parents, now: ++minutes * 60_000 }, most);
 
 /** So many minutes, with the chain far past the last transaction. */
-async function pass(times = 60) {
+async function pass(times = 60, chain = CHAIN) {
   network.latest = pool.block + CHAIN.settledAfter;
-  for (let i = 0; i < times; i++) await run();
+  for (let i = 0; i < times; i++) await run(chain);
 }
 
 const state = () => env.LISTS.sql.prepare('SELECT * FROM lists').get()!;
@@ -103,6 +105,131 @@ describe('the list', { timeout: 30_000 }, () => {
     network.latest += 1;
     await run();
     expect(state().block).toBe(end);
+  });
+
+  it('says how much it took in, no more than it may, and whether there is more to do', async () => {
+    pool.transactions(20);
+    network.latest = pool.block + CHAIN.settledAfter;
+    expect(await run(CHAIN, 15)).toEqual({ taken: 15, more: true });
+    expect(await run(CHAIN, 15)).toEqual({ taken: 5, more: false });
+    expect(await run(CHAIN, 15)).toEqual({ taken: 0, more: false });
+    pool.block += 3 * CHAIN.mostBlocks;
+    network.latest = pool.block + CHAIN.settledAfter;
+    expect(await run(CHAIN, 15)).toEqual({ taken: 0, more: true });
+    network.second = network.main = () => null;
+    expect(await run(CHAIN, 15)).toEqual({ taken: 0, more: false });
+  });
+
+  it('asks the second node for as many transactions at once as it takes', async () => {
+    pool.transactions(23);
+    await pass(10, { ...CHAIN, secondTakes: 5 });
+    expect(bytes(state().open)).toEqual(pool.list().open);
+    const asked = network.requests.filter(({ of }) => of === 'second').map(({ calls }) => calls);
+    expect(Math.max(...asked)).toBe(5);
+    expect(asked.reduce((a, b) => a + b)).toBe(23);
+  });
+
+  it('reads old blocks from the node that has them, and new ones from the other', async () => {
+    pool.transactions(100);
+    pool.block += 9_000;
+    pool.transactions(100);
+    const older = { node: 'https://old.test', mostBlocks: 500, after: 2_000 };
+    const widest = { node: 0, old: 0 };
+    const within =
+      (node: 'node' | 'old', oldest: () => number) =>
+      (method: string, [range]: unknown[], truth: unknown) => {
+        if (method !== 'eth_getLogs') return truth;
+        const { fromBlock, toBlock } = range as { fromBlock: string; toBlock: string };
+        if (Number(fromBlock) < oldest()) throw new Error('missing trie node');
+        widest[node] = Math.max(widest[node], Number(toBlock) - Number(fromBlock) + 1);
+        return truth;
+      };
+    signs();
+    network.main = within('node', () => network.latest - 2_100);
+    network.old = within('old', () => 0);
+    await pass(60, { ...CHAIN, older, mostBlocks: 1_000 });
+    expect(state().problem).toBeNull();
+    expect(bytes(state().open)).toEqual(pool.list().open);
+    expect(widest.old).toBe(500);
+    expect(widest.node).toBeGreaterThan(200);
+  });
+
+  describe('where old transactions cannot be searched', () => {
+    const NAMING: Chain = { ...CHAIN, names: true };
+    const names = () =>
+      env.LISTS.sql
+        .prepare('SELECT names FROM groups ORDER BY number')
+        .all()
+        .map((row) => decodeTransactions(bytes(row.names)));
+
+    it('names those that each group is made of', async () => {
+      pool.transactions(198);
+      // Fills the group to the last leaf and pays out, which counts in the next.
+      pool.transaction({ paysOut: true });
+      expect(pool.leaves).toBe(1_024);
+      pool.payOut();
+      pool.transactions(300);
+      pool.transaction({ sameBlock: true, paysOut: true });
+      pool.payOut();
+      pool.transactions(200);
+      env.MOST_TRANSACTIONS = 150;
+      signs();
+      await pass(12, NAMING);
+
+      const { groups } = pool.list();
+      expect(groups.length).toBeGreaterThan(2);
+      expect(kept()).toEqual(groups);
+      const named = names();
+      expect(named).toHaveLength(groups.length);
+      // As a device reads them: these transactions and no others have to give the same group.
+      for (const [number, transactions] of named.entries()) {
+        const { firstBlock, lastBlock } = readGroup(groups[number]!);
+        const inside = transactions.filter(
+          ({ block }) => block >= firstBlock && block <= lastBlock,
+        );
+        const events = pool.events(inside.flatMap(({ hash }) => pool.byHash.get(hash)!));
+        const first = events.find((event) => 'leafIndex' in event) as { leafIndex: number };
+        const builder = GroupBuilder.from(first.leafIndex);
+        const begun = builder.index;
+        expect(builder.add(events)[number - begun], `group ${number}`).toEqual(groups[number]);
+        expect(new Set(transactions.map(({ hash }) => hash)).size).toBe(transactions.length);
+      }
+      // What is in no full group yet is named as well.
+      const open = decodeTransactions(bytes(state().names));
+      const all = listTransactions(pool.logs, 0);
+      expect([...new Set([...named.flat(), ...open].map(({ hash }) => hash))]).toEqual(
+        all.map(({ hash }) => hash),
+      );
+      expect(open.at(-1)).toEqual(all.at(-1));
+    });
+
+    it('says up to which block none is left out', async () => {
+      pool.transactions(3);
+      for (let i = 0; i < 60; i++) pool.transaction({ sameBlock: true });
+      const crowded = pool.block;
+      pool.transactions(3);
+      network.latest = pool.block + CHAIN.settledAfter + 7;
+      await run(NAMING);
+      expect(state().read_to).toBe(crowded - 1);
+      for (let i = 0; i < 5; i++) await run(NAMING);
+      expect(state().read_to).toBe(pool.block + 7);
+      network.latest += 4;
+      await run(NAMING);
+      expect(state().read_to).toBe(pool.block + 11);
+    });
+
+    it('does not let payouts alone fill it up', async () => {
+      pool.transactions(2);
+      for (let i = 0; i < 4_500; i++) pool.payOut();
+      pool.transactions(2);
+      env.MOST_TRANSACTIONS = 1_000;
+      await pass(16, NAMING);
+      const open = decodeTransactions(bytes(state().names));
+      expect(open.length).toBeGreaterThan(4_096);
+      expect(open.length).toBeLessThan(4_410);
+      expect(open.at(-1)!.leaves).toBe(pool.leaves);
+      expect(bytes(state().open)).toEqual(pool.list().open);
+    });
   });
 
   it('takes a crowded block in over several runs', async () => {

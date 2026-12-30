@@ -22,6 +22,8 @@ import {
   seesCheck,
 } from './marks';
 import { GROUP_LEAVES } from './note-tree';
+
+export { GROUP_LEAVES };
 import { RECEIVED, SENT, isOutput } from './pool-page';
 import type { PoolEvent } from './scanner';
 

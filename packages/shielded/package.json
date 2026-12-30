@@ -18,6 +18,7 @@
     "./note-finder-worker": "./src/note-finder-worker.ts",
     "./pool-list": "./src/pool-list.ts",
     "./proof-worker": "./src/proof-worker.ts",
+    "./transaction-list": "./src/transaction-list.ts",
     "./username": "./src/username.ts",
     "./username-rules": "./src/username-rules.ts"
   },

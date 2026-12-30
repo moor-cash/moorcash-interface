@@ -36,13 +36,19 @@ export interface Chain {
   settledAfter: number;
   /** Blocks the first node searches in one request for one contract. */
   mostBlocks: number;
+  /** Transactions the second node returns in one request, where that is less than a run may take in. */
+  secondTakes?: number;
+  /** Where the first node does not search old logs: what lies more than `after` blocks back is read here. */
+  older?: { node: string; mostBlocks: number; after: number };
+  /** Set where no free node searches old logs for a device either: then the list also says which transactions they are. */
+  names?: boolean;
 }
 
 export interface ListEnv {
   LISTS: Database;
   /** The relayer that builds the list as well, and signs for it. */
   RELAYER: string;
-  /** Taken in by one run. The free plan allows it ten milliseconds of computing. */
+  /** Taken in by one run for all pools. The free plan allows it ten milliseconds of computing. */
   MOST_TRANSACTIONS: number;
 }
 

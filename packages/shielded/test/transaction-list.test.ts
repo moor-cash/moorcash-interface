@@ -5,7 +5,9 @@ import { describe, expect, it } from 'vitest';
 import {
   LEAF_TOPICS,
   decodePoolList,
+  decodeTransactions,
   encodePoolList,
+  encodeTransactions,
   listTransactions,
 } from '../src/transaction-list';
 import type { ListedTransaction } from '../src/transaction-list';
@@ -44,6 +46,21 @@ describe('the list of a pool’s transactions', () => {
     bad([LIST[2]!, LIST[0]!]);
     bad([LIST[1]!, LIST[0]!]);
     bad(LIST, 141_999_999);
+  });
+});
+
+describe('transactions without the block they are complete to', () => {
+  it('come back as they were written, also those of two parts that share one', () => {
+    const parts = [LIST.slice(0, 2), LIST.slice(1)].map(encodeTransactions);
+    expect(parts[0]).toHaveLength(80);
+    const bytes = Uint8Array.from(parts.flatMap((part) => [...part]));
+    expect(decodeTransactions(bytes)).toEqual([...LIST.slice(0, 2), ...LIST.slice(1)]);
+    expect(decodeTransactions(new Uint8Array())).toEqual([]);
+  });
+
+  it('are refused when they are cut short or out of order', () => {
+    expect(() => decodeTransactions(encodeTransactions(LIST).slice(4))).toThrow('cut short');
+    expect(() => decodeTransactions(encodeTransactions([LIST[2]!, LIST[0]!]))).toThrow('order');
   });
 });
 
