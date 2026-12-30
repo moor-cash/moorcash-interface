@@ -15,11 +15,22 @@
   "observability": { "enabled": false },
   "triggers": { "crons": ["* * * * *"] },
   "d1_databases": [
-    { "binding": "LISTS", "database_name": "moor-lists", "migrations_dir": "migrations/lists" },
-    { "binding": "SAVES", "database_name": "moor-saves", "migrations_dir": "migrations/saves" },
+    {
+      "binding": "LISTS",
+      "database_name": "moor-lists",
+      "database_id": "7f1cc7ba-297b-43ad-8094-4f9a801f1538",
+      "migrations_dir": "migrations/lists",
+    },
+    {
+      "binding": "SAVES",
+      "database_name": "moor-saves",
+      "database_id": "81a54317-3e52-4467-a385-c305fba5b010",
+      "migrations_dir": "migrations/saves",
+    },
     {
       "binding": "SAVES_TOO",
       "database_name": "moor-saves-too",
+      "database_id": "5b5164d1-66a3-44ca-a453-34a66af90454",
       "migrations_dir": "migrations/saves",
     },
   ],
