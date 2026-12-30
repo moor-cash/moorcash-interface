@@ -488,7 +488,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   useLayoutEffect(() => {
     const before = ownerBefore.current;
     ownerBefore.current = owner;
-    if (!before || before === owner) return;
+    // Two wallets can write the same account in other letters; only a real change closes the balance.
+    if (!before || before.toLowerCase() === owner?.toLowerCase()) return;
     closePools();
     setActivity([]);
   }, [owner, closePools]);

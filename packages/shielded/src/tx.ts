@@ -813,7 +813,7 @@ export class TransactionBuilder {
   private recipientOf(text: string): Address {
     let recipient: Address;
     try {
-      recipient = this.dialect.address(text);
+      recipient = this.dialect.recipient(text);
     } catch (cause) {
       throw new Error('a withdrawal needs an address of this chain', { cause });
     }

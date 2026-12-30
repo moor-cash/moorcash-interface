@@ -308,6 +308,17 @@ describe('transaction builder', () => {
     ).rejects.toThrow(/insufficient/);
   });
 
+  it('refuses to withdraw to an address with a wrong letter, or to none', async () => {
+    const b = await builder();
+    const withdraw = (recipient: string) =>
+      b.withdraw({ recipient, token: USDC, amount: 100_000_000n });
+    const mistyped = '0x52908400098527886e0F7030069857D2E4169EE7';
+    await expect(withdraw(mistyped)).rejects.toThrow(/a withdrawal needs an address/);
+    await expect(withdraw(zeroAddress)).rejects.toThrow(/a withdrawal needs a nonzero/);
+    // Without capitals there is nothing to check it by.
+    await expect(withdraw(mistyped.toLowerCase())).resolves.toBeDefined();
+  });
+
   it('refuses an address for another chain', async () => {
     const other = deriveShieldedKeys(new Uint8Array(64).fill(2), evmChain(84532n));
     await expect(

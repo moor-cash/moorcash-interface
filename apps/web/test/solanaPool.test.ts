@@ -90,6 +90,9 @@ vi.mock('../src/private/solanaOwnSend', async (original) => ({
   },
 }));
 
+// Every note is hashed for real here, which takes seconds on a busy machine.
+vi.setConfig({ testTimeout: 30_000 });
+
 const RPC = 'https://solana.test';
 const chain: SolanaChain = {
   rpcs: [RPC],
@@ -115,7 +118,7 @@ let node: FakeSolana;
 /** The node answers once this is over. */
 let silence: Promise<void> | undefined;
 let asked: string[];
-const open = (told: { onSeen?: (b: LocalBalances) => void; onDoubt?: () => void } = {}) =>
+const open = (told: Parameters<typeof openSolanaPool>[2] = {}) =>
   openSolanaPool(chain, owner, told);
 
 beforeEach(() => {
@@ -182,7 +185,7 @@ describe('the private balance on Solana', () => {
     silence = new Promise((done) => (go = done));
     const onSeen = vi.fn();
     const opening = open({ onSeen });
-    await vi.waitFor(() => expect(onSeen).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(onSeen).toHaveBeenCalledTimes(1), 10_000);
     expect(onSeen).toHaveBeenCalledWith({ SOL: 9.985, USDC: 0 });
     go();
     const pool = await opening;
@@ -213,6 +216,51 @@ describe('the private balance on Solana', () => {
       wallet: OWNER,
     });
     pool.close();
+  });
+
+  it.each([
+    ['cannot be reached', () => Promise.reject(new TypeError('Failed to fetch'))],
+    [
+      'has had enough of this visitor',
+      () => Promise.resolve(new Response('Too many requests', { status: 429 })),
+    ],
+  ])('waits for a node that %s, and opens by itself', async (_, turnAway) => {
+    const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(turnAway);
+    const onStep = vi.fn();
+    const opening = open({ onStep });
+    await vi.waitFor(() => expect(onStep).toHaveBeenCalledWith('silent'), 10_000);
+    fetch.mockRestore();
+    await settle();
+    window.dispatchEvent(new Event('online'));
+    const pool = await opening;
+    expect(pool.balances()).toEqual({ SOL: 0, USDC: 0 });
+    pool.close();
+  });
+
+  it('keeps what it has read when only a spare node answers, and that one is behind', async () => {
+    const before = await open();
+    await payIn(before, '10');
+    await before.watch();
+    before.close();
+    const kept = at.store;
+
+    const behind = new FakeSolana();
+    vi.stubGlobal('fetch', (url: string, init: RequestInit) =>
+      url === RPC ? Promise.reject(new TypeError('Failed to fetch')) : behind.fetch(url, init),
+    );
+    let wanted = true;
+    const onStep = vi.fn();
+    const opening = openSolanaPool({ ...chain, rpcs: [RPC, 'https://spare.test'] }, owner, {
+      onStep,
+      wanted: () => wanted,
+    });
+    const ended = expect(opening).rejects.toThrow('No node answered.');
+    await vi.waitFor(() => expect(onStep).toHaveBeenCalledWith('silent'), 10_000);
+    expect(at.store).toBe(kept);
+    wanted = false;
+    await settle();
+    window.dispatchEvent(new Event('online'));
+    await ended;
   });
 
   it('stays shut when the node leaves a transaction out', async () => {

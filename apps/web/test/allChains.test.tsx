@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useEffect } from 'react';
+import { getAddress } from 'viem';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as Onchain from '../src/lib/onchain';
 import type * as PoolChains from '../src/lib/poolChains';
@@ -32,6 +33,8 @@ const state = vi.hoisted(() => ({
   held: Object.create(null) as Record<string, Record<string, number>>,
   lookedUp: [] as string[],
   slowHeld: null as Promise<void> | null,
+  // How the wallet writes the account when it is connected by hand.
+  writesAs: '',
 }));
 
 vi.mock('../src/lib/onchain', async (importOriginal) => {
@@ -168,7 +171,7 @@ const wallet = {
       method === 'eth_chainId'
         ? '0x1237'
         : method === 'eth_accounts' || method === 'eth_requestAccounts'
-          ? [owner]
+          ? [state.writesAs]
           : null,
     ),
   on: () => {},
@@ -189,6 +192,7 @@ function Probe() {
   return (
     <div>
       <span data-testid="connected">{String(s.connected)}</span>
+      <span data-testid="account">{s.walletAddress}</span>
       <span data-testid="returning">{String(s.returning)}</span>
       <span data-testid="opening">{String(s.opening)}</span>
       <span data-testid="deposits">{(s.deposits as { of?: string } | null)?.of ?? 'none'}</span>
@@ -256,6 +260,7 @@ beforeEach(() => {
     held: {},
     lookedUp: [],
     slowHeld: null,
+    writesAs: owner,
   });
   localStorage.clear();
   (window as unknown as { ethereum: unknown }).ethereum = wallet;
@@ -515,6 +520,27 @@ describe('one signature, every chain', () => {
     visit();
     await waitFor(() => expect(screen.getByTestId('chains').textContent).toBe('base,robinhood'));
     expect(state.signs).toBe(1);
+  });
+
+  it('stays open when another wallet writes the same account in other letters', async () => {
+    render(
+      <SessionProvider>
+        <Probe />
+      </SessionProvider>,
+    );
+    await waitFor(() => expect(screen.getByTestId('connected').textContent).toBe('true'));
+    fireEvent.click(screen.getByRole('button', { name: 'Open' }));
+    await waitFor(() => expect(screen.getByTestId('chains').textContent).toBe('base,robinhood'));
+    state.opened = [];
+
+    const checksummed = getAddress(owner);
+    expect(checksummed).not.toBe(owner);
+    state.writesAs = checksummed;
+    fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
+    await waitFor(() => expect(screen.getByTestId('account').textContent).toBe(checksummed));
+    expect(screen.getByTestId('chains').textContent).toBe('base,robinhood');
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(state.opened).toEqual([]);
   });
 
   it('says private money is still coming until every chain is open on a reload', async () => {
