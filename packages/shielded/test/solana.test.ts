@@ -1,6 +1,6 @@
 import { bls12_381 } from '@noble/curves/bls12-381';
 import { zeroAddress } from 'viem';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   MemoryStore,
@@ -437,6 +437,27 @@ describe('the history a node shows', () => {
     await scanner.sync();
     expect(source.transactions()).toHaveLength(3);
   });
+
+  it('is scanned in a few steps on a chain as old as the real one', async () => {
+    const node = new FakeSolana();
+    node.slot = 538_000_000;
+    const store = new MemoryStore();
+    const saves = vi.spyOn(store, 'apply');
+    const source = solanaSource(solanaRpc('http://node', { fetch: node.fetch }), pool, {
+      chain: LOCAL,
+      domain: solanaDomain,
+    });
+    const scanner = await Scanner.open({
+      keys: alice,
+      source,
+      store,
+      domain: solanaDomain,
+      confirmations: 0n,
+    });
+    await scanner.sync();
+    expect(saves.mock.calls.length).toBeLessThan(5);
+    expect(scanner.next).toBeGreaterThan(538_000_000n);
+  }, 5_000);
 
   it('asks a node for new transactions only when the pool has some', async () => {
     const node = await threeDeposits();
