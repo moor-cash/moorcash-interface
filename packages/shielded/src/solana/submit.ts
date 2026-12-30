@@ -26,10 +26,15 @@ export class TransactionExpiredError extends Error {
 }
 
 export interface ConfirmOptions {
-  /** How often the node is asked, and the transaction sent again: nodes drop what they cannot place at once. */
+  /** How often the node is asked whether it has landed. */
   everyMs?: number;
   signal?: AbortSignal;
 }
+
+/** Every so many looks the block height is read, and the transaction sent again: nodes drop what they cannot place. */
+const EVERY = 5;
+/** A node that refuses is left alone for longer each time, up to so many times the usual pause. */
+const LONGEST_WAIT = 10;
 
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
@@ -48,18 +53,21 @@ export async function sendAndConfirm(
     // A lost answer says nothing about the transaction. It is looked for, and sent again, until its blocks are over.
     if (!(error instanceof SolanaNodeError)) throw error;
   });
-  for (let round = 1; ; round++) {
+  let refusals = 0;
+  for (let round = 0; ; round++) {
     signal?.throwIfAborted();
+    const occasionally = round % EVERY === 0;
     // The height first: a transaction that landed between the two answers must not pass for one that never did.
-    const height = await rpc.blockHeight().catch(() => 0n);
+    const height = occasionally ? await rpc.blockHeight().catch(() => 0n) : 0n;
     const [status] = await rpc.statuses([signature]).catch(() => [undefined]);
     if (status?.err) throw new TransactionFailedError(signature, status.err);
     if (status && status.confirmationStatus !== 'processed')
       return { signature, slot: status.slot };
     if (status === null && height > lastValidBlockHeight)
       throw new TransactionExpiredError(signature);
-    if (round % 5 === 0) await rpc.send(transaction).catch(() => undefined);
-    await wait(everyMs);
+    if (occasionally && round > 0) await rpc.send(transaction).catch(() => undefined);
+    refusals = status === undefined ? refusals + 1 : 0;
+    await wait(Math.min(everyMs * 2 ** refusals, everyMs * LONGEST_WAIT));
   }
 }
 
