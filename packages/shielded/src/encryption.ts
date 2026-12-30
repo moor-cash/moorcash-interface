@@ -123,9 +123,17 @@ export function noteKeyOf(epk: Uint8Array, ivk: bigint): Uint8Array | undefined 
   return shared && noteKey(shared, epk);
 }
 
-/** The first byte of a note's encrypted part, which this key makes of the version every note begins with. */
-export const firstSealedByte = (key: Uint8Array): number =>
-  chacha20poly1305(key, NONCE).encrypt(Uint8Array.of(NOTE_PLAINTEXT_VERSION))[0]!;
+/** Where a ciphertext holds a note's version and the highest byte of its value. */
+export const VERSION_AT = GROUP_ELEMENT_BYTES;
+export const VALUE_TOP_AT = VERSION_AT + 1 + DIVERSIFIER_BYTES + 15;
+
+/** What this key makes of those two when the version is ours and the value below 2^120, as everyone's is. */
+export function expectedBytes(key: Uint8Array): [version: number, valueTop: number] {
+  const start = new Uint8Array(VALUE_TOP_AT - VERSION_AT + 1);
+  start[0] = NOTE_PLAINTEXT_VERSION;
+  const sealed = chacha20poly1305(key, NONCE).encrypt(start);
+  return [sealed[0]!, sealed[start.length - 1]!];
+}
 
 /** The ciphertext with the key its recipient opens it with. */
 export function sealNote(params: EncryptNoteParams): { ciphertext: Uint8Array; key: Uint8Array } {

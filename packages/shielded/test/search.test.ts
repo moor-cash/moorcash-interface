@@ -75,7 +75,7 @@ describe.each([
 it('finds the same in JavaScript as compiled, in rows of noise too', async () => {
   const compiled = await compiledKernel();
   const events = await history();
-  const lengths = [12, 47, 152, 165, 8];
+  const lengths = [12, 47, 152, 170, 8];
   const rows = Array.from({ length: 300 }, (_, i) => {
     const kind = i % 5;
     const row = crypto.getRandomValues(new Uint8Array(1 + lengths[kind]!));

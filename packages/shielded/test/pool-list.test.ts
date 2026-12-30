@@ -54,7 +54,7 @@ describe('the short list', () => {
     const { rows } = readOpenGroup(list.open);
     expect(rows.map(({ kind }) => kind)).toEqual(['unmarked', 'own', 'wide']);
     expect(rows.map(({ firstLeaf }) => firstLeaf)).toEqual([0, 5, 10]);
-    expect(rows.map(({ bytes }) => bytes.length)).toEqual([1 + 165, 1 + 12, 1 + 152]);
+    expect(rows.map(({ bytes }) => bytes.length)).toEqual([1 + 170, 1 + 12, 1 + 152]);
   });
 
   it('says that a transaction has a sixth output', async () => {
@@ -130,9 +130,34 @@ describe('the short list', () => {
     list.add(madeUp([5], GROUP_LEAVES, 400n));
     expect(readOpenGroup(list.open)).toMatchObject({
       offset: 0,
-      firstBlock: 400n,
+      firstBlock: 300n,
       lastBlock: 400n,
     });
+  });
+
+  it('goes on from any leaf', () => {
+    const events = madeUp(Array.from({ length: 650 }, (_, i) => (i % 5 === 0 ? 6 : 5)));
+    const { done } = build(events);
+    const from = events.filter((e) => e.blockNumber >= readGroup(done[1]!).firstBlock);
+    const first = from.find((e) => 'leafIndex' in e) as { leafIndex: number };
+    expect(first.leafIndex).toBeLessThan(GROUP_LEAVES);
+    const list = GroupBuilder.from(first.leafIndex);
+    expect(list.index).toBe(0);
+    expect(list.add(from).slice(1)).toEqual(done.slice(1));
+  });
+
+  it('leaves out payouts when somebody makes thousands of them', () => {
+    const account = '0x1111111111111111111111111111111111111111';
+    const payout: PoolEvent = { type: 'settled', account, logIndex: 0, blockNumber: 1n };
+    let list = new GroupBuilder();
+    list.add(Array.from({ length: 3_000 }, () => payout));
+    list = new GroupBuilder(list.index, list.open);
+    list.add(Array.from({ length: 3_000 }, () => payout));
+    expect(readOpenGroup(list.open).rows).toHaveLength(4_096);
+    const [full] = list.add(madeUp(Array.from({ length: 210 }, () => 5)));
+    expect(readGroup(full!).rows).toHaveLength(4_096 + 205);
+    list.add([payout]);
+    expect(readOpenGroup(list.open).rows).toHaveLength(6);
   });
 
   it('refuses a log with a hole in it', () => {
@@ -160,7 +185,7 @@ describe('the short list', () => {
   it('refuses a group whose rows do not fill it', () => {
     const [blob] = build(madeUp(Array.from({ length: 210 }, () => 5))).done;
     expect(readGroup(blob!).rows).toHaveLength(205);
-    const short = blob!.slice(0, -166);
+    const short = blob!.slice(0, -171);
     new DataView(short.buffer).setUint16(17, 204, true);
     expect(() => readGroup(short)).toThrow(/does not fill/);
     expect(() => readGroup(blob!.slice(0, -1))).toThrow();
@@ -168,9 +193,9 @@ describe('the short list', () => {
     // A row that says it has a sixth leaf.
     longer[19]! |= 0x80;
     expect(readGroup(longer).rows.at(-1)!.firstLeaf).toBe(1_021);
-    longer[19 + 166]! |= 0x80;
-    longer[19 + 2 * 166]! |= 0x80;
-    longer[19 + 3 * 166]! |= 0x80;
+    longer[19 + 171]! |= 0x80;
+    longer[19 + 2 * 171]! |= 0x80;
+    longer[19 + 3 * 171]! |= 0x80;
     expect(() => readGroup(longer)).toThrow(/does not fill/);
   });
 });

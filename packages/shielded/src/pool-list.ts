@@ -1,7 +1,14 @@
 import { hexToBytes } from 'viem';
 
 import { bytesEqual, concatBytes } from './bytes';
-import { CIPHERTEXT_BYTES, EPK_BYTES, firstSealedByte, noteKeyOf } from './encryption';
+import {
+  CIPHERTEXT_BYTES,
+  EPK_BYTES,
+  VALUE_TOP_AT,
+  VERSION_AT,
+  expectedBytes,
+  noteKeyOf,
+} from './encryption';
 import type { ViewingKeys } from './keys';
 import {
   CHECK_BYTES,
@@ -23,18 +30,20 @@ import type { PoolEvent } from './scanner';
  *
  *   first block 8 || last block 8 || leading leaves 1 || rows 2 || the rows
  *
- * with numbers little-endian, the blocks those of the first and last transaction with a leaf in it, and the leading leaves
- * the ones that belong to a transaction of the group before. A row is a byte for its kind, plus 0x80 when the
- * transaction has a sixth output, and then
+ * with numbers little-endian. The leading leaves belong to a transaction of the group before. The blocks are those of the
+ * first row, or of that transaction where there is one, and of the last row. A row is a byte for its kind, plus 0x80
+ * when the transaction has a sixth output, and then
  *
  *   own        salt 8 || own mark 4
  *   payment    salt 8 || own mark 4 || ephemeral key and check of output 0, 32 || 3
  *   wide       salt 8 || own mark 4 || ephemeral keys and checks of outputs 0 to 3
- *   unmarked   ephemeral key and first byte after it of outputs 0 to 4
+ *   unmarked   of each of the outputs 0 to 4 the ephemeral key and the bytes of the ciphertext at 32 and 59, which hide a
+ *              note's version and the highest byte of its value
  *   passedOn   the first 8 bytes of a one-time address that was paid out
  *
- * Rows are in the order of the log, a transaction at its first output, and lie in the group that is not yet full there. Two
- * builders that see the same chain write the same bytes. The relayer has a builder of its own, written from this text.
+ * Rows are in the order of the log, a transaction at its first output, and lie in the group that is not yet full there. A
+ * group takes 4,096 payouts, more than its transactions can need, and leaves out any after those. Two builders that see the
+ * same chain write the same bytes. The relayer has a builder of its own, written from this text.
  */
 export const LIST_VERSION = 1;
 export const GROUP_HEADER_BYTES = 19;
@@ -42,6 +51,7 @@ const SIXTH_OUTPUT = 0x80;
 export const LISTED_MARK_BYTES = 4;
 const OUTPUTS = MAIN_OUTPUTS + 1;
 export const PAYOUT_BYTES = 8;
+const MOST_PAYOUTS = 4_096;
 
 export const ROW_KINDS = ['own', 'payment', 'wide', 'unmarked', 'passedOn'] as const;
 export type RowKind = (typeof ROW_KINDS)[number];
@@ -50,7 +60,7 @@ const ROW_BYTES: Record<RowKind, number> = {
   own: MARK_AND_SALT,
   payment: MARK_AND_SALT + EPK_BYTES + CHECK_BYTES,
   wide: MARK_AND_SALT + MAIN_OUTPUTS * (EPK_BYTES + CHECK_BYTES),
-  unmarked: OUTPUTS * (EPK_BYTES + 1),
+  unmarked: OUTPUTS * (EPK_BYTES + 2),
   passedOn: PAYOUT_BYTES,
 };
 
@@ -71,7 +81,11 @@ export function rowOf(
   const sixth = outputs.length > OUTPUTS ? SIXTH_OUTPUT : 0;
   const type = Uint8Array.of(ROW_KINDS.indexOf(kind) | sixth);
   if (marks === undefined) {
-    return concatBytes(type, ...ciphertexts.map((c) => c.subarray(0, EPK_BYTES + 1)));
+    const told = ciphertexts.map((c) => [
+      c.subarray(0, EPK_BYTES),
+      Uint8Array.of(c[VERSION_AT]!, c[VALUE_TOP_AT]!),
+    ]);
+    return concatBytes(type, ...told.flat());
   }
   const checked = { own: 0, payment: 1, wide: MAIN_OUTPUTS }[marks.kind];
   return concatBytes(
@@ -127,13 +141,14 @@ export function waysOf(row: ListedRow, { ivk, ovk }: Pick<ViewingKeys, 'ivk' | '
   const { kind, bytes } = row;
   if (kind === 'passedOn') return 0;
   const outputs = bytes.subarray(kind === 'unmarked' ? 1 : 1 + MARK_AND_SALT);
-  const each = EPK_BYTES + (kind === 'unmarked' ? 1 : CHECK_BYTES);
+  const each = EPK_BYTES + (kind === 'unmarked' ? 2 : CHECK_BYTES);
   const at = (slot: number) => outputs.subarray(slot * each, (slot + 1) * each);
   const slots = Array.from({ length: outputs.length / each }, (_, slot) => slot);
   if (kind === 'unmarked') {
     const isOurs = slots.some((slot) => {
       const key = noteKeyOf(at(slot).subarray(0, EPK_BYTES), ivk);
-      return key !== undefined && firstSealedByte(key) === at(slot)[EPK_BYTES];
+      if (key === undefined) return false;
+      return bytesEqual(Uint8Array.from(expectedBytes(key)), at(slot).subarray(EPK_BYTES));
     });
     return isOurs ? RECEIVED : 0;
   }
@@ -160,6 +175,7 @@ export function readGroup(blob: Uint8Array): ListedGroup {
 /** Writes the list from the pool's log. It can stop after any block, and another go on from `index` and `open`. */
 export class GroupBuilder {
   #rows: Uint8Array[];
+  #payouts: number;
   #offset: number;
   #end: number;
   #firstBlock: bigint;
@@ -172,10 +188,18 @@ export class GroupBuilder {
   ) {
     const from = open && readOpenGroup(open);
     this.#rows = from ? from.rows.map(({ bytes }) => bytes) : [];
+    this.#payouts = from?.rows.filter(({ kind }) => kind === 'passedOn').length ?? 0;
     this.#offset = from?.offset ?? 0;
     this.#end = from?.end ?? 0;
     this.#firstBlock = from?.firstBlock ?? 0n;
     this.#lastBlock = from?.lastBlock ?? 0n;
+  }
+
+  /** One that takes in the log from this leaf on. The group it lies in comes out without the rows before. */
+  static from(leaf: number): GroupBuilder {
+    const builder = new GroupBuilder(Math.floor(leaf / GROUP_LEAVES));
+    builder.#end = leaf % GROUP_LEAVES;
+    return builder;
   }
 
   /** Leaves of the pool up to here. */
@@ -213,9 +237,11 @@ export class GroupBuilder {
       }
       flush();
       if (event.type === 'nullifier') nullifiers.push(event.nullifier);
-      if (event.type === 'settled') {
+      if (event.type === 'settled' && this.#payouts < MOST_PAYOUTS) {
         const type = Uint8Array.of(ROW_KINDS.indexOf('passedOn'));
-        this.#rows.push(concatBytes(type, hexToBytes(event.account).subarray(0, PAYOUT_BYTES)));
+        const account = hexToBytes(event.account).subarray(0, PAYOUT_BYTES);
+        this.#push(concatBytes(type, account), event.blockNumber);
+        this.#payouts++;
       }
     }
     flush();
@@ -223,18 +249,23 @@ export class GroupBuilder {
     return done;
   }
 
+  #push(row: Uint8Array, block: bigint) {
+    if (this.#rows.length === 0 && this.#offset === 0) this.#firstBlock = block;
+    this.#lastBlock = block;
+    this.#rows.push(row);
+  }
+
   #transaction(row: Uint8Array, outputs: readonly OutputEvent[]): Uint8Array[] {
     const [{ blockNumber, leafIndex }] = outputs as [OutputEvent];
     if (leafIndex !== this.leaves)
       throw new RangeError(`leaf ${this.leaves} is missing from the log`);
-    if (this.#end === 0) this.#firstBlock = blockNumber;
-    this.#lastBlock = blockNumber;
-    this.#rows.push(row);
+    this.#push(row, blockNumber);
     this.#end += outputs.length;
     if (this.#end < GROUP_LEAVES) return [];
     const full = this.open;
     this.index += 1;
     this.#rows = [];
+    this.#payouts = 0;
     this.#offset = this.#end -= GROUP_LEAVES;
     [this.#firstBlock, this.#lastBlock] = this.#offset > 0 ? [blockNumber, blockNumber] : [0n, 0n];
     return [full];

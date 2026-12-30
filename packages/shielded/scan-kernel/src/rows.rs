@@ -16,15 +16,19 @@ const SALT: usize = 8;
 const MARK: usize = 4;
 const CHECK: usize = 3;
 const SIXTH_OUTPUT: u8 = 0x80;
-/// What the first byte of every note says before it is encrypted.
-const NOTE_VERSION: u8 = 2;
+/// What a note begins with before it is encrypted, up to the highest byte of its value, which is zero below 2^120.
+const NOTE_START: [u8; 28] = {
+    let mut start = [0; 28];
+    start[0] = 2;
+    start
+};
 
 /// How a row shows an output's owner that it is theirs.
 enum Shown<'a> {
     /// The three bytes that owner can work out, with what they are tied to.
     Check { salt: &'a [u8], slot: u8, check: &'a [u8] },
-    /// The note's first byte, encrypted. One in 256 of the others pass for it as well.
-    FirstByte(u8),
+    /// The first and last byte of that start, encrypted. One in 65,536 of the others pass for it as well.
+    Start(&'a [u8]),
 }
 
 struct Output<'a> {
@@ -47,10 +51,10 @@ fn is_ours(output: &Output, shared: &Encoding) -> bool {
             let mut state = Params::new().hash_length(CHECK).personal(b"MOOR_v1_NoteChck").to_state();
             state.update(&key).update(salt).update(&[slot]).finalize().as_bytes() == check
         }
-        Shown::FirstByte(byte) => {
-            let mut text = [NOTE_VERSION];
-            let sealed = ChaCha20Poly1305::new(&key).encrypt_in_place_detached(&Nonce::default(), &[], &mut text);
-            sealed.is_ok() && text[0] == byte
+        Shown::Start(bytes) => {
+            let mut start = NOTE_START;
+            let sealed = ChaCha20Poly1305::new(&key).encrypt_in_place_detached(&Nonce::default(), &[], &mut start);
+            sealed.is_ok() && [start[0], start[27]] == bytes
         }
     }
 }
@@ -83,8 +87,8 @@ pub fn search(keys: &[u8; 64], mut rows: &[u8], out: &mut [u8]) -> Option<()> {
             2 => 4,
             3 => {
                 for _ in 0..5 {
-                    let (key, byte) = take(KEY + 1)?.split_at(KEY);
-                    waiting.push(Output { row, key, shown: Shown::FirstByte(byte[0]) });
+                    let (key, bytes) = take(KEY + 2)?.split_at(KEY);
+                    waiting.push(Output { row, key, shown: Shown::Start(bytes) });
                 }
                 continue;
             }
