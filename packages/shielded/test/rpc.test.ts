@@ -250,7 +250,7 @@ describe('events over RPC', () => {
 
   it('come from halves of a range whose answer is too large to take in', async () => {
     const logs = [spent(1n, 5n), spent(9_999n, 5n)];
-    const { source } = node(logs, {
+    const { source, asked } = node(logs, {
       refuses: ({ fromBlock, toBlock }) =>
         toBlock - fromBlock > 6_000n
           ? new ResponseBodyTooLargeError({ maxSize: 10, size: 11 })
@@ -258,6 +258,12 @@ describe('events over RPC', () => {
     });
     const events = await source.events(1n, 10_000n);
     expect(events.map((e) => e.blockNumber)).toEqual([1n, 9_999n]);
+    // Megabytes came in for nothing once, and not again for one contract of it at a time.
+    expect(asked.ranges.slice(0, 3)).toEqual([
+      [1n, 10_000n],
+      [1n, 5_000n],
+      [5_001n, 10_000n],
+    ]);
   });
 
   it('come from pieces as short as it takes where so much was logged in few blocks', async () => {

@@ -266,6 +266,8 @@ interface Page extends FoundPage {
   toBlock: bigint;
   /** What the tree has to be after it, for a page that came with the app. */
   expected?: Pick<PackedPart, 'leaves' | 'root'>;
+  /** Another part of the same answer follows. The check after the last one speaks for all of them. */
+  more?: boolean;
 }
 
 const emptyPage = (toBlock: bigint): Page => ({
@@ -632,10 +634,14 @@ export class Scanner {
     const { source } = this.options;
     const events = inLogOrder(await source.events(from, toBlock));
     return Promise.all(
-      inParts(events, toBlock, source.unconfirmedFrom).map(async (part) =>
+      inParts(events, toBlock, source.unconfirmedFrom).map(async (part, i, { length }) =>
         part.events.length === 0
           ? emptyPage(part.toBlock)
-          : { toBlock: part.toBlock, ...(await this.findNotes(packEvents(part.events))) },
+          : {
+              toBlock: part.toBlock,
+              more: i < length - 1,
+              ...(await this.findNotes(packEvents(part.events))),
+            },
       ),
     );
   }
@@ -729,14 +735,17 @@ export class Scanner {
     // over, so a block undone in between sets them apart either way round.
     const short = last - from < this.pageSize * BigInt(PAGES_AT_ONCE);
     const inTheEnd = this.holdsPages && !checked && short ? this.leavesAt(last) : undefined;
+    /** Parts of an answer that wait for the check after its last one. */
+    let waiting: HeldPage[] = [];
     for await (const page of this.allPages(parts, from, last, settled)) {
       const next = page.toBlock + 1n;
-      const { expected } = page;
-      checked = expected === undefined && page.leaves.length > 0;
+      const { expected, more = false } = page;
+      const paid = page.leaves.length > 0 || waiting.some((part) => part.update.leaves.length > 0);
+      checked = expected === undefined && !more && paid;
       // A wallet left open reads a few empty blocks every few seconds. Saving each time would keep two open tabs
       // reloading after each other, so some of them wait for the next save.
       const kept = this.held.at(-1)?.update.nextBlock ?? this.savedBlock;
-      if (page.log.length === 0 && next - kept < this.saveEvery) {
+      if (waiting.length === 0 && page.log.length === 0 && next - kept < this.saveEvery) {
         this.nextBlock = next;
         continue;
       }
@@ -749,7 +758,7 @@ export class Scanner {
         if (expected !== undefined) {
           if (this.tree.size !== expected.leaves || this.tree.root !== expected.root)
             throw new ScanIntegrityError('it does not lead to the tree it says');
-        } else if (update.leaves.length > 0) {
+        } else if (checked) {
           const [known, leaves] = await Promise.all([
             source.isKnownRoot?.(this.tree.root),
             page.toBlock === last ? (inTheEnd ?? this.leavesAt(last)) : this.leavesAt(page.toBlock),
@@ -766,9 +775,7 @@ export class Scanner {
         if (expected === undefined || !(error instanceof ScanIntegrityError)) throw error;
         throw new PackedHistoryError('the packed history is wrong', true, { cause: error });
       }
-      const lasts = page.toBlock <= settled && this.isConfirmed(page.toBlock);
-      if (lasts && this.held.length === 0) await this.save(update);
-      else this.hold(update);
+      waiting.push(this.asItStands(update));
       result.found.push(...update.notes);
       result.spent.push(...update.spent.map((s) => this.byNullifier.get(s.nullifier)!));
       result.sent.push(...update.sent);
@@ -780,19 +787,27 @@ export class Scanner {
       const { notes, spent, sent, swaps, transfers } = update;
       if ([notes, spent, sent, swaps, transfers].some((list) => list.length > 0)) this.changed++;
       this.nextBlock = next;
+      if (more) continue;
+      for (const part of waiting) {
+        const end = part.update.nextBlock - 1n;
+        const lasts = end <= settled && this.isConfirmed(end);
+        if (lasts && this.held.length === 0) await this.save(part.update);
+        else this.held.push(part);
+      }
+      waiting = [];
     }
     if (this.holdsPages && !checked) await this.checkMirror(last, inTheEnd);
     await this.saveSettled(settled);
     return result;
   }
 
-  /** Keeps a page back until its blocks are old enough. Later pages can still mark its notes spent, so it keeps copies. */
-  private hold(update: ScanUpdate): void {
-    this.held.push({
+  /** A page that is saved later. Those after it can still mark its notes spent, so it has copies. */
+  private asItStands(update: ScanUpdate): HeldPage {
+    return {
       update: { ...update, notes: update.notes.map((note) => ({ ...note })) },
       root: this.tree.root,
       leaves: this.tree.size,
-    });
+    };
   }
 
   /**

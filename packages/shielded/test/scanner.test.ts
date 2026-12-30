@@ -613,6 +613,60 @@ describe('scanner', () => {
     expect(again.balance(USDC)).toBe(12n);
   });
 
+  describe('with a crowded page', () => {
+    /** A payment of 5 and 260 transactions of others, more than one part takes. */
+    async function crowded(isKnownRoot: (pool: FakePool, root: bigint) => boolean) {
+      const pool = new FakePool();
+      pool.transact([[toAlice(), 5n, USDC]]);
+      for (let i = 0; i < 260; i++) pool.transactElsewhere();
+      const roots: bigint[] = [];
+      const source: PoolEventSource = {
+        latestBlock: () => pool.latestBlock(),
+        events: (from, to) => pool.events(from, to),
+        isKnownRoot: (root) => {
+          roots.push(root);
+          return Promise.resolve(isKnownRoot(pool, root));
+        },
+      };
+      const store = new MemoryStore();
+      const apply = vi.spyOn(store, 'apply');
+      const options = { keys: alice, domain, source, startBlock: 100n, confirmations: 0n };
+      const open = (from = store) => Scanner.open({ ...options, store: from });
+      return { pool, roots, store, apply, open };
+    }
+
+    it('asks the pool about its last root only, which all the others lead to', async () => {
+      const { pool, roots, store, apply, open } = await crowded(() => true);
+      const first = await open();
+      await first.sync();
+      expect(apply).toHaveBeenCalledTimes(3);
+      expect(roots).toEqual([pool.tree.root]);
+
+      // A later part spends what an earlier one paid, and the earlier one is saved as it was.
+      const [note] = first.notes();
+      for (let i = 0; i < 130; i++) pool.transactElsewhere();
+      pool.transact([[toAlice(), 7n, USDC]]);
+      for (let i = 0; i < 130; i++) pool.transactElsewhere();
+      pool.transact([[toAlice(), 3n, USDC]], [note!.nullifier, randomField(), randomField()]);
+      await first.sync();
+      const fresh = new MemoryStore();
+      await (await open(fresh)).sync();
+      for (const saved of [store, fresh]) {
+        const again = await open(saved);
+        expect(again.balance(USDC)).toBe(10n);
+        expect(again.tree.root).toBe(pool.tree.root);
+        expect((await saved.load())?.nextBlock).toBe(pool.block + 1n);
+      }
+    });
+
+    it('saves no part of it when the pool never had that root', async () => {
+      const { apply, open } = await crowded((pool, root) => root !== pool.tree.root);
+      const scanner = await open();
+      await expect(scanner.sync()).rejects.toThrow('not a root the pool has had');
+      expect(apply).not.toHaveBeenCalled();
+    });
+  });
+
   it('opens only what its note finder points out', async () => {
     const pool = new FakePool();
     pool.transact([[toAlice(), 5n, USDC]]);

@@ -227,7 +227,7 @@ export function rpcEventSource(
     events: E,
     fromBlock: bigint,
     toBlock: bigint,
-  ) => {
+  ): Promise<ParseEventLogsReturnType<E, undefined, true>> => {
     const length = toBlock - fromBlock;
     if (tooLongForSeveral === undefined || length < tooLongForSeveral) {
       const address = contracts.length === 1 ? contracts[0]! : contracts;
@@ -237,6 +237,15 @@ export function rpcEventSource(
         );
       } catch (error) {
         if (!canBeCut(length, error)) throw error;
+        // It is the logs that are too many then, and one contract has nearly all of them.
+        if (isTooLarge(error)) {
+          const middle = (fromBlock + toBlock) / 2n;
+          const halves = await Promise.all([
+            logsOf(contracts, events, fromBlock, middle),
+            logsOf(contracts, events, middle + 1n, toBlock),
+          ]);
+          return halves.flat();
+        }
         tooLongForSeveral = length;
       }
     }
