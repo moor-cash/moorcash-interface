@@ -222,6 +222,32 @@ describe('the private balance on Solana', () => {
     pool.close();
   });
 
+  it('keeps what it has read when only a spare node answers, and that one is behind', async () => {
+    const before = await open();
+    await payIn(before, '10');
+    await before.watch();
+    before.close();
+    const kept = at.store;
+
+    const behind = new FakeSolana();
+    vi.stubGlobal('fetch', (url: string, init: RequestInit) =>
+      url === RPC ? Promise.reject(new TypeError('Failed to fetch')) : behind.fetch(url, init),
+    );
+    let wanted = true;
+    const onStep = vi.fn();
+    const opening = openSolanaPool({ ...chain, rpcs: [RPC, 'https://spare.test'] }, owner, {
+      onStep,
+      wanted: () => wanted,
+    });
+    const ended = expect(opening).rejects.toThrow('No node answered.');
+    await vi.waitFor(() => expect(onStep).toHaveBeenCalledWith('silent'), 10_000);
+    expect(at.store).toBe(kept);
+    wanted = false;
+    await settle();
+    window.dispatchEvent(new Event('online'));
+    await ended;
+  });
+
   it('stays shut when the node leaves a transaction out', async () => {
     const pool = await open();
     await payIn(pool, '10');
