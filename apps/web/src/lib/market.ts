@@ -350,6 +350,13 @@ export function shortAmount(n: number) {
   return fmt(floorTo(n, places), places);
 }
 
+/** A holding in a list, where there is room for more digits: six places, or four significant figures of a small one. */
+export function heldAmount(n: number) {
+  if (!(n > 0)) return '0';
+  const places = n >= 0.001 ? 6 : Math.min(8, 3 - Math.floor(Math.log10(n)));
+  return fmt(floorTo(n, places), places);
+}
+
 /** Number as typed input text: fixed decimals, no exponent form, no trailing zeros. */
 export function toInput(n: number, decimals: number) {
   if (!(n > 0)) return '';
@@ -362,9 +369,13 @@ export function toInput(n: number, decimals: number) {
   return text.slice(0, end);
 }
 
-/** Largest amount with these decimals that does not exceed n, which is good for 15 digits: 0.018 stays 0.018. */
-export const floorTo = (n: number, decimals: number) =>
-  Math.floor(Number((n * 10 ** decimals).toPrecision(15))) / 10 ** decimals;
+/** Largest amount with these decimals that does not exceed n. */
+export function floorTo(n: number, decimals: number) {
+  const unit = 10 ** decimals;
+  // The product can land just under a whole number, so the nearest one is taken unless it is too much.
+  const nearest = Math.round(n * unit);
+  return nearest / unit <= n ? nearest / unit : (nearest - 1) / unit;
+}
 
 /** Figures kept of a share. A balance reaches the page as a number good for about 15; past that it can say too much. */
 const SHARE_DIGITS = 12;

@@ -27,7 +27,7 @@ import { startSeeing, useNewMoney } from './newMoney';
 import { keepAsking, untilAnswered } from './keepAsking';
 import type { Move } from './portfolioHistory';
 import { shortHex } from './address';
-import { busyWith, holdWhile } from './busy';
+import { afterWork, holdWhile, keepPage } from './busy';
 import {
   NETWORKS,
   gasPrice,
@@ -57,7 +57,7 @@ import { localRelayers, readRelayRouter, registryRelayers } from './registry';
 import { useCustomTokens } from './tokens';
 import { signsAlike } from './wallets';
 import type { PaidName } from '@moor/shielded';
-import type { LocalPool, OpeningStep } from '../private/localPool';
+import type { Deposits, LocalPool, OpeningStep } from '../private/localPool';
 import {
   factsFor,
   factsKey,
@@ -202,6 +202,8 @@ type Session = {
   refreshBalance: () => void;
   /** The engine for this chain's pool, once opened with the wallet's signature; null on a chain without a pool. */
   localPool: LocalPool | null;
+  /** Pays in from the wallet: there from the moment it has signed, while the balance itself is still being read. */
+  deposits: Deposits | null;
   /** Every chain's engine that is open for this account. */
   openPools: readonly LocalPool[];
   /** The usernames of the addresses paid from this device, by chain. */
@@ -216,7 +218,8 @@ type Session = {
   reopening?: boolean | undefined;
   /**
    * The private balances are opening one network after another, so a total would come up short. Ends for good once all
-   * are in or a slow one has been waited for long enough: a figure shown is never taken back.
+   * are in or a slow one has been waited for long enough. A figure that was shown is taken back only while two nodes
+   * tell the balance differently.
    */
   privateComing?: boolean;
   /** Scans this chain's pool again and shows what it found; returns the number of new notes. */
@@ -241,6 +244,7 @@ export type SessionStatus = Pick<
   | 'walletShort'
   | 'unlocked'
   | 'reopening'
+  | 'deposits'
   | 'moorAddress'
   | 'chain'
   | 'switchingTo'
@@ -319,6 +323,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   // Keys and notes of each chain's pool, all opened from one signature (ADR-0055); memory only, dropped on lock,
   // disconnect or an account change.
   const [pools, setPools] = useState<Partial<Record<ChainId, LocalPool>>>({});
+  /** Those of the chains whose balance is still opening. */
+  const [early, setEarly] = useState<Partial<Record<ChainId, Deposits>>>({});
   const [addresses, setAddresses] = useState<Partial<Record<ChainId, string>>>({});
   const [paidNames, setPaidNames] = useState<Session['paidNames']>({});
   const poolsNow = useRef(pools);
@@ -339,6 +345,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [reopening, setReopening] = useState('');
   const [privateComing, setPrivateComing] = useState(false);
   const comingFor = useRef(-1);
+  /** Chains whose balance was closed because its figures were in doubt, until they are open again. */
+  const [doubted, setDoubted] = useState<ReadonlySet<ChainId>>(new Set());
+  const openAgain = useRef<(id: ChainId) => Promise<void>>(() => Promise.resolve());
   /** Closes the balance on screen. The sealed root stays, so the same wallet opens it again without signing. */
   const closePools = useCallback(() => {
     epoch.current++;
@@ -347,12 +356,30 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     opened.current = new Set();
     setOpening({});
     setPools({});
+    setEarly({});
     setAddresses({});
     setPaidNames({});
     setPrivate({});
     setMoves({});
     setArriving([]);
     setPrivateComing(false);
+    setDoubted(new Set());
+  }, []);
+  /** Takes one chain's balance off the screen, from where it opens again by itself. */
+  const closePool = useCallback((id: ChainId) => {
+    const without = <T,>(all: Partial<Record<ChainId, T>>) => {
+      const { [id]: _, ...rest } = all;
+      return rest as Partial<Record<ChainId, T>>;
+    };
+    reopened.current = '';
+    opened.current.delete(id);
+    setDoubted((all) => new Set(all).add(id));
+    setPools(without);
+    setAddresses(without);
+    setPaidNames(without);
+    setPrivate(without);
+    setMoves(without);
+    setArriving((list) => list.filter((a) => a.chain !== id));
   }, []);
   // Counted, so an open that is still waiting for the wallet leaves nothing behind after a lock.
   const locks = useRef(0);
@@ -766,9 +793,21 @@ export function SessionProvider({ children }: { children: ReactNode }) {
             }).catch(() => null),
           ]);
           const relayers = id === 'local' ? localRelayers : registryRelayers;
+          let shown = false;
+          const takeDown = () => {
+            if (!shown || epoch.current !== started) return;
+            shown = false;
+            closePool(id);
+            void openAgain.current(id).catch(() => undefined);
+          };
           const pool = await openLocalPool(target, p, owner, relayers, rpcUrl, relayRouter, {
             wanted,
             onStep,
+            // Closing it would cut off a transaction that is under way.
+            onDoubt: () => afterWork(takeDown),
+            onDeposits: (deposits) => {
+              if (wanted()) setEarly((all) => ({ ...all, [id]: deposits }));
+            },
             mayAsk,
             signsAlike: signsAlike(p),
           });
@@ -777,6 +816,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
             return;
           }
           opened.current.add(id);
+          shown = true;
           setPools((m) => ({ ...m, [id]: pool }));
           setAddresses((m) => ({ ...m, [id]: pool.mainAddress }));
           showLocal(pool);
@@ -809,6 +849,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         })().finally(() => {
           onStep(null);
           settled = true;
+          if (epoch.current === started) setEarly(({ [id]: _, ...others }) => others);
+          if (epoch.current === started)
+            setDoubted((all) =>
+              all.has(id) ? new Set([...all].filter((one) => one !== id)) : all,
+            );
           if (inFlight.current[place] === run) delete inFlight.current[place];
           // The engine seals the root once the wallet signs; a lock that came first must win.
           if (locks.current !== locksBefore) clearKeyRoot(owner);
@@ -818,7 +863,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       };
       // The chain on screen first: it asks for the signature if this browser holds no sealed root.
       if (!opened.current.has(first))
-        await busyWith(openOne(first, ask)).catch((e: unknown) => {
+        await keepPage(openOne(first, ask)).catch((e: unknown) => {
           arrived();
           throw e;
         });
@@ -833,8 +878,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         : [];
       void Promise.allSettled(rest.map((id) => openOne(id, false))).then(arrived);
     },
-    [account, settings.rpc, showLocal, readPaidNames, notify],
+    [account, settings.rpc, showLocal, readPaidNames, notify, closePool],
   );
+  useEffect(() => {
+    openAgain.current = (id) => openPools(id, false);
+  }, [openPools]);
 
   const value = useMemo<Session>(
     () => ({
@@ -851,7 +899,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       switchNetwork: () => {
         const p = injected();
         if (!p) return;
-        busyWith(switchWalletChain(p, chain, chainOf(chain).name, chainOf(chain).native))
+        keepPage(switchWalletChain(p, chain, chainOf(chain).name, chainOf(chain).native))
           .then(() => notify(`Wallet switched to ${chainOf(chain).name}`))
           .catch(() => notify("Your wallet didn't switch networks.", 'error'));
       },
@@ -948,7 +996,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         // A wallet can answer an older request late, or refuse a second one while the first is still open in it.
         const attempt = ++connectAttempt.current;
         const latest = () => attempt === connectAttempt.current;
-        busyWith(requestAccount(p))
+        keepPage(requestAccount(p))
           .then((a) => {
             if (!a) return;
             setConnectError('');
@@ -991,6 +1039,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       },
       // Only the chain the pool was opened on; on any other nothing may plan, quote or send through it.
       localPool: here ? localPool : null,
+      deposits: (here ? localPool.deposits : early[chain]) ?? null,
       openPools: openForAccount,
       paidNames,
       keepPaidName,
@@ -1008,7 +1057,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       },
       opening: opening[chain] ?? null,
       reopening: !here && !!account && reopening === reopeningId(chain, account, settings.rpc),
-      privateComing,
+      privateComing: privateComing || doubted.size > 0,
       arriving: arriving.filter((a) => a.chain === chain),
       expectArrival: (a) => setArriving((l) => [...l, a]),
     }),
@@ -1025,6 +1074,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       walletProvider,
       walletName,
       here,
+      early,
       chain,
       publicByChain,
       privateByChain,
@@ -1045,6 +1095,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       reopening,
       returning,
       privateComing,
+      doubted,
       showLocal,
       arriving,
     ],
@@ -1088,6 +1139,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       walletShort: value.walletShort,
       unlocked: value.unlocked,
       reopening: value.reopening,
+      deposits: value.deposits,
       moorAddress: value.moorAddress,
       chain: value.chain,
       switchingTo: value.switchingTo,
@@ -1102,6 +1154,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       value.walletShort,
       value.unlocked,
       value.reopening,
+      value.deposits,
       value.moorAddress,
       value.chain,
       value.switchingTo,

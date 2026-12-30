@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { domAnimation, LazyMotion } from 'motion/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type * as Pool from '../src/lib/pool';
 
@@ -12,7 +12,8 @@ const session = {
   walletName: 'MetaMask',
   allActivity: [],
   chain: 'local',
-  opening: null as 'reading' | 'silent' | null,
+  opening: null as 'reading' | 'silent' | 'checking' | null,
+  deposits: null as object | null,
 };
 
 vi.mock('../src/lib/session', () => ({ useSession: () => session }));
@@ -23,7 +24,7 @@ vi.mock('../src/lib/pool', async (importOriginal) => {
 
 const { SignProvider } = await import('../src/components/SignDialog');
 const { HistoryPanel } = await import('../src/components/Panels');
-const { useOpenSign } = await import('../src/swap/connect');
+const { OpenTab, useOpenSign } = await import('../src/swap/connect');
 
 function Locked() {
   const openSign = useOpenSign();
@@ -34,11 +35,13 @@ function Locked() {
   );
 }
 
-function renderWith(children = <Locked />) {
+function renderWith(children = <Locked />, openTab: (tab: string) => void = () => undefined) {
   const onConnect = vi.fn();
   render(
     <LazyMotion features={domAnimation}>
-      <SignProvider onConnect={onConnect}>{children}</SignProvider>
+      <OpenTab.Provider value={openTab}>
+        <SignProvider onConnect={onConnect}>{children}</SignProvider>
+      </OpenTab.Provider>
     </LazyMotion>,
   );
   return { onConnect };
@@ -67,6 +70,7 @@ beforeEach(() => {
   session.connected = true;
   session.unlocked = false;
   session.opening = null;
+  session.deposits = null;
   session.openLocal.mockReset();
 });
 
@@ -93,6 +97,48 @@ describe('sign dialog', () => {
     expect(dialog).toHaveTextContent('Waiting for the network');
     expect(dialog).not.toHaveTextContent('Confirm in your wallet');
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('says it is checking while two nodes tell different things', () => {
+    walletRequest();
+    session.opening = 'checking';
+    renderWith();
+    press();
+    expect(screen.getByRole('dialog', { name: 'Open your private balance' })).toHaveTextContent(
+      'Checking your private balance',
+    );
+  });
+
+  describe('with a long history to read', () => {
+    const OFFER = { name: 'Deposit while it opens' };
+    afterEach(() => void vi.useRealTimers());
+    const opening = (deposits: object | null) => {
+      vi.useFakeTimers();
+      walletRequest();
+      Object.assign(session, { opening: 'reading', deposits });
+      const openTab = vi.fn();
+      renderWith(<Locked />, openTab);
+      press();
+      return openTab;
+    };
+    const wait = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
+
+    it('lets the user deposit meanwhile, but not before it is plain that it takes long', async () => {
+      const openTab = opening({});
+      wait(1_500);
+      expect(screen.queryByRole('button', OFFER)).toBeNull();
+      wait(2_000);
+      fireEvent.click(screen.getByRole('button', OFFER));
+      expect(openTab).toHaveBeenCalledWith('deposit');
+      vi.useRealTimers();
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    });
+
+    it('offers nothing it cannot do yet', () => {
+      opening(null);
+      wait(10_000);
+      expect(screen.queryByRole('button', OFFER)).toBeNull();
+    });
   });
 
   it('shows one line and Try again when the signature is rejected', async () => {

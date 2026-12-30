@@ -3,17 +3,10 @@ import { TransactionReceiptNotFoundError, getAddress, numberToHex, parseEventLog
 import type { Address, PublicClient, TransactionReceipt } from 'viem';
 
 import { inTurns } from './pace';
-import { listTransactions } from './pool-list';
-import type { ListedTransaction, PoolList, RawLog } from './pool-list';
-import {
-  payoutLogs,
-  poolEvent,
-  poolLogs,
-  reserveEvent,
-  reserveLogs,
-  reserveTokens,
-} from './pool-logs';
-import type { PoolEvent, PoolEventSource } from './scanner';
+import { listTransactions } from './transaction-list';
+import type { ListedTransaction, PoolList, RawLog } from './transaction-list';
+import { POOL_LOGS, RESERVE_LOGS, poolReader } from './rpc';
+import type { FullSource, PoolEvent } from './scanner';
 
 /** Transactions asked of a node at once; a client that batches sends them as one request. */
 const PER_REQUEST = 20;
@@ -30,8 +23,7 @@ export class HistoryError extends Error {
 
 export interface ListedSourceOptions {
   /** Serves the newest blocks: the head, the pool's logs, its roots and its count of leaves. */
-  recent: Omit<PoolEventSource, 'pageSize'> &
-    Required<Pick<PoolEventSource, 'isKnownRoot' | 'leafCount'>>;
+  recent: Omit<FullSource, 'pageSize'>;
   /** Blocks up to the head that `recent` serves. */
   recentBlocks: bigint;
   /** The most of them in one request. */
@@ -50,7 +42,7 @@ export interface ListedSourceOptions {
   startBlock: bigint;
 }
 
-export interface ListedEventSource extends Required<PoolEventSource> {
+export interface ListedEventSource extends FullSource {
   /** The pool's transactions up to a block, for others to read as their `list`. */
   poolList(to: bigint): Promise<PoolList>;
 }
@@ -103,12 +95,14 @@ export function listedEventSource({
   const oneLoad = inTurns(1);
   const requestTurn = inTurns(REQUESTS_AT_ONCE);
   const countTurn = inTurns(COUNTS_AT_ONCE);
-  const readReserves = reserveTokens(client, pool, inTurns(REQUESTS_AT_ONCE));
+  const reader = poolReader(client, pool, inTurns(REQUESTS_AT_ONCE));
   const watched = new Set([pool, ...(forwarder ? [forwarder] : [])].map((a) => getAddress(a)));
 
   const oldestRecent = () => (head > recentBlocks ? head - recentBlocks : 0n);
 
   async function newest(from: bigint, to: bigint): Promise<PoolEvent[]> {
+    // As it came: whoever told it can be looked up by that (WitnessOptions.tellerOf).
+    if (to - from < recentPage) return recent.events(from, to);
     const pages: Promise<PoolEvent[]>[] = [];
     for (let start = from; start <= to; start += recentPage) {
       const end = start + recentPage - 1n;
@@ -253,7 +247,7 @@ export function listedEventSource({
       wanted.slice(i * PER_REQUEST, (i + 1) * PER_REQUEST).map(({ hash }) => hash),
     );
     const [reserves, ...receipts] = await Promise.all([
-      readReserves(),
+      reader.reserves(),
       ...parts.map((hashes, i) => requestTurn(() => receiptsOf(hashes, i))),
     ]);
     let leaves = first > 0 ? transactions[first - 1]!.leaves : before;
@@ -272,26 +266,20 @@ export function listedEventSource({
     });
   }
 
-  function eventsOf(receipt: TransactionReceipt, reserves: ReadonlyMap<Address, Address>) {
-    const logs = receipt.logs.map((log) => ({ ...log, address: getAddress(log.address) }));
-    const ours = parseEventLogs({
-      abi: [...poolLogs, ...payoutLogs],
-      logs: logs.filter(({ address }) => watched.has(address)),
-      strict: true,
-    });
-    const moves = parseEventLogs({
-      abi: reserveLogs,
-      logs: logs.filter(({ address }) => reserves.has(address)),
-      strict: true,
-    });
+  function eventsOf(receipt: TransactionReceipt, reserves: readonly Address[]): PoolEvent[] {
+    const from = (is: (address: Address) => boolean) =>
+      receipt.logs.filter(({ address }) => is(getAddress(address)));
+    const ours = from((address) => watched.has(address));
+    const moves = from((address) => reserves.includes(address));
     return [
-      ...ours.map(poolEvent),
-      ...moves.map((log) => reserveEvent(log, reserves.get(getAddress(log.address))!)),
-    ] satisfies PoolEvent[];
+      ...reader.poolEvents(parseEventLogs({ abi: POOL_LOGS, logs: ours, strict: true })),
+      ...reader.reserveEvents(parseEventLogs({ abi: RESERVE_LOGS, logs: moves, strict: true })),
+    ];
   }
 
   return {
     async latestBlock() {
+      // Not from where: old blocks are not read from the node that is asked here.
       head = await recent.latestBlock();
       missing = false;
       return head;
@@ -312,6 +300,7 @@ export function listedEventSource({
       return { to: Number(to), transactions: transactions.filter(({ block }) => block <= to) };
     },
     isKnownRoot: (root) => recent.isKnownRoot(root),
+    leavesNow: async () => recent.leavesNow?.(),
     // The scan takes this as a node that dropped its old state. It does not need the count there: `read` checked it.
     leafCount: (block) =>
       block >= oldestRecent()

@@ -68,6 +68,8 @@ export type PoolChain = {
   historyRpc: string | null;
   /** Another operator's node with the pool's whole history, for scans the first one does not answer. Null has none. */
   spareHistoryRpc: string | null;
+  /** More nodes that confirm what those tell, and tell nothing themselves. */
+  confirmNodes: readonly ConfirmNode[];
   /** Set where no free node serves the history, so it is searched while the default RPC is in use. */
   listed: ListedHistory | null;
   pool: `0x${string}`;
@@ -93,9 +95,19 @@ export type PoolChain = {
   blocksPerSecond: number;
   /** Blocks per eth_getLogs request. */
   pageSize: bigint;
+  /** The same for the logs of several contracts at once, where the default node takes fewer of those. */
+  severalUpTo?: bigint;
   /** Blocks with nothing in them that the scan may leave unsaved. */
   saveEvery: bigint;
+  /** Moor's server for a large pool (ADR-0071). Null reads everything from the chain. */
+  sync: SyncServer | null;
 };
+
+/** A node that returns any transaction of the chain, however old, and how many of them in one request. */
+export type ConfirmNode = { url: string; receipts: number };
+
+/** Where the pool's short list and the accounts' sealed saves lie, and whose word makes the list count. */
+export type SyncServer = { url: string; signers: readonly `0x${string}`[] };
 
 type LiveChainId = Exclude<ChainId, 'local'>;
 
@@ -107,6 +119,16 @@ const address = (v: unknown) =>
 const block = (v: unknown) =>
   typeof v === 'string' && /^\d+$/.test(v.trim()) ? BigInt(v.trim()) : null;
 
+const httpsUrl = (v: unknown) =>
+  typeof v === 'string' && /^https:\/\/\S+$/.test(v.trim()) ? v.trim() : null;
+
+const addresses = (v: unknown) =>
+  typeof v === 'string' ? v.split(',').flatMap((one) => address(one) ?? []) : [];
+
+/** A list nobody but the server speaks for would be its word alone, so without a signer there is none. */
+const syncServer = (url: string | null, signers: readonly `0x${string}`[]): SyncServer | null =>
+  url && signers.length > 0 ? { url: url.replace(/\/+$/, ''), signers } : null;
+
 /** Where the proving files are served, without a trailing slash: a folder of this site or another https host. */
 const provingBase = (() => {
   const v = env.VITE_MOOR_PROVING_URL;
@@ -117,31 +139,38 @@ const provingBase = (() => {
 
 /**
  * How each chain's blocks are read. `blocksPerSecond` was measured on 2026-12-24 (Robinhood Chain on 2026-12-15) and
- * `pageSize` is what the node read answers every time, several requests at once (2026-12-25), not its best. Ethereum's
- * refuses one such page in four, and reading those in halves is still several times quicker than short pages
- * (2026-12-29). The default RPCs of Ethereum and BNB Chain do not serve logs back to the pool's deployment, so those two
- * read them elsewhere. The spare ones were checked on 2026-12-24, Ethereum's on 2026-12-29, to serve every pool's first
- * blocks, at most 10,000 of them a request. No free node does it for BNB Chain at a usable pace (500 blocks a request,
- * and few requests), so its history comes from a list (`BNB_HISTORY`).
+ * `pageSize` is what the node read answers every time, several requests at once (2026-12-25), not its best, but for
+ * Robinhood Chain's: 10,000,000 is all it allows, and it serves four such pages at once (2026-12-30). Ethereum's refuses
+ * one page in four, and reading those in halves is still several times quicker than short pages (2026-12-29). The
+ * default RPCs of Ethereum and BNB Chain do not serve logs back to the pool's deployment, so those two read them
+ * elsewhere. The spare ones were checked on 2026-12-24, Ethereum's on 2026-12-29, to serve every pool's first blocks, at
+ * most 10,000 of them a request. No free node does it for BNB Chain at a usable pace (500 blocks a request, and few
+ * requests), so its history comes from a list (`BNB_HISTORY`).
  *
  * `confirmations` is what a person waits for, so it is as short as the chain allows: about two seconds where one
  * sequencer orders the blocks or, on BNB Chain, validators make a block final after one more (seen on 2026-12-26), and
  * one block more on Ethereum, where about one in a thousand is replaced. A block undone after that is read again
  * (`settledAfter`).
+ *
+ * `confirmNodes` returned 150 receipts, up to two months old, in one to four seconds (2026-12-30). On these three chains
+ * the other free nodes drop old ones, or turn an address away that asks for that many.
  */
 const SCAN: Record<
   LiveChainId,
   {
     blocksPerSecond: number;
     pageSize: bigint;
+    severalUpTo?: bigint;
     confirmations: bigint;
     historyRpc?: string | null;
     spareHistoryRpc?: string;
+    confirmNodes?: readonly ConfirmNode[];
   }
 > = {
   robinhood: {
     blocksPerSecond: 9.3,
-    pageSize: 2_000_000n,
+    pageSize: 10_000_000n,
+    severalUpTo: 100_000n,
     confirmations: 10n,
     spareHistoryRpc: 'https://robinhood.api.pocket.network',
   },
@@ -151,17 +180,23 @@ const SCAN: Record<
     confirmations: 1n,
     historyRpc: 'https://eth.api.pocket.network',
     spareHistoryRpc: 'https://rpc.mevblocker.io',
+    confirmNodes: [{ url: 'https://rpc.sentio.xyz/mainnet', receipts: 5 }],
   },
   base: {
     blocksPerSecond: 5,
     pageSize: 50_000n,
     confirmations: 10n,
     spareHistoryRpc: 'https://base.api.pocket.network',
+    confirmNodes: [{ url: 'https://rpc.sentio.xyz/base', receipts: 5 }],
   },
   bnb: {
     blocksPerSecond: 2.2,
     pageSize: 10_000n,
     confirmations: 4n,
+    confirmNodes: [
+      { url: 'https://rpc.sentio.xyz/bsc', receipts: 5 },
+      { url: 'https://56.rpc.thirdweb.com', receipts: 10 },
+    ],
   },
 };
 
@@ -210,9 +245,11 @@ function deployed(id: LiveChainId): PoolChain | null {
   const {
     blocksPerSecond,
     pageSize,
+    severalUpTo,
     confirmations,
     historyRpc = null,
     spareHistoryRpc = null,
+    confirmNodes = [],
   } = SCAN[id];
   return {
     id,
@@ -222,6 +259,7 @@ function deployed(id: LiveChainId): PoolChain | null {
     rpc: NETWORKS[id].rpc,
     historyRpc,
     spareHistoryRpc,
+    confirmNodes,
     listed: id === 'bnb' ? BNB_HISTORY : null,
     pool,
     fromBlock,
@@ -234,7 +272,12 @@ function deployed(id: LiveChainId): PoolChain | null {
     settledAfter: BigInt(Math.ceil(SETTLED_SECONDS * blocksPerSecond)),
     blocksPerSecond,
     pageSize,
+    ...(severalUpTo !== undefined && { severalUpTo }),
     saveEvery: BigInt(Math.ceil(SAVE_SECONDS * blocksPerSecond)),
+    sync: syncServer(
+      httpsUrl(env.VITE_MOOR_SYNC_URL),
+      addresses(env[`VITE_MOOR_LIST_SIGNERS_${key}`]),
+    ),
   };
 }
 
@@ -255,6 +298,7 @@ function local(chain: LocalChain): PoolChain {
     rpc: chain.rpc,
     historyRpc: null,
     spareHistoryRpc: null,
+    confirmNodes: [],
     listed: null,
     pool: chain.pool,
     fromBlock: chain.fromBlock,
@@ -270,6 +314,7 @@ function local(chain: LocalChain): PoolChain {
     blocksPerSecond: 1,
     pageSize: 100_000n,
     saveEvery: 100_000n,
+    sync: chain.sync && syncServer(chain.sync.url, chain.sync.signers),
   };
 }
 

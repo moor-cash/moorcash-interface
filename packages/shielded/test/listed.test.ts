@@ -15,8 +15,8 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { HistoryError, listedEventSource, rpcEventSource } from '../src/index';
 import type { PoolEvent } from '../src/index';
-import { listTransactions } from '../src/pool-list';
-import type { PoolList, RawLog } from '../src/pool-list';
+import { listTransactions } from '../src/transaction-list';
+import type { PoolList, RawLog } from '../src/transaction-list';
 import { POOL, USDC } from './fake-chain';
 
 const FORWARDER = getAddress('0x00000000000000000000000000000000000000f0');

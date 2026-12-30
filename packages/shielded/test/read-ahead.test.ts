@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import { MemoryStore, Scanner, deriveShieldedKeys } from '../src/index';
-import type { PoolEvent, PoolEventSource } from '../src/index';
+import { MemoryStore, Scanner, deriveShieldedKeys, packHistory } from '../src/index';
+import type { FullSource, PackedPart, PoolEvent } from '../src/index';
 import { readAheadSource } from '../src/read-ahead';
-import { FakeChain, chain, domain, usdcAsset } from './fake-chain';
+import { FakeChain, chain, compiledKernel, domain, quickFinder, usdcAsset } from './fake-chain';
 
 /** How many times `act` has to wait for the node, when everything it asks at the same time counts as one wait. */
 async function waits(node: { before: () => Promise<void> }, act: () => Promise<unknown>) {
@@ -32,14 +32,16 @@ const START = 5n;
 const SETTLED_AFTER = 20n;
 
 /** A pool with a payment to Alice every ten blocks, and everything asked of the node behind it. */
-function setup({ payments = 6, pageSize = 100n, keep }: Setup = {}) {
-  const pool = new FakeChain();
+function setup({ payments = 6, pageSize = 100n, keep, packed, pool: made }: Setup = {}) {
+  const pool = made ?? new FakeChain();
   const pay = () => {
     pool.block += 9n;
     pool.fund(alice, [[1n, usdcAsset]]);
   };
-  for (let i = 0; i < payments; i++) pay();
-  pool.block += 30n;
+  if (made === undefined) {
+    for (let i = 0; i < payments; i++) pay();
+    pool.block += 30n;
+  }
 
   const asked = { heads: 0, logs: [] as [bigint, bigint][], counts: [] as bigint[], roots: 0 };
   /** Stands between a question and its answer, so a test can hold the node back or make it fail. */
@@ -49,7 +51,7 @@ function setup({ payments = 6, pageSize = 100n, keep }: Setup = {}) {
     count: (leaves: number) => Promise.resolve(leaves),
     knowsRoot: (known: boolean) => known,
   };
-  const source: Required<PoolEventSource> = {
+  const source: FullSource = {
     latestBlock: async () => {
       asked.heads++;
       await node.before();
@@ -78,23 +80,196 @@ function setup({ payments = 6, pageSize = 100n, keep }: Setup = {}) {
     saveEvery: 10n,
     settledAfter: SETTLED_AFTER,
     ...(keep !== undefined && { keep }),
+    ...(packed && { packed }),
   });
   const forgetAsked = () => Object.assign(asked, { heads: 0, logs: [], counts: [], roots: 0 });
-  const open = ({ settledAfter = SETTLED_AFTER } = {}) =>
+  const open = ({ settledAfter = SETTLED_AFTER, store = new MemoryStore() } = {}) =>
     Scanner.open({
       keys: alice,
       domain,
       source: ahead,
-      store: new MemoryStore(),
+      store,
       startBlock: START,
       saveEvery: 50n,
       confirmations: 2n,
       settledAfter,
       ahead,
+      findNotes: quickFinder(alice),
     });
   return { pool, pay, node, asked, forgetAsked, ahead, open };
 }
-type Setup = { payments?: number; pageSize?: bigint; keep?: number };
+type Setup = {
+  payments?: number;
+  pageSize?: bigint;
+  keep?: number;
+  packed?: readonly PackedPart[];
+  pool?: FakeChain;
+};
+
+describe('a history that comes with the app', () => {
+  /** The first four payments of `setup` packed, two in each part. */
+  const PACKED_TO = START + 45n;
+  const partsOf = async (change: (events: PoolEvent[]) => PoolEvent[] = (e) => e) => {
+    const { pool } = setup();
+    const events = change(await pool.events(START, PACKED_TO));
+    const loads: number[] = [];
+    const parts = (await packHistory(events, PACKED_TO, await compiledKernel(), 10)).map(
+      ({ bytes, ...part }, i): PackedPart => ({
+        ...part,
+        load: () => (loads.push(i), Promise.resolve(bytes)),
+      }),
+    );
+    expect(parts).toHaveLength(2);
+    return { ...setup({ packed: parts, pool }), parts, loads };
+  };
+  const isRight = async (scanner: Scanner, pool: FakeChain, balance = 6n) => {
+    expect(scanner.balance(usdcAsset)).toBe(balance);
+    expect(scanner.tree.root).toBe(pool.tree.root);
+    const alone = await Scanner.open({
+      keys: alice,
+      domain,
+      source: pool,
+      store: new MemoryStore(),
+      confirmations: 2n,
+      findNotes: quickFinder(alice),
+    });
+    await alone.sync();
+    expect(scanner.notes()).toEqual(alone.notes());
+  };
+
+  it('leaves the node only what came after it', async () => {
+    const { pool, asked, open, loads } = await partsOf();
+    const scanner = await open();
+    await scanner.sync();
+    await isRight(scanner, pool);
+    expect(loads).toEqual([0, 1]);
+    expect(asked.logs.length).toBeGreaterThan(0);
+    expect(asked.logs.every(([from]) => from > PACKED_TO)).toBe(true);
+    expect(asked.counts.every((block) => block > PACKED_TO)).toBe(true);
+  });
+
+  it('is read along with the rest before the scan', async () => {
+    const { pool, asked, forgetAsked, ahead, open, loads } = await partsOf();
+    await ahead.readAhead();
+    expect(asked.logs.every(([from]) => from > PACKED_TO)).toBe(true);
+    forgetAsked();
+    const scanner = await open();
+    await scanner.sync();
+    await isRight(scanner, pool);
+    expect(asked.logs.every(([from]) => from > pool.block - SETTLED_AFTER)).toBe(true);
+    expect(loads).toEqual([0, 1]);
+  });
+
+  it('is taken up in the middle by a scan that was cut short', async () => {
+    const { pool, open, loads, asked } = await partsOf();
+    const store = new MemoryStore();
+    const before = await open({ store });
+    await before.sync(START + 44n);
+    expect((await store.load())?.nextBlock).toBe(START + 27n);
+    loads.length = 0;
+    asked.logs.length = 0;
+    const scanner = await open({ store });
+    await scanner.sync();
+    await isRight(scanner, pool);
+    expect(loads).toEqual([1]);
+    expect(asked.logs.every(([from]) => from > PACKED_TO)).toBe(true);
+  });
+
+  it('waits until the node has all of it', async () => {
+    const { pool, open, loads } = await partsOf();
+    const scanner = await open();
+    await scanner.sync(PACKED_TO + 5n);
+    expect(loads).toEqual([]);
+    expect(scanner.tree.size).toBe(20);
+    await scanner.sync();
+    await isRight(scanner, pool);
+  });
+
+  it('is not loaded for a scan that is past it', async () => {
+    const { pool, pay, open, loads } = await partsOf();
+    const store = new MemoryStore();
+    await (await open({ store })).sync();
+    loads.length = 0;
+    pay();
+    pool.block += 5n;
+    const scanner = await open({ store });
+    await scanner.sync();
+    await isRight(scanner, pool, 7n);
+    expect(loads).toEqual([]);
+  });
+
+  it('is asked for again after it did not load, and the node is asked meanwhile', async () => {
+    const { pool, open, parts, asked, node } = await partsOf();
+    const { load } = parts[1]!;
+    parts[1]!.load = () => Promise.reject(new Error('404'));
+    const { before } = node;
+    // The first part is in by the time the connection is gone.
+    node.before = () =>
+      asked.logs.some(([from]) => from <= PACKED_TO)
+        ? Promise.reject(new Error('offline'))
+        : before();
+    const scanner = await open();
+    await expect(scanner.sync()).rejects.toThrow('offline');
+    expect(scanner.tree.size).toBe(10);
+    node.before = before;
+    asked.logs.length = 0;
+    parts[1]!.load = load;
+    await scanner.sync();
+    await isRight(scanner, pool);
+    expect(asked.logs.every(([from]) => from > PACKED_TO)).toBe(true);
+  });
+
+  it.each([
+    [
+      'does not load',
+      (parts: PackedPart[]) => {
+        parts[0]!.load = () => Promise.reject(new Error('404'));
+      },
+    ],
+    [
+      'is something else',
+      (parts: PackedPart[]) => {
+        parts[1]!.load = () => Promise.resolve(new TextEncoder().encode('<!doctype html>'));
+      },
+    ],
+    [
+      'has the parts mixed up',
+      (parts: PackedPart[]) => {
+        parts[1]!.load = parts[0]!.load;
+      },
+    ],
+    [
+      'names a tree it does not lead to',
+      (parts: PackedPart[]) => {
+        parts[0]!.root = 5n;
+      },
+    ],
+  ])('gives way to the node when it %s', async (_why, spoil) => {
+    const { pool, open, parts, asked } = await partsOf();
+    spoil(parts);
+    const scanner = await open();
+    await scanner.sync();
+    await isRight(scanner, pool);
+    expect(asked.logs.some(([from]) => from < PACKED_TO)).toBe(true);
+  });
+
+  it('gives way to the node when it has a note the pool never had', async () => {
+    const { pool, open } = await partsOf((events) =>
+      events.map((e, i) => (i === 4 && e.type === 'commitment' ? { ...e, commitment: 1n } : e)),
+    );
+    const scanner = await open();
+    await scanner.sync();
+    await isRight(scanner, pool);
+  });
+
+  it('is found out when it is short of a payment, and a new start does without it', async () => {
+    const { pool, open } = await partsOf((events) => events.slice(0, -8));
+    await expect((await open()).sync()).rejects.toThrow('the pool logged leaf 20');
+    const scanner = await open();
+    await scanner.sync();
+    await isRight(scanner, pool);
+  });
+});
 
 describe('a history read ahead of the scan', () => {
   it('leaves the scan only what came after it', async () => {
@@ -221,11 +396,21 @@ describe('a history read ahead of the scan', () => {
 
   it('leaves a pool too large to hold to the scan', async () => {
     const { pool, asked, ahead, open } = setup({ payments: 40, keep: 100 });
+    expect(ahead.leaves).toBeUndefined();
     await ahead.readAhead();
     expect(asked.logs).toEqual([]);
+    expect(ahead).toMatchObject({ leaves: pool.tree.size, held: 0 });
     const scanner = await open();
     await scanner.sync();
     expect(scanner.tree.root).toBe(pool.tree.root);
+  });
+
+  it('says how much of the pool it holds, until it is let go of', async () => {
+    const { pool, ahead } = setup();
+    await ahead.readAhead();
+    expect(ahead).toMatchObject({ leaves: pool.tree.size, held: pool.tree.size });
+    ahead.forget();
+    expect(ahead).toMatchObject({ leaves: undefined, held: 0 });
   });
 
   it('leaves everything to the scan when the node does not answer', async () => {

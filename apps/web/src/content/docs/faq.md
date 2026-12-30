@@ -4,7 +4,7 @@ description: Short answers to the questions people ask most.
 slug: faq
 group:
 order: 10
-updated: 2026-12-29
+updated: 2026-12-30
 ---
 
 # FAQ
@@ -49,13 +49,21 @@ No. The contracts offer no way to reverse, freeze or recover anything. A token-h
 
 <!-- with usernames -->
 
-Only a username, if you set one. The app uses no analytics or cookies. Moor runs a server for usernames: it keeps the name and a fingerprint of your Moor address, never the address, and no logs. A second one tells the app whether Moor is working and learns nothing about you beyond your IP address, which it does not keep. The app searches the list of names on your device, so Moor never learns whom you pay. Moor also runs a relayer. When it sends for you, it sees your IP address and when you sent, like any relayer, and keeps no logs of either. Your browser also talks to blockchain nodes, a price feed and, once others run them, their relayers. See the [Privacy Policy](/privacy-policy).
+Only a username, if you set one. The app uses no analytics or cookies. Moor runs a server for usernames: it keeps the name and a fingerprint of your Moor address, never the address, and no logs. A second one tells the app whether Moor is working and learns nothing about you beyond your IP address, which it does not keep. The app searches the list of names on your device, so Moor never learns whom you pay. A third server helps once a pool is large, and is explained [below](#how-does-my-balance-open-fast-in-a-large-pool). Moor also runs a relayer. When it sends for you, it sees your IP address and when you sent, like any relayer, and keeps no logs of either. Your browser also talks to blockchain nodes, a price feed and, once others run them, their relayers. See the [Privacy Policy](/privacy-policy).
 
 <!-- without usernames -->
 
-No. The app uses no analytics or cookies. Moor runs one server, which tells the app whether Moor is working; it sees your IP address when asked and does not keep it. Moor also runs a relayer. When it sends for you, it sees your IP address and when you sent, like any relayer, and keeps no logs of either. Your browser also talks to blockchain nodes, a price feed and, once others run them, their relayers. See the [Privacy Policy](/privacy-policy).
+No. The app uses no analytics or cookies. Moor runs a server that tells the app whether Moor is working; it sees your IP address when asked and does not keep it. A second one helps once a pool is large, and is explained [below](#how-does-my-balance-open-fast-in-a-large-pool). Moor also runs a relayer. When it sends for you, it sees your IP address and when you sent, like any relayer, and keeps no logs of either. Your browser also talks to blockchain nodes, a price feed and, once others run them, their relayers. See the [Privacy Policy](/privacy-policy).
 
 <!-- end -->
+
+## How does my balance open fast in a large pool?
+
+At first the app reads every transaction of the pool, which is the same work for everyone. Once more than about 2,000 of them are new to your device, it asks Moor's server for a short list of all of them instead. It finds yours on your device, then loads them from the chain and checks that they match the list. Moor's relayer builds the same list on its own and signs it, and the app uses only a list that both agree on.
+
+The server also keeps an encrypted copy of what your device found, so that a new phone or browser does not start from the beginning. Moor cannot open that copy or tell whose it is. If it is ever lost, your money is not: the app reads the chain again and says that it is still checking until it is sure of the number.
+
+You can deposit while that check runs. If you set your own node in Settings, the app does not use this server and reads everything itself.
 
 ## Do I need ETH in my private balance to send USDC?
 

@@ -47,7 +47,34 @@ export {
 } from './keys';
 export type { PaymentAddress, ShieldedKeys, ViewingKeys } from './keys';
 export { noteFinder, workerNoteFinder } from './note-finder';
-export type { FinderRequest, FinderResponse, FinderWorker, NoteFinder } from './note-finder';
+export type {
+  FinderRequest,
+  FinderResponse,
+  FinderWorker,
+  FoundPage,
+  NoteFinder,
+} from './note-finder';
+export { NoteTree } from './note-tree';
+export { listSearch, loadScanKernel } from './scan-kernel';
+export type { ScanKernel } from './scan-kernel';
+export { FILE_GROUPS, ListError } from './list-reader';
+export type { ListHead, ListSource } from './list-reader';
+export { saveOf } from './save';
+export { saveKeeper } from './save-client';
+export { LEAST_SAVE_WORK } from './save-work';
+export type { SaveKeeper, SaveMemory } from './save-client';
+export type { AccountSave } from './save';
+export { GROUP_LEAVES } from './note-tree';
+export { GroupBuilder, LIST_VERSION, PIECE_GROUPS, listDigest, piecesOf } from './pool-list';
+export type { ListSearch } from './pool-list';
+export { listServer } from './list-client';
+export type { ListServer } from './list-client';
+export { HistoryError, listedEventSource } from './listed';
+export type { ListedEventSource, ListedSourceOptions } from './listed';
+export { decodePoolList, encodePoolList } from './transaction-list';
+export type { ListedTransaction, PoolList } from './transaction-list';
+export { isStatedBy, listStatement } from './list-statement';
+export type { StatedList } from './list-statement';
 export { inTurns } from './pace';
 export { encodeProof, releaseProver, snarkjsProver, stringifyInput, workerProver } from './proof';
 export type {
@@ -92,26 +119,25 @@ export type {
   RelayStatus,
   RelayerListing,
 } from './relayer';
-export { HistoryError, listedEventSource } from './listed';
-export type { ListedEventSource, ListedSourceOptions } from './listed';
-export { decodePoolList, encodePoolList } from './pool-list';
-export type { ListedTransaction, PoolList } from './pool-list';
 export { readAheadSource } from './read-ahead';
 export type { ReadAheadOptions, ReadAheadSource } from './read-ahead';
-export { readPoolContext, rpcEventSource } from './rpc';
-export type { HeaderSource } from './rpc';
+export { ANSWER_TOO_LARGE, readPoolContext, rpcEventSource } from './rpc';
+export type { HeaderSource, NodeLimits } from './rpc';
 export {
   DEFAULT_CONFIRMATIONS,
   OUTPUTS_PER_TRANSACTION,
   SURPLUS_OUTPUT_INDEX,
+  NodesDisagreeError,
   ScanIntegrityError,
   Scanner,
   StaleStoreError,
 } from './scanner';
 export type {
+  FullSource,
   IncomingPayment,
   PoolEvent,
   PoolEventSource,
+  WitnessedSource,
   ScannerOptions,
   SyncResult,
 } from './scanner';
@@ -124,9 +150,16 @@ export type {
   ScanUpdate,
   SentPayment,
   ShieldedStore,
+  Unconfirmed,
   SwapRecord,
 } from './store';
-export { IndexedDbStore, STORE_SCHEMA_VERSION, StoreConflictError, StoreError } from './store-idb';
+export {
+  IndexedDbStore,
+  STORE_SCHEMA_VERSION,
+  StoreConflictError,
+  StoreError,
+  StoreTooNewError,
+} from './store-idb';
 export type { IndexedDbStoreOptions } from './store-idb';
 export { PaidNames } from './paid-names';
 export type { PaidName } from './paid-names';
@@ -136,6 +169,7 @@ export {
   InsufficientFundsError,
   PAYMENTS_PER_SEND,
   TransactionBuilder,
+  depositBuilder,
   tokenAssetId,
 } from './tx';
 export type {
@@ -175,3 +209,8 @@ export { MAX_TERMS_PATH_BYTES, parseWithdrawalMemos, withdrawalMemos } from './w
 export type { OpenWithdrawal } from './withdrawal-memo';
 export { WithdrawalLog } from './withdrawal-log';
 export type { LoggedWithdrawal } from './withdrawal-log';
+export { receiptWitness, witnessedSource } from './witness';
+export type { Witness } from './witness';
+export { packHistory } from './packed';
+export { packEvents, unpackEvents } from './pool-page';
+export type { PackedPart } from './packed';

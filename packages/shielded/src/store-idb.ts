@@ -5,18 +5,33 @@ import { randomBytes } from '@noble/hashes/utils';
 import type { Address, Hex } from 'viem';
 
 import { concatBytes, fromHex, toHex } from './bytes';
+import {
+  big,
+  decodeNote,
+  decodeSent,
+  decodeStamp,
+  decodeSwap,
+  decodeTransfer,
+  decodeWithdrawal,
+  json,
+  parse,
+} from './record-codec';
+import type { Fields } from './record-codec';
+import { FIELD_BYTES } from './field-bytes';
 import type { ViewingKeys } from './keys';
+import { GROUP_LEAVES } from './note-tree';
+import type { TreePart } from './note-tree';
 import type {
   Holds,
+  ListStamp,
   OwnedNote,
-  PublicTransfer,
   ScanState,
   ScanUpdate,
   SentPayment,
   ShieldedStore,
-  SwapRecord,
+  Unconfirmed,
 } from './store';
-import type { OpenWithdrawal } from './withdrawal-memo';
+import { without } from './store';
 
 /**
  * Schema of the IndexedDB database; each step in MIGRATIONS takes a database from one version to the next, so a
@@ -37,13 +52,18 @@ import type { OpenWithdrawal } from './withdrawal-memo';
  *
  * Version 6 adds this account's deposits and withdrawals, which are read from the pool's reserves, so it reads the pool
  * again in the same way.
+ *
+ * Version 7 holds only blocks whose every payment a second node has told the same. What earlier versions saved had the
+ * word of one, so it reads the pool again in the same way.
+ *
+ * Version 8 keeps nodes of the note tree beside its leaves, so that opening it hashes nothing. They are made while the
+ * pool is read, so it is read again.
  */
-export const STORE_SCHEMA_VERSION = 6;
+export const STORE_SCHEMA_VERSION = 8;
 
 /** Format byte of every sealed record; a record with another one is refused rather than misread. */
 const RECORD_VERSION = 1;
 const NONCE_BYTES = 24;
-const LEAF_BYTES = 32;
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -61,16 +81,24 @@ const WITHDRAWALS = 'withdrawals';
 const V3_STORES = [META, LEAVES, NOTES, SPENT, SENT, SWAPS];
 const V4_STORES = [...V3_STORES, WITHDRAWALS];
 const TRANSFERS = 'transfers';
-const ALL_STORES = [...V4_STORES, TRANSFERS];
+const NODES = 'nodes';
+const ALL_STORES = [...V4_STORES, TRANSFERS, NODES];
 
 /** Forgets the scan and everything it found, but not the holds. */
 function rescan(db: IDBDatabase, upgrade: IDBTransaction) {
   upgrade.objectStore(META).delete('scan');
+  upgrade.objectStore(META).delete('unconfirmed');
   for (const name of V4_STORES) {
     if (name === META) continue;
     db.deleteObjectStore(name);
     db.createObjectStore(name);
   }
+}
+
+function rescanAll(db: IDBDatabase, upgrade: IDBTransaction) {
+  rescan(db, upgrade);
+  db.deleteObjectStore(TRANSFERS);
+  db.createObjectStore(TRANSFERS);
 }
 
 const MIGRATIONS: ((db: IDBDatabase, upgrade: IDBTransaction) => void)[] = [
@@ -102,10 +130,20 @@ const MIGRATIONS: ((db: IDBDatabase, upgrade: IDBTransaction) => void)[] = [
     rescan(db, upgrade);
     db.createObjectStore(TRANSFERS);
   },
+  rescanAll,
+  (db, upgrade) => {
+    rescanAll(db, upgrade);
+    db.createObjectStore(NODES);
+  },
 ];
 
 export class StoreError extends Error {
   override name = 'StoreError';
+}
+
+/** A newer version of the app wrote the store, in another tab: it is not to be deleted for not opening here. */
+export class StoreTooNewError extends StoreError {
+  override name = 'StoreTooNewError';
 }
 
 /** Another tab on the same account saved pages after this instance read the store; loading it again picks them up. */
@@ -119,18 +157,35 @@ export interface IndexedDbStoreOptions {
   pool: Address;
   /** Defaults to the global `indexedDB`; tests pass their own. */
   indexedDB?: IDBFactory;
+  /** Another tab, or the browser, took the store away. This instance can do nothing more; opening it again can. */
+  onLost?: () => void;
 }
 
 interface Scan {
   nextBlock: bigint;
   leafCount: number;
+  known?: number;
+  list?: ListStamp;
 }
+
+/** Whole groups the store has only the roots of, in the place of their leaves. */
+interface StoredGroups {
+  groups: Uint8Array;
+}
+const isGroups = (value: unknown): value is StoredGroups =>
+  typeof value === 'object' &&
+  value !== null &&
+  'groups' in value &&
+  value.groups instanceof Uint8Array;
+
+const leavesIn = ({ leaves, groups }: TreePart) =>
+  groups ? (groups.length / FIELD_BYTES) * GROUP_LEAVES : leaves.length / FIELD_BYTES;
 
 /**
  * The scanner's progress in IndexedDB, one database per account and pool, so a reload resumes from the last scanned
  * block instead of reading the pool again from its deployment.
  *
- * What is kept: the pool's leaves (public, the same for everyone, stored as they are), and sealed records for the
+ * What is kept: the pool's note tree (public, the same for everyone, stored as it is), and sealed records for the
  * scan position, this account's notes and when each was spent, its payments and transfers, and the holds of transactions in
  * flight. Spending keys are never stored: the app derives every key again from the wallet signature
  * each session, and this store needs only the viewing keys.
@@ -144,15 +199,30 @@ interface Scan {
  */
 export class IndexedDbStore implements ShieldedStore {
   private scan: Scan | undefined;
+  private lost = false;
 
   private constructor(
     private readonly db: IDBDatabase,
     private readonly key: Uint8Array,
     /** The database name, derived from the account's keys and the pool. */
     readonly name: string,
+    onLost?: () => void,
   ) {
+    const lose = () => {
+      this.lost = true;
+      onLost?.();
+    };
     // Another tab upgrading or deleting the database: let it, this instance stops working.
-    db.onversionchange = () => db.close();
+    db.onversionchange = () => {
+      db.close();
+      lose();
+    };
+    db.onclose = lose;
+  }
+
+  private begin(stores: string | string[], mode: IDBTransactionMode): IDBTransaction {
+    if (this.lost) throw new StoreConflictError('another tab took the store away; open it again');
+    return this.db.transaction(stores, mode);
   }
 
   static async open(options: IndexedDbStoreOptions): Promise<IndexedDbStore> {
@@ -161,7 +231,7 @@ export class IndexedDbStore implements ShieldedStore {
     const key = storeKey(options);
     const name = databaseName(key);
     const db = await openDatabase(factory, name);
-    const store = new IndexedDbStore(db, key, name);
+    const store = new IndexedDbStore(db, key, name, options.onLost);
     store.scan = await store.readScan();
     return store;
   }
@@ -177,11 +247,25 @@ export class IndexedDbStore implements ShieldedStore {
   }
 
   async load(): Promise<ScanState | undefined> {
-    const tx = this.db.transaction(ALL_STORES, 'readonly');
+    const { scan, state } = await this.read();
+    // The next page is saved on top of what was read here.
+    this.scan = scan;
+    return state;
+  }
+
+  async peek(): Promise<ScanState | undefined> {
+    return (await this.read()).state;
+  }
+
+  private async read(): Promise<{ scan?: Scan; state?: ScanState }> {
+    const tx = this.begin(ALL_STORES, 'readonly');
     const [
       scanRecord,
+      unconfirmedRecord,
       leafKeys,
       leafChunks,
+      nodeKeys,
+      nodeChunks,
       noteIds,
       notes,
       spentIds,
@@ -196,8 +280,11 @@ export class IndexedDbStore implements ShieldedStore {
       transfers,
     ] = await Promise.all([
       request<unknown>(tx.objectStore(META).get('scan')),
+      request<unknown>(tx.objectStore(META).get('unconfirmed')),
       request(tx.objectStore(LEAVES).getAllKeys()),
       request(tx.objectStore(LEAVES).getAll()),
+      request(tx.objectStore(NODES).getAllKeys()),
+      request(tx.objectStore(NODES).getAll()),
       request(tx.objectStore(NOTES).getAllKeys()),
       request(tx.objectStore(NOTES).getAll()),
       request(tx.objectStore(SPENT).getAllKeys()),
@@ -211,23 +298,29 @@ export class IndexedDbStore implements ShieldedStore {
       request(tx.objectStore(TRANSFERS).getAllKeys()),
       request(tx.objectStore(TRANSFERS).getAll()),
     ]);
-    if (scanRecord === undefined) {
-      this.scan = undefined;
-      return undefined;
-    }
+    if (scanRecord === undefined) return {};
     const scan = decodeScan(this.open(META, 'scan', scanRecord));
 
-    const leaves: bigint[] = [];
-    leafChunks.forEach((chunk, i) => {
-      if (leafKeys[i] !== leaves.length || !(chunk instanceof Uint8Array)) {
+    const tree: TreePart[] = [];
+    let leafCount = 0;
+    leafChunks.forEach((leaves, i) => {
+      const nodes: unknown = nodeChunks[i];
+      if (
+        leafKeys[i] !== leafCount ||
+        nodeKeys[i] !== leafCount ||
+        !(leaves instanceof Uint8Array || isGroups(leaves)) ||
+        !(nodes instanceof Uint8Array)
+      ) {
         throw new StoreError('the stored leaves are not contiguous');
       }
-      for (let at = 0; at < chunk.length; at += LEAF_BYTES) {
-        leaves.push(leBytesToBigInt(chunk.subarray(at, at + LEAF_BYTES)));
-      }
+      const part: TreePart = isGroups(leaves)
+        ? { leaves: new Uint8Array(), nodes, groups: leaves.groups }
+        : { leaves, nodes };
+      tree.push(part);
+      leafCount += leavesIn(part);
     });
-    if (leaves.length !== scan.leafCount) {
-      throw new StoreError(`expected ${scan.leafCount} stored leaves, found ${leaves.length}`);
+    if (leafCount !== scan.leafCount) {
+      throw new StoreError(`expected ${scan.leafCount} stored leaves, found ${leafCount}`);
     }
 
     const spent = new Map(
@@ -239,14 +332,14 @@ export class IndexedDbStore implements ShieldedStore {
     // Each record is sealed to its own id, and the id is a keyed hash of what the record holds: both are checked.
     const owned = notes.map((record, i) => {
       const id = idOf(noteIds[i]);
-      const note = decodeNote(this.open(NOTES, id, record));
+      const note = decodeNote(parse(this.open(NOTES, id, record)));
       if (noteId(this.key, note.nullifier) !== id)
         throw new StoreError('a note record is misplaced');
       return { ...note, spent: spent.has(id), ...spent.get(id) };
     });
     const payments = sent.map((record, i) => {
       const id = idOf(sentIds[i]);
-      const payment = decodeSent(this.open(SENT, id, record));
+      const payment = decodeSent(parse(this.open(SENT, id, record)));
       if (sentId(this.key, payment.position) !== id) {
         throw new StoreError('a sent record is misplaced');
       }
@@ -254,14 +347,14 @@ export class IndexedDbStore implements ShieldedStore {
     });
     const swapRecords = swaps.map((record, i) => {
       const id = idOf(swapIds[i]);
-      const swap = decodeSwap(this.open(SWAPS, id, record));
+      const swap = decodeSwap(parse(this.open(SWAPS, id, record)));
       if (swapId(this.key, swap.position) !== id)
         throw new StoreError('a swap record is misplaced');
       return swap;
     });
     const open = withdrawals.map((record, i) => {
       const id = idOf(withdrawalIds[i]);
-      const withdrawal = decodeWithdrawal(this.open(WITHDRAWALS, id, record));
+      const withdrawal = decodeWithdrawal(parse(this.open(WITHDRAWALS, id, record)));
       if (withdrawalId(this.key, withdrawal.account) !== id) {
         throw new StoreError('a withdrawal record is misplaced');
       }
@@ -269,7 +362,7 @@ export class IndexedDbStore implements ShieldedStore {
     });
     const publicTransfers = transfers.map((record, i) => {
       const id = idOf(transferIds[i]);
-      const transfer = decodeTransfer(this.open(TRANSFERS, id, record));
+      const transfer = decodeTransfer(parse(this.open(TRANSFERS, id, record)));
       if (transferId(this.key, transfer.position) !== id) {
         throw new StoreError('a transfer record is misplaced');
       }
@@ -279,26 +372,106 @@ export class IndexedDbStore implements ShieldedStore {
     payments.sort((a, b) => a.position - b.position);
     swapRecords.sort((a, b) => a.position - b.position);
     publicTransfers.sort((a, b) => a.position - b.position);
-    // The next page is saved on top of what was read here.
-    this.scan = scan;
-    return {
+    const state = {
       nextBlock: scan.nextBlock,
-      leaves,
+      ...(scan.known !== undefined && { known: scan.known }),
+      ...(scan.list && { list: scan.list }),
+      tree,
       notes: owned,
       sent: payments,
       swaps: swapRecords,
       transfers: publicTransfers,
       withdrawals: open,
+      ...(unconfirmedRecord !== undefined && {
+        unconfirmed: this.openUnconfirmed(unconfirmedRecord),
+      }),
     };
+    return { scan, state };
   }
 
   async apply(update: ScanUpdate): Promise<void> {
-    const before = this.scan ?? { nextBlock: 0n, leafCount: 0 };
-    const scan: Scan = {
-      nextBlock: update.nextBlock,
-      leafCount: before.leafCount + update.leaves.length,
+    await this.write([update], this.scan?.list);
+  }
+
+  async replace(state: ScanState): Promise<void> {
+    const { nextBlock, known, notes, sent, swaps, transfers, withdrawals } = state;
+    const nothing = { notes: [], spent: [], sent: [], swaps: [], transfers: [], withdrawals: [] };
+    const tree = state.tree.map((part) => ({ ...part, ...nothing, nextBlock, settled: [] }));
+    const spent = notes
+      .filter((note) => note.spent)
+      .map(({ nullifier, spentTime }) => ({
+        nullifier,
+        ...(spentTime !== undefined && { time: spentTime }),
+      }));
+    const rest = {
+      ...{ nextBlock, notes, spent, sent, swaps, transfers, withdrawals, settled: [] },
+      ...(known !== undefined && { known }),
+      ...{ leaves: new Uint8Array(), nodes: new Uint8Array() },
     };
-    const tx = this.db.transaction(ALL_STORES, 'readwrite');
+    await this.write([...tree, rest], state.list, state.unconfirmed ?? []);
+  }
+
+  async confirm(told: readonly Unconfirmed[]): Promise<void> {
+    const tx = this.begin(META, 'readwrite');
+    const record = await request<unknown>(tx.objectStore(META).get('unconfirmed'));
+    if (record !== undefined) {
+      this.putUnconfirmed(tx, without(this.openUnconfirmed(record), told));
+    }
+    await transactionDone(tx);
+  }
+
+  async refuse(told: readonly Unconfirmed[]): Promise<void> {
+    const tx = this.begin(ALL_STORES, 'readwrite');
+    const record = await request<unknown>(tx.objectStore(META).get('unconfirmed'));
+    const waiting = record === undefined ? [] : this.openUnconfirmed(record);
+    const isMeant = (without(waiting, told)?.length ?? 0) < waiting.length;
+    if (isMeant) {
+      this.clear(tx);
+      tx.objectStore(META).delete('scan');
+    }
+    await transactionDone(tx);
+    if (isMeant) this.scan = undefined;
+  }
+
+  /** Everything the scan found. The place it got to is for the caller to change. */
+  private clear(tx: IDBTransaction): void {
+    for (const name of ALL_STORES) if (name !== META) tx.objectStore(name).clear();
+    this.putUnconfirmed(tx);
+  }
+
+  private openUnconfirmed(record: unknown): Unconfirmed[] {
+    const text = decoder.decode(this.open(META, 'unconfirmed', record));
+    const entries = JSON.parse(text) as [Hex, string, Hex, string?][];
+    return entries.map(([transaction, block, story, teller]) => ({
+      ...{ transaction, block: BigInt(block), story },
+      ...(teller !== undefined && { teller }),
+    }));
+  }
+
+  private putUnconfirmed(tx: IDBTransaction, unconfirmed: readonly Unconfirmed[] = []): void {
+    const meta = tx.objectStore(META);
+    if (unconfirmed.length === 0) {
+      meta.delete('unconfirmed');
+      return;
+    }
+    const entries = unconfirmed.map(({ transaction, block, story, teller }) => [
+      ...[transaction, block.toString(), story],
+      ...(teller === undefined ? [] : [teller]),
+    ]);
+    meta.put(
+      this.seal(META, 'unconfirmed', encoder.encode(JSON.stringify(entries))),
+      'unconfirmed',
+    );
+  }
+
+  /** One transaction: all of it lands, or none. */
+  private async write(
+    updates: readonly ScanUpdate[],
+    list: ListStamp | undefined,
+    /** Given when this takes the place of all there is. */
+    unconfirmed?: readonly Unconfirmed[],
+  ): Promise<void> {
+    const tx = this.begin(ALL_STORES, 'readwrite');
     // Another tab on the same account may have saved pages cut at other block boundaries since this instance read
     // the store; writing on top of them would leave overlapping leaf chunks. Same transaction, so nothing slips in.
     const stored = await request<unknown>(tx.objectStore(META).get('scan'));
@@ -310,11 +483,30 @@ export class IndexedDbStore implements ShieldedStore {
       tx.abort();
       throw new StoreConflictError('the store was updated in another tab; load it again');
     }
-    tx.objectStore(META).put(this.seal(META, 'scan', encodeScan(scan)), 'scan');
-    if (update.leaves.length > 0) {
-      const chunk = concatBytes(...update.leaves.map((leaf) => bigIntToBytesLE(leaf, LEAF_BYTES)));
-      tx.objectStore(LEAVES).put(chunk, before.leafCount);
+    const fresh = unconfirmed !== undefined;
+    if (fresh) {
+      this.clear(tx);
+      this.putUnconfirmed(tx, unconfirmed);
     }
+    let scan: Scan = { nextBlock: 0n, leafCount: fresh ? 0 : (this.scan?.leafCount ?? 0) };
+    for (const update of updates) {
+      const { nextBlock, known } = update;
+      const added = leavesIn(update);
+      if (added > 0) {
+        const { leaves, groups } = update;
+        tx.objectStore(LEAVES).put(groups ? { groups } : leaves, scan.leafCount);
+        tx.objectStore(NODES).put(update.nodes, scan.leafCount);
+      }
+      const leafCount = scan.leafCount + added;
+      scan = { nextBlock, leafCount, ...(known !== undefined && { known }), ...(list && { list }) };
+      this.putRecords(tx, update);
+    }
+    tx.objectStore(META).put(this.seal(META, 'scan', encodeScan(scan)), 'scan');
+    await transactionDone(tx);
+    this.scan = scan;
+  }
+
+  private putRecords(tx: IDBTransaction, update: ScanUpdate): void {
     for (const note of update.notes) {
       const id = noteId(this.key, note.nullifier);
       tx.objectStore(NOTES).put(this.seal(NOTES, id, encodeNote(note)), id);
@@ -342,12 +534,10 @@ export class IndexedDbStore implements ShieldedStore {
       const id = withdrawalId(this.key, withdrawal.account);
       tx.objectStore(WITHDRAWALS).put(this.seal(WITHDRAWALS, id, json(withdrawal)), id);
     }
-    await transactionDone(tx);
-    this.scan = scan;
   }
 
   async loadHolds(): Promise<Holds> {
-    const tx = this.db.transaction(META, 'readonly');
+    const tx = this.begin(META, 'readonly');
     const record = await request<unknown>(tx.objectStore(META).get('holds'));
     if (record === undefined) return new Map();
     const entries = JSON.parse(decoder.decode(this.open(META, 'holds', record))) as [
@@ -359,7 +549,7 @@ export class IndexedDbStore implements ShieldedStore {
 
   async saveHolds(holds: Holds): Promise<void> {
     const entries = [...holds].map(([nf, deadline]) => [nf.toString(), deadline.toString()]);
-    const tx = this.db.transaction(META, 'readwrite');
+    const tx = this.begin(META, 'readwrite');
     tx.objectStore(META).put(
       this.seal(META, 'holds', encoder.encode(JSON.stringify(entries))),
       'holds',
@@ -367,8 +557,22 @@ export class IndexedDbStore implements ShieldedStore {
     await transactionDone(tx);
   }
 
+  /** How far the account's save on a server goes, in leaves (save-client.ts). */
+  async loadSaved(): Promise<number | undefined> {
+    const tx = this.begin(META, 'readonly');
+    const record = await request<unknown>(tx.objectStore(META).get('saved'));
+    if (record === undefined) return undefined;
+    return Number(decoder.decode(this.open(META, 'saved', record)));
+  }
+
+  async saveSaved(leaves: number): Promise<void> {
+    const tx = this.begin(META, 'readwrite');
+    tx.objectStore(META).put(this.seal(META, 'saved', encoder.encode(String(leaves))), 'saved');
+    await transactionDone(tx);
+  }
+
   private async readScan(): Promise<Scan | undefined> {
-    const tx = this.db.transaction(META, 'readonly');
+    const tx = this.begin(META, 'readonly');
     const record = await request<unknown>(tx.objectStore(META).get('scan'));
     return record === undefined ? undefined : decodeScan(this.open(META, 'scan', record));
   }
@@ -461,32 +665,18 @@ function idOf(key: IDBValidKey | undefined): string {
 
 const aad = (store: string, id: string) => encoder.encode(`${store}/${id}`);
 
-function leBytesToBigInt(bytes: Uint8Array): bigint {
-  let value = 0n;
-  for (let i = bytes.length - 1; i >= 0; i--) value = (value << 8n) | BigInt(bytes[i]!);
-  return value;
-}
-
-const json = (value: unknown) =>
-  encoder.encode(
-    JSON.stringify(value, (_, v: unknown) =>
-      typeof v === 'bigint' ? v.toString() : v instanceof Uint8Array ? toHex(v) : v,
-    ),
-  );
-const parse = (bytes: Uint8Array) => JSON.parse(decoder.decode(bytes)) as Record<string, unknown>;
-const big = (v: unknown) => BigInt(v as string);
-/** Records saved before the hash was kept have none; they stay readable. */
-const txHash = (v: Record<string, unknown>): { transactionHash?: Hex } =>
-  typeof v.transactionHash === 'string' ? { transactionHash: v.transactionHash as Hex } : {};
-const bytes = (v: unknown) => fromHex(v as string);
-
 function encodeScan(scan: Scan): Uint8Array {
   return json(scan);
 }
 
 function decodeScan(plaintext: Uint8Array): Scan {
   const v = parse(plaintext);
-  return { nextBlock: big(v.nextBlock), leafCount: Number(v.leafCount) };
+  return {
+    nextBlock: big(v.nextBlock),
+    leafCount: Number(v.leafCount),
+    ...(v.known !== undefined && { known: Number(v.known) }),
+    ...(v.list !== undefined && { list: decodeStamp(v.list as Fields) }),
+  };
 }
 
 function encodeNote(owned: OwnedNote): Uint8Array {
@@ -499,101 +689,8 @@ function decodeSpent(plaintext: Uint8Array): { spentTime?: bigint } {
   return spentTime === undefined ? {} : { spentTime: big(spentTime) };
 }
 
-function decodeNote(plaintext: Uint8Array): Omit<OwnedNote, 'spent' | 'spentTime'> {
-  const v = parse(plaintext);
-  const note = v.note as Record<string, unknown>;
-  return {
-    note: {
-      value: big(note.value),
-      assetId: big(note.assetId),
-      owner: big(note.owner),
-      rho: big(note.rho),
-      rseed: bytes(note.rseed),
-      label: big(note.label),
-    },
-    diversifier: bytes(v.diversifier),
-    position: Number(v.position),
-    commitment: big(v.commitment),
-    nullifier: big(v.nullifier),
-    memo: bytes(v.memo),
-    blockNumber: big(v.blockNumber),
-    ...(v.received === true ? { received: true } : {}),
-    ...(v.time === undefined ? {} : { time: big(v.time) }),
-    ...txHash(v),
-  };
-}
-
 function encodeSent(payment: SentPayment): Uint8Array {
   return json(payment);
-}
-
-function decodeSent(plaintext: Uint8Array): SentPayment {
-  const v = parse(plaintext);
-  return {
-    position: Number(v.position),
-    commitment: big(v.commitment),
-    recipient: String(v.recipient),
-    value: big(v.value),
-    assetId: big(v.assetId),
-    memo: bytes(v.memo),
-    blockNumber: big(v.blockNumber),
-    ...(v.time === undefined ? {} : { time: big(v.time) }),
-    ...txHash(v),
-    ...(v.swap === undefined ? {} : { swap: Number(v.swap) }),
-    ...(v.followUp === undefined ? {} : { followUp: v.followUp === true }),
-  };
-}
-
-function decodeWithdrawal(plaintext: Uint8Array): OpenWithdrawal {
-  const v = parse(plaintext);
-  const terms = v.terms as Record<string, unknown>;
-  return {
-    account: v.account as Address,
-    terms: {
-      recipient: terms.recipient as Address,
-      token: terms.token as Address,
-      fee: big(terms.fee),
-      sold: big(terms.sold),
-      path: terms.path as Hex,
-      salt: terms.salt as Hex,
-    },
-    forwarder: v.forwarder as Address,
-    paidOut: big(v.paidOut),
-  };
-}
-
-function decodeTransfer(plaintext: Uint8Array): PublicTransfer {
-  const v = parse(plaintext);
-  return {
-    kind: v.kind as PublicTransfer['kind'],
-    position: Number(v.position),
-    token: v.token as Address,
-    amount: big(v.amount),
-    fee: big(v.fee),
-    account: v.account as Address,
-    ...(v.via === undefined ? {} : { via: v.via as Address }),
-    blockNumber: big(v.blockNumber),
-    ...(v.time === undefined ? {} : { time: big(v.time) }),
-    ...txHash(v),
-  };
-}
-
-function decodeSwap(plaintext: Uint8Array): SwapRecord {
-  const v = parse(plaintext);
-  return {
-    position: Number(v.position),
-    commitment: big(v.commitment),
-    tokenIn: String(v.tokenIn) as SwapRecord['tokenIn'],
-    tokenOut: String(v.tokenOut) as SwapRecord['tokenOut'],
-    amountIn: big(v.amountIn),
-    swapFee: big(v.swapFee),
-    amountOut: big(v.amountOut),
-    minOut: big(v.minOut),
-    kept: big(v.kept),
-    blockNumber: big(v.blockNumber),
-    ...(v.time === undefined ? {} : { time: big(v.time) }),
-    ...txHash(v),
-  };
 }
 
 export function request<T>(req: IDBRequest<T>): Promise<T> {
@@ -624,7 +721,7 @@ function openDatabase(factory: IDBFactory, name: string): Promise<IDBDatabase> {
       const error = req.error;
       reject(
         error?.name === 'VersionError'
-          ? new StoreError('this saved data was written by a newer version of the app')
+          ? new StoreTooNewError('this saved data was written by a newer version of the app')
           : (error ?? new StoreError('IndexedDB did not open')),
       );
     };

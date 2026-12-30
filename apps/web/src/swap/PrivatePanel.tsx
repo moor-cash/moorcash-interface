@@ -25,6 +25,7 @@ import { shortMoor } from '../lib/address';
 import { recipientHints, useRecipient } from '../lib/recipient';
 import { usernamesOn } from '../lib/usernames';
 import { useSession, type NewActivity } from '../lib/session';
+import type { OpeningStep } from '../private/localPool';
 import { useChainReset } from '../lib/useChainReset';
 import { InfoTip, Term } from '../components/InfoTip';
 import { ActionButton, Details, TradeSummary, WalletWarning } from './parts';
@@ -61,6 +62,11 @@ import type { LocalPlan } from '../private/localPool';
 import { swapRelayFees } from '../lib/split';
 import { TokenAmount } from '../components/figures/TokenAmount';
 
+const stepLabel = (step: OpeningStep | null | undefined) => {
+  if (step === 'silent') return 'Waiting for the network…';
+  return step === 'checking' ? 'Checking your balance…' : 'Opening…';
+};
+
 /**
  * The outline of a form while the balance signed for before opens by itself. Pressing the button shows how far it is.
  */
@@ -83,7 +89,7 @@ export function FormWaiting({ onConnect }: { onConnect: () => void }) {
         </div>
       </div>
       <ActionButton
-        label={opening === 'silent' ? 'Waiting for the network…' : 'Opening…'}
+        label={stepLabel(opening)}
         onClick={connected && openSign ? openSign : onConnect}
       />
     </>
@@ -98,8 +104,7 @@ export function FormWaiting({ onConnect }: { onConnect: () => void }) {
 export function PrivateGate({ onConnect }: { onConnect: () => void }) {
   const { connected, openLocal, opening, reopening } = useSession();
   // Already signed for in this browser: it opens by itself, and pressing only shows how far it is.
-  const waiting =
-    opening === 'silent' ? 'Waiting for the network…' : (opening || reopening) && 'Opening…';
+  const waiting = (opening || reopening) && stepLabel(opening);
   const openSign = useContext(OpenSign);
   const [notice, setNotice] = useState('');
   useEffect(() => {

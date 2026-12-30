@@ -1,3 +1,5 @@
+import { formatUnits } from 'viem';
+
 /** Decimal input text to base units, without going through floating point. */
 export function toUnits(text: string, decimals: number) {
   const [whole = '0', frac = ''] = text.trim().split('.');
@@ -5,4 +7,5 @@ export function toUnits(text: string, decimals: number) {
   return BigInt((whole || '0') + frac.slice(0, decimals).padEnd(decimals, '0'));
 }
 
-export const fromUnits = (v: bigint, decimals: number) => Number(v) / 10 ** decimals;
+/** The nearest number there is. Dividing one by another rounds twice, and could show a balance a cent short. */
+export const fromUnits = (v: bigint, decimals: number) => Number(formatUnits(v, decimals));

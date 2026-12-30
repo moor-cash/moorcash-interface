@@ -35,6 +35,7 @@ import {
   COMING_SOON,
   NETWORK_CHOICES,
   fmt,
+  heldAmount,
   percentText,
   tokensFor,
   PRIVATE_BALANCE,
@@ -229,7 +230,7 @@ function Holdings({
                 {loading ? (
                   <span className="skel skel--sm" />
                 ) : (
-                  <RollingNumber value={mask(fmt(held))} />
+                  <RollingNumber value={mask(heldAmount(held))} />
                 )}
               </span>
               {loading ? (

@@ -32,13 +32,13 @@ jobs:
       - run: pnpm build
 
   kernel:
-    name: Proving kernel (Rust tests, same bytes when built again)
-    # Error messages in the kernel hold file paths, which Windows writes its own way. It is built there.
+    name: Kernels (Rust tests, same bytes when built again)
+    # Error messages in a kernel hold file paths, which Windows writes its own way. It is built there.
     runs-on: windows-latest
     timeout-minutes: 20
     defaults:
       run:
-        working-directory: packages/shielded/prover
+        working-directory: packages/shielded
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
@@ -47,8 +47,12 @@ jobs:
           # The job installs no packages, and the cache would look for pnpm.
           package-manager-cache: false
       - run: cargo test --release --locked
-      - run: node build.ts
-      - run: git diff --exit-code -- ../src/groth16-kernel.wasm
+        working-directory: packages/shielded/prover
+      - run: cargo test --release --locked
+        working-directory: packages/shielded/scan-kernel
+      - run: node build-kernel.ts prover
+      - run: node build-kernel.ts scan-kernel
+      - run: git diff --exit-code -- src/groth16-kernel.wasm src/scan-kernel.wasm
 
   e2e:
     name: Playwright smoke (Chromium)

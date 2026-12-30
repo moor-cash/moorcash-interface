@@ -16,9 +16,19 @@ the proof, several times slower.
 The kernel is the Rust crate in `prover`. Its result is in git, so building the app takes no Rust. After a change there:
 
 ```sh
-cd packages/shielded/prover
-cargo test --release --locked
-node build.ts
+cd packages/shielded
+(cd prover && cargo test --release --locked)
+node build-kernel.ts prover
 ```
 
 CI repeats both on Windows and fails when the committed file is not what comes out.
+
+## The scan
+
+Finding an account's notes takes a scalar multiplication for every output of the pool, and its tree a hash for each. The
+Rust crate in `scan-kernel` does both, about 30 times faster than JavaScript, in several workers (`src/note-finder.ts`).
+Where it does not run, or does not compute what it should on this device, the same is done in JavaScript. It is built and
+checked the way the prover is: `node build-kernel.ts scan-kernel`.
+
+The start of a pool's history can come with the app, in parts of about a megabyte (`src/packed.ts`). Everyone gets the same
+ones, and a scan takes them only once the pool has confirmed the root they lead to.

@@ -1,6 +1,7 @@
 import type { Note } from '@moor/circuits';
 import type { Address, Hex } from 'viem';
 
+import type { TreePart } from './note-tree';
 import type { OpenWithdrawal } from './withdrawal-memo';
 
 /** A note this account can spend, as found by the scanner. */
@@ -27,6 +28,8 @@ export interface OwnedNote {
   spentTime?: bigint;
   /** The transaction that made the note. Missing from notes saved before it was kept. */
   transactionHash?: Hex;
+  /** The way up to the root of its group, 32 bytes a step, where the tree has only that root (note-tree.ts). */
+  siblings?: Uint8Array;
 }
 
 /**
@@ -106,17 +109,47 @@ export interface PublicTransfer {
   transactionHash?: Hex;
 }
 
+/** A short list as far as it went. */
+export interface ListStamp {
+  version: number;
+  groups: number;
+  digest: Uint8Array;
+}
+
+/** A transaction that one node has told so far, and another one has yet to tell the same. */
+export interface Unconfirmed {
+  transaction: Hex;
+  block: bigint;
+  /** SHA-256 of all the first node told of it (witness.ts). */
+  story: Hex;
+  /** That node, whose own word confirms nothing. */
+  teller?: string;
+}
+
+/** One transaction can have been told in two ways, and only the one that was used matters. */
+export const keyOf = ({ transaction, story }: Pick<Unconfirmed, 'transaction' | 'story'>) =>
+  transaction + story;
+
 export interface ScanState {
   /** First block not yet scanned. */
   nextBlock: bigint;
-  /** Every commitment of the pool, in leaf order: the local tree mirror is rebuilt from these. */
-  leaves: readonly bigint[];
+  /**
+   * Set while the tree is behind the rest, or has some of the next block's leaves already: everything is known of the
+   * transactions that begin before this leaf.
+   */
+  known?: number;
+  /** The short list this was found with (pool-list.ts), when it was not all read from the chain. */
+  list?: ListStamp;
+  /** The pool's note tree in the parts it was saved in. */
+  tree: readonly TreePart[];
   notes: readonly OwnedNote[];
   sent: readonly SentPayment[];
   swaps: readonly SwapRecord[];
   transfers: readonly PublicTransfer[];
   /** Withdrawals paid to a one-time address and not passed on since. */
   withdrawals: readonly OpenWithdrawal[];
+  /** Once another node tells one of these otherwise, all of this has to go. Absent when there are none. */
+  unconfirmed?: readonly Unconfirmed[];
 }
 
 /** A note of this account that a page saw spent. */
@@ -126,9 +159,9 @@ export interface SpentNote {
 }
 
 /** What one scanned page adds; a store applies it all or nothing. */
-export interface ScanUpdate {
+export interface ScanUpdate extends TreePart {
   nextBlock: bigint;
-  leaves: readonly bigint[];
+  known?: number;
   notes: readonly OwnedNote[];
   /** This account's notes that were spent in the page. */
   spent: readonly SpentNote[];
@@ -148,54 +181,91 @@ export type Holds = ReadonlyMap<bigint, bigint>;
  * tests and one-off sessions, IndexedDbStore (store-idb.ts) in the browser.
  */
 export interface ShieldedStore {
+  /** What it holds. The next save goes on top of that, and is refused when another tab has saved since. */
   load(): Promise<ScanState | undefined>;
+  /** The same to look at only: the next save still goes on top of what `load` gave. */
+  peek(): Promise<ScanState | undefined>;
   apply(update: ScanUpdate): Promise<void>;
+  /** Puts a whole scan in place of what it has, holds excepted. */
+  replace(state: ScanState): Promise<void>;
+  /** Another node has told these the same (ScanState.unconfirmed). */
+  confirm(told: readonly Unconfirmed[]): Promise<void>;
+  /** Another node tells these otherwise. When it still waits for one of them all goes, holds excepted. */
+  refuse(told: readonly Unconfirmed[]): Promise<void>;
   /** The notes held by transactions built before a reload (TransactionBuilder's `holds`). */
   loadHolds(): Promise<Holds>;
   saveHolds(holds: Holds): Promise<void>;
 }
 
+const copyOf = (state: ScanState) => ({
+  nextBlock: state.nextBlock,
+  ...(state.known !== undefined && { known: state.known }),
+  ...(state.list && { list: state.list }),
+  tree: [...state.tree],
+  notes: state.notes.map((n) => ({ ...n })),
+  sent: state.sent.map((p) => ({ ...p })),
+  swaps: state.swaps.map((s) => ({ ...s })),
+  transfers: state.transfers.map((t) => ({ ...t })),
+  withdrawals: [...state.withdrawals],
+  ...(state.unconfirmed?.length && { unconfirmed: [...state.unconfirmed] }),
+});
+
+/** What is left of them, if anything. */
+export function without(
+  unconfirmed: readonly Unconfirmed[] = [],
+  told: readonly Unconfirmed[],
+): Unconfirmed[] | undefined {
+  const keys = new Set(told.map(keyOf));
+  const left = unconfirmed.filter((one) => !keys.has(keyOf(one)));
+  return left.length > 0 ? left : undefined;
+}
+
 export class MemoryStore implements ShieldedStore {
-  private state:
-    | {
-        nextBlock: bigint;
-        leaves: bigint[];
-        notes: OwnedNote[];
-        sent: SentPayment[];
-        swaps: SwapRecord[];
-        transfers: PublicTransfer[];
-        withdrawals: OpenWithdrawal[];
-      }
-    | undefined;
+  private state: ReturnType<typeof copyOf> | undefined;
   private holds = new Map<bigint, bigint>();
 
   load(): Promise<ScanState | undefined> {
-    const { state } = this;
-    return Promise.resolve(
-      state && {
-        nextBlock: state.nextBlock,
-        leaves: [...state.leaves],
-        notes: state.notes.map((n) => ({ ...n })),
-        sent: state.sent.map((p) => ({ ...p })),
-        swaps: state.swaps.map((s) => ({ ...s })),
-        transfers: state.transfers.map((t) => ({ ...t })),
-        withdrawals: [...state.withdrawals],
-      },
-    );
+    return this.peek();
+  }
+
+  peek(): Promise<ScanState | undefined> {
+    return Promise.resolve(this.state && copyOf(this.state));
+  }
+
+  replace(state: ScanState): Promise<void> {
+    this.state = copyOf(state);
+    return Promise.resolve();
+  }
+
+  confirm(told: readonly Unconfirmed[]): Promise<void> {
+    if (this.state) {
+      const { unconfirmed, ...rest } = this.state;
+      this.state = copyOf({ ...rest, unconfirmed: without(unconfirmed, told) ?? [] });
+    }
+    return Promise.resolve();
+  }
+
+  refuse(told: readonly Unconfirmed[]): Promise<void> {
+    const { unconfirmed = [] } = this.state ?? {};
+    if ((without(unconfirmed, told)?.length ?? 0) < unconfirmed.length) this.state = undefined;
+    return Promise.resolve();
   }
 
   apply(update: ScanUpdate): Promise<void> {
-    const state = (this.state ??= {
+    const state = (this.state ??= copyOf({
       nextBlock: 0n,
-      leaves: [],
+      tree: [],
       notes: [],
       sent: [],
       swaps: [],
       transfers: [],
       withdrawals: [],
-    });
+    }));
     state.nextBlock = update.nextBlock;
-    for (const leaf of update.leaves) state.leaves.push(leaf);
+    if (update.known === undefined) delete state.known;
+    else state.known = update.known;
+    const { leaves, nodes, groups } = update;
+    if (groups || leaves.length > 0) state.tree.push({ leaves, nodes, ...(groups && { groups }) });
     for (const note of update.notes) state.notes.push({ ...note });
     for (const payment of update.sent) state.sent.push({ ...payment });
     for (const swap of update.swaps) state.swaps.push({ ...swap });

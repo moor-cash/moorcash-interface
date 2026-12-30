@@ -17,6 +17,7 @@ import {
   encryptNote,
   evmChain,
   newPaymentAddress,
+  noteFinder,
 } from '../src/index';
 import type { PaymentAddress, PoolEvent, PoolEventSource } from '../src/index';
 
@@ -419,7 +420,7 @@ describe('scanner', () => {
 
     const saved = await store.load();
     expect(saved?.nextBlock).toBe(102n);
-    expect(saved?.leaves).toHaveLength(5);
+    expect(saved?.tree.map(({ leaves }) => leaves.length)).toEqual([5 * 32]);
 
     // Nothing of the refused page stays behind, in the tree or in the balance.
     expect(first.balance(USDC)).toBe(7n);
@@ -604,7 +605,7 @@ describe('scanner', () => {
     expect(scanner.tree.root).toBe(pool.tree.root);
     expect(apply).toHaveBeenCalledTimes(3);
     for (const [{ nextBlock, leaves }] of apply.mock.calls) {
-      expect(leaves.length % 5).toBe(0);
+      expect(leaves.length % (5 * 32)).toBe(0);
       expect(nextBlock).toBeLessThanOrEqual(pool.block + 1n);
     }
     const again = await Scanner.open({ ...options, confirmations: 0n });
@@ -612,16 +613,69 @@ describe('scanner', () => {
     expect(again.balance(USDC)).toBe(12n);
   });
 
+  describe('with a crowded page', () => {
+    /** A payment of 5 and 260 transactions of others, more than one part takes. */
+    function crowded(isKnownRoot: (pool: FakePool, root: bigint) => boolean) {
+      const pool = new FakePool();
+      pool.transact([[toAlice(), 5n, USDC]]);
+      for (let i = 0; i < 260; i++) pool.transactElsewhere();
+      const roots: bigint[] = [];
+      const source: PoolEventSource = {
+        latestBlock: () => pool.latestBlock(),
+        events: (from, to) => pool.events(from, to),
+        isKnownRoot: (root) => {
+          roots.push(root);
+          return Promise.resolve(isKnownRoot(pool, root));
+        },
+      };
+      const store = new MemoryStore();
+      const apply = vi.spyOn(store, 'apply');
+      const options = { keys: alice, domain, source, startBlock: 100n, confirmations: 0n };
+      const open = (from = store) => Scanner.open({ ...options, store: from });
+      return { pool, roots, store, apply, open };
+    }
+
+    it('asks the pool about its last root only, which all the others lead to', async () => {
+      const { pool, roots, store, apply, open } = crowded(() => true);
+      const first = await open();
+      await first.sync();
+      expect(apply).toHaveBeenCalledTimes(3);
+      expect(roots).toEqual([pool.tree.root]);
+
+      // A later part spends what an earlier one paid, and the earlier one is saved as it was.
+      const [note] = first.notes();
+      for (let i = 0; i < 130; i++) pool.transactElsewhere();
+      pool.transact([[toAlice(), 7n, USDC]]);
+      for (let i = 0; i < 130; i++) pool.transactElsewhere();
+      pool.transact([[toAlice(), 3n, USDC]], [note!.nullifier, randomField(), randomField()]);
+      await first.sync();
+      const fresh = new MemoryStore();
+      await (await open(fresh)).sync();
+      for (const saved of [store, fresh]) {
+        const again = await open(saved);
+        expect(again.balance(USDC)).toBe(10n);
+        expect(again.tree.root).toBe(pool.tree.root);
+        expect((await saved.load())?.nextBlock).toBe(pool.block + 1n);
+      }
+    });
+
+    it('saves no part of it when the pool never had that root', async () => {
+      const { apply, open } = crowded((pool, root) => root !== pool.tree.root);
+      const scanner = await open();
+      await expect(scanner.sync()).rejects.toThrow('not a root the pool has had');
+      expect(apply).not.toHaveBeenCalled();
+    });
+  });
+
   it('opens only what its note finder points out', async () => {
     const pool = new FakePool();
     pool.transact([[toAlice(), 5n, USDC]]);
-    const asked = vi.fn((ciphertexts: readonly Uint8Array[]) =>
-      Promise.resolve(ciphertexts.map(() => false)),
-    );
+    // One that overlooks everything: it takes the account for one with other keys.
+    const asked = vi.fn(noteFinder(deriveShieldedKeys(new Uint8Array(64).fill(9), alice.chain)));
     const options = { keys: alice, domain, source: pool, startBlock: 100n, confirmations: 0n };
     const blind = await Scanner.open({ ...options, store: new MemoryStore(), findNotes: asked });
     await blind.sync();
-    expect(asked.mock.calls[0]![0]).toHaveLength(5);
+    expect(asked).toHaveBeenCalledTimes(1);
     expect(blind.balance(USDC)).toBe(0n);
     expect(blind.tree.root).toBe(pool.tree.root);
   });
@@ -694,7 +748,8 @@ describe('scanner', () => {
     }
     const saved = async (store: MemoryStore) => {
       const state = await store.load();
-      return { next: state?.nextBlock, notes: state?.notes ?? [], leaves: state?.leaves.length };
+      const leaves = state?.tree.reduce((sum, part) => sum + part.leaves.length / 32, 0);
+      return { next: state?.nextBlock, notes: state?.notes ?? [], leaves };
     };
 
     it('counts a payment at once and saves it only when it is old enough', async () => {
@@ -720,6 +775,36 @@ describe('scanner', () => {
       expect((await open()).balance(USDC)).toBe(5n);
     });
 
+    it('reads blocks again that the node called empty although they were not', async () => {
+      for (const after of [3_000n, 9_000n]) {
+        const { pool, store, source, asked, open } = young();
+        const scanner = await open();
+        pool.transact([[toAlice(), 5n, USDC]]);
+        pool.block += 20n;
+        await scanner.sync();
+        pool.transact([[toAlice(), 7n, USDC]]);
+        const paidAt = pool.block;
+        pool.block += after;
+
+        const { events } = source;
+        let silent = true;
+        source.events = async (from, to) => {
+          const told = await events(from, to);
+          if (!silent || from > paidAt || to < paidAt) return told;
+          silent = false;
+          return [];
+        };
+        asked.length = 0;
+        expect((await scanner.sync()).found).toHaveLength(1);
+        expect(asked.filter(([from, to]) => from <= paidAt && to >= paidAt)).toHaveLength(2);
+        expect(scanner.balance(USDC)).toBe(12n);
+        const { next, leaves } = await saved(store);
+        expect(leaves).toBe(10);
+        expect(next).toBeGreaterThan(paidAt);
+        expect((await open()).balance(USDC)).toBe(12n);
+      }
+    });
+
     it('drops a payment the chain undid', async () => {
       const { pool, store, open } = young();
       const scanner = await open();
@@ -728,12 +813,12 @@ describe('scanner', () => {
       await scanner.sync();
       expect(scanner.balance(USDC)).toBe(12n);
 
-      expect(scanner.rewinds).toBe(0);
+      const before = scanner.changes;
       pool.undo(102n);
       pool.block += 1n;
       await scanner.sync();
       expect(scanner.balance(USDC)).toBe(5n);
-      expect(scanner.rewinds).toBe(1);
+      expect(scanner.changes).toBeGreaterThan(before);
       expect(scanner.tree.root).toBe(pool.tree.root);
 
       pool.block += 20n;
