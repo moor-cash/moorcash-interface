@@ -1,4 +1,10 @@
-import { deriveShieldedKeys, evmChain, moorFeeOf, solanaOrderAddress } from '@moor/shielded';
+import {
+  RelayError,
+  deriveShieldedKeys,
+  evmChain,
+  moorFeeOf,
+  solanaOrderAddress,
+} from '@moor/shielded';
 import { moorSolanaOrdersAbi } from '@moor/contracts';
 import { decodeFunctionData, zeroAddress } from 'viem';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -106,6 +112,23 @@ describe('a swap to Solana', () => {
     expect(done).toMatchObject({ bought: 0, state: 'waiting' });
     expect(done.waiting).toBe(solanaOrderAddress(orders, s.made[0]!));
     expect(s.engine.endOf(done.waiting!)).toBeNull();
+  });
+
+  const endsWith = (cause: RelayError) =>
+    swap(setup({ fails: new Error('worded for a payment', { cause }) }));
+
+  // Anyone can send the withdrawal in a relayed swap on its own. Its notes are spent then, and no order was placed.
+  it('does not call it done when only the withdrawal is known to have gone through', async () => {
+    const landed = new RelayError('unknown_outcome', 'landed', 'NullifierAlreadySpent');
+    await expect(endsWith(landed)).rejects.toThrow(/may not have started.*note above/);
+  });
+
+  it('leaves every other failure as the payment words it', async () => {
+    for (const cause of [
+      new RelayError('unknown_outcome', 'silent'),
+      new RelayError('reverted', 'reverted', 'NullifierAlreadySpent'),
+    ])
+      await expect(endsWith(cause)).rejects.toThrow('worded for a payment');
   });
 });
 

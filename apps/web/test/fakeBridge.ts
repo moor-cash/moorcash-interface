@@ -188,7 +188,15 @@ export function setup({
   accepted = 0n,
   charged = accepted,
   hops,
-}: { placed?: boolean; accepted?: bigint; charged?: bigint; hops?: Route['hops'] } = {}) {
+  fails,
+}: {
+  placed?: boolean;
+  accepted?: bigint;
+  charged?: bigint;
+  hops?: Route['hops'];
+  /** How the payment ends, after it was made. */
+  fails?: Error;
+} = {}) {
   const made: SolanaOrderTerms[] = [];
   const held = new Map<string, bigint>();
   const transfers: unknown[] = [];
@@ -239,6 +247,7 @@ export function setup({
     planPayment: () => ({}) as never,
     pay: async (_progress, _plan, _merge, build) => {
       const tx = await build({} as never, charged ? { relayerFee: charged } : undefined);
+      if (fails) throw fails;
       return { tx, txHash: HASH } as never;
     },
     mergeFor: () => () => Promise.reject(new Error('no merges here')),

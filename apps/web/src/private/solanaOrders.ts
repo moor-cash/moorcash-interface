@@ -1,5 +1,6 @@
 import {
   MAX_ORDER_ROUTE_BYTES,
+  RelayError,
   SOL_MINT,
   moorFeeOf,
   newSolanaOrder,
@@ -54,6 +55,14 @@ import { walletProblem } from './solanaRecipient';
  * Swaps from the private balance to a token in a Solana wallet (ADR-0058): a withdrawal to a one-time address whose terms
  * sell what it holds for the chain's stablecoin and give that to the bridge, all in the withdrawal's own transaction.
  */
+
+const PAID_OUT_ONLY =
+  'The money left your private balance, but the swap may not have started. If it didn’t, start it from the note above.';
+/** The notes are spent and no relayer says it placed the order: anyone can send the withdrawal inside it on its own. */
+const paidOutOnly = (e: unknown) => {
+  const cause = e instanceof Error ? e.cause : undefined;
+  return cause instanceof RelayError && cause.code === 'unknown_outcome' && Boolean(cause.reason);
+};
 
 /** How long a quote stands for the swap it was shown for. */
 const FRESH_MS = 60_000;
@@ -500,7 +509,9 @@ export function solanaOrdering<Wallet>({
           return builder.withdrawToSolana({ amount: entered, orders, terms: order });
         },
         way,
-      );
+      ).catch((e: unknown) => {
+        throw paidOutOnly(e) ? new Error(PAID_OUT_ONLY, { cause: e }) : e;
+      });
       const terms = tx.solanaOrder!.terms;
       const account = solanaOrderAddress(orders, terms);
       const receipt = await confirmed(done.txHash as Hex).catch(() => null);
