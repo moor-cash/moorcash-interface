@@ -628,6 +628,7 @@ function BalanceCards({
   pub,
   privState,
   unsettled,
+  isSaid,
   loading,
   hidden,
   mask,
@@ -639,8 +640,9 @@ function BalanceCards({
   priv: number | null;
   pub: number | null;
   privState: PrivState;
-  /** What stands in for "nothing" while the private side can still turn out to have something. */
+  /** What there is to say of a private side that can still change, and whether the total above says it already. */
   unsettled: string | null;
+  isSaid: boolean;
   loading: boolean;
   hidden: boolean;
   mask: (s: string) => string;
@@ -657,7 +659,8 @@ function BalanceCards({
     return hidden ? mask(usd(v)) : <RollMoney text={usd(v)} className="pfd__split-num" />;
   };
   const noteOf = (side: Side) => {
-    if (loading || (side === 'private' && privState === 'loading')) return null;
+    if (loading) return null;
+    if (side === 'private' && privState === 'loading') return unsettled;
     if (side === 'private' && privState === 'soon') return COMING_SOON;
     if (side === 'private' && privState === 'locked')
       return (
@@ -668,9 +671,9 @@ function BalanceCards({
           </button>
         </>
       );
+    if (side === 'private' && unsettled) return unsettled;
     if ((side === 'private' ? priv : pub) !== 0) return null;
     if (side === 'public') return 'No tokens in this wallet yet';
-    if (unsettled) return unsettled;
     return (
       <>
         Nothing private yet
@@ -680,6 +683,8 @@ function BalanceCards({
       </>
     );
   };
+  // With nothing to draw a ring of, the note in its place says it.
+  const isApart = !!unsettled && !isSaid && !loading && parts.private.length > 0;
   return (
     <div className="pfd__sides">
       {(['public', 'private'] as const).map((side) => (
@@ -698,6 +703,12 @@ function BalanceCards({
               <SecMark />
               {valueOf(side)}
             </p>
+            {/* In both, so that the rings stay level. */}
+            {isApart && (
+              <p className="pfd__split-state" role={side === 'private' ? 'status' : undefined}>
+                {side === 'private' ? unsettled : '\u00a0'}
+              </p>
+            )}
           </header>
           <TokenRing
             name={SIDE_NAME[side]}
@@ -804,9 +815,10 @@ function Figure({
           <TweenNumber value={picked ? picked.v : total} format={usdFast} />
         )}
       </p>
-      {unsettled && !picked ? (
-        <p className="pfd__pnl" role="status">
-          {unsettled}
+      {unsettled ? (
+        <p className="pfd__pnl">
+          <span role="status">{unsettled}</span>
+          {picked && !phone && <span className="pfd__when">{utcTime(picked.t)}</span>}
         </p>
       ) : (
         <p
@@ -968,34 +980,33 @@ export function Portfolio({
   const demo = !connected && !returning;
   const chains = chain === 'local' && !demo ? [chainOf('local'), ...CHAINS] : CHAINS;
   const poolHere = demo ? demoPoolLive : (id: ChainId) => poolLive(id);
-  const opened = demo || session.unlocked;
-  const seenByChain = demo ? {} : (session.seenByChain ?? {});
-  const isRead = (id: ChainId) => !poolHere(id) || !!session.privateByChain[id];
-  /**
-   * The last figures stand in for the networks whose private balance is still opening. All of them or none: a total
-   * with one missing would pass for less than there is.
-   */
-  const updating =
-    !demo &&
-    chains.some((c) => !isRead(c.id)) &&
-    chains.every((c) => isRead(c.id) || !!seenByChain[c.id]);
-  const unlocked = opened || updating;
-  const readingOlder = session.readingOlder ?? [];
+  const isRead = (id: ChainId) => demo || !poolHere(id) || !!session.privateByChain[id];
+  const opened = demo || session.unlocked || chains.some((c) => poolHere(c.id) && isRead(c.id));
   /** Signed for before: the balance is on its way, so the page waits instead of asking to sign. */
   const coming = !opened && (returning || !!session.reopening);
-  const reopening = coming && !updating;
-  /** Private figures are still arriving, network by network; a total before they are in would only be replaced. */
-  const privateComing = !demo && !updating && !!session.privateComing;
+  const isComing = (id: ChainId) => !isRead(id) && (coming || !!session.comingChains?.includes(id));
+  const unlocked = opened || chains.some((c) => isComing(c.id));
+  /** For a few seconds a total waits for every network. Then it does without, and says which ones are missing. */
+  const isPatient = !demo && (returning || !!session.privateComing);
+  const seen = session.seenByChain ?? {};
+  /**
+   * The last figures stand in for the networks whose private balance is still opening. As long as the total waits, all
+   * of them or none: with one missing it would only be replaced.
+   */
+  const seenByChain =
+    demo || (isPatient && chains.some((c) => !isRead(c.id) && !seen[c.id])) ? {} : seen;
+  const hasFigure = (id: ChainId) => isRead(id) || !!seenByChain[id];
+  const readingOlder = session.readingOlder ?? [];
   const naming =
     !demo &&
-    (returning || (usernamesOn() && poolLive(chain) && (reopening || mine.state === 'loading')));
+    (returning || (usernamesOn() && poolLive(chain) && (coming || mine.state === 'loading')));
   const allLoading = !demo && session.allLoading;
   const publicByChain = demo
     ? Object.fromEntries(chains.map((c) => [c.id, DEMO_PUBLIC[c.id] ?? ZERO_BALANCES]))
     : session.publicByChain;
   const privateByChain = demo
     ? Object.fromEntries(chains.map((c) => [c.id, DEMO_PRIVATE[c.id] ?? ZERO_BALANCES]))
-    : { ...(updating && seenByChain), ...session.privateByChain };
+    : { ...seenByChain, ...session.privateByChain };
   const priceFor: PriceOf = demo ? demoPrice : priceOf;
   const usdFor = (amount: number, s: Symbol) => {
     const p = priceFor(s);
@@ -1203,6 +1214,10 @@ export function Portfolio({
   const selIds = new Set<string>(sel.map((x) => x.c.id));
   const selPrivate = sel.some((x) => poolHere(x.c.id));
   const pubTotal = sumOrNull(sel.map((x) => x.pub));
+  const pools = unlocked ? sel.filter((x) => poolHere(x.c.id)) : [];
+  const missing = pools.filter((x) => !hasFigure(x.c.id));
+  const late = missing.filter((x) => isComing(x.c.id));
+  const hasNone = missing.length > 0 && missing.length === pools.length;
   const privTotal = unlocked ? sumOrNull(sel.map((x) => x.priv)) : 0;
   const total =
     scope === 'private'
@@ -1214,16 +1229,26 @@ export function Portfolio({
           : pubTotal + privTotal;
   // The private view has nothing to show until the pool is live here and the balance is opened.
   const privateBlocked = scope === 'private' && (!selPrivate || !unlocked);
-  const totalWaits = scope !== 'public' && selPrivate && (privateComing || reopening);
-  const showFigures = !loading && !privateBlocked && !totalWaits && total !== null;
+  const privateWaits = late.length > 0 && (isPatient || hasNone);
+  const totalWaits =
+    scope === 'private' ? privateWaits : scope === 'all' && isPatient && late.length > 0;
+  const hasTotal = total !== null && !(scope === 'private' && hasNone);
+  const showFigures = !loading && !privateBlocked && !totalWaits && hasTotal;
+  const namesOf = (list: typeof sel) => NAMES.format(list.map((x) => x.c.name));
   /** What to say of the private figures as long as the chain has not had its last word. */
-  const unsettled = !selPrivate
-    ? null
-    : updating
-      ? 'Updating…'
-      : opened && sel.some((x) => readingOlder.includes(x.c.id))
-        ? 'Checking older payments…'
-        : null;
+  const unsettled =
+    isPatient && late.length > 0
+      ? null
+      : late.length > 0
+        ? `Still reading ${hasNone ? 'your private balance' : namesOf(late)}…`
+        : pools.some((x) => !isRead(x.c.id) && hasFigure(x.c.id))
+          ? 'Updating…'
+          : missing.length > 0
+            ? `Without your private balance on ${namesOf(missing)}`
+            : pools.some((x) => readingOlder.includes(x.c.id))
+              ? 'Checking older payments…'
+              : null;
+  const word = scope === 'public' ? null : unsettled;
 
   // Everything Moor lists, then the unlisted tokens this wallet has a balance of on any network.
   const unlisted = new Set(
@@ -1284,12 +1309,14 @@ export function Portfolio({
   const flows = activity.filter((a) => selIds.has(a.chain));
   // Activity is decrypted with the same signature as the private balance, so until then there is nothing to list.
   const activityLocked = anyPrivate && !opened;
+  const activityComing = pools.some((x) => isComing(x.c.id));
   const activityAsks = activityLocked && !coming;
   // Before the private balance is opened the "All" total holds the public side only, so its chart and change read
   // the public history too; the recorded "All" points include private funds this total cannot show yet.
   const seriesScope: Scope = scope === 'all' && !unlocked && selPrivate ? 'public' : scope;
   const step = RANGE_STEP[range];
-  const live = showFigures && total !== null ? total : null;
+  const live =
+    showFigures && total !== null && (scope === 'public' || !missing.length) ? total : null;
   // With past prices the line is today's holdings at each moment's price, corrected by the recorded points where the
   // balance was different; without them (still loading, or the service failed) it is the recorded points alone.
   const recorded =
@@ -1385,7 +1412,7 @@ export function Portfolio({
   const totalText = total === null ? usdText(null) : usd(total);
 
   let headline: ReactNode;
-  const headlineWaits = loading || totalWaits || (privateBlocked && selPrivate && reopening);
+  const headlineWaits = loading || totalWaits;
   if (headlineWaits) headline = <span className="skel skel--lg" role="img" aria-label="Loading" />;
   else if (privateBlocked)
     headline = !selPrivate ? (
@@ -1395,7 +1422,7 @@ export function Portfolio({
         Sign to see your private balance
       </button>
     );
-  else if (hidden || total === null) headline = mask(totalText);
+  else if (hidden || !hasTotal) headline = mask(hasTotal ? totalText : usdText(null));
   else headline = <TweenNumber value={total} format={usdFast} />;
 
   // In the sample every action needs a wallet first, so each one opens the connect flow.
@@ -1462,7 +1489,7 @@ export function Portfolio({
 
   const privState: PrivState = !selPrivate
     ? 'soon'
-    : reopening || privateComing
+    : privateWaits
       ? 'loading'
       : unlocked
         ? 'ok'
@@ -1488,7 +1515,7 @@ export function Portfolio({
   const tokenLines = groups.reduce((n, g) => n + Math.max(g.rows.length, 1) + 1, 0);
   const recent = flows.slice(0, Math.min(RECENT_MAX, Math.max(RECENT_MIN, tokenLines)));
   // Entries can arrive before the balances do; only an empty list still being read waits on a skeleton.
-  const actPending = (loading || (activityLocked && coming)) && flows.length === 0;
+  const actPending = (loading || activityComing) && flows.length === 0;
   // Rows keep counting across the groups, so the second group's rows follow the first's.
   const firstRow = groups.map((_, gi) =>
     groups.slice(0, gi).reduce((n, g) => n + g.rows.length, 0),
@@ -1575,17 +1602,23 @@ export function Portfolio({
               inflow={inflow}
               paidIn={paidIn}
               rangeText={RANGE_TEXT[range]}
-              unsettled={scope === 'public' ? null : unsettled}
+              unsettled={word}
               hidden={hidden}
               mask={mask}
             />
           ) : (
             <div className="pfd__figure pfd__figure--still">
               <p className="pfd__total">{headline}</p>
-              {headlineWaits && (
-                <p className="pfd__pnl" aria-hidden="true">
-                  <span className="skel pfd__skel-name" />
+              {word && !loading ? (
+                <p className="pfd__pnl" role="status">
+                  {word}
                 </p>
+              ) : (
+                headlineWaits && (
+                  <p className="pfd__pnl" aria-hidden="true">
+                    <span className="skel pfd__skel-name" />
+                  </p>
+                )
               )}
             </div>
           )}
@@ -1656,10 +1689,11 @@ export function Portfolio({
       <div className="pfd__pair">
         <BalanceCards
           id={`${uid}-split`}
-          priv={unlocked ? privTotal : null}
+          priv={unlocked && !hasNone ? privTotal : null}
           pub={pubTotal}
           privState={privState}
           unsettled={unsettled}
+          isSaid={!!word}
           loading={loading}
           hidden={hidden}
           mask={mask}
@@ -1697,7 +1731,7 @@ export function Portfolio({
                 key={name}
                 name={name}
                 r={r ?? null}
-                loading={loading || (activityLocked && coming)}
+                loading={loading || activityComing}
                 hidden={hidden}
                 mask={mask}
               />
@@ -1861,15 +1895,23 @@ export function Portfolio({
       <header className="pfd__thead">
         <div>
           <p className="pfd__total">{headline}</p>
-          {showFigures && (
+          {(showFigures || (word && !loading)) && (
             <p className="pfd__pnl">
-              <Delta tone={tone} />
-              <span className="pfd__move" data-tone={tone}>
-                {mask(moveText(change))}
-              </span>
-              <span>
-                · {held.length} {held.length === 1 ? 'token' : 'tokens'}
-              </span>
+              {word ? (
+                <span role="status">{word}</span>
+              ) : (
+                <>
+                  <Delta tone={tone} />
+                  <span className="pfd__move" data-tone={tone}>
+                    {mask(moveText(change))}
+                  </span>
+                </>
+              )}
+              {showFigures && (
+                <span>
+                  · {held.length} {held.length === 1 ? 'token' : 'tokens'}
+                </span>
+              )}
             </p>
           )}
         </div>

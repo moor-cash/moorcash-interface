@@ -92,7 +92,9 @@ describe('sign dialog', () => {
     const second = walletRequest();
     renderWith();
     press();
-    expect(await screen.findByRole('dialog')).toHaveTextContent('Last private balance: 0.5 ETH');
+    expect(await screen.findByRole('dialog')).toHaveTextContent(
+      'Last private balance: 0.5 ETH. Updating…',
+    );
     expect(screen.getByRole('dialog')).toHaveTextContent('Reading your private balance');
     await settle(() => second().resolve());
     void answer;

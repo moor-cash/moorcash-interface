@@ -177,7 +177,7 @@ function SignBody({
           )}
         </Swap>
         <FadeRow show={!failed && !!last} className="sigdlg__last">
-          {last}
+          {last && `${last}. Updating…`}
         </FadeRow>
         <FadeRow show={failed} className="sigdlg__retry">
           <button type="button" className="act act--primary" onClick={onRetry}>

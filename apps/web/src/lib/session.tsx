@@ -170,6 +170,8 @@ type Session = {
    * to look at only, with a word that it is being updated: the chain has yet to say whether it still holds.
    */
   seenByChain?: ByChain;
+  /** Networks whose private balance is on its way: being opened, or next once the first one is open. */
+  comingChains?: readonly ChainId[];
   /**
    * Open balances that the older part of the pool is still being looked through for: until that is over they can turn
    * out higher, and never lower.
@@ -365,6 +367,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   /** The reopening that is running, named like the last one. */
   const [reopening, setReopening] = useState('');
   const [privateComing, setPrivateComing] = useState(false);
+  const [comingChains, setComingChains] = useState<readonly ChainId[]>([]);
   const comingFor = useRef(-1);
   /** Chains whose balance was closed because its figures were in doubt, until they are open again. */
   const [doubted, setDoubted] = useState<ReadonlySet<ChainId>>(new Set());
@@ -386,6 +389,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setReadingOlder([]);
     setArriving([]);
     setPrivateComing(false);
+    setComingChains([]);
     setDoubted(new Set());
   }, []);
   /** Takes one chain's balance off the screen, from where it opens again by itself. */
@@ -643,13 +647,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [notify],
   );
 
+  const toldWaiting = useRef(new WeakMap<LocalPool, Set<string>>());
   /** Withdrawals that left the pool and never got to their wallet: said once, Withdraw has the rest. */
   const tellWaiting = useCallback(
     (pool: LocalPool) =>
       pool
         .waitingWithdrawals()
         .then((list) => {
-          if (list.length > 0)
+          const told = toldWaiting.current.get(pool) ?? new Set();
+          toldWaiting.current.set(pool, new Set([...told, ...list.map(({ id }) => id)]));
+          if (list.some(({ id }) => !told.has(id)))
             notify(
               `A withdrawal on ${chainOf(pool.chain).name} hasn’t reached its wallet. Open Withdraw to finish it.`,
             );
@@ -814,6 +821,23 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         setPrivateComing(true);
         setTimeout(arrived, COMING_WAIT);
       }
+      /** Over whichever node: one set in between starts them again while the ones before run out. */
+      const isUnderWay = (id: ChainId) =>
+        Object.keys(inFlight.current).some((place) => place.startsWith(`${id} `));
+      const home = keyRootChainId(poolChain(first)!);
+      const willCome = (ids: readonly ChainId[]) => {
+        if (epoch.current === started) setComingChains((all) => [...new Set([...all, ...ids])]);
+      };
+      const willNotCome = (ids: readonly ChainId[]) => {
+        if (epoch.current !== started) return;
+        const gone = ids.filter((id) => opened.current.has(id) || !isUnderWay(id));
+        setComingChains((all) => all.filter((id) => !gone.includes(id)));
+        gone.forEach((id) => setSeen(without(id)));
+      };
+      const others = poolChainIds.filter((id) => id !== first && !opened.current.has(id));
+      // Before the wallet has signed nothing is on its way.
+      if (hasKeyRoot(home, owner))
+        willCome(opened.current.has(first) ? others : [first, ...others]);
       const { openLocalPool } = await import('../private/localPool');
       const openOne = (id: ChainId, mayAsk: boolean) => {
         const place = `${id} ${settings.rpc}`;
@@ -891,17 +915,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
             .catch(() => undefined);
           void tellWaiting(pool);
         })().finally(() => {
-          onStep(null);
           settled = true;
-          if (epoch.current === started) {
+          if (inFlight.current[place] === run) delete inFlight.current[place];
+          if (epoch.current === started && (opened.current.has(id) || !isUnderWay(id))) {
+            setOpening((all) => ({ ...all, [id]: null }));
             setEarly(without(id));
-            setSeen(without(id));
-          }
-          if (epoch.current === started)
+            willNotCome([id]);
             setDoubted((all) =>
               all.has(id) ? new Set([...all].filter((one) => one !== id)) : all,
             );
-          if (inFlight.current[place] === run) delete inFlight.current[place];
+          }
           // The engine seals the root once the wallet signs; a lock that came first must win.
           if (locks.current !== locksBefore) clearKeyRoot(owner);
         });
@@ -909,18 +932,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         return run;
       };
       // What the others held last needs no node, so it does not wait for the first one to open.
-      const notBegun = new Set(
-        poolChainIds.filter(
-          (id) =>
-            id !== first && !opened.current.has(id) && !inFlight.current[`${id} ${settings.rpc}`],
-        ),
-      );
+      const hasBegun = (id: ChainId) => opened.current.has(id) || isUnderWay(id);
+      const notBegun = new Set(others.filter((id) => !hasBegun(id)));
       import('../private/lastSeen')
         .then(({ heldHere }) =>
           [...notBegun].forEach((id) => {
             heldHere(poolChain(id)!, owner).then(
               (held) => {
-                if (held && notBegun.has(id) && wanted())
+                if (held && notBegun.has(id) && !hasBegun(id) && wanted())
                   setSeen((all) => ({ ...all, [id]: { ...ZERO, ...held } }));
               },
               () => undefined,
@@ -932,13 +951,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       if (!opened.current.has(first))
         await keepPage(openOne(first, ask)).catch((e: unknown) => {
           arrived();
-          if (epoch.current === started) notBegun.forEach((id) => setSeen(without(id)));
           notBegun.clear();
+          willNotCome(others);
           throw e;
         });
       // The rest open from that root in the background. Only chains that share the root, and only while it is
       // sealed here, so this never asks the wallet again.
-      const home = keyRootChainId(poolChain(first)!);
       const rest = hasKeyRoot(home, owner)
         ? poolChainIds.filter(
             (id) =>
@@ -947,7 +965,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         : [];
       // From here on each tells what it held by itself.
       notBegun.clear();
+      willCome(rest);
       void Promise.allSettled(rest.map((id) => openOne(id, false))).then(arrived);
+      willNotCome(others.filter((id) => !rest.includes(id)));
     },
     [account, settings.rpc, showLocal, readPaidNames, tellWaiting, closePool],
   );
@@ -984,6 +1004,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       publicByChain,
       privateByChain,
       seenByChain,
+      comingChains,
       readingOlder,
       privateMoves,
       allLoading,
@@ -1158,6 +1179,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       publicByChain,
       privateByChain,
       seenByChain,
+      comingChains,
       readingOlder,
       privateMoves,
       allActivity,
@@ -1197,6 +1219,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       .catch(() => undefined)
       .finally(() => setReopening((running) => (running === id ? '' : running)));
   }, [openPools, account, walletProvider, chain, here, settings.rpc]);
+
+  // Another node ends the openings that were on their way over the one before. The chain on screen is opened above.
+  const openedOver = useRef(settings.rpc);
+  useEffect(() => {
+    if (openedOver.current === settings.rpc) return;
+    openedOver.current = settings.rpc;
+    if (here) openPools(chain, false).catch(() => undefined);
+  }, [openPools, chain, here, settings.rpc]);
 
   // Someone who has not signed yet can read what to sign while the pool's history comes in: it is the same for every
   // wallet. The public balance goes first.

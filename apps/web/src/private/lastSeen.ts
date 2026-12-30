@@ -27,14 +27,21 @@ export function balancesIn(
   );
 }
 
-/** Tells what each of an account's scans holds, as they come in. One that got less far than another before says nothing. */
+/**
+ * Tells what each of an account's scans holds, as they come in. One that got less far than another before says nothing,
+ * and neither does one that has yet to look through the older payments once there was one that did.
+ */
 export function newestSeen(chain: PoolChain, onSeen: (balances: LocalBalances) => void) {
   let seenTo = -1n;
+  let isWhole = false;
   return (state: ScanState | undefined) => {
-    if (!state || state.nextBlock <= seenTo) return;
+    if (!state) return;
+    const isOfAll = state.unread === undefined;
+    if (isOfAll === isWhole ? state.nextBlock <= seenTo : isWhole) return;
     const balances = balancesIn(state, chain);
     if (!balances) return;
     seenTo = state.nextBlock;
+    isWhole = isOfAll;
     onSeen(balances);
   };
 }

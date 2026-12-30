@@ -104,6 +104,23 @@ describe('what the last visit left of a private balance', () => {
     expect(onSeen).toHaveBeenLastCalledWith({ ETH: 2, USDG: 0 });
   });
 
+  it('is that of a whole scan before one that was not through with the older part', () => {
+    const at = (nextBlock: bigint, eths: bigint, unread?: number) => ({
+      ...holding([eths * 10n ** 18n, eth]),
+      nextBlock,
+      ...(unread !== undefined && { unread }),
+    });
+    const onSeen = vi.fn();
+    const show = newestSeen(chain, onSeen);
+    show(at(50n, 1n, 1_024));
+    // Kept by another device, which did look through all of it.
+    show(at(40n, 3n));
+    show(at(60n, 2n, 1_024));
+    expect(onSeen.mock.calls).toEqual([[{ ETH: 1, USDG: 0 }], [{ ETH: 3, USDG: 0 }]]);
+    show(at(45n, 4n));
+    expect(onSeen).toHaveBeenLastCalledWith({ ETH: 4, USDG: 0 });
+  });
+
   it('is not told in part when one of its tokens has no name here', () => {
     expect(balancesIn(holding([1n, eth], [1n, 99n]), chain)).toBeUndefined();
     // One that is spent is of no matter.
