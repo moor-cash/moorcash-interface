@@ -1,10 +1,10 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 
-import { TransactionBuilder } from '../src/index';
-import type { ShieldedKeys } from '../src/index';
+import { TransactionBuilder, deriveShieldedKeys } from '../src/index';
+import type { ScannerOptions, ShieldedKeys } from '../src/index';
 import { GROUP_LEAVES } from '../src/note-tree';
 import { readGroup } from '../src/pool-list';
-import { USDC, poolContext, quickFinder, stubProver, usdcAsset } from './fake-chain';
+import { USDC, chain, poolContext, quickFinder, stubProver, usdcAsset } from './fake-chain';
 import {
   List,
   LongChain,
@@ -48,23 +48,73 @@ describe('reading by the short list', { timeout: 60_000 }, () => {
     expect(list.asked.at(-1)).not.toBe('head');
   });
 
-  it('reads the groups of the account with a few others, the same ones on each device', async () => {
+  const groupsRead = async (
+    keys: ShieldedKeys,
+    from: List = list,
+    options: Partial<ScannerOptions> = {},
+  ) => {
     const blocksOf = (blob: Uint8Array) => {
       const { firstBlock, lastBlock } = readGroup(blob);
       return [firstBlock, lastBlock] as [bigint, bigint];
     };
-    const groupsRead = async (keys: ShieldedKeys) => {
-      source.requests.length = 0;
-      await byList(source, keys, list);
-      return source.requests
-        .map((r) => list.blobs.findIndex((b) => blocksOf(b).every((block, i) => block === r[i])))
-        .filter((group) => group >= 0);
-    };
-    const first = await groupsRead(bob);
-    expect(first).toContain(1);
-    expect(first).toHaveLength(3);
-    expect(await groupsRead(bob)).toEqual(first);
-    expect(await groupsRead(dave)).toHaveLength(2);
+    source.requests.length = 0;
+    const { scanner } = await byList(source, keys, from, options);
+    const groups = source.requests
+      .map((r) => list.blobs.findIndex((b) => blocksOf(b).every((block, i) => block === r[i])))
+      .filter((group) => group >= 0);
+    return { groups, scanner };
+  };
+
+  /** The same list from a server that takes a moment for each file. */
+  const slowly = () =>
+    Object.assign(Object.create(list) as List, {
+      groups: async (first: number, count: number) => {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        return list.groups(first, count);
+      },
+    });
+
+  it('reads the groups of the account with a few others, the same ones on each device', async () => {
+    const { groups } = await groupsRead(bob);
+    expect(groups).toContain(1);
+    expect(groups).toHaveLength(3);
+    expect((await groupsRead(bob)).groups).toEqual(groups);
+    expect((await groupsRead(dave)).groups).toHaveLength(2);
+  });
+
+  it('takes others for each account, so that they are not known for what they are', async () => {
+    const nothingHere = [21, 22, 23, 24, 25].map((seed) =>
+      deriveShieldedKeys(new Uint8Array(64).fill(seed), chain),
+    );
+    const read: string[] = [];
+    for (const keys of nothingHere) read.push((await groupsRead(keys)).groups.join());
+    expect(new Set(read).size).toBeGreaterThan(2);
+  });
+
+  it('asks for them in their order, so that the first is not the one of the account', async () => {
+    for (const keys of [alice, bob, carol]) {
+      const { groups } = await groupsRead(keys, slowly());
+      expect(groups).toEqual(groups.toSorted((a, b) => a - b));
+    }
+    list.asked.length = 0;
+    await groupsRead(bob);
+    expect(list.asked.filter((what) => what.startsWith('groups'))).toHaveLength(1);
+  });
+
+  it('asks for none before it has the list’s part of each', async () => {
+    const early = new LongChain();
+    const end = source.log[Math.floor(source.log.length * 0.7)]!.blockNumber;
+    early.adopt(source.log.filter((e) => e.blockNumber <= end));
+    source.remember(early.tree.root);
+    const { store } = await byList(early, bob, await List.of(early));
+    const { notes, ...state } = (await store.load())!;
+    // The way of this one is gone, and its group is one that the search does not come by any more.
+    await store.replace({ ...state, notes: notes.map(({ siblings: _, ...note }) => note) });
+    const slow = slowly();
+    const { groups, scanner } = await groupsRead(bob, slow, { store });
+    expect(groups).toContain(1);
+    expect(groups).toEqual(groups.toSorted((a, b) => a - b));
+    expect(story(scanner)).toEqual(await inFull(source, bob));
   });
 
   it('leaves the account ready to spend', async () => {

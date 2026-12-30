@@ -58,6 +58,8 @@ const FILES_AT_ONCE = 12;
 const GROUPS_AT_ONCE = 6;
 /** Groups read beside those with something of the account's in them. */
 const LEAST_EXTRA = 2;
+/** Of these the search keeps what it had of the server. An account needs more only with twice as many groups of its own. */
+const LIKELY_EXTRA = 1_000;
 /** How often a group is read that is not what the list says, before the list is taken to be wrong: a slip passes. */
 const READINGS = 3;
 const PAUSE_MS = 500;
@@ -100,15 +102,15 @@ export function fromTheEnd({ groups }: ListHead): ScanState {
 const encoder = new TextEncoder();
 const EXTRA_PERSONALIZATION = encoder.encode('MOOR_v1_ListMore');
 
-/** In an order only the account can tell, and the same on each of its devices. */
-function byLot(groups: readonly number[], ovk: Uint8Array): number[] {
+/** The groups in an order only the account can tell, and the same on each of its devices. */
+function inLotOrder(first: number, end: number, ovk: Uint8Array): number[] {
   const lot = (group: number) =>
     new DataView(
       blake2b(encoder.encode(String(group)), {
         ...{ key: ovk, dkLen: 8, personalization: EXTRA_PERSONALIZATION },
       }).buffer,
     ).getBigUint64(0, true);
-  return groups
+  return Array.from({ length: end - first }, (_, i) => first + i)
     .map((group) => ({ group, lot: lot(group) }))
     .sort((a, b) => (a.lot < b.lot ? -1 : 1))
     .map(({ group }) => group);
@@ -156,6 +158,8 @@ export async function readByList(reading: ListReading): Promise<ScanState> {
   const searched = new Map<number, SearchedGroup>();
   const kept = new Map<number, Uint8Array>();
   const needed = new Set<number>();
+  const byLot = inLotOrder(first, head.groups, keys.ovk);
+  const likely = new Set(byLot.slice(0, LIKELY_EXTRA));
   const lastFile = first < head.groups ? Math.ceil(head.groups / FILE_GROUPS) : 0;
   const work = Array.from(
     { length: Math.max(0, lastFile - Math.floor(first / FILE_GROUPS)) },
@@ -176,9 +180,10 @@ export async function readByList(reading: ListReading): Promise<ScanState> {
       if (!follows || lastBlock < firstBlock) throw new ListError('it has a gap', true);
       end = { offset: group.end - GROUP_LEAVES, block: lastBlock };
       searched.set(from + i, group);
-      if (group.ways.every((way) => way === 0)) continue;
+      const isOwn = group.ways.some((way) => way !== 0);
+      if (isOwn || needed.has(from + i) || likely.has(from + i)) kept.set(from + i, groups[i]!);
+      if (!isOwn) continue;
       needed.add(from + i);
-      kept.set(from + i, groups[i]!);
       const { rows } = readGroup(groups[i]!);
       // The notes of a transaction that reaches into the next group need the leaves of that one.
       const reaches = group.ways[rows.length - 1] !== 0 && group.end > GROUP_LEAVES;
@@ -213,20 +218,20 @@ export async function readByList(reading: ListReading): Promise<ScanState> {
   for (const note of records.owned) {
     if (!note.spent && !hasWay(note)) needed.add(Math.floor(note.position / GROUP_LEAVES));
   }
-  const others = Array.from({ length: head.groups - first }, (_, i) => first + i);
   const extra = Math.max(LEAST_EXTRA, Math.ceil(needed.size / 2));
-  const more = byLot(
-    others.filter((group) => !needed.has(group)),
-    keys.ovk,
-  ).slice(0, extra);
+  const more = byLot.filter((group) => !needed.has(group)).slice(0, extra);
   const chosen = [...needed, ...more].sort((a, b) => a - b);
+  // Before the node hears of any: one that still had to be fetched would come late, and the node could tell it apart.
+  for (const group of chosen) {
+    if (!kept.has(group)) kept.set(group, await files.group(group));
+  }
 
   let next = first;
   const passOver = (until: number) => {
     for (; next < until; next++) records.passOn(searched.get(next)!.payouts);
   };
   const loads = chosen.map((group) => async () => {
-    const blob = kept.get(group) ?? (await files.group(group));
+    const blob = kept.get(group)!;
     const names = reading.source.nameTransactions && (await files.names(group));
     return loadGroup({ ...reading, group, blob, root: tree.groupRoot(group) }, names);
   });
