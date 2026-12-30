@@ -615,7 +615,7 @@ describe('scanner', () => {
 
   describe('with a crowded page', () => {
     /** A payment of 5 and 260 transactions of others, more than one part takes. */
-    async function crowded(isKnownRoot: (pool: FakePool, root: bigint) => boolean) {
+    function crowded(isKnownRoot: (pool: FakePool, root: bigint) => boolean) {
       const pool = new FakePool();
       pool.transact([[toAlice(), 5n, USDC]]);
       for (let i = 0; i < 260; i++) pool.transactElsewhere();
@@ -636,7 +636,7 @@ describe('scanner', () => {
     }
 
     it('asks the pool about its last root only, which all the others lead to', async () => {
-      const { pool, roots, store, apply, open } = await crowded(() => true);
+      const { pool, roots, store, apply, open } = crowded(() => true);
       const first = await open();
       await first.sync();
       expect(apply).toHaveBeenCalledTimes(3);
@@ -660,7 +660,7 @@ describe('scanner', () => {
     });
 
     it('saves no part of it when the pool never had that root', async () => {
-      const { apply, open } = await crowded((pool, root) => root !== pool.tree.root);
+      const { apply, open } = crowded((pool, root) => root !== pool.tree.root);
       const scanner = await open();
       await expect(scanner.sync()).rejects.toThrow('not a root the pool has had');
       expect(apply).not.toHaveBeenCalled();
@@ -773,6 +773,36 @@ describe('scanner', () => {
       });
       expect(scanner.tree.root).toBe(pool.tree.root);
       expect((await open()).balance(USDC)).toBe(5n);
+    });
+
+    it('reads blocks again that the node called empty although they were not', async () => {
+      for (const after of [3_000n, 9_000n]) {
+        const { pool, store, source, asked, open } = young();
+        const scanner = await open();
+        pool.transact([[toAlice(), 5n, USDC]]);
+        pool.block += 20n;
+        await scanner.sync();
+        pool.transact([[toAlice(), 7n, USDC]]);
+        const paidAt = pool.block;
+        pool.block += after;
+
+        const { events } = source;
+        let silent = true;
+        source.events = async (from, to) => {
+          const told = await events(from, to);
+          if (!silent || from > paidAt || to < paidAt) return told;
+          silent = false;
+          return [];
+        };
+        asked.length = 0;
+        expect((await scanner.sync()).found).toHaveLength(1);
+        expect(asked.filter(([from, to]) => from <= paidAt && to >= paidAt)).toHaveLength(2);
+        expect(scanner.balance(USDC)).toBe(12n);
+        const { next, leaves } = await saved(store);
+        expect(leaves).toBe(10);
+        expect(next).toBeGreaterThan(paidAt);
+        expect((await open()).balance(USDC)).toBe(12n);
+      }
     });
 
     it('drops a payment the chain undid', async () => {

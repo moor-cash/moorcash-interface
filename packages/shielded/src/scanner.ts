@@ -735,17 +735,21 @@ export class Scanner {
     // over, so a block undone in between sets them apart either way round.
     const short = last - from < this.pageSize * BigInt(PAGES_AT_ONCE);
     const inTheEnd = this.holdsPages && !checked && short ? this.leavesAt(last) : undefined;
-    /** Parts of an answer that wait for the check after its last one. */
+    /**
+     * What waits for the next check: parts of an answer, for the one after its last, and blocks without a payment, which
+     * a node can say of blocks that have one.
+     */
     let waiting: HeldPage[] = [];
     for await (const page of this.allPages(parts, from, last, settled)) {
       const next = page.toBlock + 1n;
       const { expected, more = false } = page;
       const paid = page.leaves.length > 0 || waiting.some((part) => part.update.leaves.length > 0);
-      checked = expected === undefined && !more && paid;
+      checked = expected === undefined && !more && (paid || waiting.length === PAGES_AT_ONCE);
       // A wallet left open reads a few empty blocks every few seconds. Saving each time would keep two open tabs
       // reloading after each other, so some of them wait for the next save.
-      const kept = this.held.at(-1)?.update.nextBlock ?? this.savedBlock;
-      if (waiting.length === 0 && page.log.length === 0 && next - kept < this.saveEvery) {
+      const kept = (waiting.at(-1) ?? this.held.at(-1))?.update.nextBlock ?? this.savedBlock;
+      if (!paid && page.log.length === 0 && next - kept < this.saveEvery) {
+        checked = false;
         this.nextBlock = next;
         continue;
       }
@@ -760,7 +764,7 @@ export class Scanner {
             throw new ScanIntegrityError('it does not lead to the tree it says');
         } else if (checked) {
           const [known, leaves] = await Promise.all([
-            source.isKnownRoot?.(this.tree.root),
+            paid ? source.isKnownRoot?.(this.tree.root) : undefined,
             page.toBlock === last ? (inTheEnd ?? this.leavesAt(last)) : this.leavesAt(page.toBlock),
           ]);
           if (known === false)
@@ -787,18 +791,24 @@ export class Scanner {
       const { notes, spent, sent, swaps, transfers } = update;
       if ([notes, spent, sent, swaps, transfers].some((list) => list.length > 0)) this.changed++;
       this.nextBlock = next;
-      if (more) continue;
-      for (const part of waiting) {
-        const end = part.update.nextBlock - 1n;
-        const lasts = end <= settled && this.isConfirmed(end);
-        if (lasts && this.held.length === 0) await this.save(part.update);
-        else this.held.push(part);
-      }
+      if (expected === undefined && !checked) continue;
+      await this.keep(waiting, settled);
       waiting = [];
     }
-    if (this.holdsPages && !checked) await this.checkMirror(last, inTheEnd);
+    if ((this.holdsPages || waiting.length > 0) && !checked) await this.checkMirror(last, inTheEnd);
+    await this.keep(waiting, settled);
     await this.saveSettled(settled);
     return result;
+  }
+
+  /** Saves pages that agree with the pool, as far as they are old enough and confirmed. The rest is held. */
+  private async keep(pages: readonly HeldPage[], settled: bigint): Promise<void> {
+    for (const page of pages) {
+      const end = page.update.nextBlock - 1n;
+      const lasts = end <= settled && this.isConfirmed(end);
+      if (lasts && this.held.length === 0) await this.save(page.update);
+      else this.held.push(page);
+    }
   }
 
   /** A page that is saved later. Those after it can still mark its notes spent, so it has copies. */
