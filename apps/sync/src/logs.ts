@@ -47,10 +47,13 @@ export function eventOf(log: RawLog, { pool, forwarder }: Chain): PoolEvent | un
   if (address !== pool.toLowerCase()) return undefined;
   if (hash === EVENTS.NullifierSpent)
     return { ...at, type: 'nullifier', nullifier: BigInt(first!) };
-  if (hash !== EVENTS.NoteCommitted && hash !== EVENTS.SurplusNoteCommitted) return undefined;
-  return {
-    ...{ ...at, type: 'commitment', leafIndex: Number(first) },
-    commitment: BigInt(word(log.data, 0)),
-    ciphertext: bytesAt(log.data, hash === EVENTS.NoteCommitted ? 1 : 3),
-  };
+  const number = (n: number) => BigInt(word(log.data, n));
+  if (hash === EVENTS.NoteCommitted) {
+    const output = { leafIndex: Number(first), commitment: number(0) };
+    return { ...at, type: 'commitment', ...output, ciphertext: bytesAt(log.data, 1) };
+  }
+  if (hash !== EVENTS.SurplusNoteCommitted) return undefined;
+  const output = { leafIndex: Number(first), commitment: number(0) };
+  const known = { value: number(1), assetId: number(2) };
+  return { ...at, type: 'surplus', ...output, ...known, ciphertext: bytesAt(log.data, 3) };
 }

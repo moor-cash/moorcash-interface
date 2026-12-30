@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 
 import { deriveShieldedKeys, encodeAddress, newPaymentAddress } from '../src/index';
 import type { PoolEvent, PreparedTransaction, ShieldedKeys } from '../src/index';
-import { GROUP_HEADER_BYTES, GroupBuilder } from '../src/pool-list';
+import { GROUP_HEADER_BYTES, GroupBuilder, ROW_COUNT_AT } from '../src/pool-list';
 import { RECEIVED, SENT } from '../src/pool-page';
 import { slowKernel } from '../src/scan-kernel';
 import type { ScanKernel } from '../src/scan-kernel';
@@ -86,7 +86,7 @@ it('finds the same in JavaScript as compiled, in rows of noise too', async () =>
     return row;
   });
   const noise = Buffer.concat([new Uint8Array(GROUP_HEADER_BYTES), ...rows]);
-  noise.writeUInt16LE(rows.length, GROUP_HEADER_BYTES - 2);
+  noise.writeUInt16LE(rows.length, ROW_COUNT_AT);
   for (const group of [new Uint8Array(noise), groupOf(events)]) {
     for (const keys of [alice, bob, carol]) {
       expect(await slowKernel.search(keys, group)).toEqual(await compiled.search(keys, group));

@@ -83,6 +83,11 @@ export interface PoolEventSource {
    * with the FeeForwarder's Released and Claimed ones where there is a forwarder and what the pool's reserves logged.
    */
   events(fromBlock: bigint, toBlock: bigint): Promise<PoolEvent[]>;
+  /**
+   * When present, the same as `events` for blocks whose contents a signed list answers for, so that nobody has to wait
+   * for the word of another node.
+   */
+  listed?(fromBlock: bigint, toBlock: bigint): Promise<ListedEvents>;
   /** When present, the scanner checks its mirror's root against the pool before saving each page. */
   isKnownRoot?(root: bigint): Promise<boolean>;
   /** Leaves in the pool's tree after `block`. When present, blocks from before the first payment are not read. */
@@ -98,10 +103,17 @@ export interface PoolEventSource {
   readonly unconfirmedFrom?: bigint | undefined;
 }
 
+export interface ListedEvents {
+  events: PoolEvent[];
+  /** Has another node asked about them, once they are what the list says. Nothing waits for its answer but the saving. */
+  askLater: () => void;
+}
+
 /** A source that can say everything one node knows. */
-export type FullSource = Required<Omit<PoolEventSource, 'recheck' | 'unconfirmedFrom'>>;
+export type FullSource = Required<Omit<PoolEventSource, 'listed' | 'recheck' | 'unconfirmedFrom'>>;
 /** One whose events other nodes confirm (witness.ts). */
 export interface WitnessedSource extends FullSource {
+  listed(fromBlock: bigint, toBlock: bigint): Promise<ListedEvents>;
   recheck(next: bigint): Promise<boolean>;
   readonly unconfirmedFrom: bigint | undefined;
 }

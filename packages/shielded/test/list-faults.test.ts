@@ -6,6 +6,7 @@ import { listDigest, piecesOf, readGroup } from '../src/pool-list';
 import { compiledKernel, usdcAsset } from './fake-chain';
 import {
   List,
+  LongChain,
   bob,
   busyPool,
   byList,
@@ -15,7 +16,6 @@ import {
   story,
   tryList,
 } from './long-chain';
-import type { LongChain } from './long-chain';
 
 const over = async (roots: Uint8Array) => {
   const kernel = await compiledKernel();
@@ -49,7 +49,7 @@ describe('a short list with something wrong', { timeout: 60_000 }, () => {
   const rowsAt = (blob: Uint8Array) => readGroup(blob).rows.map(({ bytes }) => bytes);
   const without = (blob: Uint8Array, row: number) => {
     const rows = rowsAt(blob);
-    const out = Buffer.concat([blob.subarray(0, 19), ...rows.filter((_, i) => i !== row)]);
+    const out = Buffer.concat([blob.subarray(0, 51), ...rows.filter((_, i) => i !== row)]);
     out.writeUInt16LE(rows.length - 1, 17);
     return new Uint8Array(out);
   };
@@ -107,6 +107,40 @@ describe('a short list with something wrong', { timeout: 60_000 }, () => {
     expect(other.asked.length).toBeGreaterThan(0);
     expect(story(scanner)).toEqual(await inFull(source, bob));
     expect(source.requests.at(-1)![0]).toBeLessThan(200n);
+  });
+
+  describe('on a node that gets a payment wrong', () => {
+    /** The chain, with a byte of the payment changed that no row shows, in so many answers. */
+    const mistaken = (times: number) => {
+      const other = new LongChain();
+      other.adopt(source.log);
+      other.events = async (from, to) => {
+        const events = await source.events(from, to);
+        const paid = events.findIndex((e) => 'leafIndex' in e && e.leafIndex === bobsLeaf);
+        const event = events[paid];
+        if (event?.type !== 'commitment' || times-- <= 0) return events;
+        const ciphertext = event.ciphertext.slice();
+        ciphertext[100]! ^= 1;
+        return events.with(paid, { ...event, ciphertext });
+      };
+      return other;
+    };
+    let bobsLeaf: number;
+    beforeAll(async () => {
+      bobsLeaf = (await scan(source, bob)).scanner.notes()[0]!.position;
+    });
+
+    it('once, asks for that group again', async () => {
+      const { scanner } = await byList(mistaken(1), bob, list);
+      expect(scanner.listError).toBeUndefined();
+      expect(story(scanner)).toEqual(await inFull(source, bob));
+    });
+
+    it('every time, does not go by the list', async () => {
+      const { scanner, used } = await tryList(mistaken(Infinity), bob, list);
+      expect(used).toBeUndefined();
+      expect(scanner.listError?.message).toMatch(/is not on the chain what the list says/);
+    });
   });
 
   it('takes no root for right that the pool never had, in groups it does not read too', async () => {

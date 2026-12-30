@@ -87,6 +87,7 @@ import {
 import { bestRoute, quoteLegs, type Route } from './route';
 import { markBypassing, wentThroughRouter } from '../lib/bypass';
 import { refreshRegistry, setRelayerAside } from '../lib/registry';
+import { afterWork } from '../lib/busy';
 import { waitText } from '../lib/catchUp';
 import { countDown, scanDelay } from '../lib/countdown';
 import { senderNow, sendFrom, walletTransport } from '../lib/walletSender';
@@ -613,6 +614,11 @@ export async function openLocalPool(
     keys,
     loadKernel: scanKernel,
   });
+  const letGo = () => {
+    ahead.drop();
+    prover.terminate();
+    notes.close();
+  };
   // Until it is open, the opening itself starts over; after that, whoever shows its figures has to take them down.
   let doubtful: boolean;
   const doubt = () => {
@@ -628,7 +634,11 @@ export async function openLocalPool(
         onDoubt: doubt,
       }),
     { wanted, onMiss: () => onSilent() },
-  );
+  ).catch((e: unknown) => {
+    // A deposit that began meanwhile goes on to its end.
+    afterWork(letGo);
+    throw e;
+  });
   doubtful = false;
   holdsPayment = () => scanner.notes({ includeSpent: true }).length > 0;
   poolRoot = () => Promise.resolve(scanner.tree.root);
@@ -1961,9 +1971,7 @@ export async function openLocalPool(
     /** Stops the proving worker and closes the stores; the keys go with this object. */
     close: () => {
       closed = true;
-      ahead.drop();
-      prover.terminate();
-      notes.close();
+      letGo();
       store.close();
       withdrawals.close();
       paidNames.close();

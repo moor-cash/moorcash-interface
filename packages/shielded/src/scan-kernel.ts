@@ -19,7 +19,14 @@ import { breather } from './pace';
 import { ownMarkKey, withMarks } from './marks';
 import type { MarkKind } from './marks';
 import { GROUP_LEAVES } from './note-tree';
-import { GROUP_HEADER_BYTES, readOpenGroup, rowOf, searchGroup, waysOf } from './pool-list';
+import {
+  GROUP_HEADER_BYTES,
+  ROW_COUNT_AT,
+  readOpenGroup,
+  rowOf,
+  searchGroup,
+  waysOf,
+} from './pool-list';
 import type { ListSearch, SearchedGroup } from './pool-list';
 import { OUTPUT_BYTES, RECEIVED, SENT } from './pool-page';
 
@@ -136,7 +143,7 @@ class CompiledKernel implements ScanKernel {
   search({ ivk, ovk }: FinderKeys, group: Uint8Array): Uint8Array {
     const keys = concatBytes(fieldBytes([ivk]), ownMarkKey(ovk));
     const rows = group.subarray(GROUP_HEADER_BYTES);
-    const count = group[GROUP_HEADER_BYTES - 2]! | (group[GROUP_HEADER_BYTES - 1]! << 8);
+    const count = group[ROW_COUNT_AT]! | (group[ROW_COUNT_AT + 1]! << 8);
     return this.#run([keys, rows], count, (key, at, out) => {
       if (this.#wasm.search(key, at, rows.length, count, out) === 0) {
         throw new RangeError('a group of the list has a wrong length');
@@ -206,7 +213,7 @@ function sampleRows() {
     row(4n, them, [them, us, them, them, them], 'payment'),
   ];
   const header = new Uint8Array(GROUP_HEADER_BYTES);
-  header[GROUP_HEADER_BYTES - 2] = rows.length;
+  header[ROW_COUNT_AT] = rows.length;
   return { keys: us, group: concatBytes(header, ...rows) };
 }
 

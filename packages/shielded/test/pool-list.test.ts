@@ -1,9 +1,19 @@
+import { createHash } from 'node:crypto';
+
 import { describe, expect, it } from 'vitest';
 
 import { deriveShieldedKeys, encodeAddress, newPaymentAddress } from '../src/index';
 import type { PoolEvent, PreparedTransaction, ShieldedKeys } from '../src/index';
 import { GROUP_LEAVES } from '../src/note-tree';
-import { GroupBuilder, listDigest, piecesOf, readGroup, readOpenGroup } from '../src/pool-list';
+import {
+  GROUP_HEADER_BYTES,
+  GroupBuilder,
+  ROW_COUNT_AT,
+  listDigest,
+  piecesOf,
+  readGroup,
+  readOpenGroup,
+} from '../src/pool-list';
 import { DAI, FakeChain, USDC, accountOn, chain, usdcAsset } from './fake-chain';
 
 const alice = deriveShieldedKeys(new Uint8Array(64).fill(1), chain);
@@ -135,6 +145,49 @@ describe('the short list', () => {
     });
   });
 
+  it('answers for all its transactions put into the pool', () => {
+    const counts = Array.from({ length: 210 }, (_, i) => (i % 9 === 0 ? 6 : 5));
+    const events = madeUp(counts);
+    const [group] = build(events).done;
+    const at = (n: number) => events.findIndex((e) => 'leafIndex' in e && e.leafIndex === n);
+    const third = events.findIndex((e) => e.type === 'nullifier' && e.nullifier === 90_002n);
+    const changed = (i: number, change: Partial<Record<string, unknown>>) =>
+      build(events.map((e, j) => (j === i ? { ...e, ...change } : e))).done[0];
+    const ciphertext = new Uint8Array(348).fill(3);
+    ciphertext[200] = 4;
+    // None of these shows in a row.
+    for (const other of [
+      changed(third, { nullifier: 9n }),
+      changed(at(701), { commitment: 9n }),
+      changed(at(2), { ciphertext }),
+      changed(at(5), { value: 9n }),
+      changed(at(5), { assetId: 9n }),
+    ]) {
+      expect(other!.subarray(51)).toEqual(group!.subarray(51));
+      expect(other).not.toEqual(group);
+    }
+  });
+
+  it('says so in a way anyone can work out from the log', () => {
+    const list = new GroupBuilder();
+    const events = madeUp([6, 5]);
+    list.add(events);
+    const word = (n: bigint | number) => Buffer.from(n.toString(16).padStart(64, '0'), 'hex');
+    let contents = Buffer.alloc(32);
+    for (const block of [1n, 2n]) {
+      const hash = createHash('sha256').update(contents);
+      for (const e of events.filter(({ blockNumber }) => blockNumber === block)) {
+        if (e.type === 'nullifier') hash.update(word(e.nullifier));
+        if (e.type !== 'commitment' && e.type !== 'surplus') continue;
+        hash.update(word(e.commitment));
+        if (e.type === 'surplus') hash.update(word(e.value)).update(word(e.assetId));
+        hash.update(word(e.ciphertext.length)).update(e.ciphertext);
+      }
+      contents = hash.digest();
+    }
+    expect(Buffer.from(list.open.subarray(19, 51))).toEqual(contents);
+  });
+
   it('goes on from any leaf', () => {
     const events = madeUp(Array.from({ length: 650 }, (_, i) => (i % 5 === 0 ? 6 : 5)));
     const { done } = build(events);
@@ -186,16 +239,16 @@ describe('the short list', () => {
     const [blob] = build(madeUp(Array.from({ length: 210 }, () => 5))).done;
     expect(readGroup(blob!).rows).toHaveLength(205);
     const short = blob!.slice(0, -171);
-    new DataView(short.buffer).setUint16(17, 204, true);
+    new DataView(short.buffer).setUint16(ROW_COUNT_AT, 204, true);
     expect(() => readGroup(short)).toThrow(/does not fill/);
     expect(() => readGroup(blob!.slice(0, -1))).toThrow();
     const longer = blob!.slice();
     // A row that says it has a sixth leaf.
-    longer[19]! |= 0x80;
+    longer[GROUP_HEADER_BYTES]! |= 0x80;
     expect(readGroup(longer).rows.at(-1)!.firstLeaf).toBe(1_021);
-    longer[19 + 171]! |= 0x80;
-    longer[19 + 2 * 171]! |= 0x80;
-    longer[19 + 3 * 171]! |= 0x80;
+    longer[GROUP_HEADER_BYTES + 171]! |= 0x80;
+    longer[GROUP_HEADER_BYTES + 2 * 171]! |= 0x80;
+    longer[GROUP_HEADER_BYTES + 3 * 171]! |= 0x80;
     expect(() => readGroup(longer)).toThrow(/does not fill/);
   });
 });

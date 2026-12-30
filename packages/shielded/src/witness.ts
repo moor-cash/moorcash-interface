@@ -11,7 +11,7 @@ import type { Address, Hex, PublicClient } from 'viem';
 import { inTurns } from './pace';
 import { POOL_LOGS, RESERVE_LOGS, poolReader } from './rpc';
 import { NodesDisagreeError } from './scanner';
-import type { FullSource, PoolEvent, WitnessedSource } from './scanner';
+import type { FullSource, ListedEvents, PoolEvent, WitnessedSource } from './scanner';
 
 /**
  * What another node tells of some transactions: every event of the pool in each. One it does not have, too old or too
@@ -22,6 +22,8 @@ export type Witness = (transactions: Hex[]) => Promise<ReadonlyMap<Hex, PoolEven
 /** Transactions a witness is asked for in one go, some 12 kB each, and how many times over at once. */
 const ASKED_AT_ONCE = 50;
 const TURNS_AT_ONCE = 3;
+/** The same for what nobody is waiting for. */
+const LATER_AT_ONCE = 2;
 
 /** What one witness gets to answer, and all of them together: a scan waits for this, and its owner for the scan. */
 const PATIENCE_MS = 3_000;
@@ -117,6 +119,8 @@ function within<T>(work: Promise<T>, ms: number): Promise<T> {
 
 /** A transaction that went out without the word of another node. */
 interface Open {
+  /** A list answers for it, so no scan waits while it is asked about. */
+  listed: boolean;
   events: PoolEvent[];
   /** The nodes that can speak to it: all but the one that told it. */
   witnesses: readonly Witness[];
@@ -151,8 +155,11 @@ export function witnessedSource(
   } = {},
 ): WitnessedSource {
   const turn = inTurns(TURNS_AT_ONCE);
+  const laterTurn = inTurns(LATER_AT_ONCE);
   const resting = new Map<Witness, { until: number; times: number }>();
   const open = new Map<Hex, Open>();
+  /** One that a list answers for was told otherwise, and the scan has yet to hear of it. */
+  let isRefused = false;
 
   const isResting = (witness: Witness) => performance.now() < (resting.get(witness)?.until ?? 0);
 
@@ -188,7 +195,11 @@ export function witnessedSource(
   }
 
   /** Some at a time. Returns those that cannot count; the rest is confirmed, or open until someone can speak to it. */
-  async function confirm(told: ReadonlyMap<Hex, PoolEvent[]>, others: readonly Witness[]) {
+  async function confirm(
+    told: ReadonlyMap<Hex, PoolEvent[]>,
+    others: readonly Witness[],
+    inTurn = turn,
+  ) {
     if (others.length === 0) return [];
     const all = [...told];
     const parts: [Hex, PoolEvent[]][][] = [];
@@ -196,7 +207,7 @@ export function witnessedSource(
     const refused: Hex[] = [];
     await Promise.all(
       parts.map(async (part) => {
-        const { left, against, answered } = await turn(() => ask(new Map(part), others));
+        const { left, against, answered } = await inTurn(() => ask(new Map(part), others));
         const now = performance.now();
         for (const [hash, events] of part) {
           if (!left.has(hash)) {
@@ -217,38 +228,65 @@ export function witnessedSource(
             continue;
           }
           const looks = (before?.looks ?? 0) + (answered ? 1 : 0);
+          const listed = before?.listed ?? false;
           const pause = answered
             ? Math.min(ASK_AGAIN_MS * 2 ** (looks - 1), LONGEST_PAUSE_MS)
             : ASK_AGAIN_MS;
-          open.set(hash, { events, witnesses: others, since, askAt: now + pause, looks });
+          open.set(hash, { events, witnesses: others, since, askAt: now + pause, looks, listed });
         }
       }),
     );
     return refused;
   }
 
+  /** The same for what a list answers for, behind the scan's back. `recheck` says how it went. */
+  function confirmLater(told: ReadonlyMap<Hex, PoolEvent[]>, others: readonly Witness[]) {
+    if (others.length === 0) return;
+    const now = performance.now();
+    for (const [hash, events] of told) {
+      const { since = now, looks = 0 } = open.get(hash) ?? {};
+      open.set(hash, {
+        ...{ events, witnesses: others, since, looks },
+        ...{ askAt: Infinity, listed: true },
+      });
+    }
+    void confirm(told, others, laterTurn).then((refused) => (isRefused ||= refused.length > 0));
+  }
+
+  async function readConfirmed(fromBlock: bigint, toBlock: bigint): Promise<PoolEvent[]> {
+    for (let readings = 1; ; readings++) {
+      const events = await source.events(fromBlock, toBlock);
+      const refused = await confirm(byTransaction(events), witnesses(events));
+      if (refused.length === 0) return events;
+      onDispute?.();
+      if (readings === READINGS) throw new NodesDisagreeError();
+      await new Promise((resolve) => setTimeout(resolve, PAUSE_MS));
+    }
+  }
+
   return {
     latestBlock: (from) => source.latestBlock(from),
-    async events(fromBlock, toBlock) {
-      for (let readings = 1; ; readings++) {
-        const events = await source.events(fromBlock, toBlock);
-        const refused = await confirm(byTransaction(events), witnesses(events));
-        if (refused.length === 0) return events;
-        onDispute?.();
-        if (readings === READINGS) throw new NodesDisagreeError();
-        await new Promise((resolve) => setTimeout(resolve, PAUSE_MS));
-      }
+    events: readConfirmed,
+    async listed(fromBlock, toBlock): Promise<ListedEvents> {
+      const events = await source.events(fromBlock, toBlock);
+      const told = byTransaction(events);
+      if ([...told.keys()].some((hash) => disputed.has(hash)))
+        return { events: await readConfirmed(fromBlock, toBlock), askLater: () => undefined };
+      return { events, askLater: () => confirmLater(told, witnesses(events)) };
     },
     async recheck(next) {
       const now = performance.now();
-      const due = new Map<readonly Witness[], Map<Hex, PoolEvent[]>>();
+      const [due, later] = [0, 1].map(() => new Map<readonly Witness[], Map<Hex, PoolEvent[]>>());
       for (const [hash, one] of open) {
         if (one.askAt > now || one.events[0]!.blockNumber >= next) continue;
-        const group = due.get(one.witnesses) ?? new Map<Hex, PoolEvent[]>();
-        due.set(one.witnesses, group.set(hash, one.events));
+        const those = one.listed ? later! : due!;
+        const group = those.get(one.witnesses) ?? new Map<Hex, PoolEvent[]>();
+        those.set(one.witnesses, group.set(hash, one.events));
       }
-      const refused = await Promise.all([...due].map(([others, told]) => confirm(told, others)));
-      if (refused.flat().length === 0) return true;
+      for (const [others, told] of later!) confirmLater(told, others);
+      const refused = await Promise.all([...due!].map(([others, told]) => confirm(told, others)));
+      if (refused.flat().length === 0 && !isRefused) return true;
+      isRefused = false;
       onDispute?.();
       return false;
     },

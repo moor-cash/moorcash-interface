@@ -1,4 +1,5 @@
-import { hexToBytes } from 'viem';
+import { sha256 as hashOf } from '@noble/hashes/sha2';
+import { hexToBytes, numberToBytes } from 'viem';
 
 import { bytesEqual, concatBytes } from './bytes';
 import {
@@ -28,7 +29,7 @@ import type { PoolEvent } from './scanner';
  * The short list of a pool (ADR-0071): a few bytes for each transaction, enough for an account to tell which are its
  * own. It is cut into groups of 1,024 leaves. A group is
  *
- *   first block 8 || last block 8 || leading leaves 1 || rows 2 || the rows
+ *   first block 8 || last block 8 || leading leaves 1 || rows 2 || contents 32 || the rows
  *
  * with numbers little-endian. The leading leaves belong to a transaction of the group before. The blocks are those of the
  * first row, or of that transaction where there is one, and of the last row. A row is a byte for its kind, plus 0x80
@@ -42,11 +43,24 @@ import type { PoolEvent } from './scanner';
  *   passedOn   the first 8 bytes of a one-time address that was paid out
  *
  * Rows are in the order of the log, a transaction at its first output, and lie in the group that is not yet full there. A
- * group takes 4,096 payouts, more than its transactions can need, and leaves out any after those. Two builders that see the
+ * group takes 4,096 payouts, more than its transactions can need, and leaves out any after those.
+ *
+ * The contents answer for everything the group's transactions put into the pool, so that a device can take them from any
+ * node: 32 zero bytes to begin with, and after each transaction the SHA-256 of
+ *
+ *   the contents before || its three nullifiers || for each output: commitment || length of the ciphertext || ciphertext
+ *
+ * where a sixth output has its value and its asset after the commitment, and each number is 32 bytes as in the log.
+ *
+ * Two builders that see the
  * same chain write the same bytes. The relayer has a builder of its own, written from this text.
  */
 export const LIST_VERSION = 1;
-export const GROUP_HEADER_BYTES = 19;
+/** Where a group's header has the number of its rows. */
+export const ROW_COUNT_AT = 17;
+const CONTENTS_AT = 19;
+const CONTENTS_BYTES = 32;
+export const GROUP_HEADER_BYTES = CONTENTS_AT + CONTENTS_BYTES;
 const SIXTH_OUTPUT = 0x80;
 export const LISTED_MARK_BYTES = 4;
 const OUTPUTS = MAIN_OUTPUTS + 1;
@@ -119,7 +133,7 @@ export function readOpenGroup(blob: Uint8Array): ListedGroup {
   const offset = blob[16]!;
   const rows: ListedRow[] = [];
   let [at, end] = [GROUP_HEADER_BYTES, offset];
-  for (let left = view.getUint16(17, true); left > 0; left--) {
+  for (let left = view.getUint16(ROW_COUNT_AT, true); left > 0; left--) {
     const type = blob[at];
     const kind = ROW_KINDS[type! & ~SIXTH_OUTPUT];
     if (kind === undefined) throw new RangeError('a row of the list has an unknown kind');
@@ -215,6 +229,21 @@ export function readGroup(blob: Uint8Array): ListedGroup {
   return group;
 }
 
+const word = (n: bigint | number) => numberToBytes(n, { size: 32 });
+
+function contentsWith(
+  before: Uint8Array,
+  nullifiers: readonly bigint[],
+  outputs: readonly OutputEvent[],
+): Uint8Array {
+  const parts = outputs.flatMap((output) => [
+    word(output.commitment),
+    ...(output.type === 'surplus' ? [word(output.value), word(output.assetId)] : []),
+    ...[word(output.ciphertext.length), output.ciphertext],
+  ]);
+  return hashOf(concatBytes(before, ...nullifiers.map(word), ...parts));
+}
+
 /** Writes the list from the pool's log. It can stop after any block, and another go on from `index` and `open`. */
 export class GroupBuilder {
   #rows: Uint8Array[];
@@ -223,6 +252,7 @@ export class GroupBuilder {
   #end: number;
   #firstBlock: bigint;
   #lastBlock: bigint;
+  #contents: Uint8Array;
 
   constructor(
     /** Of the group that is being filled. */
@@ -236,6 +266,7 @@ export class GroupBuilder {
     this.#end = from?.end ?? 0;
     this.#firstBlock = from?.firstBlock ?? 0n;
     this.#lastBlock = from?.lastBlock ?? 0n;
+    this.#contents = open?.slice(CONTENTS_AT, GROUP_HEADER_BYTES) ?? new Uint8Array(CONTENTS_BYTES);
   }
 
   /** One that takes in the log from this leaf on. The group it lies in comes out without the rows before. */
@@ -257,7 +288,8 @@ export class GroupBuilder {
     view.setBigUint64(0, this.#firstBlock, true);
     view.setBigUint64(8, this.#lastBlock, true);
     view.setUint8(16, this.#offset);
-    view.setUint16(17, this.#rows.length, true);
+    view.setUint16(ROW_COUNT_AT, this.#rows.length, true);
+    header.set(this.#contents, CONTENTS_AT);
     return concatBytes(header, ...this.#rows);
   }
 
@@ -270,7 +302,7 @@ export class GroupBuilder {
       if (outputs.length === 0) return;
       if (nullifiers.length !== 3 || outputs.length < OUTPUTS)
         throw new RangeError('the log has a transaction the list has no row for');
-      done.push(...this.#transaction(rowOf(nullifiers[0]!, outputs), outputs));
+      done.push(...this.#transaction(nullifiers, outputs));
       [nullifiers, outputs] = [[], []];
     };
     for (const event of events) {
@@ -298,17 +330,19 @@ export class GroupBuilder {
     this.#rows.push(row);
   }
 
-  #transaction(row: Uint8Array, outputs: readonly OutputEvent[]): Uint8Array[] {
+  #transaction(nullifiers: readonly bigint[], outputs: readonly OutputEvent[]): Uint8Array[] {
     const [{ blockNumber, leafIndex }] = outputs as [OutputEvent];
     if (leafIndex !== this.leaves)
       throw new RangeError(`leaf ${this.leaves} is missing from the log`);
-    this.#push(row, blockNumber);
+    this.#push(rowOf(nullifiers[0]!, outputs), blockNumber);
+    this.#contents = contentsWith(this.#contents, nullifiers, outputs);
     this.#end += outputs.length;
     if (this.#end < GROUP_LEAVES) return [];
     const full = this.open;
     this.index += 1;
     this.#rows = [];
     this.#payouts = 0;
+    this.#contents = new Uint8Array(CONTENTS_BYTES);
     this.#offset = this.#end -= GROUP_LEAVES;
     [this.#firstBlock, this.#lastBlock] = this.#offset > 0 ? [blockNumber, blockNumber] : [0n, 0n];
     return [full];

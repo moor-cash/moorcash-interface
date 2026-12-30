@@ -142,13 +142,13 @@ export class Pool {
           { ...at, type: 'settled', account: (args.account as string).toLowerCase() as Address },
         ];
       if (!('ciphertext' in args)) return [];
-      return [
-        {
-          ...{ ...at, type: 'commitment', leafIndex: Number(args.leafIndex) },
-          commitment: args.commitment as bigint,
-          ciphertext: Uint8Array.from(Buffer.from((args.ciphertext as string).slice(2), 'hex')),
-        },
-      ];
+      const output = {
+        ...{ ...at, leafIndex: Number(args.leafIndex), commitment: args.commitment as bigint },
+        ciphertext: Uint8Array.from(Buffer.from((args.ciphertext as string).slice(2), 'hex')),
+      };
+      if (eventName === 'NoteCommitted') return [{ ...output, type: 'commitment' }];
+      const { value, assetId } = args as { value: bigint; assetId: bigint };
+      return [{ ...output, type: 'surplus', value, assetId }];
     });
   }
 

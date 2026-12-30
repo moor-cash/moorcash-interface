@@ -141,7 +141,7 @@ async function grow(env: ListEnv, chain: Chain, row: ListRow, tools: Tools): Pro
   return next.groups;
 }
 
-const commitmentOf = (event: PoolEvent) => (event.type === 'commitment' ? [event.commitment] : []);
+const commitmentOf = (event: PoolEvent) => ('commitment' in event ? [event.commitment] : []);
 
 const byPlace = (a: RawLog, b: RawLog) =>
   Number(a.blockNumber) - Number(b.blockNumber) || Number(a.logIndex) - Number(b.logIndex);

@@ -2,8 +2,19 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { concatHex, getAddress, numberToHex } from 'viem';
 import type { Hex } from 'viem';
 
-import { MemoryStore, accountImplementationOf, feeAccountAddress } from '../src/index';
-import type { NodesDisagreeError, PreparedTransaction, ShieldedStore } from '../src/index';
+import {
+  MemoryStore,
+  accountImplementationOf,
+  feeAccountAddress,
+  witnessedSource,
+} from '../src/index';
+import type {
+  FullSource,
+  NodesDisagreeError,
+  PreparedTransaction,
+  ShieldedStore,
+  Witness,
+} from '../src/index';
 import { GROUP_LEAVES } from '../src/note-tree';
 import { readGroup } from '../src/pool-list';
 import { DAI, USDC, WETH, accountOn, usdcAsset } from './fake-chain';
@@ -190,6 +201,37 @@ describe('reading by the short list', { timeout: 60_000 }, () => {
       expect((await store.load())!.notes).toHaveLength(1);
       expect((await store.load())!.list!.groups).toBe(4);
       expect(story((await byList(source, bob, list, { store })).scanner)).toEqual(story(scanner));
+    });
+
+    it('another node that is slow, shows the balance and saves it when that one is through', async () => {
+      const { source, list } = await paidPool();
+      const store = new MemoryStore();
+      let answer!: () => void;
+      const slow = new Promise<void>((resolve) => (answer = resolve));
+      const witness: Witness = async (asked) => {
+        const told = source.log.filter((e) => asked.includes(e.transactionHash!));
+        // What lies after the list is confirmed right away.
+        if (told.some((e) => 'leafIndex' in e && e.leafIndex < 4 * GROUP_LEAVES - 6)) await slow;
+        return new Map(asked.map((h) => [h, told.filter((e) => e.transactionHash === h)]));
+      };
+      const node: FullSource = {
+        ...{ latestBlock: () => source.latestBlock(), pageSize: 1_000_000n },
+        events: (from, to) => source.events(from, to),
+        isKnownRoot: (root) => source.isKnownRoot(root),
+        leafCount: (block) => source.leafCount(block),
+      };
+      const { scanner } = await scan(source, bob, {
+        ...(await listOptions(bob, list)),
+        ...{ source: witnessedSource(node, () => [witness]), store },
+      });
+      expect(scanner.balance(usdcAsset)).toBe(7n);
+      expect(await store.load()).toBeUndefined();
+      answer();
+      await vi.waitFor(async () => {
+        await scanner.sync();
+        expect((await store.load())?.list?.groups).toBe(4);
+      });
+      expect(story(scanner)).toEqual(await inFull(source, bob));
     });
 
     it('a node that another one contradicts later, drops what it gave', async () => {

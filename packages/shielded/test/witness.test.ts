@@ -293,6 +293,82 @@ describe('a source that another node confirms', () => {
     });
   });
 
+  describe('for blocks that a list answers for', () => {
+    const flush = () => vi.advanceTimersByTimeAsync(0);
+    const never = () => vi.fn<Witness>(() => new Promise(() => undefined));
+
+    it('does not wait for the other node, and says that it has yet to confirm them', async () => {
+      const other = never();
+      const source = witnessedSource(reading(history(3)).source, () => [other]);
+      const { events, askLater } = await source.listed(1n, 9n);
+      expect(events).toEqual(history(3));
+      expect(other).not.toHaveBeenCalled();
+      expect(source.unconfirmedFrom).toBeUndefined();
+      askLater();
+      expect(other).toHaveBeenCalledTimes(1);
+      expect(source.unconfirmedFrom).toBe(1n);
+      expect(await source.recheck(10n)).toBe(true);
+    });
+
+    it('is done with them once they are confirmed', async () => {
+      const source = witnessedSource(reading(history(3)).source, () => [knowing(history(3))]);
+      (await source.listed(1n, 9n)).askLater();
+      await flush();
+      expect(source.unconfirmedFrom).toBeUndefined();
+      expect(await source.recheck(10n)).toBe(true);
+    });
+
+    it('says so once when they turn out to be told otherwise, and waits for them from then on', async () => {
+      const onDispute = vi.fn();
+      const { source: node } = reading(wrong());
+      const source = witnessedSource(node, () => [knowing(history(3))], { onDispute });
+      (await source.listed(1n, 9n)).askLater();
+      await flush();
+      expect(await source.recheck(10n)).toBe(false);
+      expect(onDispute).toHaveBeenCalledTimes(1);
+      expect(await source.recheck(10n)).toBe(true);
+      await expect(over(source.listed(1n, 9n))).rejects.toBeInstanceOf(NodesDisagreeError);
+    });
+
+    it('asks a node that was silent again, and keeps no scan waiting for that either', async () => {
+      const other = silent();
+      const source = witnessedSource(reading(history(3)).source, () => [other]);
+      (await source.listed(1n, 9n)).askLater();
+      await vi.advanceTimersByTimeAsync(40_000);
+      expect(source.unconfirmedFrom).toBe(1n);
+      let answer!: () => void;
+      other.mockImplementation(async (asked) => {
+        await new Promise<void>((resolve) => (answer = resolve));
+        return knowing(history(3))(asked);
+      });
+      expect(await source.recheck(10n)).toBe(true);
+      expect(source.unconfirmedFrom).toBe(1n);
+      answer();
+      await flush();
+      expect(source.unconfirmedFrom).toBeUndefined();
+    });
+
+    it('confirms newer blocks meanwhile', async () => {
+      const all = history(900);
+      const node = reading(all).source;
+      const other = vi.fn<Witness>((asked) =>
+        asked.includes(hashOf(900)) ? knowing(all)(asked) : new Promise(() => undefined),
+      );
+      node.events = (from, to) =>
+        Promise.resolve(all.filter((e) => e.blockNumber >= from && e.blockNumber <= to));
+      const source = witnessedSource(node, () => [other]);
+      (await source.listed(1n, 899n)).askLater();
+      expect(await source.events(900n, 900n)).toEqual(payment(900));
+      expect(source.unconfirmedFrom).toBe(1n);
+    });
+
+    it('has nothing left to ask where there is no other node', async () => {
+      const source = witnessedSource(reading(history(3)).source, () => []);
+      (await source.listed(1n, 9n)).askLater();
+      expect(source.unconfirmedFrom).toBeUndefined();
+    });
+  });
+
   it('asks about every transaction, some at a time, and about none where there are none', async () => {
     const other = knowing(history(120));
     await witnessedSource(reading(history(120)).source, () => [other]).events(1n, 200n);

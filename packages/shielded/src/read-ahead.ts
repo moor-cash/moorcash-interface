@@ -163,6 +163,10 @@ export function readAheadSource(
       ]);
       return [...before, ...held, ...after];
     },
+    async listed(from, to) {
+      if (source.listed) return source.listed(from, to);
+      return { events: await source.events(from, to), askLater: () => undefined };
+    },
     recheck: async (next) => (await source.recheck?.(next)) ?? true,
     get unconfirmedFrom() {
       return source.unconfirmedFrom;

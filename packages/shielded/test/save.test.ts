@@ -72,6 +72,25 @@ describe('a save', { timeout: 60_000 }, () => {
     }
   });
 
+  it('that is further than the list, keeps what lies between', async () => {
+    const early = new LongChain();
+    const half = source.log[Math.floor(source.log.length / 2)]!.blockNumber;
+    early.adopt(source.log.filter((e) => e.blockNumber <= half));
+    const shorter = await List.of(early);
+    const saved = (await save.open((await save.seal(state))!))!;
+    const end = Math.floor(early.tree.size / 2 ** GROUP_HEIGHT) * 2 ** GROUP_HEIGHT;
+    expect(saved.notes.some((n) => !n.spent && n.siblings && n.position >= end)).toBe(true);
+    const options = await listOptions(alice, shorter);
+    source.requests.length = 0;
+    const { scanner } = await byList(source, alice, shorter, {
+      ...options,
+      list: { ...options.list, saved: () => Promise.resolve(saved) },
+    });
+    expect(story(scanner)).toEqual(await inFull(source, alice));
+    const owned = saved.notes.filter((note) => !note.spent);
+    for (const { position } of owned) expect(scanner.tree.hasPath(position)).toBe(true);
+  });
+
   it('that is not of this pool, is left aside', async () => {
     const other = new LongChain();
     other.fund(alice, [[9n, usdcAsset]]);

@@ -20,7 +20,7 @@ import type { ListSearch, ListedGroup, SearchedGroup } from './pool-list';
 import { isOutput, packEvents } from './pool-page';
 import { AccountRecords } from './records';
 import type { ScanKernel } from './scan-kernel';
-import type { PoolEventSource } from './scanner';
+import type { ListedEvents, PoolEventSource } from './scanner';
 import type { OwnedNote, ScanState } from './store';
 
 /** The short list as far as both of its builders stand behind it. */
@@ -48,6 +48,9 @@ const FILES_AT_ONCE = 6;
 const GROUPS_AT_ONCE = 4;
 /** Groups read beside those with something of the account's in them. */
 const LEAST_EXTRA = 2;
+/** How often a group is read that is not what the list says, before the list is taken to be wrong: a slip passes. */
+const READINGS = 3;
+const PAUSE_MS = 500;
 
 /** The list is not what it should be (`wrong`), or cannot be had right now. The chain has everything too. */
 export class ListError extends Error {
@@ -174,7 +177,10 @@ export async function readByList(reading: ListReading): Promise<ScanState> {
 
   const records = new AccountRecords(keys, domain);
   records.load(start);
-  for (const { position, commitment, siblings, spent } of records.owned) {
+  for (const note of records.owned) {
+    const { position, commitment, siblings, spent } = note;
+    // Past the list all leaves are read, and the way comes from them.
+    if (position >= tree.size) delete note.siblings;
     if (spent || siblings === undefined || position >= tree.size) continue;
     try {
       tree.hold(position, commitment, fieldsOf(siblings));
@@ -305,8 +311,24 @@ interface LoadedGroup {
   leaves: NoteTree;
 }
 
-/** Reads the blocks of a group from the chain. They have to give the same rows and the same root. */
-async function loadGroup({
+type ToLoad = ListReading & { group: number; blob: Uint8Array; root: bigint };
+
+async function loadGroup(wanted: ToLoad): Promise<LoadedGroup> {
+  for (let readings = 1; ; readings++) {
+    try {
+      return await readFromChain(wanted);
+    } catch (error) {
+      if (!(error instanceof ListError) || readings === READINGS) throw error;
+      await new Promise((resolve) => setTimeout(resolve, PAUSE_MS));
+    }
+  }
+}
+
+/**
+ * Reads the blocks of a group from the chain. They have to give the same rows, the same contents and the same root: then
+ * the builders of the list have seen the same, and one node is enough.
+ */
+async function readFromChain({
   group,
   blob,
   root,
@@ -314,10 +336,19 @@ async function loadGroup({
   pageSize,
   findNotes,
   kernel,
-}: ListReading & { group: number; blob: Uint8Array; root: bigint }): Promise<LoadedGroup> {
+}: ToLoad): Promise<LoadedGroup> {
   const listed = readGroup(blob);
   const { firstBlock, lastBlock } = listed;
-  const events = inLogOrder(await eventsBetween(source, firstBlock, lastBlock, pageSize));
+  const answers: ListedEvents[] = [];
+  const one = {
+    async events(from: bigint, to: bigint) {
+      if (!source.listed) return source.events(from, to);
+      const answer = await source.listed(from, to);
+      answers.push(answer);
+      return answer.events;
+    },
+  };
+  const events = inLogOrder(await eventsBetween(one, firstBlock, lastBlock, pageSize));
   const differs = (cause?: unknown) =>
     new ListError(`group ${group} is not on the chain what the list says`, true, { cause });
   const firstLeaf = events.find(isOutput)?.leafIndex;
@@ -340,5 +371,6 @@ async function loadGroup({
   );
   leaves.append({ leaves: inside, nodes });
   if (leaves.root !== root) throw differs();
+  for (const { askLater } of answers) askLater();
   return { group, listed, page, firstLeaf, leaves };
 }
