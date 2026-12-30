@@ -163,7 +163,7 @@ export function solanaRpc(
       throw new SolanaRpcError(body.error.message ?? method, body.error.code, body.error.data);
     }
     if (!('result' in body)) throw new SolanaNodeError(`${method}: the node gave no result`);
-    return body.result!;
+    return body.result;
   }
 
   /** `lost` hears of every node that may have taken the question without its answer getting here. */
