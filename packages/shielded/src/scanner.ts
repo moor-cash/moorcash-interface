@@ -426,10 +426,20 @@ export class Scanner {
     return scanner;
   }
 
-  /** Takes over what the store holds. The swap at the end is one step, so nobody reads a half-loaded account. */
+  /** Takes over what the store holds, once that is without what another node has contradicted. */
   private async reload(): Promise<void> {
+    if (!this.savesForGood) return this.takeOver(await this.store.load());
+    const { source } = this.options;
+    const refused = source.refused?.() ?? [];
+    if (refused.length > 0) await this.store.refuse(refused);
+    source.heeded?.(refused);
     const state = await this.store.load();
-    if (this.store === this.options.store && !this.isDraft) this.takeUp(state?.unconfirmed);
+    this.takeUp(state?.unconfirmed);
+    this.takeOver(state);
+  }
+
+  /** One step, so nobody reads a half-loaded account. */
+  private takeOver(state: ScanState | undefined): void {
     const mirror = new NoteTree();
     for (const part of state?.tree ?? []) mirror.restore(part);
     for (const { position, commitment, siblings } of state?.notes ?? []) {
@@ -445,10 +455,26 @@ export class Scanner {
     this.changed++;
   }
 
+  /** Whether what this saves is there in a later session. */
+  private get savesForGood(): boolean {
+    return this.store === this.options.store && !this.isDraft;
+  }
+
   /** Has the source go on with what the store is still waiting for. */
   private takeUp(waiting: readonly Unconfirmed[] = []): void {
     this.waiting = waiting;
-    this.options.source.askAbout?.(waiting, () => this.options.onDoubt?.());
+    this.options.source.askAbout?.(waiting, () => this.hearOtherwise());
+  }
+
+  /** Another node has contradicted something that counts, and no scan was waiting for it. */
+  private hearOtherwise(): void {
+    const run = this.last.then(async () => {
+      // The scan that was under way may have dealt with it.
+      if (!this.options.source.refused?.().length) return;
+      await this.takeBack();
+      this.options.onDoubt?.();
+    });
+    this.last = run;
   }
 
   /** Lets the store know what another node has confirmed since. */
@@ -460,16 +486,16 @@ export class Scanner {
   }
 
   /**
-   * Goes back to the store, without what another node has contradicted. Nothing here counts until that is read again:
-   * it can all have been made of the same.
+   * Goes back to the store, without what another node has contradicted. Where that cannot be taken out of it nothing
+   * counts any more: it can all have been made of the same.
    */
   private async takeBack(): Promise<void> {
-    const { source, store } = this.options;
     this.failed = true;
-    this.store = store;
-    const refused = source.refused?.() ?? [];
-    await store.refuse(refused);
-    source.heeded?.(refused);
+    this.store = this.options.store;
+    await this.reload().catch(() => {
+      this.takeOver(undefined);
+      this.failed = true;
+    });
   }
 
   /**
@@ -594,9 +620,8 @@ export class Scanner {
         return { fromBlock, toBlock: last, ...this.foundSince(before) };
       } catch (error) {
         const refused = error instanceof NodesDisagreeError && error.taken;
-        // Where the store keeps it all the same, the source goes on refusing it.
-        if (refused) await this.takeBack().catch(() => undefined);
-        if (this.failed) await this.reload().catch(() => undefined);
+        if (refused) await this.takeBack();
+        else if (this.failed) await this.reload().catch(() => undefined);
         const packed = error instanceof PackedHistoryError;
         // One that did not load may do so the next time.
         if (packed && !error.wrong) usePacked = false;
@@ -1068,11 +1093,20 @@ export class Scanner {
 
   /** The mirror already holds this page; a store that refuses it (another tab saved first) leaves them apart. */
   private async save(update: ScanUpdate): Promise<void> {
-    await this.store.apply(update).catch((error: unknown) => {
+    const unconfirmed = this.savesForGood ? this.notWrittenDown(update.nextBlock) : [];
+    const page = unconfirmed.length > 0 ? { ...update, unconfirmed } : update;
+    await this.store.apply(page).catch((error: unknown) => {
       this.failed = true;
       throw error;
     });
     this.savedBlock = update.nextBlock;
+    if (unconfirmed.length > 0) this.takeUp([...this.waiting, ...unconfirmed]);
+  }
+
+  /** What may be saved without another node's word, and is not in the store as such. */
+  private notWrittenDown(next: bigint): Unconfirmed[] {
+    const all = this.options.source.unconfirmed?.().filter(({ block }) => block < next) ?? [];
+    return without(all, this.waiting) ?? [];
   }
 
   /** Only an empty mirror can skip to the first payment, since later on a forwarder's payout adds no leaf. */

@@ -46,7 +46,10 @@ const PAUSE_MS = 1_000;
 /** Pause before a transaction that another node did not have is asked for again: doubled each time, up to the most. */
 const ASK_AGAIN_MS = 6_000;
 const LONGEST_PAUSE_MS = 2 * 60_000;
-/** A node that still lacks a transaction after this long is taken to have dropped it, not to be behind. */
+/**
+ * A node that still lacks a transaction after this long is taken to have dropped it, not to be behind. Nothing waits for
+ * its word any more. It is no word either, so whether another node tells the same stays open.
+ */
 const BEHIND_MS = 10 * 60_000;
 
 const isMissing = (e: unknown) =>
@@ -135,8 +138,10 @@ interface Open extends Unconfirmed {
   written: boolean;
   /** No scan waits while it is asked about: a list answers for it, or it was written down before. */
   behind: boolean;
-  /** Since when nodes answer that they do not have it. */
+  /** Since when nodes answer that they do not have it, with no silence in between. */
   lackingSince?: number;
+  /** They seem to have dropped it, so what was made of it may be saved. */
+  dropped: boolean;
   askAt: number;
   looks: number;
 }
@@ -247,14 +252,15 @@ export function witnessedSource(
       open.delete(key);
       return true;
     }
-    const lackingSince = before?.lackingSince ?? (answered ? now : undefined);
-    if (answered && now - lackingSince! >= BEHIND_MS) return pass();
+    const lackingSince = answered ? (before?.lackingSince ?? now) : undefined;
+    const dropped =
+      before?.dropped === true || (lackingSince !== undefined && now - lackingSince >= BEHIND_MS);
     const looks = (before?.looks ?? 0) + (answered ? 1 : 0);
-    const pause = answered
-      ? Math.min(ASK_AGAIN_MS * 2 ** (looks - 1), LONGEST_PAUSE_MS)
-      : ASK_AGAIN_MS;
+    const next = Math.min(ASK_AGAIN_MS * 2 ** (looks - 1), LONGEST_PAUSE_MS);
+    const pause = answered ? (dropped ? BEHIND_MS : next) : ASK_AGAIN_MS;
     open.set(key, {
-      ...{ ...one, behind, written: before?.written ?? false, askAt: now + pause, looks },
+      ...{ ...one, written: before?.written ?? false, askAt: now + pause, looks, dropped },
+      behind: behind || dropped,
       ...(lackingSince !== undefined && { lackingSince }),
     });
     return false;
@@ -282,7 +288,7 @@ export function witnessedSource(
   /** The same behind the scan's back. `recheck` says how it went. */
   function confirmLater(told: readonly Unconfirmed[], others: readonly Witness[]) {
     for (const one of told) {
-      const before = open.get(keyOf(one)) ?? { ...one, written: false, looks: 0 };
+      const before = open.get(keyOf(one)) ?? { ...one, written: false, dropped: false, looks: 0 };
       // Not again while the answer is on its way.
       open.set(keyOf(one), { ...before, behind: true, askAt: Infinity });
     }
@@ -346,7 +352,9 @@ export function witnessedSource(
       for (const one of written) {
         const key = keyOf(one);
         if (open.has(key) || refused.has(key) || confirmed.has(key)) continue;
-        open.set(key, { ...one, behind: true, written: true, askAt: now, looks: 0 });
+        // Told otherwise before, it may not count again unasked, not even while a scan goes on.
+        const behind = !disputed.has(one.transaction);
+        open.set(key, { ...one, behind, written: true, dropped: false, askAt: now, looks: 0 });
       }
     },
     told: (written) => written.filter((one) => confirmed.has(keyOf(one))),
@@ -373,7 +381,7 @@ export function witnessedSource(
       return false;
     },
     get unconfirmedFrom() {
-      const loose = [...open.values()].filter(({ written }) => !written);
+      const loose = [...open.values()].filter(({ written, dropped }) => !written && !dropped);
       let first: bigint | undefined;
       for (const { block } of [...refused.values(), ...loose]) {
         if (first === undefined || block < first) first = block;

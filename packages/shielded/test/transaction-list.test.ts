@@ -2,7 +2,12 @@ import { moorPoolAbi } from '@moor/contracts';
 import { getAbiItem, numberToHex, toEventSelector } from 'viem';
 import { describe, expect, it } from 'vitest';
 
-import { LEAF_TOPICS, decodePoolList, encodePoolList, listTransactions } from '../src/transaction-list';
+import {
+  LEAF_TOPICS,
+  decodePoolList,
+  encodePoolList,
+  listTransactions,
+} from '../src/transaction-list';
 import type { ListedTransaction } from '../src/transaction-list';
 
 const hash = (n: number) => numberToHex(n, { size: 32 });

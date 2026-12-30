@@ -1,19 +1,21 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { deriveShieldedKeys, evmChain } from '@moor/shielded';
+import { StoreConflictError, deriveShieldedKeys, evmChain } from '@moor/shielded';
 import type * as Shielded from '@moor/shielded';
 import type { ScannerOptions } from '@moor/shielded';
 import type { PoolChain } from '../src/lib/poolChains';
 import type { PoolHistory } from '../src/private/poolHistory';
 import { openScan } from '../src/private/openScan';
 
-const { opened, deleted, trouble, stored, tree } = vi.hoisted(() => ({
+const { opened, deleted, trouble, failing, stored, tree } = vi.hoisted(() => ({
   stored: { load: vi.fn(), peek: vi.fn() },
   tree: { size: 7 },
   opened: [] as ScannerOptions[],
   deleted: [] as unknown[],
   /** What opening the store fails with, one after another. */
   trouble: [] as Error[],
+  /** The same for the first scan. */
+  failing: [] as Error[],
 }));
 vi.mock('@moor/shielded', async (original) => ({
   ...(await original<typeof Shielded>()),
@@ -29,7 +31,9 @@ vi.mock('@moor/shielded', async (original) => ({
   Scanner: {
     open: (options: ScannerOptions) => {
       opened.push(options);
-      return Promise.resolve({ sync: () => Promise.resolve({}), tree });
+      const error = failing.shift();
+      const sync = () => (error ? Promise.reject(error) : Promise.resolve({}));
+      return Promise.resolve({ sync, tree });
     },
   },
 }));
@@ -41,6 +45,7 @@ const sync = { url: 'https://sync.test', signers: [`0x${'22'.repeat(20)}`] as co
 const chain = { chainId: 4_663, rpc: RPC, pool: POOL, sync } as unknown as PoolChain;
 const notes = { find: vi.fn(), search: vi.fn(), work: vi.fn(), close: vi.fn() };
 
+const onDoubt = vi.fn();
 const open = (of: Partial<PoolChain> = {}, rpcUrl = RPC) =>
   openScan({
     keys,
@@ -50,13 +55,41 @@ const open = (of: Partial<PoolChain> = {}, rpcUrl = RPC) =>
     store: { keys, pool: POOL },
     chain: { ...chain, ...of },
     rpcUrl,
-    onDoubt: () => undefined,
+    onDoubt,
   });
 
 beforeEach(() => {
-  opened.length = deleted.length = trouble.length = 0;
+  opened.length = deleted.length = trouble.length = failing.length = 0;
+  onDoubt.mockClear();
   sessionStorage.clear();
   vi.unstubAllGlobals();
+});
+
+describe('a doubt about the figures', () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  it('is passed on once they are shown, also when it came while they were being opened', async () => {
+    const { show } = await open({ sync: null });
+    opened[0]!.onDoubt!();
+    vi.runAllTimers();
+    expect(onDoubt).not.toHaveBeenCalled();
+    show();
+    vi.runAllTimers();
+    expect(onDoubt).toHaveBeenCalledTimes(1);
+    opened[0]!.onDoubt!();
+    expect(onDoubt).toHaveBeenCalledTimes(2);
+  });
+
+  it('is over with the opening it was about', async () => {
+    failing.push(new StoreConflictError('saved first'));
+    const { show } = await open({ sync: null });
+    expect(opened).toHaveLength(2);
+    opened[0]!.onDoubt!();
+    show();
+    vi.runAllTimers();
+    expect(onDoubt).not.toHaveBeenCalled();
+  });
 });
 
 describe('the server a large pool is read with', () => {

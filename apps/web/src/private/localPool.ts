@@ -619,19 +619,15 @@ export async function openLocalPool(
     prover.terminate();
     notes.close();
   };
-  // Until it is open, the opening itself starts over; after that, whoever shows its figures has to take them down.
-  let doubtful: boolean;
-  const doubt = () => {
-    doubtful = true;
-    if (opened && !closed) onDoubt();
-  };
   // Pages read before the connection went are saved, so each try goes on from there.
-  const { store, scanner, keep } = await untilAnswered(
+  const { store, scanner, keep, show } = await untilAnswered(
     () =>
       openScan({
         ...{ keys, domain: pool.domain, history, notes, chain, rpcUrl },
-        store: { ...storeOptions, onLost: doubt },
-        onDoubt: doubt,
+        store: storeOptions,
+        onDoubt: () => {
+          if (!closed) onDoubt();
+        },
       }),
     { wanted, onMiss: () => onSilent() },
   ).catch((e: unknown) => {
@@ -639,7 +635,6 @@ export async function openLocalPool(
     afterWork(letGo);
     throw e;
   });
-  doubtful = false;
   holdsPayment = () => scanner.notes({ includeSpent: true }).length > 0;
   poolRoot = () => Promise.resolve(scanner.tree.root);
   onRefused = () => scanner.sync();
@@ -1514,8 +1509,7 @@ export async function openLocalPool(
   opened = true;
   void keep();
   onSilent = () => undefined;
-  // Since the scan ended, another tab may have taken the store away. Said once the caller has this pool to close.
-  if (doubtful) setTimeout(doubt);
+  show();
 
   return {
     account,

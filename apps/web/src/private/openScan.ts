@@ -29,9 +29,10 @@ interface Opening {
   domain: bigint;
   history: Pick<PoolHistory, 'source' | 'onSpare'>;
   notes: Pick<ReturnType<typeof workerNoteFinder>, 'find' | 'search' | 'work'>;
-  store: IndexedDbStoreOptions;
+  store: Omit<IndexedDbStoreOptions, 'onLost'>;
   chain: PoolChain;
   rpcUrl: string;
+  /** What this shows may be wrong, or can no longer be brought up to date. Never called before `show`. */
   onDoubt: () => void;
 }
 
@@ -61,7 +62,13 @@ function fromServer({ keys, notes, chain, rpcUrl }: Opening, store: IndexedDbSto
 async function attempt(opening: Opening) {
   const { keys, domain, history, notes, chain, onDoubt } = opening;
   const { source } = history;
-  const store = await IndexedDbStore.open(opening.store);
+  let isShown = false;
+  let isDoubtful = false;
+  const doubt = () => {
+    isDoubtful = true;
+    if (isShown) onDoubt();
+  };
+  const store = await IndexedDbStore.open({ ...opening.store, onLost: doubt });
   try {
     const server = fromServer(opening, store);
     const scanner = await Scanner.open({
@@ -76,13 +83,18 @@ async function attempt(opening: Opening) {
       saveEvery: chain.saveEvery,
       findNotes: notes.find,
       mainDiversifier: mainDiversifierOf(keys),
-      onDoubt,
+      onDoubt: doubt,
       ...(server && { list: server.list }),
     });
     await scanner.sync();
     /** To be called after a scan: keeps the account's save on the server up to date. Never fails. */
     const keep = () => server?.keep(scanner.tree.size) ?? Promise.resolve();
-    return { store, scanner, keep };
+    /** To be called once the figures are shown. A doubt from before is said then too, when there is something to close. */
+    const show = () => {
+      isShown = true;
+      if (isDoubtful) setTimeout(onDoubt);
+    };
+    return { store, scanner, keep, show };
   } catch (e) {
     store.close();
     if (!(e instanceof NodesDisagreeError)) throw e;

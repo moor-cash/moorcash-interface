@@ -177,6 +177,27 @@ describe('a scan that a second node confirms', () => {
     });
   });
 
+  it('saves what the other node goes on lacking, and takes it back when it is told otherwise after all', async () => {
+    const { store, first, second, open, pay, saved } = twoNodes();
+    second.head = pay(5n);
+    first.tells = wrongAt(pay(7n));
+    const { scanner } = await open();
+    for (let i = 0; i < 40; i++) await scan(scanner);
+    expect(scanner.balance(usdcAsset)).toBe(5n);
+    expect((await store.load())!.nextBlock).toBe(second.head + 2n);
+    expect((await store.load())!.unconfirmed!.map((one) => one.block)).toEqual([second.head + 1n]);
+
+    // A later session has the other node again.
+    second.head = 1_000_000n;
+    first.tells = right;
+    const { scanner: later } = await open();
+    await scan(later);
+    await scan(later);
+    expect(later.balance(usdcAsset)).toBe(12n);
+    expect(await saved()).toEqual([5n, 7n]);
+    expect((await store.load())!.unconfirmed).toBeUndefined();
+  });
+
   it('says so when two scans in a row cannot settle what two nodes tell differently', async () => {
     const { first, open, pay } = twoNodes();
     pay(5n);

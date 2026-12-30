@@ -171,6 +171,8 @@ export interface ScanUpdate extends TreePart {
   withdrawals: readonly OpenWithdrawal[];
   /** One-time addresses of earlier withdrawals that were passed on in the page. */
   settled: readonly Address[];
+  /** Transactions in the page that are saved without another node's word. They join those that wait for it. */
+  unconfirmed?: readonly Unconfirmed[];
 }
 
 /** Nullifier -> ExtData.deadline of each note a built transaction holds until the scanner sees it spent. */
@@ -262,6 +264,8 @@ export class MemoryStore implements ShieldedStore {
       withdrawals: [],
     }));
     state.nextBlock = update.nextBlock;
+    if (update.unconfirmed)
+      state.unconfirmed = [...(state.unconfirmed ?? []), ...update.unconfirmed];
     if (update.known === undefined) delete state.known;
     else state.known = update.known;
     const { leaves, nodes, groups } = update;

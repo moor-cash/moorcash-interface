@@ -315,6 +315,28 @@ describe('a source that another node confirms', () => {
       expect(checked.unconfirmedFrom).toBeUndefined();
     });
 
+    it('counts anew once it has said nothing in between', async () => {
+      const { node, checked } = await behind();
+      node.mockImplementation(silent());
+      await scanning(checked, 11 * 60_000);
+      node.mockImplementation(knowing(history(2)));
+      await scanning(checked, 6 * 60_000);
+      expect(checked.unconfirmedFrom).toBe(3n);
+    });
+
+    it('never takes that for its word, and still finds out that it is told otherwise', async () => {
+      const { node, checked } = await behind();
+      const left = structuredClone(checked.unconfirmed());
+      await scanning(checked, 13 * 60_000);
+      expect(checked.unconfirmedFrom).toBeUndefined();
+      expect(checked.told(left)).toEqual([]);
+      expect(checked.unconfirmed()).toEqual(left);
+      const third = payment(3).map(altered.ciphertext);
+      node.mockImplementation(knowing([...history(2), ...third]));
+      await scanning(checked, 13 * 60_000);
+      expect(checked.refused()).toEqual(left);
+    });
+
     it('finds out that it is told otherwise minutes later', async () => {
       const { node, checked } = await behind();
       await scanning(checked, 120_000);
@@ -372,6 +394,17 @@ describe('a source that another node confirms', () => {
       contradicted.heeded(contradicted.refused());
       expect(await contradicted.recheck(10n)).toBe(true);
       expect(contradicted.unconfirmed()).toEqual([]);
+    });
+
+    it('has the scan wait for what was told otherwise before', async () => {
+      const first = witnessedSource(reading(wrong()).source, () => [never()]);
+      (await first.listed(1n, 9n)).askLater();
+      const left = structuredClone(first.unconfirmed());
+      const disputed = new Set([hashOf(2)]);
+      const next = witnessedSource(reading(history(3)).source, () => [silent()], { disputed });
+      next.askAbout(left);
+      expect(await over(next.recheck(10n))).toBe(false);
+      expect(next.refused()).toEqual([left[1]]);
     });
 
     it('keeps what was left to ask where there is nobody to ask', async () => {

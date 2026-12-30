@@ -616,6 +616,41 @@ describe('IndexedDbStore', () => {
     await expect(tabB.apply(next)).rejects.toThrow(StoreConflictError);
   });
 
+  it.each(['thrown away and begun again', 'put another one in its place'])(
+    'refuses the next page of a tab when another one has %s, also when that goes just as far',
+    async (how) => {
+      const indexedDB = new IDBFactory();
+      const waiting = { transaction: '0x1a', block: 1n, story: '0x1b' } as const;
+      const [tabA, tabB] = [await open(indexedDB), await open(indexedDB)];
+      const page = { ...EMPTY_UPDATE, nextBlock: 9n, leaves: fieldBytes([1n]) };
+      await tabA.apply({ ...page, unconfirmed: [waiting] });
+      const state = (await tabB.load())!;
+      if (how.startsWith('put')) await tabA.replace(state);
+      else {
+        await tabA.refuse([waiting]);
+        await tabA.apply(page);
+      }
+      const next = { ...EMPTY_UPDATE, nextBlock: 10n, leaves: fieldBytes([2n]) };
+      await expect(tabB.apply(next)).rejects.toThrow(StoreConflictError);
+      await tabB.load();
+      await tabB.apply(next);
+      await tabB.apply({ ...next, nextBlock: 11n });
+      expect((await tabB.load())!.nextBlock).toBe(11n);
+    },
+  );
+
+  it('writes down with a page what another node has yet to confirm of it', async () => {
+    const indexedDB = new IDBFactory();
+    const of = (n: number) =>
+      ({ transaction: `0x${n}a`, block: BigInt(n), story: `0x${n}b` }) as const;
+    for (const store of [new MemoryStore(), await open(indexedDB)]) {
+      await store.apply({ ...EMPTY_UPDATE, nextBlock: 2n, unconfirmed: [of(1)] });
+      await store.apply({ ...EMPTY_UPDATE, nextBlock: 3n });
+      await store.apply({ ...EMPTY_UPDATE, nextBlock: 5n, unconfirmed: [of(3), of(4)] });
+      expect((await store.load())!.unconfirmed).toEqual([of(1), of(3), of(4)]);
+    }
+  });
+
   it('refuses a saved scan from a chain that was restarted, and starts clean once it is deleted', async () => {
     const indexedDB = new IDBFactory();
     const { store } = await scenario(indexedDB);

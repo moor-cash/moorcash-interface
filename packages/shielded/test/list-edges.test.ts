@@ -4,6 +4,7 @@ import { concatHex, getAddress, numberToHex } from 'viem';
 import type { Hex } from 'viem';
 
 import {
+  NodesDisagreeError,
   IndexedDbStore,
   MemoryStore,
   accountImplementationOf,
@@ -12,7 +13,6 @@ import {
 } from '../src/index';
 import type {
   FullSource,
-  NodesDisagreeError,
   PoolEvent,
   PreparedTransaction,
   ScannerOptions,
@@ -366,7 +366,9 @@ describe('reading by the short list', { timeout: 60_000 }, () => {
       const { scanner } = await session(store);
       expect(scanner.balance(usdcAsset)).toBe(7n);
       answer();
-      await vi.waitFor(() => expect(scanner.sync()).rejects.toMatchObject({ taken: true }), 20_000);
+      await vi.waitFor(() => expect(scanner.notes()).toEqual([]), 20_000);
+      expect(await store.load()).toBeUndefined();
+      await expect(scanner.sync()).rejects.toBeInstanceOf(NodesDisagreeError);
       expect(scanner.notes()).toEqual([]);
       expect(await store.load()).toBeUndefined();
     });
@@ -481,8 +483,27 @@ describe('reading by the short list', { timeout: 60_000 }, () => {
         const onDoubt = vi.fn();
         const { scanner } = await session(telling(wrongly), { store, onDoubt });
         await vi.waitFor(() => expect(onDoubt).toHaveBeenCalled());
-        await expect(scanner.sync()).rejects.toMatchObject({ taken: true });
+        expect(scanner.notes()).toEqual([]);
+        await expect(scanner.sync()).rejects.toThrow('the disk is gone');
+        expect(scanner.notes()).toEqual([]);
         expect((await store.load())!.unconfirmed).toEqual(waiting);
+      });
+
+      it('has emptied the store by the time it says so', async () => {
+        const { open, session, telling } = await saved();
+        const store = await open();
+        const order: string[] = [];
+        const refuse = store.refuse.bind(store);
+        vi.spyOn(store, 'refuse').mockImplementation(async (told) => {
+          await refuse(told);
+          order.push('emptied');
+        });
+        const onDoubt = vi.fn(() => void order.push('said'));
+        const { scanner } = await session(telling(wrongly), { store, onDoubt });
+        await vi.waitFor(() => expect(onDoubt).toHaveBeenCalled());
+        expect(order).toEqual(['emptied', 'said']);
+        expect(await store.load()).toBeUndefined();
+        expect(scanner.notes()).toEqual([]);
       });
     });
 

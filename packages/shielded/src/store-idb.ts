@@ -166,6 +166,8 @@ interface Scan {
   leafCount: number;
   known?: number;
   list?: ListStamp;
+  /** Random, and new each time this is begun anew. Absent in what earlier versions saved. */
+  mark?: string;
 }
 
 /** Whole groups the store has only the roots of, in the place of their leaves. */
@@ -476,9 +478,11 @@ export class IndexedDbStore implements ShieldedStore {
     // the store; writing on top of them would leave overlapping leaf chunks. Same transaction, so nothing slips in.
     const stored = await request<unknown>(tx.objectStore(META).get('scan'));
     const current = stored === undefined ? undefined : decodeScan(this.open(META, 'scan', stored));
+    // One that was begun anew since can go just as far, and what this tab goes on from was thrown away with the old one.
     if (
       current?.nextBlock !== this.scan?.nextBlock ||
-      current?.leafCount !== this.scan?.leafCount
+      current?.leafCount !== this.scan?.leafCount ||
+      current?.mark !== this.scan?.mark
     ) {
       tx.abort();
       throw new StoreConflictError('the store was updated in another tab; load it again');
@@ -488,17 +492,28 @@ export class IndexedDbStore implements ShieldedStore {
       this.clear(tx);
       this.putUnconfirmed(tx, unconfirmed);
     }
+    const added = updates.flatMap((update) => update.unconfirmed ?? []);
+    if (added.length > 0) {
+      const record = await request<unknown>(tx.objectStore(META).get('unconfirmed'));
+      const waiting = record === undefined ? [] : this.openUnconfirmed(record);
+      this.putUnconfirmed(tx, [...waiting, ...added]);
+    }
+    const mark = (fresh ? undefined : this.scan?.mark) ?? toHex(randomBytes(16));
     let scan: Scan = { nextBlock: 0n, leafCount: fresh ? 0 : (this.scan?.leafCount ?? 0) };
     for (const update of updates) {
       const { nextBlock, known } = update;
-      const added = leavesIn(update);
-      if (added > 0) {
+      const count = leavesIn(update);
+      if (count > 0) {
         const { leaves, groups } = update;
         tx.objectStore(LEAVES).put(groups ? { groups } : leaves, scan.leafCount);
         tx.objectStore(NODES).put(update.nodes, scan.leafCount);
       }
-      const leafCount = scan.leafCount + added;
-      scan = { nextBlock, leafCount, ...(known !== undefined && { known }), ...(list && { list }) };
+      const leafCount = scan.leafCount + count;
+      scan = {
+        ...{ nextBlock, leafCount, mark },
+        ...(known !== undefined && { known }),
+        ...(list && { list }),
+      };
       this.putRecords(tx, update);
     }
     tx.objectStore(META).put(this.seal(META, 'scan', encodeScan(scan)), 'scan');
@@ -676,6 +691,7 @@ function decodeScan(plaintext: Uint8Array): Scan {
     leafCount: Number(v.leafCount),
     ...(v.known !== undefined && { known: Number(v.known) }),
     ...(v.list !== undefined && { list: decodeStamp(v.list as Fields) }),
+    ...(v.mark !== undefined && { mark: v.mark as string }),
   };
 }
 
