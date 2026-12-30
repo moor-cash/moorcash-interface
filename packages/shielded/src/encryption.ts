@@ -123,6 +123,10 @@ export function noteKeyOf(epk: Uint8Array, ivk: bigint): Uint8Array | undefined 
   return shared && noteKey(shared, epk);
 }
 
+/** The first byte of a note's encrypted part, which this key makes of the version every note begins with. */
+export const firstSealedByte = (key: Uint8Array): number =>
+  chacha20poly1305(key, NONCE).encrypt(Uint8Array.of(NOTE_PLAINTEXT_VERSION))[0]!;
+
 /** The ciphertext with the key its recipient opens it with. */
 export function sealNote(params: EncryptNoteParams): { ciphertext: Uint8Array; key: Uint8Array } {
   const { note, recipient, domain, ovk } = params;

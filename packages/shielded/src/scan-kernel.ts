@@ -11,22 +11,23 @@ import {
 
 import { bytesEqual, concatBytes } from './bytes';
 import { evmChain } from './chain';
-import { encryptNote, isEncryptedTo, isSentBy } from './encryption';
+import { encryptNote, isEncryptedTo, isSentBy, sealNote } from './encryption';
 import { FIELD_BYTES, fieldAt, fieldBytes } from './field-bytes';
 import { deriveShieldedKeys, newPaymentAddress } from './keys';
 import type { ViewingKeys } from './keys';
 import { breather } from './pace';
-import { OUTPUT_BYTES } from './pool-page';
-
-/** An output opens for its recipient, or for its sender. */
-export const RECEIVED = 1;
-export const SENT = 2;
+import { ownMarkKey, withMarks } from './marks';
+import type { MarkKind } from './marks';
+import { GROUP_HEADER_BYTES, readOpenGroup, rowOf, waysOf } from './pool-list';
+import { OUTPUT_BYTES, RECEIVED, SENT } from './pool-page';
 
 export type FinderKeys = Pick<ViewingKeys, 'ivk' | 'ovk'>;
 
 export interface ScanKernel {
   /** The ways each output opens with these keys: RECEIVED, SENT, both added up, or 0. OUTPUT_BYTES each. */
   find(keys: FinderKeys, outputs: Uint8Array): Uint8Array | Promise<Uint8Array>;
+  /** The ways each row of a group of the short list (pool-list.ts) is an account's own, in the same manner. */
+  search(keys: FinderKeys, group: Uint8Array): Uint8Array | Promise<Uint8Array>;
   /** Hashes a row of tree nodes at `level` two and two. */
   parents(level: number, nodes: Uint8Array): Uint8Array | Promise<Uint8Array>;
 }
@@ -42,6 +43,16 @@ export const slowKernel: ScanKernel = {
       found[i] =
         (isEncryptedTo(ciphertext, ivk) ? RECEIVED : 0) |
         (isSentBy(ciphertext, ovk, fieldAt(output, 0)) ? SENT : 0);
+      await pause();
+    }
+    return found;
+  },
+  async search(keys, group) {
+    const pause = breather();
+    const { rows } = readOpenGroup(group);
+    const found = new Uint8Array(rows.length);
+    for (const [i, row] of rows.entries()) {
+      found[i] = waysOf(row, keys);
       await pause();
     }
     return found;
@@ -63,6 +74,7 @@ interface Exports {
   allocate(size: number): number;
   release(at: number, size: number): void;
   find(keys: number, outputs: number, count: number, out: number): void;
+  search(keys: number, rows: number, size: number, count: number, out: number): number;
   hasher(constants: number): number;
   parents(hasher: number, level: number, nodes: number, count: number, out: number): number;
 }
@@ -90,6 +102,17 @@ class CompiledKernel implements ScanKernel {
     return this.#run([keys, outputs], count, (key, at, out) =>
       this.#wasm.find(key, at, count, out),
     );
+  }
+
+  search({ ivk, ovk }: FinderKeys, group: Uint8Array): Uint8Array {
+    const keys = concatBytes(fieldBytes([ivk]), ownMarkKey(ovk));
+    const rows = group.subarray(GROUP_HEADER_BYTES);
+    const count = group[GROUP_HEADER_BYTES - 2]! | (group[GROUP_HEADER_BYTES - 1]! << 8);
+    return this.#run([keys, rows], count, (key, at, out) => {
+      if (this.#wasm.search(key, at, rows.length, count, out) === 0) {
+        throw new RangeError('a group of the list has a wrong length');
+      }
+    });
   }
 
   parents(level: number, nodes: Uint8Array): Uint8Array {
@@ -125,12 +148,42 @@ class CompiledKernel implements ScanKernel {
   }
 }
 
+const madeUpKeys = () =>
+  [1, 2].map((seed) => deriveShieldedKeys(new Uint8Array(64).fill(seed), evmChain(1n)));
+
+/** A group with a row of each kind the search tells apart: sent by an account, paying it, wide, and neither. */
+function sampleRows() {
+  const [own, other] = madeUpKeys();
+  const domain = domainValue(1, 1n, new Uint8Array(32));
+  const row = (nullifier: bigint, from: ViewingKeys, to: ViewingKeys[], kind: MarkKind) => {
+    const sealed = to.map((keys, i) => {
+      const recipient = newPaymentAddress(keys);
+      const rho = outputRho([nullifier, 2n, 3n], i);
+      const rseed = new Uint8Array(32).fill(i);
+      const note = { value: 1n, assetId: 2n, owner: recipient.ownerD, rho, rseed, label: 3n };
+      return sealNote({ note, recipient, domain, ovk: from.ovk });
+    });
+    const ciphertexts = withMarks(sealed, { ovk: from.ovk, nullifier, kind });
+    return rowOf(
+      nullifier,
+      ciphertexts.map((ciphertext) => ({ ciphertext })),
+    );
+  };
+  const [us, them] = [own!, other!];
+  const rows = [
+    row(1n, us, [us, us, us, us, us], 'own'),
+    row(2n, them, [us, them, them, them, them], 'payment'),
+    row(3n, them, [them, them, them, us, them], 'wide'),
+    row(4n, them, [them, us, them, them, them], 'payment'),
+  ];
+  const header = new Uint8Array(GROUP_HEADER_BYTES);
+  header[GROUP_HEADER_BYTES - 2] = rows.length;
+  return { keys: us, group: concatBytes(header, ...rows) };
+}
+
 /** Outputs to and from an account made up for the purpose, and one that is not its own. */
 function sample() {
-  const chain = evmChain(1n);
-  const [own, other] = [1, 2].map((seed) =>
-    deriveShieldedKeys(new Uint8Array(64).fill(seed), chain),
-  );
+  const [own, other] = madeUpKeys();
   const domain = domainValue(1, 1n, new Uint8Array(32));
   const outputs = [
     { to: own!, from: other! },
@@ -159,8 +212,10 @@ export async function loadScanKernel(wasm: BufferSource): Promise<ScanKernel> {
   const kernel = new CompiledKernel(instance);
   const { keys, outputs } = sample();
   const nodes = fieldBytes([1n, 2n, 3n, 4n]);
+  const rows = sampleRows();
   const right =
     bytesEqual(kernel.find(keys, outputs), Uint8Array.of(RECEIVED, SENT, RECEIVED | SENT, 0)) &&
+    bytesEqual(kernel.search(rows.keys, rows.group), Uint8Array.of(SENT, RECEIVED, RECEIVED, 0)) &&
     bytesEqual(kernel.parents(7, nodes), fieldBytes([hashNode(7, 1n, 2n), hashNode(7, 3n, 4n)]));
   if (!right) throw new Error('the kernel does not compute what it should');
   return kernel;

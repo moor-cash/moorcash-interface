@@ -9,7 +9,8 @@ import type { PoolEvent } from '../src/index';
 import { findIn } from '../src/note-finder';
 import type { FoundPage } from '../src/note-finder';
 import { OUTPUT_BYTES, packEvents, unpackEvents } from '../src/pool-page';
-import { RECEIVED, SENT, loadScanKernel, slowKernel } from '../src/scan-kernel';
+import { RECEIVED, SENT } from '../src/pool-page';
+import { loadScanKernel, slowKernel } from '../src/scan-kernel';
 import type { ScanKernel } from '../src/scan-kernel';
 import { DAI, FakeChain, USDC, chain, feeAsset, usdcAsset } from './fake-chain';
 

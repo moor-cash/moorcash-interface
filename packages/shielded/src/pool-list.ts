@@ -1,0 +1,262 @@
+import { hexToBytes } from 'viem';
+
+import { bytesEqual, concatBytes } from './bytes';
+import { CIPHERTEXT_BYTES, EPK_BYTES, firstSealedByte, noteKeyOf } from './encryption';
+import type { ViewingKeys } from './keys';
+import {
+  CHECK_BYTES,
+  MAIN_OUTPUTS,
+  SALT_BYTES,
+  ownMark,
+  ownMarkKey,
+  readMarks,
+  saltOf,
+  seesCheck,
+} from './marks';
+import { GROUP_LEAVES } from './note-tree';
+import { RECEIVED, SENT, isOutput } from './pool-page';
+import type { PoolEvent } from './scanner';
+
+/**
+ * The short list of a pool (ADR-0071): a few bytes for each transaction, enough for an account to tell which are its
+ * own. It is cut into groups of 1,024 leaves. A group is
+ *
+ *   first block 8 || last block 8 || leading leaves 1 || rows 2 || the rows
+ *
+ * with numbers little-endian, the blocks those of the first and last transaction with a leaf in it, and the leading leaves
+ * the ones that belong to a transaction of the group before. A row is a byte for its kind, plus 0x80 when the
+ * transaction has a sixth output, and then
+ *
+ *   own        salt 8 || own mark 4
+ *   payment    salt 8 || own mark 4 || ephemeral key and check of output 0, 32 || 3
+ *   wide       salt 8 || own mark 4 || ephemeral keys and checks of outputs 0 to 3
+ *   unmarked   ephemeral key and first byte after it of outputs 0 to 4
+ *   passedOn   the first 8 bytes of a one-time address that was paid out
+ *
+ * Rows are in the order of the log, a transaction at its first output, and lie in the group that is not yet full there. Two
+ * builders that see the same chain write the same bytes. The relayer has a builder of its own, written from this text.
+ */
+export const LIST_VERSION = 1;
+export const GROUP_HEADER_BYTES = 19;
+const SIXTH_OUTPUT = 0x80;
+export const LISTED_MARK_BYTES = 4;
+const OUTPUTS = MAIN_OUTPUTS + 1;
+export const PAYOUT_BYTES = 8;
+
+export const ROW_KINDS = ['own', 'payment', 'wide', 'unmarked', 'passedOn'] as const;
+export type RowKind = (typeof ROW_KINDS)[number];
+const MARK_AND_SALT = SALT_BYTES + LISTED_MARK_BYTES;
+const ROW_BYTES: Record<RowKind, number> = {
+  own: MARK_AND_SALT,
+  payment: MARK_AND_SALT + EPK_BYTES + CHECK_BYTES,
+  wide: MARK_AND_SALT + MAIN_OUTPUTS * (EPK_BYTES + CHECK_BYTES),
+  unmarked: OUTPUTS * (EPK_BYTES + 1),
+  passedOn: PAYOUT_BYTES,
+};
+
+type OutputEvent = Extract<PoolEvent, { ciphertext: Uint8Array }>;
+
+/** One of another length opens for nobody. */
+const wellFormed = ({ ciphertext }: Pick<OutputEvent, 'ciphertext'>) =>
+  ciphertext.length === CIPHERTEXT_BYTES ? ciphertext : new Uint8Array(CIPHERTEXT_BYTES);
+
+/** The row of a transaction with this first nullifier and these outputs. */
+export function rowOf(
+  nullifier: bigint,
+  outputs: readonly Pick<OutputEvent, 'ciphertext'>[],
+): Uint8Array {
+  const ciphertexts = outputs.slice(0, OUTPUTS).map(wellFormed);
+  const marks = readMarks(nullifier, ciphertexts);
+  const kind: RowKind = marks?.kind ?? 'unmarked';
+  const sixth = outputs.length > OUTPUTS ? SIXTH_OUTPUT : 0;
+  const type = Uint8Array.of(ROW_KINDS.indexOf(kind) | sixth);
+  if (marks === undefined) {
+    return concatBytes(type, ...ciphertexts.map((c) => c.subarray(0, EPK_BYTES + 1)));
+  }
+  const checked = { own: 0, payment: 1, wide: MAIN_OUTPUTS }[marks.kind];
+  return concatBytes(
+    ...[type, saltOf(nullifier), marks.own.subarray(0, LISTED_MARK_BYTES)],
+    ...marks.checks
+      .slice(0, checked)
+      .flatMap((check, slot) => [ciphertexts[slot]!.subarray(0, EPK_BYTES), check]),
+  );
+}
+
+export interface ListedRow {
+  kind: RowKind;
+  /** Counted from the group's first leaf; a payout has that of the next transaction. */
+  firstLeaf: number;
+  outputs: number;
+  /** All of it, its first byte included. */
+  bytes: Uint8Array;
+}
+
+export interface ListedGroup {
+  firstBlock: bigint;
+  lastBlock: bigint;
+  offset: number;
+  rows: ListedRow[];
+  /** The leaf after the last row's, which in a full group is one of the next. */
+  end: number;
+}
+
+export function readOpenGroup(blob: Uint8Array): ListedGroup {
+  const view = new DataView(blob.buffer, blob.byteOffset, blob.byteLength);
+  const offset = blob[16]!;
+  const rows: ListedRow[] = [];
+  let [at, end] = [GROUP_HEADER_BYTES, offset];
+  for (let left = view.getUint16(17, true); left > 0; left--) {
+    const type = blob[at];
+    const kind = ROW_KINDS[type! & ~SIXTH_OUTPUT];
+    if (kind === undefined) throw new RangeError('a row of the list has an unknown kind');
+    const outputs = kind === 'passedOn' ? 0 : type! & SIXTH_OUTPUT ? OUTPUTS + 1 : OUTPUTS;
+    const bytes = blob.subarray(at, (at += 1 + ROW_BYTES[kind]));
+    rows.push({ kind, firstLeaf: end, outputs, bytes });
+    end += outputs;
+  }
+  if (at !== blob.length) throw new RangeError('a group of the list has a wrong length');
+  const [firstBlock, lastBlock] = [view.getBigUint64(0, true), view.getBigUint64(8, true)];
+  return { firstBlock, lastBlock, offset, rows, end };
+}
+
+/**
+ * The ways a row is this account's: it holds the account's own mark, one of its outputs is for the account, or both. The
+ * compiled kernel does the same.
+ */
+export function waysOf(row: ListedRow, { ivk, ovk }: Pick<ViewingKeys, 'ivk' | 'ovk'>): number {
+  const { kind, bytes } = row;
+  if (kind === 'passedOn') return 0;
+  const outputs = bytes.subarray(kind === 'unmarked' ? 1 : 1 + MARK_AND_SALT);
+  const each = EPK_BYTES + (kind === 'unmarked' ? 1 : CHECK_BYTES);
+  const at = (slot: number) => outputs.subarray(slot * each, (slot + 1) * each);
+  const slots = Array.from({ length: outputs.length / each }, (_, slot) => slot);
+  if (kind === 'unmarked') {
+    const isOurs = slots.some((slot) => {
+      const key = noteKeyOf(at(slot).subarray(0, EPK_BYTES), ivk);
+      return key !== undefined && firstSealedByte(key) === at(slot)[EPK_BYTES];
+    });
+    return isOurs ? RECEIVED : 0;
+  }
+  const salt = bytes.subarray(1, 1 + SALT_BYTES);
+  const mark = ownMark(ownMarkKey(ovk), salt).subarray(0, LISTED_MARK_BYTES);
+  const received = slots.some((slot) => {
+    const [epk, check] = [at(slot).subarray(0, EPK_BYTES), at(slot).subarray(EPK_BYTES)];
+    return seesCheck(ivk, { epk, salt, slot, check });
+  });
+  const sent = bytesEqual(mark, bytes.subarray(1 + SALT_BYTES, 1 + MARK_AND_SALT));
+  return (sent ? SENT : 0) | (received ? RECEIVED : 0);
+}
+
+/** Throws when the rows do not fill the group exactly. */
+export function readGroup(blob: Uint8Array): ListedGroup {
+  const group = readOpenGroup(blob);
+  const last = group.rows.at(-1);
+  if (group.end < GROUP_LEAVES || last === undefined || last.firstLeaf >= GROUP_LEAVES) {
+    throw new RangeError('a group of the list does not fill its leaves');
+  }
+  return group;
+}
+
+/** Writes the list from the pool's log. It can stop after any block, and another go on from `index` and `open`. */
+export class GroupBuilder {
+  #rows: Uint8Array[];
+  #offset: number;
+  #end: number;
+  #firstBlock: bigint;
+  #lastBlock: bigint;
+
+  constructor(
+    /** Of the group that is being filled. */
+    public index = 0,
+    open?: Uint8Array,
+  ) {
+    const from = open && readOpenGroup(open);
+    this.#rows = from ? from.rows.map(({ bytes }) => bytes) : [];
+    this.#offset = from?.offset ?? 0;
+    this.#end = from?.end ?? 0;
+    this.#firstBlock = from?.firstBlock ?? 0n;
+    this.#lastBlock = from?.lastBlock ?? 0n;
+  }
+
+  /** Leaves of the pool up to here. */
+  get leaves(): number {
+    return this.index * GROUP_LEAVES + this.#end;
+  }
+
+  /** The group being filled, with what it has. */
+  get open(): Uint8Array {
+    const header = new Uint8Array(GROUP_HEADER_BYTES);
+    const view = new DataView(header.buffer);
+    view.setBigUint64(0, this.#firstBlock, true);
+    view.setBigUint64(8, this.#lastBlock, true);
+    view.setUint8(16, this.#offset);
+    view.setUint16(17, this.#rows.length, true);
+    return concatBytes(header, ...this.#rows);
+  }
+
+  /** Takes in whole blocks that follow the last ones, and returns the groups they fill. */
+  add(events: readonly PoolEvent[]): Uint8Array[] {
+    const done: Uint8Array[] = [];
+    let nullifiers: bigint[] = [];
+    let outputs: OutputEvent[] = [];
+    const flush = () => {
+      if (outputs.length === 0) return;
+      if (nullifiers.length !== 3 || outputs.length < OUTPUTS)
+        throw new RangeError('the log has a transaction the list has no row for');
+      done.push(...this.#transaction(rowOf(nullifiers[0]!, outputs), outputs));
+      [nullifiers, outputs] = [[], []];
+    };
+    for (const event of events) {
+      if (isOutput(event)) {
+        outputs.push(event);
+        continue;
+      }
+      flush();
+      if (event.type === 'nullifier') nullifiers.push(event.nullifier);
+      if (event.type === 'settled') {
+        const type = Uint8Array.of(ROW_KINDS.indexOf('passedOn'));
+        this.#rows.push(concatBytes(type, hexToBytes(event.account).subarray(0, PAYOUT_BYTES)));
+      }
+    }
+    flush();
+    if (nullifiers.length > 0) throw new RangeError('the log ends inside a transaction');
+    return done;
+  }
+
+  #transaction(row: Uint8Array, outputs: readonly OutputEvent[]): Uint8Array[] {
+    const [{ blockNumber, leafIndex }] = outputs as [OutputEvent];
+    if (leafIndex !== this.leaves)
+      throw new RangeError(`leaf ${this.leaves} is missing from the log`);
+    if (this.#end === 0) this.#firstBlock = blockNumber;
+    this.#lastBlock = blockNumber;
+    this.#rows.push(row);
+    this.#end += outputs.length;
+    if (this.#end < GROUP_LEAVES) return [];
+    const full = this.open;
+    this.index += 1;
+    this.#rows = [];
+    this.#offset = this.#end -= GROUP_LEAVES;
+    [this.#firstBlock, this.#lastBlock] = this.#offset > 0 ? [blockNumber, blockNumber] : [0n, 0n];
+    return [full];
+  }
+}
+
+/** So many groups are hashed together. */
+export const PIECE_GROUPS = 16;
+
+const sha256 = async (bytes: Uint8Array) =>
+  new Uint8Array(await crypto.subtle.digest('SHA-256', bytes as BufferSource));
+
+/** The hash of each sixteen groups, from the first of a piece on; the last piece may have fewer. */
+export function piecesOf(groups: readonly Uint8Array[]): Promise<Uint8Array[]> {
+  const count = Math.ceil(groups.length / PIECE_GROUPS);
+  return Promise.all(
+    Array.from({ length: count }, (_, i) =>
+      sha256(concatBytes(...groups.slice(i * PIECE_GROUPS, (i + 1) * PIECE_GROUPS))),
+    ),
+  );
+}
+
+/** What two builders have to agree on. */
+export const listDigest = (pieces: readonly Uint8Array[]): Promise<Uint8Array> =>
+  sha256(concatBytes(...pieces));

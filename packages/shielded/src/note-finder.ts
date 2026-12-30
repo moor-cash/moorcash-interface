@@ -2,8 +2,8 @@ import { TREE_DEPTH } from '@moor/circuits';
 
 import { FIELD_BYTES, fieldBytes } from './field-bytes';
 import { nodesOver } from './note-tree';
-import { OUTPUT_BYTES, isOutput, unpackEvents } from './pool-page';
-import { RECEIVED, slowKernel } from './scan-kernel';
+import { OUTPUT_BYTES, RECEIVED, isOutput, unpackEvents } from './pool-page';
+import { slowKernel } from './scan-kernel';
 import type { FinderKeys, ScanKernel } from './scan-kernel';
 import type { PoolEvent } from './scanner';
 

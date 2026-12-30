@@ -9,6 +9,7 @@ mod curve_field;
 #[path = "../../prover/src/field.rs"]
 mod field;
 mod ristretto;
+mod rows;
 mod seal;
 #[allow(dead_code)]
 #[path = "../../prover/src/simd.rs"]
@@ -72,6 +73,17 @@ fn find_in(keys: &[u8; 64], outputs: &[u8], out: &mut [u8]) {
             *out = if received { RECEIVED } else { 0 } | if sent { SENT } else { 0 };
         }
     }
+}
+
+/// Writes for each of `count` rows of the short list the ways it is an account's own. `keys` holds the incoming viewing key as
+/// above, then the key of the own marks. False when the rows are malformed.
+///
+/// # Safety
+/// `keys` holds 64 bytes, `rows` `size`, and `out` has room for `count`.
+#[no_mangle]
+pub unsafe extern "C" fn search(keys: *const [u8; 64], rows: *const u8, size: usize, count: usize, out: *mut u8) -> bool {
+    let out = slice::from_raw_parts_mut(out, count);
+    rows::search(&*keys, slice::from_raw_parts(rows, size), out).is_some()
 }
 
 fn encoding(bytes: &[u8]) -> Encoding {

@@ -9,6 +9,10 @@ import type { PoolEvent } from './scanner';
 /** An output as the kernel takes it: its commitment, then its ciphertext. */
 export const OUTPUT_BYTES = FIELD_BYTES + CIPHERTEXT_BYTES;
 
+/** An output opens for its recipient, or for its sender. */
+export const RECEIVED = 1;
+export const SENT = 2;
+
 type OutputEvent = Extract<PoolEvent, { type: 'commitment' | 'surplus' }>;
 export const isOutput = (e: PoolEvent): e is OutputEvent =>
   e.type === 'commitment' || e.type === 'surplus';

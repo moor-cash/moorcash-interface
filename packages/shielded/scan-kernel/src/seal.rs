@@ -35,9 +35,14 @@ pub fn published(output: &[u8]) -> &[u8] {
     &output[32..32 + KEY_BYTES]
 }
 
+/// What a note opens with, from the point the sender published and the one both sides share.
+pub fn note_key(shared: &[u8], published: &[u8]) -> Key {
+    derived(b"MOOR_v1_NoteKDF_", [shared, published, &[]])
+}
+
 /// Whether the note opens for its recipient, who shares the encoded point `shared` with the sender.
 pub fn opens_for_recipient(output: &[u8], shared: &[u8]) -> bool {
-    let key = derived(b"MOOR_v1_NoteKDF_", [shared, published(output), &[]]);
+    let key = note_key(shared, published(output));
     opens::<NOTE_BYTES>(&key, &output[32 + NOTE_AT..32 + SENT_AT])
 }
 
