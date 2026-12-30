@@ -145,7 +145,43 @@ describe('the list from its server', () => {
     };
     times = 0;
     await expect(source.groups(0, 64)).rejects.toThrow('503');
-    expect(times).toBe(3);
+    expect(times).toBe(5);
+  });
+
+  it('is given time when it has too many to serve', async () => {
+    const source = client();
+    await source.head();
+    const path = '/v1/4663/3/groups/0/64';
+    const at: number[] = [];
+    said[path] = () => {
+      at.push(performance.now());
+      if (at.length === 3) delete said[path];
+      return new Response('', { status: 429 });
+    };
+    expect(await source.groups(0, 64)).toEqual(list.blobs.slice(0, 64));
+    expect(at[1]! - at[0]!).toBeGreaterThanOrEqual(14);
+    expect(at[2]! - at[1]!).toBeGreaterThanOrEqual(14);
+  });
+
+  it('is asked for again when the line breaks in the middle of an answer', async () => {
+    const source = client();
+    const broken = () =>
+      new Response(
+        new ReadableStream({
+          start(stream) {
+            stream.enqueue(new Uint8Array(9));
+            stream.error(new TypeError('network error'));
+          },
+        }),
+      );
+    for (const path of ['/v1/4663/head', '/v1/4663/3/groups/0/64']) {
+      said[path] = () => {
+        delete said[path];
+        return broken();
+      };
+    }
+    expect(await source.head()).toEqual(await list.head());
+    expect(await source.groups(0, 64)).toEqual(list.blobs.slice(0, 64));
   });
 
   it('is wrong when a file is not what it should be', async () => {

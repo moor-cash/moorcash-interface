@@ -43,8 +43,11 @@ type LogOf<E extends readonly AbiEvent[]> = ParseEventLogsReturnType<
     : never
   : never;
 
-/** Requests for logs, and small ones such as a block header, under way at the same time. */
-const LOGS_AT_ONCE = 8;
+/**
+ * Requests for logs, and small ones such as a block header, under way at the same time. A browser opens six connections
+ * to a node without HTTP/2, and long answers must not take all of them.
+ */
+const LOGS_AT_ONCE = 4;
 const READS_AT_ONCE = 10;
 
 /** So long after a block every node behind one address knows it, and the tokens that were in the pool by then. */
@@ -215,8 +218,10 @@ export function rpcEventSource(
   pool: Address,
   forwarder?: Address,
   headers?: HeaderSource,
+  /** More than a few suits a node that is known to take them. */
+  logsAtOnce = LOGS_AT_ONCE,
 ): Omit<FullSource, 'pageSize'> {
-  const logTurn = inTurns(LOGS_AT_ONCE);
+  const logTurn = inTurns(logsAtOnce);
   const readTurn = inTurns(READS_AT_ONCE);
   const headerTurn = inTurns(headers?.atOnce ?? 1);
   const readPool = { address: pool, abi: moorPoolAbi } as const;

@@ -56,12 +56,18 @@ export function saveKeeper(
     });
   const failed = (status: number) => new Error(`the server for saves answered ${status}`);
 
-  const saved = async (): Promise<ScanState | undefined> => {
+  /** What lies there, if anything. */
+  const fetched = async (): Promise<Uint8Array | undefined> => {
     const response = await post('/open', await save.id(), OPEN_PATIENCE_MS);
-    if (!response.ok && response.status !== 404) throw failed(response.status);
-    const state = response.ok
-      ? await save.open(new Uint8Array(await response.arrayBuffer()))
-      : undefined;
+    if (response.status === 404) return undefined;
+    if (!response.ok) throw failed(response.status);
+    return new Uint8Array(await response.arrayBuffer());
+  };
+
+  const saved = async (): Promise<ScanState | undefined> => {
+    // Without the save all of the list is searched, which takes far longer than asking once more.
+    const sealed = await fetched().catch(fetched);
+    const state = sealed && (await save.open(sealed));
     await memory.saveSaved(state ? knownLeaves(state) : 0);
     return state;
   };

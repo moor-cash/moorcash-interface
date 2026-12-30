@@ -180,7 +180,7 @@ function SignBody({
           </button>
         </FadeRow>
         <FadeRow show={!failed && long} className="sigdlg__retry">
-          <button type="button" className="act" onClick={onDeposit ?? undefined}>
+          <button type="button" className="act act--quiet" onClick={onDeposit ?? undefined}>
             Deposit while it opens
           </button>
         </FadeRow>

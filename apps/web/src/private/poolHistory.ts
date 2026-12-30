@@ -34,6 +34,8 @@ const PATIENTLY = { ...LOGS, retryCount: 6, retryDelay: 500 };
 /** Block headers in one request, and in all under way: what Robinhood Chain's spare node kept up with (2026-12-25). */
 const HEADERS_PER_REQUEST = 50;
 const HEADERS_AT_ONCE = 100;
+/** Requests for logs under way at the main node. It answered 16 at once as fast as 4 (2026-12-30). */
+const LOGS_AT_ONCE = 8;
 
 /**
  * For the node that confirms what the first one tells: it only has to look transactions up. The numbers are receipts a
@@ -165,8 +167,8 @@ function poolHistory(chain: PoolChain, rpcUrl: string) {
   const tellers = new WeakMap<readonly PoolEvent[], string>();
   // The configured forwarder, not this session's router: a payout missed by the scan would look unpaid for good.
   const forwarder = chain.feeForwarder ?? undefined;
-  const eventsFrom = (url: string, node: PublicClient, pageSize: bigint) => {
-    const told = rpcEventSource(node, pool, forwarder, headers);
+  const eventsFrom = (url: string, node: PublicClient, pageSize: bigint, logsAtOnce?: number) => {
+    const told = rpcEventSource(node, pool, forwarder, headers, logsAtOnce);
     return {
       ...told,
       async events(fromBlock: bigint, toBlock: bigint) {
@@ -180,7 +182,9 @@ function poolHistory(chain: PoolChain, rpcUrl: string) {
   // What a user's own node serves is not known, and a refused page is read in halves from the start, so it gets less.
   const { pageSize, saveEvery, settledAfter, fromBlock: startBlock } = chain;
   const steady = steadySource(
-    eventsFrom(logUrl, logClient, byDefault || pageSize < saveEvery ? pageSize : saveEvery),
+    byDefault
+      ? eventsFrom(logUrl, logClient, pageSize, LOGS_AT_ONCE)
+      : eventsFrom(logUrl, logClient, pageSize < saveEvery ? pageSize : saveEvery),
     spare === null
       ? null
       : eventsFrom(

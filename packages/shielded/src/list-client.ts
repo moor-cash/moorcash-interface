@@ -24,10 +24,13 @@ export interface ListServer {
 /** Roots come in files of so many, from a multiple of it on. */
 const FILE_ROOTS = 4_096;
 const DIGEST_BYTES = 32;
-const TRIES = 3;
+/** Without one of its files the list is of no use, and in a large pool the chain takes far longer. */
+const TRIES = 5;
 const HEAD_TRIES = 2;
-/** Two megabytes on a slow line. */
-const PATIENCE_MS = 30_000;
+/** Pauses for a server that has too many to serve: it counts by the minute. */
+const BUSY_PAUSES = 15;
+/** Some five megabytes come at once, on a slow line too. */
+const PATIENCE_MS = 60_000;
 const HEAD_PATIENCE_MS = 4_000;
 
 const wrong = (message: string) => new ListError(message, true);
@@ -38,36 +41,48 @@ export function listServer(url: string, options: ListServer): ListSource {
   const { patienceMs = PATIENCE_MS, headPatienceMs = HEAD_PATIENCE_MS } = options;
   let edition = 0;
 
+  /** The whole answer, as a line can break in the middle of one; undefined for what is not there. */
   const ask = async (
     path: string,
     patience: number,
     tries: number,
     pause: number,
-  ): Promise<Response> => {
+    busyPause = pause,
+  ): Promise<Uint8Array | undefined> => {
+    let isBusy = false;
     try {
       const response = await send(`${url}/v1/${chain}/${path}`, {
         credentials: 'omit',
         signal: AbortSignal.timeout(patience),
       });
-      if (response.ok || response.status === 404) return response;
-      throw new Error(`the list's server answered ${response.status}`);
+      if (response.status === 404) return undefined;
+      isBusy = response.status === 429;
+      if (!response.ok) throw new Error(`the list's server answered ${response.status}`);
+      return new Uint8Array(await response.arrayBuffer());
     } catch (error) {
       if (tries <= 1) throw error;
-      await new Promise((resolve) => setTimeout(resolve, pause));
-      return ask(path, patience, tries - 1, pause * 2);
+      const wait = isBusy ? busyPause : pause;
+      await new Promise((resolve) => setTimeout(resolve, wait));
+      return ask(path, patience, tries - 1, pause * 2, busyPause);
     }
   };
   const file = async (path: string): Promise<Uint8Array> => {
-    const response = await ask(`${edition}/${path}`, patienceMs, TRIES, pauseMs);
-    if (!response.ok) throw new Error('a part of the list is not there');
-    return new Uint8Array(await response.arrayBuffer());
+    const bytes = await ask(
+      `${edition}/${path}`,
+      patienceMs,
+      TRIES,
+      pauseMs,
+      BUSY_PAUSES * pauseMs,
+    );
+    if (bytes === undefined) throw new Error('a part of the list is not there');
+    return bytes;
   };
 
   return {
     async head(): Promise<ListHead | undefined> {
-      const response = await ask('head', headPatienceMs, HEAD_TRIES, pauseMs / 4);
-      if (!response.ok) return undefined;
-      const said = headOf(await response.json());
+      const answer = await ask('head', headPatienceMs, HEAD_TRIES, pauseMs / 4);
+      if (answer === undefined) return undefined;
+      const said = headOf(JSON.parse(new TextDecoder().decode(answer)));
       if (said === undefined) throw wrong('its head cannot be read');
       const { groups, digest, signature } = said;
       edition = said.edition;

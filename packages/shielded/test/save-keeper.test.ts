@@ -115,6 +115,32 @@ describe('an account’s save', () => {
     expect(asked).toEqual(['/v1/saves/open']);
   });
 
+  it('is asked for a second time when the first answer does not come', async () => {
+    const other = keeper();
+    await other.keep(16 * GROUP_LEAVES, () => Promise.resolve(upTo(16)));
+    const failures = [
+      () => new Response('', { status: 503 }),
+      () => {
+        throw new TypeError('Failed to fetch');
+      },
+      () =>
+        new Response(new ReadableStream({ start: (stream) => stream.error(new TypeError('cut')) })),
+    ];
+    for (const failure of failures) {
+      asked = [];
+      answer = () => {
+        answer = undefined;
+        return failure();
+      };
+      expect((await keeper().saved())?.known).toBe(16 * GROUP_LEAVES);
+      expect(asked).toEqual(['/v1/saves/open', '/v1/saves/open']);
+    }
+    answer = () => new Response('', { status: 503 });
+    asked = [];
+    await expect(keeper().saved()).rejects.toThrow('503');
+    expect(asked).toHaveLength(2);
+  });
+
   it('is written anew when what is there does not open', async () => {
     there = new Uint8Array(4_096);
     const own = keeper();

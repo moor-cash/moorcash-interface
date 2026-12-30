@@ -24,7 +24,7 @@
     },
   ],
   "ratelimits": [
-    { "name": "READS", "namespace_id": "5911", "simple": { "limit": 300, "period": 60 } },
+    { "name": "READS", "namespace_id": "5911", "simple": { "limit": 1500, "period": 60 } },
     { "name": "OPENS", "namespace_id": "5912", "simple": { "limit": 60, "period": 60 } },
     { "name": "WRITES", "namespace_id": "5913", "simple": { "limit": 10, "period": 60 } },
   ],
