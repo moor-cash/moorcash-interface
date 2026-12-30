@@ -15,47 +15,57 @@ export interface ListServer {
   fetch?: typeof fetch;
   /** Before a part that did not come is asked for again; twice as long the second time. */
   pauseMs?: number;
+  /** How long the server gets for a file. */
+  patienceMs?: number;
+  /** The same for what comes first. Without it the chain is read, which can start at once. */
+  headPatienceMs?: number;
 }
 
 /** Roots come in files of so many, from a multiple of it on. */
 const FILE_ROOTS = 4_096;
 const DIGEST_BYTES = 32;
 const TRIES = 3;
+const HEAD_TRIES = 2;
 /** Two megabytes on a slow line. */
 const PATIENCE_MS = 30_000;
+const HEAD_PATIENCE_MS = 4_000;
 
 const wrong = (message: string) => new ListError(message, true);
 
 /** The short list a server keeps (ADR-0071), which counts only as far as another builder has signed for it. */
-export function listServer(
-  url: string,
-  { chain, pool, signers, fetch: send = fetch, pauseMs = 1_000 }: ListServer,
-): ListSource {
+export function listServer(url: string, options: ListServer): ListSource {
+  const { chain, pool, signers, fetch: send = fetch, pauseMs = 1_000 } = options;
+  const { patienceMs = PATIENCE_MS, headPatienceMs = HEAD_PATIENCE_MS } = options;
   let edition = 0;
 
-  const ask = async (path: string, tries = TRIES): Promise<Response> => {
+  const ask = async (
+    path: string,
+    patience: number,
+    tries: number,
+    pause: number,
+  ): Promise<Response> => {
     try {
       const response = await send(`${url}/v1/${chain}/${path}`, {
         credentials: 'omit',
-        signal: AbortSignal.timeout(PATIENCE_MS),
+        signal: AbortSignal.timeout(patience),
       });
       if (response.ok || response.status === 404) return response;
       throw new Error(`the list's server answered ${response.status}`);
     } catch (error) {
       if (tries <= 1) throw error;
-      await new Promise((resolve) => setTimeout(resolve, pauseMs * 2 ** (TRIES - tries)));
-      return ask(path, tries - 1);
+      await new Promise((resolve) => setTimeout(resolve, pause));
+      return ask(path, patience, tries - 1, pause * 2);
     }
   };
   const file = async (path: string): Promise<Uint8Array> => {
-    const response = await ask(`${edition}/${path}`);
+    const response = await ask(`${edition}/${path}`, patienceMs, TRIES, pauseMs);
     if (!response.ok) throw new Error('a part of the list is not there');
     return new Uint8Array(await response.arrayBuffer());
   };
 
   return {
     async head(): Promise<ListHead | undefined> {
-      const response = await ask('head');
+      const response = await ask('head', headPatienceMs, HEAD_TRIES, pauseMs / 4);
       if (!response.ok) return undefined;
       const said = headOf(await response.json());
       if (said === undefined) throw wrong('its head cannot be read');

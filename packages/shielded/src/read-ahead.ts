@@ -34,6 +34,10 @@ export interface ReadAheadSource extends WitnessedSource {
   readonly firstPaid: bigint | undefined;
   /** The start of the history that came with the app. The blocks after it are this source's to tell. */
   readonly packed: readonly PackedPart[];
+  /** Leaves the pool had when it was read ahead; undefined when it was not, or no longer counts. */
+  readonly leaves: number | undefined;
+  /** How many of the first of them need no node. */
+  readonly held: number;
 }
 
 /** What a node told of the blocks after the packed ones. */
@@ -65,6 +69,7 @@ export function readAheadSource(
     events: [],
   });
   let kept = nothing();
+  let counted: number | undefined;
   /** A source may tie its node to the last head it was asked for, so the scan waits for this to be over. */
   let reading: Promise<unknown> = Promise.resolve();
 
@@ -98,6 +103,7 @@ export function readAheadSource(
     // Asked first: the scan's own count of these blocks is answered from what is read here, so without this one
     // nothing would tell that a log is missing.
     const leaves = await leafCount(settled);
+    counted = leaves;
     const held = kept;
     if (leaves === undefined || leaves - held.before > keep || settled <= held.to) return;
     // Nothing needs reading before the pool's first payment.
@@ -125,12 +131,19 @@ export function readAheadSource(
       packed = [];
       loading.clear();
       kept = nothing();
+      counted = undefined;
     },
     forgetRead() {
       kept = nothing();
     },
     get packed() {
       return packed.map((part) => ({ ...part, load: () => load(part) }));
+    },
+    get leaves() {
+      return counted;
+    },
+    get held() {
+      return leavesBy(kept.to);
     },
     get firstPaid() {
       return kept.events.length > 0 ? kept.firstPaid : undefined;

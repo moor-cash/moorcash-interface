@@ -109,6 +109,23 @@ describe('the list from its server', () => {
     expect(await client().head()).toBeUndefined();
   });
 
+  it('is soon done without when its server says nothing', async () => {
+    let times = 0;
+    const silent = (_: unknown, init?: RequestInit) =>
+      new Promise<Response>((_answer, fail) => {
+        times++;
+        init?.signal?.addEventListener('abort', () => fail(init.signal!.reason as Error));
+      });
+    const options = { chain: CHAIN, pool: POOL, signers: [signer.address], pauseMs: 0 };
+    const source = listServer('https://sync.test', {
+      ...options,
+      fetch: silent,
+      headPatienceMs: 5,
+    });
+    await expect(source.head()).rejects.toThrow();
+    expect(times).toBe(2);
+  });
+
   it('is asked for again when a part does not come, a few times', async () => {
     const source = client();
     await source.head();

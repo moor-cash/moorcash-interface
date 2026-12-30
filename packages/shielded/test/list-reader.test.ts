@@ -86,8 +86,23 @@ describe('reading by the short list', { timeout: 60_000 }, () => {
     list.asked.length = 0;
     const { scanner, used } = await tryList(source, bob, list, { list: worth });
     expect(used).toBeUndefined();
-    expect(list.asked).toEqual(['head']);
+    // The server hears nothing of a device that does without it.
+    expect(list.asked).toEqual([]);
     expect(scanner.balance(usdcAsset)).toBe(2_500_000_000n);
+  });
+
+  it('goes by what was read ahead of the scan', async () => {
+    const worth = (await listOptions(bob, list, 2 * GROUP_LEAVES)).list;
+    const leaves = 5 * GROUP_LEAVES;
+    const nothing = { firstPaid: undefined, packed: [], forget: () => {}, forgetRead: () => {} };
+    for (const [held, used] of [
+      [3 * GROUP_LEAVES, false],
+      [3 * GROUP_LEAVES - 1, true],
+    ] as const) {
+      list.asked.length = 0;
+      await tryList(source, bob, list, { list: worth, ahead: { ...nothing, leaves, held } });
+      expect(list.asked.length > 0).toBe(used);
+    }
   });
 
   it('goes on from what a device has read, wherever that ends', async () => {

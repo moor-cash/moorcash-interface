@@ -117,7 +117,10 @@ export interface ScannerOptions {
   /** The pool's deployment block; nothing before it needs reading. */
   startBlock?: bigint;
   /** What `source` already holds of the pool. It is let go of as soon as the events do not add up. */
-  ahead?: Pick<ReadAheadSource, 'firstPaid' | 'packed' | 'forget' | 'forgetRead'>;
+  ahead?: Pick<
+    ReadAheadSource,
+    'firstPaid' | 'packed' | 'leaves' | 'held' | 'forget' | 'forgetRead'
+  >;
   /** Blocks asked of the source at once; public RPCs often refuse more than a few thousand. */
   pageSize?: bigint;
   /** Blocks with nothing in them that may wait for the next save (default: a page). */
@@ -696,6 +699,13 @@ export class Scanner {
     this.tryListAt = undefined;
     this.listError = undefined;
     if (last - this.nextBlock < LONG_GAP) return false;
+    const start = await this.store.load();
+    const atHand = Math.max(start ? knownLeaves(start) : 0, ahead?.held ?? 0);
+    const isWorthIt = (groups: number) =>
+      groups * GROUP_LEAVES - atHand > (list.worthFrom ?? WORTH_THE_LIST);
+    // Asked of the pool first: the list's server need not hear of a device that does without it.
+    const leaves = ahead?.leaves ?? (await this.leavesAt(last));
+    if (leaves !== undefined && !isWorthIt(Math.floor(leaves / GROUP_LEAVES))) return false;
     const head = await list.source.head().catch((cause: unknown) => {
       this.listError = new ListError('its head did not come', false, { cause });
       return undefined;
@@ -704,9 +714,7 @@ export class Scanner {
       this.tryListAt = Date.now() + LIST_PAUSE_MS;
       return false;
     }
-    const start = await this.store.load();
-    const atHand = Math.max(start ? knownLeaves(start) : 0, ahead?.packed.at(-1)?.leaves ?? 0);
-    if (head.groups * GROUP_LEAVES - atHand <= (list.worthFrom ?? WORTH_THE_LIST)) return false;
+    if (!isWorthIt(head.groups)) return false;
     try {
       const { keys, domain } = this.options;
       const { findNotes, pageSize } = this;

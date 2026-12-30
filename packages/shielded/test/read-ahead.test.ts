@@ -396,11 +396,21 @@ describe('a history read ahead of the scan', () => {
 
   it('leaves a pool too large to hold to the scan', async () => {
     const { pool, asked, ahead, open } = setup({ payments: 40, keep: 100 });
+    expect(ahead.leaves).toBeUndefined();
     await ahead.readAhead();
     expect(asked.logs).toEqual([]);
+    expect(ahead).toMatchObject({ leaves: pool.tree.size, held: 0 });
     const scanner = await open();
     await scanner.sync();
     expect(scanner.tree.root).toBe(pool.tree.root);
+  });
+
+  it('says how much of the pool it holds, until it is let go of', async () => {
+    const { pool, ahead } = setup();
+    await ahead.readAhead();
+    expect(ahead).toMatchObject({ leaves: pool.tree.size, held: pool.tree.size });
+    ahead.forget();
+    expect(ahead).toMatchObject({ leaves: undefined, held: 0 });
   });
 
   it('leaves everything to the scan when the node does not answer', async () => {

@@ -168,7 +168,14 @@ describe('a scan that leaves out other people', () => {
         ...part,
         load: () => Promise.resolve(bytes),
       }));
-      const ahead = { packed, firstPaid: undefined, forget() {}, forgetRead() {} };
+      const ahead = {
+        packed,
+        firstPaid: undefined,
+        leaves: undefined,
+        held: 0,
+        forget() {},
+        forgetRead() {},
+      };
       expect(await scanned(alice, quick, { ahead })).toEqual(full);
     }
     const [longer, shorter] = await Promise.all(
