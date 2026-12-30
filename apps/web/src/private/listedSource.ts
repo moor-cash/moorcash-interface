@@ -1,5 +1,5 @@
 import { decodePoolList, listedEventSource } from '@moor/shielded';
-import type { ListedEventSource, PoolEventSource, PoolList } from '@moor/shielded';
+import type { FullSource, ListedEventSource, PoolList } from '@moor/shielded';
 import { createPublicClient, fallback, http } from 'viem';
 import type { Address, Chain, PublicClient } from 'viem';
 
@@ -31,7 +31,7 @@ async function fetchPoolList(url: string): Promise<PoolList> {
 /** The events of a pool whose old transactions are searched (`listedEventSource`), the newest ones from `recent`. */
 export function listedSource(
   { url, nodes, countNodes, recentBlocks, recentPage }: ListedHistory,
-  recent: Required<PoolEventSource>,
+  recent: FullSource,
   {
     chain,
     client,

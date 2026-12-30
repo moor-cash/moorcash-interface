@@ -1,10 +1,15 @@
-import { PAGES_AT_ONCE, firstPaidBlock, isOutput } from './scanner';
-import type { PoolEvent, PoolEventSource } from './scanner';
+import type { PackedPart } from './packed';
+import { eventsBetween } from './pool-events';
+import { isOutput } from './pool-page';
+import { firstPaidBlock } from './scanner';
+import type { FullSource, PoolEvent, WitnessedSource } from './scanner';
+import type { PoolList } from './transaction-list';
 
-type FullSource = Required<PoolEventSource>;
+/** Leaves of a pool worth reading from a node for a scan that may never come: some 6,000 transactions. */
+export const KEPT_LEAVES = 30_000;
 
-/** Leaves of a pool worth holding for a scan that may never come: some 10,000 transactions. */
-const KEPT_LEAVES = 30_000;
+/** Packed parts loaded for the same scan, a megabyte each. The rest of a long history comes in while it is read. */
+const PARTS_AHEAD = 32;
 
 export interface ReadAheadOptions {
   /** The pool's deployment block. */
@@ -13,17 +18,37 @@ export interface ReadAheadOptions {
   saveEvery: bigint;
   /** Blocks behind the head the chain can still change (`ScannerOptions.settledAfter`). They are left to the scan. */
   settledAfter: bigint;
-  /** The most leaves of a pool to read ahead. A larger one is left to the scan. */
-  keep?: number;
+  /** The most leaves to read ahead from the node, by how many the pool has. A longer stretch is left to the scan. */
+  keep?: (leaves: number) => number;
+  /** The start of the history, when it is at hand without a node. It stands only if the pool agrees with it. */
+  packed?: readonly PackedPart[];
 }
 
-export interface ReadAheadSource extends FullSource {
+export interface ReadAheadSource extends WitnessedSource {
   /** Reads what has settled by now. When it fails, or its logs do not add up, the scan reads everything itself. */
   readAhead(): Promise<void>;
-  /** Lets go of what was read ahead: from then on the node answers. */
+  /** Lets go of what was read ahead and of the packed history: from then on the node answers. */
   forget(): void;
+  /** Lets go of what a node told, and keeps the packed start of the history. */
+  forgetRead(): void;
   /** Where the pool's first payment is, or a little before it, while one is held. */
   readonly firstPaid: bigint | undefined;
+  /** The start of the history that came with the app. The blocks after it are this source's to tell. */
+  readonly packed: readonly PackedPart[];
+  /** Leaves the pool had when it was read ahead; undefined when it was not, or no longer counts. */
+  readonly leaves: number | undefined;
+  /** How many of the first of them need no node. */
+  readonly held: number;
+}
+
+/** What a node told of the blocks after the packed ones. */
+interface Kept {
+  from: bigint;
+  to: bigint;
+  /** Leaves the pool had before them. */
+  before: number;
+  events: PoolEvent[];
+  firstPaid?: bigint | undefined;
 }
 
 /**
@@ -32,46 +57,75 @@ export interface ReadAheadSource extends FullSource {
  * What was read is held in memory and handed to the scan, which asks the node for what came after.
  */
 export function readAheadSource(
-  source: FullSource,
-  { startBlock, saveEvery, settledAfter, keep = KEPT_LEAVES }: ReadAheadOptions,
+  source: FullSource & Partial<WitnessedSource>,
+  {
+    startBlock,
+    saveEvery,
+    settledAfter,
+    keep = () => KEPT_LEAVES,
+    packed: parts = [],
+  }: ReadAheadOptions,
 ): ReadAheadSource {
-  const nothing = { from: startBlock, to: startBlock - 1n, events: [] as PoolEvent[] };
-  let kept = nothing;
+  let packed = parts;
+  const loading = new Map<PackedPart, Promise<Uint8Array>>();
+  const packedEnd = () => packed.at(-1)?.to ?? startBlock - 1n;
+  const nothing = (): Kept => ({
+    from: packedEnd() + 1n,
+    to: packedEnd(),
+    before: packed.at(-1)?.leaves ?? 0,
+    events: [],
+  });
+  let kept = nothing();
+  let counted: number | undefined;
   /** A source may tie its node to the last head it was asked for, so the scan waits for this to be over. */
   let reading: Promise<unknown> = Promise.resolve();
 
-  const leavesBy = (block: bigint, events: readonly PoolEvent[]) =>
-    events.filter((event) => isOutput(event) && event.blockNumber <= block).length;
+  const leavesBy = (block: bigint, { before, events } = kept) =>
+    before + events.filter((event) => isOutput(event) && event.blockNumber <= block).length;
 
-  /** In requests the node takes, some at a time. */
-  async function fromNode(from: bigint, to: bigint) {
-    const events: PoolEvent[] = [];
-    for (let next = from; next <= to;) {
-      const pages: Promise<PoolEvent[]>[] = [];
-      for (; next <= to && pages.length < PAGES_AT_ONCE; next += source.pageSize) {
-        const end = next + source.pageSize - 1n;
-        pages.push(source.events(next, end < to ? end : to));
-      }
-      for (const page of await Promise.all(pages)) for (const event of page) events.push(event);
-    }
-    return events;
-  }
+  /** The first block from `from` on that is not at hand. */
+  const missingFrom = (from: bigint) => {
+    const next = from <= packedEnd() ? packedEnd() + 1n : from;
+    return next >= kept.from && next <= kept.to ? kept.to + 1n : next;
+  };
+
+  /** Each is given out once, so that it does not stay in memory. */
+  const load = (part: PackedPart) => {
+    const loaded = loading.get(part);
+    loading.delete(part);
+    return loaded?.catch(() => part.load()) ?? part.load();
+  };
+
+  const fromNode = (from: bigint, to: bigint) => eventsBetween(source, from, to, source.pageSize);
 
   async function read() {
-    const settled = (await source.latestBlock()) - settledAfter;
+    for (const part of packed.slice(0, PARTS_AHEAD)) {
+      if (loading.has(part)) continue;
+      const loaded = part.load();
+      loaded.catch(() => undefined);
+      loading.set(part, loaded);
+    }
+    const settled = (await source.latestBlock(missingFrom(startBlock))) - settledAfter;
     const leafCount = (block: bigint) => source.leafCount(block).catch(() => undefined);
     // Asked first: the scan's own count of these blocks is answered from what is read here, so without this one
     // nothing would tell that a log is missing.
     const leaves = await leafCount(settled);
-    if (leaves === undefined || leaves > keep) return;
-    const from = await firstPaidBlock(
-      async (block) => (block === settled ? leaves : leafCount(block)),
-      startBlock,
-      settled,
-      saveEvery,
-    );
-    const events = await fromNode(from, settled);
-    if (leavesBy(settled, events) === leaves) kept = { from, to: settled, events };
+    counted = leaves;
+    const held = kept;
+    if (leaves === undefined || leaves - held.before > keep(leaves) || settled <= held.to) return;
+    // Nothing needs reading before the pool's first payment.
+    const firstPaid =
+      held.before > 0 || held.events.length > 0
+        ? undefined
+        : await firstPaidBlock(
+            async (block) => (block === settled ? leaves : leafCount(block)),
+            startBlock,
+            settled,
+            saveEvery,
+          );
+    const events = await fromNode(firstPaid ?? held.to + 1n, settled);
+    const read = { firstPaid, ...held, to: settled, events: [...held.events, ...events] };
+    if (leavesBy(settled, read) === leaves) kept = read;
   }
 
   return {
@@ -81,31 +135,66 @@ export function readAheadSource(
       return run;
     },
     forget() {
-      kept = nothing;
+      packed = [];
+      loading.clear();
+      kept = nothing();
+      counted = undefined;
+    },
+    forgetRead() {
+      kept = nothing();
+    },
+    get packed() {
+      return packed.map((part) => ({ ...part, load: () => load(part) }));
+    },
+    get leaves() {
+      return counted;
+    },
+    get held() {
+      return leavesBy(kept.to);
     },
     get firstPaid() {
-      return kept.events.length > 0 ? kept.from : undefined;
+      return kept.events.length > 0 ? kept.firstPaid : undefined;
     },
-    async latestBlock() {
+    async latestBlock(from) {
       await reading;
-      return source.latestBlock();
+      return from === undefined ? source.latestBlock() : source.latestBlock(missingFrom(from));
     },
     async events(from, to) {
       await reading;
-      const { to: end, events } = kept;
-      const held =
-        from > end ? [] : events.filter((e) => e.blockNumber >= from && e.blockNumber <= to);
-      if (to <= end) return held;
-      return [...held, ...(await fromNode(from > end ? from : end + 1n, to))];
+      const { from: first, to: end, events } = kept;
+      if (from > end || to < first) return fromNode(from, to);
+      const held = events.filter((e) => e.blockNumber >= from && e.blockNumber <= to);
+      const [before, after] = await Promise.all([
+        fromNode(from, first - 1n),
+        fromNode(end + 1n, to),
+      ]);
+      return [...before, ...held, ...after];
     },
+    async listed(from, to, names) {
+      if (source.listed) return source.listed(from, to, names);
+      return { events: await source.events(from, to, names), askLater: () => undefined };
+    },
+    ...(source.nameTransactions && {
+      nameTransactions: (list: PoolList) => source.nameTransactions!(list),
+    }),
+    recheck: async (next) => (await source.recheck?.(next)) ?? true,
+    get unconfirmedFrom() {
+      return source.unconfirmedFrom;
+    },
+    unconfirmed: () => source.unconfirmed?.() ?? [],
+    askAbout: (written, onRefused) => source.askAbout?.(written, onRefused),
+    told: (written) => source.told?.(written) ?? [],
+    refused: () => source.refused?.() ?? [],
+    heeded: (refused) => source.heeded?.(refused),
     isKnownRoot: (root) => source.isKnownRoot(root),
+    leavesNow: async () => source.leavesNow?.(),
     async leafCount(block) {
       await reading;
-      return block <= kept.to ? leavesBy(block, kept.events) : source.leafCount(block);
+      return block >= kept.from && block <= kept.to ? leavesBy(block) : source.leafCount(block);
     },
     /** What is held is one page, so the scan checks it against the pool once. */
     get pageSize() {
-      const held = kept.to - startBlock + 1n;
+      const held = kept.to - kept.from + 1n;
       return held > source.pageSize ? held : source.pageSize;
     },
   };

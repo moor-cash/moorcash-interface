@@ -5,6 +5,19 @@ export class RejectedError extends Error {
   code = 4001;
 }
 
+/**
+ * The wallet broadcast the transaction but its receipt never came back (a timeout or a dropped RPC). It may still land,
+ * so its notes stay held and the app asks for a sync instead of offering a retry.
+ */
+export class UnconfirmedError extends Error {
+  constructor(cause: unknown) {
+    super(
+      "Sent from your wallet, but Moor couldn't confirm it. It may still go through: sync your balance in a minute before you try again.",
+      { cause },
+    );
+  }
+}
+
 /** A refusal already worded for the user. */
 export class NotPossibleError extends Error {
   override name = 'NotPossibleError';

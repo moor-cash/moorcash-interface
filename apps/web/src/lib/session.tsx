@@ -29,7 +29,7 @@ import { startSeeing, useNewMoney } from './newMoney';
 import { keepAsking, untilAnswered } from './keepAsking';
 import type { Move } from './portfolioHistory';
 import { shortHex } from './address';
-import { busyWith, holdWhile } from './busy';
+import { afterWork, holdWhile, keepPage } from './busy';
 import {
   NETWORKS,
   gasPrice,
@@ -46,7 +46,7 @@ import {
 import { scannedPast, type Arriving } from './catchUp';
 import { forgetWallet, hasLastWallet, lastWalletAccount, rememberWallet } from './lastWallet';
 import { poolChain, poolChainIds, SOLANA_IN_USE } from './poolChains';
-import { SOLANA_CHAIN } from './solanaChain';
+import { SOLANA_CHAIN, type SolanaChain } from './solanaChain';
 import {
   disconnectSolana,
   followWallet,
@@ -70,7 +70,7 @@ import { localRelayers, readRelayRouter, registryRelayers } from './registry';
 import { useCustomTokens } from './tokens';
 import { signsAlike } from './wallets';
 import type { PaidName } from '@moor/shielded';
-import type { LocalPool, OpeningStep } from '../private/localPool';
+import type { Deposits, LocalBalances, LocalPool, OpeningStep } from '../private/localPool';
 import type { Owner } from '../private/walletRoot';
 import {
   factsFor,
@@ -82,6 +82,15 @@ import {
   waitingEntryId,
   type ActivityFacts,
 } from './activityFacts';
+
+/** Without what it has of one chain. */
+const without =
+  (id: ChainId) =>
+  <T,>(all: Partial<Record<ChainId, T>>): Partial<Record<ChainId, T>> => {
+    if (!(id in all)) return all;
+    const { [id]: _, ...rest } = all;
+    return rest;
+  };
 
 export type NewActivity = Omit<Activity, 'id' | 'when' | 'time' | 'chain'>;
 export type { ActivityFacts };
@@ -178,6 +187,18 @@ type Session = {
   publicByChain: ByChain;
   /** Private balances per chain, only where a pool is open on this device. */
   privateByChain: ByChain;
+  /**
+   * What a private balance that is still opening was when this account last read it, on this device or another. It is
+   * to look at only, with a word that it is being updated: the chain has yet to say whether it still holds.
+   */
+  seenByChain?: ByChain;
+  /** Networks whose private balance is on its way: being opened, or next once the first one is open. */
+  comingChains?: readonly ChainId[];
+  /**
+   * Open balances that the older part of the pool is still being looked through for: until that is over they can turn
+   * out higher, and never lower.
+   */
+  readingOlder?: readonly ChainId[];
   /** What made each chain's private balance, oldest first; null where the chain gave no block times. */
   privateMoves: Partial<Record<ChainId, Move[] | null>>;
   /** Reads live public balances on all chains. */
@@ -227,6 +248,8 @@ type Session = {
   refreshBalance: () => void;
   /** The engine for this chain's pool, once opened with the wallet's signature; null on a chain without a pool. */
   localPool: LocalPool | null;
+  /** Pays in from the wallet: there from the moment it has signed, while the balance itself is still being read. */
+  deposits: Deposits | null;
   /** Every chain's engine that is open for this account. */
   openPools: readonly LocalPool[];
   /** The usernames of the addresses paid from this device, by chain. */
@@ -241,7 +264,8 @@ type Session = {
   reopening?: boolean | undefined;
   /**
    * The private balances are opening one network after another, so a total would come up short. Ends for good once all
-   * are in or a slow one has been waited for long enough: a figure shown is never taken back.
+   * are in or a slow one has been waited for long enough. A figure that was shown is taken back only while two nodes
+   * tell the balance differently.
    */
   privateComing?: boolean;
   /** Scans this chain's pool again and shows what it found; returns the number of new notes. */
@@ -266,6 +290,7 @@ export type SessionStatus = Pick<
   | 'walletShort'
   | 'unlocked'
   | 'reopening'
+  | 'deposits'
   | 'moorAddress'
   | 'chain'
   | 'switchingTo'
@@ -353,6 +378,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [publicByChain, setPublic] = useState<ByChain>({});
   const [privateByChain, setPrivate] = useState<ByChain>({});
   const [privateMoves, setMoves] = useState<Session['privateMoves']>({});
+  const [seen, setSeen] = useState<ByChain>({});
+  const [readingOlder, setReadingOlder] = useState<readonly ChainId[]>([]);
   const [allActivity, setActivity] = useState<Activity[]>([]);
   const [settings, setAll] = useState<Settings>(loadSettings);
   const solana = useSolanaWallet();
@@ -381,6 +408,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   // Keys and notes of each chain's pool, all opened from one signature (ADR-0055); memory only, dropped on lock,
   // disconnect or an account change.
   const [pools, setPools] = useState<Partial<Record<ChainId, LocalPool>>>({});
+  /** Those of the chains whose balance is still opening. */
+  const [early, setEarly] = useState<Partial<Record<ChainId, Deposits>>>({});
   const [addresses, setAddresses] = useState<Partial<Record<ChainId, string>>>({});
   const [paidNames, setPaidNames] = useState<Session['paidNames']>({});
   const poolsNow = useRef(pools);
@@ -400,7 +429,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   /** The reopening that is running, named like the last one. */
   const [reopening, setReopening] = useState('');
   const [privateComing, setPrivateComing] = useState(false);
+  const [comingChains, setComingChains] = useState<readonly ChainId[]>([]);
   const comingFor = useRef(-1);
+  /** Chains whose balance was closed because its figures were in doubt, until they are open again. */
+  const [doubted, setDoubted] = useState<ReadonlySet<ChainId>>(new Set());
+  const openAgain = useRef<(id: ChainId) => Promise<void>>(() => Promise.resolve());
   /** Closes the balance on screen. The sealed root stays, so the same wallet opens it again without signing. */
   const closePools = useCallback(() => {
     epoch.current++;
@@ -409,12 +442,30 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     opened.current = new Set();
     setOpening({});
     setPools({});
+    setEarly({});
     setAddresses({});
     setPaidNames({});
     setPrivate({});
     setMoves({});
+    setSeen({});
+    setReadingOlder([]);
     setArriving([]);
     setPrivateComing(false);
+    setComingChains([]);
+    setDoubted(new Set());
+  }, []);
+  /** Takes one chain's balance off the screen, from where it opens again by itself. */
+  const closePool = useCallback((id: ChainId) => {
+    reopened.current = '';
+    opened.current.delete(id);
+    setDoubted((all) => new Set(all).add(id));
+    setPools(without(id));
+    setAddresses(without(id));
+    setPaidNames(without(id));
+    setPrivate(without(id));
+    setMoves(without(id));
+    setReadingOlder((all) => all.filter((one) => one !== id));
+    setArriving((list) => list.filter((a) => a.chain !== id));
   }, []);
   // Counted, so an open that is still waiting for the wallet leaves nothing behind after a lock.
   const locks = useRef(0);
@@ -666,8 +717,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const list = pool.received();
       const before = told.current.get(pool);
       told.current.set(pool, new Set([...(before ?? []), ...list.map((r) => r.id)]));
-      if (!before) startSeeing(pool.account, pool.chain, list);
-      const fresh = before ? list.filter((r) => !before.has(r.id)) : [];
+      if (!before) startSeeing(pool.account, pool.chain, [...list, { block: pool.scannedTo() }]);
+      const fresh = before ? list.filter((r) => !before.has(r.id) && !r.older) : [];
       if (fresh.length === 0) return;
       const { chain: current, settings: s } = now.current;
       const text = arrivalText(fresh, pool.chain, current, s.hideBalances);
@@ -677,9 +728,36 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [notify],
   );
 
+  const toldWaiting = useRef(new WeakMap<LocalPool, Set<string>>());
+  /** Withdrawals that left the pool and never got to their wallet: said once, Withdraw has the rest. */
+  const tellWaiting = useCallback(
+    (pool: LocalPool) =>
+      pool
+        .waitingWithdrawals()
+        .then((list) => {
+          const told = toldWaiting.current.get(pool) ?? new Set();
+          toldWaiting.current.set(pool, new Set([...told, ...list.map(({ id }) => id)]));
+          if (list.some(({ id }) => !told.has(id)))
+            notify(
+              `A withdrawal on ${chainOf(pool.chain).name} hasn’t reached its wallet. Open Withdraw to finish it.`,
+            );
+        })
+        // Withdraw reads them again when it opens.
+        .catch(() => undefined),
+    [notify],
+  );
+
+  const wasReadingOlder = useRef(new WeakSet<LocalPool>());
   const showLocal = useCallback(
     (pool: LocalPool) => {
       announce(pool);
+      if (pool.readingOlder()) {
+        wasReadingOlder.current.add(pool);
+        setReadingOlder((all) => (all.includes(pool.chain) ? all : [...all, pool.chain]));
+      } else if (wasReadingOlder.current.delete(pool)) {
+        setReadingOlder((all) => all.filter((one) => one !== pool.chain));
+        void tellWaiting(pool);
+      }
       setPrivate((m) => ({ ...m, [pool.chain]: { ...ZERO, ...pool.balances() } }));
       setMoves((m) => ({ ...m, [pool.chain]: pool.moves() }));
       const isIn = (a: Arriving) => a.chain === pool.chain && pool.hasScanned(a.block);
@@ -799,7 +877,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         ),
       );
     },
-    [announce],
+    [announce, tellWaiting],
   );
 
   // An open balance follows its chain by itself: money someone sends shows up without a press.
@@ -826,6 +904,23 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         setPrivateComing(true);
         setTimeout(arrived, COMING_WAIT);
       }
+      /** Over whichever node: one set in between starts them again while the ones before run out. */
+      const isUnderWay = (id: ChainId) =>
+        Object.keys(inFlight.current).some((place) => place.startsWith(`${id} `));
+      const home = keyRootOf(first);
+      const willCome = (ids: readonly ChainId[]) => {
+        if (epoch.current === started) setComingChains((all) => [...new Set([...all, ...ids])]);
+      };
+      const willNotCome = (ids: readonly ChainId[]) => {
+        if (epoch.current !== started) return;
+        const gone = ids.filter((id) => opened.current.has(id) || !isUnderWay(id));
+        setComingChains((all) => all.filter((id) => !gone.includes(id)));
+        gone.forEach((id) => setSeen(without(id)));
+      };
+      const others = openable.filter((id) => id !== first && !opened.current.has(id));
+      // Before the wallet has signed nothing is on its way.
+      if (hasKeyRoot(home, opener.address))
+        willCome(opened.current.has(first) ? others : [first, ...others]);
       const openOne = (id: ChainId, mayAsk: boolean) => {
         const place = `${id} ${settings.rpc}`;
         const running = inFlight.current[place];
@@ -833,13 +928,35 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         // The engine goes on reporting each answer while the pool is open; past the opening, or a lock, that would
         // leave the button on "Opening…" with nothing opening.
         let settled = false;
+        // From when two nodes tell different things, no figure counts until they agree.
+        let disputed = false;
         const onStep = (step: OpeningStep | null) => {
           if (settled || epoch.current !== started) return;
+          if (step === 'checking') {
+            disputed = true;
+            setSeen(without(id));
+          }
           setOpening((all) => (all[id] === step ? all : { ...all, [id]: step }));
+        };
+        let shown = false;
+        const takeDown = () => {
+          if (!shown || epoch.current !== started) return;
+          shown = false;
+          closePool(id);
+          void openAgain.current(id).catch(() => undefined);
         };
         const opening = {
           wanted,
           onStep,
+          // Closing it would cut off a transaction that is under way.
+          onDoubt: () => afterWork(takeDown),
+          onSeen: (balances: LocalBalances) => {
+            if (settled || disputed || !wanted()) return;
+            setSeen((all) => ({ ...all, [id]: { ...ZERO, ...balances } }));
+          },
+          onDeposits: (deposits: Deposits) => {
+            if (wanted()) setEarly((all) => ({ ...all, [id]: deposits }));
+          },
           mayAsk,
           payer: () => {
             const { account: address, walletProvider: provider } = now.current;
@@ -848,30 +965,32 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         };
         const openEvm = async () => {
           const target = poolChain(id)!;
-          const [rpcUrl, relayRouter] = await Promise.all([
-            rpcFor(id, settings.rpc || undefined),
-            // Unreadable means no check this session, never a refused relayer.
-            untilAnswered(() => readRelayRouter(id), {
-              wanted,
-              onMiss: () => onStep('silent'),
-            }).catch(() => null),
-          ]);
+          // Unreadable means no check this session, never a refused relayer.
+          const relayRouter = untilAnswered(() => readRelayRouter(id), {
+            wanted,
+            onMiss: () => onStep('silent'),
+          }).catch(() => null);
+          const rpcUrl = await rpcFor(id, settings.rpc || undefined);
           const relayers = id === 'local' ? localRelayers : registryRelayers;
           const { openLocalPool } = await import('../private/localPool');
           return openLocalPool(target, opener, relayers, rpcUrl, relayRouter, opening);
         };
-        const openSolana = async () => {
+        const openSolana = async (target: SolanaChain) => {
           const { openSolanaPool } = await import('../private/solanaPool');
-          return openSolanaPool(SOLANA_CHAIN!, opener, opening);
+          return openSolanaPool(target, opener, opening);
         };
         const run = (async () => {
-          const pool = await (id === 'solana' ? openSolana() : openEvm());
+          const pool = await (SOLANA_CHAIN && id === 'solana'
+            ? openSolana(SOLANA_CHAIN)
+            : openEvm());
           if (!wanted()) {
             pool.close();
             return;
           }
           opened.current.add(id);
+          shown = true;
           setPools((m) => ({ ...m, [id]: pool }));
+          setSeen(without(id));
           setAddresses((m) => ({ ...m, [id]: pool.mainAddress }));
           showLocal(pool);
           void readPaidNames(pool).catch(() => undefined);
@@ -890,41 +1009,72 @@ export function SessionProvider({ children }: { children: ReactNode }) {
               ),
             )
             .catch(() => undefined);
-          void pool
-            .waitingWithdrawals()
-            .then((list) => {
-              if (list.length > 0)
-                notify(
-                  `A withdrawal on ${chainOf(id).name} hasn’t reached its wallet. Open Withdraw to finish it.`,
-                );
-            })
-            // Withdraw reads them again when it opens.
-            .catch(() => undefined);
+          void tellWaiting(pool);
         })().finally(() => {
-          onStep(null);
           settled = true;
           if (inFlight.current[place] === run) delete inFlight.current[place];
+          if (epoch.current === started && (opened.current.has(id) || !isUnderWay(id))) {
+            setOpening((all) => ({ ...all, [id]: null }));
+            setEarly(without(id));
+            willNotCome([id]);
+            setDoubted((all) =>
+              all.has(id) ? new Set([...all].filter((one) => one !== id)) : all,
+            );
+          }
           // The engine seals the root once the wallet signs; a lock that came first must win.
           if (locks.current !== locksBefore) clearKeyRoot(opener.address);
         });
         inFlight.current[place] = run;
         return run;
       };
+      // What the others held last needs no node, so it does not wait for the first one to open.
+      const hasBegun = (id: ChainId) => opened.current.has(id) || isUnderWay(id);
+      const notBegun = new Set(others.filter((id) => !hasBegun(id)));
+      import('../private/lastSeen')
+        .then(({ heldHere }) =>
+          [...notBegun].forEach((id) => {
+            const target = poolChain(id);
+            // Solana's engine tells what it held once it starts.
+            if (!target) return;
+            heldHere(target, opener.address).then(
+              (held) => {
+                if (held && notBegun.has(id) && !hasBegun(id) && wanted())
+                  setSeen((all) => ({ ...all, [id]: { ...ZERO, ...held } }));
+              },
+              () => undefined,
+            );
+          }),
+        )
+        .catch(() => undefined);
       // The chain on screen first: it asks for the signature if this browser holds no sealed root.
       if (!opened.current.has(first))
-        await busyWith(openOne(first, ask)).catch((e: unknown) => {
+        await keepPage(openOne(first, ask)).catch((e: unknown) => {
           arrived();
+          notBegun.clear();
+          willNotCome(others);
           throw e;
         });
       // The rest open from that root in the background. Only chains that share the root, and only while it is
       // sealed here, so this never asks the wallet again.
-      const home = keyRootOf(first);
       const rest = hasKeyRoot(home, opener.address)
         ? openable.filter((id) => id !== first && !opened.current.has(id) && keyRootOf(id) === home)
         : [];
+      // From here on each tells what it held by itself.
+      notBegun.clear();
+      willCome(rest);
       void Promise.allSettled(rest.map((id) => openOne(id, false))).then(arrived);
+      willNotCome(others.filter((id) => !rest.includes(id)));
     },
-    [owner, solana, solanaOwns, settings.rpc, showLocal, readPaidNames, notify],
+    [owner, solana, solanaOwns, settings.rpc, showLocal, readPaidNames, tellWaiting, closePool],
+  );
+  useEffect(() => {
+    openAgain.current = (id) => openPools(id, false);
+  }, [openPools]);
+
+  // What a balance was closed for in doubt can be in the store too.
+  const seenByChain = useMemo(
+    () => [...doubted].reduce((all, id) => without(id)(all), seen),
+    [seen, doubted],
   );
 
   const value = useMemo<Session>(
@@ -952,7 +1102,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       switchNetwork: () => {
         const p = injected();
         if (!p) return;
-        busyWith(switchWalletChain(p, chain, chainOf(chain).name, chainOf(chain).native))
+        keepPage(switchWalletChain(p, chain, chainOf(chain).name, chainOf(chain).native))
           .then(() => notify(`Wallet switched to ${chainOf(chain).name}`))
           .catch(() => notify("Your wallet didn't switch networks.", 'error'));
       },
@@ -967,6 +1117,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         ...publicByChain,
       },
       privateByChain,
+      seenByChain,
+      comingChains,
+      readingOlder,
       privateMoves,
       allLoading,
       silentChains,
@@ -1068,7 +1221,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         const attempt = ++connectAttempt.current;
         const latest = () => attempt === connectAttempt.current;
         const ownerThen = solanaOwner();
-        busyWith(requestAccount(p))
+        keepPage(requestAccount(p))
           .then((a) => {
             if (!a) return;
             setConnectError('');
@@ -1132,6 +1285,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       },
       // Only the chain the pool was opened on; on any other nothing may plan, quote or send through it.
       localPool: here ? localPool : null,
+      deposits: (here ? localPool.deposits : early[chain]) ?? null,
       openPools: openForAccount,
       paidNames,
       keepPaidName,
@@ -1149,7 +1303,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       },
       opening: opening[chain] ?? null,
       reopening: !here && !!owner && reopening === reopeningId(chain, owner, settings.rpc),
-      privateComing,
+      privateComing: privateComing || doubted.size > 0,
       arriving: arriving.filter((a) => a.chain === chain),
       expectArrival: (a) => setArriving((l) => [...l, a]),
     }),
@@ -1171,9 +1325,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       walletProvider,
       walletName,
       here,
+      early,
       chain,
       publicByChain,
       privateByChain,
+      seenByChain,
+      comingChains,
+      readingOlder,
       privateMoves,
       allActivity,
       settings,
@@ -1191,6 +1349,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       reopening,
       returning,
       privateComing,
+      doubted,
       showLocal,
       arriving,
     ],
@@ -1210,6 +1369,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       .catch(() => undefined)
       .finally(() => setReopening((running) => (running === id ? '' : running)));
   }, [openPools, owner, walletProvider, chain, here, settings.rpc]);
+
+  // Another node ends the openings that were on their way over the one before. The chain on screen is opened above.
+  const openedOver = useRef(settings.rpc);
+  useEffect(() => {
+    if (openedOver.current === settings.rpc) return;
+    openedOver.current = settings.rpc;
+    if (here) openPools(chain, false).catch(() => undefined);
+  }, [openPools, chain, here, settings.rpc]);
 
   // Someone who has not signed yet can read what to sign while the pool's history comes in: it is the same for every
   // wallet. The public balance goes first.
@@ -1233,6 +1400,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       walletShort: value.walletShort,
       unlocked: value.unlocked,
       reopening: value.reopening,
+      deposits: value.deposits,
       moorAddress: value.moorAddress,
       chain: value.chain,
       switchingTo: value.switchingTo,
@@ -1247,6 +1415,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       value.walletShort,
       value.unlocked,
       value.reopening,
+      value.deposits,
       value.moorAddress,
       value.chain,
       value.switchingTo,

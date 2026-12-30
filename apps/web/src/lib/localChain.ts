@@ -30,6 +30,8 @@ export type LocalChain = {
     | null;
   /** Governance (ADR-0046), once `pnpm dev:chain` deploys it; null keeps the vote pages in their pre-launch state. */
   governance: `0x${string}` | null;
+  /** A sync server (apps/sync) that follows this chain, and the wallet that signs its list; null without one. */
+  sync: { url: string; signers: readonly `0x${string}`[] } | null;
 };
 
 const env = import.meta.env;
@@ -57,6 +59,8 @@ function read(): LocalChain | null {
   if (!pool || !usdc) return null;
   const relayer = address(env.VITE_MOOR_RELAYER_ADDRESS_LOCAL);
   const relayerUrl = env.VITE_MOOR_RELAYER_URL_LOCAL;
+  const syncUrl = env.VITE_MOOR_SYNC_URL_LOCAL as string | undefined;
+  const signer = address(env.VITE_MOOR_LIST_SIGNER_LOCAL);
   return {
     rpc: String(env.VITE_MOOR_LOCAL_RPC || 'http://127.0.0.1:8545'),
     chainId: Number(env.VITE_MOOR_LOCAL_CHAIN_ID || 31337),
@@ -72,6 +76,7 @@ function read(): LocalChain | null {
     dai: address(env.VITE_MOOR_DAI_LOCAL),
     swap: swapVenue(),
     governance: address(env.VITE_MOOR_GOVERNANCE_LOCAL),
+    sync: syncUrl && signer ? { url: syncUrl, signers: [signer] } : null,
   };
 }
 

@@ -15,8 +15,10 @@ import {
 } from '../src/index';
 import type { PreparedTransaction } from '../src/index';
 import { fromHex } from '../src/bytes';
+import { ownMark, ownMarkKey, readMarks, saltOf, seesCheck } from '../src/marks';
 import {
   KIND,
+  PAYLOAD_BYTES,
   SYSTEM_PROGRAM,
   accountKeys,
   compressProof,
@@ -263,6 +265,35 @@ describe('a pool on Solana', () => {
       feeFromAmount: 50_000n,
     });
     expect(withdrawal.terms).toBeUndefined();
+  });
+
+  it('marks its transactions for the accounts they belong to, in payloads of the same length', async () => {
+    const node = new FakeSolana();
+    const { scanner, builder } = await open(node);
+    await scanner.sync();
+    const deposit = await builder.deposit({ token: zeroAddress, amount: 10n * SOL });
+    node.include(fromHex(deposit.data), DEPOSITOR);
+    node.advance();
+    await scanner.sync();
+    const send = await builder.send({
+      token: zeroAddress,
+      amount: 2n * SOL,
+      to: encodeAddress(newPaymentAddress(bob)),
+    });
+
+    for (const [tx, kinds] of [
+      [deposit, ['own']],
+      [send, ['payment', 'wide']],
+    ] as const) {
+      expect(fromHex(tx.data)).toHaveLength(PAYLOAD_BYTES);
+      const { nullifiers, ciphertexts } = payloadOf(tx);
+      const marks = readMarks(nullifiers[0]!, ciphertexts)!;
+      const salt = saltOf(nullifiers[0]!);
+      expect(kinds).toContain(marks.kind);
+      expect(marks.own).toEqual(ownMark(ownMarkKey(alice.ovk), salt));
+      const first = { epk: ciphertexts[0]!.slice(0, 32), salt, slot: 0, check: marks.checks[0]! };
+      expect(seesCheck(bob.ivk, first)).toBe(tx === send);
+    }
   });
 
   it('swaps through the call it was given, and leaves the relayer its part of the input', async () => {

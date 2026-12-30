@@ -19,6 +19,7 @@ import {
 import { plainSymbol } from '../lib/tokens';
 import type { BridgeToken } from '../lib/bridge';
 import { usePoolLive } from '../lib/pool';
+import { OlderPayments } from './OlderPayments';
 import { useSession } from '../lib/session';
 import { useChainReset } from '../lib/useChainReset';
 import { fromUnits, toUnits } from '../lib/units';
@@ -623,6 +624,7 @@ function PrivateSwapForm({ onSolana }: { onSolana?: OnSolana }) {
           onCancel={() => local.feeAsk?.answer(false)}
         />
       )}
+      <OlderPayments />
       <Reveal show={!!planned?.note && !pricing && run.phase !== 'running'}>
         <p className="rate__note rate__note--warn" role="status">
           {planned?.note}

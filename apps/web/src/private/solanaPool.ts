@@ -58,9 +58,12 @@ import { fromUnits, toUnits } from '../lib/units';
 import { SOLANA_ADDRESS_HINT } from '../lib/walletAddress';
 import { accountHistory } from './accountHistory';
 import { aheadSlot } from './ahead';
+import { depositor } from './deposits';
 import { FeeNoteShort, smallerAmountHelps } from './feeNoteShort';
 import { solanaRootChainId } from './keyRootChain';
+import { balancesOf, lastSeen, newestOf } from './lastSeen';
 import type {
+  Deposits,
   Done,
   LocalBalances,
   LocalPlan,
@@ -75,11 +78,13 @@ import type {
   Progress,
   SwapStep,
 } from './localPool';
+import { lookOut } from './lookOut';
 import { mainAddressOf, mainDiversifierOf } from './mainAddress';
-import { openScan } from './openScan';
+import { resumeScan } from './openScan';
 import { localPlan, paymentPlanner, type PaidFrom } from './paymentPlan';
 import { paymentSteps, type Sent, type Way } from './paymentSteps';
 import { NotPossibleError, RejectedError, solanaRefusal } from './refusals';
+import { scanKernel } from './scanKernel';
 import { sendFromWallet, type Envelope } from './solanaOwnSend';
 import { SolanaRelayError, type SolanaJob } from './solanaRelay';
 import { SOLANA_ERRORS } from './solanaErrors';
@@ -89,7 +94,7 @@ import { walletRoot, type Owner } from './walletRoot';
 const NAME = 'Solana';
 const NATIVE = 'SOL';
 const SOL_DECIMALS = 9;
-const NOTE_WORKERS = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1));
+const NOTE_WORKERS = Math.max(1, Math.min(8, (navigator.hardwareConcurrency || 2) - 1));
 const POLL_MS = 500;
 /** How long a relayer has to get a transaction onto the chain: longer than the 150 blocks it can land in. */
 const LANDED_MS = 90_000;
@@ -108,6 +113,10 @@ const STAGE_NOTES: Record<ProveStage, string> = {
 type Opening = {
   wanted?: () => boolean;
   onStep?: (step: OpeningStep) => void;
+  /** As in the other engine: the figures of a balance that is open may be wrong, so it has to be closed. */
+  onDoubt?: () => void;
+  /** What this browser last read, to look at until the balance is open. */
+  onSeen?: (balances: LocalBalances) => void;
   mayAsk?: boolean;
 };
 
@@ -117,20 +126,50 @@ type Opening = {
  * deposit is signed by a Solana wallet, and new notes can be spent once the pool's tree has them under a root, which
  * the relayer sees to within seconds.
  *
+ * It is always read in full from the chain, and checked against the running hash the pool's own account holds: Moor's
+ * server has no short list of this pool and keeps no save of it (ADR-0071).
+ *
  * The owner only signs the key message, as on every chain. What a wallet pays for comes from the Solana wallet connected
  * now, which can be another one (ADR-0070).
  */
 export async function openSolanaPool(
   chain: SolanaChain,
   owner: Owner,
-  { wanted = () => true, onStep = () => undefined, mayAsk = true }: Opening = {},
+  {
+    wanted = () => true,
+    onStep = () => undefined,
+    onDoubt = () => undefined,
+    onSeen = () => undefined,
+    mayAsk = true,
+  }: Opening = {},
 ): Promise<LocalPool> {
   let closed = false;
+  let opened = false;
   let onSilent = () => onStep('silent');
   const rpc = solanaRpc(chain.rpc);
   const root = await walletRoot({ owner, rootChainId: solanaRootChainId(), mayAsk });
   const ref = chainRef(chain.chainId);
   const keys = deriveShieldedKeys(root.root, ref);
+
+  const tokens: Record<LocalToken, { address: SolanaAddress; decimals: number }> = {
+    [NATIVE]: { address: zeroAddress, decimals: SOL_DECIMALS },
+    USDC: { address: chain.usdc, decimals: 6 },
+  };
+  const named = new Map(
+    Object.entries(tokens).map(([symbol, { address, decimals }]) => [
+      tokenAssetId(ref, address),
+      { symbol, decimals },
+    ]),
+  );
+  const storeOptions = { keys, pool: chain.pool };
+  const showSeen = newestOf(
+    (state) => balancesOf(state, named),
+    (balances) => {
+      if (!opened && !closed) onSeen(balances);
+    },
+  );
+  // A store that cannot be read is the scan's to deal with.
+  lastSeen(storeOptions).then(showSeen, () => undefined);
 
   onStep('reading');
   const asking = { wanted: () => !closed && wanted(), onMiss: () => onSilent() };
@@ -138,25 +177,34 @@ export async function openSolanaPool(
   const accounts = new PoolAccounts(found.ref);
   const { domain, feeAsset } = found.state;
   const source = solanaSource(rpc, accounts, { chain: ref, domain });
-  const storeOptions = { keys, pool: chain.pool };
   const notes = workerNoteFinder({
     spawn: () => new Worker(new URL('./notes.worker.ts', import.meta.url), { type: 'module' }),
     workers: NOTE_WORKERS,
-    ivk: keys.ivk,
+    keys,
+    loadKernel: scanKernel,
   });
-  const { store, scanner } = await untilAnswered(
+  const { store, scanner, show } = await untilAnswered(
     () =>
-      openScan(storeOptions, {
-        keys,
-        domain,
-        source,
-        // The source hands on only what the network has confirmed and the tree has finished with.
-        confirmations: 0n,
-        findNotes: notes.find,
-        mainDiversifier: mainDiversifierOf(keys),
+      resumeScan({
+        scan: {
+          keys,
+          domain,
+          source,
+          // The source hands on only what the network has confirmed and the tree has finished with.
+          confirmations: 0n,
+          findNotes: notes.find,
+          mainDiversifier: mainDiversifierOf(keys),
+        },
+        store: storeOptions,
+        onDoubt: () => {
+          if (!closed) onDoubt();
+        },
       }),
     asking,
-  );
+  ).catch((e: unknown) => {
+    notes.close();
+    throw e;
+  });
   const paidNames = await PaidNames.open(storeOptions);
 
   let onStage: (stage: ProveStage) => void = () => {};
@@ -179,10 +227,6 @@ export async function openSolanaPool(
     onHoldsChange: (holds) => void store.saveHolds(holds).catch(() => undefined),
   });
 
-  const tokens: Record<LocalToken, { address: SolanaAddress; decimals: number }> = {
-    [NATIVE]: { address: zeroAddress, decimals: SOL_DECIMALS },
-    USDC: { address: chain.usdc, decimals: 6 },
-  };
   const known = (token: LocalToken) => {
     const at = tokens[token];
     if (!at) throw new Error(`${token} is not a token Moor knows on ${NAME}.`);
@@ -353,7 +397,7 @@ export async function openSolanaPool(
 
   const ahead = aheadSlot();
   type Payment = {
-    kind: 'deposit' | 'send' | 'withdraw';
+    kind: 'send' | 'withdraw';
     to: string;
     token: LocalToken;
     amount: bigint;
@@ -372,7 +416,6 @@ export async function openSolanaPool(
       ...(relay && { relay }),
       ...(signal && { ahead: { signal } }),
     };
-    if (kind === 'deposit') return builder.deposit(params);
     return kind === 'send'
       ? builder.send({ ...params, to })
       : builder.withdraw({ ...params, recipient: to });
@@ -598,6 +641,34 @@ export async function openSolanaPool(
     return { txHash: signature, sender: from.address };
   };
 
+  const deposits: Deposits = {
+    ...depositor({
+      chain: 'solana',
+      paying,
+      ahead,
+      build: (params) => builder.deposit(params),
+      root: () => Promise.resolve(scanner.tree.root),
+      addressOf: tokenAddress,
+      units,
+      // The program takes any amount.
+      limit: () => Promise.resolve(null),
+      keysChecked,
+      confirmKeys,
+      prove: timed,
+      onStillProving: () => onStage(stageNow),
+      submit: (tx, from, progress) =>
+        throughSilence(progress, () => sendDeposit(tx, from, progress)).catch((e: unknown) => {
+          throw readable(e);
+        }),
+    }),
+    loadProver: () => prover.load(),
+    receipt: async (signature: string): Promise<LocalReceipt> => {
+      const info = await rpc.transaction(signature);
+      if (!info) throw new Error('The node does not have this transaction yet.');
+      return { block: info.slot, gas: fromUnits(info.fee, SOL_DECIMALS) };
+    },
+  };
+
   /** What the exchange pays for `amountIn`, at the price it always has. */
   const exchangeOut = (from: LocalToken, to: LocalToken, amountIn: bigint) => {
     const usdcPerSol = toUnits(String(chain.exchange!.usdcPerSol), 6);
@@ -673,14 +744,21 @@ export async function openSolanaPool(
       );
   };
 
-  let rewinds = scanner.rewinds;
-  onSilent = () => undefined;
+  // The source hands on what counts, so there is nothing to see ahead of the scan, and its tokens have their names.
+  const lookout = lookOut(scanner, { readsAhead: false, onChange: () => Promise.resolve() });
 
   const planOf = (kind: 'send' | 'withdraw', token: LocalToken, amount: string, relayFee: number) =>
     planned(() => planPayment(kind, token, spendUnits(token, amount), lamports(relayFee)));
 
+  opened = true;
+  onSilent = () => undefined;
+  show();
+
   return {
     account: owner.kind === 'evm' ? getAddress(owner.address) : owner.address,
+    deposits,
+    loadProver: deposits.loadProver,
+    receipt: deposits.receipt,
     chain: 'solana',
     canSwap: chain.exchange !== null,
     feeFromAmount: true,
@@ -704,15 +782,13 @@ export async function openSolanaPool(
       return added.length;
     },
     watch: async () => {
-      const { found: added, spent, sent, swaps, transfers } = await scanner.sync();
+      const moved = await lookout.look();
       if (closed) throw new Error('This private balance was closed.');
-      const moved =
-        scanner.rewinds !== rewinds ||
-        [added, spent, sent, swaps, transfers].some((list) => list.length > 0);
-      rewinds = scanner.rewinds;
       return moved;
     },
     hasScanned: (block: number) => scanner.next > BigInt(block),
+    scannedTo: () => Number(scanner.next) - 1,
+    readingOlder: () => scanner.unread > 0,
     head: async () => Number(await rpc.slot()),
     isClosed: () => closed,
     ...accountHistory({
@@ -721,14 +797,9 @@ export async function openSolanaPool(
       assets: () => assets,
       tokenOf,
       decimalsOf,
-      incoming: () => [],
+      incoming: lookout.incoming,
       write: { hash: signatureText, address: toBase58 },
     }),
-    receipt: async (signature: string): Promise<LocalReceipt> => {
-      const info = await rpc.transaction(signature);
-      if (!info) throw new Error('The node does not have this transaction yet.');
-      return { block: info.slot, gas: fromUnits(info.fee, SOL_DECIMALS) };
-    },
     priceRelayFee: async () => {},
     readRecipient,
     spendable: (kind, token, relayFee = 0) => {
@@ -812,26 +883,6 @@ export async function openSolanaPool(
         const extra = accountFee(to, token, fee);
         return localPlan(planPayment('withdraw', token, spendUnits(token, amount), fee, extra));
       }),
-    deposit: async (token: LocalToken, amount: string, progress: Progress): Promise<Done> => {
-      const from = paying();
-      if (!keysChecked()) {
-        progress('Sign once more in your wallet');
-        await confirmKeys();
-      }
-      return throughSilence(progress, async () => {
-        const payment: Payment = { kind: 'deposit', to: '', token, amount: units(token, amount) };
-        const { tx, proofSeconds } = await timed(progress, () =>
-          provePayment(payment, 'note', undefined),
-        );
-        try {
-          const sent = await sendDeposit(tx, from, progress);
-          return { proofSeconds, ...sent, relayer: null, proofs: 1 };
-        } catch (e) {
-          builder.release(tx);
-          throw readable(e);
-        }
-      });
-    },
     proveAhead: (kind, to, token, amount, relay) => {
       ahead.drop();
       if (!relay) return;
@@ -846,17 +897,6 @@ export async function openSolanaPool(
         );
       } catch {
         // The form says what is wrong with it, and so does the press.
-      }
-    },
-    proveDepositAhead: (token, amount) => {
-      ahead.drop();
-      try {
-        const payment: Payment = { kind: 'deposit', to: '', token, amount: units(token, amount) };
-        ahead.start(aheadKey(payment, 'note', undefined), (signal) =>
-          buildPayment(payment, 'note', undefined, signal),
-        );
-      } catch {
-        // As above.
       }
     },
     dropAhead: () => ahead.drop(),
@@ -909,7 +949,6 @@ export async function openSolanaPool(
     finishWithdrawal: () =>
       Promise.reject(new Error('On Solana a withdrawal arrives in the transaction that makes it.')),
     toSolana: null,
-    loadProver: () => prover.load(),
     close: () => {
       closed = true;
       ahead.drop();

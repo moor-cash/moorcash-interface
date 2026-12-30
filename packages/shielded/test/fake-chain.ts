@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+
 import { decodeFunctionData, getAddress, hexToBytes, numberToHex, zeroAddress } from 'viem';
 import type { Address, Hex } from 'viem';
 
@@ -13,13 +15,25 @@ import {
 } from '@moor/circuits';
 import { moorPoolAbi } from '@moor/contracts';
 
-import { encryptNote, evmChain, newPaymentAddress, tokenAssetId } from '../src/index';
+import {
+  MemoryStore,
+  Scanner,
+  TransactionBuilder,
+  encryptNote,
+  evmChain,
+  loadScanKernel,
+  newPaymentAddress,
+  noteFinder,
+  tokenAssetId,
+} from '../src/index';
 import type {
   PoolContext,
   PoolEvent,
   PoolEventSource,
   PreparedTransaction,
   Prover,
+  ScannerOptions,
+  ShieldedKeys,
   ViewingKeys,
 } from '../src/index';
 
@@ -57,6 +71,14 @@ export const stubProver: Prover = {
       publicSignals: publicSignalsOf(input),
     }),
 };
+
+let kernel: ReturnType<typeof loadScanKernel> | undefined;
+export const compiledKernel = () =>
+  (kernel ??= loadScanKernel(readFileSync(new URL('../src/scan-kernel.wasm', import.meta.url))));
+
+/** The way the app looks for notes, on this thread. */
+export const quickFinder = (keys: Pick<ViewingKeys, 'ivk' | 'ovk'>) =>
+  noteFinder(keys, compiledKernel);
 
 const randomField = () =>
   BigInt(`0x${Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('hex')}`) %
@@ -296,4 +318,30 @@ export class FakeChain implements PoolEventSource {
     this.calls.push('isKnownRoot');
     return Promise.resolve(this.roots.has(root));
   }
+}
+
+/** An account with 3,000 USDC in two notes and 1 ETH on this chain, read to the end. */
+export async function accountOn<C extends FakeChain>(
+  source: C,
+  keys: ShieldedKeys,
+  options: Partial<ScannerOptions> = {},
+) {
+  source.fund(keys, [
+    [1_000_000_000n, usdcAsset],
+    [2_000_000_000n, usdcAsset],
+    [10n ** 18n, feeAsset],
+  ]);
+  const store = new MemoryStore();
+  const scanner = await Scanner.open({
+    ...{ confirmations: 0n, keys, domain, source, store },
+    ...options,
+  });
+  await scanner.sync();
+  const builder = new TransactionBuilder({
+    keys,
+    pool: poolContext,
+    scanner,
+    prover: stubProver,
+  });
+  return { source, store, scanner, builder };
 }

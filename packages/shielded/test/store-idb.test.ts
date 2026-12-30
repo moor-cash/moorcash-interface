@@ -1,9 +1,12 @@
 import { IDBFactory } from 'fake-indexeddb';
-import { describe, expect, it } from 'vitest';
+import type { Hex } from 'viem';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   IndexedDbStore,
+  MemoryStore,
   STORE_SCHEMA_VERSION,
+  StoreTooNewError,
   Scanner,
   StaleStoreError,
   StoreConflictError,
@@ -14,6 +17,7 @@ import {
   newPaymentAddress,
 } from '../src/index';
 import type { ShieldedKeys } from '../src/index';
+import { fieldBytes } from '../src/field-bytes';
 import {
   DAI,
   FakeChain,
@@ -111,6 +115,19 @@ function openAt(factory: IDBFactory, name: string, version?: number, stores: str
   return done(req);
 }
 
+const EMPTY_UPDATE = {
+  nextBlock: 1n,
+  leaves: new Uint8Array(),
+  nodes: new Uint8Array(),
+  notes: [],
+  spent: [],
+  sent: [],
+  swaps: [],
+  transfers: [],
+  withdrawals: [],
+  settled: [],
+};
+
 describe('IndexedDbStore', () => {
   it('resumes a scanner after a reload: same notes, spent set, sent history and tree, no rescan', async () => {
     const indexedDB = new IDBFactory();
@@ -166,6 +183,17 @@ describe('IndexedDbStore', () => {
     const holds = await (await open(indexedDB)).loadHolds();
     expect([...holds.keys()]).toEqual(tx.spends.map((n) => n.nullifier));
     expect([...holds.values()]).toEqual(tx.spends.map(() => tx.extData.deadline));
+  });
+
+  it('remembers how far the save on a server goes, across a reload', async () => {
+    const indexedDB = new IDBFactory();
+    const store = await open(indexedDB);
+    expect(await store.loadSaved()).toBeUndefined();
+    await store.saveSaved(16_384);
+    store.close();
+    const again = await open(indexedDB);
+    expect(await again.loadSaved()).toBe(16_384);
+    expect(await again.load()).toBeUndefined();
   });
 
   it('stores no note value, secret, nullifier, recipient or account in the clear', async () => {
@@ -234,7 +262,7 @@ describe('IndexedDbStore', () => {
       };
       req.onerror = () => reject(req.error ?? new Error('IndexedDB request failed'));
     });
-    await expect(open(indexedDB)).rejects.toThrow(/newer version/);
+    await expect(open(indexedDB)).rejects.toThrow(StoreTooNewError);
 
     await IndexedDbStore.delete({ keys: alice, pool: POOL, indexedDB });
     expect(await (await open(indexedDB)).load()).toBeUndefined();
@@ -262,7 +290,7 @@ describe('IndexedDbStore', () => {
       };
       req.onerror = () => reject(req.error ?? new Error('IndexedDB request failed'));
     });
-    expect(STORE_SCHEMA_VERSION).toBe(6);
+    expect(STORE_SCHEMA_VERSION).toBe(8);
     const store = await open(indexedDB);
     expect(await store.load()).toBeUndefined();
     expect(await store.loadHolds()).toEqual(new Map());
@@ -306,7 +334,9 @@ describe('IndexedDbStore', () => {
     // The same records under schema version 4, which kept the spent set as bare ids.
     const from = await openAt(indexedDB, store.name);
     const older = new IDBFactory();
-    const stores = [...from.objectStoreNames].filter((name) => name !== 'transfers');
+    const stores = [...from.objectStoreNames].filter(
+      (name) => name !== 'transfers' && name !== 'nodes',
+    );
     const to = await openAt(older, store.name, 4, stores);
     for (const name of stores) {
       const read = from.transaction(name).objectStore(name);
@@ -331,6 +361,51 @@ describe('IndexedDbStore', () => {
     });
     await again.sync();
     expect(again.notes({ includeSpent: true })).toEqual(scanner.notes({ includeSpent: true }));
+  });
+
+  it.each([
+    ['on the word of one node', 6],
+    ['without the nodes of its tree', 7],
+  ])('reads again what an earlier version saved %s, and keeps its holds', async (_why, version) => {
+    const indexedDB = new IDBFactory();
+    const { store } = await scenario(indexedDB);
+    const holds = new Map([[7n, 1_900_000_000n]]);
+    await store.saveHolds(holds);
+    store.close();
+    const from = await openAt(indexedDB, store.name);
+    const older = new IDBFactory();
+    const stores = [...from.objectStoreNames].filter((name) => name !== 'nodes');
+    const to = await openAt(older, store.name, version, stores);
+    for (const name of stores) {
+      const read = from.transaction(name).objectStore(name);
+      const [ids, records] = await Promise.all([done(read.getAllKeys()), done(read.getAll())]);
+      const write = to.transaction(name, 'readwrite').objectStore(name);
+      await Promise.all(ids.map((id, i) => done(write.put(records[i], id))));
+    }
+    from.close();
+    to.close();
+
+    const upgraded = await open(older);
+    expect(await upgraded.load()).toBeUndefined();
+    expect(await upgraded.loadHolds()).toEqual(holds);
+    upgraded.close();
+    const db = await openAt(older, store.name);
+    for (const name of stores.filter((s) => s !== 'meta'))
+      expect(await done(db.transaction(name).objectStore(name).count())).toBe(0);
+    db.close();
+  });
+
+  it('says when another tab takes it away, and not when it is closed here', async () => {
+    const indexedDB = new IDBFactory();
+    const onLost = vi.fn();
+    const options = { keys: alice, pool: POOL, indexedDB, onLost };
+    (await IndexedDbStore.open(options)).close();
+    await IndexedDbStore.delete(options);
+    expect(onLost).not.toHaveBeenCalled();
+    const store = await IndexedDbStore.open(options);
+    await IndexedDbStore.delete(options);
+    expect(onLost).toHaveBeenCalledTimes(1);
+    await expect(store.load()).rejects.toThrow(StoreConflictError);
   });
 
   it('keeps swap records and the swap tags of sent payments across a reload', async () => {
@@ -415,19 +490,7 @@ describe('IndexedDbStore', () => {
     const scannerA = await scanWith(tabA);
     pool.fund(alice, [[3n, usdcAsset]]);
     await scannerA.sync();
-    await expect(
-      tabB.apply({
-        nextBlock: 1n,
-        leaves: [],
-        notes: [],
-        spent: [],
-        sent: [],
-        swaps: [],
-        transfers: [],
-        withdrawals: [],
-        settled: [],
-      }),
-    ).rejects.toThrow(StoreConflictError);
+    await expect(tabB.apply(EMPTY_UPDATE)).rejects.toThrow(StoreConflictError);
     const { found } = await scannerB.sync();
     expect(found.filter((n) => n.note.value > 0n).map((n) => n.note.value)).toEqual([2n, 3n]);
     expect(scannerB.balance(usdcAsset)).toBe(6n);
@@ -442,10 +505,150 @@ describe('IndexedDbStore', () => {
 
     const reopened = await open(indexedDB);
     const state = await reopened.load();
-    expect(state?.leaves).toEqual(
-      pool.log.flatMap((e) => (e.type === 'commitment' ? [e.commitment] : [])),
+    expect(Buffer.concat(state!.tree.map(({ leaves }) => leaves))).toEqual(
+      Buffer.from(
+        fieldBytes(pool.log.flatMap((e) => (e.type === 'commitment' ? [e.commitment] : []))),
+      ),
     );
     expect((await scanWith(reopened)).balance(usdcAsset)).toBe(15n);
+  });
+
+  describe.each([
+    ['in the browser', () => open(new IDBFactory())],
+    ['in memory', () => Promise.resolve(new MemoryStore())],
+  ])('takes a whole scan in place of what it has, %s', (_, made) => {
+    it('with groups by their roots, paths beside notes, and a block read in part', async () => {
+      const { scanner, store } = await scenario(new IDBFactory());
+      const before = (await store.load())!;
+      const groups = fieldBytes([5n, 6n]);
+      const tree = [{ leaves: new Uint8Array(), groups, nodes: fieldBytes([7n]) }];
+      const siblings = fieldBytes(Array.from({ length: 10 }, (_, i) => BigInt(i)));
+      const notes = scanner.notes({ includeSpent: true }).map((note) => ({ ...note, siblings }));
+      const list = { version: 1, groups: 2, digest: new Uint8Array(32).fill(9) };
+      const state = { ...before, nextBlock: 77n, known: 2_050, list, tree, notes };
+
+      const other = await made();
+      await other.apply({ ...EMPTY_UPDATE, nextBlock: 9n, leaves: fieldBytes([1n, 2n, 3n]) });
+      await other.replace(state);
+      expect(await other.load()).toEqual(state);
+
+      // What comes next goes on top of it.
+      await other.apply({ ...EMPTY_UPDATE, nextBlock: 80n, leaves: fieldBytes([4n]) });
+      const after = (await other.load())!;
+      expect(after.nextBlock).toBe(80n);
+      expect(after.known).toBeUndefined();
+      expect(after.list).toEqual(list);
+      expect(after.tree).toEqual([...tree, { leaves: fieldBytes([4n]), nodes: new Uint8Array() }]);
+    });
+  });
+
+  it('can be looked at without taking what another tab saved for its own', async () => {
+    const indexedDB = new IDBFactory();
+    const [tabA, tabB] = [await open(indexedDB), await open(indexedDB)];
+    await tabA.apply({ ...EMPTY_UPDATE, nextBlock: 9n, leaves: fieldBytes([1n]) });
+    expect((await tabB.peek())!.nextBlock).toBe(9n);
+    await expect(tabB.apply(EMPTY_UPDATE)).rejects.toThrow(StoreConflictError);
+    await tabB.load();
+    await tabB.apply({ ...EMPTY_UPDATE, nextBlock: 10n });
+    expect((await tabA.peek())!.nextBlock).toBe(10n);
+  });
+
+  it('does not put a whole scan over what another tab saved since', async () => {
+    const indexedDB = new IDBFactory();
+    const [tabA, tabB] = [await open(indexedDB), await open(indexedDB)];
+    await tabA.apply({ ...EMPTY_UPDATE, nextBlock: 9n, leaves: fieldBytes([1n]) });
+    const state = { ...(await tabA.load())!, nextBlock: 5n };
+    await expect(tabB.replace(state)).rejects.toThrow(StoreConflictError);
+    expect((await tabA.load())!.nextBlock).toBe(9n);
+  });
+
+  it('keeps what another node has yet to confirm, until it has', async () => {
+    const indexedDB = new IDBFactory();
+    const of = (n: number) =>
+      ({ transaction: `0x${n}a`, block: BigInt(n), story: `0x${n}b` }) as const;
+    for (const store of [new MemoryStore(), await open(indexedDB)]) {
+      await store.apply({ ...EMPTY_UPDATE, nextBlock: 9n });
+      const state = (await store.load())!;
+      expect(state.unconfirmed).toBeUndefined();
+      await store.replace({ ...state, unconfirmed: [of(1), of(2), of(3)] });
+      await store.apply({ ...EMPTY_UPDATE, nextBlock: 10n });
+      await store.confirm([of(2), of(7), { ...of(3), story: '0x9b' }]);
+      expect((await store.load())!.unconfirmed).toEqual([of(1), of(3)]);
+      expect(await rawDump(indexedDB, (await indexedDB.databases())[0]?.name ?? '')).not.toContain(
+        '0x1a',
+      );
+      await store.confirm([of(1), of(3)]);
+      expect((await store.load())!.unconfirmed).toBeUndefined();
+      await store.replace({ ...state, unconfirmed: [of(1)] });
+      await store.replace(state);
+      expect((await store.load())!.unconfirmed).toBeUndefined();
+    }
+  });
+
+  it('empties itself of what another node tells otherwise, and of nothing else', async () => {
+    const indexedDB = new IDBFactory();
+    const of = (n: number, story: Hex = `0x${n}b`) =>
+      ({ transaction: `0x${n}a`, block: BigInt(n), story }) as const;
+    for (const store of [new MemoryStore(), await open(indexedDB)]) {
+      await store.apply({ ...EMPTY_UPDATE, nextBlock: 9n, leaves: fieldBytes([1n]) });
+      await store.saveHolds(new Map([[5n, 6n]]));
+      await store.replace({ ...(await store.load())!, unconfirmed: [of(1), of(2)] });
+      await store.refuse([of(3), of(1, '0x9b')]);
+      expect((await store.load())!.unconfirmed).toEqual([of(1), of(2)]);
+
+      await store.refuse([of(3), of(2)]);
+      expect(await store.load()).toBeUndefined();
+      expect(await store.loadHolds()).toEqual(new Map([[5n, 6n]]));
+      await store.apply({ ...EMPTY_UPDATE, nextBlock: 4n, leaves: fieldBytes([2n]) });
+      expect((await store.load())!.nextBlock).toBe(4n);
+    }
+  });
+
+  it('refuses the next page of a tab whose scan another one has thrown away', async () => {
+    const indexedDB = new IDBFactory();
+    const waiting = { transaction: '0x1a', block: 1n, story: '0x1b' } as const;
+    const [tabA, tabB] = [await open(indexedDB), await open(indexedDB)];
+    await tabA.apply({ ...EMPTY_UPDATE, nextBlock: 9n, leaves: fieldBytes([1n]) });
+    await tabA.replace({ ...(await tabA.load())!, unconfirmed: [waiting] });
+    await tabB.load();
+    await tabA.refuse([waiting]);
+    const next = { ...EMPTY_UPDATE, nextBlock: 10n, leaves: fieldBytes([2n]) };
+    await expect(tabB.apply(next)).rejects.toThrow(StoreConflictError);
+  });
+
+  it.each(['thrown away and begun again', 'put another one in its place'])(
+    'refuses the next page of a tab when another one has %s, also when that goes just as far',
+    async (how) => {
+      const indexedDB = new IDBFactory();
+      const waiting = { transaction: '0x1a', block: 1n, story: '0x1b' } as const;
+      const [tabA, tabB] = [await open(indexedDB), await open(indexedDB)];
+      const page = { ...EMPTY_UPDATE, nextBlock: 9n, leaves: fieldBytes([1n]) };
+      await tabA.apply({ ...page, unconfirmed: [waiting] });
+      const state = (await tabB.load())!;
+      if (how.startsWith('put')) await tabA.replace(state);
+      else {
+        await tabA.refuse([waiting]);
+        await tabA.apply(page);
+      }
+      const next = { ...EMPTY_UPDATE, nextBlock: 10n, leaves: fieldBytes([2n]) };
+      await expect(tabB.apply(next)).rejects.toThrow(StoreConflictError);
+      await tabB.load();
+      await tabB.apply(next);
+      await tabB.apply({ ...next, nextBlock: 11n });
+      expect((await tabB.load())!.nextBlock).toBe(11n);
+    },
+  );
+
+  it('writes down with a page what another node has yet to confirm of it', async () => {
+    const indexedDB = new IDBFactory();
+    const of = (n: number) =>
+      ({ transaction: `0x${n}a`, block: BigInt(n), story: `0x${n}b` }) as const;
+    for (const store of [new MemoryStore(), await open(indexedDB)]) {
+      await store.apply({ ...EMPTY_UPDATE, nextBlock: 2n, unconfirmed: [of(1)] });
+      await store.apply({ ...EMPTY_UPDATE, nextBlock: 3n });
+      await store.apply({ ...EMPTY_UPDATE, nextBlock: 5n, unconfirmed: [of(3), of(4)] });
+      expect((await store.load())!.unconfirmed).toEqual([of(1), of(3), of(4)]);
+    }
   });
 
   it('refuses a saved scan from a chain that was restarted, and starts clean once it is deleted', async () => {

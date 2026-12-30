@@ -36,7 +36,7 @@ import type { PaymentAddress, ViewingKeys } from './keys';
  *
  * Ciphertext, the same size for every output, dummies included:
  *   epk 32 || AEAD(note key, plaintext) 188 + 16 || AEAD(outgoing key, esk || pk_d || owner_d) 96 + 16 = 348
- * No view tag: ADR-0010 has not ruled on one, so every output is trial-decrypted.
+ * In the last output of a transaction, which goes back to its sender, the outgoing part is given up for marks (marks.ts).
  */
 export const NOTE_PLAINTEXT_VERSION = 2;
 export const MEMO_BYTES = 64;
@@ -46,6 +46,9 @@ const OUT_PLAINTEXT_BYTES = 32 + GROUP_ELEMENT_BYTES + 32;
 const NOTE_CIPHERTEXT_BYTES = NOTE_PLAINTEXT_BYTES + AEAD_TAG_BYTES;
 const OUT_CIPHERTEXT_BYTES = OUT_PLAINTEXT_BYTES + AEAD_TAG_BYTES;
 export const CIPHERTEXT_BYTES = GROUP_ELEMENT_BYTES + NOTE_CIPHERTEXT_BYTES + OUT_CIPHERTEXT_BYTES;
+export const EPK_BYTES = GROUP_ELEMENT_BYTES;
+/** Where the part for the recipient ends and the one for the sender begins. */
+export const NOTE_PART_END = GROUP_ELEMENT_BYTES + NOTE_CIPHERTEXT_BYTES;
 
 /** Each key encrypts exactly one message (a fresh esk per note, a distinct cm per outgoing key), so a zero nonce is safe. */
 const NONCE = new Uint8Array(12);
@@ -111,6 +114,29 @@ export function padMemo(memo: Uint8Array): Uint8Array {
 }
 
 export function encryptNote(params: EncryptNoteParams): Uint8Array {
+  return sealNote(params).ciphertext;
+}
+
+/** The key of the note behind an ephemeral key, if it is this account's; undefined for bytes that are no such key. */
+export function noteKeyOf(epk: Uint8Array, ivk: bigint): Uint8Array | undefined {
+  const shared = decodeGroupElement(epk)?.multiply(ivk).toRawBytes();
+  return shared && noteKey(shared, epk);
+}
+
+/** Where a ciphertext holds a note's version and the highest byte of its value. */
+export const VERSION_AT = GROUP_ELEMENT_BYTES;
+export const VALUE_TOP_AT = VERSION_AT + 1 + DIVERSIFIER_BYTES + 15;
+
+/** What this key makes of those two when the version is ours and the value below 2^120, as everyone's is. */
+export function expectedBytes(key: Uint8Array): [version: number, valueTop: number] {
+  const start = new Uint8Array(VALUE_TOP_AT - VERSION_AT + 1);
+  start[0] = NOTE_PLAINTEXT_VERSION;
+  const sealed = chacha20poly1305(key, NONCE).encrypt(start);
+  return [sealed[0]!, sealed[start.length - 1]!];
+}
+
+/** The ciphertext with the key its recipient opens it with. */
+export function sealNote(params: EncryptNoteParams): { ciphertext: Uint8Array; key: Uint8Array } {
   const { note, recipient, domain, ovk } = params;
   const memo = padMemo(params.memo ?? new Uint8Array());
   if (note.owner !== recipient.ownerD)
@@ -120,14 +146,15 @@ export function encryptNote(params: EncryptNoteParams): Uint8Array {
 
   const esk = ephemeralSecret(note.rseed, note.rho);
   const epk = diversifiedBase(recipient.chain, recipient.diversifier).multiply(esk).toRawBytes();
-  const encrypted = chacha20poly1305(noteKey(pkD.multiply(esk).toRawBytes(), epk), NONCE).encrypt(
+  const key = noteKey(pkD.multiply(esk).toRawBytes(), epk);
+  const encrypted = chacha20poly1305(key, NONCE).encrypt(
     encodePlaintext(note, recipient.diversifier, memo),
   );
   const outgoing = chacha20poly1305(
     outgoingKey(ovk, noteCommitment(domain, note), epk),
     NONCE,
   ).encrypt(concatBytes(bigIntToBytesLE(esk, 32), recipient.pkD, bigIntToBytesLE(note.owner, 32)));
-  return concatBytes(epk, encrypted, outgoing);
+  return { ciphertext: concatBytes(epk, encrypted, outgoing), key };
 }
 
 /**
@@ -242,13 +269,26 @@ export function isEncryptedTo(ciphertext: Uint8Array, ivk: bigint): boolean {
   return openIncoming(ciphertext, ivk) !== undefined;
 }
 
+/** The same for the outgoing viewing key, of an output with this commitment: whether it is worth a `decryptOutgoing`. */
+export function isSentBy(ciphertext: Uint8Array, ovk: Uint8Array, commitment: bigint): boolean {
+  return openOutgoing(ciphertext, ovk, commitment) !== undefined;
+}
+
+function openOutgoing(ciphertext: Uint8Array, ovk: Uint8Array, commitment: bigint) {
+  const parts = split(ciphertext);
+  if (parts === undefined) return undefined;
+  const { epk, encrypted, outgoing } = parts;
+  const out = tryDecrypt(outgoingKey(ovk, commitment, epk), outgoing);
+  return out && { epk, encrypted, out };
+}
+
 function openIncoming(ciphertext: Uint8Array, ivk: bigint) {
   const parts = split(ciphertext);
   if (parts === undefined) return undefined;
   const { epk, encrypted } = parts;
-  const shared = decodeGroupElement(epk)?.multiply(ivk).toRawBytes();
-  if (shared === undefined) return undefined;
-  const plaintext = tryDecrypt(noteKey(shared, epk), encrypted);
+  const key = noteKeyOf(epk, ivk);
+  if (key === undefined) return undefined;
+  const plaintext = tryDecrypt(key, encrypted);
   return plaintext && { epk, plaintext };
 }
 
@@ -262,10 +302,9 @@ export function decryptOutgoing(
   keys: Pick<ViewingKeys, 'chain' | 'ovk'>,
   context: Omit<OpenContext, 'chain'>,
 ): DecryptedOutgoing | undefined {
-  const parts = split(ciphertext);
+  const parts = openOutgoing(ciphertext, keys.ovk, context.commitment);
   if (parts === undefined) return undefined;
-  const out = tryDecrypt(outgoingKey(keys.ovk, context.commitment, parts.epk), parts.outgoing);
-  if (out === undefined) return undefined;
+  const { out } = parts;
   const esk = bytesToBigIntLE(out.subarray(0, 32));
   const pkDBytes = out.slice(32, 32 + GROUP_ELEMENT_BYTES);
   const ownerD = bytesToBigIntLE(out.subarray(32 + GROUP_ELEMENT_BYTES));

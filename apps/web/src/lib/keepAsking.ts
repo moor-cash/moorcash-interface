@@ -121,6 +121,13 @@ export function unanswered(e: unknown): boolean {
   return false;
 }
 
+/** Whether a node said nothing in the time it had, as against one that turned the request down. */
+export function isSilence(e: unknown): boolean {
+  for (let error = e; error instanceof Error; error = error.cause)
+    if (error.name === 'TimeoutError') return true;
+  return false;
+}
+
 /** `ask` with a refusal by the chain handed over as its answer, so that only silence counts as a miss. */
 export const orRefusal =
   <T>(ask: () => Promise<T>) =>

@@ -74,9 +74,15 @@ export interface MainOutputSpec extends OutputSpec {
   asset?: 'in' | 'out';
 }
 
+/** What a proof needs of a tree, however it is kept. */
+export type NoteTreeView = Pick<
+  IncrementalMerkleTree,
+  'depth' | 'size' | 'root' | 'zeros' | 'path'
+>;
+
 /** A proof against an association set: its tree and the leaf positions of the main and fee-lane labels. */
 export interface AssociationProof {
-  tree: IncrementalMerkleTree;
+  tree: NoteTreeView;
   /** Position of the main label; ignored when no main input is real. */
   mainPosition: number;
   /** Position of the fee-lane input's label; ignored when the fee input is a dummy. */
@@ -93,7 +99,7 @@ type Four<T> = readonly [T, T, T, T];
 
 export interface JoinSplitRequest {
   domain: bigint;
-  tree: IncrementalMerkleTree;
+  tree: NoteTreeView;
   key: SpendingKey;
   /** The main lane's input asset: both main inputs, and every main output marked 'in', are of this asset. */
   assetId: bigint;
@@ -142,12 +148,13 @@ export interface JoinSplitWitness {
   surplusP: bigint;
 }
 
-function pathFor(tree: IncrementalMerkleTree, position: number) {
+function pathFor(tree: NoteTreeView, position: number, isDummy = false) {
   if (!Number.isInteger(position) || position < 0 || position >= 2 ** tree.depth) {
     throw new RangeError(`position must be an integer below 2^${tree.depth}`);
   }
-  if (position < tree.size) return tree.path(position);
-  // A dummy outside the filled part of the tree: the circuit only needs boolean bits that encode its position.
+  if (!isDummy && position < tree.size) return tree.path(position);
+  // A dummy, which the circuit does not look for in the tree: it only needs boolean bits that encode its position. The
+  // tree may not even know a path there.
   return {
     pathElements: tree.zeros.slice(0, tree.depth),
     pathIndices: Array.from({ length: tree.depth }, (_, h) => (position >> h) & 1),
@@ -165,7 +172,7 @@ export function buildJoinSplit(request: JoinSplitRequest): JoinSplitWitness {
     throw new RangeError(`the circuit takes a depth-${TREE_DEPTH} tree`);
   const assetOut = request.assetOut ?? 0n;
   const spends = [...request.mainInputs, request.feeInput];
-  const paths = spends.map((s) => pathFor(tree, s.position));
+  const paths = spends.map((s) => pathFor(tree, s.position, s.note.value === 0n));
   const nullifiers = spends.map((s) =>
     spendNullifier(domain, key.nk, s.note, BigInt(s.position)),
   ) as [bigint, bigint, bigint];

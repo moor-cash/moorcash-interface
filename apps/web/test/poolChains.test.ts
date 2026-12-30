@@ -53,6 +53,29 @@ describe('pool chains', () => {
     ]);
   });
 
+  it('has a server for large pools only where the build names who signs for its list', async () => {
+    const url = { VITE_MOOR_SYNC_URL: 'https://sync.example/' };
+    const base = { ...pools('ROBINHOOD', 'BASE'), ...url };
+    const { poolChain } = await builtWith({
+      ...base,
+      VITE_MOOR_LIST_SIGNERS_ROBINHOOD: `${POOL}, nobody`,
+    });
+    expect(poolChain('robinhood')?.sync).toEqual({
+      url: 'https://sync.example',
+      signers: [POOL],
+    });
+    expect(poolChain('base')?.sync).toBeNull();
+    const bnb = await builtWith({
+      ...{ ...pools('BNB'), ...url },
+      VITE_MOOR_LIST_SIGNERS_BNB: POOL,
+    });
+    // Everything it does without the list has to be searched for.
+    expect(bnb.poolChain('bnb')?.sync?.worthFrom).toBeLessThan(200);
+    const insecure = { ...base, VITE_MOOR_SYNC_URL: 'http://sync.example' };
+    const other = await builtWith({ ...insecure, VITE_MOOR_LIST_SIGNERS_ROBINHOOD: POOL });
+    expect(other.poolChain('robinhood')?.sync).toBeNull();
+  });
+
   it('gives each chain the fee forwarder the build names for it, and only that one', async () => {
     const { poolChain } = await builtWith({
       ...pools('ROBINHOOD', 'BASE', 'ETHEREUM'),

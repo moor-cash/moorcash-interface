@@ -35,6 +35,7 @@ import {
   COMING_SOON,
   NETWORK_CHOICES,
   fmt,
+  heldAmount,
   percentText,
   tokensFor,
   PRIVATE_BALANCE,
@@ -71,6 +72,7 @@ import { Reveal } from './Presence';
 import { RollingNumber } from './RollingNumber';
 import { Segmented } from './Segmented';
 import { TestAccounts } from '../dev/DevWallet';
+import { CHECKING_OLDER } from '../swap/OlderPayments';
 import { useOpenSign } from '../swap/connect';
 
 /** Right-hand drawer with a scrim; Escape or a click outside closes it. */
@@ -234,7 +236,7 @@ function Holdings({
                 {loading ? (
                   <span className="skel skel--sm" />
                 ) : (
-                  <RollingNumber value={mask(fmt(held))} />
+                  <RollingNumber value={mask(heldAmount(held))} />
                 )}
               </span>
               {loading ? (
@@ -308,6 +310,8 @@ export function WalletPanel({ onClose }: { onClose: () => void }) {
     solanaOwns,
     balanceStatus,
     arriving,
+    seenByChain,
+    readingOlder = [],
   } = useSession();
   const mask = useMask();
   const live = usePoolLive();
@@ -319,7 +323,9 @@ export function WalletPanel({ onClose }: { onClose: () => void }) {
   const publicKnown = !!publicByChain[chain];
   const reading = balanceStatus === 'loading';
   const due = arriving.at(-1);
-  const privateShown = live && unlocked ? privateBalance : null;
+  // The last figures stand in while the balance opens.
+  const seen = live && !unlocked ? (seenByChain?.[chain] ?? null) : null;
+  const privateShown = live && unlocked ? privateBalance : seen;
   const shown = side === 'private' ? privateShown : publicBalance;
 
   return (
@@ -403,7 +409,7 @@ export function WalletPanel({ onClose }: { onClose: () => void }) {
             {COMING_SOON} on {network}.
           </p>
         )}
-        {side === 'private' && live && !unlocked && (
+        {side === 'private' && live && !unlocked && !seen && (
           <button type="button" className="act act--sm act--primary" onClick={openSign}>
             {reopening ? 'Opening…' : 'Sign to open'}
           </button>
@@ -420,7 +426,15 @@ export function WalletPanel({ onClose }: { onClose: () => void }) {
               ) : (
                 <RollingNumber value={mask(usdText(totalUsd(chain, shown)))} />
               )}
-              {side === 'private' ? <LocalSync /> : <PublicSync />}
+              {side === 'public' ? (
+                <PublicSync />
+              ) : seen ? (
+                <span className="wtotal__state" role="status">
+                  Updating…
+                </span>
+              ) : (
+                <LocalSync />
+              )}
             </div>
             <SplitBar balances={shown} />
             <Reveal show={side === 'private' && !!due}>
@@ -429,6 +443,11 @@ export function WalletPanel({ onClose }: { onClose: () => void }) {
                 {due?.amount
                   ? `${mask(due.amount)} arrives in ${waitText(chain)}.`
                   : `Your last transaction shows here in ${waitText(chain)}.`}
+              </p>
+            </Reveal>
+            <Reveal show={side === 'private' && unlocked && readingOlder.includes(chain)}>
+              <p className="wside__note" role="status">
+                {CHECKING_OLDER}
               </p>
             </Reveal>
             <Reveal show={side === 'public' && balanceStatus === 'error'}>

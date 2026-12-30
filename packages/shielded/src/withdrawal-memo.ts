@@ -19,7 +19,7 @@ export interface OpenWithdrawal {
 }
 
 /**
- * The terms of a withdrawal, spread over the memos of the five notes it makes, all of which go back to this account.
+ * The terms of a withdrawal, spread over the memos of the notes it makes, all of which go back to this account.
  * A relayer can call the pool without the relay router and leave the money at the one-time address; with the terms in
  * the transaction itself, the account's keys are enough to open it, from any browser. Only this account reads the
  * memos, and every ciphertext has the same length whatever they hold, so nothing shows on chain.
@@ -29,12 +29,13 @@ export interface OpenWithdrawal {
  */
 const TAG = 0xf1;
 const PART_BYTES = MEMO_BYTES - 2;
-const MAX_PARTS = 5;
+/** The main outputs. The last output has no part for its sender to read (marks.ts). */
+const MAX_PARTS = 4;
 const ADDRESS_BYTES = 20;
 const AMOUNT_BYTES = 16;
 const SALT_BYTES = 32;
 const HEAD_BYTES = 3 * ADDRESS_BYTES + 3 * AMOUNT_BYTES + SALT_BYTES + 1;
-/** The longest fee route that fits: six hops. */
+/** The longest fee route that fits: three hops. */
 export const MAX_TERMS_PATH_BYTES = MAX_PARTS * PART_BYTES - HEAD_BYTES;
 
 export function withdrawalMemos(withdrawal: Omit<OpenWithdrawal, 'account'>): Uint8Array[] {

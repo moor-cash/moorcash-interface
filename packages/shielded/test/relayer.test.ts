@@ -3,7 +3,7 @@ import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 
 import { encodeFunctionData, getAddress, zeroAddress, zeroHash } from 'viem';
 import type { Hex } from 'viem';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { moorPoolAbi } from '@moor/contracts';
 
@@ -196,6 +196,7 @@ function client(
     ackTimeoutMs,
     pollIntervalMs: 10,
     confirmTimeoutMs: 2_000,
+    busyPausesMs: [],
     onProgress: (e) => events.push(e),
     // Unless a test says otherwise: cheapest first within the band, and every fee increase confirmed.
     randomBelow: () => 0n,
@@ -645,6 +646,212 @@ describe('RelayClient', () => {
     expect(a.posts).toHaveLength(1);
     expect(b.posts).toHaveLength(1);
     expect(req.released).toEqual([10n]);
+  });
+
+  describe('when the last relayer is busy', () => {
+    const busyFor = (times: number, code = 'unavailable') => {
+      const accept = accepting();
+      let posts = 0;
+      return relayer(10n, (req, body, res) => {
+        if (req.method === 'POST' && ++posts <= times) {
+          json(res, 503, { error: { code, message: 'too busy' } });
+        } else accept(req, body, res);
+      });
+    };
+
+    it.each(['unavailable', 'rate_limited'])(
+      'asks it again with the same transaction (%s)',
+      async (code) => {
+        const busy = await busyFor(2, code);
+        const events: RelayProgress[] = [];
+        const req = request();
+        const result = await client([busy], events, 2_000, { busyPausesMs: [5, 5, 5] }).submit(req);
+        expect(result.relayer).toBe(busy.listing);
+        expect(busy.posts).toHaveLength(3);
+        expect(req.prepares).toEqual([10n]);
+        expect(req.released).toEqual([]);
+        expect(events.filter((e) => e.type === 'busy')).toHaveLength(2);
+        expect(events.some((e) => e.type === 'failover')).toBe(false);
+      },
+    );
+
+    it('gives up after the last pause and frees the notes', async () => {
+      const busy = await busyFor(Infinity);
+      const req = request();
+      await expect(
+        client([busy], [], 2_000, { busyPausesMs: [5, 5] }).submit(req),
+      ).rejects.toMatchObject({ code: 'unavailable' });
+      expect(busy.posts).toHaveLength(3);
+      expect(req.released).toEqual([10n]);
+    });
+
+    it('goes to the next relayer first', async () => {
+      const busy = await busyFor(Infinity);
+      const other = await relayer(10n, accepting());
+      const result = await client([busy, other], [], 2_000, { busyPausesMs: [5] }).submit(
+        request(),
+      );
+      expect(result.relayer).toBe(other.listing);
+      expect(busy.posts).toHaveLength(1);
+    });
+
+    it('does not wait for a no that another try will not change', async () => {
+      const empty = await busyFor(Infinity, 'insufficient_relayer_balance');
+      await expect(
+        client([empty], [], 2_000, { busyPausesMs: [5, 5] }).submit(request()),
+      ).rejects.toMatchObject({ code: 'insufficient_relayer_balance' });
+      expect(empty.posts).toHaveLength(1);
+    });
+  });
+
+  describe('when a relayer turns down a transaction that goes out all the same', () => {
+    const NO = { error: { code: 'unavailable', message: 'the node failed' } };
+    const SPENT = {
+      error: { code: 'simulation_failed', message: 'spent', reason: 'NullifierAlreadySpent' },
+    };
+    const wentThrough = { code: 'unknown_outcome', reason: 'NullifierAlreadySpent' };
+
+    it('finds it on chain before it asks again', async () => {
+      const failing = await relayer(10n, (_req, body, res) => {
+        land(body);
+        json(res, 503, NO);
+      });
+      const req = request();
+      await expect(
+        client([failing], [], 2_000, { busyPausesMs: [5, 5] }).submit(req),
+      ).rejects.toMatchObject(wentThrough);
+      expect(failing.posts).toHaveLength(1);
+      expect(req.released).toEqual([]);
+    });
+
+    it('finds it after the last try', async () => {
+      const failing = await relayer(10n, (_req, body, res) => {
+        if (failing.posts.length === 2) land(body);
+        json(res, 503, NO);
+      });
+      const req = request();
+      await expect(
+        client([failing], [], 2_000, { busyPausesMs: [5] }).submit(req),
+      ).rejects.toMatchObject(wentThrough);
+      expect(req.released).toEqual([]);
+    });
+
+    it('takes "already spent" on the next try for its own doing, once the pool says so', async () => {
+      const failing = await relayer(10n, (_req, body, res) => {
+        if (failing.posts.length === 1) return json(res, 503, NO);
+        // The relayer's node is ahead of the one this page reads.
+        setTimeout(() => land(body), 15);
+        json(res, 422, SPENT);
+      });
+      const req = request();
+      await expect(
+        client([failing], [], 2_000, { busyPausesMs: [5, 5] }).submit(req),
+      ).rejects.toMatchObject(wentThrough);
+      expect(req.released).toEqual([]);
+    });
+
+    it('does so at the next relayer too', async () => {
+      const failing = await relayer(5n, (_req, _body, res) => json(res, 503, NO));
+      const next = await relayer(5n, (_req, body, res) => {
+        land(body);
+        json(res, 422, SPENT);
+      });
+      const req = request();
+      await expect(client([failing, next]).submit(req)).rejects.toMatchObject(wentThrough);
+      expect(req.released).toEqual([]);
+    });
+
+    describe('and the next relayer charges more', () => {
+      const asks = (answer: boolean) => {
+        const confirmFeeIncrease = vi.fn(() => Promise.resolve(answer));
+        return { randomBelow: scripted([0n]), price: 5n, confirmFeeIncrease };
+      };
+
+      it('does not ask for the higher fee once it is on chain', async () => {
+        const failing = await relayer(5n, (_req, body, res) => {
+          land(body);
+          json(res, 503, NO);
+        });
+        const dear = await relayer(100n, accepting());
+        const req = request();
+        const options = asks(true);
+        await expect(client([failing, dear], [], 2_000, options).submit(req)).rejects.toMatchObject(
+          wentThrough,
+        );
+        expect(options.confirmFeeIncrease).not.toHaveBeenCalled();
+        expect(req.released).toEqual([]);
+        expect(dear.posts).toHaveLength(0);
+      });
+
+      it('finds it when it arrives while the user makes up their mind', async () => {
+        let arrive = () => {};
+        const failing = await relayer(5n, (_req, body, res) => {
+          arrive = () => land(body);
+          json(res, 503, NO);
+        });
+        const dear = await relayer(100n, accepting());
+        const req = request();
+        const options = {
+          ...asks(false),
+          confirmFeeIncrease: () => {
+            arrive();
+            return Promise.resolve(false);
+          },
+        };
+        await expect(client([failing, dear], [], 2_000, options).submit(req)).rejects.toMatchObject(
+          wentThrough,
+        );
+        expect(req.released).toEqual([]);
+      });
+
+      it('finds it when the version proved for the higher fee meets spent notes', async () => {
+        let arrive = () => {};
+        const failing = await relayer(5n, (_req, body, res) => {
+          arrive = () => land(body);
+          json(res, 503, NO);
+        });
+        const dear = await relayer(100n, (_req, _body, res) => {
+          setTimeout(arrive, 15);
+          json(res, 422, SPENT);
+        });
+        const req = request();
+        await expect(
+          client([failing, dear], [], 2_000, asks(true)).submit(req),
+        ).rejects.toMatchObject(wentThrough);
+        // Freed only to be proved again with; the second version's stay held.
+        expect(req.released).toEqual([5n]);
+      });
+
+      it('finds it when proving again fails for want of the notes it spent', async () => {
+        let arrive = () => {};
+        const failing = await relayer(5n, (_req, body, res) => {
+          arrive = () => land(body);
+          json(res, 503, NO);
+        });
+        const dear = await relayer(100n, accepting());
+        const req = request();
+        const prepare = req.prepare.bind(req);
+        req.prepare = (terms) => {
+          if (terms.relayerFee === 5n) return prepare(terms);
+          arrive();
+          return Promise.reject(new Error('not enough'));
+        };
+        await expect(
+          client([failing, dear], [], 2_000, asks(true)).submit(req),
+        ).rejects.toMatchObject(wentThrough);
+      });
+    });
+
+    it('frees the notes when another transaction spent them', async () => {
+      const failing = await relayer(10n, (_req, _body, res) =>
+        failing.posts.length === 1 ? json(res, 503, NO) : json(res, 422, SPENT),
+      );
+      const req = request();
+      await expect(
+        client([failing], [], 2_000, { busyPausesMs: [5, 5] }).submit(req),
+      ).rejects.toMatchObject({ code: 'simulation_failed', reason: 'NullifierAlreadySpent' });
+      expect(req.released).toEqual([10n]);
+    });
   });
 
   it('draws the first relayer at random within the band', async () => {

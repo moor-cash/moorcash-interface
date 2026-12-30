@@ -20,6 +20,7 @@ import {
   newSolanaOrder,
   parseSolanaOrderMemos,
   relayBody,
+  saveOf,
   solanaOrderAddress,
   solanaOrderCalldata,
   solanaOrderKeys,
@@ -177,7 +178,7 @@ describe('putting the money back', () => {
   });
 });
 
-async function setup(store: ShieldedStore = new MemoryStore()) {
+async function setup(store: ShieldedStore = new MemoryStore(), order = params) {
   const pool = new FakeChain();
   pool.fund(alice, [
     [2n * ENTERED, daiAsset],
@@ -194,7 +195,7 @@ async function setup(store: ShieldedStore = new MemoryStore()) {
     prover: stubProver,
     now: () => 1_000n,
   });
-  const terms = newSolanaOrder(params);
+  const terms = newSolanaOrder(order);
   const tx = await builder.withdrawToSolana({ amount: ENTERED, orders, terms });
   return { pool, scanner, builder, open, terms, tx };
 }
@@ -248,5 +249,27 @@ describe('a withdrawal to Solana', () => {
     const other = await open(bob);
     await other.sync();
     expect(other.transfers()).toEqual([]);
+  });
+
+  it('is found with routes that take all five memos, the last of them beside the marks', async () => {
+    const hops: Hex = `0x${'ab'.repeat(MAX_ORDER_ROUTE_BYTES - 26)}`;
+    const stablePath = concatHex([DAI, hops, USDC]).toLowerCase() as Hex;
+    const { pool, scanner, terms, tx } = await setup(new MemoryStore(), { ...params, stablePath });
+    expect(solanaOrderMemos(CONTRACT, terms)).toHaveLength(5);
+    pool.include(tx);
+    await scanner.sync();
+    const { order } = scanner.transfers().at(-1)!;
+    expect(solanaOrderTerms(order!, orders, alice.spending)).toEqual(terms);
+  });
+
+  it('is in the save that another device goes on from', async () => {
+    const store = new MemoryStore();
+    const { pool, scanner, terms, tx } = await setup(store);
+    pool.include(tx);
+    await scanner.sync();
+    const save = saveOf(alice, POOL);
+    const opened = await save.open((await save.seal((await store.load())!))!);
+    const { order } = opened!.transfers.at(-1)!;
+    expect(solanaOrderTerms(order!, orders, alice.spending)).toEqual(terms);
   });
 });

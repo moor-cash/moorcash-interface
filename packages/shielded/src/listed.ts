@@ -3,17 +3,10 @@ import { TransactionReceiptNotFoundError, getAddress, numberToHex, parseEventLog
 import type { Address, PublicClient, TransactionReceipt } from 'viem';
 
 import { inTurns } from './pace';
-import { listTransactions } from './pool-list';
-import type { ListedTransaction, PoolList, RawLog } from './pool-list';
-import {
-  payoutLogs,
-  poolEvent,
-  poolLogs,
-  reserveEvent,
-  reserveLogs,
-  reserveTokens,
-} from './pool-logs';
-import type { PoolEvent, PoolEventSource } from './scanner';
+import { listTransactions } from './transaction-list';
+import type { ListedTransaction, PoolList, RawLog } from './transaction-list';
+import { POOL_LOGS, RESERVE_LOGS, poolReader } from './rpc';
+import type { FullSource, PoolEvent } from './scanner';
 
 /** Transactions asked of a node at once; a client that batches sends them as one request. */
 const PER_REQUEST = 20;
@@ -28,10 +21,11 @@ export class HistoryError extends Error {
   override name = 'HistoryError';
 }
 
+const isMissing = (error: unknown) => error instanceof TransactionReceiptNotFoundError;
+
 export interface ListedSourceOptions {
   /** Serves the newest blocks: the head, the pool's logs, its roots and its count of leaves. */
-  recent: Omit<PoolEventSource, 'pageSize'> &
-    Required<Pick<PoolEventSource, 'isKnownRoot' | 'leafCount'>>;
+  recent: Omit<FullSource, 'pageSize'>;
   /** Blocks up to the head that `recent` serves. */
   recentBlocks: bigint;
   /** The most of them in one request. */
@@ -50,7 +44,7 @@ export interface ListedSourceOptions {
   startBlock: bigint;
 }
 
-export interface ListedEventSource extends Required<PoolEventSource> {
+export interface ListedEventSource extends FullSource {
   /** The pool's transactions up to a block, for others to read as their `list`. */
   poolList(to: bigint): Promise<PoolList>;
 }
@@ -61,12 +55,18 @@ interface Counted {
   leaves: number;
 }
 
-/** All of the pool's transactions from `from` to `to`, with the leaves it had before the first. */
-interface Past {
+interface Named {
+  /** The leaves the pool had before the first; undefined when nobody said. */
+  before: number | undefined;
+  transactions: readonly ListedTransaction[];
+  /** Whose word it is, along with what was found since: the list's, or that of `nameTransactions`. */
+  by?: 'list' | 'others';
+}
+
+/** All of the pool's transactions from `from` to `to`. */
+interface Past extends Named {
   from: bigint;
   to: bigint;
-  before: number;
-  transactions: ListedTransaction[];
 }
 
 /**
@@ -78,7 +78,8 @@ interface Past {
  * A list that names the transactions saves the search. Nobody has to trust it: it must end on as many leaves as the pool
  * counts, and each transaction must hold exactly the leaves between the one before it and itself, so one that is
  * missing, made up or in the wrong place is noticed before anything is saved. Every wallet asks for the same list, and
- * for every transaction in it. What comes after its end is searched.
+ * for every transaction in it. What comes after its end is searched, unless someone else names those
+ * (`nameTransactions`), which is checked in the same way.
  */
 export function listedEventSource({
   recent,
@@ -96,19 +97,24 @@ export function listedEventSource({
   /** What the list names, and what the last search found. */
   let listed: Past | undefined;
   let searched: Past | undefined;
+  /** What others name of the newest blocks, once the pool counts as many leaves. */
+  let heard: Promise<Past | undefined> | undefined;
   /** Until the list says something the chain does not. */
   let trusted = list !== null;
+  let trustsOthers = true;
   /** The list did not come. The scan goes on without it, and the next one asks again. */
   let missing = false;
   const oneLoad = inTurns(1);
   const requestTurn = inTurns(REQUESTS_AT_ONCE);
   const countTurn = inTurns(COUNTS_AT_ONCE);
-  const readReserves = reserveTokens(client, pool, inTurns(REQUESTS_AT_ONCE));
+  const reader = poolReader(client, pool, inTurns(REQUESTS_AT_ONCE));
   const watched = new Set([pool, ...(forwarder ? [forwarder] : [])].map((a) => getAddress(a)));
 
   const oldestRecent = () => (head > recentBlocks ? head - recentBlocks : 0n);
 
   async function newest(from: bigint, to: bigint): Promise<PoolEvent[]> {
+    // As it came: whoever told it can be looked up by that (WitnessOptions.tellerOf).
+    if (to - from < recentPage) return recent.events(from, to);
     const pages: Promise<PoolEvent[]>[] = [];
     for (let start = from; start <= to; start += recentPage) {
       const end = start + recentPage - 1n;
@@ -191,15 +197,32 @@ export function listedEventSource({
       const { transactions } = answer;
       const to = BigInt(answer.to);
       trusted = (await leavesAt(to)) === (transactions.at(-1)?.leaves ?? 0);
-      if (trusted) listed = { from: startBlock, to, before: 0, transactions };
+      if (trusted) listed = { from: startBlock, to, before: 0, transactions, by: 'list' };
     });
+
+  async function agreed({ to, transactions }: PoolList): Promise<Past | undefined> {
+    const [first] = transactions;
+    if (first === undefined) return undefined;
+    const end = BigInt(to);
+    const leaves = await leavesAt(end).catch(() => undefined);
+    if (leaves === undefined) return undefined;
+    if (leaves !== transactions.at(-1)!.leaves) {
+      trustsOthers = false;
+      return undefined;
+    }
+    return { from: BigInt(first.block), to: end, before: undefined, transactions, by: 'others' };
+  }
 
   /** The transactions from `from` at the latest up to `to` at least. */
   async function load(from: bigint, to: bigint): Promise<Past> {
     if (searched && searched.from <= from && searched.to >= to) return searched;
     await readList();
     if (listed && listed.to >= to) return listed;
-    const known = listed && listed.to >= from ? listed : undefined;
+    const others = await heard;
+    const [known] = [listed, others]
+      .filter((past): past is Past => !!past && past.from <= from && past.to >= from)
+      .sort((a, b) => Number(b.to - a.to));
+    if (known && known.to >= to) return known;
     const start = known
       ? { block: known.to, leaves: known.transactions.at(-1)?.leaves ?? 0 }
       : { block: from - 1n, leaves: await leavesAt(from - 1n) };
@@ -227,23 +250,29 @@ export function listedEventSource({
         failed.push(error);
       }
     }
-    // A list that names what no node has is wrong; one of them being silent leaves that open.
-    if (failed.every((error) => error instanceof TransactionReceiptNotFoundError)) distrust();
-    const cause = failed.find((error) => !(error instanceof TransactionReceiptNotFoundError));
+    // One of them being silent leaves open whether the others are right to miss it.
+    const cause = failed.find((error) => !isMissing(error));
     throw new HistoryError('no node returned the old transactions', { cause: cause ?? failed[0] });
   }
 
-  /** The next try searches for what the list was wrong about. */
-  function distrust() {
-    trusted = false;
-    listed = undefined;
+  /** The next try searches for what these were wrong about. */
+  function distrust({ by }: Named) {
+    if (by === undefined) return;
+    if (by === 'list') {
+      trusted = false;
+      listed = undefined;
+    } else {
+      trustsOthers = false;
+      heard = undefined;
+    }
     searched = undefined;
   }
 
   const receiptsOf = (hashes: ListedTransaction['hash'][], turn: number) =>
     inTurn(turn, (node) => Promise.all(hashes.map((hash) => node.getTransactionReceipt({ hash }))));
 
-  async function read({ before, transactions }: Past, from: bigint, to: bigint) {
+  async function read(named: Named, from: bigint, to: bigint) {
+    const { before, transactions } = named;
     const first = transactions.findIndex(({ block }) => BigInt(block) >= from);
     if (first < 0) return [];
     const after = transactions.findIndex(({ block }) => BigInt(block) > to);
@@ -253,50 +282,53 @@ export function listedEventSource({
       wanted.slice(i * PER_REQUEST, (i + 1) * PER_REQUEST).map(({ hash }) => hash),
     );
     const [reserves, ...receipts] = await Promise.all([
-      readReserves(),
+      reader.reserves(),
       ...parts.map((hashes, i) => requestTurn(() => receiptsOf(hashes, i))),
-    ]);
+    ]).catch((error: unknown) => {
+      // What names a transaction that no node has is wrong.
+      if (error instanceof HistoryError && isMissing(error.cause)) distrust(named);
+      throw error;
+    });
     let leaves = first > 0 ? transactions[first - 1]!.leaves : before;
     return receipts.flat().flatMap((receipt, i) => {
       const events = eventsOf(receipt, reserves);
       for (const event of events) {
         if (event.type !== 'commitment' && event.type !== 'surplus') continue;
-        if (event.leafIndex !== leaves++) leaves = NaN;
+        leaves = event.leafIndex === (leaves ?? event.leafIndex) ? event.leafIndex + 1 : NaN;
       }
       const listed = wanted[i]!;
+      leaves ??= listed.leaves;
       if (leaves !== listed.leaves || receipt.blockNumber !== BigInt(listed.block)) {
-        distrust();
+        distrust(named);
         throw new HistoryError(`the list is wrong about transaction ${listed.hash}`);
       }
       return events;
     });
   }
 
-  function eventsOf(receipt: TransactionReceipt, reserves: ReadonlyMap<Address, Address>) {
-    const logs = receipt.logs.map((log) => ({ ...log, address: getAddress(log.address) }));
-    const ours = parseEventLogs({
-      abi: [...poolLogs, ...payoutLogs],
-      logs: logs.filter(({ address }) => watched.has(address)),
-      strict: true,
-    });
-    const moves = parseEventLogs({
-      abi: reserveLogs,
-      logs: logs.filter(({ address }) => reserves.has(address)),
-      strict: true,
-    });
+  function eventsOf(receipt: TransactionReceipt, reserves: readonly Address[]): PoolEvent[] {
+    const from = (is: (address: Address) => boolean) =>
+      receipt.logs.filter(({ address }) => is(getAddress(address)));
+    const ours = from((address) => watched.has(address));
+    const moves = from((address) => reserves.includes(address));
     return [
-      ...ours.map(poolEvent),
-      ...moves.map((log) => reserveEvent(log, reserves.get(getAddress(log.address))!)),
-    ] satisfies PoolEvent[];
+      ...reader.poolEvents(parseEventLogs({ abi: POOL_LOGS, logs: ours, strict: true })),
+      ...reader.reserveEvents(parseEventLogs({ abi: RESERVE_LOGS, logs: moves, strict: true })),
+    ];
   }
 
   return {
     async latestBlock() {
+      // Not from where: old blocks are not read from the node that is asked here.
       head = await recent.latestBlock();
       missing = false;
       return head;
     },
-    async events(from, to) {
+    nameTransactions(list) {
+      if (trustsOthers) heard = agreed(list);
+    },
+    async events(from, to, names) {
+      if (names) return read({ before: undefined, transactions: names }, from, to);
       const oldest = oldestRecent();
       if (from >= oldest) return newest(from, to);
       const known = await pastOf(from, to < oldest ? to : oldest - 1n);
@@ -312,6 +344,7 @@ export function listedEventSource({
       return { to: Number(to), transactions: transactions.filter(({ block }) => block <= to) };
     },
     isKnownRoot: (root) => recent.isKnownRoot(root),
+    leavesNow: async () => recent.leavesNow?.(),
     // The scan takes this as a node that dropped its old state. It does not need the count there: `read` checked it.
     leafCount: (block) =>
       block >= oldestRecent()

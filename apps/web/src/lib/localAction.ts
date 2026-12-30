@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { waitingEntryId } from './activityFacts';
-import { busyWith } from './busy';
+import { keepPage } from './busy';
 import { scannedPast, waitIsLong, waitText } from './catchUp';
 import { LOCAL_CHAIN } from './localChain';
 import { SOLANA_CHAIN, SOLANA_MAINNET } from './solanaChain';
 import { useSession, type ActivityFacts, type NewActivity } from './session';
 import { chainOf, paid, relayerOf, type ChainId } from './market';
 import type { Relay, RelayerPart } from '../swap/privacy';
-import type { Done, LocalPool, LocalRelay, LocalToken } from '../private/localPool';
+import type { Deposits, Done, LocalPool, LocalRelay, LocalToken } from '../private/localPool';
 
 /** A relayer charging more than the fee the user accepted, waiting for a yes or no (RelayClient's confirmFeeIncrease). */
 export type FeeAsk = {
@@ -31,8 +31,9 @@ export type EngineEntry = {
  * and wallet balances and the history entry follow on their own.
  */
 export function useLocalAction() {
-  const { localPool, syncLocal, refreshBalance, record, annotate, notify, payer, expectArrival } =
-    useSession();
+  const session = useSession();
+  const { localPool, deposits, syncLocal, refreshBalance, record, annotate } = session;
+  const { notify, payer, expectArrival } = session;
   const [done, setDone] = useState<Done | null>(null);
   const [feeAsk, setFeeAsk] = useState<FeeAsk | null>(null);
   // Where the question goes unanswered because its form is gone, the answer is no: nobody agreed to pay more.
@@ -45,6 +46,11 @@ export function useLocalAction() {
       unanswered.current?.(false);
     };
   }, []);
+  // A deposit can outlast the opening of the balance it goes to.
+  const latest = useRef(session);
+  useEffect(() => {
+    latest.current = session;
+  });
   /** `entry` null records nothing; the engine's history still shows what it can read of the action. */
   const run = async (
     act: (pool: LocalPool) => Promise<Done>,
@@ -60,7 +66,54 @@ export function useLocalAction() {
       throw e;
     });
     setDone(result);
-    void busyWith(readBack(localPool, result, entry, before)).catch(() => undefined);
+    void keepPage(readBack(localPool, result, entry, before)).catch(() => undefined);
+  };
+  /**
+   * Pays in from the wallet, which can be before the balance is open. Resolves to whether it is open now, so that the
+   * new money is about to show.
+   */
+  const runDeposit = async (act: (deposits: Deposits) => Promise<Done>, entry: NewActivity) => {
+    if (!deposits) throw new Error('Open your private balance first.');
+    const result = await act(deposits);
+    setDone(result);
+    // Another network can have been picked meanwhile. An engine that was open at the start still reads its own.
+    const now = localPool ? { localPool, syncLocal } : latest.current;
+    const open = now.localPool?.chain === deposits.chain ? now.localPool : null;
+    void keepPage(
+      open
+        ? readBack(open, result, entry, undefined, now.syncLocal)
+        : // The scan that is running reads on until it has this block too.
+          noteDeposit(deposits, result, entry),
+    ).catch(() => undefined);
+    return !!open;
+  };
+  const noteDeposit = async (deposits: Deposits, result: Done, entry: NewActivity) => {
+    refreshBalance();
+    const receipt = await deposits.receipt(result.txHash).catch(() => null);
+    noteEntry(deposits.chain, entry, sentFacts(deposits.chain, result, receipt), result);
+  };
+  const sentFacts = (
+    chain: ChainId,
+    result: Done,
+    receipt: { block: number; gas: number } | null,
+  ): ActivityFacts => ({
+    hash: result.txHash,
+    relayed: result.relayer !== null,
+    sender: result.relayer ?? result.sender ?? payer,
+    ...(receipt && { block: receipt.block, gas: paid(receipt.gas, chainOf(chain).native) }),
+  });
+  const noteEntry = (chain: ChainId, entry: NewActivity, sent: ActivityFacts, result: Done) => {
+    if (result.waiting)
+      record({ ...sent, ...entry, status: 'Pending' }, waitingEntryId(result.waiting));
+    else record({ ...sent, ...entry });
+    // The scan lists a deposit or withdrawal by its transaction, and after a reload that is the only record of it.
+    const { kind, moorFee, relayerFee } = entry;
+    annotate(chain, result.txHash, {
+      ...sent,
+      kind,
+      ...(moorFee && { moorFee }),
+      ...(relayerFee && { relayerFee }),
+    });
   };
   /** Brings the balances and the history up to an action that went through. */
   const readBack = async (
@@ -68,9 +121,10 @@ export function useLocalAction() {
     result: Done,
     entry: NewActivity | EngineEntry | null,
     before: string | undefined,
+    sync = syncLocal,
   ) => {
     // Sent already: a read that fails here must not make it look as if it was not. The scan below tries again.
-    await syncLocal().catch(() => 0);
+    await sync().catch(() => 0);
     refreshBalance();
     // The last transaction's facts; a missing receipt only leaves the block and gas out.
     const receipt = await localPool.receipt(result.txHash).catch(() => null);
@@ -87,33 +141,12 @@ export function useLocalAction() {
       if (!deposited && waitIsLong(localPool.chain))
         notify(`The new balance shows in ${waitText(localPool.chain)}.`);
     }
-    const scanned = scannedPast(localPool, syncLocal, landed);
+    const scanned = scannedPast(localPool, sync, landed);
     // Nothing waits on this: the action is done, and the balance catches up on its own.
     scanned.catch(() => undefined);
     if (!entry) return;
-    const sent: ActivityFacts = {
-      hash: result.txHash,
-      relayed: result.relayer !== null,
-      sender: result.relayer ?? result.sender ?? payer,
-      ...(receipt && {
-        block: receipt.block,
-        gas: paid(receipt.gas, chainOf(localPool.chain).native),
-      }),
-    };
-    if (!('engine' in entry)) {
-      if (result.waiting)
-        record({ ...sent, ...entry, status: 'Pending' }, waitingEntryId(result.waiting));
-      else record({ ...sent, ...entry });
-      // The scan lists a deposit or withdrawal by its transaction, and after a reload that is the only record of it.
-      const { kind, moorFee, relayerFee } = entry;
-      annotate(localPool.chain, result.txHash, {
-        ...sent,
-        kind,
-        ...(moorFee && { moorFee }),
-        ...(relayerFee && { relayerFee }),
-      });
-      return;
-    }
+    const sent = sentFacts(localPool.chain, result, receipt);
+    if (!('engine' in entry)) return noteEntry(localPool.chain, entry, sent, result);
     const { engine, facts, fallback } = entry;
     scanned
       .then(() => {
@@ -150,7 +183,9 @@ export function useLocalAction() {
   };
   return {
     pool: localPool,
+    deposits,
     run,
+    runDeposit,
     relayFor,
     feeAsk,
     /** The relayer that sent the last action, as "Sent by relayer 0x9965…a4dc"; empty when the wallet sent it. */
@@ -168,7 +203,7 @@ const savesData = () =>
  * Fetches the proving files when a form that needs them opens. They are 37 MB on the first visit, and the action would
  * otherwise wait for them. A browser asked to save data gets them once an amount is typed.
  */
-export function useProvingFiles(pool: LocalPool | null, amount: number) {
+export function useProvingFiles(pool: Pick<LocalPool, 'loadProver'> | null, amount: number) {
   const wanted = amount > 0 || !savesData();
   useEffect(() => {
     if (wanted) pool?.loadProver();

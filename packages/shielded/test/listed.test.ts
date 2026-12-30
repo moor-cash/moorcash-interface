@@ -15,8 +15,8 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { HistoryError, listedEventSource, rpcEventSource } from '../src/index';
 import type { PoolEvent } from '../src/index';
-import { listTransactions } from '../src/pool-list';
-import type { PoolList, RawLog } from '../src/pool-list';
+import { listTransactions } from '../src/transaction-list';
+import type { PoolList, RawLog } from '../src/transaction-list';
 import { POOL, USDC } from './fake-chain';
 
 const FORWARDER = getAddress('0x00000000000000000000000000000000000000f0');
@@ -298,6 +298,100 @@ describe('the list a source writes for the next reader', () => {
     const { source } = listedOn(chain);
     await source.latestBlock();
     expect(await source.poolList(3_000n)).toEqual(chain.list(3_000));
+  });
+});
+
+describe('the names of some old transactions', () => {
+  const namesOf = (chain: ReturnType<typeof chainOf>, from: number, to: number) =>
+    chain.list(to).transactions.filter(({ block }) => block >= from);
+
+  it('give their events without a search, from any leaf on', async () => {
+    const chain = CHAIN();
+    const { source, past, list } = listedOn(chain, { list: null });
+    const full = rpcEventSource(chain.node().client, POOL, FORWARDER);
+    await source.latestBlock();
+    const names = namesOf(chain, 2_500, 8_700);
+    for (const [a, b] of [
+      [2_500n, 8_700n],
+      [2_600n, 8_600n],
+      [4_000n, 4_000n],
+      [4_001n, 8_699n],
+    ] as const)
+      expect(inOrder(await source.events(a, b, names))).toEqual(inOrder(await full.events(a, b)));
+    expect(past.asked).toEqual([]);
+    expect(list).not.toHaveBeenCalled();
+  });
+
+  it('are not taken when they are wrong, which says nothing against the list', async () => {
+    const chain = CHAIN();
+    const { source, past } = listedOn(chain);
+    await source.latestBlock();
+    const names = namesOf(chain, 1_010, 8_700);
+    for (const spoilt of [
+      names.map((one, i) => (i === 1 ? { ...one, hash: word(999) } : one)),
+      names.map((one, i) => (i === 2 ? { ...one, block: one.block + 1 } : one)),
+      names.filter((_, i) => i !== 2),
+      names.map((one, i) => (i === 0 ? { ...one, leaves: 4 } : one)),
+    ])
+      await expect(source.events(1_010n, 8_600n, spoilt)).rejects.toThrow(HistoryError);
+    expect(await source.events(1_010n, 8_600n)).toHaveLength(4 * 10 + 1);
+    expect(past.asked).toEqual([]);
+  });
+
+  it('may be wrong of one group without a word against who names the newest', async () => {
+    const chain = CHAIN();
+    const { source, past } = listedOn(chain, { list: () => Promise.reject(new Error('down')) });
+    await source.latestBlock();
+    const names = namesOf(chain, 2_500, 8_300);
+    await expect(source.events(2_500n, 8_600n, names.slice(1).reverse())).rejects.toThrow();
+    source.nameTransactions!({ to: 8_300, transactions: names });
+    expect(await source.events(2_500n, 8_600n)).toHaveLength(2 * 10 + 1);
+    expect(past.asked.length).toBeLessThan(4);
+  });
+
+  it('are gone by from there on when someone tells the newest, and only what follows is searched', async () => {
+    const chain = CHAIN();
+    const { source, past } = listedOn(chain, { list: () => Promise.resolve(chain.list(2_000)) });
+    await source.latestBlock();
+    source.nameTransactions!({ to: 8_300, transactions: namesOf(chain, 2_500, 8_300) });
+    const events = inOrder(await source.events(2_501n, 8_600n));
+    const full = rpcEventSource(chain.node().client, POOL, FORWARDER);
+    expect(events).toEqual(inOrder(await full.events(2_501n, 8_600n)));
+    expect(past.asked.length).toBeLessThan(4);
+    // Nothing is said of what was before them.
+    past.asked.length = 0;
+    expect(await source.events(2_001n, 8_600n)).toHaveLength(2 * 10);
+    expect(past.asked.length).toBeGreaterThan(10);
+  });
+
+  it.each([
+    ['too few', (names: PoolList['transactions']) => names.slice(0, -1)],
+    [
+      'one nobody has',
+      (names: PoolList['transactions']) =>
+        names.map((one, i) => (i === 1 ? { ...one, hash: word(999) } : one)),
+    ],
+  ])('are let go of when the newest turn out to be %s', async (_, spoil) => {
+    const chain = CHAIN();
+    const { source, list } = listedOn(chain, { list: () => Promise.resolve(chain.list(2_000)) });
+    await source.latestBlock();
+    const tell = () =>
+      source.nameTransactions!({ to: 8_300, transactions: spoil(namesOf(chain, 2_500, 8_300)) });
+    tell();
+    await source.events(2_500n, 8_600n).catch(() => undefined);
+    // Said again, it is no better.
+    tell();
+    expect(await source.events(2_500n, 8_600n)).toHaveLength(2 * 10);
+    expect(await source.events(1_000n, 1_900n)).toHaveLength(2 * 10);
+    expect(list).toHaveBeenCalledTimes(1);
+  });
+
+  it('are of no use when there are none', async () => {
+    const chain = CHAIN();
+    const { source } = listedOn(chain);
+    await source.latestBlock();
+    source.nameTransactions!({ to: 8_300, transactions: [] });
+    expect(await source.events(2_500n, 8_600n)).toHaveLength(2 * 10 + 1);
   });
 });
 

@@ -185,7 +185,7 @@ async function giveBack(id: string) {
     { to: order.give, data },
     { to: order.cancelTo, value: order.fixFee },
   ]) {
-    const receipt = await evm.waitForTransactionReceipt({ hash: (await send(tx)) });
+    const receipt = await evm.waitForTransactionReceipt({ hash: await send(tx) });
     if (receipt.status !== 'success') throw new Error('the money did not go back');
   }
   order.status = 'ClaimedOrderCancel';
@@ -218,7 +218,9 @@ async function look() {
       fixFee: nativeFixFee,
       status: 'Created',
     });
-    say(`order ${orderId.slice(0, 10)} gives ${order.giveAmount + percentFee}, asks ${order.takeAmount}`);
+    say(
+      `order ${orderId.slice(0, 10)} gives ${order.giveAmount + percentFee}, asks ${order.takeAmount}`,
+    );
   }
   if (!paying) return;
   for (const [id, order] of orders) {

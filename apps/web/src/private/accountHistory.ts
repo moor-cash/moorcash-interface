@@ -27,6 +27,8 @@ const seconds = (time: bigint | undefined) => (time === undefined ? null : Numbe
 
 export function accountHistory(of: HistoryOf) {
   const { scanner, mainAddress, tokenOf, decimalsOf, write = plain } = of;
+  /** Leaves that had yet to be looked through when the balance opened. */
+  let olderLeaves = 0;
   return {
     /** Payments sent to a Moor address, this account's own included, newest first. */
     sent: (): LocalSent[] => {
@@ -60,6 +62,7 @@ export function accountHistory(of: HistoryOf) {
     },
     /** Payments to this account's Moor address, newest first. */
     received: (): LocalReceived[] => {
+      olderLeaves = Math.max(olderLeaves, scanner.unread);
       const assets = of.assets();
       const settled = [
         ...scanner.notes({ includeSpent: true }).filter((n) => n.received),
@@ -78,6 +81,7 @@ export function accountHistory(of: HistoryOf) {
           {
             id: `recv-${p.position}`,
             pending: p.pending,
+            older: p.position < olderLeaves,
             amount: fromUnits(p.value, decimalsOf(token)),
             token,
             time: seconds(p.time),

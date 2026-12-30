@@ -1,6 +1,7 @@
 import { moorPoolAbi, moorReserveAbi } from '@moor/contracts';
 import {
   HttpRequestError,
+  ResponseBodyTooLargeError,
   RpcRequestError,
   encodeAbiParameters,
   encodeEventTopics,
@@ -12,7 +13,7 @@ import {
 import type { Abi, AbiEvent, Address, PublicClient } from 'viem';
 import { describe, expect, it, vi } from 'vitest';
 
-import { rpcEventSource } from '../src/index';
+import { ANSWER_TOO_LARGE, rpcEventSource } from '../src/index';
 import type { HeaderSource, PoolEvent } from '../src/index';
 import { POOL, USDC } from './fake-chain';
 
@@ -71,10 +72,11 @@ type Limits = {
   /** Thrown for a range the node does not serve. */
   refuses?: (query: LogQuery) => Error | undefined;
   headers?: HeaderSource;
+  reservesLater?: boolean;
 };
 
 /** A node holding `logs`, which notes what it is asked. */
-function node(logs: Log[], { refuses, headers }: Limits = {}) {
+function node(logs: Log[], { refuses, headers, reservesLater = false }: Limits = {}) {
   const asked = {
     logs: [] as unknown[],
     ranges: [] as [bigint, bigint][],
@@ -83,6 +85,7 @@ function node(logs: Log[], { refuses, headers }: Limits = {}) {
   };
   const answers: Record<string, unknown> = { nativeReserve: NATIVE_RESERVE, tokens: [USDC] };
   const client = {
+    getBlockNumber: () => Promise.resolve(10_000n),
     getLogs: ({ address, events, fromBlock, toBlock }: LogQuery) => {
       asked.logs.push(address);
       asked.ranges.push([fromBlock, toBlock]);
@@ -108,7 +111,9 @@ function node(logs: Log[], { refuses, headers }: Limits = {}) {
       return Promise.resolve(answers[functionName] ?? USDC_RESERVE);
     },
   };
-  const source = rpcEventSource(client as unknown as PublicClient, POOL, undefined, headers);
+  const source = rpcEventSource(client as unknown as PublicClient, POOL, undefined, headers, {
+    reservesLater,
+  });
   return { source, asked };
 }
 
@@ -166,11 +171,115 @@ describe('events over RPC', () => {
     expect(asked.calls.filter((c) => c === 'reserveOf')).toHaveLength(1);
   });
 
+  it('ask once which tokens the pool has for blocks well behind the head', async () => {
+    const { source, asked } = node([spent(20n), spent(120n), spent(220n), spent(9_990n)]);
+    const lists = () => asked.calls.filter((c) => c === 'tokens').length;
+    await source.events(1n, 100n);
+    expect(lists()).toBe(1);
+    await source.latestBlock();
+    await Promise.all([source.events(1n, 100n), source.events(101n, 200n)]);
+    await source.events(201n, 300n);
+    expect(lists()).toBe(2);
+    // A token added a moment ago can still be missing from what the node says.
+    await source.events(301n, 10_000n);
+    await source.events(301n, 10_000n);
+    expect(lists()).toBe(4);
+  });
+
+  it('come with those of the reserves at the same time where the tokens are known', async () => {
+    const { source, asked } = node([spent(20n), spent(120n), spent(2_500n)]);
+    await source.latestBlock();
+    // A long range is no quiet look at the newest blocks: its reserves are looked up along with its logs.
+    const first = source.events(1n, 2_000n);
+    expect(asked.calls).toContain('tokens');
+    await first;
+    asked.logs.length = 0;
+    const second = source.events(2_001n, 3_000n);
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+    expect(asked.logs).toHaveLength(2);
+    expect(asked.logs).toEqual(expect.arrayContaining([POOL, [NATIVE_RESERVE, USDC_RESERVE]]));
+    expect(timesOf(await second)).toEqual([[2_500n, 3_500n]]);
+    // So is a short range where they are known already, and the newest blocks are looked at first.
+    asked.logs.length = 0;
+    await source.events(30n, 40n);
+    expect(asked.logs).toHaveLength(2);
+    asked.logs.length = 0;
+    await source.events(9_990n, 10_000n);
+    expect(asked.logs).toEqual([POOL]);
+  });
+
+  it('come before those of the reserves where every request counts', async () => {
+    const { source, asked } = node([spent(20n), spent(2_500n)], { reservesLater: true });
+    await source.latestBlock();
+    await source.events(1n, 2_000n);
+    asked.logs.length = 0;
+    expect(await source.events(3_000n, 5_000n)).toEqual([]);
+    expect(asked.logs).toEqual([POOL]);
+    expect(timesOf(await source.events(2_001n, 3_000n))).toEqual([[2_500n, 3_500n]]);
+  });
+
   it('read no reserves where the pool logged nothing', async () => {
     const { source, asked } = node([spent(200n)]);
     expect(await source.events(1n, 100n)).toEqual([]);
     expect(asked.calls).toEqual([]);
     expect(asked.logs).toHaveLength(1);
+  });
+
+  it('ask for one contract at a time where the node is known to take no more', async () => {
+    const asked: unknown[] = [];
+    const getLogs = ({ address }: LogQuery) => (asked.push(address), Promise.resolve([]));
+    const client = { getLogs } as unknown as PublicClient;
+    const source = rpcEventSource(client, POOL, WALLET, undefined, { severalUpTo: 100n });
+    await source.events(1n, 100n);
+    expect(asked).toEqual([[POOL, WALLET]]);
+    asked.length = 0;
+    await source.events(1n, 101n);
+    expect(asked).toEqual([POOL, WALLET]);
+  });
+
+  it('ask for many contracts in as few requests as the node allows', async () => {
+    const tokens = Array.from({ length: 9 }, (_, i) =>
+      getAddress(numberToHex(i + 1, { size: 20 })),
+    );
+    const asked: [number, bigint, bigint][] = [];
+    const found = [30n, 130n, 250n].map((block) => ({
+      ...reserveLog(USDC_RESERVE, 'Paid', { to: WALLET, amount: block }),
+      ...{ blockNumber: block, transactionHash: numberToHex(block, { size: 32 }) },
+    }));
+    const client = {
+      getBlock: () => Promise.resolve({ timestamp: 5n }),
+      getLogs: ({ address, fromBlock, toBlock }: LogQuery) => {
+        if (address === POOL)
+          return Promise.resolve([{ ...raw(spent(3n)), transactionHash: '0x' }]);
+        asked.push([[address].flat().length, fromBlock, toBlock]);
+        return Promise.resolve(
+          found.filter((log) => log.blockNumber >= fromBlock && log.blockNumber <= toBlock),
+        );
+      },
+      readContract: ({ functionName, args }: { functionName: string; args?: [Address] }) =>
+        Promise.resolve(
+          functionName === 'tokens'
+            ? tokens
+            : functionName === 'reserveOf'
+              ? getAddress(numberToHex(BigInt(args![0]) + 100n, { size: 20 }))
+              : USDC_RESERVE,
+        ),
+    };
+    const source = rpcEventSource(
+      client as unknown as PublicClient,
+      ...([POOL, undefined, undefined, { severalUpTo: 100n }] as const),
+    );
+    const events = await source.events(1n, 250n);
+    expect(asked).toEqual([
+      [10, 1n, 100n],
+      [10, 101n, 200n],
+      [10, 201n, 250n],
+    ]);
+    expect(events.flatMap((e) => (e.type === 'reserve' ? e.amount : []))).toEqual([
+      30n,
+      130n,
+      250n,
+    ]);
   });
 
   it('look up the reserves of many tokens a few at a time', async () => {
@@ -239,12 +348,52 @@ describe('events over RPC', () => {
     });
     const events = await source.events(1n, 10_000n);
     expect(events.map((e) => e.blockNumber)).toEqual([1n, 5_000n, 5_001n, 9_999n]);
-    expect(asked.ranges.slice(0, 4)).toEqual([
+    const ofPool = asked.ranges.filter((_, i) => asked.logs[i] === POOL);
+    expect(ofPool).toEqual([
       [1n, 10_000n],
       [1n, 10_000n],
       [1n, 5_000n],
       [5_001n, 10_000n],
     ]);
+  });
+
+  it('come from halves of a range whose answer is too large to take in', async () => {
+    const logs = [spent(1n, 5n), spent(9_999n, 5n)];
+    const { source, asked } = node(logs, {
+      refuses: ({ fromBlock, toBlock }) =>
+        toBlock - fromBlock > 6_000n
+          ? new ResponseBodyTooLargeError({ maxSize: 10, size: 11 })
+          : undefined,
+    });
+    const events = await source.events(1n, 10_000n);
+    expect(events.map((e) => e.blockNumber)).toEqual([1n, 9_999n]);
+    // Megabytes came in for nothing once, and not again for one contract of it at a time.
+    expect(asked.ranges.slice(0, 3)).toEqual([
+      [1n, 10_000n],
+      [1n, 5_000n],
+      [5_001n, 10_000n],
+    ]);
+  });
+
+  it('come from pieces as short as it takes where so much was logged in few blocks', async () => {
+    const logs = [spent(1n, 5n), spent(7n, 5n), spent(1_000n, 5n)];
+    for (const error of [
+      new ResponseBodyTooLargeError({ maxSize: 10, size: 11 }),
+      refusal(-32602, ANSWER_TOO_LARGE),
+    ]) {
+      const { source } = node(logs, {
+        refuses: ({ fromBlock, toBlock }) => (toBlock - fromBlock > 3n ? error : undefined),
+      });
+      const events = await source.events(1n, 1_000n);
+      expect(events.map((e) => e.blockNumber)).toEqual([1n, 7n, 1_000n]);
+    }
+  });
+
+  it('are given up where a single block is too much', async () => {
+    const error = refusal(-32602, ANSWER_TOO_LARGE);
+    const { source, asked } = node([], { refuses: () => error });
+    await expect(source.events(1n, 8n)).rejects.toBe(error);
+    expect(asked.ranges.length).toBeLessThan(20);
   });
 
   it('are not asked for again in halves when the node is down, busy or refuses a short range', async () => {
@@ -258,7 +407,8 @@ describe('events over RPC', () => {
     ] as const) {
       const { source, asked } = node([], { refuses: () => error });
       await expect(source.events(1n, last)).rejects.toBe(error);
-      expect(asked.ranges).toHaveLength(1);
+      expect(asked.logs.filter((of) => of === POOL)).toHaveLength(1);
+      expect(new Set(asked.ranges.map(String)).size).toBe(1);
     }
   });
 

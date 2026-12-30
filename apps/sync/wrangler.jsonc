@@ -1,0 +1,107 @@
+// The server at sync.moor.cash (ADR-0071): the short list of each pool, and accounts' sealed saves.
+//   npx wrangler d1 create moor-lists --location apac        once each; the ids go below
+//   npx wrangler d1 create moor-saves --location apac
+//   npx wrangler d1 create moor-saves-too --location weur
+//   npx wrangler d1 migrations apply <name> --remote         for each of them
+//   npx wrangler deploy
+{
+  "name": "moor-sync",
+  "main": "./src/worker.ts",
+  "compatibility_date": "2026-12-01",
+  "routes": [{ "pattern": "sync.moor.cash", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false,
+  // Requests come with an IP address, and one for a save says when an account was opened: neither may end up in a log.
+  "observability": { "enabled": false },
+  "triggers": { "crons": ["* * * * *"] },
+  "d1_databases": [
+    {
+      "binding": "LISTS",
+      "database_name": "moor-lists",
+      "database_id": "7f1cc7ba-297b-43ad-8094-4f9a801f1538",
+      "migrations_dir": "migrations/lists",
+    },
+    {
+      "binding": "SAVES",
+      "database_name": "moor-saves",
+      "database_id": "81a54317-3e52-4467-a385-c305fba5b010",
+      "migrations_dir": "migrations/saves",
+    },
+    {
+      "binding": "SAVES_TOO",
+      "database_name": "moor-saves-too",
+      "database_id": "5b5164d1-66a3-44ca-a453-34a66af90454",
+      "migrations_dir": "migrations/saves",
+    },
+  ],
+  "ratelimits": [
+    { "name": "READS", "namespace_id": "5911", "simple": { "limit": 1500, "period": 60 } },
+    { "name": "OPENS", "namespace_id": "5912", "simple": { "limit": 60, "period": 60 } },
+    { "name": "WRITES", "namespace_id": "5913", "simple": { "limit": 5, "period": 60 } },
+  ],
+  "vars": {
+    "ORIGINS": "https://moor.cash",
+    "RELAYER": "https://relay.moor.cash",
+    "MOST_TRANSACTIONS": 15,
+    "WORK_BITS": 16,
+    "MOST_BYTES": 450000000,
+    "CHAINS": [
+      {
+        "id": 4663,
+        "edition": 1,
+        "pool": "0x00000000333a85a114daE0eC29c4A626caEcd1bd",
+        "forwarder": "0xB33e6b2CF664b53870C94F6414Fc2Bd20214fe4C",
+        "firstBlock": 144984531,
+        // Not the chain's own node, nor publicnode for Base: they count by address, a Worker shares its address with many
+        // others, and nearly every search for logs was turned down (2026-12-30).
+        "node": "https://robinhood.api.pocket.network",
+        "second": "https://robinhood-rpc.publicnode.com",
+        // About an hour.
+        "settledAfter": 33000,
+        "mostBlocks": 10000,
+      },
+      // The pools of the next three were still empty at the first block (2026-12-30).
+      {
+        "id": 1,
+        "edition": 1,
+        "pool": "0x00000000B80ef2C89c470a743E8A7E9e1216DAbe",
+        "forwarder": "0x134CECb76DdC1C7d2Ed4e8b08C41D5DCa1e89a3C",
+        "firstBlock": 26742900,
+        "node": "https://eth.api.pocket.network",
+        "second": "https://rpc.sentio.xyz/mainnet",
+        "secondTakes": 5,
+        // Twenty minutes, when a block is final after thirteen.
+        "settledAfter": 100,
+        "mostBlocks": 10000,
+      },
+      {
+        "id": 8453,
+        "edition": 1,
+        "pool": "0x00000000F1B3e335043A20F6647F4f3D51F4979D",
+        "forwarder": "0xAD473cB88C8755a9878E043CaFAF60816d414fA0",
+        "firstBlock": 77207000,
+        "node": "https://base.api.pocket.network",
+        "second": "https://rpc.sentio.xyz/base",
+        "secondTakes": 5,
+        // Half an hour.
+        "settledAfter": 9000,
+        "mostBlocks": 10000,
+      },
+      {
+        "id": 56,
+        "edition": 1,
+        "pool": "0x00000000F4CdA3678E4D463cC4173965233A6073",
+        "forwarder": "0x3f54FFAeFE87f454B745582D291e9471efac08b5",
+        "firstBlock": 142363000,
+        "node": "https://bsc-rpc.blockreq.com",
+        "second": "https://rpc.sentio.xyz/bsc",
+        "secondTakes": 5,
+        // Seven minutes, when a block is final after seconds.
+        "settledAfter": 1000,
+        "mostBlocks": 1000,
+        "older": { "node": "https://bsc.api.pocket.network", "mostBlocks": 500, "after": 8000 },
+        "names": true,
+      },
+    ],
+  },
+}

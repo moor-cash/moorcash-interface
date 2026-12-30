@@ -205,6 +205,7 @@ export function newSolanaOrder(params: SolanaOrderParams): SolanaOrderTerms {
  */
 const TAG = 0xf2;
 const PART_BYTES = MEMO_BYTES - 2;
+/** Every output's. The last one has marks in place of its sender's part, and is read as its recipient (records.ts). */
 const MAX_PARTS = 5;
 const AMOUNT_BYTES = 16;
 const TAKE_BYTES = 8;

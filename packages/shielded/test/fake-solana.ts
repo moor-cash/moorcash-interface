@@ -166,6 +166,10 @@ export class FakeSolana {
     switch (method) {
       case 'getSlot':
         return this.slot;
+      case 'getMinimumBalanceForRentExemption':
+        return 890_880;
+      case 'getBalance':
+        return { value: 1_000_000_000 };
       case 'getAccountInfo': {
         const data = this.treeAccount();
         if (data.length !== TREE_HEAD_BYTES) throw new Error('the head of the tree has changed');

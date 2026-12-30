@@ -196,6 +196,8 @@ export type RelayProgress =
   | { type: 'sending'; relayer: RelayerListing; fee: bigint; attempt: number }
   | { type: 'submitted'; relayer: RelayerListing; id: string; txHash: Hex }
   | { type: 'confirmed'; relayer: RelayerListing; id: string; txHash: Hex }
+  /** It has too much to do right now and is asked again in a moment. */
+  | { type: 'busy'; relayer: RelayerListing; error: RelayError }
   | { type: 'failover'; relayer: RelayerListing; error: RelayError };
 
 /** The pool, read through the app's own RPC. A relayer's word is never taken for what happened on chain. */
@@ -226,6 +228,8 @@ export interface RelayClientOptions {
   /** How long a relayer has to get an accepted transaction on chain before the next one is tried. Default 120 s. */
   confirmTimeoutMs?: number;
   pollIntervalMs?: number;
+  /** How long to wait before each new try with a busy relayer once nobody else is left; about 40 s in all. */
+  busyPausesMs?: readonly number[];
   /** Per status request; default 5 s. */
   requestTimeoutMs?: number;
   /** Relayers to try at most, in the order of `orderRelayers`; default all of them. */
@@ -317,10 +321,14 @@ export class RelayClient {
     let last: RelayError | undefined;
     // Once a relayer may hold the transaction its notes stay reserved: it could still land.
     let maybeSent = false;
+    /** Handed over and turned down. A relayer whose node failed under it can have sent it before it said no. */
+    const turnedDown = new Set<PreparedTransaction>();
     let acceptedFee = candidates[0]!.fee;
+    const pauses = [...(this.options.busyPausesMs ?? BUSY_PAUSES_MS)];
     for (const [index, { relayer, fee }] of candidates.entries()) {
       const attempt = index + 1;
       if (fee > acceptedFee) {
+        await this.failIfLanded(turnedDown);
         const confirmed = await this.confirmIncrease({
           previousFee: acceptedFee,
           newFee: fee,
@@ -331,6 +339,7 @@ export class RelayClient {
             const landed = await this.landed(attempts);
             if (landed) return landed;
           }
+          await this.failIfLanded(turnedDown);
           if (tx && !maybeSent) request.release?.(tx);
           throw new RelayError(
             'fee_increase_declined',
@@ -341,9 +350,13 @@ export class RelayClient {
       }
       if (tx === undefined || tx.fees.relayerFee !== fee) {
         this.emit({ type: 'preparing', relayer, fee, attempt });
+        await this.failIfLanded(turnedDown);
         // Freed so that proving again can pick the same notes; checkSameNotes makes sure it did.
         if (tx) request.release?.(tx);
-        const next = await request.prepare({ relayerFee: fee });
+        const next = await request.prepare({ relayerFee: fee }).catch(async (error: unknown) => {
+          await this.failIfLanded(turnedDown);
+          throw error;
+        });
         try {
           checkPrepared(next, fee);
           checkSameNotes(next, attempts);
@@ -372,6 +385,7 @@ export class RelayClient {
             this.emit({ type: 'failover', relayer, error });
             continue;
           }
+          if (saysSpent(error)) await this.failIfLanded(turnedDown, LANDED_LOOKS);
           request.release?.(tx);
           throw error;
         }
@@ -391,11 +405,28 @@ export class RelayClient {
         // No answer is not a no: the relayer may have the transaction and send it.
         current.silent = !current.ack && isSilence(relayError);
         if (current.silent) maybeSent = true;
+        const looks = saysSpent(relayError) ? LANDED_LOOKS : 1;
         if (maybeSent) {
-          const landed = await this.landed(attempts);
+          const landed = await this.landed(attempts, looks);
           if (landed) return landed;
+        } else if (looks > 1) {
+          await this.failIfLanded(turnedDown, looks);
         }
+        turnedDown.add(tx);
         last = relayError;
+        const pause =
+          BUSY.has(relayError.code) && !maybeSent && attempt === candidates.length
+            ? pauses.shift()
+            : undefined;
+        if (pause !== undefined) {
+          // Nobody holds the transaction, so the next try starts over with it.
+          attempts.pop();
+          this.emit({ type: 'busy', relayer, error: relayError });
+          await sleep(spread(pause));
+          await this.failIfLanded(turnedDown);
+          candidates.push({ relayer, fee });
+          continue;
+        }
         this.emit({ type: 'failover', relayer, error: relayError });
         const raised = this.raisedFee(relayError, fee);
         const askedBefore = attempts.filter((a) => a.relayer === relayer).length > 1;
@@ -407,7 +438,10 @@ export class RelayClient {
       if ('txHash' in answer) return answer;
       last = answer;
     }
-    if (tx && !attempts.some((a) => a.silent || a.ack)) request.release?.(tx);
+    if (tx && !attempts.some((a) => a.silent || a.ack)) {
+      await this.failIfLanded(turnedDown);
+      request.release?.(tx);
+    }
     throw last ?? new RelayError('unknown', 'no relayer accepted the transaction');
   }
 
@@ -567,26 +601,36 @@ export class RelayClient {
    * answer was lost has no known hash, so its relayer is asked for it. Where that stays silent, the client reports
    * `unknown_outcome` and the app rescans instead of offering a retry.
    */
-  private async landed(attempts: readonly Attempt[]): Promise<RelayResult | undefined> {
-    const versions = [...new Set(attempts.map((a) => a.tx))];
-    for (const version of versions) {
-      if (!(await this.spent(version))) continue;
-      const accepted = attempts.find((a) => a.tx === version && a.ack);
-      if (accepted?.ack) {
-        return { relayer: accepted.relayer, ...accepted.ack, tx: version };
-      }
-      // Whoever sent it still knows its hash, and answers the same transaction with the job it had.
-      for (const { relayer } of attempts.filter((a) => a.tx === version && a.silent)) {
-        const ack = await this.post(relayer, version).catch(() => undefined);
-        if (ack) return { relayer, ...ack, tx: version };
-      }
-      throw new RelayError(
-        'unknown_outcome',
-        'the transaction went through, but the relayer that sent it never answered; rescan to see it',
-        'NullifierAlreadySpent',
-      );
+  private async landed(attempts: readonly Attempt[], looks = 1): Promise<RelayResult | undefined> {
+    const version = await this.findLanded(new Set(attempts.map((a) => a.tx)), looks);
+    if (!version) return undefined;
+    const accepted = attempts.find((a) => a.tx === version && a.ack);
+    if (accepted?.ack) {
+      return { relayer: accepted.relayer, ...accepted.ack, tx: version };
     }
-    return undefined;
+    // Whoever sent it still knows its hash, and answers the same transaction with the job it had.
+    for (const { relayer } of attempts.filter((a) => a.tx === version && a.silent)) {
+      const ack = await this.post(relayer, version).catch(() => undefined);
+      if (ack) return { relayer, ...ack, tx: version };
+    }
+    throw wentThrough();
+  }
+
+  private async failIfLanded(versions: ReadonlySet<PreparedTransaction>, looks = 1): Promise<void> {
+    if (await this.findLanded(versions, looks)) throw wentThrough();
+  }
+
+  /** `looks` more than one where someone else saw it land: the node read here can be some blocks behind theirs. */
+  private async findLanded(
+    versions: ReadonlySet<PreparedTransaction>,
+    looks: number,
+  ): Promise<PreparedTransaction | undefined> {
+    if (versions.size === 0) return undefined;
+    for (let look = 1; ; look++) {
+      for (const version of versions) if (await this.spent(version)) return version;
+      if (look === looks) return undefined;
+      await sleep(this.options.pollIntervalMs ?? 1_000);
+    }
   }
 
   private async request(url: string, init: RequestInit, timeoutMs: number): Promise<Response> {
@@ -908,7 +952,21 @@ function errorFrom(status: number, json: unknown): RelayError {
   return new RelayError(code, message, reason, required);
 }
 
+const wentThrough = () =>
+  new RelayError(
+    'unknown_outcome',
+    'the transaction went through, but the relayer that sent it never said so; rescan to see it',
+    'NullifierAlreadySpent',
+  );
+const saysSpent = (e: unknown) => e instanceof RelayError && e.reason === 'NullifierAlreadySpent';
+const LANDED_LOOKS = 4;
+
 const SILENT_RETRIES = 2;
+/** Refusals that say something about the moment and nothing about the transaction. */
+const BUSY: ReadonlySet<RelayErrorCode> = new Set(['unavailable', 'rate_limited']);
+const BUSY_PAUSES_MS = [1_500, 3_000, 6_000, 12_000, 18_000];
+/** Up to a third off or on, so that everyone a busy relayer turned away does not come back at once. */
+const spread = (ms: number) => ms * (2 / 3 + (Math.random() * 2) / 3);
 /** Most chains confirm within a second or two, so the first questions come close together. */
 const QUICK_POLLS = 12;
 const QUICK_POLL_MS = 250;

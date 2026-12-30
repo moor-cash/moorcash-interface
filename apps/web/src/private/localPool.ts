@@ -11,7 +11,7 @@ import {
   KEY_ROOT_MESSAGE,
   accountImplementationOf,
   deriveShieldedKeys,
-  depositReserve,
+  depositBuilder,
   evmChain,
   feeAccountAddress,
   feePartOf,
@@ -27,7 +27,6 @@ import {
   type FeeIncrease,
   type FeeLaneTerms,
   type FeeTerms,
-  type IncomingPayment,
   type OpenWithdrawal,
   type PaidName,
   type PreparedTransaction,
@@ -54,14 +53,13 @@ import {
 } from 'viem';
 import { NO_ROUTE, TOO_LARGE } from '../lib/market';
 import { silentLine, unanswered, untilAnswered } from '../lib/keepAsking';
-import { landed } from '../lib/landed';
 import { nodes } from '../lib/nodes';
 import { matchWalletChain, nodesOf, type Eip1193 } from '../lib/onchain';
-import type { PoolChain, PoolToken } from '../lib/poolChains';
-import { addCustomToken, customTokenAt, customTokens, readToken } from '../lib/tokens';
+import type { PoolChain } from '../lib/poolChains';
+import { addCustomToken, customTokenAt, readToken } from '../lib/tokens';
 import { accountHistory } from './accountHistory';
 import { aheadSlot } from './ahead';
-import { gasWithRoom } from './gasLimit';
+import { depositor } from './deposits';
 import { LEAST_GAS, needGasMoney } from './gasMoney';
 import { launchpadRoute } from './launchpads';
 import {
@@ -76,19 +74,25 @@ import {
 import { bestRoute, quoteLegs, type Route } from './route';
 import { markBypassing, relayedThrough, wentThroughRouter } from '../lib/bypass';
 import { refreshRegistry, setRelayerAside } from '../lib/registry';
+import { afterWork } from '../lib/busy';
 import { waitText } from '../lib/catchUp';
 import { scanDelay } from '../lib/countdown';
 import { senderNow, sendFrom, walletTransport } from '../lib/walletSender';
 import { fromUnits, toUnits } from '../lib/units';
 import { FeeNoteShort, smallerAmountHelps } from './feeNoteShort';
-import { depositLimit, POOL_ERRORS, poolError } from './poolErrors';
+import { depositLimit, POOL_ERRORS } from './poolErrors';
 import { keyRootChainId } from './keyRootChain';
-import { mainAddressOf, mainDiversifierOf } from './mainAddress';
+import { lastSeen, newestSeen } from './lastSeen';
+import { lookOut } from './lookOut';
+import { mainAddressOf } from './mainAddress';
 import { networkOf, takeHistory } from './poolHistory';
 import { openScan } from './openScan';
 import { localPlan, paymentPlanner, type PaidFrom } from './paymentPlan';
 import { paymentSteps, type Sent, type Way } from './paymentSteps';
-import { NotPossibleError, RejectedError, isRejection } from './refusals';
+import { poolTokensOf } from './poolTokens';
+import { NotPossibleError, RejectedError, UnconfirmedError, isRejection } from './refusals';
+import { scanKernel } from './scanKernel';
+import { selfSender, type PayingWallet } from './selfSend';
 import { stillPaying } from './stillPaying';
 import { walletRoot, type Owner } from './walletRoot';
 
@@ -169,6 +173,8 @@ export type LocalReceived = {
   id: string;
   /** On the chain, but in a block the scan still stays behind: it shows, and cannot be spent yet. */
   pending: boolean;
+  /** From a part of the pool that was looked through only after the balance was open. */
+  older: boolean;
   amount: number;
   token: LocalToken;
   time: number | null;
@@ -268,18 +274,6 @@ export class FollowUpsUnpaidError extends Error {
   }
 }
 /**
- * The wallet broadcast the transaction but its receipt never came back (a timeout or a dropped RPC). It may still land,
- * so its notes stay held and the app asks for a sync instead of offering a retry.
- */
-export class UnconfirmedError extends Error {
-  constructor(cause: unknown) {
-    super(
-      "Sent from your wallet, but Moor couldn't confirm it. It may still go through: sync your balance in a minute before you try again.",
-      { cause },
-    );
-  }
-}
-/**
  * Submit through these relayers, tried in this order (the draw the review showed). `confirmFeeIncrease` asks the
  * user before a later relayer charges more.
  */
@@ -298,8 +292,8 @@ export type LocalRelay = {
  */
 const TEST_FEE = 3000;
 
-/** Threads that look for the account's notes in a long scan; one is left for the page. */
-const NOTE_WORKERS = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1));
+/** Threads that look for the account's notes in a long scan; one is left for the page. A short one starts fewer. */
+const NOTE_WORKERS = Math.max(1, Math.min(8, (navigator.hardwareConcurrency || 2) - 1));
 
 /** How long a priced sale for the relayer fee stands before it is quoted again. */
 const SALE_QUOTE_MS = 15_000;
@@ -324,18 +318,40 @@ const STAGE_NOTES: Record<ProveStage, string> = {
   proving: 'Proving',
 };
 
-/** The router's own revert string below minOut, which has no error name to look up. */
-const isTooLittle = (e: unknown) => e instanceof Error && e.message.includes('Too little received');
-
 /** An open private balance: this engine's, or Solana's (solanaPool.ts), which answers to the same calls. */
 export type LocalPool = Awaited<ReturnType<typeof openLocalPool>>;
+/** What a deposit takes. It is there before the pool is, since a deposit spends nothing. */
+export type Deposits = ReturnType<typeof depositor> & {
+  /** Fetches the proving files now, so the first proof does not wait for them. */
+  loadProver: () => void;
+  /**
+   * The block and gas of a transaction this account just sent or had relayed. Only ever asked for the hash of the
+   * user's own action, which the RPC already saw submitted, so it tells the RPC nothing new.
+   */
+  receipt: (hash: string) => Promise<LocalReceipt>;
+};
 
-/** Past the signature: the pool is being read, or no node answers and it is asked for again. */
-export type OpeningStep = 'reading' | 'silent';
+/**
+ * Past the signature: the pool is being read, no node answers and it is asked for again, or two nodes tell different
+ * things and no figure counts until they agree.
+ */
+export type OpeningStep = 'reading' | 'silent' | 'checking';
 type Opening = {
   /** False once nobody waits for this pool any more, which ends the asking. */
   wanted?: () => boolean;
   onStep?: (step: OpeningStep) => void;
+  /**
+   * The figures of a balance that is open may be wrong, or can no longer be brought up to date. It has to be closed;
+   * opening it again shows none until they are settled.
+   */
+  onDoubt?: () => void;
+  /**
+   * What the balance was when this device, or another one of the account, last read it. It can be out of date, so it is
+   * only to look at until the balance itself is open.
+   */
+  onSeen?: (balances: LocalBalances) => void;
+  /** The wallet can pay in from here on, while the balance itself is still being read. */
+  onDeposits?: (deposits: Deposits) => void;
   /** False opens from the sealed root only: the wallet is never asked without a press. */
   mayAsk?: boolean;
   /**
@@ -357,10 +373,13 @@ export async function openLocalPool(
   listRelayers: () => readonly RelayerListing[] = () => [],
   rpcUrl: string = chain.rpc,
   /** The registry's relay router for this chain; a relayer that sends around it is not offered again. */
-  relayRouter: string | null = null,
+  relayRouter: string | null | Promise<string | null> = null,
   {
     wanted = () => true,
     onStep = () => undefined,
+    onDoubt = () => undefined,
+    onDeposits = () => undefined,
+    onSeen = () => undefined,
     mayAsk = true,
     payer = () => null,
   }: Opening = {},
@@ -369,7 +388,8 @@ export async function openLocalPool(
   const payingWallet = owner.kind === 'evm' ? () => owner : payer;
   let closed = false;
   let opened = false;
-  let onSilent = () => onStep('silent');
+  let disputed = false;
+  let onSilent = () => onStep(disputed ? 'checking' : 'silent');
   const asked = nodesOf(chain.id, rpcUrl);
   const client = createPublicClient({
     chain: network,
@@ -383,7 +403,7 @@ export async function openLocalPool(
     transport: nodes(asked, { batch: { batchSize: 8 }, timeout: 30_000 }),
   });
   /** The wallet that pays for one action. Taken at the press, so another one connected meanwhile does not finish it. */
-  const paying = () => {
+  const paying = (): PayingWallet => {
     const now = payingWallet();
     if (!now) throw new NotPossibleError(`Connect an EVM wallet to pay from it on ${chain.name}.`);
     const { provider } = now;
@@ -396,7 +416,6 @@ export async function openLocalPool(
         chain: network,
         transport: walletTransport(provider),
       }),
-      /** Before every wallet request: the user can change the wallet and its network at any time. */
       ready: async () => {
         const check = () => stillPaying(account, { closed, payer: payingWallet()?.address });
         check();
@@ -406,7 +425,6 @@ export async function openLocalPool(
     };
   };
 
-  type PayingWallet = ReturnType<typeof paying>;
   /** How an action goes out. Called first of all, before anything the person could change the wallet during. */
   const wayOf = (relay: LocalRelay | null | undefined): Way<PayingWallet> =>
     relay ? { relay } : { relay: null, wallet: paying() };
@@ -414,54 +432,33 @@ export async function openLocalPool(
   const keyRoot = await walletRoot({ owner, rootChainId: keyRootChainId(chain), mayAsk });
   const keys = deriveShieldedKeys(keyRoot.root, evmChain(chain.chainId));
 
+  const showSeen = newestSeen(chain, (balances) => {
+    if (!opened && !closed) onSeen(balances);
+  });
+  const storeOptions = { keys, pool: chain.pool };
+  // A store that cannot be read is the scan's to deal with.
+  lastSeen(storeOptions).then(showSeen, () => undefined);
+
   onStep('reading');
   const history = takeHistory(chain, rpcUrl);
   history.follow({
     wanted: () => !closed && (opened || wanted()),
     onMiss: () => onSilent(),
-    onAnswer: () => onStep('reading'),
+    onAnswer: () => onStep(disputed ? 'checking' : 'reading'),
+    onDispute: () => {
+      disputed = true;
+      onStep('checking');
+    },
   });
   const { patient } = history;
   const pool = await history.context();
-  const router = relayRouter ? getAddress(relayRouter) : undefined;
+  const named = await relayRouter;
+  const router = named ? getAddress(named) : undefined;
   // Neither waits for the scan, nor holds it up.
   const readForwarder = router ? forwarderOf(patient, router, chain) : null;
   // Every token that already has a reserve here becomes known before the first balance read, so notes of a token
   // someone swapped into for this account show up without adding it by hand. A failure only leaves them unnamed.
   const namedTokens = discoverTokens(patient, chain, pool.address).catch(() => undefined);
-  const storeOptions = { keys, pool: pool.address };
-  const notes = workerNoteFinder({
-    spawn: () => new Worker(new URL('./notes.worker.ts', import.meta.url), { type: 'module' }),
-    workers: NOTE_WORKERS,
-    ivk: keys.ivk,
-  });
-  // Pages read before the connection went are saved, so each try goes on from there.
-  const { store, scanner } = await untilAnswered(
-    () =>
-      openScan(
-        storeOptions,
-        {
-          keys,
-          domain: pool.domain,
-          source: history.source,
-          confirmations: chain.confirmations,
-          settledAfter: chain.settledAfter,
-          startBlock: chain.fromBlock,
-          ahead: history.source,
-          saveEvery: chain.saveEvery,
-          findNotes: notes.find,
-          mainDiversifier: mainDiversifierOf(keys),
-        },
-        history.onSpare,
-      ),
-    { wanted, onMiss: () => onSilent() },
-  );
-  // From here on each scan reads a few new blocks.
-  history.source.forget();
-  const forwarder = await readForwarder;
-  const withdrawals = await WithdrawalLog.open(storeOptions);
-  const paidNames = await PaidNames.open(storeOptions);
-
   // The worker keeps the proving key after its first proof; the progress line follows the step it is on.
   let onStage: (stage: ProveStage) => void = () => {};
   let stageNow: ProveStage = 'loading';
@@ -474,22 +471,7 @@ export async function openLocalPool(
       onStage(stage);
     },
   });
-  const builder = new TransactionBuilder({
-    keys,
-    pool,
-    scanner,
-    prover,
-    holds: await store.loadHolds(),
-    // Saved so a reload in the middle of a payment does not pick the notes it is already spending.
-    onHoldsChange: (holds) => void store.saveHolds(holds).catch(() => undefined),
-  });
-  /** The listed tokens and every token added by address or found in the pool, read fresh each time. */
-  const poolTokens = (): PoolToken[] => [
-    ...chain.tokens,
-    ...customTokens(chain.id)
-      .filter((c) => !chain.tokens.some((t) => t.address.toLowerCase() === c.address.toLowerCase()))
-      .map((c) => ({ symbol: c.label, address: c.address, decimals: c.decimals })),
-  ];
+  const poolTokens = () => poolTokensOf(chain);
   const tokens = (): LocalToken[] => [chain.native, ...poolTokens().map((t) => t.symbol)];
   const tokenAddress = (token: LocalToken): Address => {
     if (token === chain.native) return zeroAddress;
@@ -502,6 +484,146 @@ export async function openLocalPool(
   };
   const decimalsOf = (token: LocalToken) =>
     token === chain.native ? 18 : (poolTokens().find((t) => t.symbol === token)?.decimals ?? 18);
+  const tokenOf = (address: Address): LocalToken | null =>
+    tokens().find((t) => tokenAddress(t).toLowerCase() === address.toLowerCase()) ?? null;
+  const units = (token: LocalToken, amount: string) => toUnits(amount, decimalsOf(token));
+
+  const unproved = (e: unknown) => {
+    if (unanswered(e))
+      return new Error(`Can’t reach ${chain.name} right now. Nothing was sent.`, { cause: e });
+    if (e instanceof RangeError)
+      return new Error(`Moor can't build that: ${e.message}.`, { cause: e });
+    return new Error(
+      `The proof failed: ${e instanceof Error ? e.message : String(e)}. Nothing was sent.`,
+      { cause: e },
+    );
+  };
+
+  /** Unknown until the scan is done. */
+  let holdsPayment = () => false;
+  const keysChecked = () => keyRoot.isChecked(holdsPayment);
+  /** Has the wallet sign the key message a second time, unless it is known to sign it the same way (ADR-0026 W1). */
+  const confirmKeys = () => (keysChecked() ? Promise.resolve() : keyRoot.confirm(() => closed));
+
+  /** Builds and proves; the time covers note selection, encryption and the proof, as the user waits for it. */
+  const timed = async (progress: Progress, build: () => Promise<PreparedTransaction>) => {
+    onStage = (stage) => progress(STAGE_NOTES[stage]);
+    const start = performance.now();
+    try {
+      const tx = await build();
+      return { tx, proofSeconds: (performance.now() - start) / 1000 };
+    } finally {
+      onStage = () => {};
+    }
+  };
+
+  const reserveOf = (token: Address) =>
+    patient.readContract({
+      address: pool.address,
+      abi: moorPoolAbi,
+      functionName: 'reserveOf',
+      args: [token],
+    });
+  /** Null for a token with no reserve yet: the pool creates one, with no cap of its own, on the first deposit. */
+  const depositCap = async (token: Address) => {
+    const reserve = await reserveOf(token);
+    if (reserve === zeroAddress) return null;
+    return patient.readContract({
+      address: reserve,
+      abi: moorReserveAbi,
+      functionName: 'depositCap',
+    });
+  };
+
+  const sendOwn = selfSender({
+    ...{ chain, client, patient },
+    nameOf: tokenOf,
+    wanted: () => !closed,
+    onRefused: () => onRefused(),
+  });
+  let onRefused = (): Promise<unknown> => Promise.resolve();
+  /** A root to deposit over: any the pool has had will do. */
+  let poolRoot = (): Promise<bigint> =>
+    patient.readContract({ address: pool.address, abi: moorPoolAbi, functionName: 'currentRoot' });
+  const ahead = aheadSlot();
+  const deposits: Deposits = {
+    ...depositor({
+      chain: chain.id,
+      paying,
+      ahead,
+      build: depositBuilder({ keys, pool, prover }),
+      root: () => poolRoot(),
+      addressOf: tokenAddress,
+      units,
+      limit: async (token, amount) => {
+        const cap = await depositCap(tokenAddress(token));
+        return cap === null ? null : depositLimit(amount, cap, decimalsOf(token), token);
+      },
+      keysChecked,
+      confirmKeys,
+      prove: (progress, build) =>
+        timed(progress, build).catch((e: unknown) => {
+          throw unproved(e);
+        }),
+      onStillProving: () => onStage(stageNow),
+      submit: sendOwn.submit,
+    }),
+    loadProver: () => prover.load(),
+    receipt: async (hash: string): Promise<LocalReceipt> => {
+      const r = await client.getTransactionReceipt({ hash: hash as Hex });
+      return {
+        block: Number(r.blockNumber),
+        gas: fromUnits(r.gasUsed * r.effectiveGasPrice, 18),
+      };
+    },
+  };
+  onDeposits(deposits);
+  const notes = workerNoteFinder({
+    spawn: () => new Worker(new URL('./notes.worker.ts', import.meta.url), { type: 'module' }),
+    workers: NOTE_WORKERS,
+    keys,
+    loadKernel: scanKernel,
+  });
+  const letGo = () => {
+    ahead.drop();
+    prover.terminate();
+    notes.close();
+  };
+  // Pages read before the connection went are saved, so each try goes on from there.
+  const { store, scanner, keep, show } = await untilAnswered(
+    () =>
+      openScan({
+        ...{ keys, domain: pool.domain, history, notes, chain, rpcUrl },
+        store: storeOptions,
+        onSaved: showSeen,
+        onDoubt: () => {
+          if (!closed) onDoubt();
+        },
+      }),
+    { wanted, onMiss: () => onSilent() },
+  ).catch((e: unknown) => {
+    // A deposit that began meanwhile goes on to its end.
+    afterWork(letGo);
+    throw e;
+  });
+  holdsPayment = () => scanner.notes({ includeSpent: true }).length > 0;
+  poolRoot = () => Promise.resolve(scanner.tree.root);
+  onRefused = () => scanner.sync();
+  // From here on each scan reads a few new blocks.
+  history.source.forget();
+  const forwarder = await readForwarder;
+  const withdrawals = await WithdrawalLog.open(storeOptions);
+  const paidNames = await PaidNames.open(storeOptions);
+
+  const builder = new TransactionBuilder({
+    keys,
+    pool,
+    scanner,
+    prover,
+    holds: await store.loadHolds(),
+    // Saved so a reload in the middle of a payment does not pick the notes it is already spending.
+    onHoldsChange: (holds) => void store.saveHolds(holds).catch(() => undefined),
+  });
   /** The pool's swap router, the SwapAdapter, read once: launchpad quotes simulate their path through it. */
   let adapter: Promise<Address> | null = null;
   const adapterAddress = () =>
@@ -556,9 +678,6 @@ export async function openLocalPool(
     );
   const assetOf = (token: LocalToken) =>
     token === chain.native ? pool.feeAsset : tokenAssetId(pool.chain, tokenAddress(token));
-  const tokenOf = (address: Address): LocalToken | null =>
-    tokens().find((t) => tokenAddress(t).toLowerCase() === address.toLowerCase()) ?? null;
-  const units = (token: LocalToken, amount: string) => toUnits(amount, decimalsOf(token));
   /**
    * An amount to spend. The page shows balances as numbers, which drop the last digits of an 18-decimal token, so an
    * amount that reads as the same number as the balance means all of it: no dust stays and no unit too many is asked for.
@@ -571,11 +690,6 @@ export async function openLocalPool(
   };
 
   const mainAddress = mainAddressOf(keys);
-
-  const keysChecked = () =>
-    keyRoot.isChecked(() => scanner.notes({ includeSpent: true }).length > 0);
-  /** Has the wallet sign the key message a second time, unless it is known to sign it the same way (ADR-0026 W1). */
-  const confirmKeys = () => (keysChecked() ? Promise.resolve() : keyRoot.confirm(() => closed));
 
   /** Whether a transaction that has not been scanned yet still holds notes of `token`, or of any token. */
   const settling = (token?: LocalToken) => {
@@ -609,26 +723,7 @@ export async function openLocalPool(
     if (e instanceof InvalidAddressError)
       return new Error("That Moor address isn't valid on this network.", { cause: e });
     if (e instanceof RelayError) return new Error(relayMessage(e), { cause: e });
-    if (unanswered(e))
-      return new Error(`Can’t reach ${chain.name} right now. Nothing was sent.`, { cause: e });
-    if (e instanceof RangeError)
-      return new Error(`Moor can't build that: ${e.message}.`, { cause: e });
-    return new Error(
-      `The proof failed: ${e instanceof Error ? e.message : String(e)}. Nothing was sent.`,
-      { cause: e },
-    );
-  };
-
-  /** Builds and proves; the time covers note selection, encryption and the proof, as the user waits for it. */
-  const timed = async (progress: Progress, build: () => Promise<PreparedTransaction>) => {
-    onStage = (stage) => progress(STAGE_NOTES[stage]);
-    const start = performance.now();
-    try {
-      const tx = await build();
-      return { tx, proofSeconds: (performance.now() - start) / 1000 };
-    } finally {
-      onStage = () => {};
-    }
+    return unproved(e);
   };
 
   const planned = <T>(plan: () => T): T => {
@@ -794,23 +889,14 @@ export async function openLocalPool(
     return listing?.feeByChain[String(chain.chainId)]?.[NATIVE_FEE_KEY] ?? 0n;
   };
 
-  const ahead = aheadSlot();
   const madeAhead = new WeakSet<PreparedTransaction>();
   type Payment = {
-    kind: 'deposit' | 'send' | 'withdraw';
-    /** Empty for a deposit. */
+    kind: 'send' | 'withdraw';
     to: string;
     token: LocalToken;
     /** As entered, in units. */
     amount: bigint;
   };
-
-  const depositOf = (token: LocalToken, amount: string): Payment => ({
-    kind: 'deposit',
-    to: '',
-    token,
-    amount: units(token, amount),
-  });
 
   const buildPayment = async (
     { kind, to, token, amount }: Payment,
@@ -825,7 +911,6 @@ export async function openLocalPool(
       ...(signal && { ahead: { signal } }),
     };
     signal?.throwIfAborted();
-    if (kind === 'deposit') return builder.deposit(params);
     return kind === 'send'
       ? builder.send({ ...params, to })
       : builder.withdraw({ ...params, recipient: getAddress(to) });
@@ -855,115 +940,6 @@ export async function openLocalPool(
     }
   };
 
-  const receiptOf = (hash: Hex, progress: Progress, onReplaced?: () => void) =>
-    landed(client, hash, {
-      wanted: () => !closed,
-      onSlow: () => progress(`Still waiting for ${chain.name} to confirm it`),
-      ...(onReplaced && {
-        onReplaced: ({ reason }) => {
-          if (reason !== 'repriced') onReplaced();
-        },
-      }),
-    });
-  const confirm = async (hash: Hex, what: string, progress: Progress) => {
-    const receipt = await receiptOf(hash, progress).catch((e: unknown) => {
-      throw new Error(
-        `${what} hasn’t gone through yet. Check it in your wallet before you try again.`,
-        { cause: e },
-      );
-    });
-    if (receipt.status !== 'success') throw new Error(`${what} failed onchain.`);
-  };
-
-  const reserveOf = (token: Address) =>
-    patient.readContract({
-      address: pool.address,
-      abi: moorPoolAbi,
-      functionName: 'reserveOf',
-      args: [token],
-    });
-  /** Null for a token with no reserve yet: the pool creates one, with no cap of its own, on the first deposit. */
-  const depositCap = async (token: Address) => {
-    const reserve = await reserveOf(token);
-    if (reserve === zeroAddress) return null;
-    return patient.readContract({
-      address: reserve,
-      abi: moorReserveAbi,
-      functionName: 'depositCap',
-    });
-  };
-
-  /**
-   * Approval first for a token deposit, then a dry run so a pool refusal shows before the wallet asks, then the send. A
-   * deposit takes the sender's own money, so only the connected account may send one.
-   */
-  const submit = async (
-    tx: PreparedTransaction,
-    { provider, account, wallet, ready }: ReturnType<typeof paying>,
-    progress: Progress,
-  ) => {
-    const anyone = tx.extData.extAmount <= 0n;
-    let sender = account;
-    const fromWallet = (send: (from: Address) => Promise<Hex>) =>
-      sendFrom(provider, account, anyone, (from) => {
-        sender = from;
-        return send(from);
-      });
-    try {
-      if (tx.approval) {
-        const reserve = await depositReserve(patient, tx.to, tx.approval.token);
-        const token = tokenOf(tx.approval.token) ?? 'token';
-        progress(`Approve ${token} in your wallet`);
-        await ready();
-        const { token: address, amount } = tx.approval;
-        const approval = await fromWallet((from) =>
-          wallet.writeContract({
-            account: from,
-            address,
-            abi: erc20Abi,
-            functionName: 'approve',
-            args: [reserve, amount],
-          }),
-        );
-        progress('Waiting for the approval');
-        await confirm(approval, `The ${token} approval`, progress);
-      }
-      const call = { to: tx.to, data: tx.data, value: tx.value };
-      await patient.call({ account, ...call });
-      // A deposit spends the wallet's own coin, up to all of it, so its gas limit stays the wallet's to set.
-      const gas = tx.value === 0n ? await gasWithRoom(client, account, call) : undefined;
-      progress('Confirm in your wallet');
-      await ready();
-      const hash = await fromWallet(async (from) => {
-        if (gas) await needGasMoney(client, chain, from, gas);
-        return wallet.sendTransaction({ account: from, ...call, ...(gas && { gas }) });
-      });
-      progress('Waiting for the network');
-      let replaced = false;
-      let status: 'success' | 'reverted';
-      try {
-        const receipt = await receiptOf(hash, progress, () => (replaced = true));
-        status = receipt.status;
-      } catch (e) {
-        throw new UnconfirmedError(e);
-      }
-      // Cancelled or replaced in the wallet: its nonce went to another transaction, so this one can never land.
-      if (replaced)
-        throw new Error('The transaction was replaced in your wallet. Nothing was sent.');
-      if (status !== 'success') throw new Error('The transaction failed onchain.');
-      return { txHash: hash, sender };
-    } catch (e) {
-      if (e instanceof UnconfirmedError) throw e;
-      if (isRejection(e)) throw new RejectedError('Rejected in the wallet.');
-      const refused = poolError(e) ?? (isTooLittle(e) ? POOL_ERRORS['Too little received'] : null);
-      if (refused) {
-        await scanner.sync().catch(() => undefined);
-        throw new Error(refused, { cause: e });
-      }
-      throw e;
-    }
-  };
-
   /** Before an action that no relayer pays for: a proof the wallet cannot send is seconds wasted. */
   const walletPays = async (way: Way<PayingWallet>, gas: bigint) => {
     if (way.relay) return;
@@ -986,7 +962,7 @@ export async function openLocalPool(
     const { tx, proofSeconds } = await prepare(progress, () => build());
     let sent: { txHash: Hex; sender: Address };
     try {
-      sent = await submit(forWallet(tx), from, progress);
+      sent = await sendOwn.submit(forWallet(tx), from, progress);
     } catch (e) {
       // Refused, rejected, replaced or reverted: the notes were not spent, so a retry may pick them again. A broadcast
       // whose outcome is unknown keeps them held until the scanner sees them spent or the proof's deadline passes.
@@ -1028,14 +1004,19 @@ export async function openLocalPool(
           functionName: 'balanceOf',
           args: [account],
         });
+  const lookout = lookOut(scanner, {
+    readsAhead: chain.confirmations > 0n,
+    onChange: async () => {
+      // Someone can pay in a token this pool took its first deposit of after it was opened.
+      const known = assetMap();
+      if (scanner.notes().some((n) => !known.has(n.note.assetId)))
+        await discoverTokens(patient, chain, pool.address).catch(() => undefined);
+    },
+  });
   /**
    * Drops the copies of withdrawals the scan saw arrive. Asking for the balance of a one-time address tells the RPC
    * which withdrawal this wallet cares about, so it is not asked once the pool-wide events have answered.
    */
-  /** Payments seen ahead of the scan by the last `watch`. */
-  let incoming: IncomingPayment[] = [];
-  /** The scan's `rewinds` by then: when it has gone up, a balance may be lower. */
-  let rewinds = 0;
   const forgetPassedOn = () =>
     Promise.all(scanner.passedOn().map((account) => withdrawals.remove(account))).catch(
       () => undefined,
@@ -1103,6 +1084,7 @@ export async function openLocalPool(
         handedOver = true;
         progress(`Sending through relayer ${short(e.relayer.address)}`);
       } else if (e.type === 'submitted') progress('Waiting for the network');
+      else if (e.type === 'busy') progress('The relayer is busy, trying again');
       else if (e.type === 'failover') {
         progress(`Relayer ${short(e.relayer.address)} did not send it`);
         const seconds = CANNOT_SEND[e.error.code];
@@ -1216,7 +1198,7 @@ export async function openLocalPool(
         throw isRejection(e) ? new RejectedError('Rejected in the wallet.') : e;
       });
       progress('Waiting for the network');
-      await confirm(hash, what, progress);
+      await sendOwn.confirm(hash, what, progress);
       return hash;
     };
   };
@@ -1338,11 +1320,16 @@ export async function openLocalPool(
 
   await namedTokens;
   opened = true;
+  void keep();
   onSilent = () => undefined;
+  show();
 
   return {
     /** The wallet the balance belongs to, as that wallet writes its address. */
     account: owner.kind === 'evm' ? getAddress(owner.address) : owner.address,
+    deposits,
+    loadProver: deposits.loadProver,
+    receipt: deposits.receipt,
     /** The chain this pool is on, so a session never shows it on another. */
     chain: chain.id,
     /** The chain has the router Private Swap goes through. */
@@ -1372,33 +1359,27 @@ export async function openLocalPool(
       const { found } = await scanner.sync();
       // A scan that outlives a lock must not bring the locked balance back.
       if (closed) throw new Error('This private balance was closed.');
+      void keep();
       await forgetPassedOn();
       return found.length;
     },
-    /**
-     * One look at the chain nobody asked for: scans, then reads ahead of the scan for payments that are not settled
-     * yet. True when something of this account's changed.
-     */
+    /** One look at the chain nobody asked for. True when something of this account's changed. */
     watch: async () => {
-      const { found, spent, sent, swaps, transfers } = await scanner.sync();
-      // Someone can pay in a token this pool took its first deposit of after it was opened.
-      if (found.some((n) => !assetMap().has(n.note.assetId)))
-        await discoverTokens(patient, chain, pool.address).catch(() => undefined);
-      const ahead = chain.confirmations > 0n ? await scanner.incoming() : [];
+      const moved = await lookout.look();
       if (closed) throw new Error('This private balance was closed.');
-      const known = new Set(incoming.map((p) => p.position));
-      const moved =
-        ahead.length !== known.size ||
-        ahead.some((p) => !known.has(p.position)) ||
-        scanner.rewinds !== rewinds ||
-        [found, spent, sent, swaps, transfers].some((list) => list.length > 0);
-      incoming = ahead;
-      rewinds = scanner.rewinds;
+      void keep();
       await forgetPassedOn();
       return moved;
     },
     /** Whether the scan is past `block`; it stays some blocks behind the head, so a new transaction shows later. */
     hasScanned: (block: number) => scanner.next > BigInt(block),
+    /** The last block that is in. */
+    scannedTo: () => Number(scanner.next) - 1,
+    /**
+     * The older part of the pool is still being looked through for this account, which nothing was saved of. Until that
+     * is over it can have more than the balance says, and never less.
+     */
+    readingOlder: () => scanner.unread > 0,
     /** The chain's newest block, which the scan stays behind. */
     head: async () => Number(await client.getBlockNumber({ cacheTime: 0 })),
     isClosed: () => closed,
@@ -1408,20 +1389,9 @@ export async function openLocalPool(
       assets: assetMap,
       tokenOf,
       decimalsOf,
-      incoming: () => incoming,
+      incoming: lookout.incoming,
       ...(toSolana && { orderEnd: toSolana.endOf }),
     }),
-    /**
-     * The block and gas of a transaction this account just sent or had relayed. Only ever asked for the hash of the
-     * user's own action, which the RPC already saw submitted, so it tells the RPC nothing new.
-     */
-    receipt: async (hash: string): Promise<LocalReceipt> => {
-      const r = await client.getTransactionReceipt({ hash: hash as Hex });
-      return {
-        block: Number(r.blockNumber),
-        gas: fromUnits(r.gasUsed * r.effectiveGasPrice, 18),
-      };
-    },
     /**
      * Prices `relayFee` in each token, so the plans below can count on it being paid out of the amount; an answer is
      * kept for a few seconds. A token no pool sells keeps paying from a private ETH note.
@@ -1577,20 +1547,6 @@ export async function openLocalPool(
       planned(() =>
         localPlan(planPayment('withdraw', token, spendUnits(token, amount), wei(relayFee))),
       ),
-    deposit: async (token: LocalToken, amount: string, progress: Progress): Promise<Done> => {
-      const from = paying();
-      const payment = depositOf(token, amount);
-      // Checked before the proof, so an amount the reserve cannot take is refused at once.
-      const cap = await depositCap(tokenAddress(token));
-      const tooMuch =
-        cap === null ? null : depositLimit(payment.amount, cap, decimalsOf(token), token);
-      if (tooMuch) throw new Error(tooMuch);
-      if (!keysChecked()) {
-        progress('Sign once more in your wallet');
-        await confirmKeys();
-      }
-      return selfRun(progress, () => provePayment(payment, 'note', undefined), from);
-    },
     /**
      * Proves a filled-in payment before the press, which then sends it at once; `send` or `withdraw` with the same terms
      * takes it. One at a time: the next call or `dropAhead` stops the last. Nothing leaves this device before the press.
@@ -1615,18 +1571,6 @@ export async function openLocalPool(
         );
       } catch {
         // The form says what is wrong with it, and so does the press.
-      }
-    },
-    /** The same for a deposit. The wallet's second signature can still be missing: the press asks for it. */
-    proveDepositAhead: (token: LocalToken, amount: string) => {
-      ahead.drop();
-      try {
-        const payment = depositOf(token, amount);
-        ahead.start(aheadKey(payment, 'note', undefined), (signal) =>
-          buildPayment(payment, 'note', undefined, signal),
-        );
-      } catch {
-        // As above.
       }
     },
     dropAhead: () => ahead.drop(),
@@ -1723,19 +1667,15 @@ export async function openLocalPool(
         throw isRejection(e) ? new RejectedError('Rejected in the wallet.') : e;
       });
       progress('Waiting for the network');
-      await confirm(hash, 'The withdrawal', progress);
+      await sendOwn.confirm(hash, 'The withdrawal', progress);
       return hash;
     },
     /** Swaps from here to a wallet on Solana; null on a chain without them. */
     toSolana,
-    /** Fetches the proving files now, so the first proof does not wait for them. */
-    loadProver: () => prover.load(),
     /** Stops the proving worker and closes the stores; the keys go with this object. */
     close: () => {
       closed = true;
-      ahead.drop();
-      prover.terminate();
-      notes.close();
+      letGo();
       store.close();
       withdrawals.close();
       paidNames.close();

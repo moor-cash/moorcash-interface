@@ -34,6 +34,10 @@ export const depositedText = (amount: string, chain: ChainId) =>
     ? `${amount} deposited. Shows in ${waitText(chain)}.`
     : `${amount} is now in your private balance.`;
 
+/** The same while the balance it went to is still being opened. */
+export const earlyDepositText = (amount: string) =>
+  `${amount} deposited. Shows once your balance has loaded.`;
+
 /** The first looks come quickly, for a chain read a second behind its head; later ones every three seconds. */
 const FIRST_RESCAN_MS = 500;
 const RESCAN_MS = 3_000;

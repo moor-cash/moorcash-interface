@@ -11,6 +11,8 @@ import { announce, listenedTo, settle, wallet as solanaWalletOf } from './solana
 const EVM_A = '0x00000000000000000000000000000000000000aa';
 const EVM_B = '0x00000000000000000000000000000000000000bb';
 
+type Told = { onSeen: (balances: Record<string, number>) => void; onDoubt: () => void };
+
 const seen = vi.hoisted(() => ({
   /** Whose balance each engine was opened for, and the wallet it would have pay. */
   opened: [] as {
@@ -19,6 +21,10 @@ const seen = vi.hoisted(() => ({
     payer?: (() => { address: string } | null) | undefined;
   }[],
   closed: [] as string[],
+  told: new Map<string, Told>(),
+  /** Chains whose opening waits for this. */
+  hold: new Map<string, Promise<void>>(),
+  lookedUp: [] as string[],
   read: [] as string[],
   sealed: new Set<string>(),
 }));
@@ -64,12 +70,20 @@ vi.mock('../src/private/keyRootSession', () => ({
   onKeyRootForgotten: () => () => {},
 }));
 
-const engine = (chain: string, owner: Owner, payer?: () => { address: string } | null) => {
+const engine = async (
+  chain: string,
+  owner: Owner,
+  told: Told,
+  payer?: () => { address: string } | null,
+) => {
   seen.opened.push({ chain, owner, payer });
+  seen.told.set(chain, told);
   seen.sealed.add(owner.address);
-  return Promise.resolve({
+  await seen.hold.get(chain);
+  return {
     chain,
     account: owner.address,
+    deposits: { chain },
     mainAddress: `moor1${owner.address}`,
     balances: () => ({ ETH: 1 }),
     moves: () => [],
@@ -78,13 +92,16 @@ const engine = (chain: string, owner: Owner, payer?: () => { address: string } |
     received: () => [],
     swaps: () => [],
     hasScanned: () => true,
+    scannedTo: () => 100,
+    readingOlder: () => false,
+    paidNames: () => Promise.resolve([]),
     isClosed: () => false,
     head: () => Promise.resolve(0),
     sync: () => Promise.resolve(0),
     watch: () => Promise.resolve(false),
     waitingWithdrawals: () => Promise.resolve([]),
     close: () => void seen.closed.push(owner.address),
-  });
+  };
 };
 vi.mock('../src/private/localPool', () => ({
   openLocalPool: (
@@ -93,11 +110,15 @@ vi.mock('../src/private/localPool', () => ({
     _relayers: unknown,
     _rpc: unknown,
     _router: unknown,
-    { payer }: { payer: () => { address: string } | null },
-  ) => engine(chain.id, owner, payer),
+    { payer, ...told }: Told & { payer: () => { address: string } | null },
+  ) => engine(chain.id, owner, told, payer),
 }));
 vi.mock('../src/private/solanaPool', () => ({
-  openSolanaPool: (_chain: unknown, owner: Owner) => engine('solana', owner),
+  openSolanaPool: (_chain: unknown, owner: Owner, told: Told) => engine('solana', owner, told),
+}));
+vi.mock('../src/private/lastSeen', () => ({
+  heldHere: (chain: { id: string }, owner: string) =>
+    Promise.resolve(void seen.lookedUp.push(`${chain.id} ${owner}`)),
 }));
 
 function evmWallet(first: string) {
@@ -164,6 +185,7 @@ const aMoment = () => act(settle);
 beforeEach(() => {
   localStorage.clear();
   Object.assign(seen, { opened: [], closed: [], read: [], sealed: new Set() });
+  Object.assign(seen, { told: new Map(), hold: new Map(), lookedUp: [] });
   vi.stubGlobal(
     'fetch',
     vi.fn(() => Promise.reject(new Error('offline'))),
@@ -314,6 +336,53 @@ describe('a private balance that belongs to a Solana wallet', () => {
       balanceStatus: 'live',
     });
     expect(seen.closed).toEqual([]);
+  });
+
+  it('shows what it was last while it opens, and only what it is from then on', async () => {
+    let go = () => {};
+    seen.hold.set('solana', new Promise((done) => (go = done)));
+    await visit();
+    announce(solanaWalletOf('Solflare', 'SolflareSolana'));
+    await own('Solflare');
+    fireEvent.click(screen.getByRole('button', { name: 'Open' }));
+    await waitFor(() => expect(seen.told.has('solana')).toBe(true));
+    act(() => seen.told.get('solana')!.onSeen({ SOL: 7 }));
+    expect(session.seenByChain?.solana).toMatchObject({ SOL: 7 });
+    // Nothing to spend, and not taken for the balance itself.
+    expect(session).toMatchObject({ unlocked: false, localPool: null, deposits: null });
+    expect(session.privateByChain.solana).toBeUndefined();
+    await act(async () => {
+      go();
+      await settle();
+    });
+    await waitFor(() => expect(session.unlocked).toBe(true));
+    expect(session.seenByChain?.solana).toBeUndefined();
+    expect(session.deposits).toEqual({ chain: 'solana' });
+    // The other chains' figures of before are looked up for this account too.
+    expect(seen.lookedUp).toEqual(['robinhood SolflareSolana']);
+  });
+
+  it('is taken down while its figures are in doubt, and opens again without a signature', async () => {
+    await visit();
+    announce(solanaWalletOf('Solflare', 'SolflareSolana'));
+    await own('Solflare');
+    await open();
+    await waitFor(() => expect(seen.opened).toHaveLength(2));
+    let go = () => {};
+    seen.hold.set('solana', new Promise((done) => (go = done)));
+    act(() => seen.told.get('solana')!.onDoubt());
+    expect(session).toMatchObject({ unlocked: false, localPool: null, privateComing: true });
+    expect(session.privateByChain.solana).toBeUndefined();
+    await waitFor(() => expect(seen.opened).toHaveLength(3));
+    expect(seen.opened.at(-1)).toMatchObject({ chain: 'solana' });
+    // The balances of the other chains are not in doubt.
+    expect(Object.keys(session.privateByChain)).toEqual(['robinhood']);
+    await act(async () => {
+      go();
+      await settle();
+    });
+    await waitFor(() => expect(session.unlocked).toBe(true));
+    expect(session.privateComing).toBe(false);
   });
 
   it('is forgotten on disconnect', async () => {

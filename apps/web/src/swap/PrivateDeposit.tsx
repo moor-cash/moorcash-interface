@@ -10,14 +10,14 @@ import {
   PRIVATE_BALANCE,
   type Symbol,
   usdOf,
-  shortAmount,
 } from '../lib/market';
-import { depositedText } from '../lib/catchUp';
+import { depositedText, earlyDepositText } from '../lib/catchUp';
 import { plainSymbol } from '../lib/tokens';
 import { usePoolLive } from '../lib/pool';
 import { useSession, type NewActivity } from '../lib/session';
 import { useChainReset } from '../lib/useChainReset';
 import { sanctionsBlock, useSanctions } from '../lib/sanctions';
+import { LastSeen } from './LastSeen';
 import { localToken, useLocalAction, useProvingFiles } from '../lib/localAction';
 import { Well } from '../components/Well';
 import { Reveal } from '../components/Presence';
@@ -25,7 +25,7 @@ import { usePayingWallet } from '../components/PayingWallet';
 import { feeSummary } from './privacy';
 import { useDepositAhead } from './proofAhead';
 import { ActionButton, Details, FeeCell, TradeSummary } from './parts';
-import { useInlineRun } from './inlineRun';
+import { resultAmount, useInlineRun } from './inlineRun';
 import { visibleRow, walletGasRow } from './rows';
 import { takeDepositPick } from './connect';
 import { TokenAmount } from '../components/figures/TokenAmount';
@@ -44,6 +44,7 @@ export function PrivateDeposit() {
     payerShort,
     chain,
     settings,
+    unlocked,
   } = useSession();
   const local = useLocalAction();
   // Opened from another tab's "Deposit USDC first": start on the token that ran short.
@@ -62,7 +63,7 @@ export function PrivateDeposit() {
   const unread = !publicByChain[chain];
   const readFailed = unread && balanceStatus === 'error';
   const value = parseFloat(amount) || 0;
-  useProvingFiles(local.pool, value);
+  useProvingFiles(local.deposits, value);
   const moorFee = value * FEE.deposit;
   const arrives = value - moorFee;
 
@@ -89,7 +90,7 @@ export function PrivateDeposit() {
   }
   const action = poolAction(usePoolLive(), label, disabled);
   useDepositAhead(
-    local.pool,
+    local.deposits,
     value > 0 && !disabled && !readFailed && !wallet.missing ? { token, amount } : null,
     run.phase === 'running',
   );
@@ -105,11 +106,14 @@ export function PrivateDeposit() {
       to: PRIVATE_BALANCE,
       moorFee: paid(moorFee, token),
     };
-    const result = depositedText(`${shortAmount(arrives)} ${token}`, chain);
+    const paidIn = `${resultAmount(arrives)} ${token}`;
     run.start(
       async (progress) => {
-        await local.run((pool) => pool.deposit(localToken(token), amount, progress), entry);
-        return result;
+        const open = await local.runDeposit(
+          (deposits) => deposits.deposit(localToken(token), amount, progress),
+          entry,
+        );
+        return open ? depositedText(paidIn, chain) : earlyDepositText(paidIn);
       },
       { onDone: () => setAmount('') },
     );
@@ -158,6 +162,17 @@ export function PrivateDeposit() {
             ]}
           />
         </TradeSummary>
+      </Reveal>
+      <Reveal show={!unlocked && !!local.deposits}>
+        <LastSeen
+          then="You can deposit now."
+          otherwise={
+            <p className="rate__note" role="status">
+              Your private balance is still loading. You can deposit now, and it shows here once
+              everything is read.
+            </p>
+          }
+        />
       </Reveal>
       <ActionButton
         label={action.label}

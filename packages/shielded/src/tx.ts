@@ -40,7 +40,7 @@ import { decodeAddress } from './address';
 import type { ChainRef } from './chain';
 import { dialectOf, tokenAssetId } from './dialect';
 import type { Dialect } from './dialect';
-import { ciphertextHash, encryptNote, encryptSurplusNote, padMemo } from './encryption';
+import { ciphertextHash, encryptSurplusNote, padMemo, sealNote } from './encryption';
 import { feeAccountAddress, feePartOf, newFeeTerms } from './fee-terms';
 import type { FeeFromAmount, FeeTerms } from './fee-terms';
 import {
@@ -53,9 +53,11 @@ import type { SolanaOrderTerms, SolanaOrdersRef } from './solana-orders';
 import { parseWithdrawalMemos, withdrawalMemos } from './withdrawal-memo';
 import { depositFeeOf, moorFeeOf } from './fees';
 import { followUpMemo } from './follow-up-memo';
-import { newPaymentAddress } from './keys';
+import { isOwnAddress, newPaymentAddress } from './keys';
 import type { PaymentAddress, ShieldedKeys } from './keys';
+import { markKindOf, withMarks } from './marks';
 import type { Prover } from './proof';
+import { NoteTree } from './note-tree';
 import { SURPLUS_OUTPUT_INDEX } from './scanner';
 import type { Scanner } from './scanner';
 import { encodeRoute } from './solana/payload';
@@ -292,6 +294,15 @@ export interface BuildOptions {
   ahead?: { signal?: AbortSignal };
 }
 
+/** A tree nothing is known of but its root. The notes a deposit seems to spend are worth nothing and in no tree. */
+function treeWithRoot(root: bigint): JoinSplitRequest['tree'] {
+  const { depth, zeros } = new NoteTree();
+  const path = () => {
+    throw new Error('nothing is known of this tree but its root');
+  };
+  return { depth, size: 0, zeros, root, path };
+}
+
 interface Plan extends BuildOptions {
   kind: PreparedTransaction['kind'];
   assetId: bigint;
@@ -312,13 +323,15 @@ interface Plan extends BuildOptions {
    * note included, was chosen with a label the set holds.
    */
   associationSet?: IncrementalMerkleTree;
+  /** Instead of the scanner's, for a transaction that spends nothing. */
+  root?: bigint;
 }
 
 export interface TransactionBuilderOptions {
   keys: ShieldedKeys;
   pool: PoolContext;
   /** A synced scanner for this account and pool: the tree to prove against and the notes to spend. */
-  scanner: Scanner;
+  scanner: Pick<Scanner, 'tree' | 'notes'>;
   prover: Prover;
   /** Seconds a prepared transaction stays valid (ExtData.deadline); by default SELF_SENT_SECONDS or RELAYED_SECONDS. */
   validFor?: bigint;
@@ -374,6 +387,8 @@ export class TransactionBuilder {
     amount: bigint;
     memo?: Uint8Array;
     ahead?: BuildOptions['ahead'];
+    /** Any root the pool has had. A deposit spends nothing, so it need not wait for the scan to have one. */
+    root?: bigint;
   }): Promise<PreparedTransaction> {
     const token = this.dialect.address(params.token);
     assertAmount(params.amount);
@@ -392,6 +407,7 @@ export class TransactionBuilder {
         token: this.dialect.toInt(token),
       },
       ...(params.ahead && { ahead: params.ahead }),
+      ...(params.root !== undefined && { root: params.root }),
     });
   }
 
@@ -1058,8 +1074,13 @@ export class TransactionBuilder {
     // Four main outputs in every transaction (ADR-0030 P3); the slots a plan does not use carry zero-value notes.
     if (plan.mainOutputs.length > MAIN_OUTPUTS)
       throw new Error('too many outputs for one transaction');
+    const isPaid = (out: OutputPlan) => !isOwnAddress(keys, out.recipient);
+    const paid = plan.mainOutputs.filter(isPaid);
+    // The marks of a transaction that pays one other account say it is in the first slot (marks.ts).
     const mainOutputPlans = [
-      ...plan.mainOutputs,
+      ...(paid.length === 1
+        ? [...paid, ...plan.mainOutputs.filter((out) => out !== paid[0])]
+        : plan.mainOutputs),
       ...Array.from({ length: MAIN_OUTPUTS - plan.mainOutputs.length }, () => this.toSelf(0n)),
     ];
     const outputPlans = [...mainOutputPlans, feeOutput].map((out, j) => {
@@ -1086,8 +1107,8 @@ export class TransactionBuilder {
       rseed: randomBytes(32),
       label: j === FEE_OUTPUT_SLOT ? feeInput.note.label : mainLabel,
     }));
-    const ciphertexts = outputs.map((note, j) =>
-      encryptNote({
+    const sealed = outputs.map((note, j) =>
+      sealNote({
         note,
         recipient: outputPlans[j]!.recipient,
         domain: pool.domain,
@@ -1095,6 +1116,11 @@ export class TransactionBuilder {
         ...(outputPlans[j]!.memo ? { memo: outputPlans[j]!.memo } : {}),
       }),
     );
+    const marked = { ovk: keys.ovk, nullifier: nullifiers[0] };
+    const paidSlots = mainOutputPlans.flatMap((out, j) => (isPaid(out) ? [j] : []));
+    const isPublic = plan.kind === 'deposit' || plan.kind === 'withdraw';
+    const kind = markKindOf(isPublic, paidSlots, marked);
+    const ciphertexts = withMarks(sealed, { ...marked, kind });
 
     const swap = plan.swap && this.surplus(plan.swap, nullifiers, mainLabel);
 
@@ -1125,7 +1151,7 @@ export class TransactionBuilder {
 
     const witness = buildJoinSplit({
       domain: pool.domain,
-      tree: scanner.tree,
+      tree: plan.root === undefined ? scanner.tree : treeWithRoot(plan.root),
       key: keys.spending,
       assetId: plan.assetId,
       assetOut,
@@ -1269,11 +1295,13 @@ export class TransactionBuilder {
   /** The scanner's unspent notes minus those held by a transaction still waiting to be seen or to expire. */
   private spendable(): OwnedNote[] {
     const now = this.now();
-    const unspent = new Set(this.options.scanner.notes().map((n) => n.nullifier));
+    const known = this.options.scanner.notes({ includeSpent: true });
+    const spent = new Set(known.filter((n) => n.spent).map((n) => n.nullifier));
     let changed = false;
     for (const [nf, deadline] of this.pending) {
-      // Spent notes no longer need holding: the scanner already leaves them out.
-      if (deadline < now || !unspent.has(nf)) {
+      // Spent notes no longer need holding: the scanner already leaves them out. One it does not know may be a note it
+      // has yet to find, while a long history is being read.
+      if (deadline < now || spent.has(nf)) {
         this.pending.delete(nf);
         changed = true;
       }
@@ -1335,6 +1363,24 @@ const feeNoteError = (amount: bigint, set?: IncrementalMerkleTree) =>
   );
 
 /** The fewest of `notes` (already largest first) whose sum covers `amount`, or undefined if all of them do not. */
+/** Deposits alone, for an account whose pool is not scanned yet: they spend nothing, so all they need is a root. */
+export function depositBuilder(
+  options: Omit<TransactionBuilderOptions, 'scanner' | 'holds' | 'onHoldsChange'>,
+) {
+  const unscanned = (): never => {
+    throw new Error('the pool is not scanned yet');
+  };
+  const scanner = {
+    get tree() {
+      return unscanned();
+    },
+    notes: unscanned,
+  };
+  const builder = new TransactionBuilder({ ...options, scanner });
+  return (params: Parameters<TransactionBuilder['deposit']>[0] & { root: bigint }) =>
+    builder.deposit(params);
+}
+
 function largestFirst(notes: readonly OwnedNote[], amount: bigint): OwnedNote[] | undefined {
   const chosen: OwnedNote[] = [];
   for (const note of notes) {

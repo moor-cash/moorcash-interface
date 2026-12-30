@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { busyWith } from '../lib/busy';
+import { shortAmount } from '../lib/market';
 import { unanswered } from '../lib/keepAsking';
 import { useSession } from '../lib/session';
 import { errorWords, isShortOfFunds, isUserRejection } from '../lib/onchain';
@@ -62,6 +63,9 @@ function afterMorph() {
     requestAnimationFrame(() => window.setTimeout(resolve, hold));
   });
 }
+
+/** An amount for a result line, the same figure the form showed and the balance will. */
+export const resultAmount = shortAmount;
 
 /** Wallet and node errors carry raw hex and library versions; the line under the button says only what to do. */
 export function runErrorText(e: unknown) {

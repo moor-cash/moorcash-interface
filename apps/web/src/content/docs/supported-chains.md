@@ -34,7 +34,7 @@ Moor opened after the [trusted setup ceremony](/ceremony) and before the indepen
 
 On Ethereum the default RPC keeps only recent blocks, so the app reads the pool's history from `eth.api.pocket.network`.
 
-No free node searches old blocks on BNB Chain. So every release of the app comes with a list of the pool's transactions up to that day, the same for everyone, and the app finds the later ones by itself. It asks `bnb-mainnet.g.alchemy.com`, then `rpc.sentio.xyz` and `56.rpc.thirdweb.com` when that one is busy, how many private notes the pool held at one block and another, which leads it to the blocks that added some. It reads the transactions from BNB Chain's own nodes, under `bnbchain.org`, `defibit.io` and `ninicoin.io`, and the last hour from `bsc-rpc.blockreq.com`. Then it counts what it read against the pool's contract, so a transaction missing from the list does not go unnoticed. The app starts reading once your wallet is connected, so most of it is done by the time you have signed. The first time in a browser it can still take a few seconds longer on BNB Chain than on the others. After that the app reads only what is new. If you lock your balance, your next visit reads the whole history again while you sign.
+No free node searches old blocks on BNB Chain. So every release of the app comes with a list of the pool's transactions up to that day, the same for everyone, and the app finds the later ones by itself. It asks `bnb-mainnet.g.alchemy.com`, then `rpc.sentio.xyz` and `56.rpc.thirdweb.com` when that one is busy, how many private notes the pool held at one block and another, which leads it to the blocks that added some. It reads the transactions from BNB Chain's own nodes, under `bnbchain.org`, `defibit.io` and `ninicoin.io`, and the last hour from `bsc-rpc.blockreq.com`. Then it counts what it read against the pool's contract, so a transaction missing from the list does not go unnoticed. Once the pool there has more than about 200 transactions, [Moor's server](/docs/faq#how-does-my-balance-open-fast-in-a-large-pool) tells the app which ones to read, and the app searches by itself only when that server is away or wrong. The app starts reading once your wallet is connected, so most of it is done by the time you have signed. The first time in a browser it can still take a few seconds longer on BNB Chain than on the others. After that the app reads only what is new. If you lock your balance, your next visit reads the whole history again while you sign.
 
 If a default RPC does not answer within a few seconds, the app asks a second node, run by someone else. One node answers for balances, prices and transactions, another for the pool's history, which few nodes keep in full:
 
@@ -45,9 +45,13 @@ If a default RPC does not answer within a few seconds, the app asks a second nod
 | Ethereum        | `eth.api.pocket.network`          | `rpc.mevblocker.io`                |
 | BNB Chain       | `bsc-rpc.publicnode.com`          | `bsc-rpc.publicnode.com`           |
 
+The second nodes also check the first, and for older transactions so do `rpc.sentio.xyz` on Base, Ethereum and BNB Chain and `56.rpc.thirdweb.com` on BNB Chain. Before a transaction in the pool counts toward your private balance, the app asks a node run by someone else for the same transaction and compares the two answers. If they differ, the app asks again, and until they agree it says it is checking your balance and shows no number. If no second node answers, the balance opens on the first node's word and the check is made as soon as one does.
+
+The older part of the pool's history on Robinhood Chain comes with the app, so that opening a balance does not have to wait for a node to hand it over. It is put together before each release, only from transactions that two nodes report the same way, and the app still compares the result with the pool itself.
+
 While no node answers, the app keeps asking and carries on by itself when one does. If the connection drops right after your wallet sends a transaction, the app waits to learn whether it went through, so don't send it again.
 
-You can replace any default RPC with your own `https://` node in Settings. The app then reads everything on that chain from yours.
+You can replace any default RPC with your own `https://` node in Settings. The app then reads everything new on that chain from yours and asks no second node and no server of Moor's.
 
 ## One pool per chain
 

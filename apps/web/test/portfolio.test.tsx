@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   CHAINS,
+  chainOf,
   setPrices,
   TOKENS,
   ZERO_BALANCES,
@@ -10,7 +11,7 @@ import {
   type ChainId,
 } from '../src/lib/market';
 import type * as Market from '../src/lib/market';
-import { recordSnapshot, type Move } from '../src/lib/portfolioHistory';
+import { recordSnapshot, type Move, type Snapshot } from '../src/lib/portfolioHistory';
 import { clearPriceHistory } from '../src/lib/priceHistory';
 import { PRICE_IDS } from '../src/lib/prices';
 import { addCustomToken, removeCustomToken } from '../src/lib/tokens';
@@ -24,6 +25,9 @@ const session = {
   privateComing: false,
   publicByChain: {} as Record<string, typeof ZERO_BALANCES>,
   privateByChain: {} as Record<string, typeof ZERO_BALANCES>,
+  seenByChain: {} as Record<string, typeof ZERO_BALANCES>,
+  comingChains: [] as ChainId[],
+  readingOlder: [] as string[],
   privateMoves: {} as Record<string, Move[] | null>,
   loadAllChains: vi.fn(),
   allLoading: false,
@@ -87,6 +91,9 @@ beforeEach(() => {
   session.silentChains = [];
   session.publicByChain = {};
   session.privateByChain = {};
+  session.seenByChain = {};
+  session.comingChains = [];
+  session.readingOlder = [];
   session.privateMoves = {};
   session.settings.hideBalances = false;
   session.allActivity = [];
@@ -616,6 +623,135 @@ describe('portfolio dashboard', () => {
     name.on = false;
   });
 
+  it('gives no total of both sides while a private balance signed for before is opening', () => {
+    name.on = true;
+    session.publicByChain = Object.fromEntries(
+      CHAINS.map((c) => [c.id, { ...ZERO_BALANCES, USDC: 1 }]),
+    );
+    const figure = () => document.querySelector('.pfd__figure');
+    renderPage();
+    // Locked: the public side is all there is to tell.
+    expect(figure()).toHaveTextContent('$4.00');
+    cleanup();
+    session.reopening = true;
+    session.privateComing = true;
+    renderPage();
+    expect(figure()).not.toHaveTextContent('$');
+    expect(figure()?.querySelector('.skel')).not.toBeNull();
+    fireEvent.click(screen.getByRole('radio', { name: 'Public' }));
+    expect(figure()).toHaveTextContent('$4.00');
+  });
+
+  describe('a private balance that takes long, or does not open', () => {
+    const [first, second, ...rest] = CHAINS;
+    const others = CHAINS.slice(1).map((c) => c.id);
+    const each = (b: Record<string, number>, on = CHAINS) =>
+      Object.fromEntries(on.map((c) => [c.id, { ...ZERO_BALANCES, ...b }]));
+    const figure = () => document.querySelector<HTMLElement>('.pfd__figure')!;
+    const card = () => screen.getByRole('heading', { name: 'Private' }).closest('section')!;
+    beforeEach(() => {
+      name.on = true;
+      session.publicByChain = each({ USDC: 1 });
+    });
+
+    it('does not hold up the public one for good, and no zero stands in for it', () => {
+      session.reopening = true;
+      renderPage();
+      expect(figure()).toHaveTextContent('$4.00');
+      expect(within(figure()).getByRole('status')).toHaveTextContent(
+        'Still reading your private balance…',
+      );
+      expect(card()).toHaveTextContent('Still reading your private balance…');
+      expect(card()).not.toHaveTextContent('$');
+      expect(screen.queryByRole('button', { name: /^Sign to/ })).toBeNull();
+      fireEvent.click(screen.getByRole('radio', { name: 'Private' }));
+      expect(figure()).not.toHaveTextContent('$');
+      expect(figure().querySelector('.skel')).not.toBeNull();
+      expect(figure()).toHaveTextContent('Still reading your private balance…');
+    });
+
+    it('is named beside the total of those that are in', () => {
+      session.unlocked = true;
+      session.privateByChain = each({ USDC: 5 }, [first!]);
+      session.comingChains = [second!.id];
+      session.seenByChain = each({ USDC: 7 }, rest);
+      renderPage();
+      expect(figure()).toHaveTextContent(`$${4 + 5 + 7 * rest.length}.00`);
+      expect(figure()).toHaveTextContent(`Still reading ${second!.name}…`);
+      cleanup();
+
+      session.comingChains = others;
+      session.seenByChain = {};
+      renderPage();
+      expect(figure()).toHaveTextContent('$9.00');
+      for (const id of others) expect(figure()).toHaveTextContent(chainOf(id).name);
+      expect(figure()).not.toHaveTextContent('Updating…');
+      cleanup();
+
+      // It could not be opened, and nothing goes on trying.
+      session.comingChains = [];
+      session.privateByChain = each({ USDC: 5 }, [first!, ...rest]);
+      renderPage();
+      expect(figure()).toHaveTextContent(`Without your private balance on ${second!.name}`);
+    });
+
+    it('leaves nothing to say where the network picked is in', () => {
+      session.unlocked = true;
+      session.privateByChain = each({ USDC: 5 }, [first!]);
+      session.comingChains = others;
+      session.privateComing = true;
+      renderPage();
+      expect(figure()).not.toHaveTextContent('$');
+      fireEvent.click(screen.getByRole('button', { name: /All networks/ }));
+      const list = screen.getByRole('group', { name: 'Network' });
+      fireEvent.click(within(list).getByText(first!.name));
+      expect(figure()).toHaveTextContent('$6.00');
+      expect(figure()).not.toHaveTextContent('Still reading');
+    });
+
+    it('is no loss on the chart', () => {
+      session.unlocked = true;
+      session.privateByChain = each({ USDC: 5 }, [first!]);
+      session.comingChains = others;
+      const book = CHAINS.map((c) => c.id).join('+');
+      for (const h of [3, 2, 1])
+        recordSnapshot(session.walletAddress, book, {
+          ...{ t: Date.now() - h * 3_600_000, v: { all: 24, public: 4 }, p: { USDC: 1 } },
+        });
+      renderPage();
+      expect(figure()).toHaveTextContent('$9.00');
+      const chart = screen.getByRole('img', { name: 'All value over the past day' });
+      expect(chart.closest('.vchart')).not.toHaveClass('vchart--down');
+    });
+
+    it('keeps the returns waiting while its swaps can be missing', () => {
+      session.unlocked = true;
+      session.privateByChain = each({ USDC: 5 }, [first!]);
+      session.comingChains = others;
+      session.seenByChain = each({ USDC: 5 }, CHAINS.slice(1));
+      const waits = () =>
+        screen.getByRole('region', { name: 'Performance' }).querySelectorAll('.skel').length;
+      renderPage();
+      expect(waits()).toBeGreaterThan(0);
+      expect(screen.queryByText('Nothing here yet.')).toBeNull();
+      cleanup();
+      session.comingChains = [];
+      session.seenByChain = {};
+      session.privateByChain = each({ USDC: 5 });
+      renderPage();
+      expect(waits()).toBe(0);
+    });
+
+    it('is not taken for closed while another network is on screen', () => {
+      session.reopening = true;
+      session.privateByChain = each({ USDC: 5 }, [first!]);
+      session.comingChains = others;
+      renderPage();
+      expect(figure()).toHaveTextContent('$9.00');
+      expect(card()).toHaveTextContent('$5.00');
+    });
+  });
+
   it('shows neither the sample nor a guest while the wallet of the last visit is picked up', () => {
     name.on = true;
     session.connected = false;
@@ -645,8 +781,13 @@ describe('portfolio dashboard', () => {
       expect(props.onOpenPrivate).toHaveBeenCalled();
     });
 
-    it('offers a deposit when the balance is open and empty', () => {
+    const openAndEmpty = () => {
       session.unlocked = true;
+      session.privateByChain = Object.fromEntries(CHAINS.map((c) => [c.id, { ...ZERO_BALANCES }]));
+    };
+
+    it('offers a deposit when the balance is open and empty', () => {
+      openAndEmpty();
       const props = renderPage();
       expect(priv()).toHaveTextContent('Nothing private yet');
       fireEvent.click(within(priv()).getByRole('button', { name: 'Deposit' }));
@@ -662,7 +803,9 @@ describe('portfolio dashboard', () => {
     });
 
     it('keeps its place, and holds the total back, while the networks are still opening', () => {
-      session.unlocked = true;
+      openAndEmpty();
+      delete session.privateByChain[CHAINS[1]!.id];
+      session.comingChains = [CHAINS[1]!.id];
       session.privateComing = true;
       renderPage();
       expect(within(priv()).queryByRole('button')).toBeNull();
@@ -680,9 +823,164 @@ describe('portfolio dashboard', () => {
       expect(within(priv()).getByRole('button', { name: 'Sign to see' })).toBeInTheDocument();
       expect(tokens()).not.toHaveTextContent('No data found');
       cleanup();
-      session.unlocked = true;
+      openAndEmpty();
       renderPage();
       expect(tokens()).toHaveTextContent('No data found');
+    });
+  });
+
+  describe('what was held when the networks were last read', () => {
+    const each = (b: Record<string, number>) =>
+      Object.fromEntries(CHAINS.map((c) => [c.id, { ...ZERO_BALANCES, ...b }]));
+    const total = () => document.querySelector('.pfd__figure')!;
+    const tokens = () => screen.getByRole('region', { name: /^Tokens/ });
+    const priv = () => within(tokens()).getByRole('rowgroup', { name: 'Private tokens' });
+    const first = CHAINS[0]!.id;
+    const recorded = () =>
+      Object.entries(localStorage)
+        .map(([, v]) => String(v))
+        .join(' ');
+    beforeEach(() => {
+      localStorage.clear();
+      name.on = true;
+      session.reopening = true;
+      session.privateComing = true;
+      session.publicByChain = each({ USDC: 1 });
+    });
+
+    it('stands in while they open, with a word that it is being updated', () => {
+      session.seenByChain = each({ USDC: 5 });
+      renderPage();
+      expect(total()).toHaveTextContent('$24.00');
+      expect(within(total() as HTMLElement).getByRole('status')).toHaveTextContent('Updating…');
+      expect(priv()).toHaveTextContent('20 USDC');
+      expect(screen.queryByRole('button', { name: /^Sign to/ })).toBeNull();
+      fireEvent.click(screen.getByRole('radio', { name: 'Public' }));
+      expect(total()).toHaveTextContent('$4.00');
+      expect(total()).not.toHaveTextContent('Updating…');
+      // The card beside it still shows the private side.
+      const card = screen.getByRole('heading', { name: 'Private' }).closest('section');
+      expect(card).toHaveTextContent('$20.00');
+      expect(card).toHaveTextContent('Updating…');
+    });
+
+    it('has the same word on the Tokens tab, and no change worked out from it', () => {
+      session.seenByChain = each({ USDC: 5 });
+      renderPage();
+      fireEvent.click(screen.getByRole('tab', { name: /Tokens/ }));
+      const head = document.querySelector<HTMLElement>('.pfd__thead')!;
+      expect(head).toHaveTextContent('$24.00');
+      expect(within(head).getByRole('status')).toHaveTextContent('Updating…');
+      expect(head).toHaveTextContent('1 token');
+      expect(head.querySelector('.pfd__move')).toBeNull();
+    });
+
+    it('has the word also where a token without a price leaves no total', () => {
+      setPrices({ ETH: undefined });
+      session.seenByChain = each({ ETH: 1 });
+      renderPage();
+      expect(total()).not.toHaveTextContent(/\d/);
+      expect(total()).toHaveTextContent('Updating…');
+    });
+
+    it('makes no gain out of it for a moment picked on the chart', () => {
+      session.seenByChain = each({ USDC: 5 });
+      const now = Date.now();
+      const book = CHAINS.map((c) => c.id).join('+');
+      for (const h of [3, 2, 1])
+        recordSnapshot(session.walletAddress, book, {
+          ...{ t: now - h * 3_600_000, v: { all: 9 + h, public: 4 }, p: { USDC: 1 } },
+        });
+      renderPage();
+      const chart = screen.getByRole('img', { name: 'All value over the past day' });
+      fireEvent.pointerDown(chart, { clientX: 0 });
+      expect(total()).toHaveTextContent('Updating…');
+      expect(total()).toHaveTextContent('UTC');
+      expect(total().querySelector('.pfd__move')).toBeNull();
+    });
+
+    it('fills in for the networks that are still to open once the first one has', () => {
+      session.unlocked = true;
+      session.reopening = false;
+      session.privateComing = true;
+      const { [first]: _, ...others } = each({ USDC: 5 });
+      session.seenByChain = others;
+      session.privateByChain = { [first]: { ...ZERO_BALANCES, USDC: 6 } };
+      renderPage();
+      expect(total()).toHaveTextContent('$25.00');
+      expect(total()).toHaveTextContent('Updating…');
+    });
+
+    it('is not shown in part when one network has never been read', () => {
+      const { [first]: _, ...others } = each({ USDC: 5 });
+      session.seenByChain = others;
+      renderPage();
+      expect(total()).not.toHaveTextContent('$');
+      expect(total().querySelector('.skel')).not.toBeNull();
+      expect(priv().querySelectorAll('.skel').length).toBeGreaterThan(0);
+    });
+
+    it('is not recorded, and says nothing yet of what happened or what was earned', () => {
+      session.seenByChain = each({ USDC: 5 });
+      renderPage();
+      expect(recorded()).not.toContain('"private"');
+      expect(recorded()).not.toContain('"all"');
+      expect(screen.queryByText('Nothing here yet.')).toBeNull();
+      const performance = screen.getByRole('region', { name: 'Performance' });
+      expect(performance.querySelectorAll('.skel').length).toBeGreaterThan(0);
+      cleanup();
+      session.unlocked = true;
+      session.reopening = false;
+      session.privateComing = false;
+      session.seenByChain = {};
+      session.privateByChain = each({ USDC: 5 });
+      renderPage();
+      expect(recorded()).toContain('"private":20');
+    });
+
+    it('offers no deposit into a balance that only was empty then', () => {
+      session.seenByChain = each({});
+      renderPage();
+      expect(priv()).toHaveTextContent('Updating…');
+      expect(priv()).not.toHaveTextContent('Nothing private yet');
+      expect(within(priv()).queryByRole('button')).toBeNull();
+    });
+  });
+
+  describe('an account whose older payments are still being looked for', () => {
+    const text = 'Checking older payments…';
+    beforeEach(() => {
+      localStorage.clear();
+      name.on = true;
+      session.unlocked = true;
+      session.publicByChain = Object.fromEntries(
+        CHAINS.map((c) => [c.id, { ...ZERO_BALANCES, USDC: 1 }]),
+      );
+      session.privateByChain = session.publicByChain;
+      session.readingOlder = [CHAINS[0]!.id];
+    });
+
+    it('sees what is known, and that more can come', () => {
+      renderPage();
+      const figure = document.querySelector('.pfd__figure')!;
+      expect(figure).toHaveTextContent('$8.00');
+      expect(figure).toHaveTextContent(text);
+      const saved = Object.values(localStorage)
+        .map(String)
+        .find((v) => v.startsWith('[{"v"'));
+      const [{ v, c }] = JSON.parse(saved!) as [Snapshot];
+      expect(v).toEqual({ public: 4 });
+      expect(c?.[CHAINS[0]!.id]).toEqual({ public: 1 });
+      expect(c?.[CHAINS[1]!.id]).toEqual({ public: 1, private: 1, all: 2 });
+    });
+
+    it('is not told that nothing is private yet', () => {
+      session.privateByChain = Object.fromEntries(CHAINS.map((c) => [c.id, { ...ZERO_BALANCES }]));
+      renderPage();
+      const tokens = screen.getByRole('region', { name: /^Tokens/ });
+      const priv = within(tokens).getByRole('rowgroup', { name: 'Private tokens' });
+      expect(priv).toHaveTextContent(text);
+      expect(document.body).not.toHaveTextContent('Nothing private yet');
     });
   });
 

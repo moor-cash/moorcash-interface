@@ -1,5 +1,6 @@
 export { BLS12_381_R, assertFieldElement, isFieldElement } from './field';
 export { poseidon2Permutation } from './poseidon2';
+export { POSEIDON2_T3_ROUND_CONSTANTS } from './poseidon2-constants';
 export { MAX_SPONGE_INPUTS, compress, hash, spongeCapacity, tag } from './hash';
 export {
   EMPTY_LEAF_TAG,

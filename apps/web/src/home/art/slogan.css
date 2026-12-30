@@ -1,0 +1,44 @@
+/* The slogan over the globe. sloganInk.ts sizes and places the words; this keeps their room until it has. */
+.home .slogan {
+  position: relative;
+  /* Wider than the text column, so the letters can be large. */
+  width: min(100vw - 80px, 1360px);
+  margin: 0 0 0 50%;
+  aspect-ratio: 6;
+  color: var(--ink);
+  letter-spacing: 0;
+  line-height: 1;
+  transform: translateX(-50%);
+}
+.home .slogan[data-placed] {
+  aspect-ratio: auto;
+}
+.home .slogan__word {
+  position: absolute;
+  left: 0;
+  top: 0;
+  white-space: pre;
+  transform-origin: 0 0;
+}
+.home .slogan:not([data-placed]) .slogan__word {
+  visibility: hidden;
+}
+/* The canvas draws the same words. */
+.home .slogan[data-drawn] .slogan__word {
+  color: transparent;
+}
+.home .slogan canvas {
+  position: absolute;
+  pointer-events: none;
+}
+@media (max-width: 768px) {
+  .home .slogan {
+    width: calc(100vw - 40px);
+    aspect-ratio: 2.4;
+  }
+}
+@media (forced-colors: active) {
+  .home .slogan canvas {
+    display: none;
+  }
+}
