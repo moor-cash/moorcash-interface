@@ -92,6 +92,8 @@ export interface PoolEventSource {
   isKnownRoot?(root: bigint): Promise<boolean>;
   /** Leaves in the pool's tree after `block`. When present, blocks from before the first payment are not read. */
   leafCount?(block: bigint): Promise<number>;
+  /** The same by now, for whoever does not know the newest block yet. It says how much there is to read, no more. */
+  leavesNow?(): Promise<number | undefined>;
   /** Blocks this source serves in one answer, when it knows better than {@link ScannerOptions.pageSize}. */
   readonly pageSize?: bigint;
   /**
@@ -110,7 +112,10 @@ export interface ListedEvents {
 }
 
 /** A source that can say everything one node knows. */
-export type FullSource = Required<Omit<PoolEventSource, 'listed' | 'recheck' | 'unconfirmedFrom'>>;
+export type FullSource = Required<
+  Omit<PoolEventSource, 'listed' | 'recheck' | 'unconfirmedFrom' | 'leavesNow'>
+> &
+  Pick<PoolEventSource, 'leavesNow'>;
 /** One whose events other nodes confirm (witness.ts). */
 export interface WitnessedSource extends FullSource {
   listed(fromBlock: bigint, toBlock: bigint): Promise<ListedEvents>;
@@ -721,7 +726,12 @@ export class Scanner {
    * Goes to the end of the short list when much of the pool is missing. False when there is nothing to gain or the list
    * is of no use now: the chain has it all, and is read as ever.
    */
-  private async readList(last: bigint, settled: bigint, isSecondTry = false): Promise<boolean> {
+  private async readList(
+    last: bigint,
+    settled: bigint,
+    leavesNow?: Promise<number | undefined>,
+    isSecondTry = false,
+  ): Promise<boolean> {
     const { list, source, ahead } = this.options;
     if (!list || !source.isKnownRoot) return false;
     if (!isSecondTry && this.tryListAt !== undefined && Date.now() < this.tryListAt) return false;
@@ -734,7 +744,7 @@ export class Scanner {
     const isWorthIt = (groups: number) =>
       groups * GROUP_LEAVES - atHand > (list.worthFrom ?? WORTH_THE_LIST);
     // Asked of the pool first: the list's server need not hear of a device that does without it.
-    const leaves = ahead?.leaves ?? (await this.leavesAt(last));
+    const leaves = ahead?.leaves ?? (await leavesNow) ?? (await this.leavesAt(last));
     if (leaves !== undefined && !isWorthIt(Math.floor(leaves / GROUP_LEAVES))) return false;
     const head = await list.source.head().catch((cause: unknown) => {
       this.listError = new ListError('its head did not come', false, { cause });
@@ -769,7 +779,7 @@ export class Scanner {
         (error instanceof ListError && error.wrong);
       if (!isWrong && !(error instanceof ListError)) throw error;
       // A block the node left out looks the same, so it gets a second try.
-      if (isWrong && !isSecondTry) return this.readList(last, settled, true);
+      if (isWrong && !isSecondTry) return this.readList(last, settled, leavesNow, true);
       this.listError = error;
       this.tryListAt = Date.now() + (isWrong ? WRONG_LIST_PAUSE_MS : LIST_PAUSE_MS);
       return false;
@@ -837,7 +847,11 @@ export class Scanner {
 
   private async scan(toBlock: bigint | undefined, usePacked: boolean): Promise<ScanEnd> {
     const { source } = this.options;
+    let leavesNow: Promise<number | undefined> | undefined;
     if (!this.storeChecked) {
+      // The first scan mostly has much to read, and need not wait for the newest block to hear how much.
+      if (this.options.list && this.options.ahead?.leaves === undefined)
+        leavesNow = source.leavesNow?.().catch(() => undefined);
       await this.checkResumedScan();
       this.storeChecked = true;
     }
@@ -849,7 +863,7 @@ export class Scanner {
     const last = head < this.nextBlock - 1n ? this.nextBlock - 1n : head;
     const settled = last - this.unsettled;
     const result = { fromBlock: this.nextBlock, toBlock: last };
-    if (await this.readList(last, settled)) return { ...result, isChecked: true };
+    if (await this.readList(last, settled, leavesNow)) return { ...result, isChecked: true };
     const parts = usePacked ? this.packedParts(settled) : [];
     const packedTo = parts.at(-1)?.to;
     const from = packedTo === undefined ? await this.firstPaidPage(last) : packedTo + 1n;

@@ -199,6 +199,14 @@ export function poolReader(
 }
 
 /** Where the times of many blocks are read, for a node that leaves them out of its logs. */
+/** What is known of a node beforehand. The source finds the rest out by being refused. */
+export interface NodeLimits {
+  /** Requests for logs under way: more than a few suits a node that is known to take them. */
+  logsAtOnce?: number;
+  /** The most blocks in a request for the logs of more than one contract. */
+  severalUpTo?: bigint;
+}
+
 export interface HeaderSource {
   client: PublicClient;
   /** Headers under way at the same time. A client that batches its requests can take many. */
@@ -218,16 +226,15 @@ export function rpcEventSource(
   pool: Address,
   forwarder?: Address,
   headers?: HeaderSource,
-  /** More than a few suits a node that is known to take them. */
-  logsAtOnce = LOGS_AT_ONCE,
+  limits: NodeLimits = {},
 ): Omit<FullSource, 'pageSize'> {
-  const logTurn = inTurns(logsAtOnce);
+  const logTurn = inTurns(limits.logsAtOnce ?? LOGS_AT_ONCE);
   const readTurn = inTurns(READS_AT_ONCE);
   const headerTurn = inTurns(headers?.atOnce ?? 1);
   const readPool = { address: pool, abi: moorPoolAbi } as const;
 
-  /** The shortest range the node has refused for a list of contracts or events. */
-  let tooLongForSeveral: bigint | undefined;
+  /** The shortest range the node does not serve for a list of contracts or events. */
+  let tooLongForSeveral = limits.severalUpTo;
   /**
    * What `contracts` logged of `events`. A node may serve millions of blocks of one contract, whatever it logged, and
    * only a small part of that once the request lists contracts or events. So a refused range is asked for one contract
@@ -240,6 +247,16 @@ export function rpcEventSource(
     toBlock: bigint,
   ): Promise<ParseEventLogsReturnType<E, undefined, true>> => {
     const length = toBlock - fromBlock;
+    const { severalUpTo: most } = limits;
+    // Fewer requests than one for each contract, where there are many of those.
+    if (most !== undefined && length >= most && length / most + 1n < BigInt(contracts.length)) {
+      const pieces = Array.from({ length: Number(length / most) + 1 }, (_, i) => {
+        const from = fromBlock + BigInt(i) * most;
+        const to = from + most - 1n;
+        return logsOf(contracts, events, from, to < toBlock ? to : toBlock);
+      });
+      return (await Promise.all(pieces)).flat();
+    }
     if (tooLongForSeveral === undefined || length < tooLongForSeveral) {
       const address = contracts.length === 1 ? contracts[0]! : contracts;
       try {
@@ -347,6 +364,9 @@ export function rpcEventSource(
         functionName: 'isKnownRoot',
         args: [root],
       }),
+
+    leavesNow: async () =>
+      Number(await client.readContract({ ...readPool, functionName: 'nextLeafIndex' })),
 
     leafCount: async (blockNumber) =>
       Number(

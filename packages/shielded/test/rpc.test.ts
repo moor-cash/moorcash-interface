@@ -212,6 +212,63 @@ describe('events over RPC', () => {
     expect(asked.logs).toHaveLength(1);
   });
 
+  it('ask for one contract at a time where the node is known to take no more', async () => {
+    const asked: unknown[] = [];
+    const getLogs = ({ address }: LogQuery) => (asked.push(address), Promise.resolve([]));
+    const client = { getLogs } as unknown as PublicClient;
+    const source = rpcEventSource(client, POOL, WALLET, undefined, { severalUpTo: 100n });
+    await source.events(1n, 100n);
+    expect(asked).toEqual([[POOL, WALLET]]);
+    asked.length = 0;
+    await source.events(1n, 101n);
+    expect(asked).toEqual([POOL, WALLET]);
+  });
+
+  it('ask for many contracts in as few requests as the node allows', async () => {
+    const tokens = Array.from({ length: 9 }, (_, i) =>
+      getAddress(numberToHex(i + 1, { size: 20 })),
+    );
+    const asked: [number, bigint, bigint][] = [];
+    const found = [30n, 130n, 250n].map((block) => ({
+      ...reserveLog(USDC_RESERVE, 'Paid', { to: WALLET, amount: block }),
+      ...{ blockNumber: block, transactionHash: numberToHex(block, { size: 32 }) },
+    }));
+    const client = {
+      getBlock: () => Promise.resolve({ timestamp: 5n }),
+      getLogs: ({ address, fromBlock, toBlock }: LogQuery) => {
+        if (address === POOL)
+          return Promise.resolve([{ ...raw(spent(3n)), transactionHash: '0x' }]);
+        asked.push([[address].flat().length, fromBlock, toBlock]);
+        return Promise.resolve(
+          found.filter((log) => log.blockNumber >= fromBlock && log.blockNumber <= toBlock),
+        );
+      },
+      readContract: ({ functionName, args }: { functionName: string; args?: [Address] }) =>
+        Promise.resolve(
+          functionName === 'tokens'
+            ? tokens
+            : functionName === 'reserveOf'
+              ? getAddress(numberToHex(BigInt(args![0]) + 100n, { size: 20 }))
+              : USDC_RESERVE,
+        ),
+    };
+    const source = rpcEventSource(
+      client as unknown as PublicClient,
+      ...([POOL, undefined, undefined, { severalUpTo: 100n }] as const),
+    );
+    const events = await source.events(1n, 250n);
+    expect(asked).toEqual([
+      [10, 1n, 100n],
+      [10, 101n, 200n],
+      [10, 201n, 250n],
+    ]);
+    expect(events.flatMap((e) => (e.type === 'reserve' ? e.amount : []))).toEqual([
+      30n,
+      130n,
+      250n,
+    ]);
+  });
+
   it('look up the reserves of many tokens a few at a time', async () => {
     const tokens = Array.from({ length: 40 }, (_, i) =>
       getAddress(numberToHex(i + 1, { size: 20 })),

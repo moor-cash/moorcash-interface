@@ -113,6 +113,41 @@ describe('reading by the short list', { timeout: 60_000 }, () => {
       expect(story((await byList(source, keys, list)).scanner)).toEqual(await inFull(source, keys));
   });
 
+  it('asks how large the pool is along with its newest block, and only then', async () => {
+    const source = new LongChain();
+    source.strangersTo(GROUP_LEAVES + 20);
+    const asked: string[] = [];
+    let isAsked!: () => void;
+    const both = new Promise<void>((resolve) => (isAsked = resolve));
+    const node: FullSource = {
+      ...{ events: (from, to) => source.events(from, to), pageSize: 1_000_000n },
+      ...{ isKnownRoot: (root) => source.isKnownRoot(root) },
+      latestBlock: async () => {
+        asked.push('head');
+        if (asked.length === 1) await both;
+        return source.latestBlock();
+      },
+      leavesNow: () => {
+        asked.push('leaves now');
+        isAsked();
+        return Promise.resolve(source.tree.size);
+      },
+      leafCount: (block) => (asked.push('leaves'), source.leafCount(block)),
+    };
+    const list = await List.of(source);
+    const options = await listOptions(alice, list);
+    const { scanner } = await scan(source, alice, {
+      ...{ ...options, source: node, list: { ...options.list, worthFrom: 10 * GROUP_LEAVES } },
+    });
+    expect(scanner.tree.size).toBe(source.tree.size);
+    expect(asked.slice(0, 2)).toEqual(['leaves now', 'head']);
+    expect(list.asked).toEqual([]);
+    source.strangersTo(GROUP_LEAVES + 40);
+    asked.length = 0;
+    await scanner.sync();
+    expect(asked).not.toContain('leaves now');
+  });
+
   it('reads the next group too when a transaction reaches into it', async () => {
     const source = new LongChain();
     const { builder, at } = await walletOn(source);
@@ -308,9 +343,7 @@ describe('reading by the short list', { timeout: 60_000 }, () => {
         }
         const say = (e: PoolEvent) =>
           ofTheList && e.type === 'nullifier' ? { ...e, nullifier: 5n } : e;
-        return new Map(
-          asked.map((h) => [h, told.filter((e) => e.transactionHash === h).map(say)]),
-        );
+        return new Map(asked.map((h) => [h, told.filter((e) => e.transactionHash === h).map(say)]));
       };
       const { scanner } = await scan(source, bob, {
         ...(await listOptions(bob, list)),

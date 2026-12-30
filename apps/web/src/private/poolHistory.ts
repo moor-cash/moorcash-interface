@@ -6,7 +6,13 @@ import {
   rpcEventSource,
   witnessedSource,
 } from '@moor/shielded';
-import type { PackedPart, PoolContext, PoolEvent, ReadAheadSource } from '@moor/shielded';
+import type {
+  NodeLimits,
+  PackedPart,
+  PoolContext,
+  PoolEvent,
+  ReadAheadSource,
+} from '@moor/shielded';
 import { createPublicClient, defineChain, getAddress, http, isAddressEqual, withRetry } from 'viem';
 import type { Chain, Hex, PublicClient } from 'viem';
 
@@ -167,8 +173,8 @@ function poolHistory(chain: PoolChain, rpcUrl: string) {
   const tellers = new WeakMap<readonly PoolEvent[], string>();
   // The configured forwarder, not this session's router: a payout missed by the scan would look unpaid for good.
   const forwarder = chain.feeForwarder ?? undefined;
-  const eventsFrom = (url: string, node: PublicClient, pageSize: bigint, logsAtOnce?: number) => {
-    const told = rpcEventSource(node, pool, forwarder, headers, logsAtOnce);
+  const eventsFrom = (url: string, node: PublicClient, pageSize: bigint, limits?: NodeLimits) => {
+    const told = rpcEventSource(node, pool, forwarder, headers, limits);
     return {
       ...told,
       async events(fromBlock: bigint, toBlock: bigint) {
@@ -180,10 +186,13 @@ function poolHistory(chain: PoolChain, rpcUrl: string) {
     };
   };
   // What a user's own node serves is not known, and a refused page is read in halves from the start, so it gets less.
-  const { pageSize, saveEvery, settledAfter, fromBlock: startBlock } = chain;
+  const { pageSize, severalUpTo, saveEvery, settledAfter, fromBlock: startBlock } = chain;
   const steady = steadySource(
     byDefault
-      ? eventsFrom(logUrl, logClient, pageSize, LOGS_AT_ONCE)
+      ? eventsFrom(logUrl, logClient, pageSize, {
+          logsAtOnce: LOGS_AT_ONCE,
+          ...(severalUpTo !== undefined && { severalUpTo }),
+        })
       : eventsFrom(logUrl, logClient, pageSize < saveEvery ? pageSize : saveEvery),
     spare === null
       ? null

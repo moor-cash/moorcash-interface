@@ -172,6 +172,7 @@ export function readAheadSource(
       return source.unconfirmedFrom;
     },
     isKnownRoot: (root) => source.isKnownRoot(root),
+    leavesNow: async () => source.leavesNow?.(),
     async leafCount(block) {
       await reading;
       return block >= kept.from && block <= kept.to ? leavesBy(block) : source.leafCount(block);

@@ -118,7 +118,7 @@ export type {
 export { readAheadSource } from './read-ahead';
 export type { ReadAheadOptions, ReadAheadSource } from './read-ahead';
 export { ANSWER_TOO_LARGE, readPoolContext, rpcEventSource } from './rpc';
-export type { HeaderSource } from './rpc';
+export type { HeaderSource, NodeLimits } from './rpc';
 export {
   DEFAULT_CONFIRMATIONS,
   OUTPUTS_PER_TRANSACTION,

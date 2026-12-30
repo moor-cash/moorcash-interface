@@ -75,6 +75,8 @@ export type PoolChain = {
   blocksPerSecond: number;
   /** Blocks per eth_getLogs request. */
   pageSize: bigint;
+  /** The same for the logs of several contracts at once, where the default node takes fewer of those. */
+  severalUpTo?: bigint;
   /** Blocks with nothing in them that the scan may leave unsaved. */
   saveEvery: bigint;
   /** Moor's server for a large pool (ADR-0071). Null reads everything from the chain. */
@@ -131,6 +133,7 @@ const SCAN: Record<
   {
     blocksPerSecond: number;
     pageSize: bigint;
+    severalUpTo?: bigint;
     confirmations: bigint;
     historyRpc?: string | null;
     spareHistoryRpc?: string;
@@ -139,6 +142,7 @@ const SCAN: Record<
   robinhood: {
     blocksPerSecond: 9.3,
     pageSize: 10_000_000n,
+    severalUpTo: 100_000n,
     confirmations: 10n,
     spareHistoryRpc: 'https://robinhood.api.pocket.network',
   },
@@ -192,6 +196,7 @@ function deployed(id: LiveChainId): PoolChain | null {
   const {
     blocksPerSecond,
     pageSize,
+    severalUpTo,
     confirmations,
     historyRpc = null,
     spareHistoryRpc = null,
@@ -215,6 +220,7 @@ function deployed(id: LiveChainId): PoolChain | null {
     settledAfter: BigInt(Math.ceil(SETTLED_SECONDS * blocksPerSecond)),
     blocksPerSecond,
     pageSize,
+    ...(severalUpTo !== undefined && { severalUpTo }),
     saveEvery: BigInt(Math.ceil(SAVE_SECONDS * blocksPerSecond)),
     sync: syncServer(
       httpsUrl(env.VITE_MOOR_SYNC_URL),

@@ -302,6 +302,7 @@ export function witnessedSource(
     },
     isKnownRoot: (root) => source.isKnownRoot(root),
     leafCount: (block) => source.leafCount(block),
+    leavesNow: async () => source.leavesNow?.(),
     get pageSize() {
       return source.pageSize;
     },

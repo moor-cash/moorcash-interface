@@ -78,15 +78,12 @@ export function steadySource(
     }
   };
 
+  const isMainOut = () => performance.now() - mainFailedAt < STAND_IN_MS;
   const headOf = async (node: ScanSource) => ({ node, head: await node.latestBlock() });
 
   return {
     async latestBlock(from) {
-      const order = !spare
-        ? [main]
-        : performance.now() - mainFailedAt < STAND_IN_MS
-          ? [spare, main]
-          : [main, spare];
+      const order = !spare ? [main] : isMainOut() ? [spare, main] : [main, spare];
       let turnedDown = false;
       const asks = order.map(
         (node) => () =>
@@ -112,6 +109,7 @@ export function steadySource(
     isKnownRoot: (root) => read(scan.from, (node) => node.isKnownRoot(root)),
     // A node that has dropped old state still serves its logs, so a miss here does not count against it.
     leafCount: (block) => read(scan.from, (node) => node.leafCount(block), false),
+    leavesNow: async () => (spare && isMainOut() ? spare : main).leavesNow?.(),
     get pageSize() {
       return scan.node.pageSize;
     },
