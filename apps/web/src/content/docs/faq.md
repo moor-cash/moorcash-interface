@@ -67,6 +67,12 @@ The server also keeps an encrypted copy of what your device found, so that a new
 
 You can deposit while that check runs. If you set your own node in Settings, the app does not use this server and reads everything itself.
 
+## Why does my balance say "Updating…" or "Checking older payments"?
+
+"Updating…" stands beside the balance your browser saw last. The app shows it right away and reads the chain behind it, usually for a few seconds. You can send, swap or withdraw once that is done.
+
+"Checking older payments" shows on an account that is new to this browser, in a pool with a long history. The app is still looking through the older part for payments to you. What you see is yours and you can use it, and the balance can still go up. If you close the page before it has finished, it starts that search again on your next visit.
+
 ## Do I need ETH in my private balance to send USDC?
 
 No. Relayers are paid in ETH, or in BNB on BNB Chain. When you hold none of it privately, the app sells just enough of your USDC in the same transaction to cover the fee. The review shows what it takes before you confirm.
