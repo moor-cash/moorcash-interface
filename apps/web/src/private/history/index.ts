@@ -1,21 +1,35 @@
-// Written by scripts/pack-history.mjs before a release.
-import robinhood from './robinhood.json?url';
 import type { ChainId } from '../../lib/market';
+import robinhood from './robinhood/parts.json';
 
-export interface Packed {
-  pool: string;
+/** A part of a pool's history that comes with the app: whole blocks, up to `to`. */
+export interface PackedFile {
   to: bigint;
+  /** The notes the pool had by then, and the root of its tree. */
   leaves: number;
+  root: bigint;
   url: string;
   integrity: string;
 }
 
-export const PACKED: Partial<Record<ChainId, Packed>> = {
-  robinhood: {
-    pool: '0x00000000333a85a114daE0eC29c4A626caEcd1bd',
-    to: 149_247_110n,
-    leaves: 213,
-    url: robinhood,
-    integrity: 'sha384-Zz1TlnQPmchCaiBJaw5m0zArYLTZUB0oFoqmCNsez5mr/c3JL0eXhLX+grQjx2c5',
-  },
+// Never put into the script as a data: URL, which the site's own policy does not let it fetch.
+const urls = import.meta.glob<string>('./*/*.bin', {
+  query: '?url&no-inline',
+  import: 'default',
+  eager: true,
+});
+
+const history = (chain: ChainId, { pool, parts }: typeof robinhood) => ({
+  pool,
+  parts: parts.map(({ to, leaves, root, integrity }, i): PackedFile => ({
+    to: BigInt(to),
+    leaves,
+    root: BigInt(root),
+    url: urls[`./${chain}/${i}.bin`]!,
+    integrity,
+  })),
+});
+
+/** Written by scripts/pack-history.mjs before a release. */
+export const PACKED: Partial<Record<ChainId, { pool: string; parts: readonly PackedFile[] }>> = {
+  robinhood: history('robinhood', robinhood),
 };

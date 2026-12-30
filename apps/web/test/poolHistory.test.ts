@@ -1,5 +1,4 @@
 import { moorPoolAbi } from '@moor/contracts';
-import { packEvents } from '@moor/shielded';
 import {
   decodeFunctionData,
   encodeAbiParameters,
@@ -107,9 +106,10 @@ beforeEach(() => {
   delete packed['robinhood'];
   vi.resetModules();
   vi.stubGlobal('fetch', (url: string, init: RequestInit) => {
-    if (url === '/history.json') {
-      asked.push(`packed ${init.integrity}`);
-      return Promise.resolve(new Response(HISTORY));
+    if (url.startsWith('/part')) {
+      asked.push(url);
+      const reply = () => new Response(PART);
+      return onTheWay(url)?.then(reply) ?? Promise.resolve(reply());
     }
     const body = JSON.parse(init.body as string) as Call | Call[];
     const { host } = new URL(url);
@@ -136,17 +136,9 @@ afterEach(() => {
 const packed: Record<string, unknown> = vi.hoisted(() => ({}));
 vi.mock('../src/private/history', () => ({ PACKED: packed }));
 
-const HISTORY = packEvents([
-  {
-    type: 'commitment',
-    blockNumber: 1_000n,
-    logIndex: 0,
-    transactionHash: PAYMENT,
-    leafIndex: 0,
-    commitment: 9n,
-    ciphertext: new Uint8Array([1, 2]),
-  },
-]);
+const PART = Uint8Array.of(1, 2, 3);
+/** What `openssl dgst -sha384` says of it. */
+const PART_HASH = 'sha384-hiKdxtL/vqxzgHRBVKpwApHAZDUqDb3He57T8sjh2sTcMlhn053f8dJim3o5PUf2';
 
 const load = () => import('../src/private/poolHistory');
 const never = () => new Promise(() => undefined);
@@ -309,25 +301,62 @@ describe('a pool read before its private balance opens', () => {
   });
 
   describe('that comes packed with the app', () => {
-    const inTheApp = { to: 3_000n, leaves: 1, url: '/history.json', integrity: 'sha384-x' };
-    const logsFrom = async () => {
+    const part = (n: number, integrity = PART_HASH) => ({
+      to: BigInt(n) * 1_500n,
+      leaves: n,
+      root: BigInt(n),
+      url: `/part${n}`,
+      integrity,
+    });
+    const sourceWith = async (pool: string, parts: unknown[]) => {
+      packed['robinhood'] = { pool, parts };
       const { takeHistory } = await load();
-      const { source } = takeHistory(chain, NODE);
-      await source.latestBlock(chain.fromBlock);
-      return source.events(chain.fromBlock, 3_900n);
+      return takeHistory(chain, NODE).source;
     };
 
     it('is taken from there, and the node is asked for the rest', async () => {
-      packed['robinhood'] = { ...inTheApp, pool: POOL.toLowerCase() };
-      expect(await logsFrom()).toMatchObject([{ type: 'commitment', blockNumber: 1_000n }]);
-      expect(asked).toContain('packed sha384-x');
+      const source = await sourceWith(POOL.toLowerCase(), [part(1), part(2)]);
+      expect(source.packed).toMatchObject([
+        { to: 1_500n, leaves: 1, root: 1n },
+        { to: 3_000n, leaves: 2, root: 2n },
+      ]);
+      expect(await source.packed[1]!.load()).toEqual(PART);
+      expect(asked).toEqual(['/part2']);
+      await source.latestBlock(chain.fromBlock);
+      await source.events(3_001n, 3_900n);
       expect(asked.filter((what) => what.endsWith(' eth_getLogs'))).toHaveLength(1);
     });
 
     it('is left alone when it is of another pool', async () => {
-      packed['robinhood'] = { ...inTheApp, pool: RESERVE };
-      expect(await logsFrom()).toEqual([]);
-      expect(asked).not.toContain('packed sha384-x');
+      const source = await sourceWith(RESERVE, [part(1)]);
+      expect(source.packed).toEqual([]);
+    });
+
+    it('is refused when it is not what was packed', async () => {
+      const source = await sourceWith(POOL, [part(1, 'sha384-x')]);
+      const loaded = expect(source.packed[0]!.load()).rejects.toThrow('not what it was');
+      await vi.waitFor(() => expect(asked).toHaveLength(3), { timeout: 4_000 });
+      await loaded;
+      expect(asked).toEqual(['/part1', '/part1', '/part1']);
+    });
+
+    it('comes in six parts at a time, each asked for again when the line drops', async () => {
+      const parts = Array.from({ length: 8 }, (_, i) => part(i + 1));
+      let open: () => void = () => undefined;
+      const line = new Promise<void>((resolve) => (open = resolve));
+      let dropped = false;
+      onTheWay = (url) => {
+        if (url !== '/part1' || dropped) return line;
+        dropped = true;
+        return Promise.reject(new TypeError('Failed to fetch'));
+      };
+      const source = await sourceWith(POOL, parts);
+      const loaded = Promise.all(source.packed.map((p) => p.load()));
+      await vi.waitFor(() => expect(asked).toHaveLength(7), { timeout: 4_000 });
+      expect(new Set(asked).size).toBe(6);
+      expect(asked.filter((url) => url === '/part1')).toHaveLength(2);
+      open();
+      expect(await loaded).toEqual(parts.map(() => PART));
     });
   });
 

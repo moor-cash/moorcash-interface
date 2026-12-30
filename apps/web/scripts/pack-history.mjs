@@ -7,10 +7,11 @@
  *   node scripts/pack-history.mjs --check    reads everything again and compares, writes nothing
  */
 import { createHash } from 'node:crypto';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 
-import { createPublicClient, http } from 'viem';
+import { createPublicClient, http, numberToHex } from 'viem';
 import { runnerImport } from 'vite';
 
 const POOLS = [
@@ -37,7 +38,9 @@ const at = (file) => fileURLToPath(new URL(`../src/private/history/${file}`, imp
 const check = process.argv.includes('--check');
 
 const shielded = (await runnerImport('@moor/shielded', { root })).module;
-const { IncrementalMerkleTree } = (await runnerImport('@moor/circuits', { root })).module;
+const kernel = await shielded.loadScanKernel(
+  readFileSync(new URL('../../../packages/shielded/src/scan-kernel.wasm', import.meta.url)),
+);
 
 /**
  * The history up to `cut`. It is read to the newest block, since a node only says how many notes the pool has for the
@@ -79,76 +82,46 @@ async function confirmedHistory(settings, cut) {
   const notes = events.filter((e) => e.type === 'commitment' || e.type === 'surplus');
   if (notes.length !== leavesNow || notes.some((e, i) => e.leafIndex !== i))
     throw new Error('a note is missing or out of order');
-  const kept = events.filter((e) => e.blockNumber <= cut(to));
-  const leaves = notes.filter((e) => e.blockNumber <= cut(to));
-  const tree = new IncrementalMerkleTree();
-  for (const part of [leaves, notes.slice(leaves.length)]) {
-    tree.insertMany(part.map((e) => e.commitment));
-    if (!(await source.isKnownRoot(tree.root))) throw new Error('the pool never had these notes');
-  }
+  const end = cut(to);
+  const isKept = (e) => e.blockNumber <= end;
+  const parts = await shielded.packHistory(events.filter(isKept), end, kernel);
+  // The rest leads from there to the pool as it is now.
+  const all = await shielded.packHistory(events, to, kernel);
+  for (const { root } of [...parts, all.at(-1)])
+    if (!(await source.isKnownRoot(root))) throw new Error('the pool never had these notes');
   return {
-    events: kept,
-    to: cut(to),
-    leaves: leaves.length,
-    transactions: new Set(kept.map((e) => e.transactionHash)).size,
+    parts: parts.map(({ to, leaves, root, bytes }) => ({
+      entry: { to: String(to), leaves, root: numberToHex(root), integrity: integrityOf(bytes) },
+      bytes,
+    })),
+    transactions: new Set(events.filter(isKept).map((e) => e.transactionHash)).size,
   };
 }
 
-const entries = [];
+function integrityOf(bytes) {
+  return `sha384-${createHash('sha384').update(bytes).digest('base64')}`;
+}
+
 for (const settings of POOLS) {
   const { chain, pool, settledAfter } = settings;
   if (check) {
-    const { PACKED } = (await runnerImport(at('index.ts'), { root })).module;
-    const { to, integrity } = PACKED[chain];
-    const text = readFileSync(at(`${chain}.json`), 'utf8');
-    const read = await confirmedHistory(settings, () => to);
-    const fits = shielded.packEvents(read.events) === text && integrityOf(text) === integrity;
+    const written = JSON.parse(readFileSync(at(`${chain}/parts.json`), 'utf8'));
+    const to = BigInt(written.parts.at(-1).to);
+    const { parts, transactions } = await confirmedHistory(settings, () => to);
+    const fits =
+      isDeepStrictEqual({ pool, parts: parts.map(({ entry }) => entry) }, written) &&
+      parts.every(({ bytes }, i) => readFileSync(at(`${chain}/${i}.bin`)).equals(bytes));
     if (!fits) throw new Error(`the packed history of ${chain} is not what the nodes tell`);
-    say(`${chain}: ${read.transactions} transactions, all as the nodes tell them`);
+    say(`${chain}: ${transactions} transactions, all as the nodes tell them`);
     continue;
   }
-  const { events, to, leaves, transactions } = await confirmedHistory(
-    settings,
-    (head) => head - settledAfter,
-  );
-  const text = shielded.packEvents(events);
-  writeFileSync(at(`${chain}.json`), text);
-  entries.push({ chain, pool, to, leaves, integrity: integrityOf(text) });
-  say(`${chain}: ${transactions} transactions up to block ${to}, ${text.length} bytes`);
-}
-
-function integrityOf(text) {
-  return `sha384-${createHash('sha384').update(text).digest('base64')}`;
-}
-
-if (!check) {
-  const lines = entries.map(
-    ({ chain, pool, to, leaves, integrity }) => `  ${chain}: {
-    pool: '${pool}',
-    to: ${String(to).replace(/\B(?=(\d{3})+$)/g, '_')}n,
-    leaves: ${String(leaves).replace(/\B(?=(\d{3})+$)/g, '_')},
-    url: ${chain},
-    integrity:
-      '${integrity}',
-  },`,
-  );
-  writeFileSync(
-    at('index.ts'),
-    `// Written by scripts/pack-history.mjs before a release.
-${entries.map(({ chain }) => `import ${chain} from './${chain}.json?url';`).join('\n')}
-import type { ChainId } from '../../lib/market';
-
-export interface Packed {
-  pool: string;
-  to: bigint;
-  leaves: number;
-  url: string;
-  integrity: string;
-}
-
-export const PACKED: Partial<Record<ChainId, Packed>> = {
-${lines.join('\n')}
-};
-`,
-  );
+  const { parts, transactions } = await confirmedHistory(settings, (head) => head - settledAfter);
+  rmSync(at(chain), { recursive: true, force: true });
+  mkdirSync(at(chain), { recursive: true });
+  parts.forEach(({ bytes }, i) => writeFileSync(at(`${chain}/${i}.bin`), bytes));
+  const entries = { pool, parts: parts.map(({ entry }) => entry) };
+  writeFileSync(at(`${chain}/parts.json`), `${JSON.stringify(entries, null, 2)}\n`);
+  const size = parts.reduce((sum, { bytes }) => sum + bytes.length, 0);
+  const { to } = parts.at(-1).entry;
+  say(`${chain}: ${transactions} transactions up to block ${to}, ${size} bytes`);
 }

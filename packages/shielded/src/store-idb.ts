@@ -5,7 +5,9 @@ import { randomBytes } from '@noble/hashes/utils';
 import type { Address, Hex } from 'viem';
 
 import { concatBytes, fromHex, toHex } from './bytes';
+import { FIELD_BYTES } from './field-bytes';
 import type { ViewingKeys } from './keys';
+import type { TreePart } from './note-tree';
 import type {
   Holds,
   OwnedNote,
@@ -40,13 +42,15 @@ import type { OpenWithdrawal } from './withdrawal-memo';
  *
  * Version 7 holds only blocks whose every payment a second node has told the same. What earlier versions saved had the
  * word of one, so it reads the pool again in the same way.
+ *
+ * Version 8 keeps nodes of the note tree beside its leaves, so that opening it hashes nothing. They are made while the
+ * pool is read, so it is read again.
  */
-export const STORE_SCHEMA_VERSION = 7;
+export const STORE_SCHEMA_VERSION = 8;
 
 /** Format byte of every sealed record; a record with another one is refused rather than misread. */
 const RECORD_VERSION = 1;
 const NONCE_BYTES = 24;
-const LEAF_BYTES = 32;
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -64,7 +68,8 @@ const WITHDRAWALS = 'withdrawals';
 const V3_STORES = [META, LEAVES, NOTES, SPENT, SENT, SWAPS];
 const V4_STORES = [...V3_STORES, WITHDRAWALS];
 const TRANSFERS = 'transfers';
-const ALL_STORES = [...V4_STORES, TRANSFERS];
+const NODES = 'nodes';
+const ALL_STORES = [...V4_STORES, TRANSFERS, NODES];
 
 /** Forgets the scan and everything it found, but not the holds. */
 function rescan(db: IDBDatabase, upgrade: IDBTransaction) {
@@ -74,6 +79,12 @@ function rescan(db: IDBDatabase, upgrade: IDBTransaction) {
     db.deleteObjectStore(name);
     db.createObjectStore(name);
   }
+}
+
+function rescanAll(db: IDBDatabase, upgrade: IDBTransaction) {
+  rescan(db, upgrade);
+  db.deleteObjectStore(TRANSFERS);
+  db.createObjectStore(TRANSFERS);
 }
 
 const MIGRATIONS: ((db: IDBDatabase, upgrade: IDBTransaction) => void)[] = [
@@ -105,10 +116,10 @@ const MIGRATIONS: ((db: IDBDatabase, upgrade: IDBTransaction) => void)[] = [
     rescan(db, upgrade);
     db.createObjectStore(TRANSFERS);
   },
+  rescanAll,
   (db, upgrade) => {
-    rescan(db, upgrade);
-    db.deleteObjectStore(TRANSFERS);
-    db.createObjectStore(TRANSFERS);
+    rescanAll(db, upgrade);
+    db.createObjectStore(NODES);
   },
 ];
 
@@ -145,7 +156,7 @@ interface Scan {
  * The scanner's progress in IndexedDB, one database per account and pool, so a reload resumes from the last scanned
  * block instead of reading the pool again from its deployment.
  *
- * What is kept: the pool's leaves (public, the same for everyone, stored as they are), and sealed records for the
+ * What is kept: the pool's note tree (public, the same for everyone, stored as it is), and sealed records for the
  * scan position, this account's notes and when each was spent, its payments and transfers, and the holds of transactions in
  * flight. Spending keys are never stored: the app derives every key again from the wallet signature
  * each session, and this store needs only the viewing keys.
@@ -212,6 +223,8 @@ export class IndexedDbStore implements ShieldedStore {
       scanRecord,
       leafKeys,
       leafChunks,
+      nodeKeys,
+      nodeChunks,
       noteIds,
       notes,
       spentIds,
@@ -228,6 +241,8 @@ export class IndexedDbStore implements ShieldedStore {
       request<unknown>(tx.objectStore(META).get('scan')),
       request(tx.objectStore(LEAVES).getAllKeys()),
       request(tx.objectStore(LEAVES).getAll()),
+      request(tx.objectStore(NODES).getAllKeys()),
+      request(tx.objectStore(NODES).getAll()),
       request(tx.objectStore(NOTES).getAllKeys()),
       request(tx.objectStore(NOTES).getAll()),
       request(tx.objectStore(SPENT).getAllKeys()),
@@ -247,17 +262,23 @@ export class IndexedDbStore implements ShieldedStore {
     }
     const scan = decodeScan(this.open(META, 'scan', scanRecord));
 
-    const leaves: bigint[] = [];
-    leafChunks.forEach((chunk, i) => {
-      if (leafKeys[i] !== leaves.length || !(chunk instanceof Uint8Array)) {
+    const tree: TreePart[] = [];
+    let leafCount = 0;
+    leafChunks.forEach((leaves, i) => {
+      const nodes: unknown = nodeChunks[i];
+      if (
+        leafKeys[i] !== leafCount ||
+        nodeKeys[i] !== leafCount ||
+        !(leaves instanceof Uint8Array) ||
+        !(nodes instanceof Uint8Array)
+      ) {
         throw new StoreError('the stored leaves are not contiguous');
       }
-      for (let at = 0; at < chunk.length; at += LEAF_BYTES) {
-        leaves.push(leBytesToBigInt(chunk.subarray(at, at + LEAF_BYTES)));
-      }
+      tree.push({ leaves, nodes });
+      leafCount += leaves.length / FIELD_BYTES;
     });
-    if (leaves.length !== scan.leafCount) {
-      throw new StoreError(`expected ${scan.leafCount} stored leaves, found ${leaves.length}`);
+    if (leafCount !== scan.leafCount) {
+      throw new StoreError(`expected ${scan.leafCount} stored leaves, found ${leafCount}`);
     }
 
     const spent = new Map(
@@ -313,7 +334,7 @@ export class IndexedDbStore implements ShieldedStore {
     this.scan = scan;
     return {
       nextBlock: scan.nextBlock,
-      leaves,
+      tree,
       notes: owned,
       sent: payments,
       swaps: swapRecords,
@@ -326,7 +347,7 @@ export class IndexedDbStore implements ShieldedStore {
     const before = this.scan ?? { nextBlock: 0n, leafCount: 0 };
     const scan: Scan = {
       nextBlock: update.nextBlock,
-      leafCount: before.leafCount + update.leaves.length,
+      leafCount: before.leafCount + update.leaves.length / FIELD_BYTES,
     };
     const tx = this.begin(ALL_STORES, 'readwrite');
     // Another tab on the same account may have saved pages cut at other block boundaries since this instance read
@@ -342,8 +363,8 @@ export class IndexedDbStore implements ShieldedStore {
     }
     tx.objectStore(META).put(this.seal(META, 'scan', encodeScan(scan)), 'scan');
     if (update.leaves.length > 0) {
-      const chunk = concatBytes(...update.leaves.map((leaf) => bigIntToBytesLE(leaf, LEAF_BYTES)));
-      tx.objectStore(LEAVES).put(chunk, before.leafCount);
+      tx.objectStore(LEAVES).put(update.leaves, before.leafCount);
+      tx.objectStore(NODES).put(update.nodes, before.leafCount);
     }
     for (const note of update.notes) {
       const id = noteId(this.key, note.nullifier);
@@ -490,12 +511,6 @@ function idOf(key: IDBValidKey | undefined): string {
 }
 
 const aad = (store: string, id: string) => encoder.encode(`${store}/${id}`);
-
-function leBytesToBigInt(bytes: Uint8Array): bigint {
-  let value = 0n;
-  for (let i = bytes.length - 1; i >= 0; i--) value = (value << 8n) | BigInt(bytes[i]!);
-  return value;
-}
 
 const json = (value: unknown) =>
   encoder.encode(

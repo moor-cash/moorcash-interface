@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+
 import { decodeFunctionData, getAddress, hexToBytes, numberToHex, zeroAddress } from 'viem';
 import type { Address, Hex } from 'viem';
 
@@ -13,7 +15,14 @@ import {
 } from '@moor/circuits';
 import { moorPoolAbi } from '@moor/contracts';
 
-import { encryptNote, evmChain, newPaymentAddress, tokenAssetId } from '../src/index';
+import {
+  encryptNote,
+  evmChain,
+  loadScanKernel,
+  newPaymentAddress,
+  noteFinder,
+  tokenAssetId,
+} from '../src/index';
 import type {
   PoolContext,
   PoolEvent,
@@ -57,6 +66,14 @@ export const stubProver: Prover = {
       publicSignals: publicSignalsOf(input),
     }),
 };
+
+let kernel: ReturnType<typeof loadScanKernel> | undefined;
+export const compiledKernel = () =>
+  (kernel ??= loadScanKernel(readFileSync(new URL('../src/scan-kernel.wasm', import.meta.url))));
+
+/** The way the app looks for notes, on this thread. */
+export const quickFinder = (keys: Pick<ViewingKeys, 'ivk' | 'ovk'>) =>
+  noteFinder(keys, compiledKernel);
 
 const randomField = () =>
   BigInt(`0x${Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('hex')}`) %

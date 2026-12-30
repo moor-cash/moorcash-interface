@@ -17,6 +17,7 @@ import {
   encryptNote,
   evmChain,
   newPaymentAddress,
+  noteFinder,
 } from '../src/index';
 import type { PaymentAddress, PoolEvent, PoolEventSource } from '../src/index';
 
@@ -419,7 +420,7 @@ describe('scanner', () => {
 
     const saved = await store.load();
     expect(saved?.nextBlock).toBe(102n);
-    expect(saved?.leaves).toHaveLength(5);
+    expect(saved?.tree.map(({ leaves }) => leaves.length)).toEqual([5 * 32]);
 
     // Nothing of the refused page stays behind, in the tree or in the balance.
     expect(first.balance(USDC)).toBe(7n);
@@ -604,7 +605,7 @@ describe('scanner', () => {
     expect(scanner.tree.root).toBe(pool.tree.root);
     expect(apply).toHaveBeenCalledTimes(3);
     for (const [{ nextBlock, leaves }] of apply.mock.calls) {
-      expect(leaves.length % 5).toBe(0);
+      expect(leaves.length % (5 * 32)).toBe(0);
       expect(nextBlock).toBeLessThanOrEqual(pool.block + 1n);
     }
     const again = await Scanner.open({ ...options, confirmations: 0n });
@@ -615,13 +616,12 @@ describe('scanner', () => {
   it('opens only what its note finder points out', async () => {
     const pool = new FakePool();
     pool.transact([[toAlice(), 5n, USDC]]);
-    const asked = vi.fn((ciphertexts: readonly Uint8Array[]) =>
-      Promise.resolve(ciphertexts.map(() => false)),
-    );
+    // One that overlooks everything: it takes the account for one with other keys.
+    const asked = vi.fn(noteFinder(deriveShieldedKeys(new Uint8Array(64).fill(9), alice.chain)));
     const options = { keys: alice, domain, source: pool, startBlock: 100n, confirmations: 0n };
     const blind = await Scanner.open({ ...options, store: new MemoryStore(), findNotes: asked });
     await blind.sync();
-    expect(asked.mock.calls[0]![0]).toHaveLength(5);
+    expect(asked).toHaveBeenCalledTimes(1);
     expect(blind.balance(USDC)).toBe(0n);
     expect(blind.tree.root).toBe(pool.tree.root);
   });
@@ -694,7 +694,8 @@ describe('scanner', () => {
     }
     const saved = async (store: MemoryStore) => {
       const state = await store.load();
-      return { next: state?.nextBlock, notes: state?.notes ?? [], leaves: state?.leaves.length };
+      const leaves = state?.tree.reduce((sum, part) => sum + part.leaves.length / 32, 0);
+      return { next: state?.nextBlock, notes: state?.notes ?? [], leaves };
     };
 
     it('counts a payment at once and saves it only when it is old enough', async () => {

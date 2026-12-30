@@ -1,19 +1,20 @@
 import {
+  inTurns,
   readAheadSource,
   readPoolContext,
   receiptWitness,
   rpcEventSource,
-  unpackEvents,
   witnessedSource,
 } from '@moor/shielded';
-import type { PackedHistory, PoolContext, PoolEvent, ReadAheadSource } from '@moor/shielded';
-import { createPublicClient, defineChain, getAddress, http, isAddressEqual } from 'viem';
+import type { PackedPart, PoolContext, PoolEvent, ReadAheadSource } from '@moor/shielded';
+import { createPublicClient, defineChain, getAddress, http, isAddressEqual, withRetry } from 'viem';
 import type { Chain, Hex, PublicClient } from 'viem';
 
 import { nodes, patiently } from '../lib/nodes';
 import { nodesOf } from '../lib/onchain';
 import type { PoolChain } from '../lib/poolChains';
 import { PACKED } from './history';
+import type { PackedFile } from './history';
 import { logFetch } from './logFetch';
 import { steadySource } from './scanSource';
 
@@ -42,19 +43,35 @@ const TO_CONFIRM = { timeout: 3_000, retryCount: 0 };
 const RECEIPTS_PER_REQUEST = 50;
 const RECEIPTS_FROM_SPARE = 20;
 
-/** The packed history comes from this site; past this the node is asked for it instead. */
-const UNPACK_MS = 15_000;
+/** Parts of the packed history on their way in at once. With more, a slow line leaves some of them waiting too long. */
+const oneOfSix = inTurns(6);
+const fetchPart = logFetch(10_000);
+const PART_TRIES = 3;
 
-/** The history of this very pool that came with the app, if any. */
-function packedFor(chain: PoolChain): { packed?: PackedHistory } {
-  const file = chain.id === 'local' ? undefined : PACKED[chain.id];
-  if (!file || !isAddressEqual(getAddress(file.pool), getAddress(chain.pool))) return {};
-  const { to, leaves, url, integrity } = file;
-  const load = async () => {
-    const answer = await fetch(url, { integrity, signal: AbortSignal.timeout(UNPACK_MS) });
-    return unpackEvents(await answer.text());
-  };
-  return { packed: { to, leaves, load } };
+/**
+ * The hash is compared here and not by `fetch`, which would say nothing until the whole part is in: a slow line could
+ * not be told from a dead one.
+ */
+async function loadPart({ url, integrity }: PackedFile): Promise<Uint8Array> {
+  const answer = await fetchPart(url);
+  const bytes = await answer.arrayBuffer();
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-384', bytes));
+  if (`sha384-${btoa(String.fromCharCode(...hash))}` !== integrity)
+    throw new Error('A part of the packed history is not what it was.');
+  return new Uint8Array(bytes);
+}
+
+/** The history of this very pool that came with the app, if any. When a part does not load, the node is asked for it. */
+function packedFor(chain: PoolChain): readonly PackedPart[] {
+  const packed = chain.id === 'local' ? undefined : PACKED[chain.id];
+  if (!packed || !isAddressEqual(getAddress(packed.pool), getAddress(chain.pool))) return [];
+  return packed.parts.map((file) => ({
+    to: file.to,
+    leaves: file.leaves,
+    root: file.root,
+    load: () =>
+      oneOfSix(() => withRetry(() => loadPart(file), { retryCount: PART_TRIES - 1, delay: 500 })),
+  }));
 }
 
 /** Who waits for the answers. Until someone does, a question no node answers is given up. */
@@ -191,7 +208,7 @@ function poolHistory(chain: PoolChain, rpcUrl: string) {
     startBlock,
     saveEvery,
     settledAfter,
-    ...packedFor(chain),
+    packed: packedFor(chain),
   });
   const readContext = () => readPoolContext(patient, chain.pool);
   let early: Promise<PoolContext> | undefined;

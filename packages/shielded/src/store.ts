@@ -1,6 +1,7 @@
 import type { Note } from '@moor/circuits';
 import type { Address, Hex } from 'viem';
 
+import type { TreePart } from './note-tree';
 import type { OpenWithdrawal } from './withdrawal-memo';
 
 /** A note this account can spend, as found by the scanner. */
@@ -109,8 +110,8 @@ export interface PublicTransfer {
 export interface ScanState {
   /** First block not yet scanned. */
   nextBlock: bigint;
-  /** Every commitment of the pool, in leaf order: the local tree mirror is rebuilt from these. */
-  leaves: readonly bigint[];
+  /** The pool's note tree in the parts it was saved in. */
+  tree: readonly TreePart[];
   notes: readonly OwnedNote[];
   sent: readonly SentPayment[];
   swaps: readonly SwapRecord[];
@@ -126,9 +127,8 @@ export interface SpentNote {
 }
 
 /** What one scanned page adds; a store applies it all or nothing. */
-export interface ScanUpdate {
+export interface ScanUpdate extends TreePart {
   nextBlock: bigint;
-  leaves: readonly bigint[];
   notes: readonly OwnedNote[];
   /** This account's notes that were spent in the page. */
   spent: readonly SpentNote[];
@@ -159,7 +159,7 @@ export class MemoryStore implements ShieldedStore {
   private state:
     | {
         nextBlock: bigint;
-        leaves: bigint[];
+        tree: TreePart[];
         notes: OwnedNote[];
         sent: SentPayment[];
         swaps: SwapRecord[];
@@ -174,7 +174,7 @@ export class MemoryStore implements ShieldedStore {
     return Promise.resolve(
       state && {
         nextBlock: state.nextBlock,
-        leaves: [...state.leaves],
+        tree: [...state.tree],
         notes: state.notes.map((n) => ({ ...n })),
         sent: state.sent.map((p) => ({ ...p })),
         swaps: state.swaps.map((s) => ({ ...s })),
@@ -187,7 +187,7 @@ export class MemoryStore implements ShieldedStore {
   apply(update: ScanUpdate): Promise<void> {
     const state = (this.state ??= {
       nextBlock: 0n,
-      leaves: [],
+      tree: [],
       notes: [],
       sent: [],
       swaps: [],
@@ -195,7 +195,7 @@ export class MemoryStore implements ShieldedStore {
       withdrawals: [],
     });
     state.nextBlock = update.nextBlock;
-    for (const leaf of update.leaves) state.leaves.push(leaf);
+    if (update.leaves.length > 0) state.tree.push({ leaves: update.leaves, nodes: update.nodes });
     for (const note of update.notes) state.notes.push({ ...note });
     for (const payment of update.sent) state.sent.push({ ...payment });
     for (const swap of update.swaps) state.swaps.push({ ...swap });

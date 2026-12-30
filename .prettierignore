@@ -5,7 +5,5 @@ coverage
 playwright-report
 test-results
 .wrangler
-# Written by scripts/pack-history.mjs, byte for byte as its hash says.
-apps/web/src/private/history/*.json
 # Prose is wrapped by hand and tables are kept compact.
 *.md

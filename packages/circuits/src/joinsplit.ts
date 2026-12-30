@@ -74,9 +74,15 @@ export interface MainOutputSpec extends OutputSpec {
   asset?: 'in' | 'out';
 }
 
+/** What a proof needs of a tree, however it is kept. */
+export type NoteTreeView = Pick<
+  IncrementalMerkleTree,
+  'depth' | 'size' | 'root' | 'zeros' | 'path'
+>;
+
 /** A proof against an association set: its tree and the leaf positions of the main and fee-lane labels. */
 export interface AssociationProof {
-  tree: IncrementalMerkleTree;
+  tree: NoteTreeView;
   /** Position of the main label; ignored when no main input is real. */
   mainPosition: number;
   /** Position of the fee-lane input's label; ignored when the fee input is a dummy. */
@@ -93,7 +99,7 @@ type Four<T> = readonly [T, T, T, T];
 
 export interface JoinSplitRequest {
   domain: bigint;
-  tree: IncrementalMerkleTree;
+  tree: NoteTreeView;
   key: SpendingKey;
   /** The main lane's input asset: both main inputs, and every main output marked 'in', are of this asset. */
   assetId: bigint;
@@ -142,7 +148,7 @@ export interface JoinSplitWitness {
   surplusP: bigint;
 }
 
-function pathFor(tree: IncrementalMerkleTree, position: number) {
+function pathFor(tree: NoteTreeView, position: number) {
   if (!Number.isInteger(position) || position < 0 || position >= 2 ** tree.depth) {
     throw new RangeError(`position must be an integer below 2^${tree.depth}`);
   }

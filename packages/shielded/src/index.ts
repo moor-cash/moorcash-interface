@@ -47,7 +47,16 @@ export {
 } from './keys';
 export type { PaymentAddress, ShieldedKeys, ViewingKeys } from './keys';
 export { noteFinder, workerNoteFinder } from './note-finder';
-export type { FinderRequest, FinderResponse, FinderWorker, NoteFinder } from './note-finder';
+export type {
+  FinderRequest,
+  FinderResponse,
+  FinderWorker,
+  FoundPage,
+  NoteFinder,
+} from './note-finder';
+export { NoteTree } from './note-tree';
+export { loadScanKernel } from './scan-kernel';
+export type { ScanKernel } from './scan-kernel';
 export { inTurns } from './pace';
 export { encodeProof, releaseProver, snarkjsProver, stringifyInput, workerProver } from './proof';
 export type {
@@ -182,5 +191,6 @@ export { WithdrawalLog } from './withdrawal-log';
 export type { LoggedWithdrawal } from './withdrawal-log';
 export { receiptWitness, witnessedSource } from './witness';
 export type { Witness } from './witness';
-export { packEvents, unpackEvents } from './packed';
-export type { PackedHistory } from './packed';
+export { packHistory } from './packed';
+export { packEvents, unpackEvents } from './pool-page';
+export type { PackedPart } from './packed';

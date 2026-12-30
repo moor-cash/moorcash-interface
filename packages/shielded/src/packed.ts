@@ -1,34 +1,60 @@
-import { bytesToHex, hexToBytes, isHex } from 'viem';
+import { TREE_DEPTH } from '@moor/circuits';
 
+import { fieldBytes } from './field-bytes';
+import { NoteTree, nodesOver } from './note-tree';
+import { isOutput, packEvents } from './pool-page';
+import { slowKernel } from './scan-kernel';
+import type { ScanKernel } from './scan-kernel';
 import type { PoolEvent } from './scanner';
 
-/** A pool's first events as they come with the app, so that a node is asked only for what followed them. */
-export interface PackedHistory {
-  /** The last block they cover. */
+/** Whole blocks of a pool that come with the app, following the ones before them. */
+export interface PackedPart {
+  /** The last block it covers. */
   to: bigint;
-  /** The leaves the pool had by then. */
+  /** The leaves the pool had by then, and the root of its tree. */
   leaves: number;
-  /** The events from `from` on, or from before it. */
-  load(from: bigint): Promise<PoolEvent[]>;
+  root: bigint;
+  /** Its events (pool-page.ts). */
+  load: () => Promise<Uint8Array>;
 }
 
-const BYTES = 'bytes:';
-const BIG = /^\d+n$/;
+/** Outputs after which a part ends with its block: about 500 transactions, a megabyte. */
+const PART_OUTPUTS = 2_560;
 
-/** Events as text. Everything in them is public. */
-export const packEvents = (events: readonly PoolEvent[]): string =>
-  JSON.stringify(events, (_key, value: unknown) => {
-    if (typeof value === 'bigint') return `${value}n`;
-    return value instanceof Uint8Array ? `${BYTES}${bytesToHex(value)}` : value;
+/**
+ * Cuts a pool's history from its first block into parts. A longer history has the same parts but for the last one, so
+ * what someone has of them already stays good.
+ */
+export async function packHistory(
+  events: readonly PoolEvent[],
+  to: bigint,
+  kernel: ScanKernel = slowKernel,
+  partOutputs = PART_OUTPUTS,
+): Promise<(Omit<PackedPart, 'load'> & { bytes: Uint8Array })[]> {
+  const cuts: PoolEvent[][] = [[]];
+  let outputs = 0;
+  events.forEach((event, i) => {
+    if (outputs >= partOutputs && event.blockNumber !== events[i - 1]!.blockNumber) {
+      cuts.push([]);
+      outputs = 0;
+    }
+    cuts.at(-1)!.push(event);
+    if (isOutput(event)) outputs++;
   });
-
-export function unpackEvents(text: string): PoolEvent[] {
-  const events: unknown = JSON.parse(text, (_key, value: unknown) => {
-    if (typeof value !== 'string') return value;
-    if (BIG.test(value)) return BigInt(value.slice(0, -1));
-    const bytes = value.startsWith(BYTES) ? value.slice(BYTES.length) : '';
-    return isHex(bytes) ? hexToBytes(bytes) : value;
-  });
-  if (!Array.isArray(events)) throw new Error('This text is not a packed history.');
-  return events as PoolEvent[];
+  const tree = new NoteTree();
+  const parts = [];
+  for (const [i, cut] of cuts.entries()) {
+    const leaves = fieldBytes(cut.filter(isOutput).map(({ commitment }) => commitment));
+    const nodes = await nodesOver(tree.size, leaves, TREE_DEPTH, (l, row) =>
+      kernel.parents(l, row),
+    );
+    tree.append({ leaves, nodes });
+    parts.push({
+      to: i === cuts.length - 1 ? to : cut.at(-1)!.blockNumber,
+      leaves: tree.size,
+      root: tree.root,
+      bytes: packEvents(cut),
+    });
+  }
+  return parts;
 }

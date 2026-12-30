@@ -112,6 +112,7 @@ import { loadKeyRoot, saveKeyRoot } from './keyRootSession';
 import { lookOut } from './lookOut';
 import { mainAddressOf, mainDiversifierOf } from './mainAddress';
 import { networkOf, takeHistory, type PoolHistory } from './poolHistory';
+import { scanKernel } from './scanKernel';
 
 /**
  * The Moor engine for one deployed pool (poolChains.ts): keys from a wallet signature, a scanner over the pool's
@@ -318,8 +319,8 @@ export type LocalRelay = {
  */
 const TEST_FEE = 3000;
 
-/** Threads that look for the account's notes in a long scan; one is left for the page. */
-const NOTE_WORKERS = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1));
+/** Threads that look for the account's notes in a long scan; one is left for the page. A short one starts fewer. */
+const NOTE_WORKERS = Math.max(1, Math.min(8, (navigator.hardwareConcurrency || 2) - 1));
 
 /** How long to wait for the scanner to see a transaction: normally seconds (poolChains.ts), longer when blocks are late. */
 const SEEN_TIMEOUT_MS = 300_000;
@@ -482,7 +483,8 @@ export async function openLocalPool(
   const notes = workerNoteFinder({
     spawn: () => new Worker(new URL('./notes.worker.ts', import.meta.url), { type: 'module' }),
     workers: NOTE_WORKERS,
-    ivk: keys.ivk,
+    keys,
+    loadKernel: scanKernel,
   });
   // Until it is open, the opening itself starts over; after that, whoever shows its figures has to take them down.
   let doubtful: boolean;

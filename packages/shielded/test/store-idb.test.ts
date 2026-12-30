@@ -15,6 +15,7 @@ import {
   newPaymentAddress,
 } from '../src/index';
 import type { ShieldedKeys } from '../src/index';
+import { fieldBytes } from '../src/field-bytes';
 import {
   DAI,
   FakeChain,
@@ -263,7 +264,7 @@ describe('IndexedDbStore', () => {
       };
       req.onerror = () => reject(req.error ?? new Error('IndexedDB request failed'));
     });
-    expect(STORE_SCHEMA_VERSION).toBe(7);
+    expect(STORE_SCHEMA_VERSION).toBe(8);
     const store = await open(indexedDB);
     expect(await store.load()).toBeUndefined();
     expect(await store.loadHolds()).toEqual(new Map());
@@ -307,7 +308,9 @@ describe('IndexedDbStore', () => {
     // The same records under schema version 4, which kept the spent set as bare ids.
     const from = await openAt(indexedDB, store.name);
     const older = new IDBFactory();
-    const stores = [...from.objectStoreNames].filter((name) => name !== 'transfers');
+    const stores = [...from.objectStoreNames].filter(
+      (name) => name !== 'transfers' && name !== 'nodes',
+    );
     const to = await openAt(older, store.name, 4, stores);
     for (const name of stores) {
       const read = from.transaction(name).objectStore(name);
@@ -334,7 +337,10 @@ describe('IndexedDbStore', () => {
     expect(again.notes({ includeSpent: true })).toEqual(scanner.notes({ includeSpent: true }));
   });
 
-  it('reads again what an earlier version saved on the word of one node, and keeps its holds', async () => {
+  it.each([
+    ['on the word of one node', 6],
+    ['without the nodes of its tree', 7],
+  ])('reads again what an earlier version saved %s, and keeps its holds', async (_why, version) => {
     const indexedDB = new IDBFactory();
     const { store } = await scenario(indexedDB);
     const holds = new Map([[7n, 1_900_000_000n]]);
@@ -342,8 +348,8 @@ describe('IndexedDbStore', () => {
     store.close();
     const from = await openAt(indexedDB, store.name);
     const older = new IDBFactory();
-    const stores = [...from.objectStoreNames];
-    const to = await openAt(older, store.name, 6, stores);
+    const stores = [...from.objectStoreNames].filter((name) => name !== 'nodes');
+    const to = await openAt(older, store.name, version, stores);
     for (const name of stores) {
       const read = from.transaction(name).objectStore(name);
       const [ids, records] = await Promise.all([done(read.getAllKeys()), done(read.getAll())]);
@@ -461,7 +467,8 @@ describe('IndexedDbStore', () => {
     await expect(
       tabB.apply({
         nextBlock: 1n,
-        leaves: [],
+        leaves: new Uint8Array(),
+        nodes: new Uint8Array(),
         notes: [],
         spent: [],
         sent: [],
@@ -485,8 +492,10 @@ describe('IndexedDbStore', () => {
 
     const reopened = await open(indexedDB);
     const state = await reopened.load();
-    expect(state?.leaves).toEqual(
-      pool.log.flatMap((e) => (e.type === 'commitment' ? [e.commitment] : [])),
+    expect(Buffer.concat(state!.tree.map(({ leaves }) => leaves))).toEqual(
+      Buffer.from(
+        fieldBytes(pool.log.flatMap((e) => (e.type === 'commitment' ? [e.commitment] : []))),
+      ),
     );
     expect((await scanWith(reopened)).balance(usdcAsset)).toBe(15n);
   });
