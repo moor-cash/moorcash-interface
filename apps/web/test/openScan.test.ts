@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { StoreConflictError, deriveShieldedKeys, evmChain } from '@moor/shielded';
 import type * as Shielded from '@moor/shielded';
-import type { ScannerOptions } from '@moor/shielded';
+import type { ScannerOptions, ScanState } from '@moor/shielded';
 import type { PoolChain } from '../src/lib/poolChains';
 import type { PoolHistory } from '../src/private/poolHistory';
 import { openScan } from '../src/private/openScan';
@@ -17,26 +17,34 @@ const { opened, deleted, trouble, failing, stored, tree } = vi.hoisted(() => ({
   /** The same for the first scan. */
   failing: [] as Error[],
 }));
-vi.mock('@moor/shielded', async (original) => ({
-  ...(await original<typeof Shielded>()),
-  IndexedDbStore: {
-    open: () => {
-      const error = trouble.shift();
-      if (error) return Promise.reject(error);
-      const memory = { loadSaved: () => Promise.resolve(0), saveSaved: () => Promise.resolve() };
-      return Promise.resolve({ ...memory, close: () => undefined, ...stored });
+const saves = vi.hoisted(() => ({ answer: undefined as (() => Promise<unknown>) | undefined }));
+vi.mock('@moor/shielded', async (original) => {
+  const real = await original<typeof Shielded>();
+  return {
+    ...real,
+    saveKeeper: (...of: Parameters<typeof real.saveKeeper>) => ({
+      ...real.saveKeeper(...of),
+      ...(saves.answer && { saved: saves.answer }),
+    }),
+    IndexedDbStore: {
+      open: () => {
+        const error = trouble.shift();
+        if (error) return Promise.reject(error);
+        const memory = { loadSaved: () => Promise.resolve(0), saveSaved: () => Promise.resolve() };
+        return Promise.resolve({ ...memory, close: () => undefined, ...stored });
+      },
+      delete: (options: unknown) => Promise.resolve(void deleted.push(options)),
     },
-    delete: (options: unknown) => Promise.resolve(void deleted.push(options)),
-  },
-  Scanner: {
-    open: (options: ScannerOptions) => {
-      opened.push(options);
-      const error = failing.shift();
-      const sync = () => (error ? Promise.reject(error) : Promise.resolve({}));
-      return Promise.resolve({ sync, tree });
+    Scanner: {
+      open: (options: ScannerOptions) => {
+        opened.push(options);
+        const error = failing.shift();
+        const sync = () => (error ? Promise.reject(error) : Promise.resolve({}));
+        return Promise.resolve({ sync, tree });
+      },
     },
-  },
-}));
+  };
+});
 
 const POOL = `0x${'11'.repeat(20)}` as const;
 const RPC = 'https://node.test';
@@ -46,7 +54,7 @@ const chain = { chainId: 4_663, rpc: RPC, pool: POOL, sync } as unknown as PoolC
 const notes = { find: vi.fn(), search: vi.fn(), work: vi.fn(), close: vi.fn() };
 
 const onDoubt = vi.fn();
-const open = (of: Partial<PoolChain> = {}, rpcUrl = RPC) =>
+const open = (of: Partial<PoolChain> = {}, rpcUrl = RPC, onSaved?: (state: ScanState) => void) =>
   openScan({
     keys,
     domain: 1n,
@@ -56,6 +64,7 @@ const open = (of: Partial<PoolChain> = {}, rpcUrl = RPC) =>
     chain: { ...chain, ...of },
     rpcUrl,
     onDoubt,
+    ...(onSaved && { onSaved }),
   });
 
 beforeEach(() => {
@@ -105,6 +114,24 @@ describe('the server a large pool is read with', () => {
     expect(await list?.source.head()).toBeUndefined();
     expect(await list?.saved?.()).toBeNull();
     expect(asked).toEqual(['https://sync.test/v1/4663/head', 'https://sync.test/v1/saves/open']);
+  });
+
+  it('passes a save on to look at, and nothing where there is none or none can be read', async () => {
+    const onSaved = vi.fn();
+    const answer = vi.fn<() => Promise<unknown>>();
+    saves.answer = answer;
+    await open({}, RPC, onSaved);
+    saves.answer = undefined;
+    const { saved } = opened[0]!.list!;
+    for (const none of [null, undefined]) {
+      answer.mockResolvedValueOnce(none);
+      expect(await saved!()).toBe(none);
+    }
+    expect(onSaved).not.toHaveBeenCalled();
+    const state = { nextBlock: 9n };
+    answer.mockResolvedValueOnce(state);
+    expect(await saved!()).toBe(state);
+    expect(onSaved).toHaveBeenCalledExactlyOnceWith(state);
   });
 
   it('gets a save without the store taking over what another tab wrote', async () => {
