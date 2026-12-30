@@ -159,6 +159,12 @@ describe('transaction builder', () => {
     expect(tx.spends).toHaveLength(0);
   });
 
+  it('makes a deposit before the scan is done, over any root the pool has had', async () => {
+    const root = 77n;
+    const tx = await (await builder()).deposit({ token: USDC, amount: 25_000_000n, root });
+    expect(decode(tx.data)[0].root).toBe(root);
+  });
+
   it('takes the 0.15% deposit fee from the amount entered: the sender pays E, the note holds E - fee', async () => {
     const tx = await (await builder()).deposit({ token: USDC, amount: 25_000_000n });
     expect(tx.fees.moorFee).toBe(37_500n);

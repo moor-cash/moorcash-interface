@@ -54,6 +54,7 @@ import type { PaymentAddress, ShieldedKeys } from './keys';
 import { markKindOf, withMarks } from './marks';
 import { encodeProof } from './proof';
 import type { Prover } from './proof';
+import { NoteTree } from './note-tree';
 import { SURPLUS_OUTPUT_INDEX } from './scanner';
 import type { Scanner } from './scanner';
 import type { Holds, OwnedNote } from './store';
@@ -280,6 +281,15 @@ export interface BuildOptions {
   ahead?: { signal?: AbortSignal };
 }
 
+/** A tree nothing is known of but its root. The notes a deposit seems to spend are worth nothing and in no tree. */
+function treeWithRoot(root: bigint): JoinSplitRequest['tree'] {
+  const { depth, zeros } = new NoteTree();
+  const path = () => {
+    throw new Error('nothing is known of this tree but its root');
+  };
+  return { depth, size: 0, zeros, root, path };
+}
+
 interface Plan extends BuildOptions {
   kind: PreparedTransaction['kind'];
   assetId: bigint;
@@ -299,6 +309,8 @@ interface Plan extends BuildOptions {
    * note included, was chosen with a label the set holds.
    */
   associationSet?: IncrementalMerkleTree;
+  /** Instead of the scanner's, for a transaction that spends nothing. */
+  root?: bigint;
 }
 
 export interface TransactionBuilderOptions {
@@ -359,6 +371,8 @@ export class TransactionBuilder {
     amount: bigint;
     memo?: Uint8Array;
     ahead?: BuildOptions['ahead'];
+    /** Any root the pool has had. A deposit spends nothing, so it need not wait for the scan to have one. */
+    root?: bigint;
   }): Promise<PreparedTransaction> {
     const token = getAddress(params.token);
     assertAmount(params.amount);
@@ -377,6 +391,7 @@ export class TransactionBuilder {
         token: addressInt(token),
       },
       ...(params.ahead && { ahead: params.ahead }),
+      ...(params.root !== undefined && { root: params.root }),
     });
   }
 
@@ -1031,7 +1046,7 @@ export class TransactionBuilder {
 
     const witness = buildJoinSplit({
       domain: pool.domain,
-      tree: scanner.tree,
+      tree: plan.root === undefined ? scanner.tree : treeWithRoot(plan.root),
       key: keys.spending,
       assetId: plan.assetId,
       assetOut,
