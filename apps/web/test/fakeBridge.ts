@@ -38,6 +38,8 @@ import type { Route } from '../src/private/route';
 /** A chain with the order contract, the bridge's server and its program on Solana, for the engine that swaps to Solana. */
 export const at = (n: number) => getAddress(`0x${n.toString(16).padStart(40, '0')}`);
 export const [CONTRACT, WETH, USDG, DAI, DLN] = [at(0xc0), at(0xe1), at(0x5d), at(0xda), at(0xd1)];
+/** The wallet that is connected. */
+export const SENDER = at(0x5e);
 export const SOL = '1'.repeat(32);
 export const WALLET = 'EbURwgNnEFsdy5CBWpuDKD4jmZAAJBT9YiuCKh1sbqhs';
 export const HASH: Hex = `0x${'77'.repeat(32)}`;
@@ -224,6 +226,7 @@ export function setup({
         return Promise.resolve({ data: DEPOSIT, extData: { deadline: 99n } });
       },
       release: () => undefined,
+      relayedUntil: () => BigInt(Math.floor(Date.now() / 1000) + 600),
     } as never,
     tokenAddress: (t) => TOKENS()[t]!.address,
     tokenOf: (a) => Object.entries(TOKENS()).find(([, t]) => t.address === a)?.[0] ?? null,
@@ -242,10 +245,13 @@ export function setup({
     firstFee: () => accepted,
     wayOf: () => ({ relay: null, wallet: null }),
     beforePaying: () => Promise.resolve(),
-    callFromWallet: () => (call) => {
-      sent.push(call);
-      return Promise.resolve(HASH);
-    },
+    callFromWallet: () => ({
+      account: SENDER,
+      send: (call) => {
+        sent.push(call);
+        return Promise.resolve(HASH);
+      },
+    }),
     confirmed: () => {
       const terms = made.at(-1)!;
       const account = solanaOrderAddress(orders, terms);

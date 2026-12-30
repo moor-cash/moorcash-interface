@@ -6,6 +6,7 @@ import {
   getAddress,
   keccak256,
   numberToHex,
+  recoverAddress,
   toHex,
   zeroAddress,
 } from 'viem';
@@ -56,6 +57,7 @@ const params: SolanaOrderParams = {
   takeToken: SOL_MINT,
   minTake: 6_000_000n,
   receiver: `0x${'5a'.repeat(32)}`,
+  deadline: 1_800_000_000n,
 };
 const padded = (memos: Uint8Array[]) =>
   memos.map((memo) => {
@@ -69,8 +71,10 @@ describe('the wallet and the contract', () => {
   const CHAIN_ID = 84_532;
   const STABLE = getAddress('0xfCd11287d18E31dE3E003a4DA27397b943510cBf');
   const WRAPPED = getAddress('0x08BCb022491380dEa9442B9B708bD27223906af6');
-  const ACCOUNT = '0xf1772ce938BC656E6A91e84DffdbFc844f098366';
-  const REFUND_CALL = '0x12ca61639732e1922356a52ef7ccfcd1a32bc56a02979757af3fae45ef94ff98';
+  const ACCOUNT = '0x564229B1c43AB222320817D433511d771869e838';
+  const REFUND_TO_POOL = '0x6afdee515cc5acd4a3cd5e3e12e285e6e47bddbd580194658a5fa71fa8867836';
+  const FEE_TO = getAddress('0x00000000000000000000000000000000000000fe');
+  const UNTIL = 3_601n;
   const BRIDGE_FEE = 10n ** 15n;
   const there = { ...orders, wrappedNative: WRAPPED, stable: STABLE };
   const noted: NotedOrder = {
@@ -87,7 +91,8 @@ describe('the wallet and the contract', () => {
     nativeHops: numberToHex(500, { size: 3 }),
     stableHops: '0x',
   };
-  const terms = solanaOrderTerms(noted, there, alice.spending);
+  // The contract's own salt has no time limit in it, so that is given here.
+  const terms = { ...solanaOrderTerms(noted, there, alice.spending), deadline: UNTIL };
   const ciphertexts = [0n, 1n, 2n, 3n, 4n].map((i) =>
     encodePacked(['string', 'uint256'], ['note ', i]),
   );
@@ -116,7 +121,7 @@ describe('the wallet and the contract', () => {
         relayerFee: 0n,
         refund: 0n,
         moorFee: 1_488_000n,
-        deadline: 3_601n,
+        deadline: UNTIL,
         token: STABLE,
         ciphertextHashes: ciphertexts.map((c) => keccak256(c)) as never,
         swapDataHash: `0x${'00'.repeat(32)}`,
@@ -124,9 +129,7 @@ describe('the wallet and the contract', () => {
       ciphertexts as never,
     ],
   });
-  const refund = (
-    change: { chainId?: number; contract?: Address; terms?: SolanaOrderTerms } = {},
-  ) =>
+  const refund = (change: Partial<Parameters<typeof solanaOrderRefund>[0]> = {}) =>
     solanaOrderRefund({
       chainId: CHAIN_ID,
       contract: CONTRACT,
@@ -134,37 +137,40 @@ describe('the wallet and the contract', () => {
       spending: alice.spending,
       tx: { data: deposit },
       fee: BRIDGE_FEE,
-      deadline: 3_601n,
+      feeTo: FEE_TO,
+      deadline: UNTIL,
       ...change,
     });
 
+  const signatureOf = async (change?: Parameters<typeof refund>[0]) => {
+    const { data } = await refund(change);
+    const { functionName, args } = decodeFunctionData({ abi: moorSolanaOrdersAbi, data });
+    if (functionName !== 'refundToPool') throw new Error('not a refund');
+    return args[7];
+  };
+
   it('agree on the address the money waits at', () => {
     expect(solanaOrderId(terms)).toBe(
-      '0xfba2c853d1983289312eb1ee827f594e5af6409d0231f513e1d1e8611e657d4b',
+      '0x82b9261d61ea22c3050eae7e7653d83bbd6ec092608c3ae1f1f4065c3f55c939',
     );
     expect(solanaOrderAddress(there, terms)).toBe(ACCOUNT);
   });
 
-  it('agree on the call that brings it back', async () => {
-    expect(keccak256((await refund()).data)).toBe(REFUND_CALL);
+  it('agree on what is signed to bring it back', async () => {
+    const signature = await signatureOf();
+    expect(await recoverAddress({ hash: REFUND_TO_POOL, signature })).toBe(terms.refundKey);
   });
 
-  it('have no signature in common with another chain, contract or order', async () => {
-    const signed = async (change: Parameters<typeof refund>[0]) => {
-      const { args } = decodeFunctionData({
-        abi: moorSolanaOrdersAbi,
-        data: (await refund(change)).data,
-      });
-      return (args as readonly unknown[] | undefined)?.[6];
-    };
+  it('have no signature in common with another chain, contract, order or sender', async () => {
     const other = { ...terms, minTake: terms.minTake - 1n };
     const all = await Promise.all([
-      signed({}),
-      signed({ chainId: 8_453 }),
-      signed({ contract: DAI }),
-      signed({ terms: other }),
+      signatureOf({}),
+      signatureOf({ chainId: 8_453 }),
+      signatureOf({ contract: DAI }),
+      signatureOf({ terms: other }),
+      signatureOf({ feeTo: DAI }),
     ]);
-    expect(new Set(all).size).toBe(4);
+    expect(new Set(all).size).toBe(5);
   });
 });
 

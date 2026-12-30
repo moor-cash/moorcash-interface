@@ -73,6 +73,7 @@ const params: SolanaOrderParams = {
   takeToken: SOL_MINT,
   minTake: 6_000_000n,
   receiver: WALLET,
+  deadline: 1_800_000_000n,
 };
 const { feeSale: _sale, ...asItIs } = params;
 const { stablePath: _path, ...unsold } = params;
@@ -113,6 +114,19 @@ describe('the terms of an order', () => {
     );
   });
 
+  it('say until when the order can be placed, without a byte more in the memos', () => {
+    const terms = newSolanaOrder(params);
+    expect(terms.deadline).toBe(params.deadline);
+    const later = newSolanaOrder({ ...params, deadline: params.deadline + 1n });
+    expect(solanaOrderMemos(CONTRACT, later)).toHaveLength(
+      solanaOrderMemos(CONTRACT, terms).length,
+    );
+    const noted = parseSolanaOrderMemos(padded(solanaOrderMemos(CONTRACT, later)))!;
+    expect(solanaOrderTerms(noted, orders, alice.spending).deadline).toBe(later.deadline);
+    // Two orders of the same moment still have nothing in common.
+    expect(newSolanaOrder(params).salt.slice(0, 50)).not.toBe(terms.salt.slice(0, 50));
+  });
+
   it('has keys of its own that only the spending key gives', () => {
     const [a, b] = [newSolanaOrder(params), newSolanaOrder(params)];
     expect(a.orderKey).not.toBe(b.orderKey);
@@ -136,6 +150,8 @@ describe('the terms of an order', () => {
     refused({ feeSale: { sold: params.paidOut, path: route(DAI, WETH) } }).toThrow('not cover');
     refused({ minStable: 0n }).toThrow('least amount');
     refused({ minTake: 1n << 64n }).toThrow('more than a Solana amount');
+    refused({ deadline: 0n }).toThrow('time limit');
+    refused({ deadline: 1n << 40n }).toThrow('time limit');
   });
 });
 
@@ -151,6 +167,7 @@ describe('putting the money back', () => {
       spending: alice.spending,
       tx,
       fee: 7n,
+      feeTo: WETH,
       deadline: 2_000n,
     });
     expect(refund.to).toBe(CONTRACT);
@@ -159,8 +176,8 @@ describe('putting the money back', () => {
       data: refund.data,
     });
     if (functionName !== 'refundToPool') throw new Error('not a refund');
-    const [sentTerms, txn, ext, , fee, deadline, signature] = args;
-    expect([sentTerms.salt, fee, deadline]).toEqual([terms.salt, 7n, 2_000n]);
+    const [sentTerms, txn, ext, , fee, feeTo, deadline, signature] = args;
+    expect([sentTerms.salt, fee, feeTo, deadline]).toEqual([terms.salt, 7n, WETH, 2_000n]);
     expect(txn.commitments).toEqual(tx.commitments);
     expect(ext.extAmount).toBe(tx.extData.extAmount);
     expect(size(signature)).toBe(65);
@@ -172,6 +189,7 @@ describe('putting the money back', () => {
         spending: alice.spending,
         tx: { data: '0x12345678' },
         fee: 0n,
+        feeTo: WETH,
         deadline: 1n,
       }),
     ).rejects.toThrow();

@@ -1314,6 +1314,11 @@ export class TransactionBuilder {
     this.options.onHoldsChange?.(this.holds);
   }
 
+  /** How long a withdrawal made now for a relayer would be good. */
+  relayedUntil(): bigint {
+    return this.deadline(RELAYED_SECONDS);
+  }
+
   private deadline(seconds: bigint): bigint {
     const { validFor } = this.options;
     if (validFor !== undefined) return this.now() + validFor;

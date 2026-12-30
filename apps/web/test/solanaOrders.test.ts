@@ -7,6 +7,7 @@ import { roughly, settledOrders } from '../src/private/solanaOrders';
 import {
   ETH,
   HASH,
+  SENDER,
   SOL,
   USDG,
   asked,
@@ -23,7 +24,10 @@ const BRIDGE_FEE = 10n ** 15n;
 const amounts = () => asked.map((url) => BigInt(url.searchParams.get('srcChainTokenInAmount')!));
 
 beforeEach(resetBridge);
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 describe('a swap to Solana', () => {
   it('takes every fee out of ETH and asks the bridge about a rounded amount only', async () => {
@@ -115,10 +119,10 @@ describe('money that did not arrive', () => {
   });
 
   const swap = async (s: ReturnType<typeof setup>) => s.swap(await s.quote());
-  /** The native coin a refund gives its sender. */
+  /** The native coin a refund pays, and to whom. */
   const feeOf = (s: ReturnType<typeof setup>) => {
     const call = decodeFunctionData({ abi: moorSolanaOrdersAbi, data: s.sent[0]!.data });
-    return call.functionName === 'refundToPool' ? call.args[4] : undefined;
+    return call.functionName === 'refundToPool' ? call.args.slice(4, 6) : undefined;
   };
 
   it('puts back what the order gave, not the bridge fee that came back beside it', async () => {
@@ -131,7 +135,8 @@ describe('money that did not arrive', () => {
     ]);
     await s.engine.takeBack(id, () => undefined);
     expect(s.deposits).toEqual([{ token: USDG, amount: 2_990_000_000n }]);
-    expect(feeOf(s)).toBe(BRIDGE_FEE);
+    // Named in the signature, so nobody gains by sending a copy of it first.
+    expect(feeOf(s)).toEqual([BRIDGE_FEE, SENDER]);
     expect(s.engine.endOf(id)).toBe('back');
   });
 
@@ -139,10 +144,21 @@ describe('money that did not arrive', () => {
     const s = setup({ placed: false });
     await swap(s);
     const id = s.later({ native: ETH, usdg: 1n });
-    expect(await s.engine.open()).toMatchObject([{ id, state: 'waiting' }]);
+    expect(await s.engine.open()).toMatchObject([{ id, state: 'waiting', overdue: false }]);
     await s.engine.takeBack(id, () => undefined);
     expect(s.deposits).toEqual([{ token: zeroAddress, amount: ETH }]);
-    expect(feeOf(s)).toBe(0n);
+    expect(feeOf(s)).toEqual([0n, SENDER]);
+  });
+
+  it('can be started again only while its price is still meant', async () => {
+    const s = setup({ placed: false });
+    await swap(s);
+    const id = s.later({ native: ETH });
+    await s.engine.place(id, () => undefined);
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 601_000 });
+    expect(await s.engine.open()).toMatchObject([{ id, state: 'waiting', overdue: true }]);
+    await expect(s.engine.place(id, () => undefined)).rejects.toThrow('Take the money back');
+    expect(s.sent).toHaveLength(1);
   });
 
   it('is not listed once it is gone, and is again if a slow node had missed it', async () => {

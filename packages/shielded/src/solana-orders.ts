@@ -63,6 +63,9 @@ export interface SolanaOrderTerms {
   orderKey: SolanaKey;
   /** Signs where money at the one-time address goes. */
   refundKey: Address;
+  /** The last second in which the order can be placed, as Unix time. Later only the refund key moves what is there. */
+  deadline: bigint;
+  /** Random but for its last bytes, which repeat the deadline: `saltFor`. */
   salt: Hex;
 }
 
@@ -82,6 +85,7 @@ const TERMS_TYPE = [
       { name: 'receiver', type: 'bytes32' },
       { name: 'orderKey', type: 'bytes32' },
       { name: 'refundKey', type: 'address' },
+      { name: 'deadline', type: 'uint256' },
       { name: 'salt', type: 'bytes32' },
     ],
   },
@@ -89,6 +93,7 @@ const TERMS_TYPE = [
 
 const SECP256K1_N = 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n;
 const SALT_BYTES = 32;
+const DEADLINE_BYTES = 5;
 const ADDRESS_BYTES = 20;
 /** A 20-byte token, a 3-byte hop field and a 20-byte token. */
 const MIN_PATH_BYTES = 43;
@@ -129,6 +134,22 @@ export const solanaOrderSignature = (
   message: Uint8Array,
 ): Uint8Array => ed25519.sign(message, solanaOrderKeys(spending, salt).orderSecret);
 
+/**
+ * A salt with the deadline in it. The memos have to give the deadline back, and every byte there is one less for the
+ * routes. The 27 random bytes left are far more than it takes to keep two orders apart and an address unguessable.
+ */
+function saltFor(deadline: bigint): Hex {
+  if (deadline <= 0n || deadline >= 1n << BigInt(8 * DEADLINE_BYTES))
+    throw new RangeError('an order needs a time limit');
+  return toHex(
+    concatBytes(
+      randomBytes(SALT_BYTES - DEADLINE_BYTES),
+      bigIntToBytesBE(deadline, DEADLINE_BYTES),
+    ),
+  );
+}
+const deadlineIn = (salt: Hex) => hexToBigInt(slice(salt, SALT_BYTES - DEADLINE_BYTES));
+
 const paysAsIs = (orders: SolanaOrdersRef, token: Address) =>
   token === zeroAddress || isAddressEqual(token, orders.wrappedNative);
 
@@ -159,6 +180,8 @@ export interface SolanaOrderParams {
   takeToken: SolanaKey;
   minTake: bigint;
   receiver: SolanaKey;
+  /** Unix seconds. The withdrawal's own limit is the natural one: `TransactionBuilder.relayedUntil`. */
+  deadline: bigint;
 }
 
 /** Terms with a fresh random salt and keys of their own, checked by the rules the contract places orders under. */
@@ -184,7 +207,7 @@ export function newSolanaOrder(params: SolanaOrderParams): SolanaOrderTerms {
   if (params.stablePath) {
     checkPath(params.stablePath, native ? orders.wrappedNative : token, orders.stable);
   }
-  const salt = toHex(randomBytes(SALT_BYTES));
+  const salt = saltFor(params.deadline);
   const { orderKey, refundKey } = solanaOrderKeys(params.spending, salt);
   const lower = (path: Hex | undefined) => (path?.toLowerCase() ?? '0x') as Hex;
   return {
@@ -200,13 +223,14 @@ export function newSolanaOrder(params: SolanaOrderParams): SolanaOrderTerms {
     receiver: params.receiver,
     orderKey,
     refundKey,
+    deadline: params.deadline,
     salt,
   };
 }
 
 /**
  * An order's terms as its withdrawal carries them, in the memos of the notes it makes, as withdrawal-memo.ts does. What
- * the account can work out again is left out: the two keys, and the ends of both routes.
+ * the account can work out again is left out: the two keys, the deadline, and the ends of both routes.
  *
  * Each memo is TAG || index << 4 | count || part. The parts joined are:
  *   contract 20 || token 20 || takeToken 32 || receiver 32 || salt 32 ||
@@ -329,6 +353,7 @@ export function solanaOrderTerms(
     stablePath: route(stableHops, orders.stable),
     orderKey,
     refundKey,
+    deadline: deadlineIn(noted.salt),
   };
 }
 
@@ -341,6 +366,7 @@ export function solanaOrderJson(terms: SolanaOrderTerms) {
     soldForNative: terms.soldForNative.toString(),
     minStable: terms.minStable.toString(),
     minTake: terms.minTake.toString(),
+    deadline: terms.deadline.toString(),
   };
 }
 
@@ -349,6 +375,7 @@ const REFUND_TO_POOL = {
     { name: 'terms', type: 'bytes32' },
     { name: 'deposit', type: 'bytes32' },
     { name: 'fee', type: 'uint256' },
+    { name: 'feeTo', type: 'address' },
     { name: 'deadline', type: 'uint256' },
   ],
 } as const;
@@ -364,7 +391,7 @@ const DEPOSIT_TYPE = (() => {
 
 /**
  * The call that puts money waiting at an order's address back into the pool, as the deposit `tx` made for it. Signed by
- * the order's own refund key, so whoever sends it can take no more than `fee` and send the money nowhere else.
+ * the order's own refund key, so whoever sends it can change neither where the money goes nor who is paid `fee`.
  */
 export async function solanaOrderRefund(params: {
   chainId: number;
@@ -372,12 +399,13 @@ export async function solanaOrderRefund(params: {
   terms: SolanaOrderTerms;
   spending: Pick<SpendingKey, 'ask'>;
   tx: Pick<PreparedTransaction, 'data'>;
-  /** Native coin for the sender, out of what waits. */
+  /** Native coin for `feeTo`, out of what waits. */
   fee: bigint;
+  feeTo: Address;
   /** Unix seconds. */
   deadline: bigint;
 }): Promise<{ to: Address; data: Hex }> {
-  const { chainId, contract, terms, fee, deadline } = params;
+  const { chainId, contract, terms, fee, feeTo, deadline } = params;
   const { functionName, args } = decodeFunctionData({ abi: moorPoolAbi, data: params.tx.data });
   if (functionName !== 'transact') throw new Error('only a deposit puts money back');
   const [txn, ext, ciphertexts] = args;
@@ -395,14 +423,14 @@ export async function solanaOrderRefund(params: {
     domain: { name: 'MoorSolanaOrders', version: '1', chainId, verifyingContract: contract },
     types: REFUND_TO_POOL,
     primaryType: 'RefundToPool',
-    message: { terms: solanaOrderId(terms), deposit, fee, deadline },
+    message: { terms: solanaOrderId(terms), deposit, fee, feeTo, deadline },
   });
   return {
     to: contract,
     data: encodeFunctionData({
       abi: moorSolanaOrdersAbi,
       functionName: 'refundToPool',
-      args: [terms, txn, ext, ciphertexts, fee, deadline, signature],
+      args: [terms, txn, ext, ciphertexts, fee, feeTo, deadline, signature],
     }),
   };
 }

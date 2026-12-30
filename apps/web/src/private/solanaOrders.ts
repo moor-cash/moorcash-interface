@@ -134,7 +134,7 @@ export type OpenOrder = {
   /** SOL is a line of ones. */
   mint: string;
   to: string;
-  /** The bridge has had its time, and only the order's own key can end it now. */
+  /** With the bridge, it has had its time and can be cancelled. Never placed, it is too late to place it now. */
   overdue?: boolean;
   hash?: string;
   /** What came back, which is the stablecoin the order was paid in and not the token sold. */
@@ -221,11 +221,10 @@ export function solanaOrdering<Wallet>({
     way: Way<Wallet>,
   ) => Promise<void>;
   /** Takes the wallet connected at the press, and gives what sends a call from it and waits for it. */
-  callFromWallet: () => (
-    call: { to: Address; data: Hex },
-    what: string,
-    progress: Progress,
-  ) => Promise<Hex>;
+  callFromWallet: () => {
+    account: Address;
+    send: (call: { to: Address; data: Hex }, what: string, progress: Progress) => Promise<Hex>;
+  };
   confirmed: (hash: Hex) => ReturnType<PublicClient['getTransactionReceipt']>;
   isClosed: () => boolean;
 }) {
@@ -395,6 +394,7 @@ export function solanaOrdering<Wallet>({
     return /^0x0+$/.test(id) ? null : id;
   };
 
+  const isTooLate = (terms: SolanaOrderTerms) => Date.now() / 1000 > Number(terms.deadline);
   const isOverdue = async ({ time, blockNumber }: Ours) => {
     const placed = time ?? (await read.getBlock({ blockNumber })).timestamp;
     return Date.now() / 1000 - Number(placed) > PATIENCE_SECONDS;
@@ -495,6 +495,7 @@ export function solanaOrdering<Wallet>({
             paidOut: entered - moorFeeOf(entered),
             takeToken: mintKey(mint),
             receiver,
+            deadline: builder.relayedUntil(),
           });
           return builder.withdrawToSolana({ amount: entered, orders, terms: order });
         },
@@ -546,6 +547,7 @@ export function solanaOrdering<Wallet>({
             mint: toBase58(t.order.takeToken),
             to: toBase58(t.order.receiver),
             ...(state === 'open' && { overdue: await isOverdue(t) }),
+            ...(state === 'waiting' && { overdue: isTooLate(termsOf(t)) }),
             ...(t.transactionHash && { hash: t.transactionHash }),
             ...(back && { back }),
           };
@@ -555,8 +557,12 @@ export function solanaOrdering<Wallet>({
     },
     /** Places an order a relayer left waiting. The wallet that does it is paid the relayer's part. */
     place: async (id: Address, progress: Progress): Promise<Hex> => {
-      const send = callFromWallet();
+      const { send } = callFromWallet();
       const terms = termsOf(find(id));
+      if (isTooLate(terms))
+        throw new NotPossibleError(
+          'The price of this swap is no longer current. Take the money back.',
+        );
       const call = { abi: moorSolanaOrdersAbi, functionName: 'place', args: [terms] } as const;
       await read.simulateContract({ address: orders.address, ...call }).catch((e: unknown) => {
         throw new Error('The price moved too far for this swap. Take the money back instead.', {
@@ -586,12 +592,12 @@ export function solanaOrdering<Wallet>({
     },
     /** Puts the money of an order that was never placed, or came back, into the private balance again. */
     takeBack: async (id: Address, progress: Progress): Promise<Hex> => {
-      const send = callFromWallet();
+      const { account, send } = callFromWallet();
       const found = find(id);
       const terms: SolanaOrderTerms = termsOf(found);
       const { token, amount } = await waitsAt(found, (await placedId(found)) !== null);
       if (amount === 0n) throw new Error('This money is no longer waiting.');
-      // The bridge gives its fixed fee back as the native coin. Next to a token it can only go to the sender.
+      // The bridge gives its fixed fee back as the native coin. Next to a token it goes to the sender.
       const fee = token === zeroAddress ? 0n : await heldAt(zeroAddress, id);
       const tx = await builder.deposit({ token, amount });
       try {
@@ -602,6 +608,7 @@ export function solanaOrdering<Wallet>({
           spending: keys.spending,
           tx,
           fee,
+          feeTo: account,
           deadline: tx.extData.deadline,
         });
         const hash = await send(call, 'The refund', progress);

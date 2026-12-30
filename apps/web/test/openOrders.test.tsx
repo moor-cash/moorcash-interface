@@ -51,6 +51,14 @@ describe('an order the user’s own wallet has to finish', () => {
     expect(document.body.textContent).toContain('anyone can see it’s the one behind this swap');
   });
 
+  it('cannot be started again once its price is out of date', () => {
+    show({ state: 'waiting', overdue: true });
+    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual([
+      'Take the money back',
+    ]);
+    expect(document.body.textContent).toContain('didn’t start in time');
+  });
+
   it('is cancelled from the Solana wallet that is connected', async () => {
     await connectSolana(solanaTestWallet);
     show({ state: 'open', overdue: true });

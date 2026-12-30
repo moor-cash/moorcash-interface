@@ -1192,7 +1192,7 @@ export async function openLocalPool(
   /** One call from the wallet connected now, of a contract that lets anyone make it. */
   const callFromWallet = () => {
     const { provider, account, wallet, ready } = paying();
-    return async (call: { to: Address; data: Hex }, what: string, progress: Progress) => {
+    const send = async (call: { to: Address; data: Hex }, what: string, progress: Progress) => {
       progress('Confirm in your wallet');
       await ready();
       const hash = await sendFrom(provider, account, true, (from) =>
@@ -1204,6 +1204,7 @@ export async function openLocalPool(
       await sendOwn.confirm(hash, what, progress);
       return hash;
     };
+    return { account, send };
   };
 
   /** Swaps to Solana, where this chain has the contract for them; loaded only then. */
