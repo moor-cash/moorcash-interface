@@ -330,8 +330,12 @@ describe('the networks that add up on one page', () => {
     expect(ids('solana', solana(101), local)).toEqual([...four, 'solana']);
   });
 
-  it('take play money in only while the app is on a network of it', () => {
-    expect(ids('robinhood', solana(104), local)).toEqual(four);
+  it('count Solana beside the others wherever the app is, so a Solana wallet next to an EVM one is never left out', () => {
+    expect(ids('robinhood', solana(103), null)).toEqual([...four, 'solana']);
+  });
+
+  it('take the local test chain in only while the app is on play money', () => {
+    expect(ids('robinhood', solana(104), local)).toEqual([...four, 'solana']);
     expect(ids('local', solana(104), local)).toEqual(['local', ...four, 'solana']);
     expect(ids('solana', solana(104), local)).toEqual(['local', ...four, 'solana']);
     expect(ids('local', null, local)).toEqual(['local', ...four]);

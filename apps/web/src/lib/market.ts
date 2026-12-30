@@ -116,16 +116,12 @@ export const chainOf = (id: ChainId): Chain =>
 
 /**
  * The networks whose money adds up on one page while the app is on `on`: Moor's own, and Solana where it has a pool.
- * Networks of play money only count while the app is on one of them, so they never sit in a real total.
+ * The local test chain only counts while the app is on play money.
  */
 export function countedChains(on: ChainId, solana = SOLANA_CHAIN, local = LOCAL_CHAIN): Chain[] {
   const playSolana = solana !== null && solana.chainId !== SOLANA_MAINNET;
   const playing = on === 'local' || (on === 'solana' && playSolana);
-  return [
-    ...(local && playing ? [LOCAL] : []),
-    ...CHAINS,
-    ...(solana && (playing || !playSolana) ? [SOLANA] : []),
-  ];
+  return [...(local && playing ? [LOCAL] : []), ...CHAINS, ...(solana ? [SOLANA] : [])];
 }
 
 /**

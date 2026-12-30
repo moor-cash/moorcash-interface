@@ -56,7 +56,7 @@ import { useMask, useSession } from '../lib/session';
 import { useAddressName, useNames, usernamesOn } from '../lib/usernames';
 import { usePopover } from '../lib/hooks';
 import { POPOVER, prefersReducedMotion, SPRING, tween, usePhone } from '../lib/motion';
-import { shortHex } from '../lib/address';
+import { shortMoor } from '../lib/address';
 import { avatarStyle } from '../lib/avatar';
 import { useSolanaWallet } from '../lib/solanaWallet';
 import { ChainMark, TokenIcon } from '../components/Logos';
@@ -951,13 +951,16 @@ export function Portfolio({
   onUsername: () => void;
 }) {
   const session = useSession();
-  const { connected, loadAllChains, settings, chain, walletAddress = '', walletShort } = session;
+  const { connected, loadAllChains, settings, chain, walletAddress = '' } = session;
   const { evmAddress } = session;
   const solanaAddress = useSolanaWallet()?.address;
   // The person's own wallets: the one the private balance belongs to and the one beside it.
   const own = [walletAddress, evmAddress, solanaAddress].filter((a) => !!a) as string[];
   // Known only while the private balance is open, like the Moor address it belongs to.
   const mine = useAddressName(chain, (session.unlocked && session.moorAddress) || null);
+  // Like the wallet panel, it keeps an address back until the wallet is known to rebuild the keys to it.
+  const moorAddress =
+    session.unlocked && (session.localPool?.keysChecked() ?? true) ? session.moorAddress : '';
   const names = useNames(chain);
   const canName =
     usernamesOn() &&
@@ -2149,8 +2152,6 @@ export function Portfolio({
     activity: activityView,
   };
 
-  const address = walletShort || (walletAddress ? shortHex(walletAddress) : 'Wallet');
-
   return (
     <section className="pf pfd" data-demo={demo || undefined} aria-label="Portfolio">
       <h1 className="sr-only">Portfolio</h1>
@@ -2180,7 +2181,7 @@ export function Portfolio({
               <span className="pfd__addr">{DEMO_NAME}</span>
             </span>
           ) : (
-            <span className="pfd__who" title={walletAddress}>
+            <span className="pfd__who">
               {mine.state === 'named' && <b className="pfd__username">@{mine.name}</b>}
               {naming && (
                 <span className="pfd__username">
@@ -2194,8 +2195,20 @@ export function Portfolio({
                   {mine.state === 'none' ? 'Add username' : 'Add or show username'}
                 </button>
               )}
-              <span className="pfd__addr">
-                {returning ? <span className="skel pfd__skel-name" /> : address}
+              {/* One Moor wallet can have several public ones, so none of those stands for it here. */}
+              <span
+                className="pfd__addr"
+                title={
+                  moorAddress ? `Moor address on ${chainOf(chain).name}: ${moorAddress}` : undefined
+                }
+              >
+                {returning || (!session.unlocked && session.reopening) ? (
+                  <span className="skel pfd__skel-name" />
+                ) : moorAddress ? (
+                  shortMoor(moorAddress)
+                ) : (
+                  'Moor wallet'
+                )}
               </span>
             </span>
           )}

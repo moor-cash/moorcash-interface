@@ -38,6 +38,9 @@ const session = {
   evmAddress: '0x00000000000000000000000000000000000000a1',
   solanaOwns: false,
   allActivity: [] as Activity[],
+  chain: 'robinhood' as ChainId,
+  moorAddress: '',
+  localPool: null as { keysChecked: () => boolean } | null,
 };
 
 vi.mock('../src/lib/session', () => ({
@@ -198,25 +201,61 @@ describe('portfolio dashboard', () => {
     expect(within(table).getAllByRole('row')).toHaveLength(4);
   });
 
-  it('shows the address, the network filter and the three views', () => {
+  it('shows the network filter and the three views', () => {
     renderPage();
     expect(screen.getByRole('heading', { level: 1, name: 'Portfolio' })).toBeInTheDocument();
-    expect(screen.getByText('0x0000…00a1')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Network: All networks' })).toBeInTheDocument();
     const tabs = screen.getAllByRole('tab');
     expect(tabs.map((t) => t.textContent)).toEqual(['Overview', 'Tokens', 'Activity']);
     expect(tabs[0]).toHaveAttribute('aria-selected', 'true');
   });
 
-  it('puts the username above the wallet, and nothing there without one', () => {
-    name.now = { state: 'named', name: 'linh.tran' };
-    renderPage();
-    const who = document.querySelector('.pfd__who')!;
-    expect([...who.children].map((e) => e.textContent)).toEqual(['@linh.tran', '0x0000…00a1']);
-    name.now = { state: 'none' };
-    cleanup();
-    renderPage();
-    expect(document.querySelector('.pfd__who')).toHaveTextContent(/^0x0000…00a1$/);
+  describe('the wallet at the top', () => {
+    const who = () => document.querySelector('.pfd__who')!;
+    const MOOR = 'moorrh1qqqqqqqqqqqqqqqqqqqqqqqqqq9x4k';
+    beforeEach(() => {
+      name.now = { state: 'none' };
+      Object.assign(session, { unlocked: true, moorAddress: MOOR });
+    });
+    afterEach(() => {
+      Object.assign(session, { unlocked: false, reopening: false, moorAddress: '' });
+      session.localPool = null;
+    });
+
+    it('is the Moor wallet, whichever public wallets are connected', () => {
+      renderPage();
+      expect(who()).toHaveTextContent(/^moorrh1…9x4k$/);
+      expect(who().querySelector('.pfd__addr')).toHaveAttribute(
+        'title',
+        `Moor address on Robinhood Chain: ${MOOR}`,
+      );
+      expect(document.body.innerHTML).not.toMatch(/0x0000/);
+    });
+
+    it('has the username above the address', () => {
+      name.now = { state: 'named', name: 'linh.tran' };
+      renderPage();
+      expect([...who().children].map((e) => e.textContent)).toEqual(['@linh.tran', 'moorrh1…9x4k']);
+    });
+
+    it('has no address before the balance is open, or before the wallet is known to rebuild it', () => {
+      Object.assign(session, { unlocked: false, moorAddress: '' });
+      renderPage();
+      expect(who()).toHaveTextContent(/^Moor wallet$/);
+
+      cleanup();
+      Object.assign(session, { unlocked: true, moorAddress: MOOR });
+      session.localPool = { keysChecked: () => false };
+      renderPage();
+      expect(who()).toHaveTextContent(/^Moor wallet$/);
+    });
+
+    it('waits for the address while the balance opens by itself', () => {
+      Object.assign(session, { unlocked: false, reopening: true, moorAddress: '' });
+      renderPage();
+      expect(who().querySelector('.pfd__addr .skel')).toBeInTheDocument();
+      expect(who()).not.toHaveTextContent('Moor wallet');
+    });
   });
 
   it('offers a username above a wallet without one, and only while one can be set', () => {
@@ -225,7 +264,7 @@ describe('portfolio dashboard', () => {
     const { onUsername } = renderPage();
     fireEvent.click(screen.getByRole('button', { name: 'Add username' }));
     expect(onUsername).toHaveBeenCalledOnce();
-    expect(document.querySelector('.pfd__who')).toHaveTextContent(/^Add username0x0000…00a1$/);
+    expect(document.querySelector('.pfd__who')).toHaveTextContent(/^Add usernameMoor wallet$/);
 
     cleanup();
     name.now = { state: 'off' };
