@@ -165,6 +165,7 @@ interface Scan {
   nextBlock: bigint;
   leafCount: number;
   known?: number;
+  unread?: number;
   list?: ListStamp;
   /** Random, and new each time this is begun anew. Absent in what earlier versions saved. */
   mark?: string;
@@ -377,6 +378,7 @@ export class IndexedDbStore implements ShieldedStore {
     const state = {
       nextBlock: scan.nextBlock,
       ...(scan.known !== undefined && { known: scan.known }),
+      ...(scan.unread !== undefined && { unread: scan.unread }),
       ...(scan.list && { list: scan.list }),
       tree,
       notes: owned,
@@ -392,7 +394,7 @@ export class IndexedDbStore implements ShieldedStore {
   }
 
   async apply(update: ScanUpdate): Promise<void> {
-    await this.write([update], this.scan?.list);
+    await this.write([update], this.scan);
   }
 
   async replace(state: ScanState): Promise<void> {
@@ -410,7 +412,7 @@ export class IndexedDbStore implements ShieldedStore {
       ...(known !== undefined && { known }),
       ...{ leaves: new Uint8Array(), nodes: new Uint8Array() },
     };
-    await this.write([...tree, rest], state.list, state.unconfirmed ?? []);
+    await this.write([...tree, rest], state, state.unconfirmed ?? []);
   }
 
   async confirm(told: readonly Unconfirmed[]): Promise<void> {
@@ -469,7 +471,7 @@ export class IndexedDbStore implements ShieldedStore {
   /** One transaction: all of it lands, or none. */
   private async write(
     updates: readonly ScanUpdate[],
-    list: ListStamp | undefined,
+    { list, unread }: Pick<ScanState, 'list' | 'unread'> = {},
     /** Given when this takes the place of all there is. */
     unconfirmed?: readonly Unconfirmed[],
   ): Promise<void> {
@@ -512,6 +514,7 @@ export class IndexedDbStore implements ShieldedStore {
       scan = {
         ...{ nextBlock, leafCount, mark },
         ...(known !== undefined && { known }),
+        ...(unread !== undefined && { unread }),
         ...(list && { list }),
       };
       this.putRecords(tx, update);
@@ -690,6 +693,7 @@ function decodeScan(plaintext: Uint8Array): Scan {
     nextBlock: big(v.nextBlock),
     leafCount: Number(v.leafCount),
     ...(v.known !== undefined && { known: Number(v.known) }),
+    ...(v.unread !== undefined && { unread: Number(v.unread) }),
     ...(v.list !== undefined && { list: decodeStamp(v.list as Fields) }),
     ...(v.mark !== undefined && { mark: v.mark as string }),
   };

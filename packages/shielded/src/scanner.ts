@@ -7,8 +7,15 @@ import { FIELD_BYTES } from './field-bytes';
 import type { ViewingKeys } from './keys';
 import { noteFinder } from './note-finder';
 import type { FoundPage, NoteFinder } from './note-finder';
-import { ListError, StartError, fieldsOf, knownLeaves, readByList } from './list-reader';
-import type { ListSource } from './list-reader';
+import {
+  ListError,
+  StartError,
+  fieldsOf,
+  fromTheEnd,
+  knownLeaves,
+  readByList,
+} from './list-reader';
+import type { ListHead, ListSource } from './list-reader';
 import { GROUP_LEAVES, NoteTree, nodesOver } from './note-tree';
 import type { PackedPart } from './packed';
 import { PAGES_AT_ONCE, inLogOrder } from './pool-events';
@@ -201,8 +208,12 @@ export interface ScannerOptions {
     source: ListSource;
     search: ListSearch;
     kernel: () => Promise<Hasher>;
-    /** What another device or an earlier visit saved of this account (save.ts), asked for when it would be of use. */
-    saved?: () => Promise<ScanState | undefined>;
+    /**
+     * What another device or an earlier visit saved of this account (save.ts), asked for when it would be of use. Null
+     * says that there is nothing, so the account is taken for a new one: it is open from the end of the list on, and
+     * looked for in the rest behind the scans (`Scanner.unread`).
+     */
+    saved?: () => Promise<ScanState | null | undefined>;
     /** Leaves not at hand from which on it is used. A node learns which groups are read then (default: ten groups). */
     worthFrom?: number;
   };
@@ -235,6 +246,12 @@ export interface SyncResult {
 }
 
 type Hasher = Pick<ScanKernel, 'parents'>;
+
+/** Up to where a scan goes, and the last block of that which will not change any more. */
+interface Reach {
+  last: bigint;
+  settled: bigint;
+}
 
 interface ScanEnd extends Pick<SyncResult, 'fromBlock' | 'toBlock'> {
   /** The pool was asked about the root and the leaves the scan ends with, and agrees. */
@@ -309,6 +326,13 @@ interface Page extends FoundPage {
 /** Tells records apart, also when a block is undone and something else takes the place. */
 const byPlace = (record: { position: number; blockNumber: bigint; transactionHash?: Hex }) =>
   `${record.position} ${record.transactionHash ?? record.blockNumber}`;
+
+/** Whether the list or what it leads to does not fit, and not just did not come. */
+const isWrong = (error: unknown): boolean =>
+  error instanceof ScanIntegrityError ||
+  // Rows, roots or paths that do not fit one another.
+  error instanceof RangeError ||
+  (error instanceof ListError && error.wrong);
 
 /** Goes on from the first of these that belongs to the list and the pool. */
 async function readFrom(
@@ -398,6 +422,11 @@ export class Scanner {
   private store: ShieldedStore;
   /** What the store of the options holds without the word of another node. */
   private waiting: readonly Unconfirmed[] = [];
+  /** Leaves at the beginning that an account taken for a new one was not looked for in (ScanState.unread). */
+  private passedOver: number | undefined;
+  /** The scan of everything that takes the place of this one, under way until it is there. */
+  private whole: { scan?: Scanner } | undefined;
+  private readWholeAt = 0;
   /** When to try the short list again, after it did not fit or could not be had. */
   private tryListAt: number | undefined;
   /** What kept the scan from going by the list the last time it could have. */
@@ -463,6 +492,7 @@ export class Scanner {
     }
     this.mirror = mirror;
     this.known = state?.known;
+    this.passedOver = state?.unread;
     this.nextBlock = state?.nextBlock ?? this.options.startBlock ?? 0n;
     this.savedBlock = this.nextBlock;
     this.held = [];
@@ -507,6 +537,8 @@ export class Scanner {
    */
   private async takeBack(): Promise<void> {
     this.failed = true;
+    // It can have been read before that.
+    this.whole = undefined;
     this.store = this.options.store;
     await this.reload().catch(() => {
       this.takeOver(undefined);
@@ -520,6 +552,14 @@ export class Scanner {
    */
   get changes(): number {
     return this.changed;
+  }
+
+  /**
+   * Leaves at the beginning of the pool that this account has yet to be looked for in. Until it is zero there can be more
+   * than its notes say, and never less: the scans see to it by and by, and what turns up then is no news in a result.
+   */
+  get unread(): number {
+    return this.passedOver ?? 0;
   }
 
   /** The local copy of the pool's note tree. Read it anew for each use: a reload replaces it. */
@@ -624,6 +664,7 @@ export class Scanner {
 
   private async scanFromStore(toBlock?: bigint): Promise<SyncResult> {
     if (this.failed) await this.reload();
+    await this.takeWhole();
     const before = this.foundSoFar();
     let taken = false;
     let usePacked = true;
@@ -633,6 +674,7 @@ export class Scanner {
         while (result.unfinished) result = await this.scan(toBlock, usePacked);
         await this.saveForGood();
         const { fromBlock, toBlock: last } = result;
+        this.readBehind({ last, settled: last - this.unsettled });
         return { fromBlock, toBlock: last, ...this.foundSince(before) };
       } catch (error) {
         const refused = error instanceof NodesDisagreeError && error.taken;
@@ -849,36 +891,98 @@ export class Scanner {
     if (!isWorthIt(head.groups * GROUP_LEAVES)) return false;
     const heard = this.hearNewest();
     try {
-      const { keys, domain } = this.options;
-      const { findNotes, pageSize } = this;
-      const { search, source: from } = list;
-      const about = { keys, domain, head, source, settled, pageSize };
-      const reading = { ...about, list: from, findNotes, search };
-      const kernel = await list.kernel().catch((cause: unknown) => {
-        throw new ListError('its roots cannot be hashed', false, { cause });
-      });
       const saved = await list.saved?.().catch(() => undefined);
-      const further = saved && knownLeaves(saved) > (start ? knownLeaves(start) : 0);
-      const starts = [...(further ? [saved] : []), ...(start ? [start] : []), undefined];
-      const state = await readFrom(starts, (from) =>
-        readByList({ ...reading, start: from, kernel }),
-      );
-      await heard;
-      this.goOnFrom(await this.readOn(state, last, kernel));
+      const starts: (ScanState | undefined)[] = [start, undefined];
+      if (saved) {
+        const has = start && start.unread === undefined ? knownLeaves(start) : 0;
+        if (knownLeaves(saved) > has) starts.unshift(saved);
+      } else if (saved === null && !start) starts.unshift(fromTheEnd(head));
+      this.goOnFrom(await this.readFromList(list, head, starts, { last, settled }, heard));
     } catch (error) {
-      const isWrong =
-        error instanceof ScanIntegrityError ||
-        // Rows, roots or paths that do not fit one another.
-        error instanceof RangeError ||
-        (error instanceof ListError && error.wrong);
-      if (!isWrong && !(error instanceof ListError)) throw error;
+      const wrong = isWrong(error);
+      if (!wrong && !(error instanceof ListError)) throw error;
       // A block the node left out looks the same, so it gets a second try.
-      if (isWrong && !isSecondTry) return this.readList(last, settled, leavesNow, true);
-      this.listError = error;
-      this.tryListAt = Date.now() + (isWrong ? WRONG_LIST_PAUSE_MS : LIST_PAUSE_MS);
+      if (wrong && !isSecondTry) return this.readList(last, settled, leavesNow, true);
+      this.listError = error as Error;
+      this.tryListAt = Date.now() + (wrong ? WRONG_LIST_PAUSE_MS : LIST_PAUSE_MS);
       return false;
     }
     return true;
+  }
+
+  /** Reads the list from the first of `starts` that fits, and the blocks after it. */
+  private async readFromList(
+    list: NonNullable<ScannerOptions['list']>,
+    head: ListHead,
+    starts: readonly (ScanState | undefined)[],
+    { last, settled }: Reach,
+    heard?: Promise<void>,
+  ): Promise<Scanner> {
+    const { keys, domain, source } = this.options;
+    const { findNotes, pageSize } = this;
+    const about = { keys, domain, head, source, settled, pageSize };
+    const reading = { ...about, list: list.source, findNotes, search: list.search };
+    const kernel = await list.kernel().catch((cause: unknown) => {
+      throw new ListError('its roots cannot be hashed', false, { cause });
+    });
+    const state = await readFrom(starts, (start) => readByList({ ...reading, start, kernel }));
+    await heard;
+    return this.readOn(state, last, kernel);
+  }
+
+  /**
+   * Reads an account that was taken for a new one from the very beginning, while the scans go on. All of it again: what
+   * it had before can have been spent since, and only a scan that knows of it sees that.
+   */
+  private readBehind(reach: Reach): void {
+    if (this.unread === 0 || this.whole || this.isDraft || Date.now() < this.readWholeAt) return;
+    const whole: { scan?: Scanner } = {};
+    this.whole = whole;
+    this.readWhole(reach).then(
+      (scan) => {
+        whole.scan = scan;
+      },
+      () => {
+        this.readWholeAt = Date.now() + LIST_PAUSE_MS;
+        if (this.whole === whole) this.whole = undefined;
+      },
+    );
+  }
+
+  private async readWhole(reach: Reach): Promise<Scanner> {
+    const { list } = this.options;
+    try {
+      const head = await list?.source.head();
+      if (!list || !head) throw new ListError('there is none', false);
+      const saved = await list.saved?.().catch(() => undefined);
+      return await this.readFromList(list, head, [saved ?? undefined, undefined], reach);
+    } catch (error) {
+      if (!isWrong(error)) throw error;
+      const scanner = await this.draft(new MemoryStore());
+      await scanner.scan(reach.last, false);
+      return scanner;
+    }
+  }
+
+  /** Goes on from the scan of everything once it is there. */
+  private async takeWhole(): Promise<void> {
+    const scan = this.whole?.scan;
+    if (!scan) return;
+    this.whole = undefined;
+    // Another tab can have done the same by now.
+    if (this.unread === 0) return;
+    try {
+      await scan.scan(this.nextBlock - 1n, false);
+      this.goOnFrom(scan);
+    } catch {
+      this.readWholeAt = Date.now() + LIST_PAUSE_MS;
+    }
+  }
+
+  /** A scan of its own in memory. */
+  private draft(store: MemoryStore): Promise<Scanner> {
+    const { ahead: _, list: __, ...options } = this.options;
+    return Scanner.create({ ...options, store }, true);
   }
 
   /** Where transactions have to be searched for, the newest ones by name. Without that it only takes longer. */
@@ -893,8 +997,7 @@ export class Scanner {
   private async readOn(state: ScanState, last: bigint, kernel: Hasher): Promise<Scanner> {
     const store = new MemoryStore();
     await store.replace({ ...state, unconfirmed: [] });
-    const { ahead: _, list: __, ...options } = this.options;
-    const scanner = await Scanner.create({ ...options, store }, true);
+    const scanner = await this.draft(store);
     scanner.kernel = kernel;
     // The pool is asked about its root in the end, where that of the list's last block says nothing more.
     scanner.storeChecked = true;
@@ -908,6 +1011,7 @@ export class Scanner {
     this.store = other.store;
     this.mirror = other.mirror;
     this.known = other.known;
+    this.passedOver = other.passedOver;
     this.nextBlock = other.nextBlock;
     this.savedBlock = other.savedBlock;
     this.held = other.held;

@@ -88,6 +88,15 @@ export const knownLeaves = ({ known, tree }: Pick<ScanState, 'known' | 'tree'>):
     0,
   );
 
+/** Where an account begins that has nothing before the end of the list. */
+export function fromTheEnd({ groups }: ListHead): ScanState {
+  const leaves = groups * GROUP_LEAVES;
+  return {
+    ...{ nextBlock: 0n, known: leaves, unread: leaves, tree: [] },
+    ...{ notes: [], sent: [], swaps: [], transfers: [], withdrawals: [] },
+  };
+}
+
 const encoder = new TextEncoder();
 const EXTRA_PERSONALIZATION = encoder.encode('MOOR_v1_ListMore');
 
@@ -147,8 +156,9 @@ export async function readByList(reading: ListReading): Promise<ScanState> {
   const searched = new Map<number, SearchedGroup>();
   const kept = new Map<number, Uint8Array>();
   const needed = new Set<number>();
+  const lastFile = first < head.groups ? Math.ceil(head.groups / FILE_GROUPS) : 0;
   const work = Array.from(
-    { length: Math.ceil(head.groups / FILE_GROUPS) - Math.floor(first / FILE_GROUPS) },
+    { length: Math.max(0, lastFile - Math.floor(first / FILE_GROUPS)) },
     (_, i) => async () => {
       const file = Math.floor(first / FILE_GROUPS) + i;
       const blobs = await files.load(file);
@@ -251,6 +261,7 @@ export async function readByList(reading: ListReading): Promise<ScanState> {
     // The last transaction may have leaves after the last group, and others may share its block.
     nextBlock: lastBlock,
     known: Math.max(known, tree.size),
+    ...(start?.unread !== undefined && { unread: start.unread }),
     list: { version: LIST_VERSION, groups: head.groups, digest: head.digest },
     tree: tree.parts(),
     notes: records.owned,

@@ -12,8 +12,11 @@ export interface SaveMemory {
 }
 
 export interface SaveKeeper {
-  /** What the server has of this account, to go on from. */
-  saved(): Promise<ScanState | undefined>;
+  /**
+   * What the server has of this account, to go on from. Null when it has nothing at all, and undefined when that is of
+   * no use, so that the account is not a new one.
+   */
+  saved(): Promise<ScanState | null | undefined>;
   /** To be called when a scan has got so far. Writes a save when the last one is well behind that. Never fails. */
   keep(leaves: number, load: () => Promise<ScanState | undefined>): Promise<void>;
 }
@@ -64,12 +67,12 @@ export function saveKeeper(
     return new Uint8Array(await response.arrayBuffer());
   };
 
-  const saved = async (): Promise<ScanState | undefined> => {
+  const saved: SaveKeeper['saved'] = async () => {
     // Without the save all of the list is searched, which takes far longer than asking once more.
     const sealed = await fetched().catch(fetched);
     const state = sealed && (await save.open(sealed));
     await memory.saveSaved(state ? knownLeaves(state) : 0);
-    return state;
+    return sealed ? state : null;
   };
 
   const write = async (sealed: Uint8Array) => {
@@ -94,8 +97,8 @@ export function saveKeeper(
         }
         if (last > 0 && leaves - last < EVERY) return;
         const state = await load();
-        // Another device could not tell that a second node has yet to speak.
-        if (state === undefined || state.unconfirmed?.length) return;
+        // Another device could not tell that a second node has yet to speak, and would take a part for all of it.
+        if (state === undefined || state.unconfirmed?.length || state.unread !== undefined) return;
         const sealed = await save.seal(state);
         if (sealed) await write(sealed);
         // One too long to be kept is tried again when a further one is due, not each time.

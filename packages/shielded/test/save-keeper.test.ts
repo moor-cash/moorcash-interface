@@ -81,7 +81,8 @@ beforeEach(() => {
 describe('an account’s save', () => {
   it('is written once the pool is worth it, and again each sixteen groups', async () => {
     const own = keeper();
-    expect(await own.saved()).toBeUndefined();
+    // There is nothing, which is another answer than something that does not open.
+    expect(await own.saved()).toBeNull();
     await after(own, 9);
     expect(kept()).toBeUndefined();
     await after(own, 10);
@@ -106,6 +107,12 @@ describe('an account’s save', () => {
     expect(there).toBeUndefined();
     await keeper().keep(12 * GROUP_LEAVES, () => Promise.resolve({ ...upTo(12), unconfirmed: [] }));
     expect(there).toBeDefined();
+  });
+
+  it('is not written while the account has yet to be looked for in a part of the pool', async () => {
+    const unread = 10 * GROUP_LEAVES;
+    await keeper().keep(12 * GROUP_LEAVES, () => Promise.resolve({ ...upTo(12), unread }));
+    expect(there).toBeUndefined();
   });
 
   it('that another device wrote is gone on from, not written again', async () => {

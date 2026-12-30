@@ -138,6 +138,11 @@ export interface ScanState {
    * transactions that begin before this leaf.
    */
   known?: number;
+  /**
+   * Set while an account that was taken for a new one has yet to be looked for in the transactions that begin before
+   * this leaf. What it has there is missing here, so it can have more than this says, never less.
+   */
+  unread?: number;
   /** The short list this was found with (pool-list.ts), when it was not all read from the chain. */
   list?: ListStamp;
   /** The pool's note tree in the parts it was saved in. */
@@ -202,6 +207,7 @@ export interface ShieldedStore {
 const copyOf = (state: ScanState) => ({
   nextBlock: state.nextBlock,
   ...(state.known !== undefined && { known: state.known }),
+  ...(state.unread !== undefined && { unread: state.unread }),
   ...(state.list && { list: state.list }),
   tree: [...state.tree],
   notes: state.notes.map((n) => ({ ...n })),
