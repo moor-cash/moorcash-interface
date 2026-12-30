@@ -36,6 +36,8 @@ const at = vi.hoisted(() => ({
   wallet: '',
   paidBy: [] as string[],
   submit: undefined as ((payload: Uint8Array) => void) | undefined,
+  /** Whose private balance opens: the same number, the same account. */
+  account: 1,
 }));
 
 vi.mock('@moor/shielded', async (original) => {
@@ -65,7 +67,7 @@ vi.mock('@moor/shielded/solana', async (original) => ({
 }));
 vi.mock('../src/private/scanKernel', () => ({ scanKernel: () => Promise.reject(new Error('no')) }));
 vi.mock('../src/private/keyRootSession', () => ({
-  loadKeyRoot: () => Promise.resolve(new Uint8Array(64).fill(1)),
+  loadKeyRoot: () => Promise.resolve(new Uint8Array(64).fill(at.account)),
   saveKeyRoot: () => Promise.resolve(),
 }));
 vi.mock('../src/lib/solanaRelayers', () => ({
@@ -115,7 +117,7 @@ const open = (told: { onSeen?: (b: LocalBalances) => void; onDoubt?: () => void 
 beforeEach(() => {
   node = new FakeSolana();
   asked = [];
-  Object.assign(at, { store: new MemoryStore(), wallet: PAYER, paidBy: [] });
+  Object.assign(at, { store: new MemoryStore(), wallet: PAYER, paidBy: [], account: 1 });
   at.submit = (payload) => node.include(payload, DEPOSITOR);
   vi.stubGlobal(
     'Worker',
@@ -212,5 +214,86 @@ describe('the private balance on Solana', () => {
     node.sent.splice(0, 1);
     at.store = new MemoryStore();
     await expect(open()).rejects.toThrow();
+  });
+
+  describe('while a transaction waits for its root', () => {
+    const friend = encodeAddress(
+      newPaymentAddress(deriveShieldedKeys(new Uint8Array(64).fill(2), LOCAL)),
+    );
+    const SETTLING = /still settling\. Try again in a few seconds/;
+    /** Opens on another device, which knows nothing of what this one has sent. */
+    const openElsewhere = (account = 1) => {
+      Object.assign(at, { store: new MemoryStore(), account });
+      return open();
+    };
+
+    it('counts it at once, and only once when the root is there', async () => {
+      const pool = await open();
+      const steps: [() => Promise<unknown>, number][] = [
+        [() => pool.deposits.deposit('SOL', '10', () => undefined), 9.985],
+        [() => pool.send(friend, 'SOL', '1', () => undefined, null), 8.985],
+        [() => pool.withdraw(OWNER, 'SOL', '2', () => undefined, null), 6.985],
+      ];
+      for (const [act, left] of steps) {
+        await act();
+        expect(await pool.watch()).toBe(true);
+        expect(pool.balances()).toEqual({ SOL: left, USDC: 0 });
+        expect([pool.isCounted(node.slot), pool.hasScanned(node.slot)]).toEqual([true, false]);
+        expect(await pool.watch()).toBe(false);
+        node.advance();
+        await pool.watch();
+        expect(pool.balances()).toEqual({ SOL: left, USDC: 0 });
+        expect(pool.hasScanned(node.slot)).toBe(true);
+      }
+      expect(pool.isCounted(node.slot + 1)).toBe(false);
+      pool.close();
+    });
+
+    it('asks to wait a moment before the new money is spent', async () => {
+      const pool = await open();
+      await pool.deposits.deposit('SOL', '10', () => undefined);
+      await pool.watch();
+      for (const amount of ['1', '9.985'])
+        await expect(pool.send(friend, 'SOL', amount, () => undefined, null)).rejects.toThrow(
+          SETTLING,
+        );
+      await expect(pool.send(friend, 'SOL', '10', () => undefined, null)).rejects.toThrow();
+      node.advance();
+      await pool.watch();
+      await expect(pool.send(friend, 'SOL', '1', () => undefined, null)).resolves.toBeTruthy();
+      pool.close();
+    });
+
+    it('does not take spent money again on another device', async () => {
+      const here = await open();
+      await payIn(here, '10');
+      await here.watch();
+      await here.send(friend, 'SOL', '1', () => undefined, null);
+      here.close();
+      const there = await openElsewhere();
+      expect(there.balances()).toEqual({ SOL: 8.985, USDC: 0 });
+      const sent = node.sent.length;
+      await expect(there.send(friend, 'SOL', '1', () => undefined, null)).rejects.toThrow(SETTLING);
+      expect(node.sent).toHaveLength(sent);
+      there.close();
+    });
+
+    it('shows what someone else has paid as received', async () => {
+      const mine = await open();
+      const kept = at.store;
+      const theirs = await openElsewhere(2);
+      await payIn(theirs, '10');
+      await theirs.watch();
+      await theirs.send(mine.mainAddress, 'SOL', '3', () => undefined, null);
+      theirs.close();
+      at.store = kept;
+      for (const settle of [() => undefined, () => node.advance()]) {
+        settle();
+        await mine.watch();
+        expect(mine.balances()).toEqual({ SOL: 3, USDC: 0 });
+        expect(mine.received()).toMatchObject([{ amount: 3, token: 'SOL', pending: false }]);
+      }
+      mine.close();
+    });
   });
 });

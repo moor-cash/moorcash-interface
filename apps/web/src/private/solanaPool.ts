@@ -78,6 +78,7 @@ import type {
   Progress,
   SwapStep,
 } from './localPool';
+import { countAhead } from './countAhead';
 import { lookOut } from './lookOut';
 import { mainAddressOf, mainDiversifierOf } from './mainAddress';
 import { resumeScan } from './openScan';
@@ -196,7 +197,7 @@ export async function openSolanaPool(
           mainDiversifier: mainDiversifierOf(keys),
         },
         store: storeOptions,
-        onSpare: rpc.onSpare,
+        onSpare: () => rpc.onSpare(),
         onDoubt: () => {
           if (!closed) onDoubt();
         },
@@ -205,6 +206,11 @@ export async function openSolanaPool(
   ).catch((e: unknown) => {
     notes.close();
     throw e;
+  });
+  /** What counts: the scan, and what the network has taken in since but cannot be spent yet. */
+  const counted = countAhead(scanner, source, {
+    ...{ keys, domain },
+    mainDiversifier: mainDiversifierOf(keys),
   });
   const paidNames = await PaidNames.open(storeOptions);
 
@@ -222,7 +228,7 @@ export async function openSolanaPool(
   const builder = new TransactionBuilder({
     keys,
     pool: { address: chain.pool, chain: ref, domain, feeAsset, wrappedNative: WRAPPED_SOL },
-    scanner,
+    scanner: counted,
     prover,
     holds: await store.loadHolds(),
     onHoldsChange: (holds) => void store.saveHolds(holds).catch(() => undefined),
@@ -243,7 +249,7 @@ export async function openSolanaPool(
   const units = (token: LocalToken, amount: string) => toUnits(amount, decimalsOf(token));
   /** As in the other engine: an amount that reads as the balance means all of it. */
   const spendUnits = (token: LocalToken, amount: string) => {
-    const balance = scanner.balance(assetOf(token));
+    const balance = counted.balance(assetOf(token));
     return Number(amount) === fromUnits(balance, decimalsOf(token))
       ? balance
       : units(token, amount);
@@ -257,7 +263,8 @@ export async function openSolanaPool(
   const confirmKeys = () => (keysChecked() ? Promise.resolve() : root.confirm(() => closed));
 
   const settling = (token?: LocalToken) =>
-    scanner
+    counted.moves(token && assetOf(token)) ||
+    counted
       .notes()
       .some((n) => builder.holds.has(n.nullifier) && (!token || n.note.assetId === assetOf(token)));
 
@@ -267,7 +274,7 @@ export async function openSolanaPool(
     if (e instanceof FeeNoteError)
       return new FeeNoteShort(
         smallerAmountHelps(
-          scanner
+          counted
             .notes()
             .filter((n) => n.note.assetId === feeAsset)
             .map((n) => n.note.value),
@@ -361,7 +368,7 @@ export async function openSolanaPool(
 
   const planPayment = paymentPlanner<DirectFee>({
     builder,
-    scanner,
+    scanner: counted,
     tokenAddress,
     assetOf,
     decimalsOf,
@@ -557,7 +564,7 @@ export async function openSolanaPool(
         if (!(e instanceof SolanaRelayError)) await wait(3_000);
         if (e instanceof SolanaRelayError || !(await isSpent(tx).catch(() => true))) {
           builder.release(tx);
-          await scanner.sync().catch(() => undefined);
+          await counted.sync().catch(() => undefined);
           throw readable(e);
         }
         throw new Error(
@@ -745,8 +752,8 @@ export async function openSolanaPool(
       );
   };
 
-  // The source hands on what counts, so there is nothing to see ahead of the scan, and its tokens have their names.
-  const lookout = lookOut(scanner, { readsAhead: false, onChange: () => Promise.resolve() });
+  // Every token here has its name already, so nothing has to be looked up before a change is shown.
+  const lookout = lookOut(counted, { readsAhead: true, onChange: () => Promise.resolve() });
 
   const planOf = (kind: 'send' | 'withdraw', token: LocalToken, amount: string, relayFee: number) =>
     planned(() => planPayment(kind, token, spendUnits(token, amount), lamports(relayFee)));
@@ -775,10 +782,10 @@ export async function openSolanaPool(
     savePaidName: (paid: PaidName) => paidNames.save(paid),
     balances: (): LocalBalances =>
       Object.fromEntries(
-        Object.keys(tokens).map((t) => [t, fromUnits(scanner.balance(assetOf(t)), decimalsOf(t))]),
+        Object.keys(tokens).map((t) => [t, fromUnits(counted.balance(assetOf(t)), decimalsOf(t))]),
       ),
     sync: async () => {
-      const { found: added } = await scanner.sync();
+      const { found: added } = await counted.sync();
       if (closed) throw new Error('This private balance was closed.');
       return added.length;
     },
@@ -788,6 +795,7 @@ export async function openSolanaPool(
       return moved;
     },
     hasScanned: (block: number) => scanner.next > BigInt(block),
+    isCounted: (block: number) => counted.isCounted(BigInt(block)),
     scannedTo: () => Number(scanner.next) - 1,
     readingOlder: () => scanner.unread > 0,
     head: async () => Number(await rpc.slot()),
@@ -799,14 +807,15 @@ export async function openSolanaPool(
       tokenOf,
       decimalsOf,
       incoming: lookout.incoming,
+      incomingCounts: true,
       write: { hash: signatureText, address: toBase58 },
     }),
     priceRelayFee: async () => {},
     readRecipient,
     spendable: (kind, token, relayFee = 0) => {
       if (!tokens[token]) return 0;
-      const balance = scanner.balance(assetOf(token));
-      const count = scanner.notes().filter((n) => n.note.assetId === assetOf(token)).length;
+      const balance = counted.balance(assetOf(token));
+      const count = counted.notes().filter((n) => n.note.assetId === assetOf(token)).length;
       const each = feeIn(token, lamports(relayFee))?.direct ?? 0n;
       const payers = BigInt(Math.max(count - 2, 0) + (kind === 'send' ? 1 : 0));
       // The pool keeps 0.15% of what leaves it, the relayer's part included, so a little more than the fee is left.

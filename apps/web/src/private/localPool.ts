@@ -1373,6 +1373,8 @@ export async function openLocalPool(
     },
     /** Whether the scan is past `block`; it stays some blocks behind the head, so a new transaction shows later. */
     hasScanned: (block: number) => scanner.next > BigInt(block),
+    /** Whether the balance counts what happened in `block`. On Solana it does so before the scan is past it. */
+    isCounted: (block: number) => scanner.next > BigInt(block),
     /** The last block that is in. */
     scannedTo: () => Number(scanner.next) - 1,
     /**

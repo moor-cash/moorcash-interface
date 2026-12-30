@@ -15,6 +15,8 @@ export type HistoryOf = {
   decimalsOf: (token: LocalToken) => number;
   /** Payments seen ahead of the scan. */
   incoming: () => readonly IncomingPayment[];
+  /** Whether the balance counts those already, so they are not on their way any more. */
+  incomingCounts?: boolean;
   /** How a swap to Solana ended; null while its money is on the way. */
   orderEnd?: (account: Address) => 'arrived' | 'back' | null;
   /** How this chain writes a transaction's hash and a wallet's address; as they are by default. */
@@ -73,7 +75,7 @@ export function accountHistory(of: HistoryOf) {
       const ahead = of
         .incoming()
         .filter((p) => p.blockNumber >= scanner.next)
-        .map((p) => ({ ...p, pending: true }));
+        .map((p) => ({ ...p, pending: !of.incomingCounts }));
       return [...settled, ...ahead].reverse().flatMap((p) => {
         const token = assets.get(p.assetId);
         if (!token) return [];

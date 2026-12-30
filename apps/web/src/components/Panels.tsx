@@ -513,7 +513,7 @@ function LocalSync() {
         notify(
           found
             ? 'Your private balance is updated'
-            : arriving.some((a) => !localPool?.hasScanned(a.block))
+            : arriving.some((a) => !localPool?.isCounted(a.block))
               ? `Not in yet. It takes ${waitText(chain)}.`
               : 'Your private balance is up to date',
         ),

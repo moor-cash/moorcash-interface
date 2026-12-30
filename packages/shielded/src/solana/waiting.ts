@@ -2,7 +2,7 @@ import { bytesEqual } from '../bytes';
 import { decryptNote, decryptOutgoing } from '../encryption';
 import type { ViewingKeys } from '../keys';
 import { outputRho } from '@moor/circuits';
-import { isOutput } from '../scanner';
+import { isOutput } from '../pool-page';
 import type { IncomingPayment } from '../scanner';
 import type { OwnedNote } from '../store';
 import type { PoolTransaction } from './source';

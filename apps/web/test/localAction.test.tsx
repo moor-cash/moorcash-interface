@@ -79,7 +79,13 @@ describe('a deposit made while the balance is still being read', () => {
     rerender();
     let open: Promise<boolean> | undefined;
     act(() => void (open = result.current.runDeposit(deposit as never, entry)));
-    const pool = { ...waits, deposits: waits, hasScanned: () => true, head: () => 9 };
+    const pool = {
+      ...waits,
+      deposits: waits,
+      hasScanned: () => true,
+      isCounted: () => true,
+      head: () => 9,
+    };
     Object.assign(session, { localPool: pool });
     rerender();
     await act(async () => {
@@ -95,11 +101,18 @@ describe('a deposit made while the balance is still being read', () => {
     ['the balance was still opening', null],
   ])('stays with its own chain when another one is picked: %s', async (_, first) => {
     const head = () => Promise.resolve(9);
-    const own = first && { ...deposits, deposits, hasScanned: () => true, head, sync: vi.fn() };
+    const own = first && {
+      ...deposits,
+      deposits,
+      hasScanned: () => true,
+      isCounted: () => true,
+      head,
+      sync: vi.fn(),
+    };
     Object.assign(session, { localPool: own, deposits });
     const { result, rerender } = renderHook(() => useLocalAction());
     const receipt = vi.fn(() => Promise.resolve(null));
-    const other = { chain: 'base', receipt, hasScanned: () => true, head };
+    const other = { chain: 'base', receipt, hasScanned: () => true, isCounted: () => true, head };
     const [syncOwn, syncOther] = [session.syncLocal, vi.fn(() => Promise.resolve(0))];
     let open: boolean | undefined;
     await act(async () => {
@@ -117,6 +130,25 @@ describe('a deposit made while the balance is still being read', () => {
     expect(receipt).not.toHaveBeenCalled();
     expect(syncOther).not.toHaveBeenCalled();
     expect(syncOwn).toHaveBeenCalledTimes(first ? 1 : 0);
+  });
+
+  it.each([
+    ['counts it already', true, 0],
+    ['is still behind it', false, 1],
+  ])('is said to be on its way only while the balance %s', async (_, isCounted, times) => {
+    const expectArrival = vi.fn();
+    const pool = {
+      ...{ ...deposits, deposits, head: () => Promise.resolve(9) },
+      ...{ hasScanned: () => false, isCounted: () => isCounted, isClosed: () => true },
+    };
+    Object.assign(session, { localPool: pool, deposits, expectArrival });
+    const { result } = renderHook(() => useLocalAction());
+    await act(async () => {
+      await result.current.runDeposit(deposit as never, entry);
+    });
+    await vi.waitFor(() => expect(session.refreshBalance).toHaveBeenCalled());
+    await act(() => new Promise((done) => setTimeout(done)));
+    expect(expectArrival).toHaveBeenCalledTimes(times);
   });
 
   it('cannot start before the wallet has signed', async () => {

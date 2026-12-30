@@ -295,6 +295,7 @@ describe('after a payment', () => {
       receipt: () => Promise.resolve(null),
       head: () => Promise.resolve(1),
       hasScanned: () => true,
+      isCounted: () => true,
     };
     session.localPool = engine;
     await send(linh.mainAddress);

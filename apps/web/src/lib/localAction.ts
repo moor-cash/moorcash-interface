@@ -129,7 +129,7 @@ export function useLocalAction() {
     // The last transaction's facts; a missing receipt only leaves the block and gas out.
     const receipt = await localPool.receipt(result.txHash).catch(() => null);
     const landed = receipt?.block ?? (await localPool.head().catch(() => undefined));
-    if (landed !== undefined && !localPool.hasScanned(landed)) {
+    if (landed !== undefined && !localPool.isCounted(landed)) {
       const deposited = entry && 'kind' in entry && entry.kind === 'Deposit';
       expectArrival({
         chain: localPool.chain,

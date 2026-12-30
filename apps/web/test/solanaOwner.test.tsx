@@ -95,6 +95,7 @@ const engine = async (
     received: () => [],
     swaps: () => [],
     hasScanned: () => true,
+    isCounted: () => true,
     scannedTo: () => 100,
     readingOlder: () => false,
     paidNames: () => Promise.resolve([]),

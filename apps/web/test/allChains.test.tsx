@@ -127,6 +127,7 @@ vi.mock('../src/private/localPool', () => ({
       received: () => (chain.id === 'robinhood' ? [...state.received] : []),
       swaps: () => [],
       hasScanned: () => true,
+      isCounted: () => true,
       scannedTo: () => 100,
       readingOlder: () => chain.id === 'robinhood' && state.readsOlder,
       isClosed: () => false,

@@ -760,7 +760,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       }
       setPrivate((m) => ({ ...m, [pool.chain]: { ...ZERO, ...pool.balances() } }));
       setMoves((m) => ({ ...m, [pool.chain]: pool.moves() }));
-      const isIn = (a: Arriving) => a.chain === pool.chain && pool.hasScanned(a.block);
+      const isIn = (a: Arriving) => a.chain === pool.chain && pool.isCounted(a.block);
       const ahead = pool
         .received()
         .filter((r) => r.pending)
