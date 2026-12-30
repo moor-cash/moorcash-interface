@@ -159,7 +159,7 @@ export interface ScannerOptions {
   list?: {
     source: ListSource;
     search: ListSearch;
-    kernel: () => Promise<Pick<ScanKernel, 'parents'>>;
+    kernel: () => Promise<Hasher>;
     /** What another device or an earlier visit saved of this account (save.ts), asked for when it would be of use. */
     saved?: () => Promise<ScanState | undefined>;
     /** Leaves not at hand from which on it is used. A node learns which groups are read then (default: ten groups). */
@@ -191,6 +191,14 @@ export interface SyncResult {
   sent: SentPayment[];
   swaps: SwapRecord[];
   transfers: PublicTransfer[];
+}
+
+type Hasher = Pick<ScanKernel, 'parents'>;
+
+interface ScanEnd extends Pick<SyncResult, 'fromBlock' | 'toBlock'> {
+  /** The pool was asked about the root and the leaves the scan ends with, and agrees. */
+  isChecked: boolean;
+  unfinished?: boolean;
 }
 
 /** The history that came with the app is `wrong`, or cannot be had right now. The nodes have it too. */
@@ -274,8 +282,6 @@ async function readFrom(
   }
 }
 
-const slowParents = (level: number, row: Uint8Array) => slowKernel.parents(level, row);
-
 const emptyPage = (toBlock: bigint): Page => ({
   toBlock,
   log: [],
@@ -343,7 +349,7 @@ function inParts(events: PoolEvent[], toBlock: bigint, before: readonly bigint[]
  */
 export class Scanner {
   private mirror = new NoteTree();
-  private readonly records: AccountRecords;
+  private records: AccountRecords;
   private nextBlock: bigint;
   /** Everything but the tree is known of the transactions that begin before this leaf (ScanState). */
   private known: number | undefined;
@@ -362,6 +368,8 @@ export class Scanner {
   private failed = false;
   /** What it saves is in memory, and whoever opened it sees to it that it is confirmed before it is kept. */
   private isDraft = false;
+  /** For the few leaves that are hashed here and not where the notes are found. */
+  private kernel: Hasher = slowKernel;
   private disputes = 0;
   /** Whether a scan resumed from the store has been matched against the chain once. */
   private storeChecked = false;
@@ -663,7 +671,9 @@ export class Scanner {
     );
     if (had <= 0) return page;
     const leaves = page.leaves.slice(had * FIELD_BYTES);
-    const nodes = await nodesOver(this.tree.size, leaves, TREE_DEPTH, slowParents);
+    const nodes = await nodesOver(this.tree.size, leaves, TREE_DEPTH, (level, row) =>
+      this.kernel.parents(level, row),
+    );
     return { ...page, leaves, nodes, had };
   }
 
@@ -749,7 +759,7 @@ export class Scanner {
       const state = await readFrom(starts, (from) =>
         readByList({ ...reading, start: from, kernel }),
       );
-      this.store = await this.readOn(state, last);
+      this.goOnFrom(await this.readOn(state, last, kernel));
     } catch (error) {
       const isWrong =
         error instanceof ScanIntegrityError ||
@@ -763,20 +773,35 @@ export class Scanner {
       this.tryListAt = Date.now() + (isWrong ? WRONG_LIST_PAUSE_MS : LIST_PAUSE_MS);
       return false;
     }
-    await this.reload();
     return true;
   }
 
   /** Reads from the end of a list to `last`, where the pool has to agree with all of it, before anything of it counts. */
-  private async readOn(state: ScanState, last: bigint): Promise<ShieldedStore> {
+  private async readOn(state: ScanState, last: bigint, kernel: Hasher): Promise<Scanner> {
     const store = new MemoryStore();
     await store.replace(state);
     const { ahead: _, list: __, ...options } = this.options;
     const scanner = await Scanner.open({ ...options, store });
     scanner.isDraft = true;
-    await scanner.scan(last, false);
-    await scanner.checkAgainstPool(scanner.tree.root, scanner.tree.size, last);
-    return store;
+    scanner.kernel = kernel;
+    // The pool is asked about its root in the end, where that of the list's last block says nothing more.
+    scanner.storeChecked = true;
+    const { isChecked } = await scanner.scan(last, false);
+    if (!isChecked) await scanner.checkAgainstPool(scanner.tree.root, scanner.tree.size, last);
+    return scanner;
+  }
+
+  /** Takes over what another scan holds. One step, so nobody reads a half-loaded account. */
+  private goOnFrom(other: Scanner): void {
+    this.store = other.store;
+    this.mirror = other.mirror;
+    this.known = other.known;
+    this.nextBlock = other.nextBlock;
+    this.savedBlock = other.savedBlock;
+    this.held = other.held;
+    this.records = other.records;
+    this.failed = false;
+    this.changed++;
   }
 
   /** Moves what the list gave into the store of the options, once another node has confirmed what was read for it. */
@@ -809,10 +834,7 @@ export class Scanner {
     for (let page = await first; !page.done; page = await pages.next()) yield page.value;
   }
 
-  private async scan(
-    toBlock: bigint | undefined,
-    usePacked: boolean,
-  ): Promise<Pick<SyncResult, 'fromBlock' | 'toBlock'> & { unfinished?: boolean }> {
+  private async scan(toBlock: bigint | undefined, usePacked: boolean): Promise<ScanEnd> {
     const { source } = this.options;
     if (!this.storeChecked) {
       await this.checkResumedScan();
@@ -826,7 +848,7 @@ export class Scanner {
     const last = head < this.nextBlock - 1n ? this.nextBlock - 1n : head;
     const settled = last - this.unsettled;
     const result = { fromBlock: this.nextBlock, toBlock: last };
-    if (await this.readList(last, settled)) return { ...result, unfinished: true };
+    if (await this.readList(last, settled)) return { ...result, isChecked: true };
     const parts = usePacked ? this.packedParts(settled) : [];
     const packedTo = parts.at(-1)?.to;
     const from = packedTo === undefined ? await this.firstPaidPage(last) : packedTo + 1n;
@@ -838,6 +860,8 @@ export class Scanner {
       this.nextBlock = from;
     }
     let checked = from > last && packedTo === undefined;
+    /** The last root the pool said it knows. */
+    let knownRoot: bigint | undefined;
     // Asked along with the logs, not after them, when all of those are asked for at once. Both are about blocks that are
     // over, so a block undone in between sets them apart either way round.
     const short = last - from < this.pageSize * BigInt(PAGES_AT_ONCE);
@@ -876,6 +900,7 @@ export class Scanner {
           ]);
           if (known === false)
             throw new ScanIntegrityError('the local tree root is not a root the pool has had');
+          if (paid) knownRoot = this.tree.root;
           if (leaves !== undefined && leaves > this.tree.size)
             throw new ScanIntegrityError(
               `the pool had ${leaves} leaves by block ${page.toBlock}, the logs gave ${this.tree.size}`,
@@ -896,12 +921,17 @@ export class Scanner {
       waiting = [];
       // The rest may be a long read that the list saves.
       if (this.tryListAt !== undefined && Date.now() >= this.tryListAt)
-        return { ...result, unfinished: true };
+        return { ...result, isChecked: true, unfinished: true };
     }
-    if ((this.holdsPages || waiting.length > 0) && !checked) await this.checkMirror(last, inTheEnd);
+    const isLeft = (this.holdsPages || waiting.length > 0) && !checked;
+    if (isLeft) {
+      const isAsked = this.held.length > 0;
+      await this.checkMirror(last, inTheEnd);
+      if (isAsked) knownRoot = this.tree.root;
+    }
     await this.keep(waiting, settled);
     await this.saveSettled(settled);
-    return result;
+    return { ...result, isChecked: (checked || isLeft) && knownRoot === this.tree.root };
   }
 
   /** Saves pages that agree with the pool, as far as they are old enough and confirmed. The rest is held. */

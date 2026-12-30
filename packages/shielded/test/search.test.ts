@@ -51,7 +51,7 @@ describe.each([
   beforeAll(async () => {
     kernel = await load();
     group = groupOf(await history());
-  });
+  }, 60_000);
 
   it('finds what an account made and what it was paid, and tells the two apart', async () => {
     const found = async (keys: ShieldedKeys) => [...(await kernel.search(keys, group))];

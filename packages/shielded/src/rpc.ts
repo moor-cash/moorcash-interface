@@ -44,11 +44,14 @@ type LogOf<E extends readonly AbiEvent[]> = ParseEventLogsReturnType<
   : never;
 
 /** Requests for logs, and small ones such as a block header, under way at the same time. */
-const LOGS_AT_ONCE = 4;
+const LOGS_AT_ONCE = 8;
 const READS_AT_ONCE = 10;
 
 /** So long after a block every node behind one address knows it, and the tokens that were in the pool by then. */
 const KNOWN_AFTER = 1_000n;
+
+/** From this many blocks on, the logs of the reserves are asked for along with the pool's own. */
+const LONG_RANGE = 999n;
 
 /** A range this short is not cut any further: the node refuses it for another reason. */
 const SHORT_RANGE = 1_000n;
@@ -109,12 +112,12 @@ export function poolReader(
   /** Token by reserve. A reserve never changes, so only tokens not seen yet are looked up. */
   const reserves = new Map<Address, Address>();
   const readReserves = async () => {
-    if (reserves.size === 0) {
-      const native = await client.readContract({ ...readPool, functionName: 'nativeReserve' });
-      reserves.set(getAddress(native), zeroAddress);
-    }
+    const [tokens, native] = await Promise.all([
+      client.readContract({ ...readPool, functionName: 'tokens' }),
+      reserves.size === 0 && client.readContract({ ...readPool, functionName: 'nativeReserve' }),
+    ]);
+    if (native) reserves.set(getAddress(native), zeroAddress);
     const known = new Set(reserves.values());
-    const tokens = await client.readContract({ ...readPool, functionName: 'tokens' });
     await Promise.all(
       tokens
         .map((token) => getAddress(token))
@@ -314,6 +317,13 @@ export function rpcEventSource(
     },
 
     async events(fromBlock, toBlock) {
+      const ofReserves = async () =>
+        logsOf(await reservesBy(toBlock), RESERVE_LOGS, fromBlock, toBlock);
+      // A wallet left open looks at a few new blocks at a time, mostly with nothing in them. In a longer range there is
+      // something as a rule, and the wait for the node is what a long scan is made of.
+      const isLong = toBlock - fromBlock >= LONG_RANGE || (!!known && toBlock <= known.upTo);
+      const along = isLong ? ofReserves() : undefined;
+      along?.catch(() => undefined);
       const logs = await logsOf(
         forwarder ? [pool, forwarder] : [pool],
         forwarder ? POOL_LOGS : OWN_LOGS,
@@ -322,8 +332,7 @@ export function rpcEventSource(
       );
       const events = read.poolEvents(logs);
       if (events.length === 0) return events;
-      const reserveLogs = await logsOf(await reservesBy(toBlock), RESERVE_LOGS, fromBlock, toBlock);
-      return withTimes([...events, ...read.reserveEvents(reserveLogs)]);
+      return withTimes([...events, ...read.reserveEvents(await (along ?? ofReserves()))]);
     },
 
     isKnownRoot: (root) =>

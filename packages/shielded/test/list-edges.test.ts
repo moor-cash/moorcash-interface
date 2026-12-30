@@ -206,6 +206,26 @@ describe('reading by the short list', { timeout: 60_000 }, () => {
       expect(story((await byList(source, bob, list, { store })).scanner)).toEqual(story(scanner));
     });
 
+    it('the newest blocks, reads those once and needs no second scan', async () => {
+      const { source, list } = await paidPool();
+      // One at a time, so the chain here knows the root after each.
+      const some = () => Array.from({ length: 6 }, () => source.strangers([5]));
+      some();
+      const store = new MemoryStore();
+      for (const key of ['requests', 'calls'] as const) source[key].length = 0;
+      const { scanner } = await byList(source, bob, list, { store, settledAfter: 20n });
+      expect(scanner.balance(usdcAsset)).toBe(7n);
+      const newest = source.requests.filter(([, end]) => end > source.block - 20n);
+      expect(newest).toEqual([[source.block - 19n, source.block]]);
+      const asked = (call: string) => source.calls.filter((c) => c === call).length;
+      expect(asked('latestBlock')).toBe(1);
+      // The account goes on from there like one that read the chain.
+      some();
+      await scanner.sync();
+      expect(story(scanner)).toEqual(await inFull(source, bob));
+      expect((await store.load())!.nextBlock).toBe(source.block - 19n);
+    });
+
     it('another node that is slow, shows the balance and saves it when that one is through', async () => {
       const { source, list } = await paidPool();
       const store = new MemoryStore();

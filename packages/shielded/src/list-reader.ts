@@ -43,9 +43,10 @@ export interface ListSource {
 
 /** Groups are fetched so many at a time, from a multiple of it on. */
 export const FILE_GROUPS = 4 * PIECE_GROUPS;
-const FILES_AT_ONCE = 6;
+/** More than there are workers to search them, so that none of those waits for the server. */
+const FILES_AT_ONCE = 12;
 /** Groups on their way from the chain at the same time. */
-const GROUPS_AT_ONCE = 4;
+const GROUPS_AT_ONCE = 6;
 /** Groups read beside those with something of the account's in them. */
 const LEAST_EXTRA = 2;
 /** How often a group is read that is not what the list says, before the list is taken to be wrong: a slip passes. */

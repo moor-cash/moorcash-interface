@@ -183,6 +183,28 @@ describe('events over RPC', () => {
     expect(lists()).toBe(4);
   });
 
+  it('come with those of the reserves at the same time where the tokens are known', async () => {
+    const { source, asked } = node([spent(20n), spent(120n), spent(2_500n)]);
+    await source.latestBlock();
+    // A long range is no quiet look at the newest blocks: its reserves are looked up along with its logs.
+    const first = source.events(1n, 2_000n);
+    expect(asked.calls).toContain('tokens');
+    await first;
+    asked.logs.length = 0;
+    const second = source.events(2_001n, 3_000n);
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+    expect(asked.logs).toHaveLength(2);
+    expect(asked.logs).toEqual(expect.arrayContaining([POOL, [NATIVE_RESERVE, USDC_RESERVE]]));
+    expect(timesOf(await second)).toEqual([[2_500n, 3_500n]]);
+    // So is a short range where they are known already, and the newest blocks are looked at first.
+    asked.logs.length = 0;
+    await source.events(30n, 40n);
+    expect(asked.logs).toHaveLength(2);
+    asked.logs.length = 0;
+    await source.events(9_990n, 10_000n);
+    expect(asked.logs).toEqual([POOL]);
+  });
+
   it('read no reserves where the pool logged nothing', async () => {
     const { source, asked } = node([spent(200n)]);
     expect(await source.events(1n, 100n)).toEqual([]);
@@ -256,7 +278,8 @@ describe('events over RPC', () => {
     });
     const events = await source.events(1n, 10_000n);
     expect(events.map((e) => e.blockNumber)).toEqual([1n, 5_000n, 5_001n, 9_999n]);
-    expect(asked.ranges.slice(0, 4)).toEqual([
+    const ofPool = asked.ranges.filter((_, i) => asked.logs[i] === POOL);
+    expect(ofPool).toEqual([
       [1n, 10_000n],
       [1n, 10_000n],
       [1n, 5_000n],
@@ -314,7 +337,8 @@ describe('events over RPC', () => {
     ] as const) {
       const { source, asked } = node([], { refuses: () => error });
       await expect(source.events(1n, last)).rejects.toBe(error);
-      expect(asked.ranges).toHaveLength(1);
+      expect(asked.logs.filter((of) => of === POOL)).toHaveLength(1);
+      expect(new Set(asked.ranges.map(String)).size).toBe(1);
     }
   });
 
