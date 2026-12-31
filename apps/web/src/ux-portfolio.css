@@ -158,11 +158,8 @@
   position: absolute;
   inset: 0 -8px -14px;
 }
-.pfd__show:disabled {
-  color: var(--ink-2);
-}
 @media (hover: hover) and (pointer: fine) {
-  .pfd__show:not(:disabled):hover {
+  .pfd__show:hover {
     opacity: 0.7;
   }
 }
@@ -228,7 +225,7 @@
   }
 }
 
-/* ---- Balance switch: three plain words, a soft pill under the chosen one that slides between them ---- */
+/* ---- Balance switch: three plain words, and the same soft tile as the ranges under the chosen one ---- */
 .pfd__scope {
   position: relative;
   display: inline-flex;
@@ -241,15 +238,18 @@
   position: absolute;
   inset: 0;
   z-index: -1;
-  border-radius: var(--r-pill);
+  border-radius: 8px 8px 8px 3px;
   background: color-mix(in srgb, var(--ink) 8%, var(--bg));
 }
+/* Never narrower than it is tall, or the short "All" would sit in a blob. */
 .pfd__scope-opt {
   position: relative;
   isolation: isolate;
+  justify-content: center;
+  min-width: 44px;
   height: 32px;
   padding: 0 12px;
-  border-radius: var(--r-pill);
+  border-radius: 8px 8px 8px 3px;
   font-size: var(--fs-ui);
   line-height: 18px;
   font-weight: var(--fw-ui);
@@ -1862,7 +1862,8 @@ li.pfd__row {
     gap: 4px;
   }
   .pfd__scope-opt {
-    padding: 0 4px;
+    min-width: 40px;
+    padding: 0 7px;
   }
   .pfd__pill {
     gap: 2px;
