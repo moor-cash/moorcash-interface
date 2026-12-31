@@ -164,17 +164,11 @@ function mediaStore(query: string) {
 const reduced = mediaStore('(prefers-reduced-motion: reduce)');
 const finePointer = mediaStore('(hover: hover) and (pointer: fine)');
 const phone = mediaStore('(max-width: 640px)');
-const tabBar = mediaStore('(max-width: 860px)');
 const wide = mediaStore('(min-width: 1024px)');
 
 /** True at phone widths, where overlays become bottom sheets. Matches the 640px breakpoint in the CSS. */
 export function usePhone(): boolean {
   return useSyncExternalStore(phone.subscribe, phone.get, () => false);
-}
-
-/** True where the tab bar takes the place of the header's links. Matches the 860px breakpoint in the CSS. */
-export function useTabBar(): boolean {
-  return useSyncExternalStore(tabBar.subscribe, tabBar.get, () => false);
 }
 
 /** True where the home page sets its sections side by side. */

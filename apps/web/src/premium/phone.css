@@ -82,8 +82,6 @@
   /* No room beside the form here, so a notice stands over the header, a one-line one in its middle. */
   .toasts {
     top: calc(env(safe-area-inset-top) + 12px);
-    bottom: auto;
-    flex-direction: column-reverse;
   }
   /* Whatever else stands at the bottom of the screen stands on the bar. */
   .app .vbar-sticky {

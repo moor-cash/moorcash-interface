@@ -11,7 +11,7 @@ import { AnimatePresence, m } from 'motion/react';
 import { CloseLinear } from './icons';
 
 import { chainOf } from '../lib/market';
-import { exitTween, SPRING, useTabBar } from '../lib/motion';
+import { exitTween, SPRING } from '../lib/motion';
 import { useSessionStatus, useToasts, type Toast } from '../lib/session';
 import { Mark } from './Mark';
 import { Swap } from './Presence';
@@ -21,20 +21,17 @@ const LIFE_MS = 5000;
 /** Never more than this many notices at once; a new one pushes the oldest out. */
 const MAX_SHOWN = 3;
 
-// A notice comes in 12px from 97%, off the edge its stack stands at (1 the bottom, -1 the top), on a long-tailed ease-out;
-// the others glide to their new places on the shared layout spring rather than jumping. Leaving is shorter than
-// arriving: the notice shrinks a little as it fades, so it recedes instead of blinking out. Transform and opacity only,
-// so a notice landing mid-swap never drops a frame.
-const variants = {
-  enter: (edge: 1 | -1) => ({ opacity: 0, y: edge * 12, scale: 0.97 }),
-  shown: {
-    opacity: 1,
-    y: 0,
-    scale: 1,
-    transition: { duration: 0.24, ease: [0.16, 1, 0.3, 1] as const },
-  },
-  leave: (edge: 1 | -1) => ({ opacity: 0, y: edge * 6, scale: 0.96, transition: exitTween() }),
+// A notice drops in 12px from 97% on a long-tailed ease-out; the others glide to their new places on the shared layout
+// spring rather than jumping. Leaving is shorter than arriving: the notice shrinks a little as it fades, so it recedes
+// instead of blinking out. Transform and opacity only, so a notice landing mid-swap never drops a frame.
+const enter = { opacity: 0, y: -12, scale: 0.97 };
+const shown = {
+  opacity: 1,
+  y: 0,
+  scale: 1,
+  transition: { duration: 0.24, ease: [0.16, 1, 0.3, 1] as const },
 };
+const leave = { opacity: 0, y: -6, scale: 0.96, transition: exitTween() };
 const reflow = { layout: SPRING.layout };
 
 /**
@@ -77,13 +74,11 @@ function useLifetime(paused: boolean, onDone: () => void) {
 
 function Notice({
   toast,
-  edge,
   paused,
   onClose,
   ref,
 }: {
   toast: Toast;
-  edge: 1 | -1;
   paused: boolean;
   onClose: (id: number) => void;
   ref?: Ref<HTMLDivElement>;
@@ -95,11 +90,9 @@ function Notice({
       ref={ref}
       layout
       className={`toast toast--${toast.tone}`}
-      custom={edge}
-      variants={variants}
-      initial="enter"
-      animate="shown"
-      exit="leave"
+      initial={enter}
+      animate={shown}
+      exit={leave}
       transition={reflow}
     >
       {/* A bang rather than a cross, so the mark can't be mistaken for the dismiss button beside it. */}
@@ -132,13 +125,12 @@ const onVisibility = (changed: () => void) => {
 };
 
 /**
- * Short notices at the edge of the screen for things that finish or fail while the user is looking elsewhere, and
+ * Short notices at the top of the screen for things that finish or fail while the user is looking elsewhere, and
  * the quiet "Switching to …" status while a network loads. Pointing at or focusing the stack holds every notice.
  */
 export function Toaster() {
   const { toasts, dismissToast } = useToasts();
   const { switchingTo } = useSessionStatus();
-  const edge = useTabBar() ? -1 : 1;
   const [list, remove] = useNoticeStack(toasts);
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
@@ -173,17 +165,15 @@ export function Toaster() {
         if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false);
       }}
     >
-      <AnimatePresence initial={false} mode="popLayout" custom={edge}>
+      <AnimatePresence initial={false} mode="popLayout">
         {switchingTo && (
           <m.div
             key="switching"
             layout
             className="toast toast--status"
-            custom={edge}
-            variants={variants}
-            initial="enter"
-            animate="shown"
-            exit="leave"
+            initial={enter}
+            animate={shown}
+            exit={leave}
             transition={reflow}
           >
             <span className="toast__spin" aria-hidden="true" />
@@ -193,7 +183,7 @@ export function Toaster() {
           </m.div>
         )}
         {list.map((t) => (
-          <Notice key={t.id} toast={t} edge={edge} paused={paused} onClose={close} />
+          <Notice key={t.id} toast={t} paused={paused} onClose={close} />
         ))}
       </AnimatePresence>
     </div>
