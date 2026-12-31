@@ -1,3 +1,4 @@
+/// <reference lib="dom" />
 import { expect, test } from '@playwright/test';
 
 // Chain reads and the price feed are blocked, so the test needs no network and shows how the app behaves offline.
@@ -34,7 +35,7 @@ test('a chain without a pool shows every screen, each leading to Connect wallet,
   expect(errors).toEqual([]);
 });
 
-test('the home page says what Moor is in two lines and ends between two rules', async ({
+test('the home page says what Moor is in two lines and ends under one rule from edge to edge', async ({
   page,
 }) => {
   await page.goto('/');
@@ -45,8 +46,14 @@ test('the home page says what Moor is in two lines and ends between two rules', 
     (p) => p.getBoundingClientRect().height / parseFloat(getComputedStyle(p).lineHeight),
   );
   expect(Math.round(lines)).toBe(2);
-  await expect(foot.locator('.home-footer__bar')).toHaveCSS('border-top-width', '1px');
-  await expect(foot.locator('.home-footer__bar')).toHaveCSS('border-bottom-width', '1px');
+  const bar = foot.locator('.home-footer__bar');
+  await expect(bar).toHaveCSS('border-top-width', '1px');
+  await expect(bar).toHaveCSS('border-bottom-width', '0px');
+  const [ruled, whole] = await bar.evaluate((el) => [
+    el.getBoundingClientRect().width,
+    document.body.getBoundingClientRect().width,
+  ]);
+  expect(ruled).toBe(whole);
   await expect(foot.getByRole('link', { name: /^Network/ })).toHaveCount(0);
 });
 

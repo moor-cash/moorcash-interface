@@ -1249,16 +1249,16 @@
   }
 }
 
-/* ---- Toasts and the network-switch status, top of the screen ---- */
-/* Under the 72px header and on the page's 16px gutter, so a notice never covers the wallet button. The newest is the
-   nearest to the edge it came from. */
+/* ---- Toasts and the network-switch status, bottom of the screen ---- */
+/* Clear of the 44px footer bar and on the page's 16px gutter, so a notice never sits on top of Support. With the tab
+   bar there they stand at the top instead (premium/phone.css). The newest is the nearest to the edge it came from. */
 .toasts {
   position: fixed;
-  top: 80px;
   right: 16px;
+  bottom: 56px;
   z-index: 1100;
   display: flex;
-  flex-direction: column-reverse;
+  flex-direction: column;
   align-items: flex-end;
   gap: 8px;
   width: min(360px, calc(100vw - 32px));

@@ -84,7 +84,7 @@ test('a reload never shows the page of a visitor without a wallet', async ({ pag
     .first()
     .click();
   await page.getByRole('dialog').getByText('Test wallet').first().click();
-  await expect(page.locator('.pfd__addr')).toHaveText('Moor wallet');
+  await expect(page.locator('.pfd__addr')).toHaveText('Show Moor address');
   expect(await guestSeen()).toContain('sample wallet');
 
   for (const path of ['/portfolio', '/swap']) {
