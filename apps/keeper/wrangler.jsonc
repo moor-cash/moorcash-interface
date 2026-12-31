@@ -11,7 +11,8 @@
   "observability": { "enabled": false },
   "triggers": { "crons": ["* * * * *"] },
   "vars": {
-    "NODES": "https://solana-rpc.publicnode.com,https://solana-rpc.blockreq.com/v1/rpc/public,https://api.mainnet-beta.solana.com",
+    // Both take transactions from a Worker. Solana's own node turns Cloudflare away, and not every public one sends.
+    "NODES": "https://solana-rpc.publicnode.com,https://solana.api.pocket.network",
     // Filled in once the pool on Solana is deployed. Until then it does nothing.
     "PROGRAM": "",
     "TREE": "",
