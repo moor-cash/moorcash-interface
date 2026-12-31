@@ -53,6 +53,10 @@ function metamask(
           return allowed((params as [{ from: string }])[0].from)
             ? Promise.resolve(HASH)
             : fail(...refusal);
+        case 'wallet_sendCalls':
+          return allowed((params as [{ from: string }])[0].from)
+            ? Promise.resolve({ id: '0xb1' })
+            : fail(...refusal);
         case 'personal_sign':
           return allowed((params as string[])[1]) ? Promise.resolve(SIGNED) : fail(...refusal);
         default:
@@ -89,6 +93,13 @@ describe('a wallet that lists the account but not on this network', () => {
   it('is asked before a signature too', async () => {
     const w = metamask('allows');
     expect(await w.wallet.signMessage({ message: 'key' })).toBe(SIGNED);
+    expect(w.times('wallet_requestPermissions')).toBe(1);
+  });
+
+  it('is asked before calls sent together too', async () => {
+    const w = metamask('allows');
+    const calls = [{ to: OTHER, value: 0n }] as const;
+    expect(await w.wallet.sendCalls({ calls })).toEqual({ id: '0xb1' });
     expect(w.times('wallet_requestPermissions')).toBe(1);
   });
 

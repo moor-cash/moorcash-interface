@@ -1,5 +1,6 @@
 import { depositReserve, type PreparedTransaction } from '@moor/shielded';
 import {
+  encodeFunctionData,
   erc20Abi,
   type Account,
   type Address,
@@ -17,6 +18,7 @@ import { sendFrom } from '../lib/walletSender';
 import { gasWithRoom } from './gasLimit';
 import { needGasMoney } from './gasMoney';
 import type { Progress } from './localPool';
+import { sendTogether, sendsTogether } from './oneConfirmation';
 import { POOL_ERRORS, poolError } from './poolErrors';
 import { RejectedError, UnconfirmedError, isRejection } from './refusals';
 
@@ -42,6 +44,37 @@ export interface SelfSenderOptions {
   /** The pool turned it down, which can be over something this page has not read yet. */
   onRefused: () => Promise<unknown>;
 }
+
+/**
+ * The approvals a deposit needs, in order: the exact amount, as a rule. Tether on Ethereum refuses that while an
+ * earlier approval is left, which is what a deposit given up halfway leaves behind, so there the old one is used when it
+ * is enough and cleared first when it is not.
+ */
+async function approvalsFor(
+  patient: PublicClient,
+  owner: Address,
+  token: Address,
+  spender: Address,
+  amount: bigint,
+): Promise<bigint[]> {
+  const left = await patient
+    .readContract({
+      ...{ address: token, abi: erc20Abi, functionName: 'allowance', args: [owner, spender] },
+    })
+    .catch(() => 0n);
+  if (left === 0n) return [amount];
+  const refused = await patient
+    .call({ account: owner, to: token, data: approveData(spender, amount) })
+    .then(
+      () => false,
+      () => true,
+    );
+  if (!refused) return [amount];
+  return left >= amount ? [] : [0n, amount];
+}
+
+const approveData = (spender: Address, amount: bigint) =>
+  encodeFunctionData({ abi: erc20Abi, functionName: 'approve', args: [spender, amount] });
 
 /** Sends proved transactions from the user's own wallet, which is then their public sender. */
 export function selfSender(options: SelfSenderOptions) {
@@ -69,14 +102,12 @@ export function selfSender(options: SelfSenderOptions) {
   };
 
   /**
-   * Approval first for a token deposit, then a dry run so a pool refusal shows before the wallet asks, then the send. A
-   * deposit takes the sender's own money, so only the connected account may send one.
+   * A token deposit goes out together with its approval where the wallet can do that, in one confirmation. Anywhere else
+   * the approval comes first, then a dry run so a pool refusal shows before the wallet asks, then the send. A deposit
+   * takes the sender's own money, so only the connected account may send one.
    */
-  const submit = async (
-    tx: PreparedTransaction,
-    { provider, account, wallet, ready }: PayingWallet,
-    progress: Progress,
-  ) => {
+  const submit = async (tx: PreparedTransaction, paying: PayingWallet, progress: Progress) => {
+    const { provider, account, wallet, ready } = paying;
     const anyone = tx.extData.extAmount <= 0n;
     let sender = account;
     const fromWallet = (send: (from: Address) => Promise<Hex>) =>
@@ -85,25 +116,49 @@ export function selfSender(options: SelfSenderOptions) {
         return send(from);
       });
     try {
-      if (tx.approval) {
-        const reserve = await depositReserve(patient, tx.to, tx.approval.token);
-        const token = options.nameOf(tx.approval.token) ?? 'token';
-        progress(`Approve ${token} in your wallet`);
-        await ready();
-        const { token: address, amount } = tx.approval;
-        const approval = await fromWallet((from) =>
-          wallet.writeContract({
-            account: from,
-            address,
-            abi: erc20Abi,
-            functionName: 'approve',
-            args: [reserve, amount],
-          }),
-        );
-        progress('Waiting for the approval');
-        await confirm(approval, `The ${token} approval`, progress);
-      }
       const call = { to: tx.to, data: tx.data, value: tx.value };
+      if (tx.approval) {
+        const { token: address, amount } = tx.approval;
+        const token = options.nameOf(address) ?? 'token';
+        await ready();
+        const [reserve, together] = await Promise.all([
+          depositReserve(patient, tx.to, address),
+          sendsTogether(provider, account, wallet.chain.id),
+        ]);
+        const approvals = await approvalsFor(patient, account, address, reserve, amount);
+        if (together && approvals.length > 0) {
+          const sent = await sendTogether({
+            ...{ chain, client, patient, wanted, paying, progress },
+            calls: [
+              ...approvals.map((n) => ({ to: address, data: approveData(reserve, n), value: 0n })),
+              call,
+            ],
+            ...{ pool: tx.to, nullifier: tx.nullifiers[0] },
+            settled: async (hash) => {
+              const receipt = await receiptOf(hash, progress).catch((e: unknown) => {
+                throw new UnconfirmedError(e);
+              });
+              if (receipt.status !== 'success') throw new Error('The transaction failed onchain.');
+            },
+          });
+          if (sent) return sent;
+        }
+        for (const approved of approvals) {
+          progress(
+            approved === 0n
+              ? `Clear the old ${token} approval in your wallet`
+              : `Approve ${token} in your wallet`,
+          );
+          await ready();
+          const approval = await fromWallet((from) =>
+            wallet.sendTransaction({
+              ...{ account: from, to: address, data: approveData(reserve, approved) },
+            }),
+          );
+          progress('Waiting for the approval');
+          await confirm(approval, `The ${token} approval`, progress);
+        }
+      }
       await patient.call({ account, ...call });
       // A deposit spends the wallet's own coin, up to all of it, so its gas limit stays the wallet's to set.
       const gas = tx.value === 0n ? await gasWithRoom(client, account, call) : undefined;

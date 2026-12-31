@@ -1,4 +1,14 @@
-import { createWalletClient, defineChain, http, type Hex } from 'viem';
+import {
+  createWalletClient,
+  defineChain,
+  encodeAbiParameters,
+  encodeFunctionData,
+  http,
+  parseAbi,
+  toHex,
+  type Address,
+  type Hex,
+} from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import type { LocalChain } from '../lib/localChain';
 
@@ -13,7 +23,16 @@ const ANVIL_KEYS: readonly Hex[] = [
   '0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a',
 ];
 
+/**
+ * MetaMask's account code, deployed at the same address on every network Moor runs on. The local chain is a copy of
+ * one, so an account sends several calls at once here through the very code a real wallet uses.
+ */
+const ACCOUNT_CODE: Address = '0x63c0c19a282a1B52b07dD5a65b58948A07DAE32B';
+/** ERC-7579: a batch in which a failing call undoes the ones before it. */
+const ALL_OR_NONE: Hex = `0x01${'00'.repeat(31)}`;
+
 type Listener = (...args: unknown[]) => void;
+type Batch = { from?: Hex; calls: { to: Address; data?: Hex; value?: Hex }[] };
 type TxRequest = { from?: Hex; to?: Hex; data?: Hex; value?: Hex; gas?: Hex };
 
 export type TestWallet = ReturnType<typeof createTestWallet>;
@@ -53,6 +72,8 @@ export function createTestWallet(chain: LocalChain) {
     params?: unknown[];
   }): Promise<unknown> {
     const wallet = active();
+    const askNode = (method: string, params: unknown[]): Promise<unknown> =>
+      wallet.request({ method, params } as never);
     switch (method) {
       case 'eth_requestAccounts':
       case 'eth_accounts':
@@ -80,8 +101,55 @@ export function createTestWallet(chain: LocalChain) {
           ...(tx.gas ? { gas: BigInt(tx.gas) } : {}),
         });
       }
+      case 'wallet_getCapabilities': {
+        const code = await askNode('eth_getCode', [ACCOUNT_CODE, 'latest']);
+        return code === '0x' ? {} : { [toHex(chain.chainId)]: { atomic: { status: 'supported' } } };
+      }
+      case 'wallet_sendCalls': {
+        const { calls } = (params as [Batch])[0];
+        const { address } = wallet.account;
+        const hash = await wallet.sendTransaction({
+          to: address,
+          data: encodeFunctionData({
+            abi: parseAbi(['function execute(bytes32 mode, bytes calls) payable']),
+            args: [
+              ALL_OR_NONE,
+              encodeAbiParameters(
+                [
+                  {
+                    type: 'tuple[]',
+                    components: [
+                      { type: 'address', name: 'to' },
+                      { type: 'uint256', name: 'value' },
+                      { type: 'bytes', name: 'data' },
+                    ],
+                  },
+                ],
+                [
+                  calls.map((c) => ({
+                    ...{ to: c.to, value: BigInt(c.value ?? 0), data: c.data ?? '0x' },
+                  })),
+                ],
+              ),
+            ],
+          }),
+          authorizationList: [
+            await wallet.signAuthorization({ contractAddress: ACCOUNT_CODE, executor: 'self' }),
+          ],
+        });
+        return { id: hash };
+      }
+      case 'wallet_getCallsStatus': {
+        const [id] = params as [Hex];
+        const receipt = (await askNode('eth_getTransactionReceipt', [id])) as {
+          status: Hex;
+          transactionHash: Hex;
+        } | null;
+        const status = receipt === null ? 100 : receipt.status === '0x1' ? 200 : 500;
+        return { version: '2.0.0', id, atomic: true, status, receipts: receipt ? [receipt] : [] };
+      }
       default:
-        return wallet.request({ method, params } as never);
+        return askNode(method, params);
     }
   }
 

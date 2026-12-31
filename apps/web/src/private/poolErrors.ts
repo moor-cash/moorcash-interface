@@ -30,8 +30,13 @@ export function poolError(e: unknown): string | null {
   )?.data;
   if (!data) return null;
   try {
-    const name = decodeErrorResult({ abi: ERROR_ABI, data }).errorName;
-    return POOL_ERRORS[name] ?? `The pool refused it (${name}). Nothing was sent.`;
+    const { errorName, args } = decodeErrorResult({ abi: ERROR_ABI, data });
+    // A plain revert string, which tokens and the router use in place of an error of their own.
+    if ((errorName as string) === 'Error') {
+      const reason = String(args?.[0] ?? '');
+      return POOL_ERRORS[reason] ?? (reason || 'The pool refused it. Nothing was sent.');
+    }
+    return POOL_ERRORS[errorName] ?? `The pool refused it (${errorName}). Nothing was sent.`;
   } catch {
     return null;
   }

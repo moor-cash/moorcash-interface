@@ -13,7 +13,7 @@ type Request = { method: string; params?: unknown[] };
 
 /** The account a request to sign or send names. */
 const namedAccount = ({ method, params = [] }: Request): unknown =>
-  method === 'eth_sendTransaction'
+  method === 'eth_sendTransaction' || method === 'wallet_sendCalls'
     ? (params[0] as { from?: unknown } | undefined)?.from
     : method === 'personal_sign'
       ? params[1]

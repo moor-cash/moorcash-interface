@@ -1,5 +1,12 @@
 import { moorPoolAbi, moorReserveAbi } from '@moor/contracts';
-import { BaseError, encodeErrorResult, InternalRpcError, RpcRequestError, type Hex } from 'viem';
+import {
+  BaseError,
+  encodeAbiParameters,
+  encodeErrorResult,
+  InternalRpcError,
+  RpcRequestError,
+  type Hex,
+} from 'viem';
 import { describe, expect, it } from 'vitest';
 
 import { depositLimit, poolError } from '../src/private/poolErrors';
@@ -35,6 +42,18 @@ describe('pool errors', () => {
     expect(poolError(refusal(data))).toBe('The pool refused it (NoSwapPending). Nothing was sent.');
     expect(poolError(refusal('0x12345678'))).toBeNull();
     expect(poolError(new Error('offline'))).toBeNull();
+  });
+
+  it('gives a reason that came as plain text, a token’s or the router’s, in words', () => {
+    const plain = (reason: string): Hex =>
+      `0x08c379a0${encodeAbiParameters([{ type: 'string' }], [reason]).slice(2)}`;
+    expect(poolError(refusal(plain('transfer amount exceeds balance')))).toBe(
+      'transfer amount exceeds balance',
+    );
+    expect(poolError(refusal(plain('Too little received')))).toMatch(
+      /^The price moved below your minimum/,
+    );
+    expect(poolError(refusal(plain('')))).toBe('The pool refused it. Nothing was sent.');
   });
 
   it('refuses an amount above the cap by name, and takes one at the cap', () => {
