@@ -48,6 +48,12 @@ const SPECS: { part: string; name: string; body: ReactNode; art?: ReactNode }[] 
     art: <code>moor1qv7x…8k2d</code>,
   },
   {
+    part: 'Deposit',
+    name: 'EIP\u20117702 and EIP\u20115792',
+    body: 'Wallets that support them approve and deposit a token in one confirmation.',
+    art: <code>approve + deposit</code>,
+  },
+  {
     part: 'Setup',
     name: 'Powers of Tau and phase 2',
     body: (
