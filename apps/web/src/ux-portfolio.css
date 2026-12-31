@@ -259,6 +259,11 @@
     color var(--d-fast) var(--ease-out),
     transform var(--press);
 }
+.pfd__scope-opt::after {
+  content: '';
+  position: absolute;
+  inset: -8px 0;
+}
 .pfd__scope-opt[aria-checked='true'] {
   color: var(--ink);
 }
@@ -1861,9 +1866,17 @@ li.pfd__row {
   .pfd__tools {
     gap: 4px;
   }
+  /* Beside a total of five figures the switch still fits on its row. */
+  .pfd__top {
+    column-gap: 12px;
+  }
+  .pfd__scope {
+    margin-right: -4px;
+  }
   .pfd__scope-opt {
-    min-width: 40px;
-    padding: 0 7px;
+    min-width: 32px;
+    height: 28px;
+    padding: 0 5px;
   }
   .pfd__pill {
     gap: 2px;
