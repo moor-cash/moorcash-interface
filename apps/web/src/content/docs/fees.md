@@ -42,6 +42,16 @@ If a relayer sends your transaction, it is paid a fixed fee per transaction. The
 
 Example: a relayed Private Send of 50 USDC with a relayer fee of 0.001 ETH. You pay no Moor fee on the 50 USDC. The relayer gets 0.001 ETH from your private ETH, or from a small part of your remaining USDC if you hold none.
 
+<!-- with swaps to solana -->
+
+## Swap to a Solana wallet
+
+This swap leaves your private balance, so it costs the same as a withdrawal: 0.15%, with no swap fee. The relayer fee applies as usual.
+
+deBridge, which carries the money, charges 0.001 ETH per order, or 0.005 BNB on BNB Chain, however small the order is. The app sells a little of what you swap to pay that and shows it as the bridge fee before you confirm. deBridge also takes 0.04% of the amount, and whoever fills the order on Solana keeps a margin. Both are already in the price you see.
+
+<!-- end -->
+
 ## Refund
 
 The contracts support a refund on withdrawals: a small amount of native coin, taken from your private native-coin balance and sent with the withdrawal, so the receiving wallet can pay gas later. Each deployment fixes a cap per transaction, which can be zero. The refund is visible on chain. Moor takes no fee on it.

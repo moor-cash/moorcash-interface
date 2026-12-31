@@ -36,6 +36,16 @@ A Private Swap goes through Moor's swap adapter, set for each chain when Moor is
 - **Your minimum holds.** The adapter checks what actually reached the output Reserve against your minimum and reverts the whole swap below it. A pool that takes less than the full input also reverts the swap, so nothing is left behind in the adapter.
 - **Quotes stay on chain.** The app prices routes by asking Uniswap's quoter contracts through your RPC, never a price service, which would see what you are about to trade.
 
+<!-- with swaps to solana -->
+
+## Swap to a Solana wallet
+
+This is a withdrawal to an address made for that one swap. In the same transaction, a contract at that address sells what arrived for the chain's stablecoin and places an order with deBridge. Its address is worked out from the terms: what the sale must bring, the token, the Solana wallet and the least it must receive. Changing any of them gives another address, so a relayer cannot change them.
+
+If the order is cancelled, the bridge can pay the money back only to that same address. From there only you can move it, into your private balance or to an address you name. The key that cancels an order comes from your Moor keys and never leaves your device.
+
+<!-- end -->
+
 ## What nobody can do
 
 There is no pause, no freeze and no seizure. Through the contracts as deployed, nobody can:

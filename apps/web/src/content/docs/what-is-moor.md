@@ -26,6 +26,12 @@ On a public blockchain, everyone can see what your wallet holds and everyone you
 - **Private Swap** one token for another inside your private balance, through Uniswap, or Raydium on Solana. 0.20% Moor fee.
 - **Withdraw** to any wallet, your own included. 0.15% Moor fee.
 
+<!-- with swaps to solana -->
+
+From the other chains you can also swap into a token in a Solana wallet. A bridge run by others, deBridge, carries the money there.
+
+<!-- end -->
+
 The app offers private features only. There is no public trading mode.
 
 ## What Moor is not
@@ -36,4 +42,4 @@ The app offers private features only. There is no public trading mode.
 
 ## Where things stand
 
-Moor is built for every chain. It is live on Robinhood Chain, Base, Ethereum and BNB Chain today, and more will follow. The public [trusted setup ceremony](/ceremony) is done. An independent cryptographic review has not been done yet. See [Supported chains](/docs/supported-chains) and [Security](/docs/security).
+Moor is built for every chain. It is live on Robinhood Chain, Base, Ethereum, BNB Chain and Solana today, and more will follow. The public [trusted setup ceremony](/ceremony) is done. An independent cryptographic review has not been done yet. See [Supported chains](/docs/supported-chains) and [Security](/docs/security).

@@ -70,6 +70,18 @@ Private Send only takes Moor addresses. To pay an ordinary 0x wallet, use Withdr
 
 Swap one token for another inside your private balance. The token list is ordered by what each token traded in the last 24 hours; to swap a token that is not on it, paste its contract address into the search. The swap goes through Uniswap, or through [Raydium](/docs/technical/solana) on Solana. The token pair and the amounts are public; who swapped is not. The Moor fee is 0.20%. Set price protection to limit how far the price may move before the swap fails.
 
+<!-- with swaps to solana -->
+
+### Swap to a Solana wallet
+
+On the other chains the token list also has SOL and USDC on Solana, and you can paste the address of any other token there. A swap into one of these goes to a Solana wallet and not to your private balance. Connect that wallet or type its address, then confirm once, as for any other swap.
+
+deBridge, a bridge run by others, carries the money, usually within seconds. The receiving wallet, the token and the amounts are public, as they are for a withdrawal. Nothing on chain links them to your deposit, but the amount and the timing can still give it away, so the advice under [Before you withdraw](#before-you-withdraw) applies here too.
+
+If nobody at the bridge fills the swap, it stays on the Swap page. After five minutes you can cancel it there, which costs a Solana wallet about 0.036 SOL. The money comes back as the stablecoin the swap was paid in, USDG on Robinhood Chain and USDC elsewhere, and you put it in your private balance again from the same page. Your wallet pays a little gas for that, and anyone can see that it is the wallet behind this swap.
+
+<!-- end -->
+
 ## 6. Withdraw
 
 Send funds from your private balance to any wallet, your own included. The Moor fee is 0.15% of the amount you enter, and the recipient gets the rest. The receiving address, the token and the amount are public.

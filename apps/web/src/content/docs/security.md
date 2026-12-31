@@ -52,6 +52,12 @@ More detail: [Wallet keys](/docs/technical/wallet-keys).
 - **The ceremony.** The setup is safe if, in each of its two phases, at least one participant was honest and destroyed their secret.
 - **Relayers and RPC nodes.** At least one honest relayer, or your own wallet, is needed to get transactions through.
 
+<!-- with swaps to solana -->
+
+A swap to a Solana wallet also depends on deBridge. Others run it, and they can upgrade or pause it. From the start of the swap until it arrives, that money is with the bridge and no longer in Moor, so a flaw or a pause there can delay it or lose it. The rest of your balance stays in Moor and is not affected.
+
+<!-- end -->
+
 ## Check what you run
 
 - Use the app from the official address announced at https://github.com/moor-cash, or build it yourself from the source.

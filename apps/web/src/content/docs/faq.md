@@ -67,6 +67,8 @@ The server also keeps an encrypted copy of what your device found, so that a new
 
 You can deposit while that check runs. If you set your own node in Settings, the app does not use this server and reads everything itself.
 
+On Solana there is no such list or copy yet. The app reads the whole pool there, mostly in large pieces from the relayer, and checks what it read against the pool.
+
 ## Why does my balance say "Updating…" or "Checking older payments"?
 
 "Updating…" stands beside the balance your browser saw last. The app shows it right away and reads the chain behind it, usually for a few seconds. You can send, swap or withdraw once that is done.

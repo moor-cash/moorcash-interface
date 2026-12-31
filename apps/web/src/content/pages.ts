@@ -1,5 +1,6 @@
 import { getAddress, type Address } from 'viem';
 
+import { SWAPS_TO_SOLANA } from '../lib/poolChains';
 import { usernamesOn } from '../lib/usernames';
 import { parseMarkdown, type Block } from './parse';
 import privacySource from './legal/privacy-policy.md?raw';
@@ -24,19 +25,25 @@ export interface DocPage {
 
 const LAST_UPDATED = 'Last Updated:';
 
-const USERNAMES =
-  /<!-- with usernames -->\n([^]*?)(?:<!-- without usernames -->\n([^]*?))?<!-- end -->\n/g;
+/** What a build may be without, by the name its passages carry. */
+type Features = Record<'usernames' | 'swaps to solana', boolean>;
+const PASSAGE = /<!-- with ([a-z ]+) -->\n([^]*?)(?:<!-- without \1 -->\n([^]*?))?<!-- end -->\n/g;
 
-/** Keeps the passages true of this build: what the pages say about usernames appears only where they are on. */
-export function passagesFor(source: string, usernames: boolean): string {
+/** Keeps the pages true of a build: what they say about a feature appears only where it has that feature. */
+export function passagesFor(source: string, has: Features): string {
   return source
     .replaceAll('\r', '')
-    .replace(USERNAMES, (_, on: string, off: string | undefined) => (usernames ? on : (off ?? '')));
+    .replace(PASSAGE, (_, feature: keyof Features, on: string, off: string | undefined) =>
+      has[feature] ? on : (off ?? ''),
+    );
 }
+
+const inThisBuild = (source: string) =>
+  passagesFor(source, { usernames: usernamesOn(), 'swaps to solana': SWAPS_TO_SOLANA });
 
 /** A legal file opens with its title (H1) and a "Last Updated" line; the page draws both itself, above the text. */
 export function legalPage(path: string, source: string): LegalPage {
-  const { blocks } = parseMarkdown(passagesFor(source, usernamesOn()));
+  const { blocks } = parseMarkdown(inThisBuild(source));
   const titleBlock = blocks.find((b) => b.type === 'heading' && b.level === 1);
   const dateBlock = blocks.find((b) => b.type === 'paragraph' && b.text.startsWith(LAST_UPDATED));
   return {
@@ -50,7 +57,7 @@ export function legalPage(path: string, source: string): LegalPage {
 
 /** A doc file carries its slug, title, group and order in front matter; its H1 is drawn by the docs page. */
 export function docPage(source: string): DocPage {
-  const { meta, blocks } = parseMarkdown(passagesFor(source, usernamesOn()));
+  const { meta, blocks } = parseMarkdown(inThisBuild(source));
   const slug = meta.slug ?? '';
   return {
     slug,

@@ -350,9 +350,11 @@ const POOL_CHAINS: Partial<Record<ChainId, PoolChain | null>> = {
   ...Object.fromEntries(CHAINS.map(({ id }) => [id, deployed(id as LiveChainId)])),
 };
 
+/** From another chain to a Solana wallet, over the bridge. */
+export const SWAPS_TO_SOLANA = Object.values(POOL_CHAINS).some((c) => !!c?.solanaOrders);
+
 /** True where a Solana wallet has a use: a pool there, or swaps to it from another chain. */
-export const SOLANA_IN_USE =
-  !!SOLANA_CHAIN || Object.values(POOL_CHAINS).some((c) => !!c?.solanaOrders);
+export const SOLANA_IN_USE = !!SOLANA_CHAIN || SWAPS_TO_SOLANA;
 
 export const poolChain = (id: ChainId): PoolChain | null => POOL_CHAINS[id] ?? null;
 

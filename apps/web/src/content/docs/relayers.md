@@ -4,7 +4,7 @@ description: Who sends your private transaction to the chain, how the app picks 
 slug: relayers
 group:
 order: 6
-updated: 2026-12-29
+updated: 2026-12-31
 ---
 
 # Relayers
@@ -37,6 +37,8 @@ A relayer can:
 - refuse to send it, or be offline;
 - log what it sees. Moor's relayer keeps no logs of the requests it serves, but it still sees their IP address and timing while it sends them.
 
+On Solana the relayer also hands the app the pool's past transactions, which free nodes there soon drop, and tells it where a token trades that Moor does not list. The app checks both on the chain.
+
 A relayer cannot:
 
 - spend your funds or change the amount or recipient, because the proof fixes them;
@@ -45,7 +47,7 @@ A relayer cannot:
 
 ## Paying a relayer
 
-Relayers are paid in the chain's native coin. The fee comes out of what you move: a swap pays it from its route, and a withdrawal sells a small part of the token in the same transaction. A Private Send uses that coin from your private balance when you have enough and sells a little of the token when you don't.
+Relayers are paid in the chain's native coin. On Solana they can also take the token you move, and then nothing is sold. The fee comes out of what you move: a swap pays it from its route, and a withdrawal sells a small part of the token in the same transaction. A Private Send uses that coin from your private balance when you have enough and sells a little of the token when you don't.
 
 When a private send pays from the token, the size of that small sale and the token are public. The recipient and the amount you send are not.
 

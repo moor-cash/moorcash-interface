@@ -1,6 +1,6 @@
 # Terms of Use
 
-Last Updated: December 29, 2026
+Last Updated: December 31, 2026
 
 ## Introduction
 
@@ -52,6 +52,12 @@ Through the Interface you can:
 - **Private Swap** one token for another inside your private balance, through the Protocol's swap adapter, which trades on Uniswap v2, v3 and v4 pools and, through routes of calls, on other venues such as launchpad bonding curves on that chain. On Solana it trades in Raydium pools. Any token that trades there can be swapped into, deposited, sent and withdrawn; a token without a reserve gets one the first time it is deposited or swapped into.
 - **Withdraw** to any wallet, your own included.
 
+<!-- with swaps to solana -->
+
+From the chains other than Solana you can also swap into a token in a Solana wallet. That is a withdrawal from the Protocol, and deBridge, a bridge we do not run, carries the money to Solana.
+
+<!-- end -->
+
 The Interface offers private features only.
 
 ### 2.3 Non-custodial nature
@@ -84,6 +90,12 @@ The Moor fee is written into the contracts. Changing it takes a contract upgrade
 
 If a relayer sends your transaction, you also pay a relayer fee. The Interface works it out from the gas price, or uses the relayer's own fee where that is higher. The relayer is paid in the chain's native coin, from your private balance or out of the amount you move (section 16.2). On Solana it can also be paid in the token you move. Moor takes no share of other relayers' fees. If you send a transaction from your own wallet, you pay network gas. The Interface shows every fee before you confirm. The [Fees](/docs/fees) page has the details.
 
+<!-- with swaps to solana -->
+
+A swap to a Solana wallet is charged as a withdrawal, at 0.15%. deBridge charges fees of its own on top. The Interface shows its fixed fee by name and works the rest into the price it shows you.
+
+<!-- end -->
+
 ## 3.0 Assumption of risk
 
 ### 3.1 Acknowledgment of risks
@@ -101,11 +113,17 @@ Using Moor carries real risk. By using the Services you accept these risks:
 - **Relayer risk.** Any relayer, ours included, can be offline, refuse your transaction or charge more than you expect, and other relayers can log your IP address. If no relayer takes fees on a chain, or the fee can be paid neither from the token nor from your private native coin, the Interface sends from your own wallet instead. The fee details above the button say so, under Visibility. Your wallet is then the public sender.
 - **Unlisted tokens.** Anyone can bring any token into the Protocol, and nobody reviews it. We list a few dozen tokens because they trade the most, which is not a recommendation or a promise about any of them; every other token is one you choose at your own risk. Its contract can charge fees on transfers, change or shrink balances, block addresses, stop working or be worthless, on Solana its issuer may be able to freeze it or take it back, and its name and symbol can imitate another token. The Interface labels unlisted tokens with part of their address and marks one that goes by a listed token's name, but it cannot tell an honest token from a dishonest one. Losses from a token stay with that token's reserve and its holders.
 - **Swap risk.** Private Swaps trade on Uniswap pools, launchpad curves and, on Solana, Raydium pools. We run none of them. A thin or manipulated market can give a bad price, a launchpad can charge taxes on early buys, cap a buy or stop trading when its token graduates, and a pool with a hook runs its own code during the swap. Your minimum output stops a swap from filling below it, and the price you are quoted can move before the swap runs. A swap through a launchpad or a hooked pool runs a list of calls you accept in the review; it can lose that swap's input but cannot reach other funds in the Protocol.
-- **Key risk.** Your keys come from your wallet's signature. If you lose that wallet, you lose your private balance. If someone gets the signature, they can see and spend your private balance on that chain.
+- **Key risk.** Your keys come from your wallet's signature. If you lose that wallet, you lose your private balance. If someone gets the signature, they can see and spend your private balance on every chain.
 - **Privacy risk.** Privacy depends on how many people use the pool and how you use it. Each chain has its own pool, and a new pool starts empty. A small pool hides little. Each token's holders form their own crowd, so a token that few people hold through Moor hides you far less than ETH or USDG. Withdrawing soon after depositing, using unusual amounts or reusing addresses can link your activity.
 - **Irreversibility.** Blockchain transactions cannot be undone. Funds sent to a wrong address are gone.
 - **Third parties.** RPC nodes, the price feed, your wallet software, Uniswap and Raydium are run by others. They can fail, go offline or censor you.
 - **Regulatory risk.** Laws on privacy tools differ by place and can change in ways that affect whether you can use Moor.
+
+<!-- with swaps to solana -->
+
+**Bridge risk.** A swap to a Solana wallet goes through deBridge. Once it starts, the money is with the bridge and outside the Protocol until it arrives or comes back. The bridge can be upgraded or paused by those who run it, can fail or be exploited, and can leave a swap unfilled. You can cancel an unfilled swap after a few minutes. That costs SOL, returns a stablecoin and not the token you swapped, and depends on the bridge working. We cannot recover money for you there.
+
+<!-- end -->
 - **Tax risk.** You are responsible for your own tax reporting.
 
 ### 3.2 No guarantees

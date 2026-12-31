@@ -45,6 +45,12 @@ Some issuers can freeze a token or take it back. The app says so before you add 
 
 The Moor fees are the same as [everywhere else](/docs/fees). A relayer on Solana takes its fee in SOL or straight in the token you move, with no sale in between. It asks for more when it has to open a token account for the recipient or the vault of a token nobody has used in Moor yet, because Solana keeps a deposit for each new account.
 
+## Reading the pool
+
+A Solana node hands over a pool's transactions one at a time, and most free ones keep only about a day of them. So the app gets the past from the relayer in large pieces and the newest from a node, and asks a node that keeps everything for whatever is still missing. [Supported chains](/docs/supported-chains) names them.
+
+Every answer is checked against the pool. The program hashes every record into a running hash that it keeps on chain. The app does the same with what it has read, and shows a balance only when both come out equal.
+
 ## Who learns what
 
 For a token Moor does not list, the app asks the relayer where it trades, and the relayer looks the address up in Raydium's public list. Raydium sees the relayer asking, not you.
