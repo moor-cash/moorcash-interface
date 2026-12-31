@@ -138,22 +138,33 @@ describe('the lists', () => {
   const says = (lists: object) => net(() => ({ body: { lists } }));
 
   it('are up while they follow their chains, also when a node had to be got around', async () => {
-    const asked = says({ 56: { currentAt: minutesAgo(5), problem: 'node.test does not answer' } });
+    const problem = 'node.test does not answer';
+    const asked = says({ 56: { currentAt: minutesAgo(5), groups: 2, signed: 2, problem } });
     expect(await check('list-56')).toBe('up');
     expect(asked).toEqual(['https://sync.moor.cash/health']);
   });
 
   it('are down once they have stood still for half an hour, each on its own', async () => {
     says({
-      56: { currentAt: minutesAgo(31), problem: null },
-      1: { currentAt: minutesAgo(29), problem: null },
+      56: { currentAt: minutesAgo(31), groups: 2, signed: 2 },
+      1: { currentAt: minutesAgo(29), groups: 2, signed: 2 },
     });
     expect(await check('list-56')).toBe('down');
     expect(await check('list-1')).toBe('up');
   });
 
-  it('say nothing while one is still being made, or when the server does not answer', async () => {
-    says({ 56: { currentAt: null, problem: null } });
+  it('are down when the relayer signs no more of them, since devices get nothing else', async () => {
+    says({
+      56: { currentAt: minutesAgo(1), groups: 4, signed: 2 },
+      // The last one can have filled up just now.
+      1: { currentAt: minutesAgo(1), groups: 3, signed: 2 },
+    });
+    expect(await check('list-56')).toBe('down');
+    expect(await check('list-1')).toBe('up');
+  });
+
+  it('say nothing before the first run of one, or when the server does not answer', async () => {
+    says({ 56: { currentAt: null, groups: 0, signed: 0 } });
     expect(await check('list-56')).toBeNull();
     expect(await check('sync')).toBe('up');
     net(() => ({ status: 503 }));

@@ -156,7 +156,8 @@ describe('the list', { timeout: 30_000 }, () => {
       (method: string, [range]: unknown[], truth: unknown) => {
         if (method !== 'eth_getLogs') return truth;
         const { fromBlock, toBlock } = range as { fromBlock: string; toBlock: string };
-        if (Number(fromBlock) < oldest()) throw new Error('missing trie node');
+        // Worse than one that refuses: it says there is nothing.
+        if (Number(fromBlock) < oldest()) return [];
         widest[node] = Math.max(widest[node], Number(toBlock) - Number(fromBlock) + 1);
         return truth;
       };
@@ -466,9 +467,12 @@ describe('the list', { timeout: 30_000 }, () => {
       complete();
     });
 
-    it('is not led in circles by a node that never tells of one transaction', async () => {
+    it.each([
+      ['is not led', 5],
+      ['is not led from its start', 0],
+    ])('%s in circles by a node that never tells of one transaction', async (_, before) => {
       pool.transactions(5);
-      await pass(5, TWO);
+      await pass(before, TWO);
       pool.block += 5_000;
       pool.transaction();
       const hidden = pool.logs.at(-1)!.transactionHash;
@@ -544,6 +548,23 @@ describe('the list', { timeout: 30_000 }, () => {
       network.spare = undefined;
       await pass(3, TWO);
       complete();
+    });
+
+    it('reads on from the last log when only the second one tells of a gap', async () => {
+      const both = { ...CHAIN, readers: [NODE, { ...SPARE, mostBlocks: NODE.mostBlocks }] };
+      pool.transactions(5);
+      await pass(5, both);
+      const block = Number(state().block);
+      pool.block += 2 * NODE.mostBlocks;
+      await pass(5, both);
+      expect(state().next_block).toBeGreaterThan(block);
+      const { length } = pool.logs;
+      pool.transactions(5);
+      network.main = silent;
+      const hidden = pool.logs[length]!.transactionHash;
+      network.spare = logs((all) => all.filter((log) => log.transactionHash !== hidden));
+      await pass(1, both);
+      expect(state()).toMatchObject({ block, next_block: block });
     });
 
     it('reads less at once, or again from the start, whichever of them says so', async () => {

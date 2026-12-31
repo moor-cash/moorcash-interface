@@ -78,6 +78,7 @@
         "readers": [
           { "url": "https://eth.api.pocket.network", "mostBlocks": 10000 },
           { "url": "https://ethereum-rpc.publicnode.com", "mostBlocks": 1000 },
+          { "url": "https://gateway.tenderly.co/public/mainnet", "mostBlocks": 1000 },
         ],
         "checkers": [
           { "url": "https://rpc.sentio.xyz/mainnet", "takes": 5 },
@@ -94,6 +95,7 @@
         "firstBlock": 77207000,
         "readers": [
           { "url": "https://base.api.pocket.network", "mostBlocks": 10000 },
+          { "url": "https://gateway.tenderly.co/public/base", "mostBlocks": 1000 },
           { "url": "https://base-rpc.publicnode.com", "mostBlocks": 10000 },
         ],
         "checkers": [

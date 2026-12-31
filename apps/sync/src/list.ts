@@ -44,6 +44,7 @@ export interface ListRow {
   signed_groups: number;
   digest: string | null;
   signature: string | null;
+  /** When it was last level with the chain, or was begun. */
   current_at: number | null;
   problem: string | null;
 }
@@ -74,10 +75,10 @@ export async function extend(
   const name = listName(chain);
   await db
     .prepare(
-      `INSERT INTO lists (name, block, log, next_block, span, open, nodes)
-       VALUES (?, 0, 0, ?, ?, '', '') ON CONFLICT DO NOTHING`,
+      `INSERT INTO lists (name, block, log, next_block, span, open, nodes, current_at)
+       VALUES (?, 0, 0, ?, ?, '', '', ?) ON CONFLICT DO NOTHING`,
     )
-    .bind(name, chain.firstBlock, widest(chain))
+    .bind(name, chain.firstBlock, widest(chain), Math.floor(tools.now / 1_000))
     .run();
   const row = (await db.prepare('SELECT * FROM lists WHERE name = ?').bind(name).first<ListRow>())!;
   // Halved now and made good at the end: a run that has too much to do is ended from outside and could not say so.

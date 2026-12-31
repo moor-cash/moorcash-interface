@@ -222,6 +222,9 @@ describe('the server', () => {
     expect(asked).not.toContain('api.telegram.org');
     await round({ TELEGRAM_BOT_TOKEN: '1:abc', TELEGRAM_CHAT_ID: '42' });
     expect(asked.filter((host) => host === 'api.telegram.org')).toHaveLength(1);
+    expect(asked).toContain('sync.moor.cash');
+    const { results } = await db.prepare("SELECT part FROM parts WHERE part = 'sync'").all();
+    expect(results).toHaveLength(1);
   });
 
   it('refuses other pages and other methods, and sends http to https', async () => {

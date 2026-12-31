@@ -116,20 +116,29 @@ async function relays() {
   return !paused && !!chains?.some(({ chainId, ready }) => chainId === ROBINHOOD_CHAIN_ID && ready);
 }
 
-/** When each list on the sync server was last level with its chain, in seconds; null while it is still being made. */
-type Lists = Record<string, { currentAt: number | null } | undefined>;
+/** When each list on the sync server was last level with its chain, in seconds, and how many of its groups are signed. */
+interface List {
+  currentAt: number | null;
+  groups: number;
+  signed: number;
+}
+type Lists = Record<string, List | undefined>;
 
 const lists = async () => ((await (await ask(`${SYNC}/health`)).json()) as { lists: Lists }).lists;
 
 /** Long enough for nodes that are away for minutes, which is nothing to write to anybody about. */
 const STILL_MS = 30 * 60_000;
 
-/** Null when the server does not answer: that is a part of its own. */
+/**
+ * Whether a list goes on for the devices, which get only what the relayer has signed. The last group can have filled up
+ * just now. Null when the server does not answer, which is a part of its own, or has yet to begin the list.
+ */
 async function follows(chainId: number): Promise<Result | null> {
   const all = await lists().catch((): Lists => ({}));
-  const at = all[chainId]?.currentAt ?? null;
-  if (at === null) return null;
-  return Date.now() - at * 1000 < STILL_MS ? 'up' : 'down';
+  const list = all[chainId];
+  if (!list?.currentAt) return null;
+  const isSigned = list.groups - list.signed <= 1;
+  return isSigned && Date.now() - list.currentAt * 1000 < STILL_MS ? 'up' : 'down';
 }
 
 const only = (id: string, name: string, check: Part['check']): Line => ({
