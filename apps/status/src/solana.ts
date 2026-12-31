@@ -21,7 +21,10 @@ export const SOLANA: SolanaSettings = {
   relayer: 'https://solana-relay.moor.cash',
   program: '',
   tree: '',
-  wallets: { relayer: '', keeper: '' },
+  wallets: {
+    relayer: '',
+    keeper: '',
+  },
 };
 
 /** The account every node keeps the time of its newest block in, and where in it. */

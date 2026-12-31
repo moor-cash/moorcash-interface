@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DAY, MINUTE, type History } from '../src/history';
 import { page, together } from '../src/page';
-import { CHECKED, type Result } from '../src/parts';
+import { CHECKED, LINES, type Result } from '../src/parts';
 import server from '../src/server';
 import { load, save, type Database } from '../src/store';
 import { testDatabase } from './database';
@@ -57,7 +57,8 @@ describe('the headline', () => {
     const html = await shown(await rounds(two, two));
     expect(title(html)).toBe('2 systems down');
     expect(html).toContain('Base nodes, Website.');
-    expect(html).toContain('1 of 4 down');
+    const networks = LINES.find(({ name }) => name === 'Network')!.parts.length;
+    expect(html).toContain(`1 of ${networks} down`);
   });
 
   it('says nothing of what only the owner hears of', async () => {
