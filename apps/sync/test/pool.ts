@@ -23,10 +23,9 @@ export const CHAIN: Chain = {
   pool: POOL,
   forwarder: FORWARDER,
   firstBlock: 100,
-  node: 'https://node.test',
-  second: 'https://second.test',
+  readers: [{ url: 'https://node.test', mostBlocks: 10_000 }],
+  checkers: [{ url: 'https://second.test' }],
   settledAfter: 50,
-  mostBlocks: 10_000,
 };
 
 export interface Log {
@@ -171,23 +170,29 @@ export class Pool {
 
 type Answer = (method: string, params: unknown[], logs: Log[]) => unknown;
 
-/** Two nodes that know the pool, and a relayer that says what it is told to. */
+/** Nodes that know the pool, and a relayer that says what it is told to. */
 export class Network {
   readonly asked: string[] = [];
   /** How much was asked of a node in one request. */
   readonly requests: { of: string; calls: number }[] = [];
   latest = 0;
+  /** When the latest block was made, in seconds: just now, unless told otherwise. */
+  time = 2 ** 40;
   /** What a node says in place of the truth. */
   main: Answer | undefined;
   second: Answer | undefined;
   /** The one for old blocks. */
   old: Answer | undefined;
+  /** The ones for when the first two fail. */
+  spare: Answer | undefined;
+  third: Answer | undefined;
   relayer: ((groups: number) => Response | Promise<Response>) | undefined;
 
   constructor(readonly pool: Pool) {}
 
   #truth(method: string, params: unknown[]): unknown {
-    if (method === 'eth_blockNumber') return numberToHex(this.latest);
+    if (method === 'eth_getBlockByNumber')
+      return { number: numberToHex(this.latest), timestamp: numberToHex(this.time) };
     if (method === 'eth_getTransactionReceipt') {
       const logs = this.pool.byHash.get(params[0] as string) ?? [];
       if (logs.length === 0) return null;
@@ -221,7 +226,8 @@ export class Network {
     const body = JSON.parse(init!.body as string) as Call | Call[];
     const of = url.host.split('.')[0]!;
     this.requests.push({ of, calls: Array.isArray(body) ? body.length : 1 });
-    const lie = { node: this.main, second: this.second, old: this.old }[of];
+    const { main: node, second, old, spare, third } = this;
+    const lie = { node, second, old, spare, third }[of];
     const answer = ({ id, method, params }: Call) => {
       this.asked.push(`${of} ${method}`);
       const truth = this.#truth(method, params);

@@ -20,6 +20,21 @@ export interface Context {
   waitUntil(promise: Promise<unknown>): void;
 }
 
+/** A node that searches logs. */
+export interface Reader {
+  url: string;
+  /** Blocks it searches in one request for one contract. */
+  mostBlocks: number;
+  /** Set where it has no logs that lie more blocks back than this. */
+  reach?: number;
+}
+/** A node that is asked about single transactions. */
+export interface Checker {
+  url: string;
+  /** Transactions it returns in one request, where that is less than a run may take in. */
+  takes?: number;
+}
+
 /** A pool whose list is kept. */
 export interface Chain {
   id: number;
@@ -29,17 +44,12 @@ export interface Chain {
   /** It pays out one-time addresses, which the list names too. */
   forwarder: `0x${string}`;
   firstBlock: number;
-  /** Where the logs are read, and another operator's node that has to tell the same. */
-  node: string;
-  second: string;
+  /** Where the logs are read. The next one is asked only when those before it fail. */
+  readers: readonly Reader[];
+  /** One of them, and not the node that was read, has to tell the same. The next is asked when those before it fail. */
+  checkers: readonly Checker[];
   /** Blocks after which nothing on the chain changes any more. */
   settledAfter: number;
-  /** Blocks the first node searches in one request for one contract. */
-  mostBlocks: number;
-  /** Transactions the second node returns in one request, where that is less than a run may take in. */
-  secondTakes?: number;
-  /** Where the first node does not search old logs: what lies more than `after` blocks back is read here. */
-  older?: { node: string; mostBlocks: number; after: number };
   /** Set where no free node searches old logs for a device either: then the list also says which transactions they are. */
   names?: boolean;
 }

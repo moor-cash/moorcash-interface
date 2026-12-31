@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { MINUTE } from '../src/history';
-import { PARTS, type Result } from '../src/parts';
+import { CHECKED, type Result } from '../src/parts';
 import { alertOwner } from '../src/alert';
 import { load, markTold, save, type Database } from '../src/store';
 import { testDatabase } from './database';
@@ -35,7 +35,7 @@ async function rounds(...odd: Record<string, Result>[]) {
     now += MINUTE;
     await save(
       db,
-      PARTS.map(({ id }) => o[id] ?? 'up'),
+      CHECKED.map(({ id }) => o[id] ?? 'up'),
       now,
     );
     await alertOwner(db, TELEGRAM, now).catch(() => undefined);
@@ -52,6 +52,16 @@ describe('the owner', () => {
   it('hears nothing about a single failed check or a stay on backup', async () => {
     await rounds({}, DOWN, {}, { mainnet: 'backup' }, { mainnet: 'backup' }, {}, {});
     expect(sent).toEqual([]);
+  });
+
+  it('hears of a list that stands still, which the page keeps to itself', async () => {
+    const still = { 'list-56': 'down' } as const;
+    await rounds({}, still, still, still, {}, {});
+    expect(sent).toEqual([
+      'Down: BNB Chain list (sync.moor.cash), since Dec 25, 10:01 UTC',
+      'Working again: BNB Chain list (sync.moor.cash), after 3 min',
+    ]);
+    expect((await load(db)).incidents).toEqual([]);
   });
 
   it('gets parts that fail together in one message', async () => {

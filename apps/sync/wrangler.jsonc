@@ -52,13 +52,21 @@
         "pool": "0x00000000333a85a114daE0eC29c4A626caEcd1bd",
         "forwarder": "0xB33e6b2CF664b53870C94F6414Fc2Bd20214fe4C",
         "firstBlock": 144984531,
-        // Not the chain's own node, nor publicnode for Base: they count by address, a Worker shares its address with many
-        // others, and nearly every search for logs was turned down (2026-12-30).
-        "node": "https://robinhood.api.pocket.network",
-        "second": "https://robinhood-rpc.publicnode.com",
+        // Try a node from Cloudflare before naming it here: nodes count by address, and a Worker shares its address with
+        // many others. The chain's own node turns down nearly every search for logs (2026-12-30).
+        "readers": [
+          { "url": "https://robinhood.api.pocket.network", "mostBlocks": 10000 },
+          { "url": "https://robinhood.daybreak-rpc.network", "mostBlocks": 2000 },
+          // Turns down the third reading in a row (2026-12-31).
+          { "url": "https://4663.rpc.thirdweb.com", "mostBlocks": 1000 },
+        ],
+        "checkers": [
+          { "url": "https://robinhood-rpc.publicnode.com" },
+          { "url": "https://robinhood.daybreak-rpc.network" },
+          { "url": "https://4663.rpc.thirdweb.com" },
+        ],
         // About an hour.
         "settledAfter": 33000,
-        "mostBlocks": 10000,
       },
       // The pools of the next three were still empty at the first block (2026-12-30).
       {
@@ -67,12 +75,17 @@
         "pool": "0x00000000B80ef2C89c470a743E8A7E9e1216DAbe",
         "forwarder": "0x134CECb76DdC1C7d2Ed4e8b08C41D5DCa1e89a3C",
         "firstBlock": 26742900,
-        "node": "https://eth.api.pocket.network",
-        "second": "https://rpc.sentio.xyz/mainnet",
-        "secondTakes": 5,
+        "readers": [
+          { "url": "https://eth.api.pocket.network", "mostBlocks": 10000 },
+          { "url": "https://ethereum-rpc.publicnode.com", "mostBlocks": 1000 },
+          { "url": "https://gateway.tenderly.co/public/mainnet", "mostBlocks": 1000 },
+        ],
+        "checkers": [
+          { "url": "https://rpc.sentio.xyz/mainnet", "takes": 5 },
+          { "url": "https://ethereum-rpc.publicnode.com" },
+        ],
         // Twenty minutes, when a block is final after thirteen.
         "settledAfter": 100,
-        "mostBlocks": 10000,
       },
       {
         "id": 8453,
@@ -80,12 +93,17 @@
         "pool": "0x00000000F1B3e335043A20F6647F4f3D51F4979D",
         "forwarder": "0xAD473cB88C8755a9878E043CaFAF60816d414fA0",
         "firstBlock": 77207000,
-        "node": "https://base.api.pocket.network",
-        "second": "https://rpc.sentio.xyz/base",
-        "secondTakes": 5,
+        "readers": [
+          { "url": "https://base.api.pocket.network", "mostBlocks": 10000 },
+          { "url": "https://gateway.tenderly.co/public/base", "mostBlocks": 1000 },
+          { "url": "https://base-rpc.publicnode.com", "mostBlocks": 10000 },
+        ],
+        "checkers": [
+          { "url": "https://rpc.sentio.xyz/base", "takes": 5 },
+          { "url": "https://base-rpc.publicnode.com" },
+        ],
         // Half an hour.
         "settledAfter": 9000,
-        "mostBlocks": 10000,
       },
       {
         "id": 56,
@@ -93,13 +111,18 @@
         "pool": "0x00000000F4CdA3678E4D463cC4173965233A6073",
         "forwarder": "0x3f54FFAeFE87f454B745582D291e9471efac08b5",
         "firstBlock": 142363000,
-        "node": "https://bsc-rpc.blockreq.com",
-        "second": "https://rpc.sentio.xyz/bsc",
-        "secondTakes": 5,
+        // The first one did not answer the server for minutes at a time (2026-12-31).
+        "readers": [
+          { "url": "https://bsc-rpc.blockreq.com", "mostBlocks": 1000, "reach": 8000 },
+          { "url": "https://bsc.api.pocket.network", "mostBlocks": 500 },
+          { "url": "https://56.rpc.thirdweb.com", "mostBlocks": 1000 },
+        ],
+        "checkers": [
+          { "url": "https://rpc.sentio.xyz/bsc", "takes": 5 },
+          { "url": "https://bsc-dataseed.bnbchain.org" },
+        ],
         // Seven minutes, when a block is final after seconds.
         "settledAfter": 1000,
-        "mostBlocks": 1000,
-        "older": { "node": "https://bsc.api.pocket.network", "mostBlocks": 500, "after": 8000 },
         "names": true,
       },
     ],

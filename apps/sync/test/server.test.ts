@@ -376,7 +376,11 @@ describe('each minute', () => {
   beforeEach(() => {
     pool = new Pool();
     network = new Network(pool);
-    vi.stubGlobal('fetch', network.fetch);
+    // As Cloudflare's own: called as a method of anything else, it asks nobody and throws.
+    vi.stubGlobal('fetch', function (this: unknown, ...request: Parameters<typeof fetch>) {
+      if (this !== undefined && this !== globalThis) throw new TypeError('Illegal invocation');
+      return network.fetch(...request);
+    });
     env.LISTS = testDatabase('lists');
     env.CHAINS = [1, 2, 3, 4].map((id) => ({ ...CHAIN, id }));
   });
@@ -427,6 +431,33 @@ describe('each minute', () => {
     expect(network.requests.length).toBeGreaterThan(4 * 4);
     for (let n = 2; n < 8; n++) await minute(n);
     expect(await minute(8)).toEqual([2, 2, 2, 2]);
+  });
+
+  it('nodes that fail do not take a run over the fifty requests it may make', async () => {
+    const spares = ['spare', 'old'].map((of) => ({
+      url: `https://${of}.test`,
+      mostBlocks: 1_000,
+    }));
+    const checkers = [
+      { url: 'https://second.test', takes: 5 },
+      { url: 'https://third.test', takes: 5 },
+    ];
+    env.CHAINS = env.CHAINS.map((chain) => ({
+      ...{ ...chain, checkers, readers: [...chain.readers, ...spares] },
+    }));
+    env.MOST_TRANSACTIONS = 15;
+    network.main = network.spare = (method, _, truth) =>
+      method === 'eth_getLogs' ? undefined : truth;
+    network.second = () => null;
+    pool.transactions(3);
+    let taken: number[] = [];
+    for (let n = 1; n <= 12; n++, network.latest++) {
+      if (n === 1) settled();
+      network.requests.length = 0;
+      taken = await minute(n);
+      expect(network.requests.length).toBeLessThanOrEqual(50);
+    }
+    expect(taken).toEqual([3, 3, 3, 3]);
   });
 
   it('a fault with one pool does not keep the others from growing', async () => {

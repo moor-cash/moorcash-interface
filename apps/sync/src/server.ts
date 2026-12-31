@@ -1,7 +1,7 @@
 import { SAVE_NONCE_BYTES, SAVE_SIZES, SAVE_TOKEN_BYTES } from '@moor/shielded/save-work';
 import { TRANSACTION_BYTES } from '@moor/shielded/transaction-list';
 
-import { extend, listName, piecesUpTo } from './list';
+import { extend, listName, mostAsked, piecesUpTo } from './list';
 import type { ListRow, Tools } from './list';
 import { fromBase64 } from './platform';
 import type { Chain, Context, Limiter, ListEnv, SaveEnv } from './platform';
@@ -29,7 +29,9 @@ const RECENT_GROUPS = 64;
 /** Groups nobody has signed for yet that the newest names go through. */
 const MOST_UNSIGNED = 64;
 
-/** Readings of the chains in one run: each asks other servers four times, and the free plan allows fifty. */
+/** What a run may ask of other servers on the free plan. */
+export const MOST_REQUESTS = 50;
+/** Readings of the chains in one run: each asks four times while no node fails. */
 export const MOST_READS = 7;
 
 const FOR_GOOD = 'public, max-age=31536000, immutable';
@@ -337,12 +339,20 @@ async function answer(request: Request, env: Env, ctx: Context): Promise<Respons
 async function growLists(env: Env, tools: Tools, first: number): Promise<void> {
   const waiting = env.CHAINS.map((_, i) => env.CHAINS[(first + i) % env.CHAINS.length]!);
   let left = env.MOST_TRANSACTIONS;
+  let asked = 0;
+  const { fetch: send } = tools;
+  const counted: typeof fetch = (...request) => {
+    asked++;
+    return send(...request);
+  };
   let fault: Error | undefined;
   for (let reads = 0; reads < MOST_READS && left > 0; reads++) {
     const chain = waiting.shift();
     if (!chain) break;
+    // Whoever comes too late for a whole reading is among the first in one of the next minutes.
+    if (asked + mostAsked(chain, left) > MOST_REQUESTS) continue;
     try {
-      const { taken, more } = await extend(env, chain, tools, left);
+      const { taken, more } = await extend(env, chain, { ...tools, fetch: counted }, left);
       left -= taken;
       if (more) waiting.push(chain);
     } catch (e) {

@@ -1,7 +1,7 @@
 import { alertOwner } from './alert';
 import { checkAll } from './check';
 import { page, summary } from './page';
-import { PARTS } from './parts';
+import { CHECKED } from './parts';
 import { load, save, type Database, type Records } from './store';
 
 export interface Env {
@@ -86,7 +86,7 @@ export default {
 
   async scheduled(_event: unknown, env: Env): Promise<void> {
     const at = Date.now();
-    await save(env.DB, await checkAll(PARTS), at);
+    await save(env.DB, await checkAll(CHECKED), at);
     const { TELEGRAM_BOT_TOKEN: token, TELEGRAM_CHAT_ID: chat } = env;
     if (token && chat) await alertOwner(env.DB, { token, chat }, at);
   },
