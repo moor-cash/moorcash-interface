@@ -1,4 +1,4 @@
-import { PARTS } from './parts';
+import { CHECKED } from './parts';
 import { markTold, untold, type Database, type Incident } from './store';
 import { date, lasted, time } from './words';
 
@@ -10,7 +10,7 @@ export interface Telegram {
 
 const ANSWER_MS = 10_000;
 
-const nameOf = (part: string) => PARTS.find(({ id }) => id === part)?.name ?? part;
+const nameOf = (part: string) => CHECKED.find(({ id }) => id === part)?.name ?? part;
 
 const line = ({ part, started, ended }: Incident) =>
   ended === null

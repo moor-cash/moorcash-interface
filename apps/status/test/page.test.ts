@@ -2,13 +2,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DAY, MINUTE, type History } from '../src/history';
 import { page, together } from '../src/page';
-import { PARTS, type Result } from '../src/parts';
+import { CHECKED, type Result } from '../src/parts';
 import server from '../src/server';
 import { load, save, type Database } from '../src/store';
 import { testDatabase } from './database';
 
 const START = Date.UTC(2026, 11, 25, 10);
-const results = (odd: Record<string, Result> = {}) => PARTS.map(({ id }) => odd[id] ?? 'up');
+const results = (odd: Record<string, Result> = {}) => CHECKED.map(({ id }) => odd[id] ?? 'up');
 
 let db: Database;
 beforeEach(() => {
@@ -27,7 +27,7 @@ it('a check that could not tell leaves the record of its part as it was', async 
   const before = (await load(db)).histories;
   await save(
     db,
-    PARTS.map(() => null),
+    CHECKED.map(() => null),
     at + MINUTE,
   );
   expect((await load(db)).histories).toEqual(before);
@@ -58,6 +58,13 @@ describe('the headline', () => {
     expect(title(html)).toBe('2 systems down');
     expect(html).toContain('Base nodes, Website.');
     expect(html).toContain('1 of 4 down');
+  });
+
+  it('says nothing of what only the owner hears of', async () => {
+    const usual = await shown(await rounds({}, {}));
+    db = testDatabase();
+    const odd = { sync: 'down', 'list-56': 'down' } as const;
+    expect(await shown(await rounds(odd, odd))).toBe(usual);
   });
 
   it('tells a backup from an outage', async () => {

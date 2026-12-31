@@ -1,5 +1,5 @@
 import { MINUTE, record, type History } from './history';
-import { PARTS, type Result } from './parts';
+import { CHECKED, PARTS, type Result } from './parts';
 
 /** The parts of Cloudflare's D1 this Worker uses. */
 export interface Statement {
@@ -21,7 +21,7 @@ export interface Incident {
 
 export interface Records {
   histories: ReadonlyMap<string, History>;
-  /** Newest first. */
+  /** Those of the parts the page shows, newest first. */
   incidents: Incident[];
 }
 
@@ -43,9 +43,9 @@ async function loadHistories(db: Database) {
 export async function load(db: Database): Promise<Records> {
   const { results } = await db
     .prepare(
-      'SELECT id, part, started, ended FROM incidents ORDER BY started DESC, id DESC LIMIT ?',
+      `SELECT id, part, started, ended FROM incidents WHERE part IN (${PARTS.map(() => '?').join()}) ORDER BY started DESC, id DESC LIMIT ?`,
     )
-    .bind(INCIDENTS_SHOWN)
+    .bind(...PARTS.map(({ id }) => id), INCIDENTS_SHOWN)
     .all<Incident>();
   return { histories: await loadHistories(db), incidents: results };
 }
@@ -66,10 +66,10 @@ const opened = (db: Database, part: string, at: number) => [
 const closed = (db: Database, part: string, at: number) =>
   db.prepare('UPDATE incidents SET ended = ? WHERE part = ? AND ended IS NULL').bind(at, part);
 
-/** Adds one round of checks, with `results` in the order of `PARTS`. A part whose check could not tell stays as it was. */
+/** Adds one round of checks, with `results` in the order of `CHECKED`. A part whose check could not tell stays as it was. */
 export async function save(db: Database, results: (Result | null)[], at: number): Promise<void> {
   const before = await loadHistories(db);
-  const statements = PARTS.flatMap(({ id }, i) => {
+  const statements = CHECKED.flatMap(({ id }, i) => {
     const result = results[i] ?? null;
     if (result === null) return [];
     const old = before.get(id) ?? null;

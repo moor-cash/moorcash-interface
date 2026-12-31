@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { checkAll } from '../src/check';
-import { NODES, PARTS, type Part, type Result } from '../src/parts';
+import { CHECKED, LISTS, NODES, type Part, type Result } from '../src/parts';
 
 type Answer = { body?: unknown; type?: string; status?: number };
 const block = (secondsAgo: number) => ({
@@ -35,7 +35,8 @@ function net(reply: (url: string, method?: string) => Answer | null) {
 }
 afterEach(() => vi.unstubAllGlobals());
 
-const check = async (id: string) => (await checkAll([PARTS.find((part) => part.id === id)!], 0))[0];
+const check = async (id: string) =>
+  (await checkAll([CHECKED.find((part) => part.id === id)!], 0))[0];
 
 describe('the app and the website', () => {
   /** The site as it should be, except for the addresses `odd` answers. */
@@ -129,6 +130,41 @@ describe('mainnet', () => {
   it('is down when there is no Pool to read', async () => {
     net(() => ({ body: { result: '0x' } }));
     expect(await check('mainnet')).toBe('down');
+  });
+});
+
+describe('the lists', () => {
+  const minutesAgo = (count: number) => Math.floor(Date.now() / 1000) - count * 60;
+  const says = (lists: object) => net(() => ({ body: { lists } }));
+
+  it('are up while they follow their chains, also when a node had to be got around', async () => {
+    const asked = says({ 56: { currentAt: minutesAgo(5), problem: 'node.test does not answer' } });
+    expect(await check('list-56')).toBe('up');
+    expect(asked).toEqual(['https://sync.moor.cash/health']);
+  });
+
+  it('are down once they have stood still for half an hour, each on its own', async () => {
+    says({
+      56: { currentAt: minutesAgo(31), problem: null },
+      1: { currentAt: minutesAgo(29), problem: null },
+    });
+    expect(await check('list-56')).toBe('down');
+    expect(await check('list-1')).toBe('up');
+  });
+
+  it('say nothing while one is still being made, or when the server does not answer', async () => {
+    says({ 56: { currentAt: null, problem: null } });
+    expect(await check('list-56')).toBeNull();
+    expect(await check('sync')).toBe('up');
+    net(() => ({ status: 503 }));
+    expect(await check('list-56')).toBeNull();
+    expect(await check('sync')).toBe('down');
+  });
+
+  it('are those the server keeps', () => {
+    const settings = readFileSync(new URL('../../sync/wrangler.jsonc', import.meta.url), 'utf8');
+    const kept = [...settings.matchAll(/^ {8}"id": (\d+),$/gm)].map((m) => Number(m[1]));
+    expect(LISTS.map(({ chainId }) => chainId).sort()).toEqual(kept.sort());
   });
 });
 
