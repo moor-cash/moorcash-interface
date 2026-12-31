@@ -49,7 +49,7 @@ Through the Interface you can:
 - **Deposit** tokens from your own wallet into your private balance.
 - **Receive** to your Moor address, which stays the same on each chain.
 - **Private Send** to another Moor address, with the recipient and amount hidden. The sender is hidden too when a relayer sends it; sent from your own wallet, that wallet is public.
-- **Private Swap** one token for another inside your private balance, through the Protocol's swap adapter, which trades on Uniswap v2, v3 and v4 pools and, through routes of calls, on other venues such as launchpad bonding curves on that chain. Any ERC-20 token that trades there can be swapped into, deposited, sent and withdrawn; a token without a reserve gets one the first time it is deposited or swapped into.
+- **Private Swap** one token for another inside your private balance, through the Protocol's swap adapter, which trades on Uniswap v2, v3 and v4 pools and, through routes of calls, on other venues such as launchpad bonding curves on that chain. On Solana it trades in Raydium pools. Any token that trades there can be swapped into, deposited, sent and withdrawn; a token without a reserve gets one the first time it is deposited or swapped into.
 - **Withdraw** to any wallet, your own included.
 
 The Interface offers private features only.
@@ -68,7 +68,7 @@ Nobody from Moor will ever ask for your recovery phrase, your private keys or yo
 
 ### 2.5 Development status
 
-Moor is live on Robinhood Chain, Base, Ethereum and BNB Chain, and on no other chain. It opened after the trusted setup ceremony and before any independent cryptographic review, with no limit on deposit size; you use it at your own risk. Do not send real funds to anything that claims to be Moor on another chain unless it has been announced at https://github.com/moor-cash.
+Moor is live on Robinhood Chain, Base, Ethereum, BNB Chain and Solana, and on no other chain. It opened after the trusted setup ceremony and before any independent cryptographic review, with no limit on deposit size; you use it at your own risk. Do not send real funds to anything that claims to be Moor on another chain unless it has been announced at https://github.com/moor-cash.
 
 ### 2.6 Fees
 
@@ -82,7 +82,7 @@ Moor is live on Robinhood Chain, Base, Ethereum and BNB Chain, and on no other c
 
 The Moor fee is written into the contracts. Changing it takes a contract upgrade approved by a vote of Moor token holders, which then waits 5 days before it applies. On Solana, until the Moor token exists, we can make that upgrade ourselves, with the same wait. Fees collect in each token's reserve, apart from user funds, and anyone can send them on to one fixed fee address. Only an upgrade could send them elsewhere.
 
-If a relayer sends your transaction, you also pay a relayer fee. The Interface works it out from the gas price, or uses the relayer's own fee where that is higher. The relayer is paid in the chain's native coin, from your private balance or out of the amount you move (section 16.2). Moor takes no share of other relayers' fees. If you send a transaction from your own wallet, you pay network gas. The Interface shows every fee before you confirm. The [Fees](/docs/fees) page has the details.
+If a relayer sends your transaction, you also pay a relayer fee. The Interface works it out from the gas price, or uses the relayer's own fee where that is higher. The relayer is paid in the chain's native coin, from your private balance or out of the amount you move (section 16.2). On Solana it can also be paid in the token you move. Moor takes no share of other relayers' fees. If you send a transaction from your own wallet, you pay network gas. The Interface shows every fee before you confirm. The [Fees](/docs/fees) page has the details.
 
 ## 3.0 Assumption of risk
 
@@ -99,12 +99,12 @@ Using Moor carries real risk. By using the Services you accept these risks:
 - **Chain risk.** Each blockchain has operators with their own powers. On Robinhood Chain, the first chain, the operator screens transactions, can block or delay them, and can upgrade the chain itself. The same kind of risk applies to every later chain. Moor works only as well as the chain under it.
 - **Token risk.** Some token issuers can freeze addresses. If an issuer freezes the Moor reserve for its token, that token is stuck there. Other tokens are not affected. Tokens bridged by a custodian, such as Binance-Peg tokens on BNB Chain, also depend on that custodian.
 - **Relayer risk.** Any relayer, ours included, can be offline, refuse your transaction or charge more than you expect, and other relayers can log your IP address. If no relayer takes fees on a chain, or the fee can be paid neither from the token nor from your private native coin, the Interface sends from your own wallet instead. The fee details above the button say so, under Visibility. Your wallet is then the public sender.
-- **Unlisted tokens.** Anyone can bring any token into the Protocol, and nobody reviews it. We list a few dozen tokens because they trade the most, which is not a recommendation or a promise about any of them; every other token is one you choose at your own risk. Its contract can charge fees on transfers, change or shrink balances, block addresses, stop working or be worthless, and its name and symbol can imitate another token. The Interface labels unlisted tokens with part of their address and marks one that goes by a listed token's name, but it cannot tell an honest token from a dishonest one. Losses from a token stay with that token's reserve and its holders.
-- **Swap risk.** Private Swaps trade on Uniswap pools and launchpad curves that we do not run. A thin or manipulated market can give a bad price, a launchpad can charge taxes on early buys, cap a buy or stop trading when its token graduates, and a pool with a hook runs its own code during the swap. Your minimum output stops a swap from filling below it, and the price you are quoted can move before the swap runs. A swap through a launchpad or a hooked pool runs a list of calls you accept in the review; it can lose that swap's input but cannot reach other funds in the Protocol.
+- **Unlisted tokens.** Anyone can bring any token into the Protocol, and nobody reviews it. We list a few dozen tokens because they trade the most, which is not a recommendation or a promise about any of them; every other token is one you choose at your own risk. Its contract can charge fees on transfers, change or shrink balances, block addresses, stop working or be worthless, on Solana its issuer may be able to freeze it or take it back, and its name and symbol can imitate another token. The Interface labels unlisted tokens with part of their address and marks one that goes by a listed token's name, but it cannot tell an honest token from a dishonest one. Losses from a token stay with that token's reserve and its holders.
+- **Swap risk.** Private Swaps trade on Uniswap pools, launchpad curves and, on Solana, Raydium pools. We run none of them. A thin or manipulated market can give a bad price, a launchpad can charge taxes on early buys, cap a buy or stop trading when its token graduates, and a pool with a hook runs its own code during the swap. Your minimum output stops a swap from filling below it, and the price you are quoted can move before the swap runs. A swap through a launchpad or a hooked pool runs a list of calls you accept in the review; it can lose that swap's input but cannot reach other funds in the Protocol.
 - **Key risk.** Your keys come from your wallet's signature. If you lose that wallet, you lose your private balance. If someone gets the signature, they can see and spend your private balance on that chain.
 - **Privacy risk.** Privacy depends on how many people use the pool and how you use it. Each chain has its own pool, and a new pool starts empty. A small pool hides little. Each token's holders form their own crowd, so a token that few people hold through Moor hides you far less than ETH or USDG. Withdrawing soon after depositing, using unusual amounts or reusing addresses can link your activity.
 - **Irreversibility.** Blockchain transactions cannot be undone. Funds sent to a wrong address are gone.
-- **Third parties.** RPC nodes, the price feed, your wallet software and Uniswap are run by others. They can fail, go offline or censor you.
+- **Third parties.** RPC nodes, the price feed, your wallet software, Uniswap and Raydium are run by others. They can fail, go offline or censor you.
 - **Regulatory risk.** Laws on privacy tools differ by place and can change in ways that affect whether you can use Moor.
 - **Tax risk.** You are responsible for your own tax reporting.
 
@@ -203,7 +203,7 @@ Blockchains are public and permanent. Deposits, withdrawals, swap amounts and th
 
 ### 7.1 Third-party services
 
-The Interface relies on services we do not run: your wallet, RPC nodes, the DefiLlama price feed, the GeckoTerminal volume feed, relayers other than ours, Uniswap and the web host. We are not responsible for them. Their own terms govern your use of them.
+The Interface relies on services we do not run: your wallet, RPC nodes, the DefiLlama price feed, the GeckoTerminal volume feed, relayers other than ours, Uniswap, Raydium and the web host. We are not responsible for them. Their own terms govern your use of them.
 
 ### 7.2 Third-party links
 

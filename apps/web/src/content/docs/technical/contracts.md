@@ -4,7 +4,7 @@ description: The Pool, the per-token Reserves, the swap adapter, and how a token
 slug: technical/contracts
 group: Technical
 order: 10
-updated: 2026-12-25
+updated: 2026-12-31
 ---
 
 # Contracts
@@ -20,6 +20,7 @@ The Pool checks proofs and keeps the record of notes: which notes exist and whic
 Each Reserve holds one token, and only its Pool can move it. Keeping tokens apart means a bug in one token, a token that cheats, or a freeze by its issuer does not reach the others.
 
 - **Any token gets one.** A token with no Reserve gets one the first time someone deposits it or swaps into it, created in that same transaction by a separate factory. Nobody approves it and there is no vote. Withdrawals and swaps out of a token never create one. The factory puts each Reserve at an address you can compute in advance, so you can approve a deposit before the Reserve exists.
+- **Approval and deposit together.** Where the wallet supports it, the app hands it both calls as one batch (EIP-5792), which the account runs in a single transaction (EIP-7702). The approval is for the exact amount and the deposit uses it up. Other wallets send the two calls one after the other.
 - **Per-deposit cap.** A Reserve created at deployment can have a limit for a single deposit, set then for good. No Reserve on Robinhood Chain has one, and a Reserve created later never does. What remains is the largest amount a note can hold.
 - **Amounts are measured.** A deposit counts only what actually arrived, so a token that takes a fee on transfer cannot be deposited. It can still arrive as a swap's output, which counts what came in.
 - **Fees kept apart.** Moor fees collect in the Reserve, counted apart from user funds. Anyone can call a sweep that sends them to one fixed address. If an issuer freezes that address, only the sweep stops; withdrawals keep working.
@@ -27,7 +28,7 @@ Each Reserve holds one token, and only its Pool can move it. Keeping tokens apar
 
 ## Private Swap
 
-A Private Swap goes through Moor's swap adapter, set for each chain when Moor is deployed there. The Reserve hands it the input, and the adapter trades through the venues your route names, in the same transaction, so the swap is instant:
+A Private Swap goes through Moor's swap adapter, set for each chain when Moor is deployed there. The Reserve hands it the input, and the adapter trades through the venues your route names, in the same transaction, so the swap is instant. On Solana the program calls Raydium instead, as [Moor on Solana](/docs/technical/solana) describes. On the other chains:
 
 - **Uniswap v2, v3 and v4.** Each hop of a route can use a v2 pair, a v3 pool or a v4 pool, and one route can mix them. The adapter finds v2 and v3 pools through Uniswap's own factories and v4 pools by their key in Uniswap's pool manager.
 - **Any other venue.** A route can also call any other contract: a launchpad's bonding curve for a token that has not graduated yet, or a v4 pool with a hook through Uniswap's own router. These calls run in a small contract the adapter creates for that one swap and never uses again. It gets exactly the swap's input, has no power over any Moor contract, and may not call the swap's own reserves or the adapter. The app builds such routes for Pons, the largest launchpad on Robinhood Chain, and for tokens that graduated from it. Other venues need only a change in the app, not in the contracts.

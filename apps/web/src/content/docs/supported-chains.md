@@ -4,22 +4,23 @@ description: Where Moor runs today, the nodes the app asks on each, and what dif
 slug: supported-chains
 group:
 order: 7
-updated: 2026-12-29
+updated: 2026-12-31
 ---
 
 # Supported chains
 
-Moor is built for every chain. Today it runs on four: Robinhood Chain, Base, Ethereum and BNB Chain, and more will follow. Deposit, Private Send, Withdraw and Private Swap work the same way on each.
+Moor is built for every chain. Today it runs on five: Robinhood Chain, Base, Ethereum, BNB Chain and Solana, and more will follow. Deposit, Private Send, Withdraw and Private Swap work the same way on each.
 
 ## Tokens
 
-Each chain takes its own coin and any ERC-20 token with a Uniswap v2, v3 or v4 pool there. The app lists a few on each:
+Each chain takes its own coin and any token that trades there: on Solana in a Raydium pool, elsewhere in a Uniswap v2, v3 or v4 pool. The app lists a few on each:
 
 - **Base and Ethereum.** ETH, USDC, USDT and DAI, and WBTC on Ethereum.
 - **BNB Chain.** BNB, USDC, USDT and DAI.
 - **Robinhood Chain.** ETH, USDG and the most traded tokens there: Bitcoin as cbBTC, Robinhood's stock and fund tokens such as NVDA, AAPL and SPY, and two of the chain's own, PONS and CASHCAT.
+- **Solana.** SOL, USDC, USDT, USD1, EURC, WBTC, JitoSOL, JUP, RAY, PUMP, PYTH, WIF and TRUMP.
 
-You can add any other token by pasting its address. Moor has not checked those.
+You can add any other token by pasting its address. Moor has not checked those. On Solana the token also needs enough liquidity: a $1,000 trade may lose at most 5%. [Moor on Solana](/docs/technical/solana) has the details.
 
 Moor opened after the [trusted setup ceremony](/ceremony) and before the independent cryptographic review. See [Security](/docs/security).
 

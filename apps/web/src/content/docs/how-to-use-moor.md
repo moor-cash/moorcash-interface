@@ -4,7 +4,7 @@ description: Unlock, deposit, receive, send, swap and withdraw, one step at a ti
 slug: how-to-use-moor
 group:
 order: 3
-updated: 2026-12-29
+updated: 2026-12-31
 ---
 
 # How to use Moor
@@ -33,6 +33,8 @@ More detail: [Wallet keys](/docs/technical/wallet-keys).
 ## 2. Deposit
 
 Pick a token and an amount and confirm in your wallet. The Moor fee is 0.15% of the amount, and the rest lands in your private balance. You also pay gas. There is no maximum.
+
+Depositing a token takes two steps on the chain: your wallet allows Moor to take that amount, then the deposit takes it. If your wallet can do both at once, you confirm one time and they go through together or not at all. The first time, such a wallet may ask you to turn on its smart account; your address stays the same. If you say no, or your wallet cannot do it, you confirm the two steps one after the other. The chain's own coin always takes one confirmation, and so does every deposit on Solana.
 
 A deposit is public: anyone can see your wallet address, the token and the amount.
 
@@ -66,7 +68,7 @@ Private Send only takes Moor addresses. To pay an ordinary 0x wallet, use Withdr
 
 ## 5. Private Swap
 
-Swap one token for another inside your private balance. The token list is ordered by what each token traded in the last 24 hours; to swap a token that is not on it, paste its contract address into the search. The swap goes through a Uniswap router fixed for that chain. The token pair and the amounts are public; who swapped is not. The Moor fee is 0.20%. Set price protection to limit how far the price may move before the swap fails.
+Swap one token for another inside your private balance. The token list is ordered by what each token traded in the last 24 hours; to swap a token that is not on it, paste its contract address into the search. The swap goes through Uniswap, or through [Raydium](/docs/technical/solana) on Solana. The token pair and the amounts are public; who swapped is not. The Moor fee is 0.20%. Set price protection to limit how far the price may move before the swap fails.
 
 ## 6. Withdraw
 

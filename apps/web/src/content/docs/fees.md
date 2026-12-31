@@ -4,7 +4,7 @@ description: The three kinds of cost in Moor, who receives each one, and how the
 slug: fees
 group:
 order: 5
-updated: 2026-12-29
+updated: 2026-12-31
 ---
 
 # Fees
@@ -32,10 +32,11 @@ There are three kinds of cost in Moor: the Moor fee, the relayer fee and network
 
 If a relayer sends your transaction, it is paid a fixed fee per transaction. The app works it out from the current gas price, and it is the same for every relayer that takes that price. One that asks for more is only tried when the others fail. The app shows the fee in the review before you confirm.
 
-- The relayer is always paid in the chain's native coin (ETH, or BNB on BNB Chain).
+- The relayer is paid in the chain's native coin (ETH, or BNB on BNB Chain). On Solana it takes SOL or the token you move, and nothing is sold for it.
 - You do not need to deposit that coin first. A swap or a withdrawal pays the fee out of the amount. A Private Send uses the coin from your private balance when you have enough, and otherwise sells just enough of the token you send.
 - That sale happens in the same transaction, through a public pool. The app sells about 3% more than the fee needs, in case the price moves; whatever the sale brings goes to the relayer.
 - If no pool trades your token for the native coin, the fee comes from your private native coin.
+- On Solana the fee is higher when the relayer has to open an account: for a recipient who never held that token, or for a token new to Moor.
 - The relayer receives the whole fee. Moor takes no share of other relayers' fees. The only relayer so far is Moor's. The fee covers the gas, with room for the gas price to rise before the transaction is mined. Once the relayer registry is deployed it also covers the stake that is burned. Once others join, the app picks Moor's relayer no more often than any other.
 - If the relayer you were given fails and the next one charges more, the app asks you before using it.
 

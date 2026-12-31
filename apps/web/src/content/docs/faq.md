@@ -4,18 +4,18 @@ description: Short answers to the questions people ask most.
 slug: faq
 group:
 order: 10
-updated: 2026-12-30
+updated: 2026-12-31
 ---
 
 # FAQ
 
 ## Is Moor live?
 
-Yes, on Robinhood Chain, Base, Ethereum and BNB Chain, for the chain's own coin and any token with a Uniswap pool there. The [trusted setup ceremony](/ceremony) is done. An independent cryptographic review has not been done yet, so read [Security](/docs/security) first.
+Yes, on Robinhood Chain, Base, Ethereum, BNB Chain and Solana, for the chain's own coin and any token with a Uniswap pool there, or with a deep enough Raydium pool on Solana. The [trusted setup ceremony](/ceremony) is done. An independent cryptographic review has not been done yet, so read [Security](/docs/security) first.
 
 ## Which chains will Moor support?
 
-We want Moor on every chain. Today it runs on Robinhood Chain, Base, Ethereum and BNB Chain, and more will follow. See [Supported chains](/docs/supported-chains).
+We want Moor on every chain. Today it runs on Robinhood Chain, Base, Ethereum, BNB Chain and Solana, and more will follow. See [Supported chains](/docs/supported-chains).
 
 ## Does Moor hold my money?
 
@@ -73,9 +73,15 @@ You can deposit while that check runs. If you set your own node in Settings, the
 
 "Checking older payments" shows on an account that is new to this browser, in a pool with a long history. The app is still looking through the older part for payments to you. What you see is yours and you can use it, and the balance can still go up. If you close the page before it has finished, it starts that search again on your next visit.
 
+## Why does my wallet ask once for a deposit, and sometimes twice?
+
+A token deposit has two steps: allowing Moor to take that amount, and the deposit itself. Wallets that can put both in one transaction ask once. Others ask for each step. The result is the same.
+
+Some wallets first ask to turn on a smart account. That is the wallet's own setting, your address and your tokens stay where they are, and you can say no: the app then goes back to two steps and does not ask for it again in that browser.
+
 ## Do I need ETH in my private balance to send USDC?
 
-No. Relayers are paid in ETH, or in BNB on BNB Chain. When you hold none of it privately, the app sells just enough of your USDC in the same transaction to cover the fee. The review shows what it takes before you confirm.
+No. Relayers are paid in ETH, or in BNB on BNB Chain. On Solana they take the USDC itself. When you hold none of it privately, the app sells just enough of your USDC in the same transaction to cover the fee. The review shows what it takes before you confirm.
 
 This needs a pool that trades your token for ETH or BNB. If there is none, keep a little of that coin in your private balance for the fee. Without it the app sends from your own wallet and says so above the button, which makes your wallet the public sender.
 
