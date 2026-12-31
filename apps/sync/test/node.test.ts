@@ -5,7 +5,7 @@ import { TooMuch, Trouble } from '../src/trouble';
 
 const answered = (body: unknown, status = 200) =>
   ask(() => Promise.resolve(Response.json(body, { status })), 'https://node.test/some/path', [
-    ['eth_blockNumber', []],
+    ['eth_getBlockByNumber', ['latest', false]],
   ]);
 
 describe('a node that fails is named, with what it said in numbers only', () => {
@@ -32,15 +32,15 @@ describe('a node that fails is named, with what it said in numbers only', () => 
     const body = () => new ReadableStream({ cancel: () => void left++ });
     for (const status of [403, 413])
       await ask(() => Promise.resolve(new Response(body(), { status })), 'https://node.test', [
-        ['eth_blockNumber', []],
+        ['eth_getBlockByNumber', ['latest', false]],
       ]).catch(() => undefined);
     expect(left).toBe(2);
   });
 
   it('too late', async () => {
     const late = () => Promise.reject(new DOMException('late', 'TimeoutError'));
-    await expect(ask(late, 'https://node.test', [['eth_blockNumber', []]])).rejects.toThrow(
-      'node.test does not answer (in time)',
-    );
+    await expect(
+      ask(late, 'https://node.test', [['eth_getBlockByNumber', ['latest', false]]]),
+    ).rejects.toThrow('node.test does not answer (in time)');
   });
 });

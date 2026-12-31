@@ -340,12 +340,10 @@ async function growLists(env: Env, tools: Tools, first: number): Promise<void> {
   const waiting = env.CHAINS.map((_, i) => env.CHAINS[(first + i) % env.CHAINS.length]!);
   let left = env.MOST_TRANSACTIONS;
   let asked = 0;
-  const counting: Tools = {
-    ...tools,
-    fetch: (...request) => {
-      asked++;
-      return tools.fetch(...request);
-    },
+  const { fetch: send } = tools;
+  const counted: typeof fetch = (...request) => {
+    asked++;
+    return send(...request);
   };
   let fault: Error | undefined;
   for (let reads = 0; reads < MOST_READS && left > 0; reads++) {
@@ -354,7 +352,7 @@ async function growLists(env: Env, tools: Tools, first: number): Promise<void> {
     // Whoever comes too late for a whole reading is among the first in one of the next minutes.
     if (asked + mostAsked(chain, left) > MOST_REQUESTS) continue;
     try {
-      const { taken, more } = await extend(env, chain, counting, left);
+      const { taken, more } = await extend(env, chain, { ...tools, fetch: counted }, left);
       left -= taken;
       if (more) waiting.push(chain);
     } catch (e) {

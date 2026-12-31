@@ -376,7 +376,11 @@ describe('each minute', () => {
   beforeEach(() => {
     pool = new Pool();
     network = new Network(pool);
-    vi.stubGlobal('fetch', network.fetch);
+    // As Cloudflare's own: called as a method of anything else, it asks nobody and throws.
+    vi.stubGlobal('fetch', function (this: unknown, ...request: Parameters<typeof fetch>) {
+      if (this !== undefined && this !== globalThis) throw new TypeError('Illegal invocation');
+      return network.fetch(...request);
+    });
     env.LISTS = testDatabase('lists');
     env.CHAINS = [1, 2, 3, 4].map((id) => ({ ...CHAIN, id }));
   });

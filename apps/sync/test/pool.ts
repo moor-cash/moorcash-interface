@@ -176,6 +176,8 @@ export class Network {
   /** How much was asked of a node in one request. */
   readonly requests: { of: string; calls: number }[] = [];
   latest = 0;
+  /** When the latest block was made, in seconds: just now, unless told otherwise. */
+  time = 2 ** 40;
   /** What a node says in place of the truth. */
   main: Answer | undefined;
   second: Answer | undefined;
@@ -189,7 +191,8 @@ export class Network {
   constructor(readonly pool: Pool) {}
 
   #truth(method: string, params: unknown[]): unknown {
-    if (method === 'eth_blockNumber') return numberToHex(this.latest);
+    if (method === 'eth_getBlockByNumber')
+      return { number: numberToHex(this.latest), timestamp: numberToHex(this.time) };
     if (method === 'eth_getTransactionReceipt') {
       const logs = this.pool.byHash.get(params[0] as string) ?? [];
       if (logs.length === 0) return null;

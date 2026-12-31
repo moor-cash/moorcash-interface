@@ -283,7 +283,7 @@ describe('the list', { timeout: 30_000 }, () => {
       await pass(3);
       expect(state()).toMatchObject({
         block: 0,
-        problem: 'two nodes tell a transaction differently',
+        problem: 'node.test and second.test tell a transaction differently',
       });
       network[node] = undefined;
     }
@@ -388,14 +388,14 @@ describe('the list', { timeout: 30_000 }, () => {
     expect(state()).toMatchObject({ current_at: at * 60, problem: 'node.test does not answer' });
   });
 
-  it('is not up to date on the word of a node whose chain stands still', async () => {
+  it('is not up to date on the word of a node that stopped following its chain', async () => {
     pool.transactions(2);
     await pass(20);
     const at = minutes;
-    network.latest--;
+    network.time = at * 60;
     for (let i = 0; i < 5; i++) await run();
-    expect(state()).toMatchObject({ current_at: at * 60, problem: 'node.test is behind' });
-    network.latest += 3;
+    expect(state()).toMatchObject({ current_at: (at + 2) * 60, problem: 'node.test is behind' });
+    network.time = (minutes + 1) * 60;
     await run();
     expect(state()).toMatchObject({ current_at: minutes * 60, problem: null });
   });
@@ -430,6 +430,10 @@ describe('the list', { timeout: 30_000 }, () => {
     it.each<[string, Lie]>([
       ['refuses to search', logs(() => 'x'.repeat(5_000_000))],
       ['answers without a result', logs(() => undefined)],
+      ['answers with something else', logs(() => null)],
+      ['answers with broken logs', logs((all) => all.map(() => ({})))],
+      ['has no latest block', (method, _, truth) => (/Block/.test(method) ? null : truth)],
+      ['has one without a number', (method, _, truth) => (/Block/.test(method) ? {} : truth)],
       ['leaves out a transaction', logs((all) => all.filter((log) => log !== pool.logs[3]))],
       ['tells one differently', logs((all) => all.map((log) => ({ ...log, data: '0x' })))],
       ['leaves out all but the last', logs((all) => all.slice(-1))],
@@ -440,15 +444,39 @@ describe('the list', { timeout: 30_000 }, () => {
       complete();
     });
 
-    it('reads from the next node once one has stood still for minutes', async () => {
+    it('reads from the next node while one has stopped following its chain', async () => {
       pool.transactions(5);
       await pass(5, TWO);
-      const stopped = numberToHex(network.latest);
-      network.main = (method, _, truth) => (method === 'eth_blockNumber' ? stopped : truth);
+      const stopped = { number: numberToHex(network.latest), timestamp: numberToHex(minutes * 60) };
+      network.main = (method, _, truth) => (/Block/.test(method) ? stopped : truth);
       pool.transactions(5);
       await pass(6, TWO);
       complete();
       expect(state()).toMatchObject({ current_at: minutes * 60, problem: 'node.test is behind' });
+    });
+
+    it('goes on right after a node that once told of blocks still to come', async () => {
+      pool.transactions(5);
+      await pass(5, TWO);
+      network.latest += 5_000;
+      await run(TWO);
+      network.latest -= 5_000;
+      pool.transactions(5);
+      await pass(2, TWO);
+      complete();
+    });
+
+    it('is not led in circles by a node that never tells of one transaction', async () => {
+      pool.transactions(5);
+      await pass(5, TWO);
+      pool.block += 5_000;
+      pool.transaction();
+      const hidden = pool.logs.at(-1)!.transactionHash;
+      pool.block += 10_000;
+      pool.transactions(2);
+      network.main = logs((all) => all.filter((log) => log.transactionHash !== hidden));
+      await pass(60, TWO);
+      complete();
     });
 
     it('asks another node for the receipts while one is silent or lacks one', async () => {
@@ -474,16 +502,34 @@ describe('the list', { timeout: 30_000 }, () => {
       complete();
     });
 
-    it('looks for no third node that agrees when two contradict each other', async () => {
+    it('is not held up by one node that is wrong about a transaction', async () => {
       const checkers = [SECOND, { url: 'https://third.test' }];
       pool.transactions(5);
-      network.second = (_, __, truth) => ({ ...(truth as unknown as object), logs: [] });
+      const without = { logs: [] } as unknown;
+      network.second = () => without;
+      await pass(1, { ...CHAIN, checkers });
+      complete();
+      expect(state().problem).toBe('node.test and second.test tell a transaction differently');
+      pool.transactions(5);
+      network.third = network.second;
+      const { block } = state();
       await pass(3, { ...CHAIN, checkers });
-      expect(state()).toMatchObject({
-        block: 0,
-        problem: 'two nodes tell a transaction differently',
-      });
-      expect(asks('third')).toBe(0);
+      expect(state().block).toBe(block);
+    });
+
+    it('reads fewer blocks when that many receipts are too much for every node', async () => {
+      const checkers = [SECOND, { url: 'https://third.test' }];
+      pool.transactions(20);
+      const fetch: typeof network.fetch = async (...request) => {
+        const response = await network.fetch(...request);
+        const body = (await response.clone().json()) as { result?: unknown }[];
+        const isTooMuch = Array.isArray(body) && body.length > 8;
+        return isTooMuch ? new Response(null, { status: 413 }) : response;
+      };
+      network.latest = pool.block + CHAIN.settledAfter;
+      for (let i = 0; i < 30; i++)
+        await extend(env, { ...CHAIN, checkers }, { fetch, parents, now: ++minutes * 60_000 });
+      complete();
     });
 
     it('names every node that failed when none is left', async () => {

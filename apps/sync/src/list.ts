@@ -119,9 +119,6 @@ export async function extend(
 /** The log does not go on where the list ends. */
 class Gap extends Trouble {}
 
-/** Two nodes that contradict each other: a third that agrees with one of them would settle nothing. */
-class Contradiction extends Trouble {}
-
 /** Every node had its own. */
 class Troubles extends Trouble {
   constructor(readonly all: readonly Trouble[]) {
@@ -134,8 +131,19 @@ const wordsFor = (troubles: readonly Trouble[]) =>
 
 const widest = ({ readers }: Chain) => Math.max(...readers.map(({ mostBlocks }) => mostBlocks));
 
-/** A node without a new block for this long has stopped following its chain. */
+/** A node whose newest block is this old has stopped following its chain. */
 const STOPPED_S = 3 * 60;
+
+/**
+ * The nodes in the order to ask them. While the list stays behind, another one comes first after 2, 4, 8 minutes and so
+ * on: one that leaves out a transaction every time would otherwise pass it again after each time the gap was found.
+ */
+function inTurn(readers: readonly Reader[], behindS: number): Reader[] {
+  const turn = Math.floor(Math.log2(Math.max(1, behindS / 60))) % readers.length;
+  return [...readers.slice(turn), ...readers.slice(0, turn)];
+}
+
+const hostOf = (url: string) => new URL(url).host;
 
 type Grown = Progress & { groups: number };
 
@@ -154,13 +162,14 @@ async function grow(
   most: number,
 ): Promise<Grown> {
   const troubles: Trouble[] = [];
-  for (const reader of chain.readers) {
+  const now = Math.floor(tools.now / 1_000);
+  for (const reader of inTurn(chain.readers, now - (row.current_at ?? now))) {
     try {
       const grown = await growFrom(reader, env, chain, row, tools, most, troubles);
       if (grown) return grown;
     } catch (e) {
       if (!(e instanceof Trouble)) throw e;
-      troubles.push(e);
+      troubles.push(...(e instanceof Troubles ? e.all : [e]));
     }
   }
   throw new Troubles(troubles.length > 0 ? troubles : [new Trouble('no node has blocks that old')]);
@@ -176,16 +185,14 @@ async function growFrom(
   most: number,
   troubles: Trouble[],
 ): Promise<Grown | undefined> {
-  const [latest] = await ask(tools.fetch, url, [['eth_blockNumber', []]]);
-  const settled = Number(latest) - chain.settledAfter;
+  const latest = await latestOf(url, tools);
+  const settled = latest.number - chain.settledAfter;
   const from = row.next_block;
-  if (Number(latest) - from > reach) return undefined;
+  if (latest.number - from > reach) return undefined;
   const now = Math.floor(tools.now / 1_000);
-  const known = row.read_to ?? 0;
-  const hasStopped = settled === known && now - (row.current_at ?? now) >= STOPPED_S;
-  if (settled < known || hasStopped) throw new Trouble(`${new URL(url).host} is behind`);
+  if (now - latest.timestamp >= STOPPED_S) throw new Trouble(`${hostOf(url)} is behind`);
   const to = Math.min(settled, from + Math.min(row.span, mostBlocks) - 1);
-  if (!(to >= from)) return { ...NOTHING, groups: row.groups };
+  if (to < from) return { ...NOTHING, groups: row.groups };
 
   const isNew = (log: RawLog) => {
     const block = Number(log.blockNumber);
@@ -236,7 +243,7 @@ async function growFrom(
     // Where it was cut, the last block can have more.
     read_to: cut ? Number(last!.blockNumber) - 1 : to,
     groups: row.groups + full.length,
-    current_at: done && settled > known ? now : row.current_at,
+    current_at: done ? now : row.current_at,
     problem: troubles.length > 0 ? wordsFor(troubles) : null,
   };
   const groups = full.map((rows, i) => ({
@@ -288,6 +295,32 @@ const commitmentOf = (event: PoolEvent) => ('commitment' in event ? [event.commi
 const byPlace = (a: RawLog, b: RawLog) =>
   Number(a.blockNumber) - Number(b.blockNumber) || Number(a.logIndex) - Number(b.logIndex);
 
+async function latestOf(node: string, { fetch }: Tools) {
+  const [answer] = await ask(fetch, node, [['eth_getBlockByNumber', ['latest', false]]]);
+  const { number, timestamp } = Object(answer) as Record<string, unknown>;
+  const latest = { number: Number(number), timestamp: Number(timestamp) };
+  if (!number || !timestamp || Number.isNaN(latest.number + latest.timestamp))
+    throw new Trouble(`${hostOf(node)} answers something else`);
+  return latest;
+}
+
+/** The logs in an answer, which can be anything. */
+function logsIn(answer: unknown, node: string): RawLog[] {
+  const isLog = (log: unknown) => {
+    const { blockNumber, logIndex, address, transactionHash, topics, data } = Object(log) as {
+      [K in keyof RawLog]?: unknown;
+    };
+    const words = [blockNumber, logIndex, address, transactionHash, data];
+    return (
+      Array.isArray(topics) &&
+      [...words, ...(topics as unknown[])].every((w) => typeof w === 'string')
+    );
+  };
+  if (!Array.isArray(answer) || !answer.every(isLog))
+    throw new Trouble(`${hostOf(node)} answers something else`);
+  return answer as RawLog[];
+}
+
 /**
  * One request for each contract: nodes search far more blocks for one than for two. The payouts are asked for in two
  * ways, since no leaf would tell of one that a node left out, and the relayer's list would differ from then on.
@@ -302,7 +335,7 @@ async function logsOf(
   const range = { fromBlock: hex(from), toBlock: hex(to) };
   const search = async (filter: object) => {
     const [logs] = await ask(tools.fetch, node, [['eth_getLogs', [{ ...filter, ...range }]]]);
-    return logs as RawLog[];
+    return logsIn(logs, node);
   };
   const { pool, forwarder: address } = chain;
   const [moves, passed, payouts] = await Promise.all([
@@ -311,7 +344,7 @@ async function logsOf(
     search({ address, topics: [PAYOUTS] }),
   ]);
   if (wordsOf(passed.filter(({ topics }) => PAYOUTS.includes(topics[0]!))) !== wordsOf(payouts))
-    throw new Trouble(`${new URL(node).host} gave two answers`);
+    throw new Trouble(`${hostOf(node)} gave two answers`);
   return [...moves, ...passed];
 }
 
@@ -329,7 +362,10 @@ function firstOf(logs: readonly RawLog[], most: number): RawLog[] {
   return [...logs];
 }
 
-/** Throws unless another node than the one that was read has every one of these transactions, with the same logs. */
+/**
+ * Throws unless another node than the one that was read has every one of these transactions, with the same logs. One
+ * that tells them differently is passed over like one that is silent: two operators have to agree, whichever they are.
+ */
 async function confirm(
   chain: Chain,
   read: string,
@@ -350,12 +386,14 @@ async function confirm(
       receipts.forEach((receipt, i) => {
         const theirs = receipt.logs.filter((log) => own.includes(log.address.toLowerCase()));
         if (wordsOf(theirs) !== wordsOf(told.get(hashes[i]!)!))
-          throw new Contradiction('two nodes tell a transaction differently');
+          throw new Trouble(
+            `${hostOf(read)} and ${hostOf(checker.url)} tell a transaction differently`,
+          );
       });
       troubles.push(...failed);
       return;
     } catch (e) {
-      if (!(e instanceof Trouble) || e instanceof Contradiction) throw e;
+      if (!(e instanceof Trouble)) throw e;
       failed.push(e);
     }
   }
@@ -368,10 +406,9 @@ async function receiptsOf({ url, takes }: Checker, hashes: readonly string[], to
   const requests = Array.from({ length: Math.ceil(calls.length / size) }, (_, i) =>
     ask(tools.fetch, url, calls.slice(i * size, (i + 1) * size)),
   );
-  const receipts = (await Promise.all(requests)).flat() as ({ logs: RawLog[] } | null)[];
-  return receipts.map((receipt) => {
-    if (receipt === null) throw new Trouble(`${new URL(url).host} lacks a transaction`);
-    return receipt;
+  return (await Promise.all(requests)).flat().map((receipt) => {
+    if (receipt === null) throw new Trouble(`${hostOf(url)} lacks a transaction`);
+    return { logs: logsIn((Object(receipt) as { logs?: unknown }).logs, url) };
   });
 }
 
