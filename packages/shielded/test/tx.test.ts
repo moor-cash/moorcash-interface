@@ -268,6 +268,16 @@ describe('transaction builder', () => {
     expect(tx.extData.deadline).toBe(1_560n);
   });
 
+  it('makes no payment for one relayer alone, which only a pool on Solana takes', async () => {
+    const send = (await builder()).send({
+      to: newPaymentAddress(bob),
+      token: USDC,
+      amount: 1n,
+      relay: { relayerFee: 2n * 10n ** 15n, submitter: USDC },
+    });
+    await expect(send).rejects.toThrow('only a pool on Solana');
+  });
+
   it('leaves the notes of a payment built ahead free until it is held', async () => {
     const b = await builder();
     const to = newPaymentAddress(bob);

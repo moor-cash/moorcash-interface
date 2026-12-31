@@ -41,6 +41,8 @@ export interface Payload {
   recipient: SolanaAddress;
   mint: SolanaAddress;
   kind: Kind;
+  /** The proof names who submits, and nobody else can: a relayer's fee goes to whoever submits. */
+  bound?: boolean;
   amount: bigint;
   relayerFee: bigint;
   refund: bigint;
@@ -52,6 +54,8 @@ export interface Payload {
 }
 
 const PROOF_BYTES = 192;
+/** Set in the byte of the kind when the payload is bound. */
+const BOUND = 0x80;
 export const PAYLOAD_BYTES = 2_365;
 
 const BASE_FIELD =
@@ -119,7 +123,7 @@ export function encodePayload(p: Payload): Uint8Array {
     word(p.assocRoot),
     address(p.recipient),
     address(p.mint),
-    u8(p.kind),
+    u8(p.kind | (p.bound ? BOUND : 0)),
     u64(p.amount),
     u64(p.relayerFee),
     u64(p.refund),
@@ -148,7 +152,8 @@ export function encodePayload(p: Payload): Uint8Array {
 }
 
 /** A payload read back. A swap's route accounts are not in it: they travel as accounts of the transaction. */
-export type DecodedPayload = Omit<Payload, 'swap'> & {
+export type DecodedPayload = Omit<Payload, 'swap' | 'bound'> & {
+  bound: boolean;
   swap?: Omit<SwapPayload, 'route'> & {
     route: {
       program: SolanaAddress;
@@ -169,7 +174,7 @@ export function decodePayload(bytes: Uint8Array): DecodedPayload {
     assocRoot: from.word(),
     recipient: from.address(),
     mint: from.address(),
-    kind: kindOf(from.u8()),
+    ...kindOf(from.u8()),
     amount: from.u64(),
     relayerFee: from.u64(),
     refund: from.u64(),
@@ -200,9 +205,10 @@ export function decodePayload(bytes: Uint8Array): DecodedPayload {
   };
 }
 
-function kindOf(value: number): Kind {
-  if (value > KIND.swap) throw new RangeError(`no transaction is of kind ${value}`);
-  return value as Kind;
+function kindOf(value: number): { kind: Kind; bound: boolean } {
+  const kind = value & ~BOUND;
+  if (kind > KIND.swap) throw new RangeError(`no transaction is of kind ${kind}`);
+  return { kind: kind as Kind, bound: kind !== value };
 }
 
 /** The mint that stands for an asset where only tokens go, as in a route: wrapped SOL for the coin itself. */

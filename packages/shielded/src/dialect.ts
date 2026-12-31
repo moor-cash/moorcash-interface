@@ -140,6 +140,7 @@ const solana: Dialect = {
         recipient: solana.fromInt(ext.recipient),
         mint: solana.fromInt(ext.token),
         kind,
+        bound: ext.relayer !== 0n,
         amount: ext.extAmount < 0n ? -ext.extAmount : ext.extAmount,
         relayerFee: ext.relayerFee,
         refund: ext.refund,

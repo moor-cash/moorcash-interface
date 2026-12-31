@@ -10,7 +10,10 @@ import { bigIntToBytesBE, bytesToBigIntBE, MAX_VALUE } from './note';
 export interface ExtData {
   /** Withdrawal recipient; zero when nothing leaves the pool. */
   recipient: bigint;
-  /** Always zero: the binding is ANY and the fee goes to whoever submits (ADR-0017 decision 1). */
+  /**
+   * Zero: the binding is ANY and the fee goes to whoever submits (ADR-0017 decision 1). On Solana a payment through a
+   * relayer names that relayer, since a transaction waits in an envelope there that anybody could run.
+   */
   relayer: bigint;
   /** Signed token amount: + on deposit, - (amount to the recipient) on withdrawal, 0 otherwise. */
   extAmount: bigint;

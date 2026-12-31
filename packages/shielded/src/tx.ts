@@ -1,6 +1,7 @@
 import {
   ASSOC_TREE_DEPTH,
   BLS12_381_R,
+  CHAIN_FAMILY_SOLANA,
   DIVERSIFIER_BYTES,
   FEE_OUTPUT_SLOT,
   MAIN_OUTPUTS,
@@ -89,6 +90,11 @@ export interface FeeLaneTerms {
    * recipient gets, a send or a merge withdraws just enough to pay for itself. Allows no refund.
    */
   fromAmount?: FeeFromAmount;
+  /**
+   * The relayer's own address, on Solana: the proof names it and nobody else can submit the transaction. Another relayer
+   * then needs another proof, of the same notes, so only one of the two can land.
+   */
+  submitter?: Address;
 }
 
 /** One payment to a MOOR address; the recipient receives exactly `amount`. */
@@ -310,6 +316,8 @@ interface Plan extends BuildOptions {
   /** At most MAIN_OUTPUTS; the builder pads the rest with zero-value notes to this account. */
   mainOutputs: OutputPlan[];
   ext: Omit<ExtData, 'relayer' | 'deadline' | 'ciphertextHashes' | 'swapDataHash'>;
+  /** Who alone can submit it (`FeeLaneTerms.submitter`). */
+  submitter?: Address | undefined;
   swap?: SwapTerms;
   /** The relayer fee when it comes out of the main lane's amount instead of the fee lane (ADR-0049). */
   feeFromAmount?: bigint;
@@ -460,6 +468,7 @@ export class TransactionBuilder {
       mainInputs: inputs,
       mainOutputs: [...planned.map(paymentOutput), change],
       ...fee.plan,
+      submitter: params.relay?.submitter,
       ...(params.ahead && { ahead: params.ahead }),
     });
   }
@@ -600,6 +609,7 @@ export class TransactionBuilder {
         token: this.dialect.toInt(terms.tokenIn),
         ...(direct !== undefined && { feeFromAmount: direct }),
       },
+      submitter: relay?.submitter,
       ...(relay && direct !== undefined && { feeFromAmount: relay.relayerFee }),
       ...(relay?.inRoute ? { feeFromAmount: relay.relayerFee, feeInRoute: true } : {}),
       swap: {
@@ -757,6 +767,7 @@ export class TransactionBuilder {
         token: this.dialect.toInt(token),
         ...(direct !== undefined && { feeFromAmount: direct }),
       },
+      submitter: params.relay?.submitter,
       ...(fromAmount && { feeFromAmount: relayerFee }),
       ...(terms && { terms }),
       ...(memos ? { memos } : {}),
@@ -808,6 +819,13 @@ export class TransactionBuilder {
       memos,
       ...(params.ahead && { ahead: params.ahead }),
     });
+  }
+
+  private submitterOf(address: Address): bigint {
+    if (this.options.pool.chain.chainFamily !== CHAIN_FAMILY_SOLANA) {
+      throw new Error('only a pool on Solana takes a transaction of one submitter alone');
+    }
+    return this.dialect.toInt(address);
   }
 
   private recipientOf(text: string): Address {
@@ -892,6 +910,7 @@ export class TransactionBuilder {
       mainInputs: inputs,
       mainOutputs: [this.toSelf(merged), this.toSelf(0n)],
       ...fee.plan,
+      submitter: params.relay?.submitter,
     });
   }
 
@@ -1127,7 +1146,7 @@ export class TransactionBuilder {
     const relayed = plan.ext.relayerFee > 0n || plan.feeFromAmount !== undefined;
     const ext: ExtData = {
       ...plan.ext,
-      relayer: 0n,
+      relayer: plan.submitter ? this.submitterOf(plan.submitter) : 0n,
       deadline: this.deadline(relayed ? RELAYED_SECONDS : SELF_SENT_SECONDS),
       ciphertextHashes: ciphertexts.map(ciphertextHash) as unknown as ExtData['ciphertextHashes'],
       swapDataHash: swap ? this.dialect.swapDataHash(swap.data) : 0n,

@@ -65,6 +65,7 @@ import {
 import vectors from './fixtures/solana-vectors.json';
 
 const SOL = 1_000_000_000n;
+const KIND_AT = 576;
 const alice = deriveShieldedKeys(new Uint8Array(64).fill(1), LOCAL);
 const bob = deriveShieldedKeys(new Uint8Array(64).fill(2), LOCAL);
 
@@ -282,6 +283,30 @@ describe('payload', () => {
       expect(compressed.slice(144)).toEqual(c.toRawBytes(true));
     }
   });
+
+  it('says in the top bit of its kind that only one account can submit it', async () => {
+    const { scanner, builder } = await open(new FakeSolana());
+    await scanner.sync();
+    const { data } = await builder.deposit({ token: zeroAddress, amount: SOL });
+    const { swap: _none, ...open_ } = decodePayload(fromHex(data));
+    expect(open_.bound).toBe(false);
+
+    const bound = encodePayload({ ...open_, bound: true });
+    expect(bound).toHaveLength(fromHex(data).length);
+    expect(bound[KIND_AT]).toBe(0x80 | KIND.deposit);
+    expect(decodePayload(bound)).toMatchObject({ kind: KIND.deposit, bound: true });
+  });
+
+  it('knows no other bit in its kind', async () => {
+    const { scanner, builder } = await open(new FakeSolana());
+    await scanner.sync();
+    const { data } = await builder.deposit({ token: zeroAddress, amount: SOL });
+    for (const kind of [4, 0x40, 0x7f, 0x84, 0xc0, 0xff]) {
+      const bytes = fromHex(data);
+      bytes[KIND_AT] = kind;
+      expect(() => decodePayload(bytes), String(kind)).toThrow(RangeError);
+    }
+  });
 });
 
 describe('a pool on Solana', () => {
@@ -423,6 +448,52 @@ describe('a pool on Solana', () => {
     node.advance();
     await scanner.sync();
     expect(scanner.balances().get(tokenAssetId(LOCAL, USDC_MINT))).toBe(612_000_000n);
+  });
+
+  it('ties every relayed payment to the relayer it is made for, and nothing else', async () => {
+    const node = new FakeSolana();
+    const { scanner, builder } = await open(node);
+    await scanner.sync();
+    for (const amount of [10n * SOL, SOL, SOL]) {
+      const deposit = await builder.deposit({ token: zeroAddress, amount });
+      expect(payloadOf(deposit).bound, 'a deposit is paid by whoever signs it').toBe(false);
+      expect(deposit.extData.relayer).toBe(0n);
+      node.include(fromHex(deposit.data), DEPOSITOR);
+    }
+    node.advance();
+    await scanner.sync();
+
+    const relay = { relayerFee: 50_000n, fromAmount: { direct: 50_000n }, submitter: RELAYER };
+    const fromNote = { relayerFee: 50_000n, submitter: RELAYER };
+    const token = zeroAddress;
+    const to = encodeAddress(newPaymentAddress(bob));
+    const recipient = toBase58(RECIPIENT);
+    const route = { program: RELAYER, accounts: [], data: Uint8Array.of(1) };
+    const payments = [
+      () => builder.send({ token, amount: SOL, to, relay }),
+      () => builder.withdraw({ token, amount: SOL, recipient, relay }),
+      () =>
+        builder.swap({
+          tokenIn: token,
+          tokenOut: USDC_MINT,
+          amount: SOL,
+          minOut: 1n,
+          route: { call: route },
+          relay,
+        }),
+      () => builder.merge({ token, amount: 11n * SOL, relay }),
+      () => builder.withdraw({ token, amount: SOL, recipient, relay: fromNote }),
+    ];
+    for (const make of payments) {
+      const tx = await make();
+      builder.release(tx);
+      expect(payloadOf(tx).bound, tx.kind).toBe(true);
+      expect(tx.extData.relayer, tx.kind).toBe(BigInt(RELAYER));
+    }
+
+    const own = await builder.withdraw({ token, amount: SOL, recipient });
+    expect(payloadOf(own).bound).toBe(false);
+    expect(own.extData.relayer).toBe(0n);
   });
 
   it('refuses a fee that eats the whole amount, and an address of another chain', async () => {
