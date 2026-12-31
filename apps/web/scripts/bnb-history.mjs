@@ -26,6 +26,8 @@ if (!pool || !forwarder || !env.VITE_MOOR_POOL_BNB_BLOCK) {
 }
 const startBlock = BigInt(env.VITE_MOOR_POOL_BNB_BLOCK);
 
+// The app's own modules listen for changes in other tabs, which there are none of here.
+globalThis.window ??= new EventTarget();
 const load = async (path) => (await runnerImport(path, { root })).module;
 const [{ decodePoolList, encodePoolList, rpcEventSource }, { listedSource }, { BNB_HISTORY }] =
   await Promise.all([
