@@ -353,8 +353,9 @@ const POOL_CHAINS: Partial<Record<ChainId, PoolChain | null>> = {
 /** From another chain to a Solana wallet, over the bridge. */
 export const SWAPS_TO_SOLANA = Object.values(POOL_CHAINS).some((c) => !!c?.solanaOrders);
 
-/** True where a Solana wallet has a use: a pool there, or swaps to it from another chain. */
-export const SOLANA_IN_USE = !!SOLANA_CHAIN || SWAPS_TO_SOLANA;
+/** True where a Solana wallet can connect: with a pool there or swaps to it, or ahead of both when the build says so. */
+export const SOLANA_IN_USE =
+  !!SOLANA_CHAIN || SWAPS_TO_SOLANA || env.VITE_MOOR_SOLANA_WALLETS === 'on';
 
 export const poolChain = (id: ChainId): PoolChain | null => POOL_CHAINS[id] ?? null;
 

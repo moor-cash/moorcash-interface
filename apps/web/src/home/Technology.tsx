@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 
 import { ArrowRightUpLinear } from '../components/icons';
 import { Link } from '../components/Link';
+import { ONE_CONFIRMATION } from '../lib/features';
 import './art/flow.css';
 import { FlowArt } from './art/FlowArt';
 import { Cipher, Rounds } from './art/TechArt';
@@ -90,7 +91,7 @@ export function Technology() {
           </div>
           <div className="hx-spec__list">
             <dl>
-              {SPECS.map((s) => (
+              {SPECS.filter((s) => ONE_CONFIRMATION || s.part !== 'Deposit').map((s) => (
                 <div key={s.part}>
                   <dt>{s.part}</dt>
                   <dd>
