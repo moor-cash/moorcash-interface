@@ -1,6 +1,6 @@
 import { fromBase58, solanaRpc, tokenAccountOf } from '@moor/shielded/solana';
 import type { Symbol } from './market';
-import { SOLANA_CHAIN } from './solanaChain';
+import type { SolanaChain } from './solanaChain';
 import { customTokens } from './tokens';
 import { fromUnits } from './units';
 
@@ -9,9 +9,9 @@ const AMOUNT_AT = 64;
 
 /** SOL, the listed tokens and the added ones of one Solana wallet, as readBalances reads them on the other chains. */
 export async function readSolanaBalances(
+  { tokens: listed, rpcs }: SolanaChain,
   address: string,
 ): Promise<Partial<Record<Symbol, number>>> {
-  const { tokens: listed, rpcs } = SOLANA_CHAIN!;
   const tokens = [
     ...listed.map((t) => ({ ...t, label: t.symbol })),
     ...customTokens('solana')

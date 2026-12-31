@@ -206,7 +206,11 @@ export async function openSolanaPool(
   const { domain, feeAsset } = found.state;
   const history = {
     ...{ chain: ref, domain },
-    kept: solanaRelay(chain.relayerUrl, chain.pool, chain.chainId).history,
+    ...(chain.relayerUrl &&
+      !chain.isOwnNode && {
+        kept: solanaRelay(chain.relayerUrl, chain.pool, chain.chainId).history,
+      }),
+    ...(chain.archive && { archive: solanaRpc(chain.archive) }),
   };
   const source = solanaSource(rpc, accounts, history);
   const notes = workerNoteFinder({
@@ -249,8 +253,7 @@ export async function openSolanaPool(
   let stageNow: ProveStage = 'loading';
   const prover = workerProver({
     worker: new Worker(new URL('./prover.worker.ts', import.meta.url), { type: 'module' }),
-    wasm: '/__moor/proving/joinsplit.wasm',
-    zkey: '/__moor/proving/joinsplit.zkey',
+    ...chain.proving,
     onProgress: (stage) => {
       stageNow = stage;
       onStage(stage);

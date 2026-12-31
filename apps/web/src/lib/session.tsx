@@ -34,6 +34,7 @@ import {
   NETWORKS,
   gasPrice,
   rpcFor,
+  solanaFor,
   injected,
   readBalances,
   requestAccount,
@@ -46,7 +47,7 @@ import {
 import { scannedPast, type Arriving } from './catchUp';
 import { forgetWallet, hasLastWallet, lastWalletAccount, rememberWallet } from './lastWallet';
 import { poolChain, poolChainIds, SOLANA_IN_USE } from './poolChains';
-import { SOLANA_CHAIN, type SolanaChain } from './solanaChain';
+import { SOLANA_CHAIN } from './solanaChain';
 import {
   disconnectSolana,
   followWallet,
@@ -976,14 +977,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           const { openLocalPool } = await import('../private/localPool');
           return openLocalPool(target, opener, relayers, rpcUrl, relayRouter, opening);
         };
-        const openSolana = async (target: SolanaChain) => {
-          const { openSolanaPool } = await import('../private/solanaPool');
-          return openSolanaPool(target, opener, opening);
+        const openSolana = async () => {
+          const [{ openSolanaPool }, target] = await Promise.all([
+            import('../private/solanaPool'),
+            solanaFor(settings.rpc || undefined),
+          ]);
+          return openSolanaPool(target!, opener, opening);
         };
         const run = (async () => {
-          const pool = await (SOLANA_CHAIN && id === 'solana'
-            ? openSolana(SOLANA_CHAIN)
-            : openEvm());
+          const pool = await (SOLANA_CHAIN && id === 'solana' ? openSolana() : openEvm());
           if (!wanted()) {
             pool.close();
             return;

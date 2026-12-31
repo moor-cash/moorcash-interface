@@ -56,8 +56,9 @@ export interface SolanaSourceOptions {
   /**
    * The pool's records from this leaf on, up to the leaves it has now, from whoever has them ready. Nothing in them is
    * taken on trust: they have to lead to the running hash the pool has, and the node is asked for whatever they lack.
+   * `isNeeded` once the node lacks some itself, so that asking for a few records is worth it too.
    */
-  kept?: (fromLeaf: number, toLeaf: number) => Promise<readonly KeptRecord[]>;
+  kept?: (fromLeaf: number, toLeaf: number, isNeeded: boolean) => Promise<readonly KeptRecord[]>;
   /** Holds on to each record as it was written, to hand it on as a `KeptRecord`. */
   keepData?: boolean;
   /**
@@ -212,8 +213,8 @@ export function solanaSource(
     tree.history === base.history || known.some((t) => t.record.history === tree.history);
 
   /** Takes what follows on from here out of the ready-made records. Whether it is right shows at the end. */
-  async function readKept(queued: bigint): Promise<void> {
-    const records = (await kept?.(leaves(), Number(queued)).catch(() => undefined)) ?? [];
+  async function readKept(queued: bigint, isNeeded: boolean): Promise<void> {
+    const records = (await kept?.(leaves(), Number(queued), isNeeded).catch(() => undefined)) ?? [];
     for (const { signature, slot, time, data } of records) {
       const before = known.length;
       try {
@@ -277,11 +278,16 @@ export function solanaSource(
 
   async function catchUp({ tree, slot }: Awaited<ReturnType<typeof readState>>): Promise<void> {
     if (leadsTo(tree)) return;
-    await readKept(tree.queued);
+    await readKept(tree.queued, hasForgotten);
     if (!leadsTo(tree)) await readFromNodes(tree);
     if (!leadsTo(tree) && hasKept) {
       goBack();
       await readFromNodes(tree);
+    }
+    // Later on a node that lacks something is mostly a moment late. At the start it has thrown it away.
+    if (!leadsTo(tree) && !state && !hasForgotten) {
+      await readKept(tree.queued, true);
+      if (!leadsTo(tree)) await readFromNodes(tree);
     }
     if (!leadsTo(tree)) {
       const showed = leaves();
@@ -309,8 +315,7 @@ export function solanaSource(
   async function read(): Promise<TreeState> {
     // The order matters: whatever the tree counts by now has to be among the transactions asked for after it.
     const now = await readState();
-    if (archive && behindSince !== undefined && Date.now() - behindSince >= FORGOTTEN_MS)
-      hasForgotten = true;
+    if (behindSince !== undefined && Date.now() - behindSince >= FORGOTTEN_MS) hasForgotten = true;
     if (now.tree.queued < BigInt(endOf(known[proved.count - 1]) ?? base.leaves))
       throw behind('the node is behind the last one');
     try {

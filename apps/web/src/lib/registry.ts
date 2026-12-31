@@ -564,11 +564,7 @@ export async function refreshRegistry({ now = false } = {}) {
       },
     );
   }
-  if (
-    import.meta.env.DEV &&
-    SOLANA_CHAIN &&
-    !(solanaAttempt && Date.now() - solanaAttempt < REFRESH_MS)
-  ) {
+  if (SOLANA_CHAIN && !(solanaAttempt && Date.now() - solanaAttempt < REFRESH_MS)) {
     solanaAttempt = Date.now();
     void import('./solanaRelayers')
       .then(({ loadSolanaRelayers }) => loadSolanaRelayers())

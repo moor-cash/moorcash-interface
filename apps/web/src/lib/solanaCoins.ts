@@ -11,6 +11,7 @@ import {
   type ReadAccounts,
   type SolanaAddress,
 } from '@moor/shielded/solana';
+import { solanaFor } from './onchain';
 import { SOLANA_CHAIN } from './solanaChain';
 import { coinOffer } from './solanaRelayers';
 import type { FoundToken } from './tokenLookup';
@@ -54,7 +55,10 @@ const mintOf = (address: string) => {
  * The coin at an address on Solana. The relayer says where its pools are, so no other server learns who asks. What they
  * hold is read from the chain, and a coin nobody could sell again is thin.
  */
-export async function lookUpCoin(address: string): Promise<FoundToken | null> {
+export async function lookUpCoin(
+  address: string,
+  rpcOverride?: string,
+): Promise<FoundToken | null> {
   const mint = mintOf(address);
   if (!SOLANA_CHAIN || !mint) return null;
   if (mint === WRAPPED_SOL) return { address: mint, symbol: 'SOL', name: 'Solana', decimals: 9 };
@@ -63,7 +67,7 @@ export async function lookUpCoin(address: string): Promise<FoundToken | null> {
     const { symbol, name, decimals } = listed;
     return { address: mint, symbol, name, decimals };
   }
-  const rpc = solanaRpc(SOLANA_CHAIN.rpcs);
+  const rpc = solanaRpc((await solanaFor(rpcOverride))!.rpcs);
   const [coin = null] = await readCoins(rpc, [mint]);
   if (!coin || coin.refused) return coin;
   const usdc = SOLANA_CHAIN.tokens[0]!;

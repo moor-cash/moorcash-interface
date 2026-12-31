@@ -36,6 +36,17 @@ interface ImportMetaEnv {
   readonly VITE_MOOR_SOLANA_ORDERS_BASE?: string;
   readonly VITE_MOOR_SOLANA_ORDERS_BNB?: string;
   readonly VITE_MOOR_SOLANA_ORDERS_LOCAL?: string;
+  /** The pool on Solana (ADR-0068): 32-byte addresses in hex. Unset, the app has no Solana. */
+  readonly VITE_MOOR_SOLANA_PROGRAM?: string;
+  readonly VITE_MOOR_SOLANA_POOL?: string;
+  readonly VITE_MOOR_SOLANA_TABLE?: string;
+  readonly VITE_MOOR_SOLANA_RELAYER_URL?: string;
+  // Dev only: a Solana network with play money.
+  readonly VITE_MOOR_SOLANA_RPC?: string;
+  readonly VITE_MOOR_SOLANA_CHAIN_ID?: string;
+  readonly VITE_MOOR_SOLANA_USDC?: string;
+  readonly VITE_MOOR_SOLANA_EXCHANGE?: string;
+  readonly VITE_MOOR_SOLANA_USDC_PER_SOL?: string;
   /** Dev only: another address for the bridge's API. */
   readonly VITE_MOOR_BRIDGE_API?: string;
   /** Governance on Robinhood Chain and its deployment block (ADR-0046); unset shows the vote pages' pre-launch state. */

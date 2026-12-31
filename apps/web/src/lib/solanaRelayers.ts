@@ -41,7 +41,7 @@ export const solanaMiddles = (): SolanaTerms['middles'] => listed[0]?.middles ??
 
 /** Reads what they ask again. One that does not answer is not offered. */
 export async function loadSolanaRelayers(): Promise<void> {
-  if (!SOLANA_CHAIN) return;
+  if (!SOLANA_CHAIN?.relayerUrl) return;
   const { relayerUrl, pool, chainId } = SOLANA_CHAIN;
   const relay = solanaRelay(relayerUrl, pool, chainId);
   const terms = await relay.terms();

@@ -132,6 +132,7 @@ describe('the history a relayer has ready', () => {
     const asked = serve(120);
     expect(await relay.history(75, 120)).toEqual([]);
     expect(asked).toEqual([]);
+    expect(await relay.history(75, 120, true)).toHaveLength(9);
   });
 
   it('is read page by page', async () => {

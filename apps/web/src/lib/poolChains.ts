@@ -5,7 +5,7 @@ import { CHAINS, type ChainId, type LiveChainId } from './chains';
 import type { Symbol } from './market';
 import { LOCAL_CHAIN, type LocalChain } from './localChain';
 import { NETWORKS } from './onchain';
-import { provingFiles } from './provingFiles';
+import { DEV_PROVING, RELEASED_PROVING } from './proving';
 import { SOLANA_CHAIN } from './solanaChain';
 import { UNISWAP } from './uniswapVenues';
 
@@ -158,14 +158,6 @@ const syncServer = (
       }
     : null;
 
-/** Where the proving files are served, without a trailing slash: a folder of this site or another https host. */
-const provingBase = (() => {
-  const v = env.VITE_MOOR_PROVING_URL;
-  return typeof v === 'string' && /^(https:\/\/|\/(?![\\/]))\S+$/.test(v.trim())
-    ? v.trim().replace(/\/+$/, '')
-    : null;
-})();
-
 /**
  * How each chain's blocks are read. `blocksPerSecond` was measured on 2026-12-24 (Robinhood Chain on 2026-12-15) and
  * `pageSize` is what the node read answers every time, several requests at once (2026-12-25), not its best, but for
@@ -272,7 +264,7 @@ function deployed(id: LiveChainId): PoolChain | null {
   const key = id.toUpperCase();
   const pool = address(env[`VITE_MOOR_POOL_${key}`]);
   const fromBlock = block(env[`VITE_MOOR_POOL_${key}_BLOCK`]);
-  if (!pool || fromBlock === null || !provingBase) return null;
+  if (!pool || fromBlock === null || !RELEASED_PROVING) return null;
   const { name, native } = CHAINS.find((c) => c.id === id)!;
   const {
     blocksPerSecond,
@@ -301,7 +293,7 @@ function deployed(id: LiveChainId): PoolChain | null {
     feeForwarder: address(env[`VITE_MOOR_FEE_FORWARDER_${key}`]),
     solanaOrders: solanaOrdersAt(id, env[`VITE_MOOR_SOLANA_ORDERS_${key}`]),
     swap: { kind: 'uniswap', ...UNISWAP[id] },
-    proving: provingFiles(provingBase),
+    proving: RELEASED_PROVING,
     confirmations,
     settledAfter: BigInt(Math.ceil(SETTLED_SECONDS * blocksPerSecond)),
     blocksPerSecond,
@@ -342,8 +334,7 @@ function local(chain: LocalChain): PoolChain {
     feeForwarder: chain.feeForwarder,
     solanaOrders: solanaOrdersAt('local', env.VITE_MOOR_SOLANA_ORDERS_LOCAL),
     swap: chain.swap,
-    // Served by the dev server from the circuit build, with the UNSAFE test key.
-    proving: { wasm: '/__moor/proving/joinsplit.wasm', zkey: '/__moor/proving/joinsplit.zkey' },
+    proving: DEV_PROVING,
     // A local node does not reorg.
     confirmations: 0n,
     settledAfter: 0n,

@@ -54,7 +54,7 @@ export function lookupToken(
   let hit = cache.get(key);
   if (!hit) {
     hit = (async () => {
-      if (onSolana) return (await import('./solanaCoins')).lookUpCoin(address.trim());
+      if (onSolana) return (await import('./solanaCoins')).lookUpCoin(address.trim(), rpcOverride);
       const url = await rpcFor(chain, rpcOverride);
       const call = (data: string) => rpc(url, 'eth_call', [{ to: address, data }, 'latest']);
       const answers = await Promise.all([call(NAME), call(SYMBOL), call(DECIMALS)]).catch((e) => {

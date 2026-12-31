@@ -9,7 +9,12 @@ import {
   deriveShieldedKeys,
 } from '../src/index';
 import { fromHex } from '../src/bytes';
-import { SolanaNodeError, solanaRpc, solanaSource } from '../src/solana/index';
+import {
+  SolanaNodeError,
+  solanaRpc,
+  solanaSource,
+  type SolanaSourceOptions,
+} from '../src/solana/index';
 import { stubProver } from './fake-chain';
 import { DEPOSITOR, FakeSolana, LOCAL, pool, solanaDomain, solanaPool } from './fake-solana';
 
@@ -80,12 +85,21 @@ async function busyPool() {
 
 async function openedOn(
   node: FakeSolana,
-  { kept = Infinity, archive }: { kept?: number; archive?: ReturnType<typeof archiveOf> } = {},
+  {
+    kept = Infinity,
+    archive,
+    ready,
+  }: {
+    kept?: number;
+    archive?: ReturnType<typeof archiveOf>;
+    ready?: SolanaSourceOptions['kept'];
+  } = {},
 ) {
   const fetch = kept === Infinity ? node.fetch : forgetful(node, kept);
   const source = solanaSource(solanaRpc('http://node', { fetch }), pool, {
     ...{ chain: LOCAL, domain: solanaDomain },
     ...(archive && { archive: archive.rpc }),
+    ...(ready && { kept: ready }),
   });
   const scanner = await Scanner.open({
     ...{ keys, source, store: new MemoryStore(), domain: solanaDomain },
@@ -174,6 +188,49 @@ describe('a node that keeps only the last transactions', () => {
     // Every answer counts: none of them is thrown away and asked for again.
     expect(archive.answered()).toBe(DEPOSITS);
     expect(scanner.balance(solanaPool.feeAsset)).toBe(await whole());
+  });
+
+  describe('beside someone who has the history ready', () => {
+    /** Asked for a few records only when they are needed, as Moor's relayer is. */
+    const readyFrom = (node: FakeSolana) => {
+      const asked: boolean[] = [];
+      const ready: SolanaSourceOptions['kept'] = (from, _to, isNeeded) => {
+        asked.push(isNeeded);
+        const all = node.sent.map(({ signature, slot, records }) => ({
+          ...{ signature, slot, time: 1_700_000_000, data: records[0]! },
+        }));
+        return Promise.resolve(isNeeded ? all.slice(from / 5) : []);
+      };
+      return { asked, ready };
+    };
+
+    it('needs no second try when it is short from the start', async () => {
+      const node = await busyPool();
+      const archive = archiveOf(node);
+      const { asked, ready } = readyFrom(node);
+      const { scanner } = await openedOn(node, { kept: 4, archive, ready });
+      await scanner.sync();
+      expect(scanner.balance(solanaPool.feeAsset)).toBe(await whole());
+      expect(asked).toEqual([false, true]);
+      expect(archive.asked).toEqual([]);
+    });
+
+    it('is given a moment for what came in just now', async () => {
+      const node = await busyPool();
+      const { asked, ready } = readyFrom(node);
+      const { source, scanner } = await openedOn(node, { ready });
+      await scanner.sync();
+      node.include((await made!)[0]!, DEPOSITOR);
+      node.advance();
+      const [last] = node.sent.splice(-1);
+      asked.length = 0;
+      await expect(source.latestBlock()).rejects.toThrow(SolanaNodeError);
+      expect(asked).toEqual([false]);
+      node.sent.push(last!);
+      vi.advanceTimersByTime(3_000);
+      await source.latestBlock();
+      expect(asked).toEqual([false, true]);
+    });
   });
 
   it('never makes a balance out of what the other one made up', async () => {

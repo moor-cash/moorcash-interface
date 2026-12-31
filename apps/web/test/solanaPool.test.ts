@@ -112,6 +112,8 @@ const chain: SolanaChain = {
   tokens: [{ ...LISTED_TOKENS[0]!, mint: USDC_MINT, pools: [] }],
   table: null,
   exchange: null,
+  archive: null,
+  proving: { wasm: '', zkey: '' },
 };
 const [OWNER, PAYER] = [
   'EbURwgNnEFsdy5CBWpuDKD4jmZAAJBT9YiuCKh1sbqhs',
@@ -271,6 +273,53 @@ describe('the private balance on Solana', () => {
     await settle();
     window.dispatchEvent(new Event('online'));
     await ended;
+  });
+
+  describe('the history', () => {
+    const relayerUrl = 'https://relayer.test';
+    const archive = 'https://archive.test';
+    /** A pool with one payment in it, and which servers a new device then asks. */
+    async function openedAnew(target: SolanaChain, isForgetful = false) {
+      const pool = await open();
+      await payIn(pool, '10');
+      await pool.watch();
+      pool.close();
+      at.store = new MemoryStore();
+      const hosts = new Set<string>();
+      vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+        hosts.add(new URL(url).host);
+        if (!init?.body) return Response.json({ error: { code: 'none' } }, { status: 503 });
+        const { method } = JSON.parse(init.body as string) as { method: string };
+        if (isForgetful && !url.startsWith(archive) && method === 'getSignaturesForAddress')
+          return Response.json({ result: [] });
+        return node.fetch(url, init);
+      });
+      const again = await openSolanaPool(target, owner);
+      const { SOL } = again.balances();
+      again.close();
+      return { SOL, hosts };
+    }
+
+    it('comes from the node when that has it, and is asked of the relayer when not', async () => {
+      const { SOL, hosts } = await openedAnew({ ...chain, relayerUrl });
+      expect(SOL).toBeGreaterThan(9);
+      expect(hosts).toEqual(new Set(['solana.test']));
+      expect((await openedAnew({ ...chain, relayerUrl, archive }, true)).hosts).toContain(
+        'relayer.test',
+      );
+    });
+
+    it('comes from the node alone when the user chose it', async () => {
+      const { SOL, hosts } = await openedAnew({ ...chain, relayerUrl, isOwnNode: true });
+      expect(SOL).toBeGreaterThan(9);
+      expect(hosts).toEqual(new Set(['solana.test']));
+    });
+
+    it('comes from the archive once the node has thrown it away', async () => {
+      const { SOL, hosts } = await openedAnew({ ...chain, relayerUrl, archive }, true);
+      expect(SOL).toBeGreaterThan(9);
+      expect(hosts).toContain('archive.test');
+    });
   });
 
   it('stays shut when the node leaves a transaction out', async () => {

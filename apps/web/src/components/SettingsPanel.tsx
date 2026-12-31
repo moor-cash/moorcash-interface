@@ -110,7 +110,9 @@ export function SettingsPanel({
         if (!networkNameOf(id)) {
           setRpcCheck({
             checking: false,
-            error: `That RPC serves chain ${id}, which Moor doesn’t use.`,
+            error: id
+              ? `That RPC serves chain ${id}, which Moor doesn’t use.`
+              : 'That RPC serves a Solana network Moor doesn’t use.',
           });
           return;
         }

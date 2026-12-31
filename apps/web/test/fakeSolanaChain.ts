@@ -65,6 +65,8 @@ export const CHAIN: SolanaChain = {
   tokens: [{ ...LISTED_TOKENS[0]!, pools: [] }],
   table: null,
   exchange: { program: EXCHANGE, usdcPerSol: 60 },
+  archive: null,
+  proving: { wasm: '', zkey: '' },
 };
 
 export const accounts = new PoolAccounts({

@@ -506,10 +506,7 @@ describe('a coin Moor does not list', () => {
         found ||= JSON.stringify(params).includes(inWallet);
         return honest();
       };
-      const listed = SOLANA_CHAIN!.tokens;
-      Object.assign(SOLANA_CHAIN!, { tokens: others });
-      await readSolanaBalances(PAYER);
-      Object.assign(SOLANA_CHAIN!, { tokens: listed });
+      await readSolanaBalances({ ...SOLANA_CHAIN!, tokens: others }, PAYER);
       return found;
     };
     const [{ label } = coin] = customTokens('solana');

@@ -1,7 +1,7 @@
 import { firstAnswer } from './keepAsking';
 import type { ChainId, Symbol } from './market';
 import { LOCAL_CHAIN } from './localChain';
-import { SOLANA_CHAIN } from './solanaChain';
+import { SOLANA_CHAIN, SOLANA_MAINNET, type SolanaChain } from './solanaChain';
 import { ROBINHOOD_TOKEN_MAP } from './robinhoodTokens';
 import { customTokens } from './tokens';
 
@@ -151,13 +151,29 @@ export function nodesOf(chain: ChainId, url: string): string[] {
   return url === main && spareRpc ? [url, spareRpc] : [url];
 }
 
+const SOLANA_GENESIS = '5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d';
+
+/** Moor's number for the network of a Solana node, which has none of its own; 0 for one Moor has no pool on. */
+async function solanaChainId({ chainId }: SolanaChain, url: string) {
+  const isMainnet = (await rpc(url, 'getGenesisHash', [])) === SOLANA_GENESIS;
+  return isMainnet === (chainId === SOLANA_MAINNET) ? chainId : 0;
+}
+
 const rpcChains = new Map<string, Promise<number>>();
 
-/** The chain id a custom RPC reports, asked once per URL; a failed ask is retried next time. */
+/** The chain a custom RPC serves, asked once per URL; a failed ask is retried next time. */
 export function rpcChainId(url: string) {
   let id = rpcChains.get(url);
   if (!id) {
-    id = rpc(url, 'eth_chainId', []).then((hex) => parseInt(hex, 16));
+    id = rpc(url, 'eth_chainId', []).then(
+      (hex) => parseInt(hex, 16),
+      (error: unknown) =>
+        SOLANA_CHAIN
+          ? solanaChainId(SOLANA_CHAIN, url).catch(() => {
+              throw error;
+            })
+          : Promise.reject(error as Error),
+    );
     id.catch(() => rpcChains.delete(url));
     rpcChains.set(url, id);
   }
@@ -174,6 +190,13 @@ export async function rpcFor(chain: ChainId, override?: string) {
   if (!override) return net.rpc;
   const served = await rpcChainId(override).catch(() => net.chainId);
   return served === net.chainId ? override : net.rpc;
+}
+
+/** Solana as it is read: through the public nodes, or through the user's own alone when that is one of Solana's. */
+export async function solanaFor(override?: string): Promise<SolanaChain | null> {
+  if (!SOLANA_CHAIN || !override || (await rpcFor('solana', override)) !== override)
+    return SOLANA_CHAIN;
+  return { ...SOLANA_CHAIN, rpcs: [override], archive: null, isOwnNode: true };
 }
 
 /** Hex base units to a display number; precise enough for showing balances, not for accounting. */
@@ -226,7 +249,13 @@ export async function readBalances(
   address: string,
   rpcOverride?: string,
 ) {
-  if (chain === 'solana') return (await import('./solanaBalances')).readSolanaBalances(address);
+  if (chain === 'solana') {
+    const [{ readSolanaBalances }, solana] = await Promise.all([
+      import('./solanaBalances'),
+      solanaFor(rpcOverride),
+    ]);
+    return readSolanaBalances(solana!, address);
+  }
   const net = NETWORKS[chain];
   const url = await rpcFor(chain, rpcOverride);
   const owner = hexWord(address);

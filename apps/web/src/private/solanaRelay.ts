@@ -230,10 +230,10 @@ export function solanaRelay(url: string, pool: SolanaAddress, chainId: number) {
         }),
       ),
     job: async (id: string) => job(await ask(`/jobs/${id}`)),
-    /** The pool's records between two leaves, where it saves asking a node for each of them. */
-    history: async (fromLeaf: number, toLeaf: number): Promise<KeptRecord[]> => {
+    /** The pool's records between two leaves, where it saves asking a node for each of them or no node has them. */
+    history: async (fromLeaf: number, toLeaf: number, isNeeded = false): Promise<KeptRecord[]> => {
       const found: KeptRecord[] = [];
-      if (toLeaf - fromLeaf < WORTH_ASKING) return found;
+      if (!isNeeded && toLeaf - fromLeaf < WORTH_ASKING) return found;
       let from = fromLeaf - (fromLeaf % HISTORY_STEP);
       for (let page = 0; from < toLeaf && page < MAX_PAGES; page++) {
         const answer = await ask(`/history?from=${from}`)
