@@ -323,7 +323,9 @@ export function feeSummary(
   const unpriced = new Map<Symbol, number>();
   for (const { amount, token } of due)
     if (usdOf(amount, token) === null) unpriced.set(token, (unpriced.get(token) ?? 0) + amount);
-  const shares = [...unpriced].map(([token, amount]) => `${feeAmount(amount)} ${plainSymbol(token)}`);
+  const shares = [...unpriced].map(
+    ([token, amount]) => `${feeAmount(amount)} ${plainSymbol(token)}`,
+  );
   if (priced.length > 0) shares.unshift(total < 0.01 ? '<$0.01' : usd(total));
   return `${label} ${upTo ? 'up to ' : ''}${shares.join(' + ')}${pending ? ' + relayer' : ''}`;
 }
