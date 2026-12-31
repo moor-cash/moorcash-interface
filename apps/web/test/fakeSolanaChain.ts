@@ -92,7 +92,7 @@ const proved = new Set<bigint>();
 /** Proves nothing, but hands back what the proof would make public, so the builder's own checks run. */
 export const prover: Prover = {
   prove: (input) => {
-    proved.add(BigInt(input.extDataHash as string));
+    proved.add(BigInt(input.extDataHash as bigint));
     return Promise.resolve({
       proof: {
         pi_a: ['1', '2'],

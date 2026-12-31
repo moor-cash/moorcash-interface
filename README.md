@@ -33,6 +33,7 @@ repository (or `MOOR_CORE` set to one) with its dependencies installed, plus Fou
 | Path                  | What it is                                                                        |
 | --------------------- | --------------------------------------------------------------------------------- |
 | `apps/web`            | The app (Vite, React). Deploy notes are in its README.                             |
+| `apps/keeper`         | A Cloudflare Worker that moves the tree of the pool on Solana forward when no relayer does. |
 | `apps/names`          | The usernames server at names.moor.cash, a Cloudflare Worker.                      |
 | `apps/status`         | The status page at status.moor.cash, a Cloudflare Worker that checks every minute. |
 | `apps/sync`           | The short list of transactions and the encrypted saves at sync.moor.cash, a Cloudflare Worker. |
