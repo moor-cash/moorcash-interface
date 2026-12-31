@@ -623,6 +623,7 @@ function BalanceCards({
   mask,
   onOpenPrivate,
   onDeposit,
+  uncounted,
   parts,
 }: {
   id: string;
@@ -637,6 +638,8 @@ function BalanceCards({
   mask: (s: string) => string;
   onOpenPrivate: () => void;
   onDeposit: () => void;
+  /** What the public side leaves out, if it does. */
+  uncounted: string | null;
   /** Each side's tokens by value, largest first, for its ring. One without a price counts as nothing. */
   parts: Record<Side, { symbol: Symbol; v: number }[]>;
 }) {
@@ -663,7 +666,7 @@ function BalanceCards({
     if (side === 'private' && unsettled) return unsettled;
     if ((side === 'private' ? priv : pub) !== 0) return null;
     if (parts[side].length > 0) return 'No price yet for the tokens here';
-    if (side === 'public') return 'No tokens in this wallet yet';
+    if (side === 'public') return uncounted ?? 'No tokens in this wallet yet';
     return (
       <>
         Nothing private yet
@@ -1076,6 +1079,10 @@ export function Portfolio({
     ? chains
     : chains.filter((c) => (c.id === 'solana' ? solanaAddress : evmAddress));
   const loading = allLoading || (asked.length > 0 && !asked.some((c) => publicByChain[c.id]));
+  const uncounted =
+    !demo && solanaAddress && !chains.some((c) => c.id === 'solana')
+      ? 'Tokens on Solana don’t show here yet'
+      : null;
   const silent = demo ? [] : session.silentChains;
   const anyPrivate = chains.some((c) => poolHere(c.id));
 
@@ -1440,7 +1447,9 @@ export function Portfolio({
       <span className="pfd__empty-icon" aria-hidden="true">
         <CoinsBold size={16} />
       </span>
-      {privateBlocked ? 'Your private tokens show here once the balance is open.' : 'No data found'}
+      {privateBlocked
+        ? 'Your private tokens show here once the balance is open.'
+        : (uncounted ?? 'No data found')}
     </p>
   );
 
@@ -1701,6 +1710,7 @@ export function Portfolio({
           mask={mask}
           onOpenPrivate={onOpenPrivate}
           onDeposit={demo ? onConnect : () => onTab('deposit')}
+          uncounted={uncounted}
           parts={splitParts}
         />
         <section

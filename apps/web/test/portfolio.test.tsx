@@ -209,6 +209,9 @@ describe('networks that do not answer', () => {
     solana.address = 'So1';
     renderPage();
     expect(screen.getByRole('table')).not.toHaveAttribute('aria-busy', 'true');
+    // The wallet can hold plenty there, so the page never calls it empty.
+    expect(screen.getAllByText('Tokens on Solana don’t show here yet')).toHaveLength(2);
+    expect(screen.queryByText('No tokens in this wallet yet')).toBeNull();
     Object.assign(session, { solanaOwns: false, evmAddress: session.walletAddress });
   });
 
