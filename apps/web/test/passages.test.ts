@@ -30,8 +30,7 @@ describe('passages that depend on the build', () => {
 
   it.each(Object.entries(sources))('%s leaves no chain out of where Moor is live', (_, source) => {
     for (const [sentence] of source.matchAll(/\b(?:live|runs) on [^.]*Robinhood Chain,[^.]*\./g))
-      for (const chain of ['Base', 'Ethereum', 'BNB Chain'])
-        expect(sentence).toContain(chain);
+      for (const chain of ['Base', 'Ethereum', 'BNB Chain']) expect(sentence).toContain(chain);
   });
 
   it.each(Object.entries(sources))('%s promises nothing on Solana yet', (_, source) => {
