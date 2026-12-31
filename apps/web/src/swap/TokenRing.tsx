@@ -116,7 +116,9 @@ export function TokenRing({
               <g mask={`url(#${id})`}>
                 {segments.map((x, i) => {
                   const { start, length } = arcs[i]!;
-                  const drawnOut = Math.min(length + UNDER, 100);
+                  // The first one goes on under the last, at the top where the ring starts.
+                  const from = i === 0 && segments.length > 1 ? start - UNDER : start;
+                  const to = i < segments.length - 1 ? start + length + UNDER : 100;
                   return (
                     <circle
                       key={x.key}
@@ -129,8 +131,8 @@ export function TokenRing({
                       style={
                         {
                           '--tone': x.tone,
-                          strokeDasharray: `${drawnOut} ${100 - drawnOut}`,
-                          strokeDashoffset: -start,
+                          strokeDasharray: `${to - from} ${100 - to + from}`,
+                          strokeDashoffset: -from,
                         } as CSSProperties
                       }
                     />

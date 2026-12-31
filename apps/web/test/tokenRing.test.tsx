@@ -29,10 +29,12 @@ describe('the ring of tokens', () => {
     ]);
     expect(arcs).toHaveLength(3);
     arcs.forEach((arc, i) => {
-      const next = arcs[i + 1]?.start ?? 100;
+      const next = arcs[i + 1]?.start ?? 100 + arcs[0]!.start;
       expect(arc.start + arc.length).toBeGreaterThanOrEqual(next);
       // Only as much over the next one as hides the seam between them.
       expect(arc.start + arc.length).toBeLessThan(next + 0.5);
     });
+    // The ring draws itself in from the top, where nothing of the last arc may show before its turn.
+    expect(arcs[2]!.start + arcs[2]!.length).toBeLessThanOrEqual(100);
   });
 });
