@@ -78,7 +78,7 @@ On the other chains the token list also has SOL and USDC on Solana, and you can 
 
 deBridge, a bridge run by others, carries the money, usually within seconds. The receiving wallet, the token and the amounts are public, as they are for a withdrawal. Nothing on chain links them to your deposit, but the amount and the timing can still give it away, so the advice under [Before you withdraw](#before-you-withdraw) applies here too.
 
-If nobody at the bridge fills the swap, it stays on the Swap page. After five minutes you can cancel it there, which costs a Solana wallet about 0.036 SOL. The money comes back as the stablecoin the swap was paid in, USDG on Robinhood Chain and USDC elsewhere, and you put it in your private balance again from the same page. Your wallet pays a little gas for that, and anyone can see that it is the wallet behind this swap.
+If nobody at the bridge fills the swap, it stays on the Swap page. After five minutes you can cancel it there, which costs a Solana wallet about 0.036 SOL. The bridge can cancel a swap too, at no cost to you. Either way the money comes back as the stablecoin the swap was paid in, USDG on Robinhood Chain and USDC elsewhere, and you put it in your private balance again from the same page. Your wallet pays a little gas for that, and anyone can see that it is the wallet behind this swap.
 
 <!-- end -->
 

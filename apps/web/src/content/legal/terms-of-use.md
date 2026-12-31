@@ -119,7 +119,7 @@ Using Moor carries real risk. By using the Services you accept these risks:
 - **Third parties.** RPC nodes, the price feed, your wallet software, Uniswap and Raydium are run by others. They can fail, go offline or censor you.
 - **Regulatory risk.** Laws on privacy tools differ by place and can change in ways that affect whether you can use Moor.
 <!-- with swaps to solana -->
-- **Bridge risk.** A swap to a Solana wallet goes through deBridge. Once it starts, the money is with the bridge and outside the Protocol until it arrives or comes back. The bridge can be upgraded or paused by those who run it, can fail or be exploited, and can leave a swap unfilled. You can cancel an unfilled swap after a few minutes. That costs SOL, returns a stablecoin and not the token you swapped, and depends on the bridge working. We cannot recover money for you there.
+- **Bridge risk.** A swap to a Solana wallet goes through deBridge. Once it starts, the money is with the bridge and outside the Protocol until it arrives or comes back. The bridge can be upgraded or paused by those who run it, can fail or be exploited, and can leave a swap unfilled. You can cancel an unfilled swap after a few minutes, which costs SOL, and the bridge can cancel one itself. Cancelling returns a stablecoin and not the token you swapped, and depends on the bridge working. We cannot recover money for you there.
 <!-- end -->
 - **Tax risk.** You are responsible for your own tax reporting.
 
