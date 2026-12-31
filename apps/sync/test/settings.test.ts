@@ -39,6 +39,15 @@ it('has a stand-in for every node, and for each that is read another operator’
   }
 });
 
+it('goes on with two operators whichever one fails', () => {
+  for (const { readers, checkers } of vars.CHAINS)
+    for (const failed of new Set([...readers, ...checkers].map(operator))) {
+      const left = (nodes: { url: string }[]) => nodes.map(operator).filter((o) => o !== failed);
+      const pairs = left(readers).flatMap((r) => left(checkers).filter((c) => c !== r));
+      expect(pairs.length, failed).toBeGreaterThan(0);
+    }
+});
+
 it('asks other servers less than the fifty times a run may', () => {
   const receipts = vars.CHAINS.map(({ checkers: [{ takes = Infinity } = {}] }) =>
     Math.ceil(vars.MOST_TRANSACTIONS / takes),

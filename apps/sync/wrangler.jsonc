@@ -56,10 +56,13 @@
         // many others. The chain's own node turns down nearly every search for logs (2026-12-30).
         "readers": [
           { "url": "https://robinhood.api.pocket.network", "mostBlocks": 10000 },
+          { "url": "https://robinhood.daybreak-rpc.network", "mostBlocks": 2000 },
+          // Turns down the third reading in a row (2026-12-31).
           { "url": "https://4663.rpc.thirdweb.com", "mostBlocks": 1000 },
         ],
         "checkers": [
           { "url": "https://robinhood-rpc.publicnode.com" },
+          { "url": "https://robinhood.daybreak-rpc.network" },
           { "url": "https://4663.rpc.thirdweb.com" },
         ],
         // About an hour.
