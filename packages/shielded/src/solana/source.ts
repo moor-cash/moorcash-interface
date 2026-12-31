@@ -60,10 +60,19 @@ export interface SolanaSourceOptions {
   kept?: (fromLeaf: number, toLeaf: number) => Promise<readonly KeptRecord[]>;
   /** Holds on to each record as it was written, to hand it on as a `KeptRecord`. */
   keepData?: boolean;
+  /**
+   * Another node, which keeps every transaction. Most keep about a day and answer as if there had been none before.
+   * It is asked for nothing but the pool's history, and only once the first one goes on lacking some of it.
+   */
+  archive?: SolanaRpc;
 }
 
 /** How long a node may know less than another before it is taken at its word, as with a chain that was started anew. */
 const CATCH_UP_MS = 20_000;
+/** What a node lacks for longer than this it has thrown away, and is not about to have. */
+const FORGOTTEN_MS = 3_000;
+/** A rest for a node that answered only some of what it was asked at once. */
+const REST_MS = 1_000;
 /** Transactions fetched at once. */
 const AT_ONCE = 8;
 const SIGNATURES_AT_ONCE = 1_000;
@@ -85,7 +94,7 @@ const EVERY_SLOT = 1n << 62n;
 export function solanaSource(
   rpc: SolanaRpc,
   pool: PoolAccounts,
-  { chain, domain, kept, keepData }: SolanaSourceOptions,
+  { chain, domain, kept, keepData, archive }: SolanaSourceOptions,
 ): SolanaSource {
   const fromTheStart: HistoryMark = { slot: -1n, leaves: 0, history: domain };
   /** What is behind the saved scan; `known` begins after it. */
@@ -102,6 +111,10 @@ export function solanaSource(
   /** The saved scan was made of something the pool does not agree with. */
   let isMarkRefused = false;
   let behindSince: number | undefined;
+  /** The first node does not go back as far as this has to read. */
+  let hasForgotten = false;
+  /** The most leaves a read has got to since a node was found behind. */
+  let farthest = 0;
   /** Some of what is not proved yet came ready-made. */
   let hasKept = false;
   let savedTo = 0n;
@@ -127,11 +140,11 @@ export function solanaSource(
   }
 
   /** Signatures since the last read, oldest first. */
-  async function newSignatures() {
+  async function newSignatures(node: SolanaRpc) {
     const found = [];
     let before: string | undefined;
     for (;;) {
-      const page = await rpc.signatures(pool.events, {
+      const page = await node.signatures(pool.events, {
         limit: SIGNATURES_AT_ONCE,
         ...(newest && { until: newest }),
         ...(before && { before }),
@@ -183,8 +196,9 @@ export function solanaSource(
   }
 
   /** Nodes are not equally far, also those behind one address: what one lacks it mostly has a moment later. */
-  const behind = (message: string) => {
-    behindSince ??= Date.now();
+  const behind = (message: string, reached = leaves()) => {
+    if (behindSince === undefined || reached > farthest) behindSince = Date.now();
+    farthest = Math.max(farthest, reached);
     const isLasting = Date.now() - behindSince >= CATCH_UP_MS;
     return isLasting ? new ScanIntegrityError(message) : new SolanaNodeError(message);
   };
@@ -213,18 +227,32 @@ export function solanaSource(
     }
   }
 
-  async function readFromNode(): Promise<void> {
-    const signatures = (await newSignatures()).filter((s) => s.err === null);
-    for (let i = 0; i < signatures.length; i += AT_ONCE) {
-      const part = signatures.slice(i, i + AT_ONCE);
-      const infos = await Promise.all(part.map((s) => rpc.transaction(s.signature)));
-      part.forEach(({ signature }, j) => {
-        const info = infos[j];
-        if (!info) throw new SolanaNodeError(`getTransaction: the node does not have ${signature}`);
-        takeTransaction(signature, info);
+  async function readFrom(node: SolanaRpc): Promise<void> {
+    const signatures = (await newSignatures(node)).filter((s) => s.err === null);
+    for (let next = 0; next < signatures.length;) {
+      const part = signatures.slice(next, next + AT_ONCE).map((s) => s.signature);
+      const answers = await Promise.allSettled(part.map((s) => node.transaction(s)));
+      const missing = answers.findIndex((a) => a.status === 'rejected' || !a.value);
+      const got = missing === -1 ? part.length : missing;
+      part.slice(0, got).forEach((signature, i) => {
+        takeTransaction(signature, (answers[i] as PromiseFulfilledResult<TransactionInfo>).value);
         newest = signature;
       });
+      next += got;
+      if (missing === -1) continue;
+      const refusal = answers[missing]!;
+      if (got === 0)
+        throw refusal.status === 'rejected'
+          ? refusal.reason
+          : new SolanaNodeError(`getTransaction: the node does not have ${part[0]}`);
+      await new Promise((rested) => setTimeout(rested, REST_MS));
     }
+  }
+
+  /** The old ones from the node that has them, then what is newer from the first one, which is mostly further. */
+  async function readFromNodes(tree: TreeState): Promise<void> {
+    if (hasForgotten && archive) await readFrom(archive);
+    if (!leadsTo(tree)) await readFrom(rpc);
   }
 
   /** Keeps how far the saved scan is, so the next visit starts there. Without it that visit only takes longer. */
@@ -250,16 +278,16 @@ export function solanaSource(
   async function catchUp({ tree, slot }: Awaited<ReturnType<typeof readState>>): Promise<void> {
     if (leadsTo(tree)) return;
     await readKept(tree.queued);
-    if (!leadsTo(tree)) await readFromNode();
+    if (!leadsTo(tree)) await readFromNodes(tree);
     if (!leadsTo(tree) && hasKept) {
       goBack();
-      await readFromNode();
+      await readFromNodes(tree);
     }
     if (!leadsTo(tree)) {
       const showed = leaves();
       goBack();
       const message = `the pool has ${tree.queued} notes, the node showed ${showed}`;
-      throw showed < tree.queued ? behind(message) : new ScanIntegrityError(message);
+      throw showed < tree.queued ? behind(message, showed) : new ScanIntegrityError(message);
     }
     // What the tree counted at that moment cannot have come later.
     const late = known.find((t) => t.record.firstLeaf < tree.queued && t.slot > (slot ?? t.slot));
@@ -281,6 +309,8 @@ export function solanaSource(
   async function read(): Promise<TreeState> {
     // The order matters: whatever the tree counts by now has to be among the transactions asked for after it.
     const now = await readState();
+    if (archive && behindSince !== undefined && Date.now() - behindSince >= FORGOTTEN_MS)
+      hasForgotten = true;
     if (now.tree.queued < BigInt(endOf(known[proved.count - 1]) ?? base.leaves))
       throw behind('the node is behind the last one');
     try {
@@ -293,6 +323,8 @@ export function solanaSource(
       await catchUp(now);
     }
     behindSince = undefined;
+    hasForgotten = false;
+    farthest = 0;
     const { tree } = now;
     state = tree;
     const waiting = known.find((t) => BigInt(endOf(t)!) > tree.rootLeaves);

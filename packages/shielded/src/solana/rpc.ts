@@ -107,10 +107,15 @@ interface WireTransaction {
   } | null;
 }
 
-const ACCOUNTS_AT_ONCE = 100;
+/** The network allows 100. The free nodes that answer fastest allow 10, and take three seconds to say so. */
+const ACCOUNTS_AT_ONCE = 10;
 
-/** Answers to the question itself: a transaction that fails, or a call that is wrong. Any other error is the node's own. */
-const ANSWERS = new Set([-32002, -32003, -32006, -32013, -32015, -32602]);
+/** Answers to the question itself, such as a transaction that fails. Any other error is the node's own. */
+const ANSWERS = new Set([-32002, -32003, -32006, -32013, -32015]);
+/** Parameters it does not take. About a transaction that is so for every node, about the rest it is a limit of its own. */
+const INVALID_PARAMS = -32602;
+const isAnswer = (method: string, { code }: SolanaRpcError) =>
+  code === INVALID_PARAMS ? method === 'sendTransaction' : ANSWERS.has(code!);
 
 const failureOf = (error: SolanaRpcError) =>
   (error.data as { err?: unknown } | null | undefined)?.err;
@@ -199,7 +204,7 @@ export function solanaRpc(
           (error: SolanaRpcError | SolanaNodeError) => {
             if (error instanceof SolanaRpcError) {
               if (isBehind(error)) behind = error;
-              else if (ANSWERS.has(error.code!)) {
+              else if (isAnswer(method, error)) {
                 clearTimeout(timer);
                 return reject(error);
               }

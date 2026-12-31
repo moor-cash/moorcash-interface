@@ -107,6 +107,38 @@ describe('several nodes', () => {
     expect(asked).toHaveLength(1);
   });
 
+  it.each([
+    ['a limit of its own', -32602, 'A maximum of 10 accounts is allowed'],
+    ['a call it does not offer', -32601, 'method not supported on the public endpoint'],
+  ])('asks the next one when a node turns a question down for %s', async (_, code, message) => {
+    const { rpc } = network({
+      one: () => refused(code, message),
+      two: () => ({ value: [null] }),
+    });
+    expect(await rpc.accounts([RELAYER])).toEqual([null]);
+  });
+
+  it('asks for no more accounts at once than the strictest node allows', async () => {
+    const asked: number[] = [];
+    const { rpc } = network({
+      one: (_, [addresses]) => {
+        asked.push((addresses as string[]).length);
+        return { value: (addresses as string[]).map(() => null) };
+      },
+    });
+    expect(await rpc.accounts(Array.from({ length: 25 }, () => RELAYER))).toHaveLength(25);
+    expect(asked).toEqual([10, 10, 5]);
+  });
+
+  it('takes a transaction no node could read for an answer', async () => {
+    const { rpc, asked } = network({
+      one: () => refused(-32602, 'base64 encoded transaction too large'),
+      two: () => signature,
+    });
+    await expect(rpc.send(transaction)).rejects.toBeInstanceOf(SolanaRpcError);
+    expect(asked).toHaveLength(1);
+  });
+
   it('says that no node answers once all of them refused', async () => {
     const { rpc } = network({ one: lost, two: () => refused(403, 'forbidden') });
     await expect(rpc.slot()).rejects.toBeInstanceOf(SolanaNodeError);
