@@ -1,3 +1,4 @@
+import { tokenAddressText } from './addressText';
 import { chainOf, type ChainId, type Token } from './market';
 
 /**
@@ -24,17 +25,6 @@ export function rowName(chain: ChainId, token: Token, repeated: boolean): string
   const home = token.symbol === 'ETH' && chain === 'ethereum';
   if (home || !(repeated || token.symbol === 'ETH')) return token.name;
   return `${chainOf(chain).name.replace(/ Chain$/, '')} ${token.symbol}`;
-}
-
-const BASE58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
-
-/** A token's address as its own network writes it. The app holds one on Solana as its 32 bytes in hex. */
-export function tokenAddressText(address: string): string {
-  if (!/^0x[0-9a-f]{64}$/.test(address)) return address;
-  let text = '';
-  for (let n = BigInt(address); n > 0n; n /= 58n) text = BASE58[Number(n % 58n)]! + text;
-  const zeros = /^(00)*/.exec(address.slice(2))![0].length / 2;
-  return '1'.repeat(zeros) + text;
 }
 
 /** The contract as a row shows it: enough of both ends to tell a copy from the real one. */

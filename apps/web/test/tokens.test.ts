@@ -18,7 +18,10 @@ import {
   customTokens,
   removeCustomToken,
   tokenLabel,
+  describeSolanaToken,
+  describeToken,
 } from '../src/lib/tokens';
+import { tokenAddressText } from '../src/lib/addressText';
 
 const AAPL = '0xaF3D76f1834A1d425780943C99Ea8A608f8a93f9';
 const WETH = '0x0Bd7D308f8E1639FAb988df18A8011f41EAcAD73';
@@ -54,6 +57,56 @@ describe('tokens added by address', () => {
     expect(tokenInfo('AAPL·aF3D').custom?.decimals).toBe(18);
     removeCustomToken('local', AAPL);
     expect(customTokens('local')).toHaveLength(0);
+  });
+
+  it('names one on Solana by its address as people write it there', async () => {
+    const POPCAT = '0x5d28b0b5b5c06f0d8e2b5e8b7e6b2c5f0c4c6f0d9a1e7a0f3b7c8d9eaf102233';
+    const TOKENS_PROGRAM = `0x${'06'.repeat(32)}` as const;
+    const token = describeSolanaToken({
+      ...{ address: POPCAT, symbol: 'POP CAT\u200b', name: 'POPCAT', decimals: 9 },
+      program: TOKENS_PROGRAM,
+    });
+    const written = tokenAddressText(POPCAT);
+    expect(token).toEqual({
+      ...{ label: `POPCAT·${written.slice(0, 4)}`, symbol: 'POPCAT', name: 'POPCAT' },
+      ...{ address: POPCAT, decimals: 9, program: TOKENS_PROGRAM },
+    });
+    addCustomToken('solana', token);
+    vi.resetModules();
+    const fresh = await import('../src/lib/tokens');
+    expect(fresh.customTokens('solana')).toEqual([token]);
+    localStorage.setItem(
+      'moor:custom-tokens:v1',
+      JSON.stringify({
+        solana: [
+          { ...token, address: AAPL },
+          { ...token, program: undefined },
+        ],
+        base: [token],
+      }),
+    );
+    vi.resetModules();
+    const none = await import('../src/lib/tokens');
+    expect([none.customTokens('solana'), none.customTokens('base')]).toEqual([[], []]);
+    removeCustomToken('solana', POPCAT);
+    localStorage.clear();
+  });
+
+  it('tells two of the same symbol apart whose addresses begin alike', () => {
+    const twin = `${AAPL.slice(0, 10)}${'0'.repeat(32)}`;
+    const token = (address: string) =>
+      describeToken({ address, symbol: 'AAPL', name: 'Apple', decimals: 18 });
+    const real = addCustomToken('base', token(AAPL));
+    const copy = addCustomToken('base', token(twin));
+    expect(real.label).toBe('AAPL·aF3D');
+    expect(copy.label).not.toBe(real.label);
+    expect(copy.label.startsWith('AAPL·')).toBe(true);
+    expect(customToken(copy.label)?.address.toLowerCase()).toBe(twin.toLowerCase());
+    // One on another network is found by the same key.
+    expect(addCustomToken('ethereum', token(twin)).label).not.toBe(real.label);
+    removeCustomToken('base', AAPL);
+    removeCustomToken('base', twin);
+    removeCustomToken('ethereum', twin);
   });
 
   it('forgets the ones added on a chain Moor has left', async () => {

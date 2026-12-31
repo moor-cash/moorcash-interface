@@ -2,7 +2,7 @@ import { deriveShieldedKeys, evmChain, IndexedDbStore } from '@moor/shielded';
 import type { IndexedDbStoreOptions, ScanState } from '@moor/shielded';
 import { getAddress, isAddress } from 'viem';
 
-import type { PoolChain } from '../lib/poolChains';
+import type { PoolChain, PoolToken } from '../lib/poolChains';
 import { fromUnits } from '../lib/units';
 import { keyRootChainId } from './keyRootChain';
 import { loadKeyRoot } from './keyRootSession';
@@ -10,7 +10,7 @@ import type { LocalBalances } from './localPool';
 import { assetsOf } from './poolTokens';
 
 /** Tokens by the id their notes carry. */
-type Named = ReturnType<typeof assetsOf>;
+type Named = ReadonlyMap<bigint, Pick<PoolToken, 'symbol' | 'decimals'>>;
 
 /** What a kept scan holds. Undefined when it holds a token that has no name here: a part would pass for all of it. */
 export function balancesOf(

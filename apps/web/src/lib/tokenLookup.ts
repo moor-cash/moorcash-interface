@@ -1,9 +1,18 @@
-import { decodeAbiParameters, hexToString, type Hex } from 'viem';
+import { decodeAbiParameters, hexToString, type Address, type Hex } from 'viem';
 
 import { rpc, RpcError, rpcFor } from './onchain';
 import type { ChainId } from './market';
 
-export type FoundToken = { address: string; name: string; symbol: string; decimals: number };
+export type FoundToken = {
+  address: string;
+  name: string;
+  symbol: string;
+  decimals: number;
+  /** On Solana: which of the token programs it belongs to. */
+  program?: Address;
+  /** On Solana: its pools are too small to buy and sell it at a fair price. */
+  isThin?: boolean;
+};
 
 export const isAddress = (s: string) => /^0x[0-9a-fA-F]{40}$/.test(s.trim());
 
@@ -32,10 +41,14 @@ export function lookupToken(
   address: string,
   rpcOverride?: string,
 ): Promise<FoundToken | null> {
-  const key = `${chain}:${address.toLowerCase()}`;
+  const onSolana = chain === 'solana';
+  // An address is one of a single kind of network, so on any other there is nothing at it.
+  if (isAddress(address) === onSolana) return Promise.resolve(null);
+  const key = onSolana ? `${chain}:${address.trim()}` : `${chain}:${address.toLowerCase()}`;
   let hit = cache.get(key);
   if (!hit) {
     hit = (async () => {
+      if (onSolana) return (await import('./solanaCoins')).lookUpCoin(address.trim());
       const url = await rpcFor(chain, rpcOverride);
       const call = (data: string) => rpc(url, 'eth_call', [{ to: address, data }, 'latest']);
       const answers = await Promise.all([call(NAME), call(SYMBOL), call(DECIMALS)]).catch((e) => {
@@ -53,7 +66,9 @@ export function lookupToken(
         return null;
       }
     })();
-    hit.then((r) => r ?? cache.delete(key)).catch(() => cache.delete(key));
+    // Its pools can fill up, so a thin one is looked at again.
+    const forget = () => cache.delete(key);
+    hit.then((r) => (!r || r.isThin) && forget(), forget);
     cache.set(key, hit);
   }
   return hit;

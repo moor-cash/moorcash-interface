@@ -21,11 +21,17 @@ import recordings from '@moor/shielded/solana/recorded-pools/amm4';
 import { recordedPool, written, type Recording } from '@moor/shielded/solana/recorded-pools';
 import { solanaTestWallet } from '../src/dev/solanaTestWallet';
 import { NO_SOLANA_ROUTE, TOO_LARGE } from '../src/lib/market';
-import { loadSolanaRelayers } from '../src/lib/solanaRelayers';
+import { forgetCoins, loadSolanaRelayers } from '../src/lib/solanaRelayers';
+import {
+  addCustomToken,
+  customTokens,
+  describeSolanaToken,
+  removeCustomToken,
+} from '../src/lib/tokens';
 import { connectSolana, disconnectSolana } from '../src/lib/solanaWallet';
 import type { LocalPool, LocalRelay } from '../src/private/localPool';
 import { openSolanaPool } from '../src/private/solanaPool';
-import { CHAIN, FakeSolanaChain, RELAYER, accounts, callsOf } from './fakeSolanaChain';
+import { CHAIN, FakeSolanaChain, RELAYER, accounts, callsOf, mintOf } from './fakeSolanaChain';
 
 /** Swaps of the private balance through real pools of Raydium, as mainnet had them, against a pretend chain. */
 
@@ -62,9 +68,11 @@ const recorded = (id: string) =>
   recordedPool((recordings as unknown as Recording[]).find((r) => r.pool.startsWith(id))!);
 const solUsdc = recorded('58oQ');
 const rayUsdc = recorded('6Umm');
+const solUsdcAddress = '58oQChx4yWmvKdwLLZzBi4ChoCc2fqCUWBkwMihLYQo2';
 const tokenOf = (symbol: string) => LISTED_TOKENS.find((t) => t.symbol === symbol)!;
 const USDC = tokenOf('USDC').mint;
 const PUMP = tokenOf('PUMP').mint;
+const RAY = tokenOf('RAY');
 const PAYER = 'FLDdCkJxsFKAK9b5LCY7qLwZ45mLQyxwpkjqmYoWUrsR';
 const SOL = 1_000_000_000n;
 
@@ -87,10 +95,10 @@ function setMiddle() {
   chain.middles = { [toBase58(USDC)]: [toBase58(between)] };
 }
 
-async function holding(sol: string, table?: SolanaAddress) {
+async function holding(sol: string, table?: SolanaAddress, tokens = LISTED_TOKENS) {
   await connectSolana(solanaTestWallet);
   const pool = await openSolanaPool(
-    { ...CHAIN, tokens: LISTED_TOKENS, exchange: null, table: table ?? null },
+    { ...CHAIN, tokens, exchange: null, table: table ?? null },
     {
       kind: 'solana',
       address: PAYER,
@@ -340,5 +348,90 @@ describe('a token of the newer token program', () => {
     expect(named).toContain(tokenAccountOf(fromBase58(PAYER), PUMP, TOKEN_2022_PROGRAM));
     await pool.sync();
     expect(pool.balances().PUMP).toBeCloseTo(4.9925, 6);
+  });
+});
+
+describe('a coin Moor does not list', () => {
+  const others = LISTED_TOKENS.filter((t) => t !== RAY);
+  const FEES = { transaction: '900000', tokenAccount: '700000', vault: '1000000' };
+  const pools = RAY.pools.map(({ venue, address }) => ({ venue, address: toBase58(address) }));
+  const coin = describeSolanaToken({
+    ...{ address: RAY.mint, symbol: 'RAY', name: 'Raydium', decimals: 6 },
+    program: RAY.tokenProgram,
+  });
+  const LABEL = coin.label;
+
+  beforeEach(() => {
+    setMiddle();
+    chain.coins = { [RAY.base58]: { pools, fees: FEES } };
+    chain.others.push(mintOf(RAY.mint, 6));
+    forgetCoins();
+  });
+  afterEach(() => removeCustomToken('solana', RAY.mint));
+
+  it('is swapped through the pools the relayer names, read from the chain like any other', async () => {
+    const pool = await holding('10', undefined, others);
+    expect(await pool.quoteSwap('SOL', 'USDC', '2')).not.toBeNull();
+    expect(chain.coinsAsked).toEqual([]);
+
+    // Added while the balance is open.
+    addCustomToken('solana', coin);
+    const quote = (await pool.quoteSwap('SOL', LABEL, '2'))!;
+    expect(quote.route).toBe('Raydium, through USDC');
+    expect(chain.coinsAsked).toEqual([RAY.base58]);
+    const listed = (await (await holding('10')).quoteSwap('SOL', 'RAY', '2'))!;
+    expect(quote.amountOut).toBe(listed.amountOut);
+
+    await pool.swap(
+      { from: 'SOL', to: LABEL, amount: '2', minOut: least(quote.amountOut), recipients: [] },
+      progress,
+      relay,
+    );
+    await pool.sync();
+    expect(pool.balances()[LABEL]).toBeGreaterThan(0);
+  });
+
+  it('pays the relayer out of the amount like a listed one, once the form has asked for its fee', async () => {
+    addCustomToken('solana', coin);
+    const pool = await holding('10', undefined, others);
+    await pool.deposits.deposit(LABEL, '100', progress);
+    await pool.sync();
+    await pool.priceRelayFee(0.002500464, LABEL, 'SOL');
+    await pool.withdraw(PAYER, LABEL, '50', progress, relay);
+    const paid = decodePayload(chain.relayed.at(-1)!);
+    expect(paid.mint).toBe(RAY.mint);
+    // This wallet has no account for it yet.
+    expect(paid.feeFromAmount).toBe(1_600_000n);
+    // The relayers are read again every minute, and what one asks in the coin stays known.
+    await loadSolanaRelayers();
+    await pool.sync();
+    await pool.withdraw(PAYER, LABEL, '10', progress, relay);
+    expect(decodePayload(chain.relayed.at(-1)!).feeFromAmount).toBe(1_600_000n);
+  });
+
+  it('has no price where the relayer finds no pool, and none that a pool of something else gives', async () => {
+    addCustomToken('solana', coin);
+    const pool = await holding('10', undefined, others);
+    chain.coins = {};
+    await expect(pool.quoteSwap('SOL', LABEL, '2')).rejects.toThrow(NO_SOLANA_ROUTE);
+    chain.coins = { [RAY.base58]: { pools: [{ venue: 'amm4', address: solUsdcAddress }] } };
+    forgetCoins();
+    await expect(pool.quoteSwap('SOL', LABEL, '2')).rejects.toThrow(NO_SOLANA_ROUTE);
+  });
+
+  it('gets its name back in a browser that never heard of it, from the records of the pool', async () => {
+    addCustomToken('solana', coin);
+    const pool = await holding('1', undefined, others);
+    await pool.deposits.deposit(LABEL, '5', progress);
+    await pool.sync();
+    pool.close();
+    removeCustomToken('solana', RAY.mint);
+    expect(customTokens('solana')).toEqual([]);
+
+    // The saved scan is past the deposit by now.
+    const later = await holding('1', undefined, others);
+    expect(customTokens('solana').map((t) => t.address)).toEqual([RAY.mint]);
+    const [{ label } = coin] = customTokens('solana');
+    expect(later.balances()[label]).toBeCloseTo(4.9925, 6);
   });
 });

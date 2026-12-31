@@ -636,7 +636,7 @@ function BalanceCards({
   mask: (s: string) => string;
   onOpenPrivate: () => void;
   onDeposit: () => void;
-  /** Each side's tokens by value, largest first, for its ring. */
+  /** Each side's tokens by value, largest first, for its ring. One without a price counts as nothing. */
   parts: Record<Side, { symbol: Symbol; v: number }[]>;
 }) {
   const valueOf = (side: Side) => {
@@ -661,6 +661,7 @@ function BalanceCards({
       );
     if (side === 'private' && unsettled) return unsettled;
     if ((side === 'private' ? priv : pub) !== 0) return null;
+    if (parts[side].length > 0) return 'No price yet for the tokens here';
     if (side === 'public') return 'No tokens in this wallet yet';
     return (
       <>
@@ -671,8 +672,10 @@ function BalanceCards({
       </>
     );
   };
+  const ringOf = (side: Side) =>
+    side === 'private' && privState !== 'ok' ? [] : parts[side].filter((x) => x.v > 0);
   // With nothing to draw a ring of, the note in its place says it.
-  const isApart = !!unsettled && !isSaid && !loading && parts.private.length > 0;
+  const isApart = !!unsettled && !isSaid && !loading && ringOf('private').length > 0;
   return (
     <div className="pfd__sides">
       {(['public', 'private'] as const).map((side) => (
@@ -700,7 +703,7 @@ function BalanceCards({
           </header>
           <TokenRing
             name={SIDE_NAME[side]}
-            parts={side === 'private' && privState !== 'ok' ? [] : parts[side]}
+            parts={ringOf(side)}
             hidden={hidden}
             money={usd}
             percent={percentText}
@@ -1284,7 +1287,7 @@ export function Portfolio({
   });
   const held = holdings.filter((x) => x.amt > 0).sort((a, b) => (b.v ?? 0) - (a.v ?? 0));
   // Per side, whatever the scope switch shows: the split card always compares the two.
-  const sideParts = (side: Side) =>
+  const heldOn = (side: Side) =>
     tokens
       .map((t) => {
         let amt = 0;
@@ -1295,11 +1298,11 @@ export function Portfolio({
               : !unlocked || !poolHere(c.id)
                 ? 0
                 : (privateByChain[c.id]?.[t.symbol] ?? 0);
-        return { symbol: t.symbol, v: usdFor(amt, t.symbol) ?? 0 };
+        return { symbol: t.symbol, amt, v: usdFor(amt, t.symbol) ?? 0 };
       })
-      .filter((x) => x.v > 0)
+      .filter((x) => x.amt > 0)
       .sort((a, b) => b.v - a.v);
-  const splitParts = { private: sideParts('private'), public: sideParts('public') };
+  const splitParts = { private: heldOn('private'), public: heldOn('public') };
   const listed = held.reduce((s, x) => s + (x.v ?? 0), 0);
 
   const now = demo ? clock : Math.max(history.now, clock);

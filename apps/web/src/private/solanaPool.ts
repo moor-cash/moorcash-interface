@@ -48,6 +48,7 @@ import {
   tokenAccountOf,
   transactAccounts,
   transactEnvelope,
+  type PoolTransaction,
   type SolanaAddress,
   type SwapRoute,
 } from '@moor/shielded/solana';
@@ -58,14 +59,17 @@ import { waitText } from '../lib/catchUp';
 import { NO_SOLANA_ROUTE, TOO_LARGE } from '../lib/market';
 import type { SolanaChain } from '../lib/solanaChain';
 import {
+  coinOffer,
   loadSolanaRelayers,
   solanaMiddles,
   solanaRelayers,
   writtenByRelayer,
   type SolanaRelayer,
 } from '../lib/solanaRelayers';
-import { isTooLarge, listedMarket, losesTooMuch, playMarket } from './solanaMarket';
+import { isTooLarge, losesTooMuch, playMarket, raydiumMarket } from './solanaMarket';
+import { readCoin } from '../lib/solanaCoins';
 import { solanaWallet, type SolanaWallet } from '../lib/solanaWallet';
+import { addCustomToken, describeSolanaToken } from '../lib/tokens';
 import { fromUnits, toUnits } from '../lib/units';
 import { accountHistory } from './accountHistory';
 import { aheadSlot } from './ahead';
@@ -103,12 +107,12 @@ import { SIGNATURE_LAMPORTS, sendFromWallet, sol, type Envelope } from './solana
 import { walletProblem } from './solanaRecipient';
 import { SolanaRelayError, solanaRelay, type SolanaJob, type SolanaRelay } from './solanaRelay';
 import { NOT_ARRIVED, refusalText, relayRefusal } from './solanaErrors';
+import { tokenTable } from './solanaTokenTable';
 import { stillPaying } from './stillPaying';
 import { walletRoot, type Owner } from './walletRoot';
 
 const NAME = 'Solana';
 const NATIVE = 'SOL';
-type KnownToken = { address: SolanaAddress; decimals: number; program: SolanaAddress };
 /** How many notes a swap takes does not depend on where it goes. */
 const ANY_ROUTE: SwapRoute = { program: zeroAddress, accounts: [], data: new Uint8Array() };
 const SOL_DECIMALS = 9;
@@ -179,24 +183,10 @@ export async function openSolanaPool(
   const ref = chainRef(chain.chainId);
   const keys = deriveShieldedKeys(root.root, ref);
 
-  const tokens: Record<LocalToken, KnownToken> = {
-    [NATIVE]: { address: zeroAddress, decimals: SOL_DECIMALS, program: TOKEN_PROGRAM },
-    ...Object.fromEntries(
-      chain.tokens.map((t) => [
-        t.symbol,
-        { address: t.mint, decimals: t.decimals, program: t.tokenProgram },
-      ]),
-    ),
-  };
-  const named = new Map(
-    Object.entries(tokens).map(([symbol, { address, decimals }]) => [
-      tokenAssetId(ref, address),
-      { symbol, decimals },
-    ]),
-  );
+  const tokens = tokenTable(chain, NATIVE, ref);
   const storeOptions = { keys, pool: chain.pool };
   const showSeen = newestOf(
-    (state) => balancesOf(state, named),
+    (state) => balancesOf(state, tokens().byAsset),
     (balances) => {
       if (!opened && !closed) onSeen(balances);
     },
@@ -209,10 +199,11 @@ export async function openSolanaPool(
   const found = await untilAnswered(() => loadPool(rpc, chain.program, chain.pool), asking);
   const accounts = new PoolAccounts(found.ref);
   const { domain, feeAsset } = found.state;
-  const source = solanaSource(rpc, accounts, {
+  const history = {
     ...{ chain: ref, domain },
     kept: solanaRelay(chain.relayerUrl, chain.pool, chain.chainId).history,
-  });
+  };
+  const source = solanaSource(rpc, accounts, history);
   const notes = workerNoteFinder({
     spawn: () => new Worker(new URL('./notes.worker.ts', import.meta.url), { type: 'module' }),
     workers: NOTE_WORKERS,
@@ -281,7 +272,7 @@ export async function openSolanaPool(
   };
 
   const known = (token: LocalToken) => {
-    const at = tokens[token];
+    const at = tokens().byLabel.get(token);
     if (!at) throw new Error(`${token} is not a token Moor knows on ${NAME}.`);
     return at;
   };
@@ -289,12 +280,11 @@ export async function openSolanaPool(
   const decimalsOf = (token: LocalToken) => known(token).decimals;
   const assetOf = (token: LocalToken) =>
     token === NATIVE ? feeAsset : tokenAssetId(ref, tokenAddress(token));
-  const assets = new Map(Object.keys(tokens).map((token) => [assetOf(token), token]));
   const tokenOf = (address: string): LocalToken | null =>
-    Object.keys(tokens).find((t) => tokenAddress(t) === address) ?? null;
+    [...tokens().byLabel].find(([, t]) => t.address === address)?.[0] ?? null;
   /** The program a token belongs to. The coin moves as a token of the first one while it is swapped. */
   const programOf = (mint: SolanaAddress) =>
-    Object.values(tokens).find((t) => t.address === mint)?.program ?? TOKEN_PROGRAM;
+    [...tokens().byLabel.values()].find((t) => t.address === mint)?.program ?? TOKEN_PROGRAM;
   const units = (token: LocalToken, amount: string) => toUnits(amount, decimalsOf(token));
   /** As in the other engine: an amount that reads as the balance means all of it. */
   const spendUnits = (token: LocalToken, amount: string) => {
@@ -573,7 +563,13 @@ export async function openSolanaPool(
 
   const market = chain.exchange
     ? playMarket(chain.exchange, accounts, chain.tokens[0]!.mint)
-    : listedMarket({ rpc, pool: accounts, tokens: () => chain.tokens, middles: solanaMiddles });
+    : raydiumMarket({
+        rpc,
+        pool: accounts,
+        tokens: chain.tokens,
+        poolsOf: async (mint) => (await coinOffer(mint)).pools,
+        middles: solanaMiddles,
+      });
   /** The route of a swap, with the accounts its payload only counts. */
   const routes = new WeakMap<PreparedTransaction, SwapRoute>();
 
@@ -997,7 +993,41 @@ export async function openSolanaPool(
   };
 
   // Every token here has its name already, so nothing has to be looked up before a change is shown.
-  const lookout = lookOut(counted, { readsAhead: true, onChange: () => Promise.resolve() });
+  /**
+   * Somebody can pay in a coin this browser never heard of, and a note only carries a number made from the coin's address.
+   * Every coin the pool took in is named in its records, so the one with that number is among them.
+   */
+  const nameCoins = async () => {
+    const unknown = () => {
+      const { byAsset } = tokens();
+      const ids = scanner.notes().map((n) => n.note.assetId);
+      return new Set(ids.filter((id) => !byAsset.has(id)));
+    };
+    const lookIn = async (transactions: readonly PoolTransaction[]) => {
+      const wanted = unknown();
+      const mints = new Set(
+        transactions.flatMap(({ record: { mint, swap } }) => [
+          mint,
+          ...(swap ? [swap.mintOut] : []),
+        ]),
+      );
+      for (const mint of mints) {
+        const coin = wanted.has(tokenAssetId(ref, mint)) && (await readCoin(rpc, mint));
+        if (coin) addCustomToken('solana', describeSolanaToken(coin));
+      }
+    };
+    if (unknown().size > 0) await lookIn(source.transactions());
+    if (unknown().size === 0) return;
+    // It came in before the saved scan ends.
+    const whole = solanaSource(rpc, accounts, history);
+    await whole.refresh();
+    await lookIn(whole.transactions());
+  };
+  await nameCoins().catch(() => undefined);
+  const lookout = lookOut(counted, {
+    readsAhead: true,
+    onChange: () => nameCoins().catch(() => undefined),
+  });
 
   const planOf = (
     kind: 'send' | 'withdraw',
@@ -1030,7 +1060,10 @@ export async function openSolanaPool(
     savePaidName: (paid: PaidName) => paidNames.save(paid),
     balances: (): LocalBalances =>
       Object.fromEntries(
-        Object.keys(tokens).map((t) => [t, fromUnits(counted.balance(assetOf(t)), decimalsOf(t))]),
+        [...tokens().byLabel.keys()].map((t) => [
+          t,
+          fromUnits(counted.balance(assetOf(t)), decimalsOf(t)),
+        ]),
       ),
     sync: async () => {
       const { found: added } = await counted.sync();
@@ -1052,17 +1085,23 @@ export async function openSolanaPool(
     ...accountHistory({
       scanner,
       mainAddress,
-      assets: () => assets,
+      assets: () => new Map([...tokens().byAsset].map(([id, { symbol }]) => [id, symbol])),
       tokenOf,
       decimalsOf,
       incoming: lookout.incoming,
       incomingCounts: true,
       write: { hash: signatureText, address: toBase58 },
     }),
-    priceRelayFee: async () => {},
+    priceRelayFee: async (_fee, ...of) => {
+      // What it asks in the listed ones it says by itself.
+      const isListed = (mint: SolanaAddress) =>
+        mint === zeroAddress || chain.tokens.some((t) => t.mint === mint);
+      const others = of.map(tokenAddress).filter((mint) => !isListed(mint));
+      await Promise.all(others.map(coinOffer));
+    },
     readRecipient,
     spendable: (kind, token, relayFee = 0) => {
-      if (!tokens[token]) return 0;
+      if (!tokens().byLabel.has(token)) return 0;
       const balance = counted.balance(assetOf(token));
       const count = counted.notes().filter((n) => n.note.assetId === assetOf(token)).length;
       const each = termsNow(relayFee).feeIn(token)?.direct ?? 0n;

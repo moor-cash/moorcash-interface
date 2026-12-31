@@ -4,6 +4,7 @@ import {
   solanaAddress,
   toBase58,
   type KeptRecord,
+  type ListedPool,
   type RouteAccount,
   type SolanaAddress,
   type TokenPrograms,
@@ -17,6 +18,14 @@ export type SolanaFee = {
   tokenAccount: bigint;
   /** On top, for the first swap that buys a token the pool has never had. */
   vault: bigint;
+};
+
+/** What it knows of a coin Moor does not list. */
+export type SolanaCoin = {
+  /** Where it trades. Only the addresses are the relayer's word: what is in them is read from the chain. */
+  pools: readonly ListedPool[];
+  /** Null when it takes no fee in it. */
+  fees: SolanaFee | null;
 };
 
 export type SolanaTerms = {
@@ -69,6 +78,10 @@ const MAX_PAGES = 4_000;
 const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
 
+const VENUES: readonly unknown[] = ['amm4', 'clmm', 'cpmm'] satisfies ListedPool['venue'][];
+/** Each pool takes a good part of what one question to a node can hold. */
+const MAX_POOLS = 6;
+
 const amount = (v: unknown): bigint => {
   if (typeof v !== 'string' || !/^\d{1,20}$/.test(v)) throw new Error('not an amount');
   return BigInt(v);
@@ -91,6 +104,28 @@ function parseMiddles(answer: unknown): SolanaTerms['middles'] {
   return middles;
 }
 
+function parseFee(fee: unknown): SolanaFee {
+  if (!isObject(fee)) throw new Error('not a fee');
+  return {
+    transaction: amount(fee.transaction),
+    tokenAccount: amount(fee.tokenAccount),
+    vault: amount(fee.vault),
+  };
+}
+
+export function parseCoin(answer: unknown, mint: SolanaAddress): SolanaCoin {
+  if (!isObject(answer) || !Array.isArray(answer.pools) || fromBase58(String(answer.mint)) !== mint)
+    throw new Error('The relayer says nothing of this coin.');
+  const pools = answer.pools.slice(0, MAX_POOLS).map((pool: unknown): ListedPool => {
+    if (!isObject(pool) || !VENUES.includes(pool.venue)) throw new Error('not a pool');
+    return {
+      venue: pool.venue as ListedPool['venue'],
+      address: fromBase58(String(pool.address)),
+    };
+  });
+  return { pools, fees: answer.fees === undefined ? null : parseFee(answer.fees) };
+}
+
 /** Strict: a relayer that answers with anything else is not used. */
 export function parseTerms(answer: unknown, pool: SolanaAddress, chainId: number): SolanaTerms {
   if (!isObject(answer) || answer.version !== 1 || answer.chainId !== chainId)
@@ -98,17 +133,9 @@ export function parseTerms(answer: unknown, pool: SolanaAddress, chainId: number
   if (fromBase58(String(answer.pool)) !== pool) throw new Error('The relayer serves another pool.');
   if (!isObject(answer.fees)) throw new Error('The relayer names no fees.');
   const fees = new Map(
-    Object.entries(answer.fees).map(([mint, fee]) => {
-      if (!isObject(fee)) throw new Error('not a fee');
-      return [
-        solanaAddress(fromBase58(mint)),
-        {
-          transaction: amount(fee.transaction),
-          tokenAccount: amount(fee.tokenAccount),
-          vault: amount(fee.vault),
-        },
-      ] as const;
-    }),
+    Object.entries(answer.fees).map(
+      ([mint, fee]) => [solanaAddress(fromBase58(mint)), parseFee(fee)] as const,
+    ),
   );
   return {
     relayer: fromBase58(String(answer.relayer)),
@@ -179,6 +206,8 @@ export function solanaRelay(url: string, pool: SolanaAddress, chainId: number) {
 
   return {
     terms: async () => parseTerms(await ask(''), pool, chainId),
+    /** A coin by its address: where it trades, and what a payment in it costs. */
+    coin: async (mint: SolanaAddress) => parseCoin(await ask(`/tokens/${toBase58(mint)}`), mint),
     /** Writes a deposit where the wallet's own small transaction can point at it. */
     prepareDeposit: async (payload: Hex, program: SolanaAddress): Promise<SolanaEnvelope> => {
       const answer = await ask('/deposit', { payload, tokenProgram: toBase58(program) });

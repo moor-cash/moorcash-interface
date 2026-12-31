@@ -1,0 +1,59 @@
+import {
+  WRAPPED_SOL,
+  fromBase58,
+  isDeepEnough,
+  nameAddress,
+  readPools,
+  readSwapMint,
+  readTokenName,
+  solanaRpc,
+  type ReadAccounts,
+  type SolanaAddress,
+} from '@moor/shielded/solana';
+import { SOLANA_CHAIN } from './solanaChain';
+import { coinOffer } from './solanaRelayers';
+import type { FoundToken } from './tokenLookup';
+
+type Coin = FoundToken & { address: SolanaAddress; program: SolanaAddress };
+
+/** What the network itself says of a coin. Null when there is none at the address. */
+export async function readCoin(
+  rpc: { accounts: ReadAccounts },
+  mint: SolanaAddress,
+): Promise<Coin | null> {
+  const [account = null, beside = null] = await rpc.accounts([mint, nameAddress(mint)]);
+  const read = readSwapMint(mint, account);
+  if (!account || !read) return null;
+  const { symbol, name } = readTokenName(mint, account, beside) ?? { symbol: 'TOKEN', name: '' };
+  return { address: mint, symbol, name, decimals: read.decimals, program: read.program };
+}
+
+const mintOf = (address: string) => {
+  try {
+    return fromBase58(address);
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * The coin at an address on Solana. The relayer says where its pools are, so no other server learns who asks. What they
+ * hold is read from the chain, and a coin nobody could sell again is thin.
+ */
+export async function lookUpCoin(address: string): Promise<FoundToken | null> {
+  const mint = mintOf(address);
+  if (!SOLANA_CHAIN || !mint) return null;
+  if (mint === WRAPPED_SOL) return { address: mint, symbol: 'SOL', name: 'Solana', decimals: 9 };
+  const listed = SOLANA_CHAIN.tokens.find((t) => t.mint === mint);
+  if (listed) {
+    const { symbol, name, decimals } = listed;
+    return { address: mint, symbol, name, decimals };
+  }
+  const rpc = solanaRpc(SOLANA_CHAIN.rpcs);
+  const coin = await readCoin(rpc, mint);
+  if (!coin) return null;
+  const usdc = SOLANA_CHAIN.tokens[0]!;
+  const { pools } = await coinOffer(mint);
+  const traded = await readPools([...usdc.pools, ...pools], (asked) => rpc.accounts(asked));
+  return { ...coin, isThin: !isDeepEnough(traded, { mint, usdc: usdc.mint }) };
+}

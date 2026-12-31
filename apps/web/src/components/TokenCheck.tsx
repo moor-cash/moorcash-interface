@@ -1,5 +1,6 @@
 import { useRef, useState, type RefObject } from 'react';
 
+import { tokenAddressText } from '../lib/addressText';
 import { copiesListed, type ChainId } from '../lib/market';
 import type { CustomToken } from '../lib/tokens';
 import { InfoCircleBold } from './icons';
@@ -68,7 +69,7 @@ function Body({
           ? `${token.symbol} goes by the name of a token Moor lists, at a different address. Check it before you trade.`
           : `Anyone can launch a token called ${token.symbol}. Check its address before you trade.`}
       </p>
-      <code className="tcheck__address">{token.address}</code>
+      <code className="tcheck__address">{tokenAddressText(token.address)}</code>
       {/* A likely copy asks every time. */}
       {!copy && (
         <label className="tcheck__quiet">

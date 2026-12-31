@@ -825,6 +825,20 @@ describe('portfolio dashboard', () => {
       session.privateByChain = Object.fromEntries(CHAINS.map((c) => [c.id, { ...ZERO_BALANCES }]));
     };
 
+    it('does not call a side empty that holds a token without a price', () => {
+      const pons = addCustomToken('robinhood', {
+        ...{ label: 'PONS·9dBe', symbol: 'PONS', name: 'Pons', decimals: 18 },
+        address: '0x9dBe00000000000000000000000000000000c0De',
+      });
+      openAndEmpty();
+      session.privateByChain.robinhood = { ...ZERO_BALANCES, [pons.label]: 30 };
+      renderPage();
+      const card = screen.getByRole('region', { name: 'Private' });
+      expect(card).toHaveTextContent('No price yet for the tokens here');
+      expect(card).not.toHaveTextContent('Nothing private yet');
+      removeCustomToken('robinhood', pons.address);
+    });
+
     it('offers a deposit when the balance is open and empty', () => {
       openAndEmpty();
       const props = renderPage();

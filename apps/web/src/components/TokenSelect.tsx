@@ -37,7 +37,9 @@ import {
   type Symbol,
   type Token,
 } from '../lib/market';
+import { tokenAddressText } from '../lib/addressText';
 import { NETWORKS } from '../lib/onchain';
+import { SOLANA_CHAIN } from '../lib/solanaChain';
 import { mintIn, SOLANA_LISTED, type BridgeToken } from '../lib/bridge';
 import { useSession } from '../lib/session';
 import { isAddress } from '../lib/tokenLookup';
@@ -252,7 +254,7 @@ const TokenSelectView = memo(function TokenSelectView({
               ? `${label}: ${bridged.symbol} on Solana`
               : `${label}: ${plainSymbol(value)}${address ? ` ${shortAddress(address)}` : ''} on ${chainOf(chain).name}`
         }
-        title={address}
+        title={address && tokenAddressText(address)}
         onClick={show}
       >
         <AutoWidth>
@@ -496,8 +498,11 @@ const TokenPickerBody = memo(function TokenPickerBody({
   // typist never waits on a list rebuild between letters.
   const listQuery = useDeferredValue(query);
   const q = listQuery.trim().toLowerCase();
-  const pasted = isAddress(listQuery) ? listQuery.trim() : null;
-  const mint = onSolana ? mintIn(listQuery) : null;
+  // An address on Solana is a token of the pool there, or of the wallet a swap through the bridge pays out to.
+  const typedMint = mintIn(listQuery);
+  const mint = onSolana ? typedMint : null;
+  const coin = !onSolana && SOLANA_CHAIN ? typedMint : null;
+  const pasted = isAddress(listQuery) ? listQuery.trim() : coin;
   const choices = useMemo(
     () =>
       onSolana && !NETWORK_CHOICES.some((c) => c.id === 'solana')
@@ -557,14 +562,13 @@ const TokenPickerBody = memo(function TokenPickerBody({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pasted, mint, onSolana, choices, q, net, chain, tokens, connected, balances, added, volumes]);
 
-  // A pasted contract address is read on the chosen network, or on all of them, the current one listed first.
-  const lookupNets = useMemo<ChainId[]>(
-    () =>
-      net === 'all'
-        ? [chain, ...NETWORK_CHOICES.map((c) => c.id).filter((id) => id !== chain)]
-        : [net],
-    [net, chain],
-  );
+  // A pasted address is read on the chosen network, or on all that write one like it, the current one listed first.
+  const lookupNets = useMemo<ChainId[]>(() => {
+    if (net !== 'all') return [net];
+    if (coin) return ['solana'];
+    const others = NETWORK_CHOICES.map((c) => c.id).filter((id) => id !== chain);
+    return [chain, ...others].filter((id) => id !== 'solana');
+  }, [net, chain, coin]);
 
   const netName = all ? 'All networks' : chainOf(net).name;
   const nets = choices.filter((c) => c.name.toLowerCase().includes(netQuery.trim().toLowerCase()));
@@ -840,7 +844,7 @@ const TokenPickerBody = memo(function TokenPickerBody({
         {pasted ? (
           <m.div key="found" className="tpick__found" aria-live="polite" {...blockFade}>
             <PastedToken
-              key={`${net}:${pasted.toLowerCase()}`}
+              key={`${net}:${coin ?? pasted.toLowerCase()}`}
               address={pasted}
               networks={lookupNets}
               chain={chain}

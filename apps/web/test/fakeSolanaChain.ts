@@ -203,6 +203,13 @@ const RENT = { empty: 890_880n, perByte: 6_960n };
 
 const TOKENS = [USDC, ...LISTED_TOKENS.map((t) => t.mint)];
 
+/** A coin of the older token program, as its mint says. */
+export function mintOf(mint: SolanaAddress, decimals: number) {
+  const data = new Uint8Array(82);
+  data.set([decimals, 1], 44);
+  return { get: (a: SolanaAddress) => (a === mint ? { owner: TOKEN_PROGRAM, data } : null) };
+}
+
 export class FakeSolanaChain {
   slot = 1_000;
   height = 500;
@@ -550,6 +557,10 @@ export class FakeSolanaChain {
   posted: Record<string, unknown> = {};
   /** Accounts it keeps for swaps through a third token, by that token. */
   middles: Record<string, string[]> = {};
+  /** Coins the relayer is asked about, by their base58: the pools it finds, and what it asks in one. */
+  coins: Record<string, { pools: { venue: string; address: string }[]; fees?: object }> = {};
+  /** Those it was asked about. */
+  coinsAsked: string[] = [];
   readonly jobs = new Map<string, unknown>();
   onRelay: (payload: Uint8Array) => Response | Promise<Response> = (payload) => {
     try {
@@ -587,6 +598,11 @@ export class FakeSolanaChain {
         fees: this.fees,
         middles: this.middles,
       });
+    if (path.startsWith('/v1/solana/tokens/')) {
+      const mint = path.split('/').at(-1)!;
+      this.coinsAsked.push(mint);
+      return Response.json({ mint, ...(this.coins[mint] ?? { pools: [] }) });
+    }
     if (path === '/v1/solana/deposit' && payload) return this.onDeposit(payload);
     if (path === '/v1/solana/relay' && payload) {
       this.relayed.push(payload);

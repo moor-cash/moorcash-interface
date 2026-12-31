@@ -9,6 +9,7 @@ export * from './rpc';
 export * from './source';
 export * from './state';
 export * from './submit';
+export * from './tokenName';
 export * from './tokens';
 export * from './venues';
 export * from './waiting';

@@ -7,6 +7,7 @@ import {
   programAddress,
   readPools,
   tokenAccountOf,
+  type ListedPool,
   type PoolAccounts,
   type ReadAccounts,
   type SolanaAddress,
@@ -72,19 +73,22 @@ interface Seen {
 }
 
 /**
- * The pools the tokens name. They are read whole, so the node learns which two tokens somebody looks at, and neither
+ * The pools of the listed tokens, and those the relayer finds for any other. They are read whole, so the node learns which two tokens somebody looks at, and neither
  * which way nor how much. The price is worked out here.
  */
-export function listedMarket({
+export function raydiumMarket({
   rpc,
   pool,
   tokens,
+  poolsOf,
   middles,
 }: {
   rpc: { accounts: ReadAccounts };
   pool: PoolAccounts;
-  /** USDC first. */
-  tokens: () => readonly ListedToken[];
+  /** The listed ones, USDC first. */
+  tokens: readonly ListedToken[];
+  /** Where any other coin trades. */
+  poolsOf: (mint: SolanaAddress) => Promise<readonly ListedPool[]>;
   /** Accounts the relayers keep for swaps that go through a third token, by that token. */
   middles: () => ReadonlyMap<SolanaAddress, readonly SolanaAddress[]>;
 }): SolanaMarket {
@@ -93,13 +97,15 @@ export function listedMarket({
 
   // Every token names its pools with SOL and USDC. SOL names none, so for SOL it is those of USDC. The largest of these
   // comes along with every pair, to compare a price in SOL with one in USDC.
-  const poolsFor = (pair: readonly SolanaAddress[]) => {
-    const usdc = tokens()[0];
-    const named = pair.flatMap(
-      (token) =>
-        (token === zeroAddress ? usdc : tokens().find((t) => t.mint === token))?.pools ?? [],
+  const usdc = tokens[0]!;
+  const poolsFor = async (pair: readonly SolanaAddress[]) => {
+    const named = await Promise.all(
+      pair.map((token) => {
+        const listed = token === zeroAddress ? usdc : tokens.find((t) => t.mint === token);
+        return listed ? Promise.resolve(listed.pools) : poolsOf(token);
+      }),
     );
-    return [...named, ...(usdc?.pools.slice(0, 1) ?? [])];
+    return [...named.flat(), ...usdc.pools.slice(0, 1)];
   };
 
   /**
@@ -108,7 +114,6 @@ export function listedMarket({
    * can use ask far more than everybody else.
    */
   const elsewhere = (pools: readonly TradedPool[], { mintIn, mintOut, amountIn }: Trade) => {
-    const usdc = tokens()[0]!.mint;
     const way: VenuePool[] = [];
     let amount = amountIn / 1_000n || amountIn;
     for (const [from, to] of [
@@ -118,7 +123,7 @@ export function listedMarket({
       if (from === to) continue;
       const leg = bestRoute(pools, {
         ...{ mintIn: from, mintOut: to, amountIn: amount },
-        through: [usdc],
+        through: [usdc.mint],
       });
       if (!leg) return 0n;
       way.push(...leg.pools);
@@ -140,7 +145,7 @@ export function listedMarket({
 
   const read = async (key: string, pair: readonly SolanaAddress[]) => {
     const [pools, between] = await Promise.all([
-      readPools(poolsFor(pair), (addresses) => rpc.accounts(addresses)),
+      poolsFor(pair).then((listed) => readPools(listed, (addresses) => rpc.accounts(addresses))),
       accountsBetween(),
     ]);
     seen.set(key, { at: Date.now(), pools, between });

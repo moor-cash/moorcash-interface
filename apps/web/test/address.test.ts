@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import { evmAddressProblem, isEvmAddress } from '../src/lib/address';
-import { shortAddress, tokenAddressText } from '../src/lib/tokenRows';
+import { tokenAddressText } from '../src/lib/addressText';
+import { shortAddress } from '../src/lib/tokenRows';
 
 const CHECKSUMMED = '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266';
 

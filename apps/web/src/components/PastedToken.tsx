@@ -1,9 +1,11 @@
 import { useEffect, useState, type KeyboardEvent, type Ref } from 'react';
 
+import type { Address } from 'viem';
+
 import { chainOf, copiesListed, listedSymbolAt, type ChainId, type Symbol } from '../lib/market';
 import { shortAddress } from '../lib/tokenRows';
 import { lookupToken, type FoundToken } from '../lib/tokenLookup';
-import { customTokenAt, describeToken, type CustomToken } from '../lib/tokens';
+import { customTokenAt, describeSolanaToken, describeToken, type CustomToken } from '../lib/tokens';
 import { AutoHeight } from './AutoHeight';
 import { DangerCircleBold, MagnifierLinear } from './icons';
 import { Swap } from './Presence';
@@ -32,6 +34,11 @@ type Props = {
 
 const names = (ids: ChainId[]) =>
   new Intl.ListFormat('en', { type: 'disjunction' }).format(ids.map((id) => chainOf(id).name));
+
+const described = ({ program, address, ...said }: FoundToken): CustomToken =>
+  program
+    ? describeSolanaToken({ ...said, address: address as Address, program })
+    : describeToken({ ...said, address });
 
 /** The token at a pasted contract address, on every network that has one there. Remount it for a new address. */
 export function PastedToken({
@@ -62,10 +69,15 @@ export function PastedToken({
     };
   }, [address, asked, rpc]);
 
-  const hits = networks.flatMap((id) => {
+  const all = networks.flatMap((id) => {
     const token = answers[id];
     return token && token !== 'unread' ? [{ id, token }] : [];
   });
+  // One the list has already stays reachable: whoever holds it may want to sell it.
+  const isRefused = ({ id, token }: (typeof all)[number]) =>
+    !!token.isThin && !customTokenAt(id, token.address);
+  const hits = all.filter((hit) => !isRefused(hit));
+  const thin = all.find(isRefused);
   const waiting = networks.some((id) => answers[id] === undefined);
   const unread = networks.filter((id) => answers[id] === 'unread');
   const one = networks.length === 1 ? chainOf(networks[0]!).name : null;
@@ -79,7 +91,12 @@ export function PastedToken({
             {one ? `Reading the contract on ${one}…` : `Looking on ${networks.length} networks…`}
           </p>
         )}
-        {state === 'none' && (
+        {state === 'none' && thin && (
+          <p className="tpick__none">
+            {`${described(thin.token).symbol} doesn’t have enough liquidity to swap here. A $1,000 trade would lose more than 5%.`}
+          </p>
+        )}
+        {state === 'none' && !thin && (
           <p className="tpick__none">
             {unread.length
               ? `${names(unread)} didn’t answer, so this address couldn’t be checked there. Paste it again to retry.`
@@ -142,7 +159,7 @@ function Hit({
         disabled={fixed || (!!known && known === taken)}
         onClick={() => {
           if (known) return onPick(known, network);
-          const found = describeToken(token);
+          const found = described(token);
           onPick(found.label, network, found);
         }}
         onKeyDown={onRowKey}

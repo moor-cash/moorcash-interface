@@ -3,6 +3,7 @@ import { zeroAddress, type Hex } from 'viem';
 import {
   SolanaRelayError,
   solanaRelay,
+  type SolanaCoin,
   type SolanaEnvelope,
   type SolanaRelay,
   type SolanaTerms,
@@ -17,7 +18,21 @@ export type SolanaRelayer = {
   middles: SolanaTerms['middles'];
 };
 
-let listed: SolanaRelayer[] = [];
+type Listed = SolanaRelayer & { terms: SolanaTerms };
+
+let listed: Listed[] = [];
+const COIN_FRESH_MS = 60_000;
+/** What the first of them said last of the coins somebody looked at. */
+const coins = new Map<SolanaAddress, { at: number; coin: SolanaCoin }>();
+const asking = new Map<SolanaAddress, Promise<SolanaCoin>>();
+
+/** What it asks in the listed tokens and, as far as it was asked, in others. */
+const allFees = ({ fees }: SolanaTerms): SolanaTerms['fees'] =>
+  new Map([
+    ...[...coins].flatMap(([mint, { coin }]) => (coin.fees ? [[mint, coin.fees] as const] : [])),
+    ...fees,
+  ]);
+
 /** The relayers of the pool on Solana, with what each asks per token, as last read. */
 export const solanaRelayers = (): readonly SolanaRelayer[] => listed;
 const NO_MIDDLES: SolanaTerms['middles'] = new Map();
@@ -29,8 +44,9 @@ export async function loadSolanaRelayers(): Promise<void> {
   if (!SOLANA_CHAIN) return;
   const { relayerUrl, pool, chainId } = SOLANA_CHAIN;
   const relay = solanaRelay(relayerUrl, pool, chainId);
-  const { relayer, fees, middles } = await relay.terms();
-  listed = [{ address: relayer, relay, fees, middles }];
+  const terms = await relay.terms();
+  const { relayer, fees, middles } = terms;
+  listed = [{ address: relayer, relay, fees: allFees(terms), middles, terms }];
   const shown = toBase58(relayer);
   const inSol = fees.get(zeroAddress);
   setSolanaRelayers(
@@ -48,6 +64,37 @@ export async function loadSolanaRelayers(): Promise<void> {
       : [],
   );
 }
+
+/**
+ * Where a coin trades that Moor does not list, and what a payment in it costs. The relayer looks that up, so nobody else
+ * learns who asks. When it is out of reach, what it said before still counts.
+ */
+export async function coinOffer(mint: SolanaAddress): Promise<SolanaCoin> {
+  const known = coins.get(mint);
+  if (known && Date.now() - known.at < COIN_FRESH_MS) return known.coin;
+  let answer = asking.get(mint);
+  if (!answer) {
+    answer = askAbout(mint).finally(() => asking.delete(mint));
+    asking.set(mint, answer);
+  }
+  return answer.catch((e: unknown) => {
+    if (known) return known.coin;
+    throw e;
+  });
+}
+
+async function askAbout(mint: SolanaAddress): Promise<SolanaCoin> {
+  if (listed.length === 0) await loadSolanaRelayers();
+  const [relayer] = listed;
+  if (!relayer) throw new SolanaRelayError('unavailable', 'no relayer');
+  const coin = await relayer.relay.coin(mint);
+  coins.set(mint, { at: Date.now(), coin });
+  listed = listed.map((r) => ({ ...r, fees: allFees(r.terms) }));
+  return coin;
+}
+
+/** For tests: as if the page had just been opened. */
+export const forgetCoins = () => coins.clear();
 
 /**
  * Has a relayer write a deposit down, so the wallet signs one small transaction. Null when none does it now and the

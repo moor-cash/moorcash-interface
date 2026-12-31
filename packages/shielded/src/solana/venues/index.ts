@@ -1,6 +1,7 @@
 export { atRest, bestRoute, readPools } from './best';
 export type { BestRoute, ListedPool, ReadAccounts, RouteSearch, Trade, TradedPool } from './best';
 export { CPMM_CONFIG_INDEXES, cpmmPoolAddress } from './cpmm';
+export { isDeepEnough } from './depth';
 export { readSwapMint } from './mint';
 export type { SwapMint } from './mint';
 export { canPassThrough } from './router';

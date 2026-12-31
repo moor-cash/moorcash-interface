@@ -1,11 +1,16 @@
-import { PoolAccounts, fromBase58, type SolanaAddress } from '@moor/shielded/solana';
+import {
+  PoolAccounts,
+  fromBase58,
+  type ListedPool,
+  type SolanaAddress,
+} from '@moor/shielded/solana';
 import { LISTED_TOKENS } from '@moor/shielded/solana-tokens';
 import { bytesToHex, concatBytes, hexToBytes, zeroAddress } from 'viem';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import recordings from '@moor/shielded/solana/recorded-pools/amm4';
 import { recordedPool, written, type Recording } from '@moor/shielded/solana/recorded-pools';
-import { listedMarket, playMarket } from '../src/private/solanaMarket';
+import { raydiumMarket, playMarket } from '../src/private/solanaMarket';
 
 type Held = { owner: SolanaAddress; data: Uint8Array };
 
@@ -72,17 +77,21 @@ const rpc = {
     );
   },
 };
+/** What a relayer would say of a coin that is not listed. */
+const poolsOf = vi.fn((_mint: SolanaAddress) => Promise.resolve<ListedPool[]>([]));
 const market = (middles: Record<SolanaAddress, SolanaAddress[]> = {}) =>
-  listedMarket({
+  raydiumMarket({
     rpc,
     pool,
-    tokens: () => LISTED_TOKENS,
+    tokens: LISTED_TOKENS,
+    poolsOf,
     middles: () => new Map(Object.entries(middles) as [SolanaAddress, SolanaAddress[]][]),
   });
 
 beforeEach(() => {
   chain = new Map();
   asked = [];
+  poolsOf.mockClear();
   vi.useRealTimers();
 });
 
@@ -194,6 +203,32 @@ describe('swaps through the pools of the listed tokens', () => {
   });
 });
 
+describe('a coin that is not listed', () => {
+  const others = LISTED_TOKENS.filter((t) => t.symbol !== 'RAY');
+  const swaps = () =>
+    raydiumMarket({ rpc, pool, tokens: others, poolsOf, middles: () => new Map() });
+
+  it('trades where the relayer says, for what those pools really ask', async () => {
+    poolsOf.mockResolvedValueOnce([...tokenOf('RAY').pools]);
+    const unlisted = swaps();
+    await unlisted.look(USDC, RAY);
+    expect(poolsOf.mock.calls).toEqual([[RAY]]);
+    const same = market();
+    await same.look(USDC, RAY);
+    expect(unlisted.best(USDC, RAY, 10n ** 8n)!.out).toBe(same.best(USDC, RAY, 10n ** 8n)!.out);
+    expect(poolsOf).toHaveBeenCalledTimes(1);
+  });
+
+  it('trades nowhere when the relayer names pools of something else, or none at all', async () => {
+    const unlisted = swaps();
+    poolsOf.mockResolvedValueOnce([...tokenOf('USDC').pools]);
+    await unlisted.look(USDC, RAY);
+    expect(unlisted.joins(USDC, RAY)).toBe(false);
+    await unlisted.look(USDC, RAY, true);
+    expect(unlisted.best(USDC, RAY, 10n ** 8n)).toBeNull();
+  });
+});
+
 describe('a pool too small for a trade', () => {
   const RAY_WITH_BOTH = {
     ...tokenOf('RAY'),
@@ -203,10 +238,11 @@ describe('a pool too small for a trade', () => {
     ],
   };
   const swaps = () =>
-    listedMarket({
+    raydiumMarket({
       rpc,
       pool,
-      tokens: () => [tokenOf('USDC'), RAY_WITH_BOTH],
+      tokens: [tokenOf('USDC'), RAY_WITH_BOTH],
+      poolsOf,
       middles: () => new Map(),
     });
   /** What a SOL buys in RAY through the two large pools. */

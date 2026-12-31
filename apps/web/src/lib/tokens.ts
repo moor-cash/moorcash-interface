@@ -1,13 +1,13 @@
 import { useSyncExternalStore } from 'react';
 import { erc20Abi, getAddress, type Address, type PublicClient } from 'viem';
+import { tokenAddressText } from './addressText';
 import { CHAINS } from './chains';
 import type { ChainId } from './market';
 
 /**
- * Tokens beyond a chain's listed ones (ADR-0047): any ERC-20 the user adds by address, and every token that already
- * has a reserve in the pool. Their names come from the token contract itself, which anyone can set to anything, so each
- * gets a label that cannot pass for a listed token: its symbol, a middle dot and the first four hex digits of its
- * address ("AAPL·aF3D"). Kept per chain in localStorage; nothing here leaves the browser.
+ * Tokens beyond a chain's listed ones (ADR-0047): any the user adds by address, and those already in the pool. Their
+ * names come from whoever made them, who can write anything, so each gets a label that cannot pass for a listed token: its
+ * symbol, a middle dot and the first four characters of its address ("AAPL·aF3D"). Kept per chain in localStorage; nothing here leaves the browser.
  */
 export type CustomToken = {
   /** The unique label the app uses as the token's key everywhere. */
@@ -18,13 +18,19 @@ export type CustomToken = {
   address: Address;
   /** Base-unit decimals, from the contract. */
   decimals: number;
+  /** On Solana: which of the token programs it belongs to. */
+  program?: Address;
 };
 
 const KEY = 'moor:custom-tokens:v1';
 
+const isEvmAddress = (x: unknown) => typeof x === 'string' && /^0x[0-9a-fA-F]{40}$/.test(x);
+/** An address on Solana as the app holds one. */
+const isKey = (x: unknown) => typeof x === 'string' && /^0x[0-9a-f]{64}$/.test(x);
+
 type Saved = Partial<Record<ChainId, CustomToken[]>>;
 
-const KNOWN: readonly string[] = [...CHAINS.map(({ id }) => id), 'local'];
+const KNOWN: readonly string[] = [...CHAINS.map(({ id }) => id), 'local', 'solana'];
 
 let saved: Saved = load();
 const listeners = new Set<() => void>();
@@ -36,7 +42,7 @@ function load(): Saved {
     const out: Saved = {};
     for (const [chain, list] of Object.entries(raw as Record<string, unknown>)) {
       if (!Array.isArray(list) || !KNOWN.includes(chain)) continue;
-      out[chain as ChainId] = list.filter(isCustomToken);
+      out[chain as ChainId] = list.filter((t) => isCustomToken(t, chain === 'solana'));
     }
     return out;
   } catch {
@@ -44,15 +50,14 @@ function load(): Saved {
   }
 }
 
-function isCustomToken(t: unknown): t is CustomToken {
+function isCustomToken(t: unknown, onSolana: boolean): t is CustomToken {
   const x = t as CustomToken;
   return (
     !!x &&
     typeof x.label === 'string' &&
     typeof x.symbol === 'string' &&
     typeof x.name === 'string' &&
-    typeof x.address === 'string' &&
-    /^0x[0-9a-fA-F]{40}$/.test(x.address) &&
+    (onSolana ? isKey(x.address) && isKey(x.program) : isEvmAddress(x.address)) &&
     Number.isInteger(x.decimals) &&
     x.decimals >= 0 &&
     x.decimals <= 36
@@ -84,13 +89,26 @@ export const customToken = (label: string): CustomToken | null => {
 export const customTokenAt = (chain: ChainId, address: string): CustomToken | null =>
   customTokens(chain).find((t) => t.address.toLowerCase() === address.toLowerCase()) ?? null;
 
+/**
+ * A label is what the app looks a token up by, and an address that begins like another one is made in no time. So a second
+ * token under the same label gets more of its address into it.
+ */
+function withOwnLabel(token: CustomToken): CustomToken {
+  const start = addressStart(token.address);
+  for (let length = LABEL_CHARS, { label } = token; ; label = `${token.symbol}·${start(length)}`) {
+    if (!customToken(label)) return { ...token, label };
+    length += LABEL_CHARS;
+  }
+}
+
 /** Adds the token unless its address is already there; returns the stored entry either way. */
 export function addCustomToken(chain: ChainId, token: CustomToken): CustomToken {
   const existing = customTokenAt(chain, token.address);
   if (existing) return existing;
-  saved = { ...saved, [chain]: [...customTokens(chain), token] };
+  const added = withOwnLabel(token);
+  saved = { ...saved, [chain]: [...customTokens(chain), added] };
   persist();
-  return token;
+  return added;
 }
 
 export function removeCustomToken(chain: ChainId, address: string) {
@@ -127,8 +145,16 @@ const cleanName = (raw: string) =>
     .trim()
     .slice(0, 40);
 
+const LABEL_CHARS = 4;
+
+/** The first characters of an address the way its network writes it. */
+const addressStart = (address: string) => {
+  const text = isKey(address) ? tokenAddressText(address) : getAddress(address).slice(2);
+  return (length: number) => text.slice(0, length);
+};
+
 export const tokenLabel = (symbol: string, address: string) =>
-  `${cleanSymbol(symbol)}·${getAddress(address).slice(2, 6)}`;
+  `${cleanSymbol(symbol)}·${addressStart(address)(LABEL_CHARS)}`;
 
 /**
  * Reads a token's symbol, name and decimals from the contract through the user's RPC. Throws when the address does
@@ -168,6 +194,24 @@ export function describeToken(read: {
     name: cleanName(read.name) || symbol,
     address: getAddress(read.address),
     decimals: read.decimals,
+  };
+}
+
+/** The same for one on Solana, whose address stays the 32 bytes it is held as. */
+export function describeSolanaToken(read: {
+  address: Address;
+  symbol: string;
+  name: string;
+  decimals: number;
+  program: Address;
+}): CustomToken {
+  const { address, decimals, program } = read;
+  const symbol = cleanSymbol(read.symbol);
+  return {
+    label: tokenLabel(read.symbol, address),
+    symbol,
+    name: cleanName(read.name) || symbol,
+    ...{ address, decimals, program },
   };
 }
 

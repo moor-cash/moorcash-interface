@@ -188,8 +188,14 @@ const listedAt = (id: ChainId, address: string) =>
     (t) => !!t && sameAddress(t.address, address),
   );
 
+/** SOL as a token, which is how pools hold it. */
+const WRAPPED_SOL = '0x069b8857feab8184fb687f634618c035dac439dc1aeb3b5598a0f00000000001';
+
 /** The listed token at an address, by the symbol the app keys it under; null for any other contract. */
 export const listedSymbolAt = (id: ChainId, address: string): Symbol | null =>
+  id === 'solana' && address === WRAPPED_SOL ? 'SOL' : listedIn(id, address);
+
+const listedIn = (id: ChainId, address: string): Symbol | null =>
   Object.entries(NETWORKS[id].tokens).find(
     ([, t]) => !!t && sameAddress(t.address, address),
   )?.[0] ?? null;
