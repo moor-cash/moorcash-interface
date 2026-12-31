@@ -2,6 +2,7 @@ import { CHAINS, type Chain, type ChainId } from './chains';
 import { SOLANA_CHAIN, SOLANA_MAINNET } from './solanaChain';
 import { LOCAL_CHAIN } from './localChain';
 import { isBypassing } from './bypass';
+import { readAsLatin } from './lookAlikes';
 import { NETWORKS } from './onchain';
 import { poolChain } from './poolChains';
 import { ROBINHOOD_TOKENS, type RobinhoodSymbol, type TokenCategory } from './robinhoodTokens';
@@ -81,11 +82,13 @@ export const tokenInfo = (s: Symbol): Token => {
 
 export const isListed = (s: Symbol) => TOKENS.some((t) => t.symbol === s);
 
+/** A name as the eye takes it in: no matter the alphabet, and with 0 and 1 read as letters. */
 const plain = (s: string) =>
-  s
-    .normalize('NFKC')
+  readAsLatin(s)
     .toLowerCase()
-    .replace(/[^a-z0-9]/g, '');
+    .replace(/[^a-z0-9]/g, '')
+    .replace(/0/g, 'o')
+    .replace(/[1i]/g, 'l');
 
 /**
  * Whether a token Moor does not list goes by the symbol or name of one it does. Ask only about a contract that is not

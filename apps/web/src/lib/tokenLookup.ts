@@ -10,8 +10,14 @@ export type FoundToken = {
   decimals: number;
   /** On Solana: which of the token programs it belongs to. */
   program?: Address;
-  /** On Solana: its pools are too small to buy and sell it at a fair price. */
-  isThin?: boolean;
+  /**
+   * On Solana, why it cannot be added: its pools are too small to buy and sell it at a fair price, it keeps some of every
+   * transfer, or wallets show another amount of it than the one that moves.
+   */
+  refused?: 'thin' | 'keeps-part' | 'scaled';
+  /** On Solana: what its issuer can do to every holder. */
+  canFreeze?: boolean;
+  canTakeBack?: boolean;
 };
 
 export const isAddress = (s: string) => /^0x[0-9a-fA-F]{40}$/.test(s.trim());
@@ -68,7 +74,7 @@ export function lookupToken(
     })();
     // Its pools can fill up, so a thin one is looked at again.
     const forget = () => cache.delete(key);
-    hit.then((r) => (!r || r.isThin) && forget(), forget);
+    hit.then((r) => (!r || r.refused) && forget(), forget);
     cache.set(key, hit);
   }
   return hit;

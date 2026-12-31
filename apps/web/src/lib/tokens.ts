@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { erc20Abi, getAddress, type Address, type PublicClient } from 'viem';
 import { tokenAddressText } from './addressText';
 import { CHAINS } from './chains';
+import { readAsLatin } from './lookAlikes';
 import type { ChainId } from './market';
 
 /**
@@ -20,6 +21,9 @@ export type CustomToken = {
   decimals: number;
   /** On Solana: which of the token programs it belongs to. */
   program?: Address;
+  /** On Solana: what its issuer could do to every holder when it was added. */
+  canFreeze?: boolean;
+  canTakeBack?: boolean;
 };
 
 const KEY = 'moor:custom-tokens:v1';
@@ -131,8 +135,7 @@ export function useCustomTokens(chain: ChainId): CustomToken[] {
 
 /** Letters and digits only, at most ten, so a contract cannot put spaces, look-alike punctuation or a novel on screen. */
 export function cleanSymbol(raw: string): string {
-  const text = raw
-    .normalize('NFKC')
+  const text = readAsLatin(raw)
     .replace(/[^0-9A-Za-z]/g, '')
     .slice(0, 10);
   return text || 'TOKEN';
@@ -204,14 +207,18 @@ export function describeSolanaToken(read: {
   name: string;
   decimals: number;
   program: Address;
+  canFreeze?: boolean;
+  canTakeBack?: boolean;
 }): CustomToken {
-  const { address, decimals, program } = read;
+  const { address, decimals, program, canFreeze, canTakeBack } = read;
   const symbol = cleanSymbol(read.symbol);
   return {
     label: tokenLabel(read.symbol, address),
     symbol,
     name: cleanName(read.name) || symbol,
     ...{ address, decimals, program },
+    ...(canFreeze && { canFreeze }),
+    ...(canTakeBack && { canTakeBack }),
   };
 }
 

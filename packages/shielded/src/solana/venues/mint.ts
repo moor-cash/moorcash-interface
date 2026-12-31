@@ -15,14 +15,30 @@ export interface SwapMint {
   usable: boolean;
   /** What the token itself keeps of a transfer of `amount` in `epoch`; the receiver gets the rest. */
   transferFee(amount: bigint, epoch: bigint): bigint;
+  /** True when it keeps some of a transfer now, or will from an epoch that is set already. */
+  keepsPart: boolean;
+  /** True when wallets show another amount than the one that moves: with interest on it, or times a changing number. */
+  isScaled: boolean;
+  /** What its issuer can do to every holder, a pool that keeps it for others included. */
+  canFreeze: boolean;
+  canTakeBack: boolean;
 }
 
 /** Numbers of Token-2022's extensions of a mint. */
-const EXTENSION = { transferFee: 1, startState: 6, hook: 14, pausable: 26 } as const;
+const EXTENSION = {
+  transferFee: 1,
+  startState: 6,
+  interest: 10,
+  permanentDelegate: 12,
+  hook: 14,
+  multiplier: 25,
+  pausable: 26,
+} as const;
 /** Bytes of the extensions that are read here. */
 const EXTENSION_BYTES = new Map<number, number>([
   [EXTENSION.transferFee, 108],
   [EXTENSION.startState, 1],
+  [EXTENSION.permanentDelegate, 32],
   [EXTENSION.hook, 64],
   [EXTENSION.pausable, 33],
 ]);
@@ -36,6 +52,8 @@ const HARMLESS = new Set([3, 4, 10, 12, 16, 18, 19, 20, 21, 22, 23, 25]);
 const KIND_AT = TOKEN_ACCOUNT_BYTES;
 const KIND_MINT = 1;
 const MINT_READY_AT = 45;
+/** Set when the mint names somebody who may freeze its accounts. */
+const MINT_FREEZER_AT = 46;
 const FROZEN = 2;
 
 type Extensions = ReadonlyMap<number, Uint8Array>;
@@ -54,8 +72,16 @@ export function readSwapMint(address: SolanaAddress, account: HeldAccount | null
     decimals: readMint(data).decimals,
     usable: movesFreely(extensions),
     transferFee: transferFeeOf(extensions.get(EXTENSION.transferFee)),
+    keepsPart: schedulesIn(extensions.get(EXTENSION.transferFee)).some((s) => s.basisPoints > 0n),
+    isScaled: extensions.has(EXTENSION.interest) || extensions.has(EXTENSION.multiplier),
+    canFreeze: data[MINT_FREEZER_AT] === 1 || names(extensions.get(EXTENSION.pausable)),
+    canTakeBack: names(extensions.get(EXTENSION.permanentDelegate)),
   };
 }
+
+/** Whether an extension that begins with an address names anybody. */
+const names = (value: Uint8Array | undefined) =>
+  value !== undefined && value.subarray(0, 32).some((b) => b !== 0);
 
 function extensionsOf(program: SolanaAddress, data: Uint8Array): Extensions | null {
   if (data.length === MINT_BYTES) return new Map();
@@ -92,14 +118,17 @@ const movesFreely = (extensions: Extensions) =>
 
 /** The fee has two schedules, so that a change is known two epochs before it counts. */
 function transferFeeOf(config: Uint8Array | undefined): SwapMint['transferFee'] {
-  if (!config) return () => 0n;
-  const [older, newer] = [feeSchedule(config.subarray(72)), feeSchedule(config.subarray(90))];
+  const [older, newer] = schedulesIn(config);
+  if (!older || !newer) return () => 0n;
   return (amount, epoch) => {
     const { basisPoints, maximum } = epoch >= newer.since ? newer : older;
     const fee = (amount * basisPoints + 9_999n) / 10_000n;
     return fee < maximum ? fee : maximum;
   };
 }
+
+const schedulesIn = (config: Uint8Array | undefined) =>
+  config ? [feeSchedule(config.subarray(72)), feeSchedule(config.subarray(90))] : [];
 
 function feeSchedule(bytes: Uint8Array) {
   const from = new Reader(bytes);

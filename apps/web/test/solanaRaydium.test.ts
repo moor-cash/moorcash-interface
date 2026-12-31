@@ -283,8 +283,7 @@ describe('a token the pool has never had', () => {
     const pool = await holding('10');
     const params = { from: 'SOL', to: 'USDC', amount: '2', minOut: 1n, recipients: [] };
     const usual = (await pool.quoteSwap('SOL', 'USDC', '2', 0.002500464))!;
-    const plan = () => pool.planSwap(params, 0.002500464);
-    expect(plan().accountFee).toBe(0);
+    expect(usual.relayerTakes).toBe(0.002500464);
     await pool.swap(params, progress, relay);
     const { feeFromAmount } = decodePayload(chain.relayed.at(-1)!);
     await pool.sync();
@@ -293,7 +292,9 @@ describe('a token the pool has never had', () => {
     const fresh = await holding('10');
     const first = (await fresh.quoteSwap('SOL', 'USDC', '2', 0.002500464))!;
     expect(first.amountOut).toBeLessThan(usual.amountOut);
-    expect(fresh.planSwap(params, 0.002500464).accountFee).toBe(0.003483648);
+    expect(first.relayerTakes).toBeCloseTo(0.002500464 + 0.003483648, 12);
+    // It is in what the relayer takes, so nothing is asked on top of it.
+    expect(fresh.planSwap(params, 0.002500464).accountFee).toBe(0);
     await fresh.swap(params, progress, relay);
     const paid = decodePayload(chain.relayed.at(-1)!);
     expect(paid.feeFromAmount).toBe(feeFromAmount + VAULT_FEE);
@@ -407,6 +408,41 @@ describe('a coin Moor does not list', () => {
     await pool.sync();
     await pool.withdraw(PAYER, LABEL, '10', progress, relay);
     expect(decodePayload(chain.relayed.at(-1)!).feeFromAmount).toBe(1_600_000n);
+  });
+
+  it('is priced after the relayer’s fee from the first time on, and the quote says what that is', async () => {
+    addCustomToken('solana', coin);
+    const pool = await holding('10', undefined, others);
+    const first = (await pool.quoteSwap(LABEL, 'USDC', '50', 0.002500464))!;
+    expect(first.relayerTakes).toBe(0.9);
+    const again = (await pool.quoteSwap(LABEL, 'USDC', '50', 0.002500464))!;
+    expect(again.amountOut).toBe(first.amountOut);
+    const own = (await pool.quoteSwap(LABEL, 'USDC', '50'))!;
+    expect(own.relayerTakes).toBeUndefined();
+    expect(own.amountOut).toBeGreaterThan(first.amountOut);
+  });
+
+  it('is asked for its name again when nobody answered the first time', async () => {
+    addCustomToken('solana', coin);
+    const pool = await holding('1', undefined, others);
+    await pool.deposits.deposit(LABEL, '5', progress);
+    await pool.sync();
+    pool.close();
+    removeCustomToken('solana', RAY.mint);
+
+    let down = true;
+    chain.change = (method, params, honest) => {
+      if (down && method === 'getMultipleAccounts' && JSON.stringify(params).includes(RAY.base58))
+        throw new Error('down');
+      return honest();
+    };
+    const later = await holding('1', undefined, others);
+    expect(customTokens('solana')).toEqual([]);
+    down = false;
+    expect(await later.watch()).toBe(true);
+    const [{ label } = coin] = customTokens('solana');
+    expect(later.balances()[label]).toBeCloseTo(4.9925, 6);
+    expect(await later.watch()).toBe(false);
   });
 
   it('has no price where the relayer finds no pool, and none that a pool of something else gives', async () => {

@@ -53,12 +53,14 @@ import { clearSent, useInlineRun } from './inlineRun';
 import { relayerRow, useDepositFirst, useDepositForFees, useShort, visibleRow } from './rows';
 import { TIPS } from './tips';
 import { QUOTE_REFRESH_MS, useLocalQuote } from './useLocalQuote';
-import { minOutFor, splitProblem, swapRelayFees } from '../lib/split';
+import { minOutFor, splitProblem } from '../lib/split';
 import {
   drawRelay,
   feeSummary,
   feeNote,
   relayerPart,
+  swapFeePaid,
+  swapFeeParts,
   senderNote,
   useFeePricing,
   useRelay,
@@ -247,23 +249,9 @@ function PrivateSwapForm({ onSolana }: { onSolana?: OnSolana }) {
       planned = planProblem(e, 'Can’t swap this amount');
     }
   }
-  // Every transaction pays its relayer: merges first, the swap, then one follow-up send per three extra addresses.
   const transactions = plan ? plan.merges + 1 + plan.followUpSends : 1;
-  // The route pays its own relayer in ETH; merges before it pay in the token sold.
-  const ownFee = plan?.ownFee ?? null;
-  // The first swap into a token on Solana also pays for the place the pool keeps it in.
-  const once = plan?.accountFee ?? 0;
-  const relayerFees = relayerPart(
-    liveRelay,
-    transactions - (ownFee ? (plan?.merges ?? 0) : 0),
-    null,
-    once,
-  );
-  const mergeFees = ownFee
-    ? relayerPart(liveRelay, 0, { fee: ownFee, token: from, plannedFee: relayFee })
-    : null;
-  // What a private note of the native coin still has to pay.
-  const relayFees = plan?.inRoute ? 0 : swapRelayFees(relayFee, transactions) + once;
+  const relayers = swapFeeParts({ relay: liveRelay, relayFee, from, quote, plan });
+  const relayFees = relayers.inNative;
   const depositFirst = useDepositFirst()(from);
   const depositForFees = useDepositForFees()(relayFees);
   const { behind, short } = useShort();
@@ -417,7 +405,12 @@ function PrivateSwapForm({ onSolana }: { onSolana?: OnSolana }) {
               engine: (pool) => pool.swaps()[0]?.id,
               facts: {
                 moorFee: feePaid(value * FEE.privateSwap, sold),
-                ...relayerFeeFacts(drawn, relayerPart(drawn, total)),
+                ...relayerFeeFacts(
+                  drawn,
+                  quote?.relayerTakes === undefined
+                    ? relayerPart(drawn, total)
+                    : swapFeePaid({ relay: drawn, relayFee, from, quote, plan }),
+                ),
               },
             },
           )
@@ -522,8 +515,9 @@ function PrivateSwapForm({ onSolana }: { onSolana?: OnSolana }) {
           fee={feeSummary(
             [
               { amount: value * FEE.privateSwap, token: from },
-              relayerFees,
-              ...(mergeFees ? [mergeFees] : []),
+              relayers.swap,
+              ...(relayers.merges ? [relayers.merges] : []),
+              ...(relayers.later ? [relayers.later] : []),
             ],
             {
               pending: !!liveRelay.noPool,
@@ -558,19 +552,17 @@ function PrivateSwapForm({ onSolana }: { onSolana?: OnSolana }) {
                   label: <Term tip={TIPS.route}>Route</Term>,
                   value: quote.route,
                 },
-                relayerRow(liveRelay, relayerFees),
-                !!mergeFees &&
-                  mergeFees.amount > 0 && {
-                    key: 'merge-fees',
-                    label: <Term tip={TIPS.mergeFees}>Combining your balance</Term>,
-                    value: (
-                      <FeeCell
-                        amount={mergeFees.amount}
-                        token={mergeFees.token}
-                        {...(mergeFees.from === undefined ? {} : { from: mergeFees.from })}
-                      />
-                    ),
-                  },
+                relayerRow(liveRelay, relayers.swap),
+                !!relayers.merges && {
+                  key: 'merge-fees',
+                  label: <Term tip={TIPS.mergeFees}>Combining your balance</Term>,
+                  value: <FeeCell {...relayers.merges} />,
+                },
+                !!relayers.later && {
+                  key: 'later-fees',
+                  label: <Term tip={TIPS.laterFees}>Private sends after it</Term>,
+                  value: <FeeCell {...relayers.later} />,
+                },
                 transactions > 1 && {
                   key: 'txs',
                   label: <Term tip={transactionsTip}>Transactions</Term>,

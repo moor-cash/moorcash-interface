@@ -4,6 +4,8 @@ export const TIPS = {
     'A relayer sends the transaction and pays its gas, so your wallet is not shown as the sender. Its fee comes out of what you swap, send or withdraw. A send uses private ETH instead when you have some, so it doesn’t show which token moved.',
   mergeFees:
     'Your balance is in several notes, so they are combined before the swap. Each of those transactions pays its relayer in the token you sell.',
+  laterFees:
+    'The swap itself has room for two other Moor addresses. The rest are paid right after it by private sends, and each of those pays its relayer.',
   walletGas:
     'Your wallet sends this one and pays the network gas itself, so it shows as the sender.',
   route:

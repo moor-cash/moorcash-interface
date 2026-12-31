@@ -25,7 +25,12 @@ export async function readCoin(
   const read = readSwapMint(mint, account);
   if (!account || !read) return null;
   const { symbol, name } = readTokenName(mint, account, beside) ?? { symbol: 'TOKEN', name: '' };
-  return { address: mint, symbol, name, decimals: read.decimals, program: read.program };
+  return {
+    ...{ address: mint, symbol, name, decimals: read.decimals, program: read.program },
+    ...(read.isScaled ? { refused: 'scaled' } : read.keepsPart && { refused: 'keeps-part' }),
+    ...(read.canFreeze && { canFreeze: true }),
+    ...(read.canTakeBack && { canTakeBack: true }),
+  };
 }
 
 const mintOf = (address: string) => {
@@ -51,9 +56,9 @@ export async function lookUpCoin(address: string): Promise<FoundToken | null> {
   }
   const rpc = solanaRpc(SOLANA_CHAIN.rpcs);
   const coin = await readCoin(rpc, mint);
-  if (!coin) return null;
+  if (!coin || coin.refused) return coin;
   const usdc = SOLANA_CHAIN.tokens[0]!;
   const { pools } = await coinOffer(mint);
   const traded = await readPools([...usdc.pools, ...pools], (asked) => rpc.accounts(asked));
-  return { ...coin, isThin: !isDeepEnough(traded, { mint, usdc: usdc.mint }) };
+  return isDeepEnough(traded, { mint, usdc: usdc.mint }) ? coin : { ...coin, refused: 'thin' };
 }

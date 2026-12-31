@@ -34,6 +34,9 @@ describe('tokens added by address', () => {
     expect(isListed(tokenLabel('USDG', AAPL))).toBe(false);
     expect(cleanSymbol('U S D C​')).toBe('USDC');
     expect(cleanSymbol('🚀🚀')).toBe('TOKEN');
+    // Letters that look like Latin ones are read as those, so the copy can be told by its symbol.
+    expect(cleanSymbol('USD\u0421')).toBe('USDC');
+    expect(cleanSymbol('\u0440ump')).toBe('pump');
     expect(cleanSymbol('AVERYLONGSYMBOLNAME')).toBe('AVERYLONGS');
   });
 

@@ -230,6 +230,8 @@ export type LocalQuote = {
   route: string | null;
   /** The route pays the relayer, and `amountOut` is what is left after it. */
   paysRelayer: boolean;
+  /** Set where the relayer takes its fee out of the amount, in the coin sold: how much of it that is. */
+  relayerTakes?: number;
 };
 /** A Private Swap as the review shows it: who is paid inside the swap's proof and who by follow-up sends. */
 export type LocalSwapPlan = LocalPlan & {

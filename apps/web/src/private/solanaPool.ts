@@ -992,16 +992,18 @@ export async function openSolanaPool(
       );
   };
 
-  // Every token here has its name already, so nothing has to be looked up before a change is shown.
+  /** Coins of notes that cannot be shown: no record names them, or no wallet shows the amount that moves. */
+  const unnameable = new Set<bigint>();
   /**
    * Somebody can pay in a coin this browser never heard of, and a note only carries a number made from the coin's address.
-   * Every coin the pool took in is named in its records, so the one with that number is among them.
+   * Every coin the pool took in is named in its records, so the one with that number is among them. It fails when a node
+   * does not answer, and then has to be called again.
    */
   const nameCoins = async () => {
     const unknown = () => {
       const { byAsset } = tokens();
       const ids = scanner.notes().map((n) => n.note.assetId);
-      return new Set(ids.filter((id) => !byAsset.has(id)));
+      return new Set(ids.filter((id) => !byAsset.has(id) && !unnameable.has(id)));
     };
     const lookIn = async (transactions: readonly PoolTransaction[]) => {
       const wanted = unknown();
@@ -1012,8 +1014,11 @@ export async function openSolanaPool(
         ]),
       );
       for (const mint of mints) {
-        const coin = wanted.has(tokenAssetId(ref, mint)) && (await readCoin(rpc, mint));
-        if (coin) addCustomToken('solana', describeSolanaToken(coin));
+        const id = tokenAssetId(ref, mint);
+        if (!wanted.has(id)) continue;
+        const coin = await readCoin(rpc, mint);
+        if (coin && coin.refused !== 'scaled') addCustomToken('solana', describeSolanaToken(coin));
+        else unnameable.add(id);
       }
     };
     if (unknown().size > 0) await lookIn(source.transactions());
@@ -1022,12 +1027,16 @@ export async function openSolanaPool(
     const whole = solanaSource(rpc, accounts, history);
     await whole.refresh();
     await lookIn(whole.transactions());
+    unknown().forEach((id) => unnameable.add(id));
   };
-  await nameCoins().catch(() => undefined);
-  const lookout = lookOut(counted, {
-    readsAhead: true,
-    onChange: () => nameCoins().catch(() => undefined),
-  });
+  let isNamed = false;
+  const nameNew = () =>
+    nameCoins().then(
+      () => (isNamed = true),
+      () => (isNamed = false),
+    );
+  await nameNew();
+  const lookout = lookOut(counted, { readsAhead: true, onChange: nameNew });
 
   const planOf = (
     kind: 'send' | 'withdraw',
@@ -1072,8 +1081,9 @@ export async function openSolanaPool(
     },
     watch: async () => {
       const moved = await lookout.look();
+      const named = !moved && !isNamed && (await nameNew());
       if (closed) throw new Error('This private balance was closed.');
-      return moved;
+      return moved || named;
     },
     hasScanned: (block: number) => counted.hasScanned(BigInt(block)),
     isCounted: (block: number) => counted.isCounted(BigInt(block)),
@@ -1112,11 +1122,12 @@ export async function openSolanaPool(
     },
     quoteSwap: async (from, to, amount, relayFee = 0): Promise<LocalQuote | null> => {
       const entered = spendUnits(from, amount);
-      const terms = termsNow(relayFee);
       const pair = [tokenAddress(from), tokenAddress(to)] as const;
       if (from === to || entered <= 0n) return null;
       await Promise.all([market.look(...pair), needsVault(pair[1])]);
-      const traded = tradedOf(from, entered, takenFrom(from, to, terms));
+      // The look also asks the relayer about a coin that is not listed, and only then its fee in it is known.
+      const taken = takenFrom(from, to, termsNow(relayFee));
+      const traded = tradedOf(from, entered, taken);
       if (traded <= 0n) return null;
       if (!market.joins(...pair)) throw new Error(NO_SOLANA_ROUTE);
       const trade = market.best(...pair, traded);
@@ -1129,7 +1140,8 @@ export async function openSolanaPool(
         out: fromUnits(trade.out, decimalsOf(to)),
         swapFee: fromUnits(swapFeeOf(entered), decimalsOf(from)),
         route: chain.exchange ? null : `Raydium${through && `, through ${through}`}`,
-        paysRelayer: terms.feeIn(from) !== null,
+        paysRelayer: taken !== null,
+        ...(taken && { relayerTakes: fromUnits(taken.direct, decimalsOf(from)) }),
       };
     },
     planSwap: (params, relayFee = 0): LocalSwapPlan =>
@@ -1141,7 +1153,9 @@ export async function openSolanaPool(
         return {
           inRoute: own !== null,
           ownFee: own ? { fromPaid: 0, onTop } : null,
-          accountFee: fromUnits(terms.vaultFee(params.from, params.to).inNative, SOL_DECIMALS),
+          accountFee: own
+            ? 0
+            : fromUnits(terms.vaultFee(params.from, params.to).inNative, SOL_DECIMALS),
           notes: plan.notes,
           merges: plan.merges,
           mixesLabels: plan.mixesLabels,

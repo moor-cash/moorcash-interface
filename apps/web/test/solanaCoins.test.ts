@@ -1,5 +1,5 @@
 import type { SolanaAddress } from '@moor/shielded/solana';
-import { fromBase58, nameAddress, toBase58 } from '@moor/shielded/solana';
+import { TOKEN_2022_PROGRAM, fromBase58, nameAddress, toBase58 } from '@moor/shielded/solana';
 import { LISTED_TOKENS } from '@moor/shielded/solana-tokens';
 import { hexToBytes } from 'viem';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -70,14 +70,37 @@ describe('a pasted address on Solana', () => {
     expect(await lookUpCoin(RAY)).toEqual({
       ...{ address: ray.mint, name: 'Raydium', symbol: 'RAY', decimals: 6 },
       program: ray.tokenProgram,
-      isThin: false,
     });
     expect(await lookupToken('solana', ` ${RAY} `)).toMatchObject({ symbol: 'RAY' });
   });
 
   it('is told to be thin when the pools say so, whatever the relayer thinks of it', async () => {
     chain.coins = { [RAY]: { pools: [] } };
-    expect(await lookUpCoin(RAY)).toMatchObject({ symbol: 'RAY', isThin: true });
+    expect(await lookUpCoin(RAY)).toMatchObject({ symbol: 'RAY', refused: 'thin' });
+  });
+
+  it.each([
+    ['scaled', 25, new Uint8Array(56)],
+    ['scaled', 10, new Uint8Array(52)],
+    // From epoch 0 on it keeps 1%.
+    ['keeps-part', 1, new Uint8Array(108).fill(100, 88, 89)],
+  ] as const)('is refused as %s before anybody is asked about it', async (refused, type, value) => {
+    const size = [type, 0, value.length, 0];
+    const data = Uint8Array.from([
+      ...mintOf(ray.mint, 6).get(ray.mint)!.data,
+      ...new Uint8Array(83),
+      ...[1, ...size, ...value],
+    ]);
+    chain.others = [{ get: (a) => (a === ray.mint ? { owner: TOKEN_2022_PROGRAM, data } : null) }];
+    chain.coinsAsked = [];
+    expect(await lookUpCoin(RAY)).toMatchObject({ decimals: 6, refused });
+    expect(chain.coinsAsked).toEqual([]);
+  });
+
+  it('comes with what its issuer can still do', async () => {
+    const mint = chain.others.find((p) => p.get(ray.mint))!.get(ray.mint)!;
+    mint.data[46] = 1;
+    expect(await lookUpCoin(RAY)).toMatchObject({ canFreeze: true });
   });
 
   it('is a coin without a name when nobody gave it one', async () => {

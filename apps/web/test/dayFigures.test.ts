@@ -50,4 +50,15 @@ describe('impersonators', () => {
     expect(copiesListed({ symbol: '$usdg', name: '' })).toBe(true);
     expect(copiesListed({ symbol: 'MOW', name: 'MowCat' })).toBe(false);
   });
+
+  it('are seen through letters that only look the same', () => {
+    // A Cyrillic С, Greek capitals, an accent, and digits for letters.
+    expect(copiesListed({ symbol: 'USD\u0421', name: '' })).toBe(true);
+    expect(copiesListed({ symbol: '\u0391\u0391PL', name: '' })).toBe(true);
+    expect(copiesListed({ symbol: 'ÚSDC', name: '' })).toBe(true);
+    expect(copiesListed({ symbol: 'G00GL', name: '' })).toBe(true);
+    expect(copiesListed({ symbol: 'X', name: 'Gl\u043Eb\u0430l D\u043Ell\u0430r' })).toBe(true);
+    expect(copiesListed({ symbol: 'ПРИВЕТ', name: 'Привет' })).toBe(false);
+    expect(copiesListed({ symbol: '猫', name: '猫' })).toBe(false);
+  });
 });

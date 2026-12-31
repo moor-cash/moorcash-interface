@@ -36,7 +36,7 @@ let made = 0;
 const program = `0x${'06'.repeat(32)}` as const;
 const coin = (): FoundToken => ({
   ...{ address: mint, symbol: 'POPCAT', name: 'Popcat', decimals: 9 },
-  ...{ program, isThin: false },
+  program,
 });
 const onChange = vi.fn();
 
@@ -88,7 +88,7 @@ describe('a coin of Solana pasted into the picker', () => {
   });
 
   it('cannot be picked when its pools are too small, and the picker says why', async () => {
-    lookUpCoin.mockResolvedValue({ ...coin(), isThin: true });
+    lookUpCoin.mockResolvedValue({ ...coin(), refused: 'thin' });
     const dialog = paste(written);
     expect(
       await within(dialog).findByText(/POPCAT doesn’t have enough liquidity to swap here/),
@@ -100,6 +100,49 @@ describe('a coin of Solana pasted into the picker', () => {
     await waitFor(() => expect(within(dialog).queryByText(/enough liquidity/)).toBeNull());
     paste(written, true);
     expect(await within(dialog).findByRole('button', { name: /Popcat/ })).toBeDefined();
+  });
+
+  it.each([
+    ['scaled', /Moor can’t hold POPCAT/],
+    ['keeps-part', /POPCAT keeps part of every transfer/],
+  ] as const)('cannot be picked when it is %s, and the picker says why', async (refused, why) => {
+    lookUpCoin.mockResolvedValue({ ...coin(), refused });
+    const dialog = paste(written);
+    expect(await within(dialog).findByText(why)).toBeDefined();
+    expect(within(dialog).queryByRole('button', { name: /Popcat/ })).toBeNull();
+  });
+
+  it('is listed under a name that fits the row, without marks nobody sees, and flagged as a copy', async () => {
+    const name = `\u202E\u200BPopcat ${'very '.repeat(30)}`;
+    lookUpCoin.mockResolvedValue({ ...coin(), symbol: '\u200BUSD\u0421', name });
+    const dialog = paste(written);
+    const row = await within(dialog).findByRole('button', { name: /Popcat/ });
+    expect(row.textContent).toContain('USDC');
+    expect(row.textContent).not.toMatch(/[\u200B\u202E]/);
+    expect(row.textContent.length).toBeLessThan(80);
+    expect(within(row).getByLabelText('Possible impersonator')).toBeDefined();
+  });
+
+  it.each([
+    [{ canFreeze: true }, /issuer can freeze it, also while it is in Moor/],
+    [{ canTakeBack: true }, /issuer can take it back, also while it is in Moor/],
+    [
+      { canFreeze: true, canTakeBack: true },
+      /issuer can freeze it or take it back, also while it is in Moor/,
+    ],
+  ])('comes with a word on what its issuer can do: %o', async (powers, line) => {
+    lookUpCoin.mockResolvedValue({ ...coin(), ...powers });
+    const dialog = paste(written);
+    fireEvent.click(await within(dialog).findByRole('button', { name: /Popcat/ }));
+    const check = await screen.findByRole('dialog', { name: 'Check this token' });
+    expect(check.textContent).toMatch(line);
+  });
+
+  it('says nothing of an issuer who can do nothing', async () => {
+    const dialog = paste(written);
+    fireEvent.click(await within(dialog).findByRole('button', { name: /Popcat/ }));
+    const check = await screen.findByRole('dialog', { name: 'Check this token' });
+    expect(check.textContent).not.toContain('issuer');
   });
 
   it('is found from another network too, and picking it goes to Solana', async () => {

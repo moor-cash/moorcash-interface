@@ -58,6 +58,9 @@ function Body({
 }) {
   const [quiet, setQuiet] = useState(false);
   const copy = copiesListed(token);
+  const powers = [token.canFreeze && 'freeze it', token.canTakeBack && 'take it back']
+    .filter(Boolean)
+    .join(' or ');
   return (
     <>
       <span className="tcheck__icon" data-copy={copy || undefined}>
@@ -69,6 +72,7 @@ function Body({
           ? `${token.symbol} goes by the name of a token Moor lists, at a different address. Check it before you trade.`
           : `Anyone can launch a token called ${token.symbol}. Check its address before you trade.`}
       </p>
+      {powers && <p>{`Its issuer can ${powers}, also while it is in Moor.`}</p>}
       <code className="tcheck__address">{tokenAddressText(token.address)}</code>
       {/* A likely copy asks every time. */}
       {!copy && (

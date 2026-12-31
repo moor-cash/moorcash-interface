@@ -19,8 +19,9 @@ import {
 import { untilAnswered } from '../lib/keepAsking';
 import { poolChain } from '../lib/poolChains';
 import { useRegistry } from '../lib/registry';
+import { swapRelayFees } from '../lib/split';
 import { plainSymbol } from '../lib/tokens';
-import type { OwnFee } from '../private/localPool';
+import type { LocalQuote, LocalSwapPlan, OwnFee } from '../private/localPool';
 
 /**
  * Who submits one private action, as it applies now; see useRelay. The relayer is always paid in the chain's native
@@ -160,6 +161,58 @@ export function relayerPart(
     token: ownFee ? ownFee.token : relay.native,
     ...(relay.auto && !relay.order && { from: relay.feeFrom * each + once }),
   };
+}
+
+/**
+ * What the relayers of a swap take and in which coin. The swap's own fee comes out of the coin sold where the quote says
+ * so, and is otherwise the native coin's, paid by the route or by a private note. `inNative` is what such a note needs.
+ */
+export function swapFeeParts({
+  relay,
+  relayFee,
+  from,
+  quote,
+  plan,
+}: {
+  relay: Relay;
+  relayFee: number;
+  from: Symbol;
+  quote: LocalQuote | null;
+  plan: LocalSwapPlan | null;
+}): {
+  swap: RelayerPart;
+  /** Combining notes before the swap, where that is paid in the coin sold. */
+  merges: RelayerPart | null;
+  /** The private sends after a swap that paid its own fee in the coin sold. */
+  later: RelayerPart | null;
+  inNative: number;
+} {
+  const inSold = (fee: OwnFee) => relayerPart(relay, 0, { fee, token: from, plannedFee: relayFee });
+  const { ownFee = null, merges = 0, followUpSends = 0, accountFee = 0 } = plan ?? {};
+  const taken = quote?.relayerTakes;
+  const combined = ownFee && merges > 0 ? inSold(ownFee) : null;
+  if (taken !== undefined)
+    return {
+      swap: inSold({ fromPaid: taken, onTop: 0 }),
+      merges: combined,
+      later: followUpSends > 0 ? relayerPart(relay, followUpSends) : null,
+      inNative: 0,
+    };
+  // Every transaction pays its relayer: merges first, the swap, then one follow-up send per three extra addresses.
+  const transactions = merges + 1 + followUpSends;
+  return {
+    swap: relayerPart(relay, transactions - (ownFee ? merges : 0), null, accountFee),
+    merges: combined,
+    later: null,
+    inNative: plan?.inRoute ? 0 : swapRelayFees(relayFee, transactions) + accountFee,
+  };
+}
+
+/** The same for the history, which keeps one figure: what went to relayers in the coin that paid for the swap itself. */
+export function swapFeePaid(asked: Parameters<typeof swapFeeParts>[0]): RelayerPart {
+  const { swap, merges, later } = swapFeeParts(asked);
+  const same = [swap, merges, later].filter((part) => part?.token === swap.token);
+  return { amount: same.reduce((sum, part) => sum + part!.amount, 0), token: swap.token };
 }
 
 const noRelayReason = ({ fallback, native }: Relay) =>

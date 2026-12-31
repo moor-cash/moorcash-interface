@@ -40,6 +40,15 @@ const described = ({ program, address, ...said }: FoundToken): CustomToken =>
     ? describeSolanaToken({ ...said, address: address as Address, program })
     : describeToken({ ...said, address });
 
+const REFUSED: Record<NonNullable<FoundToken['refused']>, (symbol: string) => string> = {
+  thin: (symbol) =>
+    `${symbol} doesn’t have enough liquidity to swap here. A $1,000 trade would lose more than 5%.`,
+  'keeps-part': (symbol) =>
+    `${symbol} keeps part of every transfer for its issuer, so it can’t be swapped here.`,
+  scaled: (symbol) =>
+    `Moor can’t hold ${symbol} yet. Its issuer can change how much every holder’s balance shows, so the amount here would be wrong.`,
+};
+
 /** The token at a pasted contract address, on every network that has one there. Remount it for a new address. */
 export function PastedToken({
   address,
@@ -75,9 +84,9 @@ export function PastedToken({
   });
   // One the list has already stays reachable: whoever holds it may want to sell it.
   const isRefused = ({ id, token }: (typeof all)[number]) =>
-    !!token.isThin && !customTokenAt(id, token.address);
+    !!token.refused && !customTokenAt(id, token.address);
   const hits = all.filter((hit) => !isRefused(hit));
-  const thin = all.find(isRefused);
+  const refused = all.find(isRefused)?.token;
   const waiting = networks.some((id) => answers[id] === undefined);
   const unread = networks.filter((id) => answers[id] === 'unread');
   const one = networks.length === 1 ? chainOf(networks[0]!).name : null;
@@ -91,12 +100,10 @@ export function PastedToken({
             {one ? `Reading the contract on ${one}…` : `Looking on ${networks.length} networks…`}
           </p>
         )}
-        {state === 'none' && thin && (
-          <p className="tpick__none">
-            {`${described(thin.token).symbol} doesn’t have enough liquidity to swap here. A $1,000 trade would lose more than 5%.`}
-          </p>
+        {state === 'none' && refused?.refused && (
+          <p className="tpick__none">{REFUSED[refused.refused](described(refused).symbol)}</p>
         )}
-        {state === 'none' && !thin && (
+        {state === 'none' && !refused && (
           <p className="tpick__none">
             {unread.length
               ? `${names(unread)} didn’t answer, so this address couldn’t be checked there. Paste it again to retry.`
@@ -150,7 +157,10 @@ function Hit({
 }) {
   // The address of a token the list already has picks that row, so nothing is added twice.
   const listed = listedSymbolAt(network, token.address);
-  const known = listed ?? customTokenAt(network, token.address)?.label;
+  const added = listed ? null : customTokenAt(network, token.address);
+  const known = listed ?? added?.label;
+  // What a token says of itself is only shown cleaned, unless Moor checked it.
+  const shown = listed ? token : (added ?? described(token));
   return (
     <li>
       <button
@@ -158,16 +168,18 @@ function Hit({
         className="tpick__row"
         disabled={fixed || (!!known && known === taken)}
         onClick={() => {
-          if (known) return onPick(known, network);
-          const found = described(token);
-          onPick(found.label, network, found);
+          if (known) onPick(known, network);
+          else {
+            const found = described(token);
+            onPick(found.label, network, found);
+          }
         }}
         onKeyDown={onRowKey}
       >
-        <TokenOnChain symbol={known ?? token.symbol} size={40} chain={network} unlisted={!listed} />
+        <TokenOnChain symbol={known ?? shown.symbol} size={40} chain={network} unlisted={!listed} />
         <span className="tpick__text">
           <span className="tpick__sym">
-            <span>{token.name}</span>
+            <span>{shown.name}</span>
             {!listed && copiesListed(token) && (
               <DangerCircleBold
                 className="fakemark"
@@ -178,7 +190,7 @@ function Hit({
             )}
           </span>
           <span className="tpick__sub">
-            <span>{token.symbol}</span>
+            <span>{shown.symbol}</span>
             <span className="tpick__addr">{shortAddress(token.address)}</span>
           </span>
         </span>
