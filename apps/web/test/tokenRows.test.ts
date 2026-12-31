@@ -36,6 +36,7 @@ describe('how close a token is to a search', () => {
 describe('token button', () => {
   it('shows a short symbol whole and trims a long one', () => {
     expect(buttonSymbol('GOOGL')).toBe('GOOGL');
-    expect(buttonSymbol('LIMENIA')).toBe('LIMEN…');
+    expect(buttonSymbol('FARTCOIN')).toBe('FARTCOIN');
+    expect(buttonSymbol('AVERYLONGS')).toBe('AVERYLO…');
   });
 });

@@ -417,6 +417,15 @@ export function shortAmount(n: number) {
   return shown > 0 ? fmt(shown, places) : '<0.00000001';
 }
 
+/** A fee for reading, as short as `shortAmount` and rounded up, so nobody pays more than it says. */
+export function feeAmount(n: number) {
+  if (!(n > 0)) return '0';
+  const places = n >= 1 ? 2 : Math.min(8, 3 - Math.floor(Math.log10(n)));
+  const scale = 10 ** places;
+  // A whole number of steps can come out a hair above itself.
+  return fmt(Math.ceil(n * scale - 1e-6) / scale, places);
+}
+
 /** A holding in a list, where there is room for more digits: six places, or four significant figures of a small one. */
 export function heldAmount(n: number) {
   if (!(n > 0)) return '0';

@@ -194,9 +194,11 @@
 /* ---- Summary line under the panels, and the details it opens ---- */
 .tsum__row {
   display: flex;
+  /* A long rate and a fee in a coin without a price do not fit one line of a phone together. */
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 2px 12px;
   min-height: 34px;
   padding: 8px 16px 0;
   font-size: var(--fs-ui);

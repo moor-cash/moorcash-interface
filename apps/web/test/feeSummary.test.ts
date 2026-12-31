@@ -39,7 +39,9 @@ describe('feeSummary', () => {
         { amount: 0.15, token: 'USDG·5fc5' },
         { amount: 0.076885, token: 'USDG·5fc5' },
       ]),
-    ).toBe('Fee 0.226885 USDG');
+    ).toBe('Fee 0.2269 USDG');
+    // Never less than is taken, and short enough for a phone beside what arrives.
+    expect(feeSummary([{ amount: 10.972508, token: 'POPCAT·7GCi' }])).toBe('Fee 10.98 POPCAT');
     expect(feeSummary([{ amount: 0, token: 'ETH' }])).toBe('No fees');
   });
 });

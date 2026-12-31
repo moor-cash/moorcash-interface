@@ -33,6 +33,6 @@ export const shortAddress = (address: string) => {
   return `${a.slice(0, 6)}...${a.slice(-4)}`;
 };
 
-/** A symbol for the token button, which has room for six characters. */
+/** A symbol for the token button, which has room for eight characters beside the amount on a phone. */
 export const buttonSymbol = (symbol: string) =>
-  symbol.length > 6 ? `${symbol.slice(0, 5)}…` : symbol;
+  symbol.length > 8 ? `${symbol.slice(0, 7)}…` : symbol;
