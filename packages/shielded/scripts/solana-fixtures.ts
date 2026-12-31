@@ -270,7 +270,9 @@ async function build() {
   const { builder, scanner } = alice;
   const next = () => scanner.sync();
   await next();
-  const direct = (fee: bigint) => ({ relayerFee: fee, fromAmount: { direct: fee } });
+  // What a relayer sends names it, as the app has it, but for 08 and 11: those anybody may submit.
+  const submitter = relayer;
+  const direct = (fee: bigint) => ({ relayerFee: fee, fromAmount: { direct: fee }, submitter });
 
   const deposit = record(
     '01-deposit-sol',
@@ -340,7 +342,7 @@ async function build() {
       token: zeroAddress,
       amount: 20n * SOL,
       recipient,
-      relay: { relayerFee: 40_000n },
+      relay: { relayerFee: 40_000n, submitter },
     }),
     { submitter: 'relayer' },
   );
@@ -400,7 +402,7 @@ async function build() {
       token: usdc,
       amount: 50n * USDC,
       to: to(),
-      relay: { relayerFee: 40_000n },
+      relay: { relayerFee: 40_000n, submitter },
     }),
     { submitter: 'relayer' },
   );
