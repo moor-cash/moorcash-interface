@@ -15,6 +15,7 @@ import type { PayingWallet, SelfSenderOptions } from './selfSend';
 import { needGasMoney } from './gasMoney';
 import type { Progress } from './localPool';
 import { UnconfirmedError } from './refusals';
+import { ONE_CONFIRMATION } from '../lib/features';
 
 /** Time for a wallet to say what it can do. One that stays silent is asked in the ordinary way. */
 const ANSWER_MS = 2_000;
@@ -57,7 +58,7 @@ export async function sendsTogether(
   account: Address,
   chainId: number,
 ): Promise<boolean> {
-  if (silent.has(provider)) return false;
+  if (!ONE_CONFIRMATION || silent.has(provider)) return false;
   const asked = provider
     .request({ method: 'wallet_getCapabilities', params: [account, [toHex(chainId)]] })
     .then(

@@ -36,6 +36,8 @@ interface ImportMetaEnv {
   readonly VITE_MOOR_SOLANA_ORDERS_BASE?: string;
   readonly VITE_MOOR_SOLANA_ORDERS_BNB?: string;
   readonly VITE_MOOR_SOLANA_ORDERS_LOCAL?: string;
+  readonly VITE_MOOR_SOLANA_WALLETS?: string;
+  readonly VITE_MOOR_ONE_CONFIRMATION?: string;
   /** The pool on Solana (ADR-0068): 32-byte addresses in hex. Unset, the app has no Solana. */
   readonly VITE_MOOR_SOLANA_PROGRAM?: string;
   readonly VITE_MOOR_SOLANA_POOL?: string;
