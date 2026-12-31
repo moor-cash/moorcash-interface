@@ -270,7 +270,10 @@ export const transactEnvelope = (
   data: concatBytes(u8(swap ? TAG.swapEnvelope : TAG.transactEnvelope), sha256(envelope.payload)),
 });
 
-export const advance = (pool: PoolAccounts, maxHashes: number): Instruction => ({
+export const advance = (
+  pool: { ref: Pick<PoolRef, 'program' | 'tree'> },
+  maxHashes: number,
+): Instruction => ({
   program: pool.ref.program,
   accounts: [write(pool.ref.tree)],
   data: Uint8Array.of(TAG.advance, maxHashes),

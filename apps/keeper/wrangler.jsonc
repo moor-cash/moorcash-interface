@@ -1,0 +1,19 @@
+// The second machine that keeps the Moor Pool on Solana moving, next to Moor's relayer (ADR-0068).
+//   node scripts/new-key.mjs     once: makes its wallet, whose key goes straight to Cloudflare. Then send it 0.05 SOL
+//   npx wrangler deploy
+{
+  "name": "moor-keeper",
+  "main": "./src/worker.ts",
+  "compatibility_date": "2026-12-01",
+  // No route and no address: nobody can call it, only its clock does.
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": { "enabled": false },
+  "triggers": { "crons": ["* * * * *"] },
+  "vars": {
+    "NODES": "https://solana-rpc.publicnode.com,https://solana-rpc.blockreq.com/v1/rpc/public,https://api.mainnet-beta.solana.com",
+    // Filled in once the pool on Solana is deployed. Until then it does nothing.
+    "PROGRAM": "",
+    "TREE": "",
+  },
+}

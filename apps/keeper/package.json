@@ -1,0 +1,24 @@
+{
+  "name": "@moor/keeper",
+  "version": "0.0.0",
+  "private": true,
+  "license": "GPL-3.0-only",
+  "description": "A Cloudflare Worker that moves the tree of the Moor Pool on Solana forward when no relayer does.",
+  "type": "module",
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.runtime.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@moor/shielded": "workspace:*",
+    "@scure/base": "^1.2.6"
+  },
+  "devDependencies": {
+    "@moor/config": "workspace:*",
+    "@types/node": "^24.0.0",
+    "eslint": "^10.16.0",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.2"
+  }
+}
