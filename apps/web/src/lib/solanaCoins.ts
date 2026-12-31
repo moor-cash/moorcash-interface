@@ -7,6 +7,7 @@ import {
   readSwapMint,
   readTokenName,
   solanaRpc,
+  type HeldAccount,
   type ReadAccounts,
   type SolanaAddress,
 } from '@moor/shielded/solana';
@@ -16,12 +17,20 @@ import type { FoundToken } from './tokenLookup';
 
 type Coin = FoundToken & { address: SolanaAddress; program: SolanaAddress };
 
-/** What the network itself says of a coin. Null when there is none at the address. */
-export async function readCoin(
+/** What the network itself says of coins, all in one request. Null for an address where there is none. */
+export async function readCoins(
   rpc: { accounts: ReadAccounts },
+  mints: readonly SolanaAddress[],
+): Promise<(Coin | null)[]> {
+  const accounts = await rpc.accounts(mints.flatMap((mint) => [mint, nameAddress(mint)]));
+  return mints.map((mint, i) => coinIn(mint, accounts[2 * i] ?? null, accounts[2 * i + 1] ?? null));
+}
+
+function coinIn(
   mint: SolanaAddress,
-): Promise<Coin | null> {
-  const [account = null, beside = null] = await rpc.accounts([mint, nameAddress(mint)]);
+  account: HeldAccount | null,
+  beside: HeldAccount | null,
+): Coin | null {
   const read = readSwapMint(mint, account);
   if (!account || !read) return null;
   const { symbol, name } = readTokenName(mint, account, beside) ?? { symbol: 'TOKEN', name: '' };
@@ -55,7 +64,7 @@ export async function lookUpCoin(address: string): Promise<FoundToken | null> {
     return { address: mint, symbol, name, decimals };
   }
   const rpc = solanaRpc(SOLANA_CHAIN.rpcs);
-  const coin = await readCoin(rpc, mint);
+  const [coin = null] = await readCoins(rpc, [mint]);
   if (!coin || coin.refused) return coin;
   const usdc = SOLANA_CHAIN.tokens[0]!;
   const { pools } = await coinOffer(mint);

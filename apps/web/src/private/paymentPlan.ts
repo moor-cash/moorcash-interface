@@ -60,6 +60,7 @@ export function paymentPlanner<Source extends FeeFromAmount>({
     fee: bigint,
     extra = NO_ACCOUNT_FEE,
   ): PaymentPlan => {
+    if (amount <= 0n) throw new NotPossibleError('Enter a larger amount');
     const plan = (relay?: FeeLaneTerms) => {
       const params = { token: tokenAddress(token), amount, ...(relay && { relay }) };
       return kind === 'send' ? builder.planSend(params) : builder.planWithdraw(params);

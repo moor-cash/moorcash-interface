@@ -105,6 +105,8 @@ export function drawRelay(relay: Relay): Relay {
 
 /** How often an open form prices the relayer fee in its token again. */
 const FEE_REPRICE_MS = 30_000;
+/** And when nobody told it. */
+const FEE_AGAIN_MS = 5_000;
 
 /**
  * Prices the relayer fee in the tokens a form moves, so its plan can take the fee out of the amount. True while the
@@ -122,14 +124,14 @@ export function useFeePricing(relayFee: number, ...tokens: Symbol[]): boolean {
     let again: number | undefined;
     const [fee, ...of] = key.split(',');
     // The next price is asked for only once this one is in: a slow network would otherwise never settle.
-    const settle = () => {
+    const settleFor = (ms: number) => () => {
       if (!live) return;
       setPriced({ pool: localPool, key });
-      again = window.setTimeout(() => setTick((t) => t + 1), FEE_REPRICE_MS);
+      again = window.setTimeout(() => setTick((t) => t + 1), ms);
     };
     untilAnswered(() => localPool.priceRelayFee(Number(fee), ...of), { wanted: () => live }).then(
-      settle,
-      settle,
+      settleFor(FEE_REPRICE_MS),
+      settleFor(FEE_AGAIN_MS),
     );
     return () => {
       live = false;

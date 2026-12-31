@@ -40,6 +40,25 @@ describe('tokens added by address', () => {
     expect(cleanSymbol('AVERYLONGSYMBOLNAME')).toBe('AVERYLONGS');
   });
 
+  it('keeps what another tab added meanwhile', () => {
+    const entry = (label: string, address: `0x${string}`) => ({
+      ...{ label, symbol: label.split('·')[0]!, name: label, address, decimals: 18 },
+    });
+    addCustomToken('robinhood', entry('AAPL·aF3D', AAPL));
+    const stored = JSON.parse(localStorage.getItem('moor:custom-tokens:v1')!) as object;
+    const theirs = JSON.stringify({ ...stored, robinhood: [entry('PONS·39dB', PONS)] });
+    localStorage.setItem('moor:custom-tokens:v1', theirs);
+    addCustomToken('robinhood', entry('WETH·0Bd7', WETH));
+    const labels = () => customTokens('robinhood').map((t) => t.label);
+    expect(labels().sort()).toEqual(['AAPL·aF3D', 'PONS·39dB', 'WETH·0Bd7']);
+
+    localStorage.setItem('moor:custom-tokens:v1', theirs.replaceAll('PONS', 'PONZ'));
+    window.dispatchEvent(new StorageEvent('storage', { key: 'moor:custom-tokens:v1' }));
+    expect(labels()).toHaveLength(3);
+    [AAPL, PONS, WETH].forEach((address) => removeCustomToken('robinhood', address));
+    expect(customTokens('robinhood')).toEqual([]);
+  });
+
   it('keeps one entry per address and looks it up by label', () => {
     const token = {
       label: 'AAPL·aF3D',

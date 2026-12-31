@@ -4,7 +4,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TokenSelect } from '../src/components/TokenSelect';
 import { tokenAddressText } from '../src/lib/addressText';
 import type { FoundToken } from '../src/lib/tokenLookup';
-import { addCustomToken, customTokens, removeCustomToken } from '../src/lib/tokens';
+import {
+  addCustomToken,
+  customTokens,
+  rememberChecked,
+  removeCustomToken,
+} from '../src/lib/tokens';
 
 /** A coin of Solana pasted into the token picker, where the private balance itself can hold it. */
 
@@ -145,6 +150,22 @@ describe('a coin of Solana pasted into the picker', () => {
     expect(check.textContent).not.toContain('issuer');
   });
 
+  it('is added again when only the word not to ask about it is left', async () => {
+    rememberChecked('solana', mint);
+    const dialog = paste(written);
+    fireEvent.click(await within(dialog).findByRole('button', { name: /Popcat/ }));
+    const label = `POPCAT·${written.slice(0, 4)}`;
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith(label));
+    expect(customTokens('solana').map((t) => t.label)).toEqual([label]);
+  });
+
+  it('offers no other network for an address only Solana has', async () => {
+    lookUpCoin.mockResolvedValue(null);
+    const dialog = paste(written);
+    await within(dialog).findByText(/No token at this address on Solana/);
+    expect(within(dialog).queryByRole('button', { name: 'Try another network' })).toBeNull();
+  });
+
   it('is found from another network too, and picking it goes to Solana', async () => {
     session.chain = 'robinhood';
     const dialog = paste(written);
@@ -158,10 +179,14 @@ describe('a coin of Solana pasted into the picker', () => {
     lookUpCoin.mockResolvedValue(null);
     const dialog = paste(written);
     expect(await within(dialog).findByText(/No token at this address on Solana/)).toBeDefined();
-    lookUpCoin.mockRejectedValue(new Error('down'));
+    lookUpCoin.mockRejectedValueOnce(new Error('down')).mockResolvedValue(coin());
     const other = tokenAddressText(`0x${'7e'.repeat(32)}`);
     paste(other, true);
-    expect(await within(dialog).findByText(/Solana didn’t answer/)).toBeDefined();
+    expect(await within(dialog).findByText(/couldn’t be checked on Solana just now/)).toBeDefined();
+    // It asks again by itself.
+    expect(
+      await within(dialog).findByRole('button', { name: /Popcat/ }, { timeout: 4_000 }),
+    ).toBeDefined();
   });
 
   it('picks SOL itself for the address of wrapped SOL, and adds nothing', async () => {

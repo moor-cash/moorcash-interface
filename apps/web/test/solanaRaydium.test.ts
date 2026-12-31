@@ -20,7 +20,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import recordings from '@moor/shielded/solana/recorded-pools/amm4';
 import { recordedPool, written, type Recording } from '@moor/shielded/solana/recorded-pools';
 import { solanaTestWallet } from '../src/dev/solanaTestWallet';
+import { unanswered } from '../src/lib/keepAsking';
 import { NO_SOLANA_ROUTE, TOO_LARGE } from '../src/lib/market';
+import { readSolanaBalances } from '../src/lib/solanaBalances';
+import { SOLANA_CHAIN } from '../src/lib/solanaChain';
 import { forgetCoins, loadSolanaRelayers } from '../src/lib/solanaRelayers';
 import {
   addCustomToken,
@@ -438,11 +441,125 @@ describe('a coin Moor does not list', () => {
     };
     const later = await holding('1', undefined, others);
     expect(customTokens('solana')).toEqual([]);
+    // Nothing is said to be complete meanwhile.
+    expect(later.readingOlder()).toBe(true);
     down = false;
     expect(await later.watch()).toBe(true);
+    expect(later.readingOlder()).toBe(false);
     const [{ label } = coin] = customTokens('solana');
     expect(later.balances()[label]).toBeCloseTo(4.9925, 6);
     expect(await later.watch()).toBe(false);
+  });
+
+  it('stays in the history of a new browser once all of it is gone', async () => {
+    addCustomToken('solana', coin);
+    const pool = await holding('5', undefined, others);
+    await pool.deposits.deposit(LABEL, '5', progress);
+    await pool.sync();
+    await pool.withdraw(PAYER, LABEL, String(pool.balances()[LABEL]), progress, null);
+    await pool.sync();
+    expect(pool.balances()[LABEL]).toBe(0);
+    const moves = pool.transfers().length;
+    pool.close();
+    removeCustomToken('solana', RAY.mint);
+
+    const later = await holding('1', undefined, others);
+    expect(later.transfers().length).toBe(moves + 1);
+  });
+
+  it('is looked up along with every other coin of the pool, so nobody learns which one is held', async () => {
+    addCustomToken('solana', coin);
+    const pool = await holding('1', undefined, others);
+    await pool.deposits.deposit(LABEL, '5', progress);
+    await pool.deposits.deposit('WIF', '5', progress);
+    await pool.sync();
+    pool.close();
+    removeCustomToken('solana', RAY.mint);
+
+    const asked: string[][] = [];
+    chain.change = (method, params, honest) => {
+      if (method === 'getMultipleAccounts') asked.push(params[0] as unknown as string[]);
+      return honest();
+    };
+    await holding(
+      '1',
+      undefined,
+      others.filter((t) => t.symbol !== 'WIF'),
+    );
+    const naming = asked.filter((addresses) => addresses.includes(RAY.base58));
+    expect(naming).toHaveLength(1);
+    expect(naming[0]).toContain(tokenOf('WIF').base58);
+  });
+
+  it('found in a private balance, is not asked for in the wallet until it is used there', async () => {
+    addCustomToken('solana', coin);
+    const pool = await holding('1', undefined, others);
+    await pool.deposits.deposit(LABEL, '5', progress);
+    await pool.sync();
+    pool.close();
+    removeCustomToken('solana', RAY.mint);
+    const later = await holding('1', undefined, others);
+    const inWallet = toBase58(tokenAccountOf(fromBase58(PAYER), RAY.mint, RAY.tokenProgram));
+    const isAsked = async () => {
+      let found = false;
+      chain.change = (_method, params, honest) => {
+        found ||= JSON.stringify(params).includes(inWallet);
+        return honest();
+      };
+      const listed = SOLANA_CHAIN!.tokens;
+      Object.assign(SOLANA_CHAIN!, { tokens: others });
+      await readSolanaBalances(PAYER);
+      Object.assign(SOLANA_CHAIN!, { tokens: listed });
+      return found;
+    };
+    const [{ label } = coin] = customTokens('solana');
+    expect(await isAsked()).toBe(false);
+    await later.withdraw(PAYER, label, '1', progress, relay);
+    expect(await isAsked()).toBe(true);
+  });
+
+  it('leaves nothing behind when all of it is taken out', async () => {
+    addCustomToken('solana', coin);
+    const pool = await holding('10', undefined, others);
+    for (const amount of ['5', '6', '7', '8', '9'])
+      await pool.deposits.deposit(LABEL, amount, progress);
+    await pool.sync();
+    await pool.priceRelayFee(0.002500464, LABEL);
+    const whole = pool.balances()[LABEL]!;
+    // The wallet pays the network itself, and a send is paid from private SOL.
+    expect(pool.spendable('withdraw', LABEL)).toBe(whole);
+    expect(pool.spendable('send', LABEL, 0.002500464)).toBe(whole);
+    const most = pool.spendable('withdraw', LABEL, 0.002500464);
+    const { merges, ownFee } = pool.planWithdraw(LABEL, String(most), 0.002500464, PAYER);
+    expect(merges).toBeGreaterThan(0);
+    expect(whole - most).toBeCloseTo(ownFee!.onTop, 6);
+  });
+
+  it('waits for the relayer’s fee rather than asking for SOL when that was not read', async () => {
+    addCustomToken('solana', coin);
+    const pool = await holding('0.001', undefined, others);
+    await pool.deposits.deposit(LABEL, '5', progress);
+    await pool.sync();
+    const { fetch } = globalThis;
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) =>
+      url.includes('/tokens/') ? Promise.reject(new TypeError('down')) : fetch(url, init),
+    );
+    await expect(pool.priceRelayFee(0.002500464, LABEL)).rejects.toThrow();
+    const plan = () => pool.planWithdraw(LABEL, '2', 0.002500464, PAYER);
+    expect(plan).toThrow('Waiting for the relayer’s fee');
+    // A price is asked for until somebody answers, like any other that a silent network leaves out.
+    const quoted = await pool.quoteSwap('SOL', LABEL, '0.0005').catch((e: unknown) => e);
+    expect(unanswered(quoted)).toBe(true);
+    vi.stubGlobal('fetch', fetch);
+    await pool.priceRelayFee(0.002500464, LABEL);
+    expect(plan().ownFee?.fromPaid).toBeGreaterThan(0);
+  });
+
+  it('says that an amount is too small when it is less than the smallest unit', async () => {
+    const pool = await holding('1', undefined, others);
+    expect(() => pool.planWithdraw('SOL', '0.00000000001', 0, PAYER)).toThrow(
+      'Enter a larger amount',
+    );
   });
 
   it('has no price where the relayer finds no pool, and none that a pool of something else gives', async () => {

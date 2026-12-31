@@ -11,6 +11,7 @@ import {
   tokenAssetId,
   workerNoteFinder,
   workerProver,
+  feePartOf,
   type DirectFee,
   type FeeLaneTerms,
   type Holds,
@@ -50,16 +51,18 @@ import {
   transactEnvelope,
   type PoolTransaction,
   type SolanaAddress,
+  type SolanaSource,
   type SwapRoute,
 } from '@moor/shielded/solana';
 import { swapFeeOf } from '@moor/circuits';
 import { bytesToHex, getAddress, hexToBytes, zeroAddress, type Hex } from 'viem';
-import { silentLine, untilAnswered } from '../lib/keepAsking';
+import { NoAnswerError, silentLine, untilAnswered } from '../lib/keepAsking';
 import { waitText } from '../lib/catchUp';
 import { NO_SOLANA_ROUTE, TOO_LARGE } from '../lib/market';
 import type { SolanaChain } from '../lib/solanaChain';
 import {
   coinOffer,
+  isCoinKnown,
   loadSolanaRelayers,
   solanaMiddles,
   solanaRelayers,
@@ -67,9 +70,9 @@ import {
   type SolanaRelayer,
 } from '../lib/solanaRelayers';
 import { isTooLarge, losesTooMuch, playMarket, raydiumMarket } from './solanaMarket';
-import { readCoin } from '../lib/solanaCoins';
+import { readCoins } from '../lib/solanaCoins';
 import { solanaWallet, type SolanaWallet } from '../lib/solanaWallet';
-import { addCustomToken, describeSolanaToken } from '../lib/tokens';
+import { addCustomToken, describeSolanaToken, markPublic } from '../lib/tokens';
 import { fromUnits, toUnits } from '../lib/units';
 import { accountHistory } from './accountHistory';
 import { aheadSlot } from './ahead';
@@ -130,6 +133,8 @@ const CLOCKS_MS = 60_000;
 const SIGNED_MS = 180_000;
 /** A relayer's node can have an envelope a moment before the one this page asks. */
 const ENVELOPE_LOOKS = 4;
+/** Coins looked up in one request, which is two accounts each and what every node answers at once. */
+const READ_TOGETHER = 25;
 
 /** A deposit checks one proof and takes the money; the notes are hashed later, by whoever sends `advance`. */
 const DEPOSIT_UNITS = 700_000;
@@ -567,7 +572,14 @@ export async function openSolanaPool(
         rpc,
         pool: accounts,
         tokens: chain.tokens,
-        poolsOf: async (mint) => (await coinOffer(mint)).pools,
+        // Without the relayer nobody says where such a coin trades, which is no answer rather than a no.
+        poolsOf: (mint) =>
+          coinOffer(mint).then(
+            ({ pools }) => pools,
+            (cause: unknown) => {
+              throw new NoAnswerError('No relayer says where this trades.', { cause });
+            },
+          ),
         middles: solanaMiddles,
       });
   /** The route of a swap, with the accounts its payload only counts. */
@@ -992,42 +1004,67 @@ export async function openSolanaPool(
       );
   };
 
-  /** Coins of notes that cannot be shown: no record names them, or no wallet shows the amount that moves. */
+  const isListed = (mint: SolanaAddress) =>
+    mint === zeroAddress || chain.tokens.some((t) => t.mint === mint);
+  /** Coins that cannot be shown: no record names them, or no wallet shows the amount that moves. */
   const unnameable = new Set<bigint>();
+  let whole: SolanaSource | undefined;
   /**
    * Somebody can pay in a coin this browser never heard of, and a note only carries a number made from the coin's address.
    * Every coin the pool took in is named in its records, so the one with that number is among them. It fails when a node
    * does not answer, and then has to be called again.
    */
   const nameCoins = async () => {
+    const idOf = (mint: SolanaAddress) => tokenAssetId(ref, mint);
+    /** Of all this account ever held or moved, so its history is complete too. */
     const unknown = () => {
       const { byAsset } = tokens();
-      const ids = scanner.notes().map((n) => n.note.assetId);
-      return new Set(ids.filter((id) => !byAsset.has(id) && !unnameable.has(id)));
+      const moved = new Set([
+        ...scanner.swaps().flatMap((s) => [s.tokenIn, s.tokenOut]),
+        ...scanner.transfers().map((t) => t.token),
+      ]);
+      const ids = new Set([
+        ...scanner.notes({ includeSpent: true }).map((n) => n.note.assetId),
+        ...scanner.sent().map((p) => p.assetId),
+        ...[...moved].map(idOf),
+      ]);
+      return new Set([...ids].filter((id) => !byAsset.has(id) && !unnameable.has(id)));
     };
     const lookIn = async (transactions: readonly PoolTransaction[]) => {
       const wanted = unknown();
+      const isWanted = (mint: SolanaAddress) => wanted.has(idOf(mint));
       const mints = new Set(
         transactions.flatMap(({ record: { mint, swap } }) => [
           mint,
           ...(swap ? [swap.mintOut] : []),
         ]),
       );
-      for (const mint of mints) {
-        const id = tokenAssetId(ref, mint);
-        if (!wanted.has(id)) continue;
-        const coin = await readCoin(rpc, mint);
-        if (coin && coin.refused !== 'scaled') addCustomToken('solana', describeSolanaToken(coin));
-        else unnameable.add(id);
-      }
+      const all = [...mints].filter((mint) => !isListed(mint));
+      const found = all.filter(isWanted);
+      if (found.length === 0) return;
+      // Others of the pool are read along with them, so the node does not learn which of all these somebody holds.
+      const others = all.filter((mint) => !isWanted(mint)).reverse();
+      const asked = [
+        ...found,
+        ...others.slice(0, Math.max(READ_TOGETHER - found.length, 0)),
+      ].sort();
+      const coins = await readCoins(rpc, asked);
+      asked.forEach((mint, i) => {
+        if (!isWanted(mint)) return;
+        const coin = coins[i];
+        if (coin && coin.refused !== 'scaled')
+          addCustomToken('solana', { ...describeSolanaToken(coin), isPrivate: true });
+        else unnameable.add(idOf(mint));
+      });
     };
     if (unknown().size > 0) await lookIn(source.transactions());
     if (unknown().size === 0) return;
     // It came in before the saved scan ends.
-    const whole = solanaSource(rpc, accounts, history);
+    whole ??= solanaSource(rpc, accounts, history);
     await whole.refresh();
     await lookIn(whole.transactions());
     unknown().forEach((id) => unnameable.add(id));
+    whole = undefined;
   };
   let isNamed = false;
   const nameNew = () =>
@@ -1044,7 +1081,15 @@ export async function openSolanaPool(
     amount: string,
     relayFee: number,
     to?: string,
-  ) => planned(() => termsNow(relayFee).plan(kind, token, spendUnits(token, amount), to));
+  ) => {
+    try {
+      return planned(() => termsNow(relayFee).plan(kind, token, spendUnits(token, amount), to));
+    } catch (e) {
+      const mint = tokenAddress(token);
+      if (!(e instanceof FeeNoteShort) || isListed(mint) || isCoinKnown(mint)) throw e;
+      throw new NotPossibleError('Waiting for the relayer’s fee', { cause: e });
+    }
+  };
 
   opened = true;
   onSilent = () => undefined;
@@ -1089,7 +1134,8 @@ export async function openSolanaPool(
     isCounted: (block: number) => counted.isCounted(BigInt(block)),
     isSettling: () => counted.moves(),
     scannedTo: () => Number(scanner.next) - 1,
-    readingOlder: () => scanner.unread > 0,
+    // A coin that has no name yet is not on screen either.
+    readingOlder: () => scanner.unread > 0 || !isNamed,
     head: async () => Number(await rpc.slot()),
     isClosed: () => closed,
     ...accountHistory({
@@ -1104,8 +1150,6 @@ export async function openSolanaPool(
     }),
     priceRelayFee: async (_fee, ...of) => {
       // What it asks in the listed ones it says by itself.
-      const isListed = (mint: SolanaAddress) =>
-        mint === zeroAddress || chain.tokens.some((t) => t.mint === mint);
       const others = of.map(tokenAddress).filter((mint) => !isListed(mint));
       await Promise.all(others.map(coinOffer));
     },
@@ -1113,12 +1157,24 @@ export async function openSolanaPool(
     spendable: (kind, token, relayFee = 0) => {
       if (!tokens().byLabel.has(token)) return 0;
       const balance = counted.balance(assetOf(token));
+      if (balance === 0n) return 0;
+      const terms = termsNow(relayFee);
+      const source = terms.feeIn(token);
+      const each = source ? feePartOf(lamports(relayFee), source) : 0n;
       const count = counted.notes().filter((n) => n.note.assetId === assetOf(token)).length;
-      const each = termsNow(relayFee).feeIn(token)?.direct ?? 0n;
-      const payers = BigInt(Math.max(count - 2, 0) + (kind === 'send' ? 1 : 0));
-      // The pool keeps 0.15% of what leaves it, the relayer's part included, so a little more than the fee is left.
-      const reserve = (each * payers * 1_002n) / 1_000n + payers;
-      return fromUnits(balance > reserve ? balance - reserve : 0n, decimalsOf(token));
+      const most = Math.max(count - 2, 0) + (kind === 'send' ? 1 : 0);
+      const less = (payers: number) => balance - each * BigInt(payers);
+      const isPossible = (amount: bigint) => {
+        try {
+          return terms.plan(kind === 'send' ? 'send' : 'withdraw', token, amount).merges <= most;
+        } catch {
+          return false;
+        }
+      };
+      let payers = 0;
+      while (payers < most && !isPossible(less(payers))) payers++;
+      const left = less(payers);
+      return fromUnits(left > 0n ? left : 0n, decimalsOf(token));
     },
     quoteSwap: async (from, to, amount, relayFee = 0): Promise<LocalQuote | null> => {
       const entered = spendUnits(from, amount);
@@ -1240,6 +1296,7 @@ export async function openSolanaPool(
       });
       const { tx, ...done } = await payOut(payment, progress, relay, way);
       const received = -tx.extData.extAmount - (tx.extData.feeFromAmount ?? 0n);
+      if (solanaWallet()?.address === to) markPublic('solana', tokenAddress(token));
       return { ...done, received: fromUnits(received, decimalsOf(token)) };
     },
     waitingWithdrawals: () => Promise.resolve([]),

@@ -93,6 +93,9 @@ async function askAbout(mint: SolanaAddress): Promise<SolanaCoin> {
   return coin;
 }
 
+/** Whether a relayer has said what it asks in a coin, or that it takes none of it. */
+export const isCoinKnown = (mint: SolanaAddress) => coins.has(mint);
+
 /** For tests: as if the page had just been opened. */
 export const forgetCoins = () => coins.clear();
 

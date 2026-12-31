@@ -4,6 +4,7 @@ import type { Address } from 'viem';
 
 import { chainOf, copiesListed, listedSymbolAt, type ChainId, type Symbol } from '../lib/market';
 import { shortAddress } from '../lib/tokenRows';
+import { keepAsking } from '../lib/keepAsking';
 import { lookupToken, type FoundToken } from '../lib/tokenLookup';
 import { customTokenAt, describeSolanaToken, describeToken, type CustomToken } from '../lib/tokens';
 import { AutoHeight } from './AutoHeight';
@@ -67,11 +68,13 @@ export function PastedToken({
   useEffect(() => {
     let live = true;
     for (const id of asked.split(',') as ChainId[]) {
-      void lookupToken(id, address, rpc)
-        .catch(() => 'unread' as const)
-        .then((answer) => {
-          if (live) setAnswers((all) => ({ ...all, [id]: answer }));
-        });
+      const say = (answer: Answers[ChainId]) => {
+        if (live) setAnswers((all) => ({ ...all, [id]: answer }));
+      };
+      void keepAsking(() => lookupToken(id, address, rpc).then(say), {
+        wanted: () => live,
+        onMiss: () => say('unread'),
+      });
     }
     return () => {
       live = false;
@@ -89,6 +92,7 @@ export function PastedToken({
   const refused = all.find(isRefused)?.token;
   const waiting = networks.some((id) => answers[id] === undefined);
   const unread = networks.filter((id) => answers[id] === 'unread');
+  const isOnlyOnSolana = networks.length === 1 && networks[0] === 'solana';
   const one = networks.length === 1 ? chainOf(networks[0]!).name : null;
   const state = hits.length ? 'found' : waiting ? 'loading' : 'none';
 
@@ -106,9 +110,9 @@ export function PastedToken({
         {state === 'none' && !refused && (
           <p className="tpick__none">
             {unread.length
-              ? `${names(unread)} didn’t answer, so this address couldn’t be checked there. Paste it again to retry.`
+              ? `This address couldn’t be checked on ${names(unread)} just now. Trying again…`
               : `No token at this address on ${one ?? 'any network Moor supports'}.`}{' '}
-            {one && (
+            {one && !isOnlyOnSolana && (
               <button type="button" className="tpick__link" onClick={onChooseNetwork}>
                 Try another network
               </button>

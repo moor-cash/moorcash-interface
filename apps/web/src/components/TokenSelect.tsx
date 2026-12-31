@@ -46,6 +46,7 @@ import { isAddress } from '../lib/tokenLookup';
 import { useFreshVolumes } from '../lib/tokenVolumes';
 import {
   addCustomToken,
+  markPublic,
   customToken,
   isChecked,
   plainSymbol,
@@ -233,10 +234,11 @@ const TokenSelectView = memo(function TokenSelectView({
   const pick = useCallback(
     (s: Symbol, on: ChainId, found?: CustomToken) => {
       const unlisted = found ?? customToken(s);
+      if (unlisted && held === 'wallet') markPublic(on, unlisted.address);
       if (unlisted && !isChecked(on, unlisted.address)) setAsked({ token: unlisted, chain: on });
-      else commit(s, on);
+      else commit(found ? addCustomToken(on, found).label : s, on);
     },
-    [commit, setAsked],
+    [commit, held, setAsked],
   );
 
   return (

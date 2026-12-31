@@ -24,6 +24,11 @@ export type CustomToken = {
   /** On Solana: what its issuer could do to every holder when it was added. */
   canFreeze?: boolean;
   canTakeBack?: boolean;
+  /**
+   * On Solana: found in a private balance and not used by a wallet here yet. Asking for the wallet's own account of it
+   * would tell a node that the two belong to one person.
+   */
+  isPrivate?: boolean;
 };
 
 const KEY = 'moor:custom-tokens:v1';
@@ -68,6 +73,26 @@ function isCustomToken(t: unknown, onSolana: boolean): t is CustomToken {
   );
 }
 
+/** What is stored, which another tab may have added to, and what only this one knows. */
+function withStored(): Saved {
+  const stored = load();
+  const chains = new Set([...Object.keys(stored), ...Object.keys(saved)] as ChainId[]);
+  return Object.fromEntries(
+    [...chains].map((chain) => {
+      const mine = customTokens(chain);
+      const isMine = (t: CustomToken) =>
+        mine.some((m) => m.address.toLowerCase() === t.address.toLowerCase());
+      return [chain, [...mine, ...(stored[chain] ?? []).filter((t) => !isMine(t))]];
+    }),
+  );
+}
+
+window.addEventListener('storage', ({ key }) => {
+  if (key !== KEY) return;
+  saved = withStored();
+  listeners.forEach((l) => l());
+});
+
 function persist() {
   try {
     localStorage.setItem(KEY, JSON.stringify(saved));
@@ -107,6 +132,7 @@ function withOwnLabel(token: CustomToken): CustomToken {
 
 /** Adds the token unless its address is already there; returns the stored entry either way. */
 export function addCustomToken(chain: ChainId, token: CustomToken): CustomToken {
+  saved = withStored();
   const existing = customTokenAt(chain, token.address);
   if (existing) return existing;
   const added = withOwnLabel(token);
@@ -115,7 +141,19 @@ export function addCustomToken(chain: ChainId, token: CustomToken): CustomToken 
   return added;
 }
 
+/** Says that a wallet is about to use a token here, so there is nothing left to keep from the node about it. */
+export function markPublic(chain: ChainId, address: string) {
+  if (!customTokenAt(chain, address)?.isPrivate) return;
+  const isIt = (t: CustomToken) => t.address.toLowerCase() === address.toLowerCase();
+  saved = {
+    ...saved,
+    [chain]: customTokens(chain).map((t) => (isIt(t) ? { ...t, isPrivate: false } : t)),
+  };
+  persist();
+}
+
 export function removeCustomToken(chain: ChainId, address: string) {
+  saved = withStored();
   saved = {
     ...saved,
     [chain]: customTokens(chain).filter((t) => t.address.toLowerCase() !== address.toLowerCase()),

@@ -15,7 +15,7 @@ export async function readSolanaBalances(
   const tokens = [
     ...listed.map((t) => ({ ...t, label: t.symbol })),
     ...customTokens('solana')
-      .filter((t) => !listed.some(({ mint }) => mint === t.address))
+      .filter((t) => !t.isPrivate && !listed.some(({ mint }) => mint === t.address))
       .map((t) => ({ ...t, mint: t.address, tokenProgram: t.program! })),
   ];
   const rpc = solanaRpc(rpcs);
