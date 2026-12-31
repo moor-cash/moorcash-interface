@@ -180,21 +180,56 @@ export function rpcChainId(url: string) {
   return id;
 }
 
+const SERVES_KEY = 'moor.nodeServes';
+
+const remembered = (url: string) => {
+  try {
+    const kept = JSON.parse(localStorage.getItem(SERVES_KEY) ?? 'null') as {
+      url: string;
+      id: number;
+    } | null;
+    return kept?.url === url ? kept.id : null;
+  } catch {
+    return null;
+  }
+};
+
+/** The chain of the user's own node, which is known from an earlier visit while the node is out of reach. */
+async function servedBy(url: string) {
+  try {
+    const id = await rpcChainId(url);
+    try {
+      localStorage.setItem(SERVES_KEY, JSON.stringify({ url, id }));
+    } catch {
+      // Without storage only a node that answers is known.
+    }
+    return id;
+  } catch (error) {
+    const id = remembered(url);
+    if (id === null) throw error;
+    return id;
+  }
+}
+
 /**
  * The RPC to use for a chain. A custom RPC serves only the chain it reports, so a Base node never answers
- * for Ethereum. If it can't be reached it is still used: the call then fails openly instead of quietly
+ * for Ethereum. If it was never reached it is still used: the call then fails openly instead of quietly
  * going to a public RPC the user chose to avoid.
  */
 export async function rpcFor(chain: ChainId, override?: string) {
   const net = NETWORKS[chain];
   if (!override) return net.rpc;
-  const served = await rpcChainId(override).catch(() => net.chainId);
+  const served = await servedBy(override).catch(() => net.chainId);
   return served === net.chainId ? override : net.rpc;
 }
 
-/** Solana as it is read: through the public nodes, or through the user's own alone when that is one of Solana's. */
+/**
+ * Solana as it is read: through the public nodes, or through the user's own alone when that is one of Solana's. It
+ * fails for a node that was never reached, to be asked again: most nodes serve another chain, and one of those would
+ * leave Solana without any.
+ */
 export async function solanaFor(override?: string): Promise<SolanaChain | null> {
-  if (!SOLANA_CHAIN || !override || (await rpcFor('solana', override)) !== override)
+  if (!SOLANA_CHAIN || !override || (await servedBy(override)) !== SOLANA_CHAIN.chainId)
     return SOLANA_CHAIN;
   return { ...SOLANA_CHAIN, rpcs: [override], archive: null, isOwnNode: true };
 }

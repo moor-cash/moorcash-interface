@@ -25,6 +25,18 @@ describe('custom RPC', () => {
     expect(await rpcFor('ethereum', 'https://base.example')).toBe(NETWORKS.ethereum.rpc);
   });
 
+  it('is still known for its chain on a later visit, when it is out of reach', async () => {
+    stubChainId({ 'https://slow-base.example': 8453 });
+    await rpcFor('base', 'https://slow-base.example');
+    vi.resetModules();
+    vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Failed to fetch')));
+    const { rpcFor: later } = await import('../src/lib/onchain');
+    expect(await later('ethereum', 'https://slow-base.example')).toBe(NETWORKS.ethereum.rpc);
+    expect(await later('base', 'https://slow-base.example')).toBe('https://slow-base.example');
+    // One it never reached is asked all the same: that fails for all to see.
+    expect(await later('ethereum', 'https://new.example')).toBe('https://new.example');
+  });
+
   it('uses the public RPC when none is set', async () => {
     expect(await rpcFor('bnb')).toBe(NETWORKS.bnb.rpc);
   });

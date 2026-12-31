@@ -56,7 +56,7 @@ The older part of the pool's history on Robinhood Chain comes with the app, so t
 
 While no node answers, the app keeps asking and carries on by itself when one does. If the connection drops right after your wallet sends a transaction, the app waits to learn whether it went through, so don't send it again.
 
-You can replace any default RPC with your own `https://` node in Settings. The app then reads everything new on that chain from yours and asks no second node and no server of Moor's for it. A relayer is still asked for its fee. On Solana, use a node that keeps every transaction since the pool opened. With one that keeps a day of them, a balance cannot open in a browser that has not read the pool before.
+You can replace any default RPC with your own `https://` node in Settings. The app then reads everything new on that chain from yours and asks no second node and no server of Moor's for it. A relayer is still asked for its fee. On Solana, use a node that keeps every transaction since the pool opened. With one that keeps a day of them, a balance opens only in a browser that has read the pool within the last day.
 
 ## One pool per chain
 

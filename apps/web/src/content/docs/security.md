@@ -11,7 +11,7 @@ updated: 2026-12-31
 
 ## Where things stand
 
-Moor is live on Robinhood Chain, Base, Ethereum and BNB Chain.
+Moor is live on Robinhood Chain, Base, Ethereum, BNB Chain and Solana.
 
 - **The trusted setup ceremony.** Groth16 proofs need a one-time setup for Moor's circuit. That setup was a public [ceremony](/ceremony), which finished in December 2026. The pool runs on its result.
 - **No independent review yet.** Moor opened before an independent cryptographic review of the circuit, the contracts and the wallet code. The review is still to come. Until then, a flaw nobody has found could lose funds, and nobody can step in. Only put in what you can afford to lose.

@@ -28,6 +28,12 @@ describe('passages that depend on the build', () => {
     expect(passagesFor(source, EVERYTHING)).not.toContain('<!--');
   });
 
+  it.each(Object.entries(sources))('%s leaves no chain out of where Moor is live', (_, source) => {
+    for (const [sentence] of source.matchAll(/\b(?:live|runs) on [^.]*Robinhood Chain,[^.]*\./g))
+      for (const chain of ['Base', 'Ethereum', 'BNB Chain', 'Solana'])
+        expect(sentence).toContain(chain);
+  });
+
   it('say who carries a swap to Solana wherever that matters', () => {
     const naming = Object.keys(sources).filter((path) =>
       passagesFor(sources[path]!, EVERYTHING).includes('deBridge'),

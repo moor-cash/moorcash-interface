@@ -181,6 +181,7 @@ export function solanaRpc(
       let asked = 0;
       let failed = 0;
       let behind: SolanaRpcError | undefined;
+      let notTaken = 0;
       let timer: ReturnType<typeof setTimeout> | undefined;
       const askNext = () => {
         clearTimeout(timer);
@@ -207,12 +208,17 @@ export function solanaRpc(
               else if (isAnswer(method, error)) {
                 clearTimeout(timer);
                 return reject(error);
-              }
+              } else if (error.code === INVALID_PARAMS) notTaken++;
             } else {
               lost?.();
             }
+            // What not one of them takes is wrong in itself, and asking again changes nothing.
             if (++failed === nodes.length)
-              reject(behind ?? new SolanaNodeError(`${method}: no node answers`, { cause: error }));
+              reject(
+                notTaken === nodes.length
+                  ? error
+                  : (behind ?? new SolanaNodeError(`${method}: no node answers`, { cause: error })),
+              );
             else if (failed === asked) askNext();
           },
         );

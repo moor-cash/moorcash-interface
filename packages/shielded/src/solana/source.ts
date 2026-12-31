@@ -197,10 +197,13 @@ export function solanaSource(
   }
 
   /** Nodes are not equally far, also those behind one address: what one lacks it mostly has a moment later. */
-  const behind = (message: string, reached = leaves()) => {
+  const fellBehind = (reached = leaves()) => {
     if (behindSince === undefined || reached > farthest) behindSince = Date.now();
     farthest = Math.max(farthest, reached);
-    const isLasting = Date.now() - behindSince >= CATCH_UP_MS;
+    return behindSince;
+  };
+  const behind = (message: string, reached?: number) => {
+    const isLasting = Date.now() - fellBehind(reached) >= CATCH_UP_MS;
     return isLasting ? new ScanIntegrityError(message) : new SolanaNodeError(message);
   };
 
@@ -242,10 +245,12 @@ export function solanaSource(
       next += got;
       if (missing === -1) continue;
       const refusal = answers[missing]!;
-      if (got === 0)
-        throw refusal.status === 'rejected'
-          ? refusal.reason
-          : new SolanaNodeError(`getTransaction: the node does not have ${part[0]}`);
+      if (got === 0) {
+        if (refusal.status === 'rejected') throw refusal.reason;
+        // Some go on listing what they have thrown away.
+        fellBehind();
+        throw new SolanaNodeError(`getTransaction: the node does not have ${part[0]}`);
+      }
       await new Promise((rested) => setTimeout(rested, REST_MS));
     }
   }

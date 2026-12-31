@@ -9,12 +9,12 @@ updated: 2026-12-31
 
 # How to use Moor
 
-> Moor is live on Robinhood Chain, Base, Ethereum and BNB Chain, at https://moor.cash.
+> Moor is live on Robinhood Chain, Base, Ethereum, BNB Chain and Solana, at https://moor.cash.
 
 ## What you need
 
-- A browser wallet extension such as MetaMask, Rabby or Coinbase Wallet.
-- Some of the chain's native coin (ETH, or BNB on BNB Chain) for gas.
+- A browser wallet extension such as MetaMask, Rabby or Coinbase Wallet, or Phantom for Solana.
+- Some of the chain's native coin for gas: ETH, BNB on BNB Chain or SOL on Solana.
 - The tokens you want to make private.
 
 ## 1. Connect and unlock
@@ -64,7 +64,7 @@ If the address has a username, a line under the field says who you are sending t
 
 <!-- end -->
 
-Private Send only takes Moor addresses. To pay an ordinary 0x wallet, use Withdraw.
+Private Send only takes Moor addresses. To pay an ordinary wallet, use Withdraw.
 
 ## 5. Private Swap
 
@@ -94,7 +94,7 @@ Moor's relayer sends your withdrawal, so your own wallet does not show as the se
 
 The amount, the token and the wallet that gets the money are still public. These habits make it harder to tell which deposit the money came from:
 
-- **Use a new wallet and keep it apart.** Withdrawing to the wallet you deposited from joins the two ends, and so does moving funds between the two wallets later. The new wallet needs no ETH to receive, but it needs a little for gas (BNB on BNB Chain) once it sends something itself. Withdraw that from Moor too.
+- **Use a new wallet and keep it apart.** Withdrawing to the wallet you deposited from joins the two ends, and so does moving funds between the two wallets later. The new wallet needs no ETH to receive, but it needs a little for gas (BNB on BNB Chain, SOL on Solana) once it sends something itself. Withdraw that from Moor too.
 - **Wait a few days after a deposit or a swap.** That leaves time for other people to deposit and withdraw the same token. If few people use it, wait longer.
 - **Leave some behind.** Deposit 50 USDG and 49.925 lands in your private balance. Withdrawing exactly 49.925 points back to that deposit, while 20 could have come from any larger one. The relayer's fee does not blur the match, because the fee is public too. Max takes everything, so it is the easiest amount to match.
 - **Split a large amount.** Send the parts on different days, to different wallets. Parts that reach one wallet within minutes add up to one sum. Each part pays its own relayer fee.

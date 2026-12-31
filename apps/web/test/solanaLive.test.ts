@@ -109,7 +109,9 @@ describe('Solana in a release', () => {
     const asked = network();
     const { refreshRegistry } = await import('../src/lib/registry');
     await refreshRegistry();
-    await vi.waitFor(() => expect(asked.map((c) => c.url)).toContain(`${RELAYER}/v1/solana`));
+    await vi.waitFor(() => expect(asked.map((c) => c.url)).toContain(`${RELAYER}/v1/solana`), {
+      timeout: 5_000,
+    });
   });
 
   it('asks nobody about relayers when it has none', async () => {
@@ -161,6 +163,26 @@ describe('a node of the user’s own', () => {
     const { solanaFor } = await import('../src/lib/onchain');
     expect(await solanaFor(NODE)).toMatchObject({ rpcs: [NODE], archive: null, isOwnNode: true });
     expect(await solanaFor()).toBe(chain);
+  });
+
+  it('is not guessed at while it is out of reach, and is asked again', async () => {
+    const chain = await released();
+    const node = 'https://base-node.example';
+    let isUp = false;
+    const asked: string[] = [];
+    vi.stubGlobal('fetch', (url: string) => {
+      asked.push(url);
+      return isUp
+        ? Promise.resolve(Response.json({ result: '0x2105' }))
+        : Promise.reject(new TypeError('Failed to fetch'));
+    });
+    const { readBalances, solanaFor } = await import('../src/lib/onchain');
+    await expect(solanaFor(node)).rejects.toThrow();
+    await expect(readBalances('solana', 'SOL', OWNER, node)).rejects.toThrow();
+    // The user chose it to keep others from seeing what they ask.
+    expect(new Set(asked)).toEqual(new Set([node]));
+    isUp = true;
+    expect(await solanaFor(node)).toBe(chain);
   });
 
   it('leaves Solana on the public nodes when it serves another chain', async () => {

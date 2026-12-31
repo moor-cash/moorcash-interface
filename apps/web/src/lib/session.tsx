@@ -26,7 +26,7 @@ import {
 } from './market';
 import { alertOutside, arrivalText, watchPool, watchWallet } from './arrivals';
 import { startSeeing, useNewMoney } from './newMoney';
-import { keepAsking, untilAnswered } from './keepAsking';
+import { NoAnswerError, keepAsking, untilAnswered } from './keepAsking';
 import type { Move } from './portfolioHistory';
 import { shortHex } from './address';
 import { afterWork, holdWhile, keepPage } from './busy';
@@ -980,9 +980,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         const openSolana = async () => {
           const [{ openSolanaPool }, target] = await Promise.all([
             import('../private/solanaPool'),
-            solanaFor(settings.rpc || undefined),
+            keepAsking(() => solanaFor(settings.rpc || undefined), {
+              wanted,
+              onMiss: () => onStep('silent'),
+            }),
           ]);
-          return openSolanaPool(target!, opener, opening);
+          if (!target) throw new NoAnswerError('No node answered.');
+          return openSolanaPool(target, opener, opening);
         };
         const run = (async () => {
           const pool = await (SOLANA_CHAIN && id === 'solana' ? openSolana() : openEvm());

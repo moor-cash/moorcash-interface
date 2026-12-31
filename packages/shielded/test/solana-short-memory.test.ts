@@ -44,6 +44,17 @@ const forgetful =
     return answer({ result: result.filter((s) => recent.has(s.signature)) });
   };
 
+/** Lists every transaction, and has nothing to show for the older ones. */
+const hollow =
+  (node: FakeSolana, kept: number): typeof fetch =>
+  (url, init) => {
+    const { method, params } = asCall(init);
+    const isGone = !node.sent.slice(-kept).some((t) => t.signature === params[0]);
+    return method === 'getTransaction' && isGone
+      ? Promise.resolve(answer({ result: null }))
+      : node.fetch(url, init);
+  };
+
 /** One with everything, which answers `perSecond` questions for a transaction in a second. */
 function archiveOf(node: FakeSolana, perSecond = Infinity) {
   const asked: string[] = [];
@@ -87,15 +98,17 @@ async function openedOn(
   node: FakeSolana,
   {
     kept = Infinity,
+    as = forgetful,
     archive,
     ready,
   }: {
     kept?: number;
+    as?: typeof forgetful;
     archive?: ReturnType<typeof archiveOf>;
     ready?: SolanaSourceOptions['kept'];
   } = {},
 ) {
-  const fetch = kept === Infinity ? node.fetch : forgetful(node, kept);
+  const fetch = kept === Infinity ? node.fetch : as(node, kept);
   const source = solanaSource(solanaRpc('http://node', { fetch }), pool, {
     ...{ chain: LOCAL, domain: solanaDomain },
     ...(archive && { archive: archive.rpc }),
@@ -149,6 +162,13 @@ describe('a node that keeps only the last transactions', () => {
     const { source, scanner } = await openedOn(node, { kept: 4, archive });
     await expect(source.latestBlock()).rejects.toThrow(SolanaNodeError);
     expect(archive.asked).toEqual([]);
+    expect(await secondsUntilOpen(scanner, 20)).toBeLessThan(12);
+    expect(scanner.balance(solanaPool.feeAsset)).toBe(await whole());
+  });
+
+  it('is helped out just the same when it still lists what it has thrown away', async () => {
+    const node = await busyPool();
+    const { scanner } = await openedOn(node, { kept: 4, as: hollow, archive: archiveOf(node) });
     expect(await secondsUntilOpen(scanner, 20)).toBeLessThan(12);
     expect(scanner.balance(solanaPool.feeAsset)).toBe(await whole());
   });
