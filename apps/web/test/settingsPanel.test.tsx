@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as Session from '../src/lib/session';
 
 const session = {
+  openPools: [],
   connected: true,
   unlocked: true,
   chain: 'local',

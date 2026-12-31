@@ -1,7 +1,9 @@
 import { depositReserve, type PreparedTransaction } from '@moor/shielded';
 import {
+  BaseError,
   encodeFunctionData,
   erc20Abi,
+  ExecutionRevertedError,
   type Account,
   type Address,
   type Chain,
@@ -11,6 +13,7 @@ import {
   type WalletClient,
 } from 'viem';
 
+import { unanswered } from '../lib/keepAsking';
 import { landed } from '../lib/landed';
 import type { Eip1193 } from '../lib/onchain';
 import type { PoolChain } from '../lib/poolChains';
@@ -61,17 +64,22 @@ async function approvalsFor(
     .readContract({
       ...{ address: token, abi: erc20Abi, functionName: 'allowance', args: [owner, spender] },
     })
-    .catch(() => 0n);
+    .catch((e: unknown) => {
+      if (unanswered(e)) throw e;
+      return 0n;
+    });
   if (left === 0n) return [amount];
-  const refused = await patient
-    .call({ account: owner, to: token, data: approveData(spender, amount) })
-    .then(
-      () => false,
-      () => true,
-    );
-  if (!refused) return [amount];
-  return left >= amount ? [] : [0n, amount];
+  try {
+    await patient.call({ account: owner, to: token, data: approveData(spender, amount) });
+  } catch (e) {
+    if (unanswered(e)) throw e;
+    if (isRevert(e)) return left >= amount ? [] : [0n, amount];
+  }
+  return [amount];
 }
+
+const isRevert = (e: unknown) =>
+  e instanceof BaseError && !!e.walk((x) => x instanceof ExecutionRevertedError);
 
 const approveData = (spender: Address, amount: bigint) =>
   encodeFunctionData({ abi: erc20Abi, functionName: 'approve', args: [spender, amount] });
