@@ -1,7 +1,9 @@
 import { depositReserve, type PreparedTransaction } from '@moor/shielded';
 import {
   BaseError,
+  encodeFunctionData,
   erc20Abi,
+  ExecutionRevertedError,
   type Account,
   type Address,
   type Chain,
@@ -11,6 +13,7 @@ import {
   type WalletClient,
 } from 'viem';
 
+import { unanswered } from '../lib/keepAsking';
 import { landed } from '../lib/landed';
 import type { Eip1193 } from '../lib/onchain';
 import type { PoolChain } from '../lib/poolChains';
@@ -62,6 +65,42 @@ export interface SelfSenderOptions {
   onRefused: () => Promise<unknown>;
 }
 
+/**
+ * The approvals a deposit needs, in order: the exact amount, as a rule. Tether on Ethereum refuses that while an
+ * earlier approval is left, which is what a deposit given up halfway leaves behind, so there the old one is used when it
+ * is enough and cleared first when it is not.
+ */
+async function approvalsFor(
+  patient: PublicClient,
+  owner: Address,
+  token: Address,
+  spender: Address,
+  amount: bigint,
+): Promise<bigint[]> {
+  const left = await patient
+    .readContract({
+      ...{ address: token, abi: erc20Abi, functionName: 'allowance', args: [owner, spender] },
+    })
+    .catch((e: unknown) => {
+      if (unanswered(e)) throw e;
+      return 0n;
+    });
+  if (left === 0n) return [amount];
+  const approve = encodeFunctionData({
+    ...{ abi: erc20Abi, functionName: 'approve', args: [spender, amount] },
+  });
+  try {
+    await patient.call({ account: owner, to: token, data: approve });
+  } catch (e) {
+    if (unanswered(e)) throw e;
+    if (isRevert(e)) return left >= amount ? [] : [0n, amount];
+  }
+  return [amount];
+}
+
+const isRevert = (e: unknown) =>
+  e instanceof BaseError && !!e.walk((x) => x instanceof ExecutionRevertedError);
+
 /** Sends proved transactions from the connected wallet, which is then their public sender. */
 export function selfSender(options: SelfSenderOptions) {
   const { chain, provider, account, wallet, client, patient, onThisChain, wanted } = options;
@@ -103,20 +142,26 @@ export function selfSender(options: SelfSenderOptions) {
       if (tx.approval) {
         const reserve = await depositReserve(patient, tx.to, tx.approval.token);
         const token = options.nameOf(tx.approval.token) ?? 'token';
-        progress(`Approve ${token} in your wallet`);
-        await onThisChain();
         const { token: address, amount } = tx.approval;
-        const approval = await fromWallet((from) =>
-          wallet.writeContract({
-            account: from,
-            address,
-            abi: erc20Abi,
-            functionName: 'approve',
-            args: [reserve, amount],
-          }),
-        );
-        progress('Waiting for the approval');
-        await confirm(approval, `The ${token} approval`, progress);
+        for (const approved of await approvalsFor(patient, account, address, reserve, amount)) {
+          progress(
+            approved === 0n
+              ? `Clear the old ${token} approval in your wallet`
+              : `Approve ${token} in your wallet`,
+          );
+          await onThisChain();
+          const approval = await fromWallet((from) =>
+            wallet.writeContract({
+              account: from,
+              address,
+              abi: erc20Abi,
+              functionName: 'approve',
+              args: [reserve, approved],
+            }),
+          );
+          progress('Waiting for the approval');
+          await confirm(approval, `The ${token} approval`, progress);
+        }
       }
       const call = { to: tx.to, data: tx.data, value: tx.value };
       await patient.call({ account, ...call });
