@@ -36,14 +36,14 @@ export function Intro() {
           <div className="intro__row">
             <IconChip icon={ShieldCheckBold} hue="green" size={24} />
             <p>
-              <b>Hidden.</b> Who sent a private payment, who got it and how much. With a relayer,
-              also which wallet paid and which wallet swapped.
+              <b>Private.</b> What you hold in Moor, who you pay and how much. With a relayer, also
+              which wallet paid and which wallet swapped.
             </p>
           </div>
           <div className="intro__row">
             <IconChip icon={GlobalBold} hue="brand" size={24} className="ic--public" />
             <p>
-              <b>Public.</b> Deposits and withdrawals, with the wallet and amount, and each
+              <b>Seen on chain.</b> Deposits and withdrawals, with the wallet and amount, and each
               swap&apos;s pair and size. A private transaction sent from your own wallet shows you
               as the sender.
             </p>
