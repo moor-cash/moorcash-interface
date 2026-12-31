@@ -413,9 +413,12 @@ export async function openSolanaPool(
 
   /** What a relayer asks for one action: as it stood at the press, or as it stands for a form still being filled in. */
   const termsOf = (
-    fees: SolanaRelayer['fees'] | undefined,
-    fee = fees?.get(zeroAddress)?.transaction ?? 0n,
+    relayer: SolanaRelayer | undefined,
+    fee = relayer?.fees.get(zeroAddress)?.transaction ?? 0n,
   ) => {
+    const fees = relayer?.fees;
+    /** Its proofs name it: the fee goes to whoever submits, and an envelope is there for all to run. */
+    const submitter = relayer && { submitter: relayer.address };
     /** For one transaction, in the units of `token`; null when it takes no fee in it. */
     const feeIn = (token: LocalToken): DirectFee | null => {
       if (fee === 0n) return null;
@@ -443,10 +446,14 @@ export async function openSolanaPool(
       extra?: AccountFee,
     ): FeeLaneTerms | undefined => {
       if (fee === 0n) return undefined;
-      if (from === 'note') return { relayerFee: fee + (extra?.inNative ?? 0n) };
+      if (from === 'note') return { relayerFee: fee + (extra?.inNative ?? 0n), ...submitter };
       const source = feeIn(token);
       if (!source) throw new NotPossibleError(`No relayer takes its fee in ${token} right now.`);
-      return { relayerFee: fee, fromAmount: { direct: source.direct + (extra?.inToken ?? 0n) } };
+      return {
+        relayerFee: fee,
+        fromAmount: { direct: source.direct + (extra?.inToken ?? 0n) },
+        ...submitter,
+      };
     };
     const plan = paymentPlanner<DirectFee>({
       builder,
@@ -460,6 +467,7 @@ export async function openSolanaPool(
     });
     return {
       fee,
+      submitter,
       accountFee,
       vaultFee,
       feeIn,
@@ -475,7 +483,7 @@ export async function openSolanaPool(
     const asked = lamports(fee);
     if (asked === 0n) return NO_RELAYER;
     const listed = solanaRelayers().find((r) => r.fees.get(zeroAddress)?.transaction === asked);
-    return termsOf(listed?.fees, asked);
+    return termsOf(listed, asked);
   };
 
   const relayerFor = (relay: LocalRelay): SolanaRelayer => {
@@ -490,7 +498,7 @@ export async function openSolanaPool(
   const agreed = new WeakMap<LocalRelay, { relayer: SolanaRelayer; terms: Terms }>();
   const agree = (relay: LocalRelay) => {
     const relayer = relayerFor(relay);
-    const now = { relayer, terms: termsOf(relayer.fees) };
+    const now = { relayer, terms: termsOf(relayer) };
     agreed.set(relay, now);
     return now;
   };
@@ -523,6 +531,7 @@ export async function openSolanaPool(
       paymentKey(p),
       relay?.relayerFee ?? 'wallet',
       relay?.fromAmount && 'direct' in relay.fromAmount ? relay.fromAmount.direct : '',
+      relay?.submitter ?? '',
     ].join();
   const provePayment = async (p: Payment, relay: FeeLaneTerms | undefined) => {
     const early = ahead.take(aheadKey(p, relay));
@@ -769,7 +778,9 @@ export async function openSolanaPool(
       if (!way.relay) return sendOwn(progress, build, way.wallet);
       for (;;) {
         const { relayer, terms } = agreed.get(way.relay) ?? agree(way.relay);
-        const { tx, proofSeconds } = await timed(progress, () => build({ relayerFee: terms.fee }));
+        const { tx, proofSeconds } = await timed(progress, () =>
+          build({ relayerFee: terms.fee, ...terms.submitter }),
+        );
         progress(`Sending through relayer ${shortAddress(relayer)}`);
         once.handOver(tx, Number(tx.extData.deadline) * 1000 + CLOCKS_MS);
         const { mint, swap } = decodePayload(hexToBytes(tx.data));
@@ -978,7 +989,11 @@ export async function openSolanaPool(
         minOut: p.minOut,
         recipients: p.recipients.map((r) => ({ to: r.to.trim(), amount: units(p.to, r.amount) })),
         ...(terms.fee > 0n && {
-          relay: { relayerFee: terms.fee + onTop, ...(source && { fromAmount: source }) },
+          relay: {
+            relayerFee: terms.fee + onTop,
+            ...(source && { fromAmount: source }),
+            ...terms.submitter,
+          },
         }),
       },
     };
@@ -1265,7 +1280,7 @@ export async function openSolanaPool(
       if (!relay) return;
       try {
         const payment = { kind, to: to.trim(), token, amount: spendUnits(token, amount) };
-        const terms = termsOf(relayerFor(relay).fees);
+        const terms = termsOf(relayerFor(relay));
         const plan = terms.plan(kind, token, payment.amount, payment.to);
         if (plan.merges > 0) return;
         const lane = laneOf(payment, plan.from, terms);

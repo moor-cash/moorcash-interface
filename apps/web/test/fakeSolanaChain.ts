@@ -3,8 +3,10 @@ import {
   domainValue,
   noteCommitmentFromOwner,
   publicSignalsOf,
+  solanaExtDataHash,
+  solanaSwapDataHash,
 } from '@moor/circuits';
-import { solanaChain, tokenAssetId, type Prover } from '@moor/shielded';
+import { ciphertextHash, solanaChain, tokenAssetId, type Prover } from '@moor/shielded';
 import {
   KIND,
   PoolAccounts,
@@ -14,6 +16,7 @@ import {
   LOOKUP_TABLE_PROGRAM,
   accountKeys,
   decodePayload,
+  encodeRoute,
   firstSignature,
   fromBase58,
   historyAfter,
@@ -24,6 +27,7 @@ import {
   signatureText,
   signedTransaction,
   toBase58,
+  type DecodedPayload,
   type SolanaAddress,
 } from '@moor/shielded/solana';
 import { envelopeAccount } from '@moor/shielded/solana/fake-node';
@@ -82,10 +86,14 @@ const domain = domainValue(2, BigInt(CHAIN.chainId), keyBytes(CHAIN.pool));
 const word = (value: bigint) => numberToBytes(value, { size: 32 });
 const u64 = (value: bigint | number) => numberToBytes(BigInt(value), { size: 8 }).reverse();
 
+/** What every proof made here binds, which is all the program would learn from checking one. */
+const proved = new Set<bigint>();
+
 /** Proves nothing, but hands back what the proof would make public, so the builder's own checks run. */
 export const prover: Prover = {
-  prove: (input) =>
-    Promise.resolve({
+  prove: (input) => {
+    proved.add(BigInt(input.extDataHash as string));
+    return Promise.resolve({
       proof: {
         pi_a: ['1', '2'],
         pi_b: [
@@ -97,7 +105,8 @@ export const prover: Prover = {
         curve: 'bls12381',
       },
       publicSignals: publicSignalsOf(input),
-    }),
+    });
+  },
 };
 
 export type Call = {
@@ -243,9 +252,59 @@ export class FakeSolanaChain {
     return this.payouts.filter((p) => p.to === fromBase58(to));
   }
 
+  private postedRoute(): SolanaAddress[] {
+    const accounts = (this.posted.accounts ?? []) as { address: string }[];
+    return accounts.map((a) => fromBase58(a.address));
+  }
+
+  /** The hash a payload has when `submitter` sends it, as the program works it out. */
+  private boundTo(
+    p: DecodedPayload,
+    submitter: SolanaAddress,
+    route: readonly SolanaAddress[],
+  ): bigint {
+    const { swap } = p;
+    return solanaExtDataHash({
+      recipient: BigInt(p.recipient),
+      relayer: p.bound ? BigInt(submitter) : 0n,
+      extAmount: p.kind === KIND.deposit ? p.amount : -p.amount,
+      relayerFee: p.relayerFee,
+      refund: p.refund,
+      moorFee: p.moorFee,
+      deadline: p.deadline,
+      token: BigInt(p.mint),
+      ciphertextHashes: p.ciphertexts.map(ciphertextHash) as [
+        bigint,
+        bigint,
+        bigint,
+        bigint,
+        bigint,
+      ],
+      swapDataHash: swap
+        ? solanaSwapDataHash({
+            tokenOut: BigInt(swap.mintOut),
+            minOut: swap.minOut,
+            surplusP: swap.surplusP,
+            surplusCiphertextHash: ciphertextHash(swap.surplusCiphertext),
+            path: encodeRoute({
+              ...swap.route,
+              accounts: swap.route.flags.map((flags, i) => ({ address: route.at(i)!, ...flags })),
+            }),
+          })
+        : 0n,
+      feeFromAmount: p.feeFromAmount,
+    });
+  }
+
   /** The program's `transact`: its checks in their order, then the notes and the money. */
-  transact(payload: Uint8Array, submitter: SolanaAddress, transaction?: Uint8Array): string {
+  transact(
+    payload: Uint8Array,
+    submitter: SolanaAddress,
+    transaction?: Uint8Array,
+    route = this.postedRoute(),
+  ): string {
     const p = decodePayload(payload);
+    if (!proved.has(this.boundTo(p, submitter, route))) throw new ProgramError(66);
     if (p.nullifiers.some((n) => this.spent.has(n))) throw new ProgramError(67);
     if (!this.roots.includes(p.root)) throw new ProgramError(55);
     if (p.kind === KIND.withdraw && p.recipient === zeroAddress && p.feeFromAmount !== p.amount)
@@ -269,11 +328,7 @@ export class FakeSolanaChain {
     return this.record(p, submitter, transaction);
   }
 
-  private record(
-    p: ReturnType<typeof decodePayload>,
-    submitter: SolanaAddress,
-    transaction?: Uint8Array,
-  ): string {
+  private record(p: DecodedPayload, submitter: SolanaAddress, transaction?: Uint8Array): string {
     const { swap } = p;
     const amountOut = swap ? swap.minOut + 1n : 0n;
     const commitments = [
@@ -367,7 +422,13 @@ export class FakeSolanaChain {
           if (envelope.writer !== second) throw new ProgramError(81);
           if (sha256(envelope.payload) !== bytesToHex(call.data.slice(1)))
             throw new ProgramError(83);
-          const id = this.transact(envelope.payload, call.accounts[2]!.address, transaction);
+          const own = decodePayload(envelope.payload).swap?.route.flags.length ?? 0;
+          const id = this.transact(
+            envelope.payload,
+            call.accounts[2]!.address,
+            transaction,
+            call.accounts.slice(call.accounts.length - own).map((a) => a.address),
+          );
           this.landedPayload = envelope.payload;
           this.envelopes.delete(first);
           return id;
@@ -565,6 +626,10 @@ export class FakeSolanaChain {
   coinsAsked: string[] = [];
   readonly jobs = new Map<string, unknown>();
   onRelay: (payload: Uint8Array) => Response | Promise<Response> = (payload) => {
+    if (!decodePayload(payload).bound) {
+      const message = 'the payload does not name this relayer';
+      return Response.json({ error: { code: 'bad_request', message } }, { status: 400 });
+    }
     try {
       return this.job({ status: 'landed', signature: this.transact(payload, RELAYER) });
     } catch (e) {

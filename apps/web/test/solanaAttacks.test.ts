@@ -33,6 +33,7 @@ import {
   CHAIN,
   EXCHANGE,
   FakeSolanaChain,
+  ProgramError,
   RELAYER,
   USDC,
   accounts,
@@ -271,6 +272,27 @@ describe('a relayer that lies about what became of a payment', () => {
     expect(chain.payouts).toHaveLength(1);
     expect(chain.relayed).toHaveLength(2);
     expect(chain.relayed[1]).toEqual(chain.relayed[0]);
+  }, 30_000);
+
+  it('leaves a stranger who sends a payment first nothing: only the relayer it names can', async () => {
+    const pool = await holding('10');
+    const honest = chain.onRelay;
+    const stranger = fromBase58(PAYER);
+    const tried: unknown[] = [];
+    chain.onRelay = (payload) => {
+      try {
+        chain.transact(payload, stranger);
+        tried.push('landed');
+      } catch (e) {
+        tried.push((e as ProgramError).code);
+      }
+      return honest(payload);
+    };
+    await pool.withdraw(BOB, 'SOL', '2', progress, relay);
+    await pool.send(BOB_PRIVATE, 'SOL', '1', progress, relay);
+    expect(tried).toEqual([66, 66]);
+    expect(chain.payouts, 'the send pays nobody in public').toHaveLength(1);
+    expect(chain.paidTo(BOB)[0]?.fee).toBe(FEE);
   }, 30_000);
 
   it('cannot make one look paid by sending a coin to the mark of its note', async () => {
