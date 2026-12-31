@@ -52,6 +52,7 @@ import {
   percentText,
 } from '../lib/market';
 import { settleSmoothScroll } from '../lib/smoothScroll';
+import { useReveal, walletPool } from '../lib/moorWallet';
 import { useMask, useSession } from '../lib/session';
 import { useAddressName, useNames, usernamesOn } from '../lib/usernames';
 import { usePopover } from '../lib/hooks';
@@ -960,14 +961,14 @@ export function Portfolio({
   // The person's own wallets: the one the private balance belongs to and the one beside it.
   const own = [walletAddress, evmAddress, solanaAddress].filter((a) => !!a) as string[];
   // Known only while the private balance is open, like the Moor address it belongs to.
-  const mine = useAddressName(chain, (session.unlocked && session.moorAddress) || null);
-  // Like the wallet panel, it keeps an address back until the wallet is known to rebuild the keys to it.
-  const moorAddress =
-    session.unlocked && (session.localPool?.keysChecked() ?? true) ? session.moorAddress : '';
-  const names = useNames(chain);
+  const wallet = walletPool(session.openPools ?? [], chain);
+  const nameChain = wallet?.chain ?? chain;
+  const mine = useAddressName(nameChain, wallet?.mainAddress ?? null);
+  const { shown: addressShown, asking: revealing, reveal } = useReveal(wallet);
+  const names = useNames(nameChain);
   const canName =
     usernamesOn() &&
-    poolLive(chain) &&
+    poolLive(nameChain) &&
     mine.state !== 'named' &&
     !(names.status === 'ready' && !names.open);
   // With no wallet connected the page lays out a fixed sample wallet instead, labelled as one, so the layout reads
@@ -995,7 +996,7 @@ export function Portfolio({
   const readingOlder = session.readingOlder ?? [];
   const naming =
     !demo &&
-    (returning || (usernamesOn() && poolLive(chain) && (coming || mine.state === 'loading')));
+    (returning || (usernamesOn() && poolLive(nameChain) && (coming || mine.state === 'loading')));
   const allLoading = !demo && session.allLoading;
   const publicByChain = demo
     ? Object.fromEntries(chains.map((c) => [c.id, DEMO_PUBLIC[c.id] ?? ZERO_BALANCES]))
@@ -2199,20 +2200,27 @@ export function Portfolio({
                 </button>
               )}
               {/* One Moor wallet can have several public ones, so none of those stands for it here. */}
-              <span
-                className="pfd__addr"
-                title={
-                  moorAddress ? `Moor address on ${chainOf(chain).name}: ${moorAddress}` : undefined
-                }
-              >
-                {returning || (!session.unlocked && session.reopening) ? (
+              {wallet && addressShown ? (
+                <span
+                  className="pfd__addr"
+                  title={`Moor address on ${chainOf(wallet.chain).name}: ${wallet.mainAddress}`}
+                >
+                  {shortMoor(wallet.mainAddress)}
+                </span>
+              ) : returning || (!wallet && session.reopening) ? (
+                <span className="pfd__addr">
                   <span className="skel pfd__skel-name" />
-                ) : moorAddress ? (
-                  shortMoor(moorAddress)
-                ) : (
-                  'Moor wallet'
-                )}
-              </span>
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  className="pfd__addr pfd__show"
+                  disabled={revealing}
+                  onClick={wallet ? () => void reveal() : onOpenPrivate}
+                >
+                  {revealing ? 'Confirm in your wallet' : 'Show Moor address'}
+                </button>
+              )}
             </span>
           )}
           <div className="pfd__tools">

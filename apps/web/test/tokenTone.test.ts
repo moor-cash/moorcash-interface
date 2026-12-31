@@ -18,6 +18,23 @@ describe('token colours', () => {
     expect(segmentsOf([])).toEqual([]);
   });
 
+  it('keeps two arcs side by side apart when their tokens share a colour', () => {
+    const ring = segmentsOf([
+      { symbol: 'cbBTC', v: 5 },
+      { symbol: 'COIN', v: 4 },
+      { symbol: 'ETH', v: 3 },
+    ]);
+    expect(new Set(ring.map((x) => x.tone)).size).toBe(3);
+    expect(ring[0]!.tone).toBe(tokenTone('cbBTC'));
+    // The last arc meets the first one at the top of the ring.
+    const [first, , last] = segmentsOf([
+      { symbol: 'cbBTC', v: 5 },
+      { symbol: 'ETH', v: 4 },
+      { symbol: 'COIN', v: 3 },
+    ]);
+    expect(last!.tone).not.toBe(first!.tone);
+  });
+
   it('closes the ring, and keeps the smallest arc wide enough to see', () => {
     const arcs = arcsOf([9_000, 990, 10]);
     expect(arcs.reduce((sum, x) => sum + x.length, 0)).toBeCloseTo(100, 6);
@@ -28,7 +45,6 @@ describe('token colours', () => {
       ),
     );
     expect(arcs[2]!.length).toBeGreaterThanOrEqual(2);
-    // One token is a whole ring, without a gap.
-    expect(arcsOf([5])).toEqual([{ start: 0, length: 100, gap: 0 }]);
+    expect(arcsOf([5])).toEqual([{ start: 0, length: 100 }]);
   });
 });

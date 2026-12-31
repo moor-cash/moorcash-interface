@@ -11,6 +11,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { busyWith } from '../lib/busy';
 import { chainOf } from '../lib/market';
 import { WalletNetworkError, WalletSignsDifferentlyError, isUserRejection } from '../lib/onchain';
+import { walletPool } from '../lib/moorWallet';
 import { usePoolLive } from '../lib/pool';
 import { useSession } from '../lib/session';
 import {
@@ -60,13 +61,14 @@ const reasonOf = (e: unknown) => {
   return 'That didn’t work. Try again.';
 };
 
-/** The optional name of this account's Moor address on the current chain (ADR-0059). */
+/** The optional name of this account's Moor address, the one Portfolio shows at the top (ADR-0059). */
 export function UsernameSetting({ focus = false }: { focus?: boolean }) {
-  const { chain, localPool, connected } = useSession();
-  const mine = useAddressName(chain, localPool?.mainAddress ?? null);
+  const { chain, openPools, connected } = useSession();
+  const pool = walletPool(openPools, chain);
+  const mine = useAddressName(pool?.chain ?? chain, pool?.mainAddress ?? null);
   const live = usePoolLive();
   const openSign = useOpenSign();
-  if (!usernamesOn() || !live) return null;
+  if (!usernamesOn() || !(pool || live)) return null;
   return (
     <section className="setgroup" aria-label="Username">
       <div className="setgroup__box">
@@ -76,13 +78,13 @@ export function UsernameSetting({ focus = false }: { focus?: boolean }) {
             Username
             <InfoTip label="Who sees my username?">
               Whoever pays your Moor address sees it before they send. Usernames are on a public
-              list, but only someone who has your address can tell which one is yours. Your 0x
+              list, but only someone who has your address can tell which one is yours. Your public
               wallet, balance and payments stay hidden.
             </InfoTip>
           </span>
           {mine.state === 'named' ? (
             <b className="uname-set">@{mine.name}</b>
-          ) : localPool ? (
+          ) : pool ? (
             <span className="setrow__soft">Optional</span>
           ) : (
             <button type="button" className="chip" onClick={openSign}>
@@ -90,9 +92,9 @@ export function UsernameSetting({ focus = false }: { focus?: boolean }) {
             </button>
           )}
         </div>
-        {localPool && mine.state !== 'named' && (
+        {pool && mine.state !== 'named' && (
           <div className="setrow__block">
-            <Username key={localPool.mainAddress} pool={localPool} focus={focus} />
+            <Username key={pool.mainAddress} pool={pool} focus={focus} />
           </div>
         )}
       </div>

@@ -17,6 +17,9 @@ const STROKE = 11;
 const CENTER = BOX / 2;
 const RADIUS = (BOX - STROKE) / 2;
 
+/** How far an arc goes on under the next one, in hundredths of the ring, so no light shows between two that meet. */
+const UNDER = 0.3;
+
 /** The largest tokens get a line beside the ring; the ring has them all. */
 const LINES = 3;
 
@@ -112,7 +115,8 @@ export function TokenRing({
               </mask>
               <g mask={`url(#${id})`}>
                 {segments.map((x, i) => {
-                  const { start, length, gap } = arcs[i]!;
+                  const { start, length } = arcs[i]!;
+                  const drawnOut = Math.min(length + UNDER, 100);
                   return (
                     <circle
                       key={x.key}
@@ -125,8 +129,8 @@ export function TokenRing({
                       style={
                         {
                           '--tone': x.tone,
-                          strokeDasharray: `${length - gap} ${100 - length + gap}`,
-                          strokeDashoffset: -(start + gap / 2),
+                          strokeDasharray: `${drawnOut} ${100 - drawnOut}`,
+                          strokeDashoffset: -start,
                         } as CSSProperties
                       }
                     />

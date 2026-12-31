@@ -4,6 +4,7 @@ import {
   evmChain,
   newPaymentAddress,
   signUsername,
+  solanaChain,
   usernameOf,
   usernameTag,
   usernameWork,
@@ -20,8 +21,10 @@ const SITE = 'https://names.moor.cash';
 const APP = 'https://moor.cash';
 const BITS = 4;
 
+const SOLANA = 101;
 const wallet = (seed: number) => (chainId: number) => {
-  const keys = deriveShieldedKeys(new Uint8Array(64).fill(seed), evmChain(chainId));
+  const chain = chainId === SOLANA ? solanaChain(chainId) : evmChain(chainId);
+  const keys = deriveShieldedKeys(new Uint8Array(64).fill(seed), chain);
   return { keys, chainId, address: encodeAddress(newPaymentAddress(keys, new Uint8Array(11))) };
 };
 type Account = ReturnType<ReturnType<typeof wallet>>;
@@ -197,6 +200,15 @@ describe('more chains', () => {
     const added = await post('/v1/claim', addBody('linh.tran', linh(8453), linh(4663)));
     expect(added).toMatchObject({ status: 200 });
     expect(await nameOf(linh(8453))).toBe('linh.tran');
+  });
+
+  it('has names on Solana too, set there or added from another chain', async () => {
+    env.CHAINS = `4663,8453,${SOLANA}`;
+    await claim('minh', minh(SOLANA));
+    expect(await nameOf(minh(SOLANA))).toBe('minh');
+    await claim('linh.tran', linh(4663));
+    await post('/v1/claim', addBody('linh.tran', linh(SOLANA), linh(4663)));
+    expect(await nameOf(linh(SOLANA))).toBe('linh.tran');
   });
 
   it('refuses one added by someone who does not have it', async () => {

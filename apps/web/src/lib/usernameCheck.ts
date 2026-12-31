@@ -1,4 +1,4 @@
-import { decodeAddress, evmChain } from '@moor/shielded';
+import { decodeAddress, evmChain, solanaChain, type ChainRef } from '@moor/shielded';
 import {
   usernameOf,
   usernameTag,
@@ -7,21 +7,28 @@ import {
   type UsernameRecord,
 } from '@moor/shielded/username';
 
+import type { ChainId } from './market';
+
 /** The part of usernames that needs the engine's curve code, loaded on its own the first time a name is looked up. */
+
+/** A network as it is written in a Moor address, where Solana's number is in a family of its own. */
+export const refOf = (chain: ChainId, chainId: number): ChainRef =>
+  chain === 'solana' ? solanaChain(chainId) : evmChain(chainId);
 
 export type AddressKind = 'typo' | 'elsewhere' | 'here';
 
 /** Whether `address` is whole, and belongs to this chain rather than another one Moor runs on. */
-export function addressKind(address: string, chainId: number): AddressKind {
+export function addressKind(address: string, here: ChainRef): AddressKind {
   try {
-    return decodeAddress(address).chain.chainId === BigInt(chainId) ? 'here' : 'elsewhere';
+    const { chainFamily, chainId } = decodeAddress(address).chain;
+    return chainFamily === here.chainFamily && chainId === here.chainId ? 'here' : 'elsewhere';
   } catch {
     return 'typo';
   }
 }
 
-export const nameOf = (records: UsernameRecord[], address: string, chainId: number) =>
-  usernameOf(records, address, evmChain(chainId));
+export const nameOf = (records: UsernameRecord[], address: string, here: ChainRef) =>
+  usernameOf(records, address, here);
 
 export const tagOf = usernameTag;
 

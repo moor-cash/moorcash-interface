@@ -87,3 +87,17 @@ Every token the app lists wears CoinGecko's image, 192 px WebP. ETH is the excep
 | usdg.webp    | USDG    | https://coin-images.coingecko.com/coins/images/51281/large/GDN_USDG_Token_200x200.png        |
 | usdt.webp    | USDT    | https://coin-images.coingecko.com/coins/images/325/large/Tether.png                          |
 | wbtc.webp    | WBTC    | https://coin-images.coingecko.com/coins/images/7598/large/WBTCLOGO.png                       |
+
+The tokens Moor lists only on Solana (2026-12-31), each found on CoinGecko by its mint address:
+
+| File         | Token   | Source URL                                                                                |
+| ------------ | ------- | ----------------------------------------------------------------------------------------- |
+| eurc.webp    | EURC    | https://coin-images.coingecko.com/coins/images/26045/large/EURC.png                       |
+| jitosol.webp | JitoSOL | https://coin-images.coingecko.com/coins/images/28046/large/JitoSOL_Token_Logo_Green.png   |
+| jup.webp     | JUP     | https://coin-images.coingecko.com/coins/images/34188/large/jup.png                        |
+| pump.webp    | PUMP    | https://coin-images.coingecko.com/coins/images/67164/large/pump.jpg                       |
+| pyth.webp    | PYTH    | https://coin-images.coingecko.com/coins/images/31924/large/pyth.png                       |
+| ray.webp     | RAY     | https://coin-images.coingecko.com/coins/images/13928/large/PSigc4ie_400x400.jpg           |
+| trump.webp   | TRUMP   | https://coin-images.coingecko.com/coins/images/53746/large/trump.png                      |
+| usd1.webp    | USD1    | https://coin-images.coingecko.com/coins/images/54977/large/USD1_1000x1000_transparent.png |
+| wif.webp     | WIF     | https://coin-images.coingecko.com/coins/images/33566/large/dogwifhat.jpg                  |

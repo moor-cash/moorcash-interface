@@ -40,7 +40,8 @@ const session = {
   allActivity: [] as Activity[],
   chain: 'robinhood' as ChainId,
   moorAddress: '',
-  localPool: null as { keysChecked: () => boolean } | null,
+  openPools: [] as object[],
+  notify: vi.fn(),
 };
 
 vi.mock('../src/lib/session', () => ({
@@ -51,6 +52,8 @@ vi.mock('../src/lib/session', () => ({
 const name: {
   on: boolean;
   now: { state: string; name?: string };
+  /** The addresses a name was looked up for, with their chains. */
+  asked?: [string, string | null][];
   list: { status: string; open?: boolean };
 } = vi.hoisted(() => ({
   on: false,
@@ -63,7 +66,10 @@ vi.mock('../src/lib/market', async (importOriginal) => ({
   poolLive: () => name.on,
 }));
 vi.mock('../src/lib/usernames', () => ({
-  useAddressName: () => name.now,
+  useAddressName: (chain: string, address: string | null) => {
+    (name.asked ??= []).push([chain, address]);
+    return name.now;
+  },
   useNames: () => name.list,
   usernamesOn: () => name.on,
 }));
@@ -213,13 +219,23 @@ describe('portfolio dashboard', () => {
   describe('the wallet at the top', () => {
     const who = () => document.querySelector('.pfd__who')!;
     const MOOR = 'moorrh1qqqqqqqqqqqqqqqqqqqqqqqqqq9x4k';
+    const ON_BASE = 'moor1zzzzzzzzzzzzzzzzzzzzzzzzzzzzz7dv3';
+    const open = (chain: ChainId, mainAddress: string, checked = true) => ({
+      chain,
+      mainAddress,
+      keysChecked: () => checked,
+      confirmKeys: vi.fn(() => {
+        checked = true;
+        return Promise.resolve();
+      }),
+    });
     beforeEach(() => {
       name.now = { state: 'none' };
-      Object.assign(session, { unlocked: true, moorAddress: MOOR });
+      name.asked = [];
+      Object.assign(session, { unlocked: true, openPools: [open('robinhood', MOOR)] });
     });
     afterEach(() => {
-      Object.assign(session, { unlocked: false, reopening: false, moorAddress: '' });
-      session.localPool = null;
+      Object.assign(session, { unlocked: false, reopening: false, openPools: [] });
     });
 
     it('is the Moor wallet, whichever public wallets are connected', () => {
@@ -238,23 +254,58 @@ describe('portfolio dashboard', () => {
       expect([...who().children].map((e) => e.textContent)).toEqual(['@linh.tran', 'moorrh1…9x4k']);
     });
 
-    it('has no address before the balance is open, or before the wallet is known to rebuild it', () => {
-      Object.assign(session, { unlocked: false, moorAddress: '' });
+    it('is the one on another network while the network on screen has none open', () => {
+      Object.assign(session, { unlocked: false, openPools: [open('base', ON_BASE)] });
       renderPage();
-      expect(who()).toHaveTextContent(/^Moor wallet$/);
+      expect(who()).toHaveTextContent(/^moor1zz…7dv3$/);
+      expect(who().querySelector('.pfd__addr')).toHaveAttribute(
+        'title',
+        `Moor address on Base: ${ON_BASE}`,
+      );
+      // Its username is the one of the address shown.
+      expect(name.asked!.at(-1)).toEqual(['base', ON_BASE]);
 
       cleanup();
-      Object.assign(session, { unlocked: true, moorAddress: MOOR });
-      session.localPool = { keysChecked: () => false };
+      Object.assign(session, {
+        unlocked: true,
+        openPools: [open('base', ON_BASE), open('robinhood', MOOR)],
+      });
       renderPage();
-      expect(who()).toHaveTextContent(/^Moor wallet$/);
+      expect(who()).toHaveTextContent(/^moorrh1…9x4k$/);
+    });
+
+    it('is one signature away before the balance is open', () => {
+      Object.assign(session, { unlocked: false, openPools: [] });
+      const { onOpenPrivate } = renderPage();
+      expect(who()).not.toHaveTextContent('Moor wallet');
+      fireEvent.click(
+        within(who() as HTMLElement).getByRole('button', { name: 'Show Moor address' }),
+      );
+      expect(onOpenPrivate).toHaveBeenCalledOnce();
+    });
+
+    it('waits for a wallet to show it can rebuild the keys, and asks it on request', async () => {
+      const pool = open('robinhood', MOOR, false);
+      session.openPools = [pool];
+      renderPage();
+      expect(document.body.innerHTML).not.toContain(MOOR);
+      const show = () =>
+        within(who() as HTMLElement).getByRole('button', { name: 'Show Moor address' });
+
+      pool.confirmKeys.mockRejectedValueOnce(Object.assign(new Error('no'), { code: 4001 }));
+      fireEvent.click(show());
+      await waitFor(() => expect(session.notify).toHaveBeenCalledOnce());
+      expect(session.notify.mock.calls[0]![0]).toMatch(/You rejected the signature/);
+
+      fireEvent.click(await waitFor(show));
+      await waitFor(() => expect(who()).toHaveTextContent(/^moorrh1…9x4k$/));
     });
 
     it('waits for the address while the balance opens by itself', () => {
-      Object.assign(session, { unlocked: false, reopening: true, moorAddress: '' });
+      Object.assign(session, { unlocked: false, reopening: true, openPools: [] });
       renderPage();
       expect(who().querySelector('.pfd__addr .skel')).toBeInTheDocument();
-      expect(who()).not.toHaveTextContent('Moor wallet');
+      expect(who()).toHaveTextContent(/^$/);
     });
   });
 
@@ -264,7 +315,9 @@ describe('portfolio dashboard', () => {
     const { onUsername } = renderPage();
     fireEvent.click(screen.getByRole('button', { name: 'Add username' }));
     expect(onUsername).toHaveBeenCalledOnce();
-    expect(document.querySelector('.pfd__who')).toHaveTextContent(/^Add usernameMoor wallet$/);
+    expect(document.querySelector('.pfd__who')).toHaveTextContent(
+      /^Add usernameShow Moor address$/,
+    );
 
     cleanup();
     name.now = { state: 'off' };
@@ -482,8 +535,8 @@ describe('portfolio dashboard', () => {
       parseFloat(x.style.strokeDasharray),
     );
     expect(drawn).toHaveLength(2);
-    // All of it but the two gaps between the arcs.
-    expect(drawn[0]! + drawn[1]!).toBeCloseTo(98, 6);
+    // All of it, and a hair more where each arc goes on under the next.
+    expect(drawn[0]! + drawn[1]!).toBeCloseTo(100.6, 6);
   });
 
   it('draws every token on the ring and lists the three largest beside it', () => {

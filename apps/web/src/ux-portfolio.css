@@ -144,6 +144,28 @@
   clip-path: inset(-14px calc(var(--f) * 300% - 8px) 0 -8px);
   transition: background-color var(--d-fast) var(--ease-out);
 }
+/* Where the address will be, until a signature brings it. */
+.pfd__show {
+  position: relative;
+  justify-self: start;
+  overflow: visible;
+  text-align: left;
+  color: var(--ink);
+  transition: opacity var(--d-fast) var(--ease-out);
+}
+.pfd__show::after {
+  content: '';
+  position: absolute;
+  inset: 0 -8px -14px;
+}
+.pfd__show:disabled {
+  color: var(--ink-2);
+}
+@media (hover: hover) and (pointer: fine) {
+  .pfd__show:not(:disabled):hover {
+    opacity: 0.7;
+  }
+}
 /* A taller target than the button looks. */
 .pfd__add-name::after {
   content: '';

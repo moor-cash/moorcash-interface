@@ -4,6 +4,7 @@ import {
   evmChain,
   newPaymentAddress,
   signUsername,
+  solanaChain,
   usernameTag,
   type PaidName,
   type UsernameStatement,
@@ -81,9 +82,10 @@ beforeEach(async () => {
   asked = [];
   refuse = {};
   down = false;
+  const mine = pool(me);
   Object.assign(session, {
-    localPool: pool(me),
-    openPools: [],
+    localPool: mine,
+    openPools: [mine],
     paidNames: {},
     keepPaidName: vi.fn(),
   });
@@ -116,6 +118,23 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
   localStorage.clear();
+});
+
+describe('a Moor address on Solana', () => {
+  it('has its own username, and is not taken for one on a chain with the same number', async () => {
+    const { addressKind, nameOf } = await import('../src/lib/usernameCheck');
+    const here = solanaChain(104);
+    const keys = deriveShieldedKeys(new Uint8Array(64).fill(4), here);
+    const address = encodeAddress(newPaymentAddress(keys, new Uint8Array(11)));
+    const record = {
+      name: 'linh.tran',
+      tag: usernameTag(address),
+      signature: signUsername(keys, address, { action: 'claim', name: 'linh.tran' }),
+    };
+    expect(addressKind(address, here)).toBe('here');
+    expect(addressKind(address, evmChain(104))).toBe('elsewhere');
+    expect(nameOf([record], address, here)).toBe('linh.tran');
+  });
 });
 
 // A button's old label is still fading out beside the new one, so names are matched from the end.
@@ -433,7 +452,7 @@ describe('Username in Settings', () => {
   });
 
   it('asks a locked account to open its balance first', async () => {
-    session.localPool = null;
+    Object.assign(session, { localPool: null, openPools: [] });
     await settings();
     expect(screen.getByRole('button', { name: 'Sign to open' })).toBeVisible();
     expect(screen.queryByRole('textbox')).toBeNull();

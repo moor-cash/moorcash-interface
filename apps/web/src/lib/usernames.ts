@@ -155,12 +155,12 @@ const OFF: AddressName = { state: 'off' };
 const WAIT: AddressName = { state: 'loading' };
 
 async function look(list: NameList, chain: ChainId, address: string): Promise<AddressName> {
-  const { addressKind, nameOf } = await import('./usernameCheck');
-  const { chainId } = NETWORKS[chain];
-  const kind = addressKind(address, chainId);
+  const { addressKind, nameOf, refOf } = await import('./usernameCheck');
+  const here = refOf(chain, NETWORKS[chain].chainId);
+  const kind = addressKind(address, here);
   if (kind !== 'here') return { state: kind };
   if (list.status !== 'ready') return { state: list.status };
-  const name = nameOf(list.records, address, chainId);
+  const name = nameOf(list.records, address, here);
   return name ? { state: 'named', name } : { state: 'none' };
 }
 

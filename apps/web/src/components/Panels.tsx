@@ -48,7 +48,8 @@ import {
   type Symbol,
 } from '../lib/market';
 import { silentLine, unanswered, untilAnswered } from '../lib/keepAsking';
-import { NETWORKS, isUserRejection } from '../lib/onchain';
+import { useReveal } from '../lib/moorWallet';
+import { NETWORKS } from '../lib/onchain';
 import { useMask, useSession } from '../lib/session';
 import { usePoolLive } from '../lib/pool';
 import { nameWhenPaid } from '../lib/recipient';
@@ -540,37 +541,17 @@ function LocalSync() {
   );
 }
 
-/** Copies a value; the icon turns to a check for a moment. */
-/**
- * The Moor address, shown once the wallet is known to rebuild its keys: money paid to it before that could be lost.
- * Until then, in a wallet Moor cannot tell that about, the button asks for the second signature.
- */
 function MoorAddress() {
-  const { moorAddress, localPool, notify } = useSession();
-  const [asking, setAsking] = useState(false);
-  if (localPool && !localPool.keysChecked()) {
-    const confirm = async () => {
-      setAsking(true);
-      try {
-        await localPool.confirmKeys();
-      } catch (e) {
-        notify(
-          isUserRejection(e)
-            ? 'You rejected the signature. Your Moor address stays hidden.'
-            : (e instanceof Error && e.message.split('\n')[0]) ||
-                'Your Moor address could not be confirmed. Try again.',
-        );
-      } finally {
-        setAsking(false);
-      }
-    };
+  const { moorAddress, localPool } = useSession();
+  const { shown, asking, reveal } = useReveal(localPool);
+  if (localPool && !shown) {
     return (
       <button
         type="button"
         className="chip wcard__show"
         disabled={asking}
         title="Your wallet signs once more, to check it can always open this address"
-        onClick={() => void confirm()}
+        onClick={() => void reveal()}
       >
         {asking ? 'Confirm in your wallet' : 'Show address'}
       </button>
