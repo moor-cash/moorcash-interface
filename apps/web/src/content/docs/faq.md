@@ -4,22 +4,22 @@ description: Short answers to the questions people ask most.
 slug: faq
 group:
 order: 10
-updated: 2026-12-31
+updated: 2026-12-30
 ---
 
 # FAQ
 
 ## Is Moor live?
 
-Yes, on Robinhood Chain, Base, Ethereum, BNB Chain and Solana, for the chain's own coin and any token with a Uniswap pool there, or with a deep enough Raydium pool on Solana. The [trusted setup ceremony](/ceremony) is done. An independent cryptographic review has not been done yet, so read [Security](/docs/security) first.
+Yes, on Robinhood Chain, Base, Ethereum and BNB Chain, for the chain's own coin and any token with a Uniswap pool there. The [trusted setup ceremony](/ceremony) is done. An independent cryptographic review has not been done yet, so read [Security](/docs/security) first.
 
 ## Which chains will Moor support?
 
-We want Moor on every chain. Today it runs on Robinhood Chain, Base, Ethereum, BNB Chain and Solana, and more will follow. See [Supported chains](/docs/supported-chains).
+We want Moor on every chain. Today it runs on Robinhood Chain, Base, Ethereum and BNB Chain, and more will follow. See [Supported chains](/docs/supported-chains).
 
 ## Does Moor hold my money?
 
-No. Your funds sit in contracts that have no owner or admin. Nobody, Moor included, can move or recover them through the contracts as they are. The contracts can be upgraded, but only by a vote of Moor token holders followed by a 5-day wait, and nobody can upgrade them before the Moor token exists. Solana is the exception: until the token exists, the Moor contributors can upgrade the program there, and each upgrade waits 5 days in public first. Some token issuers can freeze addresses, including a Moor reserve, and chain operators can delay or block transactions. See [Security](/docs/security).
+No. Your funds sit in contracts that have no owner or admin. Nobody, Moor included, can move or recover them through the contracts as they are. The contracts can be upgraded, but only by a vote of Moor token holders followed by a 5-day wait, and nobody can upgrade them before the Moor token exists. Some token issuers can freeze addresses, including a Moor reserve, and chain operators can delay or block transactions. See [Security](/docs/security).
 
 ## Does Moor make me anonymous?
 
@@ -43,7 +43,7 @@ You lose your private balance too. There is no separate recovery phrase and nobo
 
 ## Can Moor undo a transaction or get my funds back?
 
-No. The contracts offer no way to reverse, freeze or recover anything. A token-holder vote could in principle replace the contracts' code, but that takes at least 10 days from proposal to effect and the current code has no such function. On Solana, until the token exists, the Moor contributors can replace the code after 5 days of public notice.
+No. The contracts offer no way to reverse, freeze or recover anything. A token-holder vote could in principle replace the contracts' code, but that takes at least 10 days from proposal to effect and the current code has no such function.
 
 ## Does Moor see my data?
 
@@ -67,23 +67,15 @@ The server also keeps an encrypted copy of what your device found, so that a new
 
 You can deposit while that check runs. If you set your own node in Settings, the app does not use this server and reads everything itself.
 
-On Solana there is no such list or copy yet. The app reads the whole pool there, mostly in large pieces from the relayer, and checks what it read against the pool.
-
 ## Why does my balance say "Updating…" or "Checking older payments"?
 
 "Updating…" stands beside the balance your browser saw last. The app shows it right away and reads the chain behind it, usually for a few seconds. You can send, swap or withdraw once that is done.
 
 "Checking older payments" shows on an account that is new to this browser, in a pool with a long history. The app is still looking through the older part for payments to you. What you see is yours and you can use it, and the balance can still go up. If you close the page before it has finished, it starts that search again on your next visit.
 
-## Why does my wallet ask once for a deposit, and sometimes twice?
-
-A token deposit has two steps: allowing Moor to take that amount, and the deposit itself. Wallets that can put both in one transaction ask once. Others ask for each step. The result is the same.
-
-Some wallets first ask to turn on a smart account. That is the wallet's own setting, your address and your tokens stay where they are, and you can say no: the app then goes back to two steps and does not ask for it again in that browser.
-
 ## Do I need ETH in my private balance to send USDC?
 
-No. Relayers are paid in ETH, or in BNB on BNB Chain. On Solana they take the USDC itself. When you hold none of it privately, the app sells just enough of your USDC in the same transaction to cover the fee. The review shows what it takes before you confirm.
+No. Relayers are paid in ETH, or in BNB on BNB Chain. When you hold none of it privately, the app sells just enough of your USDC in the same transaction to cover the fee. The review shows what it takes before you confirm.
 
 This needs a pool that trades your token for ETH or BNB. If there is none, keep a little of that coin in your private balance for the fee. Without it the app sends from your own wallet and says so above the button, which makes your wallet the public sender.
 

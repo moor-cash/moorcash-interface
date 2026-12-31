@@ -4,17 +4,17 @@ description: Unlock, deposit, receive, send, swap and withdraw, one step at a ti
 slug: how-to-use-moor
 group:
 order: 3
-updated: 2026-12-31
+updated: 2026-12-29
 ---
 
 # How to use Moor
 
-> Moor is live on Robinhood Chain, Base, Ethereum, BNB Chain and Solana, at https://moor.cash.
+> Moor is live on Robinhood Chain, Base, Ethereum and BNB Chain, at https://moor.cash.
 
 ## What you need
 
-- A browser wallet extension such as MetaMask, Rabby or Coinbase Wallet, or Phantom for Solana.
-- Some of the chain's native coin for gas: ETH, BNB on BNB Chain or SOL on Solana.
+- A browser wallet extension such as MetaMask, Rabby or Coinbase Wallet.
+- Some of the chain's native coin (ETH, or BNB on BNB Chain) for gas.
 - The tokens you want to make private.
 
 ## 1. Connect and unlock
@@ -33,8 +33,6 @@ More detail: [Wallet keys](/docs/technical/wallet-keys).
 ## 2. Deposit
 
 Pick a token and an amount and confirm in your wallet. The Moor fee is 0.15% of the amount, and the rest lands in your private balance. You also pay gas. There is no maximum.
-
-Depositing a token takes two steps on the chain: your wallet allows Moor to take that amount, then the deposit takes it. If your wallet can do both at once, you confirm one time and they go through together or not at all. The first time, such a wallet may ask you to turn on its smart account; your address stays the same. If you say no, or your wallet cannot do it, you confirm the two steps one after the other. The chain's own coin always takes one confirmation, and so does every deposit on Solana.
 
 A deposit is public: anyone can see your wallet address, the token and the amount.
 
@@ -64,23 +62,11 @@ If the address has a username, a line under the field says who you are sending t
 
 <!-- end -->
 
-Private Send only takes Moor addresses. To pay an ordinary wallet, use Withdraw.
+Private Send only takes Moor addresses. To pay an ordinary 0x wallet, use Withdraw.
 
 ## 5. Private Swap
 
-Swap one token for another inside your private balance. The token list is ordered by what each token traded in the last 24 hours; to swap a token that is not on it, paste its contract address into the search. The swap goes through Uniswap, or through [Raydium](/docs/technical/solana) on Solana. The token pair and the amounts are public; who swapped is not. The Moor fee is 0.20%. Set price protection to limit how far the price may move before the swap fails.
-
-<!-- with swaps to solana -->
-
-### Swap to a Solana wallet
-
-On the other chains the token list also has SOL and USDC on Solana, and you can paste the address of any other token there. A swap into one of these goes to a Solana wallet and not to your private balance. Connect that wallet or type its address, then confirm once, as for any other swap.
-
-deBridge, a bridge run by others, carries the money, usually within seconds. The receiving wallet, the token and the amounts are public, as they are for a withdrawal. Nothing on chain links them to your deposit, but the amount and the timing can still give it away, so the advice under [Before you withdraw](#before-you-withdraw) applies here too.
-
-If nobody at the bridge fills the swap, it stays on the Swap page. After five minutes you can cancel it there, which costs a Solana wallet about 0.036 SOL. The money comes back as the stablecoin the swap was paid in, USDG on Robinhood Chain and USDC elsewhere, and you put it in your private balance again from the same page. Your wallet pays a little gas for that, and anyone can see that it is the wallet behind this swap.
-
-<!-- end -->
+Swap one token for another inside your private balance. The token list is ordered by what each token traded in the last 24 hours; to swap a token that is not on it, paste its contract address into the search. The swap goes through a Uniswap router fixed for that chain. The token pair and the amounts are public; who swapped is not. The Moor fee is 0.20%. Set price protection to limit how far the price may move before the swap fails.
 
 ## 6. Withdraw
 
@@ -94,7 +80,7 @@ Moor's relayer sends your withdrawal, so your own wallet does not show as the se
 
 The amount, the token and the wallet that gets the money are still public. These habits make it harder to tell which deposit the money came from:
 
-- **Use a new wallet and keep it apart.** Withdrawing to the wallet you deposited from joins the two ends, and so does moving funds between the two wallets later. The new wallet needs no ETH to receive, but it needs a little for gas (BNB on BNB Chain, SOL on Solana) once it sends something itself. Withdraw that from Moor too.
+- **Use a new wallet and keep it apart.** Withdrawing to the wallet you deposited from joins the two ends, and so does moving funds between the two wallets later. The new wallet needs no ETH to receive, but it needs a little for gas (BNB on BNB Chain) once it sends something itself. Withdraw that from Moor too.
 - **Wait a few days after a deposit or a swap.** That leaves time for other people to deposit and withdraw the same token. If few people use it, wait longer.
 - **Leave some behind.** Deposit 50 USDG and 49.925 lands in your private balance. Withdrawing exactly 49.925 points back to that deposit, while 20 could have come from any larger one. The relayer's fee does not blur the match, because the fee is public too. Max takes everything, so it is the easiest amount to match.
 - **Split a large amount.** Send the parts on different days, to different wallets. Parts that reach one wallet within minutes add up to one sum. Each part pays its own relayer fee.

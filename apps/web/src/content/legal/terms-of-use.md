@@ -1,12 +1,12 @@
 # Terms of Use
 
-Last Updated: December 31, 2026
+Last Updated: December 29, 2026
 
 ## Introduction
 
 These Terms of Use (the "Terms") apply when you use the Moor app (the "Interface"), including the documentation, Privacy Policy and Terms of Use pages inside it (together, the "Services"). "Moor", "we", "us" and "our" mean the Moor contributors, the people who write and publish the Moor software. Moor is not a company and has no legal entity. "You" means the person using the Services, or the organisation that person acts for.
 
-The Moor smart contracts deployed on public blockchains (the "Protocol") are not part of the Services. Once deployed, nobody runs them, us included. Only a vote of Moor token holders can upgrade them, except on Solana, where we can until the Moor token exists (see section 3.1). These Terms cover the Interface you use to reach the Protocol, not the Protocol itself.
+The Moor smart contracts deployed on public blockchains (the "Protocol") are not part of the Services. Once deployed, nobody runs them, us included. Only a vote of Moor token holders can upgrade them (see section 3.1). These Terms cover the Interface you use to reach the Protocol, not the Protocol itself.
 
 By using the Services you agree to these Terms and to our [Privacy Policy](/privacy-policy). If you do not agree, do not use the Services.
 
@@ -49,20 +49,14 @@ Through the Interface you can:
 - **Deposit** tokens from your own wallet into your private balance.
 - **Receive** to your Moor address, which stays the same on each chain.
 - **Private Send** to another Moor address, with the recipient and amount hidden. The sender is hidden too when a relayer sends it; sent from your own wallet, that wallet is public.
-- **Private Swap** one token for another inside your private balance, through the Protocol's swap adapter, which trades on Uniswap v2, v3 and v4 pools and, through routes of calls, on other venues such as launchpad bonding curves on that chain. On Solana it trades in Raydium pools. Any token that trades there can be swapped into, deposited, sent and withdrawn; a token without a reserve gets one the first time it is deposited or swapped into.
+- **Private Swap** one token for another inside your private balance, through the Protocol's swap adapter, which trades on Uniswap v2, v3 and v4 pools and, through routes of calls, on other venues such as launchpad bonding curves on that chain. Any ERC-20 token that trades there can be swapped into, deposited, sent and withdrawn; a token without a reserve gets one the first time it is deposited or swapped into.
 - **Withdraw** to any wallet, your own included.
-
-<!-- with swaps to solana -->
-
-From the chains other than Solana you can also swap into a token in a Solana wallet. That is a withdrawal from the Protocol, and deBridge, a bridge we do not run, carries the money to Solana.
-
-<!-- end -->
 
 The Interface offers private features only.
 
 ### 2.3 Non-custodial nature
 
-We never hold your funds or your keys. Your funds sit in contracts that have no owner and no admin. Nobody, Moor included, can move, freeze or recover them through the contracts as deployed. A vote of Moor token holders can replace the contracts' code after a 5-day wait, and on Solana we can do so, after the same wait, until the Moor token exists (see section 3.1). Some token issuers can freeze addresses, including a Moor reserve, and chain operators can delay or block transactions (see section 3.1).
+We never hold your funds or your keys. Your funds sit in contracts that have no owner and no admin. Nobody, Moor included, can move, freeze or recover them through the contracts as deployed. A vote of Moor token holders can replace the contracts' code after a 5-day wait (see section 3.1). Some token issuers can freeze addresses, including a Moor reserve, and chain operators can delay or block transactions (see section 3.1).
 
 We are not a bank, exchange, broker or money transmitter. We do not take deposits, match orders, set prices or move money for anyone.
 
@@ -74,7 +68,7 @@ Nobody from Moor will ever ask for your recovery phrase, your private keys or yo
 
 ### 2.5 Development status
 
-Moor is live on Robinhood Chain, Base, Ethereum, BNB Chain and Solana, and on no other chain. It opened after the trusted setup ceremony and before any independent cryptographic review, with no limit on deposit size; you use it at your own risk. Do not send real funds to anything that claims to be Moor on another chain unless it has been announced at https://github.com/moor-cash.
+Moor is live on Robinhood Chain, Base, Ethereum and BNB Chain, and on no other chain. It opened after the trusted setup ceremony and before any independent cryptographic review, with no limit on deposit size; you use it at your own risk. Do not send real funds to anything that claims to be Moor on another chain unless it has been announced at https://github.com/moor-cash.
 
 ### 2.6 Fees
 
@@ -86,15 +80,9 @@ Moor is live on Robinhood Chain, Base, Ethereum, BNB Chain and Solana, and on no
 | Withdraw to any wallet, your own included | 0.15% of the amount entered |
 | Private Swap                              | 0.20% of the amount entered |
 
-The Moor fee is written into the contracts. Changing it takes a contract upgrade approved by a vote of Moor token holders, which then waits 5 days before it applies. On Solana, until the Moor token exists, we can make that upgrade ourselves, with the same wait. Fees collect in each token's reserve, apart from user funds, and anyone can send them on to one fixed fee address. Only an upgrade could send them elsewhere.
+The Moor fee is written into the contracts. Changing it takes a contract upgrade approved by a vote of Moor token holders, which then waits 5 days before it applies. Fees collect in each token's reserve, apart from user funds, and anyone can send them on to one fixed fee address. Nobody can redirect them.
 
-If a relayer sends your transaction, you also pay a relayer fee. The Interface works it out from the gas price, or uses the relayer's own fee where that is higher. The relayer is paid in the chain's native coin, from your private balance or out of the amount you move (section 16.2). On Solana it can also be paid in the token you move. Moor takes no share of other relayers' fees. If you send a transaction from your own wallet, you pay network gas. The Interface shows every fee before you confirm. The [Fees](/docs/fees) page has the details.
-
-<!-- with swaps to solana -->
-
-A swap to a Solana wallet is charged as a withdrawal, at 0.15%. deBridge charges fees of its own on top. The Interface shows its fixed fee by name and works the rest into the price it shows you.
-
-<!-- end -->
+If a relayer sends your transaction, you also pay a relayer fee. The Interface works it out from the gas price, or uses the relayer's own fee where that is higher. The relayer is paid in the chain's native coin, from your private balance or out of the amount you move (section 16.2). Moor takes no share of other relayers' fees. If you send a transaction from your own wallet, you pay network gas. The Interface shows every fee before you confirm. The [Fees](/docs/fees) page has the details.
 
 ## 3.0 Assumption of risk
 
@@ -104,23 +92,19 @@ Using Moor carries real risk. By using the Services you accept these risks:
 
 - **Experimental software.** Moor is new. The circuit, contracts and Interface may contain bugs that lose funds. The trusted setup ceremony is done; the independent cryptographic review has not happened yet.
 - **Circuit and proof risk.** Moor relies on one zero-knowledge circuit and its proofs (Groth16 on BLS12-381). A bug in the circuit, or a flaw in the setup ceremony, could let someone make false proofs and take funds. A bug in the shared circuit or pool could be used against every token on every chain where Moor is deployed.
-- **Contract risk.** The contracts have no admin and no pause. If someone exploits a bug, nobody can stop it in time. A fix needs an upgrade, which waits at least 5 days. Each token's losses are limited to what that token's reserve holds.
-- **Governance risk.** The Pool, the Reserves, the swap adapter, the relayer registry and the relay router can be upgraded through the Moor governance contract, after Moor token holders vote for it (0.1% of the supply locked to propose, a 5-day vote, at least 10% of the supply voting for it, more votes for than against) and a 5-day wait. An upgrade replaces the code that holds your funds. If one holder or a group controls enough tokens to pass a proposal, they could replace that code with code that takes funds once the wait ends. Before the Moor token exists and is set in the governance contract, nobody can upgrade these contracts. Watch for proposals and withdraw during the wait if you don't accept one.
-- **Upgrade risk on Solana.** Until the Moor token exists, we can upgrade the Moor program on Solana without a vote. Each upgrade is public on the chain for 5 days before it can run. It can replace any part of the code, including the code that holds your funds, so using Moor on Solana means trusting us, or watching for upgrades and withdrawing during the wait if you don't accept one. Once the token exists, the right passes to the token vote.
+- **Contract risk.** The contracts have no admin and no pause. If someone exploits a bug, nobody can stop it in time. A fix needs an upgrade through a token-holder vote and its 5-day wait. Each token's losses are limited to what that token's reserve holds.
+- **Governance risk.** The Pool, the Reserves, the swap adapter, the relayer registry and the relay router can be upgraded through the Moor governance contract, after Moor token holders vote for it (0.1% of the supply locked to propose, a 5-day vote, at least 10% of the supply voting for it, more votes for than against) and a 5-day wait. An upgrade replaces the code that holds your funds. If one holder or a group controls enough tokens to pass a proposal, they could replace that code with code that takes funds once the wait ends. Before the Moor token exists and is set in the governance contract, nobody can upgrade anything. Watch for proposals and withdraw during the wait if you don't accept one.
 - **Cryptographic risk.** Moor relies on Groth16, the Poseidon2 hash and standard encryption. A break in any of them, including one by a future quantum computer, could expose or endanger funds and history. The note encryption is not quantum-safe.
 - **Chain risk.** Each blockchain has operators with their own powers. On Robinhood Chain, the first chain, the operator screens transactions, can block or delay them, and can upgrade the chain itself. The same kind of risk applies to every later chain. Moor works only as well as the chain under it.
 - **Token risk.** Some token issuers can freeze addresses. If an issuer freezes the Moor reserve for its token, that token is stuck there. Other tokens are not affected. Tokens bridged by a custodian, such as Binance-Peg tokens on BNB Chain, also depend on that custodian.
 - **Relayer risk.** Any relayer, ours included, can be offline, refuse your transaction or charge more than you expect, and other relayers can log your IP address. If no relayer takes fees on a chain, or the fee can be paid neither from the token nor from your private native coin, the Interface sends from your own wallet instead. The fee details above the button say so, under Visibility. Your wallet is then the public sender.
-- **Unlisted tokens.** Anyone can bring any token into the Protocol, and nobody reviews it. We list a few dozen tokens because they trade the most, which is not a recommendation or a promise about any of them; every other token is one you choose at your own risk. Its contract can charge fees on transfers, change or shrink balances, block addresses, stop working or be worthless, on Solana its issuer may be able to freeze it or take it back, and its name and symbol can imitate another token. The Interface labels unlisted tokens with part of their address and marks one that goes by a listed token's name, but it cannot tell an honest token from a dishonest one. Losses from a token stay with that token's reserve and its holders.
-- **Swap risk.** Private Swaps trade on Uniswap pools, launchpad curves and, on Solana, Raydium pools. We run none of them. A thin or manipulated market can give a bad price, a launchpad can charge taxes on early buys, cap a buy or stop trading when its token graduates, and a pool with a hook runs its own code during the swap. Your minimum output stops a swap from filling below it, and the price you are quoted can move before the swap runs. A swap through a launchpad or a hooked pool runs a list of calls you accept in the review; it can lose that swap's input but cannot reach other funds in the Protocol.
-- **Key risk.** Your keys come from your wallet's signature. If you lose that wallet, you lose your private balance. If someone gets the signature, they can see and spend your private balance on every chain.
+- **Unlisted tokens.** Anyone can bring any token into the Protocol, and nobody reviews it. We list a few dozen tokens because they trade the most, which is not a recommendation or a promise about any of them; every other token is one you choose at your own risk. Its contract can charge fees on transfers, change or shrink balances, block addresses, stop working or be worthless, and its name and symbol can imitate another token. The Interface labels unlisted tokens with part of their address and marks one that goes by a listed token's name, but it cannot tell an honest token from a dishonest one. Losses from a token stay with that token's reserve and its holders.
+- **Swap risk.** Private Swaps trade on Uniswap pools and launchpad curves that we do not run. A thin or manipulated market can give a bad price, a launchpad can charge taxes on early buys, cap a buy or stop trading when its token graduates, and a pool with a hook runs its own code during the swap. Your minimum output stops a swap from filling below it, and the price you are quoted can move before the swap runs. A swap through a launchpad or a hooked pool runs a list of calls you accept in the review; it can lose that swap's input but cannot reach other funds in the Protocol.
+- **Key risk.** Your keys come from your wallet's signature. If you lose that wallet, you lose your private balance. If someone gets the signature, they can see and spend your private balance on that chain.
 - **Privacy risk.** Privacy depends on how many people use the pool and how you use it. Each chain has its own pool, and a new pool starts empty. A small pool hides little. Each token's holders form their own crowd, so a token that few people hold through Moor hides you far less than ETH or USDG. Withdrawing soon after depositing, using unusual amounts or reusing addresses can link your activity.
 - **Irreversibility.** Blockchain transactions cannot be undone. Funds sent to a wrong address are gone.
-- **Third parties.** RPC nodes, the price feed, your wallet software, Uniswap and Raydium are run by others. They can fail, go offline or censor you.
+- **Third parties.** RPC nodes, the price feed, your wallet software and Uniswap are run by others. They can fail, go offline or censor you.
 - **Regulatory risk.** Laws on privacy tools differ by place and can change in ways that affect whether you can use Moor.
-<!-- with swaps to solana -->
-- **Bridge risk.** A swap to a Solana wallet goes through deBridge. Once it starts, the money is with the bridge and outside the Protocol until it arrives or comes back. The bridge can be upgraded or paused by those who run it, can fail or be exploited, and can leave a swap unfilled. You can cancel an unfilled swap after a few minutes. That costs SOL, returns a stablecoin and not the token you swapped, and depends on the bridge working. We cannot recover money for you there.
-<!-- end -->
 - **Tax risk.** You are responsible for your own tax reporting.
 
 ### 3.2 No guarantees
@@ -218,7 +202,7 @@ Blockchains are public and permanent. Deposits, withdrawals, swap amounts and th
 
 ### 7.1 Third-party services
 
-The Interface relies on services we do not run: your wallet, RPC nodes, the DefiLlama price feed, the GeckoTerminal volume feed, relayers other than ours, Uniswap, Raydium and the web host. We are not responsible for them. Their own terms govern your use of them.
+The Interface relies on services we do not run: your wallet, RPC nodes, the DefiLlama price feed, the GeckoTerminal volume feed, relayers other than ours, Uniswap and the web host. We are not responsible for them. Their own terms govern your use of them.
 
 ### 7.2 Third-party links
 
@@ -248,7 +232,7 @@ We try to keep the Interface and its documentation accurate, but they can be inc
 
 ### 8.6 No control over the Protocol
 
-Outside Solana, we do not control a Moor deployment, and neither does a relayer. The only way to change one is an upgrade approved by a vote of Moor token holders, which applies 5 days after the vote at the earliest; we hold no vote except through any tokens we own, like any holder. On Solana, until the Moor token exists, we can upgrade the program after 5 days of public notice (section 3.1), and that is the only power we have there. Through the deployed code we cannot reverse a transaction, freeze or seize funds, recover a lost balance, block an address or return funds sent by mistake. We cannot do those things on anyone's request either, because the contracts offer no way to do them.
+We do not control a Moor deployment, and neither does a relayer. The only way to change one is an upgrade approved by a vote of Moor token holders, which applies 5 days after the vote at the earliest; we hold no vote except through any tokens we own, like any holder. We cannot reverse a transaction, freeze or seize funds, recover a lost balance, block an address or return funds sent by mistake. We cannot do those things on anyone's request either, because the contracts offer no way to do them.
 
 ## 9.0 Limitation of liability
 
@@ -282,7 +266,7 @@ If a claim covered by section 10.1 is made, we may take part in the defence with
 
 ### 11.1 Changes to Terms
 
-We may change these Terms. We will post the new version on this page and update the "Last Updated" date before it applies. Changes to these Terms cannot change a contract that is already deployed; only an upgrade can (section 3.1).
+We may change these Terms. We will post the new version on this page and update the "Last Updated" date before it applies. Changes to these Terms cannot change a contract that is already deployed; only a token-holder vote can (section 3.1).
 
 ### 11.2 Your acceptance
 

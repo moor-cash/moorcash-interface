@@ -30,15 +30,11 @@ describe('passages that depend on the build', () => {
 
   it.each(Object.entries(sources))('%s leaves no chain out of where Moor is live', (_, source) => {
     for (const [sentence] of source.matchAll(/\b(?:live|runs) on [^.]*Robinhood Chain,[^.]*\./g))
-      for (const chain of ['Base', 'Ethereum', 'BNB Chain', 'Solana'])
+      for (const chain of ['Base', 'Ethereum', 'BNB Chain'])
         expect(sentence).toContain(chain);
   });
 
-  it('say who carries a swap to Solana wherever that matters', () => {
-    const naming = Object.keys(sources).filter((path) =>
-      passagesFor(sources[path]!, EVERYTHING).includes('deBridge'),
-    );
-    for (const page of ['how-to-use-moor', 'fees', 'security', 'privacy-policy', 'terms-of-use'])
-      expect(naming.join()).toContain(page);
+  it.each(Object.entries(sources))('%s promises nothing on Solana yet', (_, source) => {
+    expect(source).not.toMatch(/solana/i);
   });
 });

@@ -4,7 +4,7 @@ description: A private balance next to your normal wallet, run by contracts nobo
 slug: what-is-moor
 group:
 order: 2
-updated: 2026-12-31
+updated: 2026-12-29
 ---
 
 # What is Moor
@@ -23,23 +23,17 @@ On a public blockchain, everyone can see what your wallet holds and everyone you
 - **Deposit** tokens from your wallet into your private balance. 0.15% Moor fee.
 - **Receive** to your Moor address, which stays the same on each chain.
 - **Private Send** to another Moor address. Free. Recipient and amount stay hidden; so does the sender when a relayer sends it.
-- **Private Swap** one token for another inside your private balance, through Uniswap, or Raydium on Solana. 0.20% Moor fee.
+- **Private Swap** one token for another inside your private balance, through Uniswap. 0.20% Moor fee.
 - **Withdraw** to any wallet, your own included. 0.15% Moor fee.
-
-<!-- with swaps to solana -->
-
-From the other chains you can also swap into a token in a Solana wallet. A bridge run by others, deBridge, carries the money there.
-
-<!-- end -->
 
 The app offers private features only. There is no public trading mode.
 
 ## What Moor is not
 
-- **Not a custodian.** Moor never holds your funds or your keys. The contracts have no owner and no admin; only a vote of Moor token holders can upgrade them, after a 5-day wait. On Solana, until the token exists, the Moor contributors can upgrade the program, also after 5 days in public.
+- **Not a custodian.** Moor never holds your funds or your keys. The contracts have no owner and no admin; only a vote of Moor token holders can upgrade them, after a 5-day wait.
 - **Not a bridge.** Each chain has its own pool. Funds do not move between chains inside Moor.
 - **Not a promise of anonymity.** Moor hides some links between transactions, not all of them. See [How privacy works](/docs/how-privacy-works).
 
 ## Where things stand
 
-Moor is built for every chain. It is live on Robinhood Chain, Base, Ethereum, BNB Chain and Solana today, and more will follow. The public [trusted setup ceremony](/ceremony) is done. An independent cryptographic review has not been done yet. See [Supported chains](/docs/supported-chains) and [Security](/docs/security).
+Moor is built for every chain. It is live on Robinhood Chain, Base, Ethereum and BNB Chain today, and more will follow. The public [trusted setup ceremony](/ceremony) is done. An independent cryptographic review has not been done yet. See [Supported chains](/docs/supported-chains) and [Security](/docs/security).

@@ -38,7 +38,7 @@ const TEST_WALLET = 'Local test wallet';
 
 type Pick = { wallet: Parameters<typeof WalletMark>[0]['row']; provider: Eip1193 };
 const SOLANA_NOTE =
-  SOLANA_CHAIN || SWAPS_TO_SOLANA ? 'For swaps to Solana' : 'Swaps to Solana are coming soon';
+  SOLANA_CHAIN || SWAPS_TO_SOLANA ? 'For swaps to Solana' : 'Swaps are coming soon';
 
 /** A picked wallet that has a Solana account as well, and so asks which of the two to connect. */
 type Both = Pick & { solana: StandardWallet };
