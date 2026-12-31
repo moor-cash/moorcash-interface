@@ -75,6 +75,13 @@ describe('a price that moved', () => {
     bridge.fee *= 2n;
     expect((await s.quote()).priced.maxBridgeFee).toBe(bridge.fee);
   });
+
+  it('signs for the share the bridge takes now and for no larger one', async () => {
+    const s = setup();
+    bridge.share = 7;
+    await s.swap(await s.quote());
+    expect(s.made[0]!.maxBridgeBps).toBe(7n);
+  });
 });
 
 describe('a bad price', () => {

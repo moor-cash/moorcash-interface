@@ -29,11 +29,11 @@ import { connectSolana, disconnectSolana, type StandardWallet } from '../src/lib
 import type { LocalPool, LocalRelay } from '../src/private/localPool';
 import { sendFromWallet } from '../src/private/solanaOwnSend';
 import { openSolanaPool } from '../src/private/solanaPool';
+import type { ProgramError } from './fakeSolanaChain';
 import {
   CHAIN,
   EXCHANGE,
   FakeSolanaChain,
-  ProgramError,
   RELAYER,
   USDC,
   accounts,

@@ -67,6 +67,7 @@ const params: SolanaOrderParams = {
   paidOut: ENTERED - moorFeeOf(ENTERED),
   fee: 10n ** 15n,
   maxBridgeFee: 10n ** 15n,
+  maxBridgeBps: 4n,
   feeSale: { sold: 10n ** 16n, path: route(DAI, USDC, WETH) },
   stablePath: route(DAI, USDC),
   minStable: 900_000n,
@@ -127,6 +128,21 @@ describe('the terms of an order', () => {
     expect(newSolanaOrder(params).salt.slice(0, 50)).not.toBe(terms.salt.slice(0, 50));
   });
 
+  it('say how much of the amount the bridge may keep, without a byte more in the memos', () => {
+    const terms = newSolanaOrder({ ...params, maxBridgeBps: 10_000n });
+    expect(terms.maxBridgeBps).toBe(10_000n);
+    const memos = solanaOrderMemos(CONTRACT, terms);
+    expect(memos.flatMap((m) => [...m])).toHaveLength(
+      // The fixed amounts and addresses, the lengths of two routes, the routes, and two marks for each memo.
+      5 * 20 - 60 + 3 * 32 + 4 * 16 + 8 + 2 + 26 + 3 + 2 * memos.length,
+    );
+    const noted = parseSolanaOrderMemos(padded(memos))!;
+    expect(solanaOrderTerms(noted, orders, alice.spending)).toEqual(terms);
+    expect(solanaOrderAddress(orders, { ...terms, maxBridgeBps: 9_999n })).not.toBe(
+      solanaOrderAddress(orders, terms),
+    );
+  });
+
   it('has keys of its own that only the spending key gives', () => {
     const [a, b] = [newSolanaOrder(params), newSolanaOrder(params)];
     expect(a.orderKey).not.toBe(b.orderKey);
@@ -148,6 +164,8 @@ describe('the terms of an order', () => {
     refused({ stablePath: route(WETH, USDC) }).toThrow('does not lead');
     refused({ feeSale: { sold: 5n, path: route(DAI, USDC) } }).toThrow('does not lead');
     refused({ feeSale: { sold: params.paidOut, path: route(DAI, WETH) } }).toThrow('not cover');
+    refused({ maxBridgeBps: 10_001n }).toThrow('all of the amount');
+    refused({ maxBridgeBps: -1n }).toThrow('cannot be negative');
     refused({ minStable: 0n }).toThrow('least amount');
     refused({ minTake: 1n << 64n }).toThrow('more than a Solana amount');
     refused({ deadline: 0n }).toThrow('time limit');

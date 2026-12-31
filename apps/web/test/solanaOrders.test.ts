@@ -15,6 +15,7 @@ import {
   HASH,
   SENDER,
   SOL,
+  DAI,
   USDG,
   asked,
   at,
@@ -91,6 +92,7 @@ describe('a swap to Solana', () => {
       token: zeroAddress,
       fee: 0n,
       maxBridgeFee: BRIDGE_FEE,
+      maxBridgeBps: 4n,
       minTake: quoted.priced.minTake,
     });
     expect(done).toMatchObject({ state: 'arrived', txHash: HASH });
@@ -143,8 +145,8 @@ describe('money that did not arrive', () => {
 
   const swap = async (s: ReturnType<typeof setup>) => s.swap(await s.quote());
   /** The native coin a refund pays, and to whom. */
-  const feeOf = (s: ReturnType<typeof setup>) => {
-    const call = decodeFunctionData({ abi: moorSolanaOrdersAbi, data: s.sent[0]!.data });
+  const feeOf = (s: ReturnType<typeof setup>, i = 0) => {
+    const call = decodeFunctionData({ abi: moorSolanaOrdersAbi, data: s.sent[i]!.data });
     return call.functionName === 'refundToPool' ? call.args.slice(4, 6) : undefined;
   };
 
@@ -171,6 +173,36 @@ describe('money that did not arrive', () => {
     await s.engine.takeBack(id, () => undefined);
     expect(s.deposits).toEqual([{ token: zeroAddress, amount: ETH }]);
     expect(feeOf(s)).toEqual([0n, SENDER]);
+  });
+
+  it('puts a token that limits its transfers back in parts it lets go', async () => {
+    const s = setup({ placed: false });
+    await s.swap(await s.quote(0, '1000', 'DAI'), { from: 'DAI', amount: '1000' });
+    const id = s.later({ dai: 1_001n, native: BRIDGE_FEE });
+    s.limits.set(DAI, 300n);
+    await s.engine.takeBack(id, () => undefined);
+    expect(s.deposits.map((d) => d.amount)).toEqual([250n, 250n, 250n, 250n, 1n]);
+    // What lies beside the token goes with the first part, and there is none left for the others.
+    expect(s.sent.map((_, i) => feeOf(s, i)?.[0])).toEqual([BRIDGE_FEE, 0n, 0n, 0n, 0n]);
+    expect(s.engine.endOf(id)).toBe('back');
+  });
+
+  it('does not take a node that is silent for a token with a limit', async () => {
+    const s = setup({ placed: false });
+    await s.swap(await s.quote(0, '1000', 'DAI'), { from: 'DAI', amount: '1000' });
+    const id = s.later({ dai: 1_001n });
+    s.limits.set(DAI, 'silent');
+    await s.engine.takeBack(id, () => undefined);
+    expect(s.deposits.map((d) => d.amount)).toEqual([1_001n]);
+  });
+
+  it('tries the whole of a token that lets nothing go, so that its own reason is seen', async () => {
+    const s = setup({ placed: false });
+    await s.swap(await s.quote(0, '1000', 'DAI'), { from: 'DAI', amount: '1000' });
+    const id = s.later({ dai: 1_001n });
+    s.limits.set(DAI, 0n);
+    await s.engine.takeBack(id, () => undefined);
+    expect(s.deposits.map((d) => d.amount)).toEqual([1_001n]);
   });
 
   it('can be started again only while its price is still meant', async () => {

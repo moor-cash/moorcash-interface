@@ -51,6 +51,7 @@ const params: SolanaOrderParams = {
   paidOut: 10n ** 18n,
   fee: 10n ** 15n,
   maxBridgeFee: 10n ** 15n,
+  maxBridgeBps: 4n,
   feeSale: { sold: 10n ** 16n, path: hop(3000, DAI, WETH) },
   stablePath: hop(3000, DAI, USDC),
   minStable: 900_000n,
@@ -71,8 +72,8 @@ describe('the wallet and the contract', () => {
   const CHAIN_ID = 84_532;
   const STABLE = getAddress('0xfCd11287d18E31dE3E003a4DA27397b943510cBf');
   const WRAPPED = getAddress('0x08BCb022491380dEa9442B9B708bD27223906af6');
-  const ACCOUNT = '0x564229B1c43AB222320817D433511d771869e838';
-  const REFUND_TO_POOL = '0x6afdee515cc5acd4a3cd5e3e12e285e6e47bddbd580194658a5fa71fa8867836';
+  const ACCOUNT = '0x82eA90Ac2B501a5679E2799BE07bbDcBb5BF0179';
+  const REFUND_TO_POOL = '0x9d505f5cc63ec598874927b223cb505f9b0200ea46bccb4c5286897e745057dc';
   const FEE_TO = getAddress('0x00000000000000000000000000000000000000fe');
   const UNTIL = 3_601n;
   const BRIDGE_FEE = 10n ** 15n;
@@ -85,6 +86,7 @@ describe('the wallet and the contract', () => {
     salt: keccak256(toHex('salt')),
     fee: 2n * 10n ** 15n,
     maxBridgeFee: BRIDGE_FEE,
+    maxBridgeBps: 4n,
     soldForNative: 8_000_000n,
     minStable: 990_000_000n,
     minTake: 4_950_000_000n,
@@ -151,7 +153,7 @@ describe('the wallet and the contract', () => {
 
   it('agree on the address the money waits at', () => {
     expect(solanaOrderId(terms)).toBe(
-      '0x82b9261d61ea22c3050eae7e7653d83bbd6ec092608c3ae1f1f4065c3f55c939',
+      '0x85aec9cab92d9c755edac20785cb5808743505c049b36dc1843247128e5e2eb9',
     );
     expect(solanaOrderAddress(there, terms)).toBe(ACCOUNT);
   });
@@ -221,9 +223,11 @@ describe('damaged memos', () => {
   });
 
   it('refuse an amount they would have to cut short', () => {
-    for (const field of ['fee', 'maxBridgeFee', 'soldForNative', 'minStable'] as const) {
+    for (const field of ['fee', 'soldForNative', 'minStable'] as const) {
       expect(() => solanaOrderMemos(CONTRACT, { ...terms, [field]: 1n << 128n })).toThrow();
     }
+    expect(() => solanaOrderMemos(CONTRACT, { ...terms, maxBridgeFee: 1n << 112n })).toThrow();
+    expect(() => solanaOrderMemos(CONTRACT, { ...terms, maxBridgeBps: 1n << 16n })).toThrow();
     expect(() => solanaOrderMemos(CONTRACT, { ...terms, minTake: 1n << 64n })).toThrow();
   });
 });

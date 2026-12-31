@@ -113,6 +113,7 @@ function decodeOrder(v: Fields): NotedOrder {
     salt: v.salt as Hex,
     fee: big(v.fee),
     maxBridgeFee: big(v.maxBridgeFee),
+    maxBridgeBps: big(v.maxBridgeBps),
     soldForNative: big(v.soldForNative),
     minStable: big(v.minStable),
     minTake: big(v.minTake),

@@ -29,6 +29,7 @@ import {
   erc20Abi,
   isAddressEqual,
   keccak256,
+  parseAbi,
   parseEventLogs,
   size,
   toHex,
@@ -37,6 +38,7 @@ import {
 import type { Address, Hex, PublicClient } from 'viem';
 
 import { BIG_LOSS, SOLANA_LISTED, bridgeQuote, type BridgeToken } from '../lib/bridge';
+import { unanswered } from '../lib/keepAsking';
 import { NO_ROUTE } from '../lib/market';
 import { minOutFor } from '../lib/split';
 import { fromUnits } from '../lib/units';
@@ -71,17 +73,14 @@ const ARRIVAL_MS = 60_000;
 const ARRIVAL_POLL_MS = 1_500;
 /** How long the bridge gets before an order can be cancelled. It fills one in seconds, or the price has left it behind. */
 const PATIENCE_SECONDS = 300;
+/** Each part of a refund is confirmed in the wallet, so there are not many. */
+const MOST_PARTS = 16n;
 /** Stablecoins in the question that only wants a token's name back. */
 const LOOKUP_AMOUNT = 100n;
-const BRIDGE_FEE_ABI = [
-  {
-    type: 'function',
-    name: 'globalFixedNativeFee',
-    stateMutability: 'view',
-    inputs: [],
-    outputs: [{ type: 'uint88' }],
-  },
-] as const;
+const BRIDGE_FEE_ABI = parseAbi([
+  'function globalFixedNativeFee() view returns (uint88)',
+  'function globalTransferFeeBps() view returns (uint16)',
+]);
 
 export type SolanaQuote = {
   token: BridgeToken;
@@ -107,6 +106,7 @@ type PricedOrder = {
   left: bigint;
   forFees: { sold: bigint; owed: bigint };
   maxBridgeFee: bigint;
+  maxBridgeBps: bigint;
   feeSale?: { sold: bigint; path: Hex };
   stablePath?: Hex;
   minStable: bigint;
@@ -243,12 +243,14 @@ export function solanaOrdering<Wallet>({
     token === zeroAddress || isAddressEqual(token, wrappedNative);
 
   const bridge = bridgeOrders({ read, dlnSource, solana });
-  const readFixedFee = () =>
-    read.readContract({
-      address: dlnSource,
-      abi: BRIDGE_FEE_ABI,
-      functionName: 'globalFixedNativeFee',
-    });
+  /** What the bridge takes as it stands: so much of the native coin, and a share of what it is given. */
+  const readBridgeFees = () => {
+    const at = { address: dlnSource, abi: BRIDGE_FEE_ABI } as const;
+    return Promise.all([
+      read.readContract({ ...at, functionName: 'globalFixedNativeFee' }),
+      read.readContract({ ...at, functionName: 'globalTransferFeeBps' }),
+    ]);
+  };
 
   /** What selling `token` for `owed` of the native coin takes, with a little to spare. */
   const saleFor = async (token: Address, owed: bigint) => {
@@ -271,7 +273,7 @@ export function solanaOrdering<Wallet>({
   ): Promise<SolanaQuote> => {
     const token = tokenAddress(from);
     const moorFee = moorFeeOf(entered);
-    const maxBridgeFee = await readFixedFee();
+    const [maxBridgeFee, share] = await readBridgeFees();
     const owed = fee + maxBridgeFee;
     const asIs = paysAsIs(token);
     const feeSale = asIs || owed === 0n ? undefined : await saleFor(token, owed);
@@ -319,6 +321,7 @@ export function solanaOrdering<Wallet>({
         left,
         forFees: { sold: feeSale?.sold ?? owed, owed },
         maxBridgeFee,
+        maxBridgeBps: BigInt(share),
         ...(feeSale && { feeSale }),
         ...(stablePath && { stablePath }),
         minStable,
@@ -432,6 +435,25 @@ export function solanaOrdering<Wallet>({
           functionName: 'balanceOf',
           args: [account],
         });
+
+  /**
+   * As much of `amount` as the token lets go in one transfer. A few tokens have a limit there, and what a stranger sends
+   * to the address can lift the whole above it. All of it when no part goes either: the refund then says why.
+   */
+  const atOnce = async (token: Address, from: Address, amount: bigint) => {
+    if (token === zeroAddress) return amount;
+    for (let part = amount; part > 0n && amount / part <= MOST_PARTS; part /= 2n) {
+      const args = [orders.address, part] as const;
+      const data = encodeFunctionData({ abi: erc20Abi, functionName: 'transfer', args });
+      const goes = await read.call({ account: from, to: token, data }).then(
+        () => true,
+        // A node that does not answer says nothing about the token.
+        (e: unknown) => unanswered(e),
+      );
+      if (goes) return part;
+    }
+    return amount;
+  };
 
   return {
     /** How an order ended, or null while its money is still to arrive. */
@@ -608,26 +630,32 @@ export function solanaOrdering<Wallet>({
       const terms: SolanaOrderTerms = termsOf(found);
       const { token, amount } = await waitsAt(found, (await placedId(found)) !== null);
       if (amount === 0n) throw new Error('This money is no longer waiting.');
+      const putBack = async (part: bigint, fee: bigint) => {
+        const tx = await builder.deposit({ token, amount: part });
+        try {
+          const call = await solanaOrderRefund({
+            chainId,
+            contract: orders.address,
+            terms,
+            spending: keys.spending,
+            tx,
+            fee,
+            feeTo: account,
+            deadline: tx.extData.deadline,
+          });
+          return await send(call, 'The refund', progress);
+        } finally {
+          builder.release(tx);
+        }
+      };
+      const part = await atOnce(token, id, amount);
       // The bridge gives its fixed fee back as the native coin. Next to a token it goes to the sender.
-      const fee = token === zeroAddress ? 0n : await heldAt(zeroAddress, id);
-      const tx = await builder.deposit({ token, amount });
-      try {
-        const call = await solanaOrderRefund({
-          chainId,
-          contract: orders.address,
-          terms,
-          spending: keys.spending,
-          tx,
-          fee,
-          feeTo: account,
-          deadline: tx.extData.deadline,
-        });
-        const hash = await send(call, 'The refund', progress);
-        settled.add(id, 'back');
-        return hash;
-      } finally {
-        builder.release(tx);
+      let hash = await putBack(part, token === zeroAddress ? 0n : await heldAt(zeroAddress, id));
+      for (let left = amount - part; left > 0n; left -= part) {
+        hash = await putBack(left < part ? left : part, 0n);
       }
+      settled.add(id, 'back');
+      return hash;
     },
   };
 }

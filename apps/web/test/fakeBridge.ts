@@ -18,12 +18,15 @@ import {
   type SolanaRpc,
 } from '@moor/shielded/solana';
 import {
+  decodeFunctionData,
   encodeAbiParameters,
   encodeEventTopics,
   encodeFunctionData,
+  erc20Abi,
   getAbiItem,
   getAddress,
   hexToBytes,
+  maxUint256,
   toHex,
   zeroAddress,
   type AbiParameter,
@@ -32,6 +35,7 @@ import {
 } from 'viem';
 import { vi } from 'vitest';
 
+import { NoAnswerError } from '../src/lib/keepAsking';
 import { solanaOrdering } from '../src/private/solanaOrders';
 import type { Route } from '../src/private/route';
 
@@ -61,6 +65,8 @@ const fresh = {
   decimals: 9,
   /** Its fixed fee. */
   fee: 10n ** 15n,
+  /** What the bridge keeps of the amount, in hundredths of a per cent. */
+  share: 4,
   stableDecimals: 6,
   /** What a token on Solana is worth by the price feed. */
   worth: 1_000_000 / 6_660,
@@ -199,12 +205,15 @@ export function setup({
 } = {}) {
   const made: SolanaOrderTerms[] = [];
   const held = new Map<string, bigint>();
+  /** What a token lets go in one transfer, where it has a limit, or that the node does not answer. */
+  const limits = new Map<Address, bigint | 'silent'>();
   const transfers: unknown[] = [];
   const sent: { to: Address; data: Hex }[] = [];
   const deposits: { token: Address; amount: bigint }[] = [];
   const read = {
     readContract: ({ functionName, address, args }: Record<string, unknown>) => {
       if (functionName === 'globalFixedNativeFee') return Promise.resolve(bridge.fee);
+      if (functionName === 'globalTransferFeeBps') return Promise.resolve(bridge.share);
       if (functionName === 'orderOf') return Promise.resolve(`0x${'00'.repeat(32)}`);
       if (functionName === 'giveOrders')
         return Promise.resolve(bridge.state === 'returned' ? 3 : 1);
@@ -213,6 +222,14 @@ export function setup({
     getBalance: ({ address }: { address: Address }) =>
       Promise.resolve(held.get(`${zeroAddress}:${address}`) ?? 0n),
     simulateContract: () => Promise.resolve({}),
+    call: ({ to, data }: { to: Address; data: Hex }) => {
+      const limit = limits.get(to) ?? maxUint256;
+      if (limit === 'silent') return Promise.reject(new NoAnswerError());
+      const { args } = decodeFunctionData({ abi: erc20Abi, data });
+      return (args[1] as bigint) > limit
+        ? Promise.reject(new Error('execution reverted: above the limit'))
+        : Promise.resolve({});
+    },
   };
   const engine = solanaOrdering({
     chainId: 31337,
@@ -272,12 +289,14 @@ export function setup({
   const later = ({
     native = 0n,
     usdg = 0n,
+    dai = 0n,
     age = 0,
-  }: { native?: bigint; usdg?: bigint; age?: number } = {}) => {
+  }: { native?: bigint; usdg?: bigint; dai?: bigint; age?: number } = {}) => {
     const terms = made.at(-1)!;
     const account = solanaOrderAddress(orders, terms);
     held.set(`${zeroAddress}:${account}`, native);
     held.set(`${USDG}:${account}`, usdg);
+    held.set(`${DAI}:${account}`, dai);
     transfers.splice(0, transfers.length, {
       kind: 'withdrawal',
       account,
@@ -305,7 +324,7 @@ export function setup({
       () => undefined,
       null,
     );
-  return { engine, made, later, sent, deposits, quote, swap };
+  return { engine, made, later, limits, sent, deposits, quote, swap };
 }
 
 export async function testWallet() {

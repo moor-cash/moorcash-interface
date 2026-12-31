@@ -47,6 +47,8 @@ export interface SolanaOrderTerms {
   fee: bigint;
   /** The most the bridge's fixed fee may cost, in wei. */
   maxBridgeFee: bigint;
+  /** The most the bridge may keep of the amount, in hundredths of a per cent. */
+  maxBridgeBps: bigint;
   /** How much of `token` may be sold for both fees; 0 for the native and the wrapped native coin. */
   soldForNative: bigint;
   /** SwapAdapter path from `token` to the wrapped native coin; empty when nothing is sold for it. */
@@ -59,7 +61,7 @@ export interface SolanaOrderTerms {
   /** What has to arrive for `minStable`; more stablecoin asks for more, in proportion. */
   minTake: bigint;
   receiver: SolanaKey;
-  /** Can cancel the order or lower what it asks for. */
+  /** The user's key to cancel the order or lower what it asks for. The bridge can cancel one as well, with its own. */
   orderKey: SolanaKey;
   /** Signs where money at the one-time address goes. */
   refundKey: Address;
@@ -76,6 +78,7 @@ const TERMS_TYPE = [
       { name: 'token', type: 'address' },
       { name: 'fee', type: 'uint256' },
       { name: 'maxBridgeFee', type: 'uint256' },
+      { name: 'maxBridgeBps', type: 'uint256' },
       { name: 'soldForNative', type: 'uint256' },
       { name: 'nativePath', type: 'bytes' },
       { name: 'stablePath', type: 'bytes' },
@@ -98,6 +101,7 @@ const ADDRESS_BYTES = 20;
 /** A 20-byte token, a 3-byte hop field and a 20-byte token. */
 const MIN_PATH_BYTES = 43;
 const MAX_TAKE = (1n << 64n) - 1n;
+const ALL_OF_IT_BPS = 10_000n;
 
 /** What names an order's terms on chain: the salt of its address, and what its refunds are signed over. */
 export const solanaOrderId = (terms: SolanaOrderTerms): Hex =>
@@ -172,6 +176,7 @@ export interface SolanaOrderParams {
   paidOut: bigint;
   fee: bigint;
   maxBridgeFee: bigint;
+  maxBridgeBps: bigint;
   /** Leave out for the native and the wrapped native coin. */
   feeSale?: { sold: bigint; path: Hex };
   /** Leave out for the stablecoin. */
@@ -186,8 +191,12 @@ export interface SolanaOrderParams {
 
 /** Terms with a fresh random salt and keys of their own, checked by the rules the contract places orders under. */
 export function newSolanaOrder(params: SolanaOrderParams): SolanaOrderTerms {
-  const { orders, token, paidOut, fee, maxBridgeFee, feeSale, minStable, minTake } = params;
-  if (fee < 0n || maxBridgeFee < 0n) throw new RangeError('a fee cannot be negative');
+  const { orders, token, paidOut, fee, maxBridgeFee, maxBridgeBps, feeSale } = params;
+  const { minStable, minTake } = params;
+  if (fee < 0n || maxBridgeFee < 0n || maxBridgeBps < 0n) {
+    throw new RangeError('a fee cannot be negative');
+  }
+  if (maxBridgeBps > ALL_OF_IT_BPS) throw new RangeError('a fee cannot be all of the amount');
   if (minStable <= 0n || minTake <= 0n) throw new RangeError('an order needs a least amount');
   // The order asks for more when the sale before it brings more, and that has to fit too.
   if (minTake > MAX_TAKE / 2n) throw new RangeError('that is more than a Solana amount can hold');
@@ -214,6 +223,7 @@ export function newSolanaOrder(params: SolanaOrderParams): SolanaOrderTerms {
     token,
     fee,
     maxBridgeFee,
+    maxBridgeBps,
     soldForNative: feeSale?.sold ?? 0n,
     nativePath: lower(feeSale?.path),
     stablePath: lower(params.stablePath),
@@ -234,7 +244,7 @@ export function newSolanaOrder(params: SolanaOrderParams): SolanaOrderTerms {
  *
  * Each memo is TAG || index << 4 | count || part. The parts joined are:
  *   contract 20 || token 20 || takeToken 32 || receiver 32 || salt 32 ||
- *   fee 16 || maxBridgeFee 16 || soldForNative 16 || minStable 16 || minTake 8 (LE) ||
+ *   fee 16 || maxBridgeFee 14 || maxBridgeBps 2 || soldForNative 16 || minStable 16 || minTake 8 (LE) ||
  *   nativePath length 1 || its middle || stablePath length 1 || its middle
  */
 const TAG = 0xf2;
@@ -242,6 +252,8 @@ const PART_BYTES = MEMO_BYTES - 2;
 /** Every output's. The last one has marks in place of its sender's part, and is read as its recipient (records.ts). */
 const MAX_PARTS = 5;
 const AMOUNT_BYTES = 16;
+/** The share goes where no fee will ever reach: 14 bytes hold more of a native coin than there is. */
+const SHARE_BYTES = 2;
 const TAKE_BYTES = 8;
 const HEAD_BYTES = 2 * ADDRESS_BYTES + 3 * 32 + 4 * AMOUNT_BYTES + TAKE_BYTES;
 /** What the middles of the two routes may take together: 3 bytes for one hop and 23 for each one more. */
@@ -256,6 +268,7 @@ export interface NotedOrder {
   salt: Hex;
   fee: bigint;
   maxBridgeFee: bigint;
+  maxBridgeBps: bigint;
   soldForNative: bigint;
   minStable: bigint;
   minTake: bigint;
@@ -281,7 +294,8 @@ export function solanaOrderMemos(contract: Address, terms: SolanaOrderTerms): Ui
     fromHex(terms.receiver),
     fromHex(terms.salt),
     amount(terms.fee),
-    amount(terms.maxBridgeFee),
+    bigIntToBytesLE(terms.maxBridgeFee, AMOUNT_BYTES - SHARE_BYTES),
+    bigIntToBytesLE(terms.maxBridgeBps, SHARE_BYTES),
     amount(terms.soldForNative),
     amount(terms.minStable),
     bigIntToBytesLE(terms.minTake, TAKE_BYTES),
@@ -319,7 +333,8 @@ export function parseSolanaOrderMemos(memos: readonly Uint8Array[]): NotedOrder 
     receiver: hex(32),
     salt: hex(SALT_BYTES),
     fee: amount(AMOUNT_BYTES),
-    maxBridgeFee: amount(AMOUNT_BYTES),
+    maxBridgeFee: amount(AMOUNT_BYTES - SHARE_BYTES),
+    maxBridgeBps: amount(SHARE_BYTES),
     soldForNative: amount(AMOUNT_BYTES),
     minStable: amount(AMOUNT_BYTES),
     minTake: amount(TAKE_BYTES),
@@ -363,6 +378,7 @@ export function solanaOrderJson(terms: SolanaOrderTerms) {
     ...terms,
     fee: terms.fee.toString(),
     maxBridgeFee: terms.maxBridgeFee.toString(),
+    maxBridgeBps: terms.maxBridgeBps.toString(),
     soldForNative: terms.soldForNative.toString(),
     minStable: terms.minStable.toString(),
     minTake: terms.minTake.toString(),
