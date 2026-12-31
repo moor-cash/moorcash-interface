@@ -18,7 +18,7 @@ import type { RawLog } from './logs';
 import { ask, read } from './node';
 import type { Call } from './node';
 import { fromBase64, toBase64 } from './platform';
-import type { Chain, Database, ListEnv } from './platform';
+import type { Chain, Checker, Database, ListEnv, Reader } from './platform';
 import { GroupRoots } from './roots';
 import type { loadParents } from './roots';
 import { TooMuch, Trouble } from './trouble';
@@ -60,7 +60,7 @@ export interface Progress {
 const NOTHING: Progress = { taken: 0, more: false };
 
 /**
- * Takes in the next few transactions of a pool, once a second node has told each the same, and asks the relayer to sign
+ * Takes in the next few transactions of a pool, once another node has told each the same, and asks the relayer to sign
  * for what is full. Everything is written at once at the end, so a run that is cut short did nothing, and of two that
  * overlap one does.
  */
@@ -77,7 +77,7 @@ export async function extend(
       `INSERT INTO lists (name, block, log, next_block, span, open, nodes)
        VALUES (?, 0, 0, ?, ?, '', '') ON CONFLICT DO NOTHING`,
     )
-    .bind(name, chain.firstBlock, chain.mostBlocks)
+    .bind(name, chain.firstBlock, widest(chain))
     .run();
   const row = (await db.prepare('SELECT * FROM lists WHERE name = ?').bind(name).first<ListRow>())!;
   // Halved now and made good at the end: a run that has too much to do is ended from outside and could not say so.
@@ -93,9 +93,13 @@ export async function extend(
     ({ groups, ...progress } = await grow(env, chain, row, tools, most));
   } catch (e) {
     if (!(e instanceof Trouble)) throw e;
+    const { all } = e instanceof Troubles ? e : { all: [e] };
     // Something in the blocks before may have been left out, so they are read once more.
-    const again = e instanceof Gap ? row.block || chain.firstBlock : row.next_block;
-    const span = e instanceof TooMuch ? Math.max(1, Math.floor(row.span / 2)) : row.span;
+    const again = all.some((t) => t instanceof Gap)
+      ? row.block || chain.firstBlock
+      : row.next_block;
+    const isWide = all.some((t) => t instanceof TooMuch);
+    const span = isWide ? Math.max(1, Math.floor(row.span / 2)) : row.span;
     await db
       .prepare('UPDATE lists SET next_block = ?, span = ? WHERE name = ? AND block = ? AND log = ?')
       .bind(again, span, name, row.block, row.log)
@@ -115,19 +119,71 @@ export async function extend(
 /** The log does not go on where the list ends. */
 class Gap extends Trouble {}
 
+/** Two nodes that contradict each other: a third that agrees with one of them would settle nothing. */
+class Contradiction extends Trouble {}
+
+/** Every node had its own. */
+class Troubles extends Trouble {
+  constructor(readonly all: readonly Trouble[]) {
+    super(wordsFor(all));
+  }
+}
+
+const wordsFor = (troubles: readonly Trouble[]) =>
+  [...new Set(troubles.map(({ message }) => message))].join('; ');
+
+const widest = ({ readers }: Chain) => Math.max(...readers.map(({ mostBlocks }) => mostBlocks));
+
+/** A node without a new block for this long has stopped following its chain. */
+const STOPPED_S = 3 * 60;
+
+type Grown = Progress & { groups: number };
+
+/** What one reading asks of other servers when every node fails: the newest block, the logs three times, the receipts. */
+export function mostAsked({ readers, checkers }: Chain, transactions: number): number {
+  const receipts = checkers.map(({ takes = Infinity }) => Math.ceil(transactions / takes) || 1);
+  return readers.length * (4 + receipts.reduce((a, b) => a + b, 0)) + 1;
+}
+
+/** Reads from the first node that can be read and confirmed. */
 async function grow(
   env: ListEnv,
   chain: Chain,
   row: ListRow,
   tools: Tools,
   most: number,
-): Promise<Progress & { groups: number }> {
-  const [latest] = await ask(tools.fetch, chain.node, [['eth_blockNumber', []]]);
+): Promise<Grown> {
+  const troubles: Trouble[] = [];
+  for (const reader of chain.readers) {
+    try {
+      const grown = await growFrom(reader, env, chain, row, tools, most, troubles);
+      if (grown) return grown;
+    } catch (e) {
+      if (!(e instanceof Trouble)) throw e;
+      troubles.push(e);
+    }
+  }
+  throw new Troubles(troubles.length > 0 ? troubles : [new Trouble('no node has blocks that old')]);
+}
+
+/** Undefined when what comes next lies too far back for this node. Adds to `troubles` what it could get around. */
+async function growFrom(
+  { url, mostBlocks, reach = Infinity }: Reader,
+  env: ListEnv,
+  chain: Chain,
+  row: ListRow,
+  tools: Tools,
+  most: number,
+  troubles: Trouble[],
+): Promise<Grown | undefined> {
+  const [latest] = await ask(tools.fetch, url, [['eth_blockNumber', []]]);
   const settled = Number(latest) - chain.settledAfter;
   const from = row.next_block;
-  const { older } = chain;
-  const searched = older && Number(latest) - from > older.after ? older : chain;
-  const { mostBlocks } = searched;
+  if (Number(latest) - from > reach) return undefined;
+  const now = Math.floor(tools.now / 1_000);
+  const known = row.read_to ?? 0;
+  const hasStopped = settled === known && now - (row.current_at ?? now) >= STOPPED_S;
+  if (settled < known || hasStopped) throw new Trouble(`${new URL(url).host} is behind`);
   const to = Math.min(settled, from + Math.min(row.span, mostBlocks) - 1);
   if (!(to >= from)) return { ...NOTHING, groups: row.groups };
 
@@ -135,9 +191,9 @@ async function grow(
     const block = Number(log.blockNumber);
     return block > row.block || (block === row.block && Number(log.logIndex) > row.log);
   };
-  const logs = (await logsOf(chain, searched.node, from, to, tools)).filter(isNew).sort(byPlace);
+  const logs = (await logsOf(chain, url, from, to, tools)).filter(isNew).sort(byPlace);
   const taken = firstOf(logs, most);
-  await confirm(chain, taken, tools);
+  await confirm(chain, url, taken, tools, troubles);
 
   const builder = new GroupBuilder(row.groups, row.open ? fromBase64(row.open) : undefined);
   const before = builder.leaves;
@@ -173,14 +229,15 @@ async function grow(
         : to + 1,
     span: cut
       ? Math.max(1, 2 * (Number(last!.blockNumber) - from + 1))
-      : Math.min(chain.mostBlocks, 2 * row.span),
+      : Math.min(widest(chain), 2 * row.span),
     open: toBase64(builder.open),
     nodes: toBase64(hasher.nodes),
     names: toBase64(names[full.length] ?? new Uint8Array()),
     // Where it was cut, the last block can have more.
     read_to: cut ? Number(last!.blockNumber) - 1 : to,
     groups: row.groups + full.length,
-    current_at: done ? Math.floor(tools.now / 1_000) : row.current_at,
+    current_at: done && settled > known ? now : row.current_at,
+    problem: troubles.length > 0 ? wordsFor(troubles) : null,
   };
   const groups = full.map((rows, i) => ({
     ...{ rows, root: roots[i]! },
@@ -254,7 +311,7 @@ async function logsOf(
     search({ address, topics: [PAYOUTS] }),
   ]);
   if (wordsOf(passed.filter(({ topics }) => PAYOUTS.includes(topics[0]!))) !== wordsOf(payouts))
-    throw new Trouble('the node gave two answers');
+    throw new Trouble(`${new URL(node).host} gave two answers`);
   return [...moves, ...passed];
 }
 
@@ -272,25 +329,49 @@ function firstOf(logs: readonly RawLog[], most: number): RawLog[] {
   return [...logs];
 }
 
-/** Throws unless the second node has every one of these transactions, with the same logs. */
-async function confirm(chain: Chain, logs: readonly RawLog[], tools: Tools): Promise<void> {
+/** Throws unless another node than the one that was read has every one of these transactions, with the same logs. */
+async function confirm(
+  chain: Chain,
+  read: string,
+  logs: readonly RawLog[],
+  tools: Tools,
+  troubles: Trouble[],
+): Promise<void> {
   const own = [chain.pool, chain.forwarder].map((address) => address.toLowerCase());
   const told = new Map<string, RawLog[]>();
   for (const log of logs)
     told.set(log.transactionHash, [...(told.get(log.transactionHash) ?? []), log]);
   if (told.size === 0) return;
   const hashes = [...told.keys()];
+  const failed: Trouble[] = [];
+  for (const checker of chain.checkers.filter(({ url }) => url !== read)) {
+    try {
+      const receipts = await receiptsOf(checker, hashes, tools);
+      receipts.forEach((receipt, i) => {
+        const theirs = receipt.logs.filter((log) => own.includes(log.address.toLowerCase()));
+        if (wordsOf(theirs) !== wordsOf(told.get(hashes[i]!)!))
+          throw new Contradiction('two nodes tell a transaction differently');
+      });
+      troubles.push(...failed);
+      return;
+    } catch (e) {
+      if (!(e instanceof Trouble) || e instanceof Contradiction) throw e;
+      failed.push(e);
+    }
+  }
+  throw new Troubles(failed);
+}
+
+async function receiptsOf({ url, takes }: Checker, hashes: readonly string[], tools: Tools) {
   const calls = hashes.map((hash): Call => ['eth_getTransactionReceipt', [hash]]);
-  const size = chain.secondTakes ?? calls.length;
+  const size = takes ?? calls.length;
   const requests = Array.from({ length: Math.ceil(calls.length / size) }, (_, i) =>
-    ask(tools.fetch, chain.second, calls.slice(i * size, (i + 1) * size)),
+    ask(tools.fetch, url, calls.slice(i * size, (i + 1) * size)),
   );
   const receipts = (await Promise.all(requests)).flat() as ({ logs: RawLog[] } | null)[];
-  if (receipts.includes(null)) throw new Trouble('the second node lacks a transaction');
-  receipts.forEach((receipt, i) => {
-    const theirs = receipt!.logs.filter((log) => own.includes(log.address.toLowerCase()));
-    if (wordsOf(theirs) !== wordsOf(told.get(hashes[i]!)!))
-      throw new Trouble('two nodes tell a transaction differently');
+  return receipts.map((receipt) => {
+    if (receipt === null) throw new Trouble(`${new URL(url).host} lacks a transaction`);
+    return receipt;
   });
 }
 
@@ -308,7 +389,7 @@ async function write(
   db: Database,
   name: string,
   was: ListRow,
-  next: Omit<ListRow, 'signed_groups' | 'digest' | 'signature' | 'problem'>,
+  next: Omit<ListRow, 'signed_groups' | 'digest' | 'signature'>,
   full: readonly { rows: Uint8Array; root: Uint8Array; names: string | null }[],
 ): Promise<void> {
   // Each of these does something only while the list is still as this run found it.
@@ -336,11 +417,11 @@ async function write(
     db
       .prepare(
         `UPDATE lists SET block = ?, log = ?, next_block = ?, span = ?, open = ?, nodes = ?, names = ?,
-         read_to = ?, groups = ?, current_at = ?, problem = NULL WHERE name = ? AND block = ? AND log = ?`,
+         read_to = ?, groups = ?, current_at = ?, problem = ? WHERE name = ? AND block = ? AND log = ?`,
       )
       .bind(
         ...[next.block, next.log, next.next_block, next.span, next.open, next.nodes, next.names],
-        ...[next.read_to, next.groups, next.current_at, ...place],
+        ...[next.read_to, next.groups, next.current_at, next.problem, ...place],
       ),
   ]);
 }

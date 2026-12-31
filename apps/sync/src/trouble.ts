@@ -1,4 +1,4 @@
-/** What keeps a list from growing, in words for the status page. The next run tries again. */
+/** What keeps a list from growing, or had to be got around, in words for `/health`. The next run tries again. */
 export class Trouble extends Error {
   override name = 'Trouble';
 }
