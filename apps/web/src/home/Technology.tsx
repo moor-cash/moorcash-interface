@@ -20,7 +20,7 @@ const SPECS: { part: string; name: string; body: ReactNode; art?: ReactNode }[] 
   {
     part: 'Verifier',
     name: 'EIP\u20112537',
-    body: 'The pool contract checks every proof with the BLS12-381 precompile.',
+    body: 'Every proof is checked onchain. EVM chains do it with the BLS12-381 precompile.',
     art: <code>0x0f pairing check</code>,
   },
   {
@@ -38,7 +38,7 @@ const SPECS: { part: string; name: string; body: ReactNode; art?: ReactNode }[] 
   {
     part: 'Encryption',
     name: 'ChaCha20-Poly1305',
-    body: 'With ristretto255 and BLAKE2b, so only the recipient can read a note.',
+    body: 'With ristretto255 and BLAKE2b, so only the sender and the recipient can read a note.',
     art: <Cipher />,
   },
   {

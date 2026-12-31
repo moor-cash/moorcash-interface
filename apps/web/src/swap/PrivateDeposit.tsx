@@ -162,7 +162,7 @@ export function PrivateDeposit() {
               walletGasRow,
               visibleRow(
                 'Public',
-                `Depositing is public: your wallet ${payerShort}, ${token} and the amount. What you do after stays private.`,
+                `Depositing is public: your wallet ${payerShort}, ${token} and the amount. What you hold after that stays private.`,
               ),
             ]}
           />

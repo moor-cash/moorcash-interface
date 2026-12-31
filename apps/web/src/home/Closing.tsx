@@ -7,22 +7,39 @@ const SIDES = [
   {
     title: 'Private',
     Icon: ShieldCheckBold,
-    items: ['Your balance', 'Which swaps are yours', 'Who you pay, and how much'],
+    items: [
+      ['Your private balance', 'Which tokens you hold in Moor, and how much of each.'],
+      [
+        'Your payments',
+        'Who you pay and how much. The person you pay sees the amount and your memo.',
+      ],
+      ['Where it came from', 'Which deposit is behind a withdrawal or a swap.'],
+    ],
   },
   {
-    title: 'Public',
+    title: 'Seen on chain',
     Icon: GlobalBold,
-    items: ['Your deposits', 'Your withdrawals', 'The size of each swap'],
+    items: [
+      ['Deposits', 'The wallet you deposit from, the token and the amount.'],
+      ['Withdrawals', 'The wallet that receives them, the token and the amount.'],
+      [
+        'Swaps',
+        'The tokens and the amounts. A relayer sends the swap by default, so your wallet isn’t shown.',
+      ],
+    ],
   },
-];
+] as const;
 
 export function Privacy() {
   return (
     <section id="privacy" aria-labelledby="privacy-title" className="fr-section">
       <div className="hm-wrap">
         <h2 id="privacy-title" className="hx-title">
-          What stays private, <span>and what doesn’t</span>
+          What stays private, <span>and what the chain shows</span>
         </h2>
+        <p className="hx-lede">
+          The chain sees tokens enter and leave the shared pool. It doesn’t see what you hold there.
+        </p>
         <div className="fr-sides">
           {SIDES.map(({ title, Icon, items }) => (
             <div key={title}>
@@ -31,13 +48,23 @@ export function Privacy() {
                 {title}
               </h3>
               <ul>
-                {items.map((line) => (
-                  <li key={line}>{line}</li>
+                {items.map(([what, detail]) => (
+                  <li key={what}>
+                    <strong>{what}</strong>
+                    <span>{detail}</span>
+                  </li>
                 ))}
               </ul>
             </div>
           ))}
         </div>
+        <Link
+          href="/docs/how-privacy-works#what-that-means-in-practice"
+          className="hx-link fr-sides__more"
+        >
+          What helps your privacy, and what weakens it
+          <AltArrowRightLinear size={16} aria-hidden="true" />
+        </Link>
       </div>
     </section>
   );

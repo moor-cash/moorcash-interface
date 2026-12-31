@@ -19,16 +19,30 @@
   color: var(--hm-mute);
 }
 .home .fr-sides li {
+  display: grid;
+  gap: 4px;
   padding: 15px 0;
   border-top: 1px solid var(--hm-edge);
+}
+.home .fr-sides strong {
   font-size: 22px;
   font-weight: 500;
   line-height: 30px;
   letter-spacing: -0.035em;
   color: var(--ink);
 }
-.home .fr-sides > :last-child li {
+.home .fr-sides > :last-child strong {
   color: var(--hm-mute);
+}
+.home .fr-sides li > span {
+  max-width: 44ch;
+  font-size: 16px;
+  line-height: 24px;
+  color: var(--hm-mute);
+  text-wrap: pretty;
+}
+.home .fr-sides__more {
+  margin-top: 28px;
 }
 
 /* Reads: the titles stand on the page’s second column */
@@ -84,6 +98,8 @@
   }
   .home .fr-sides li {
     padding: 22px 0;
+  }
+  .home .fr-sides strong {
     font-size: 32px;
     line-height: 40px;
     letter-spacing: -0.045em;

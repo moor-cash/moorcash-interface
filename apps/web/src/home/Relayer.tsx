@@ -3,9 +3,15 @@ import { AgentArt } from './art/AgentArt';
 import { RelayArt } from './art/RelayArt';
 
 const FACTS = [
-  ['Your wallet isn’t the sender.', 'A relayer submits the transaction and pays its gas.'],
-  ['Nobody is preferred.', 'Anyone can run a Relayer Agent, and the app picks one at random.'],
-  ['You can skip it.', 'Sending from your own wallet always stays an option.'],
+  [
+    'Your wallet isn’t the sender.',
+    'A relayer submits the transaction and pays its gas, for a fee you see first.',
+  ],
+  [
+    'Nobody is preferred.',
+    'The app draws one from the relayers on the list, each with the same chance.',
+  ],
+  ['You can skip it.', 'Your own wallet can send instead. The chain then shows it as the sender.'],
 ];
 const DUTIES = [
   'Restarts itself if it stops answering.',
