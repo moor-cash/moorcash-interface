@@ -1,7 +1,8 @@
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { domAnimation, LazyMotion } from 'motion/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { shortMoor } from '../src/lib/address';
 import type * as Pool from '../src/lib/pool';
 import type * as Session from '../src/lib/session';
 import { announce, wallet as solanaWallet } from './solanaWallets';
@@ -199,35 +200,44 @@ describe('Wallet panel', () => {
     expect(screen.queryByText(/older payments/)).toBeNull();
   });
 
-  it('keeps the Moor address back until the wallet has signed for it a second time', async () => {
+  it('shows the Moor address short, and copies it once the wallet has signed a second time', async () => {
+    const writeText = vi.fn(() => Promise.resolve());
+    vi.stubGlobal('navigator', { clipboard: { writeText } });
     let checked = false;
     const confirmKeys = vi.fn(() => {
+      expect(writeText).not.toHaveBeenCalled();
       checked = true;
       return Promise.resolve();
     });
     session.localPool = { keysChecked: () => checked, confirmKeys };
     open();
     const card = within(section('Connected wallet'));
+    expect(card.getByText(shortMoor(moor))).toBeInTheDocument();
     expect(card.queryByTitle(moor)).toBeNull();
-    expect(card.queryByRole('button', { name: 'Copy Moor address' })).toBeNull();
-    fireEvent.click(card.getByRole('button', { name: 'Show address' }));
-    expect(await card.findByTitle(moor)).toBeInTheDocument();
-    expect(card.getByRole('button', { name: 'Copy Moor address' })).toBeInTheDocument();
+    fireEvent.click(card.getByRole('button', { name: 'Copy Moor address' }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(moor));
+    expect(card.getByTitle(moor)).toBeInTheDocument();
     expect(confirmKeys).toHaveBeenCalledOnce();
+    vi.unstubAllGlobals();
   });
 
-  it('says so when the second signature is rejected, and still shows no address', async () => {
+  it('copies nothing when the second signature is rejected, and says so', async () => {
+    const writeText = vi.fn(() => Promise.resolve());
+    vi.stubGlobal('navigator', { clipboard: { writeText } });
     session.localPool = {
       keysChecked: () => false,
       confirmKeys: () => Promise.reject(Object.assign(new Error('Rejected'), { code: 4001 })),
     };
     open();
-    fireEvent.click(screen.getByRole('button', { name: 'Show address' }));
-    expect(await screen.findByRole('button', { name: 'Show address' })).toBeEnabled();
-    expect(session.notify).toHaveBeenCalledWith(
-      'You rejected the signature. Your Moor address stays hidden.',
+    fireEvent.click(screen.getByRole('button', { name: 'Copy Moor address' }));
+    await waitFor(() =>
+      expect(session.notify).toHaveBeenCalledWith(
+        'You rejected the signature. Your Moor address was not copied.',
+      ),
     );
     expect(screen.queryByTitle(moor)).toBeNull();
+    expect(writeText).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
   });
 
   it('opens on the public wallet and shows the private balance when picked', () => {

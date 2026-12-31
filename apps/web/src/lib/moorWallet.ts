@@ -15,27 +15,29 @@ export const walletPool = <P extends Pick<LocalPool, 'chain'>>(
 ): P | null => pools.find((pool) => pool.chain === chain) ?? pools[0] ?? null;
 
 /**
- * Whether a Moor address may be shown: once the wallet is known to rebuild its keys, as money paid to it before that
- * could be lost. In a wallet Moor cannot tell that about, `reveal` asks for the second signature.
+ * Whether a Moor address may be given out whole: once the wallet is known to rebuild its keys, as money paid to it
+ * before that could be lost. In a wallet Moor cannot tell that about, `confirm` asks for the second signature.
  */
-export function useReveal(pool: Pick<LocalPool, 'keysChecked' | 'confirmKeys'> | null) {
+export function useWholeAddress(pool: Pick<LocalPool, 'keysChecked' | 'confirmKeys'> | null) {
   const { notify } = useSession();
   const [asking, setAsking] = useState(false);
-  const reveal = async () => {
-    if (!pool) return;
+  const confirm = async (): Promise<boolean> => {
+    if (!pool || pool.keysChecked()) return true;
     setAsking(true);
     try {
       await pool.confirmKeys();
+      return true;
     } catch (e) {
       notify(
         isUserRejection(e)
-          ? 'You rejected the signature. Your Moor address stays hidden.'
+          ? 'You rejected the signature. Your Moor address was not copied.'
           : (e instanceof Error && e.message.split('\n')[0]) ||
               'Your Moor address could not be confirmed. Try again.',
       );
+      return false;
     } finally {
       setAsking(false);
     }
   };
-  return { shown: !!pool?.keysChecked(), asking, reveal };
+  return { whole: !pool || pool.keysChecked(), asking, confirm };
 }

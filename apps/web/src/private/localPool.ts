@@ -1351,7 +1351,7 @@ export async function openLocalPool(
     /** Relayers can be paid out of the amount, so a private ETH note is not needed for it (ADR-0049). */
     feeFromAmount: forwarder !== null,
     mainAddress,
-    /** Until this is true the Moor address must not be shown, named or paid: `confirmKeys` first. */
+    /** Until this is true the Moor address must not be shown whole, named or paid: `confirmKeys` first. */
     keysChecked,
     confirmKeys,
     /** Signs a username statement with this address's own key (ADR-0059); the wallet is not asked. */

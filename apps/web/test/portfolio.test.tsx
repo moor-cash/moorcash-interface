@@ -49,6 +49,7 @@ vi.mock('../src/lib/session', () => ({
   useMask: () => (text: string) => (session.settings.hideBalances ? '••••' : text),
 }));
 
+const solana = vi.hoisted(() => ({ isOpen: false, address: '' }));
 const name: {
   on: boolean;
   now: { state: string; name?: string };
@@ -61,9 +62,16 @@ const name: {
   list: { status: 'ready', open: true },
 }));
 // Test builds have no pool on any chain, and a username belongs to a pool's address.
-vi.mock('../src/lib/market', async (importOriginal) => ({
-  ...(await importOriginal<typeof Market>()),
-  poolLive: () => name.on,
+vi.mock('../src/lib/market', async (importOriginal) => {
+  const market = await importOriginal<typeof Market>();
+  return {
+    ...market,
+    poolLive: () => name.on,
+    countedChains: () => [...market.CHAINS, ...(solana.isOpen ? [market.chainOf('solana')] : [])],
+  };
+});
+vi.mock('../src/lib/solanaWallet', () => ({
+  useSolanaWallet: () => (solana.address ? { name: 'Solflare', address: solana.address } : null),
 }));
 vi.mock('../src/lib/usernames', () => ({
   useAddressName: (chain: string, address: string | null) => {
@@ -89,6 +97,7 @@ function renderPage() {
 
 beforeEach(() => {
   setPrices({ ETH: 2000, USDC: 1 });
+  Object.assign(solana, { isOpen: false, address: '' });
   name.on = false;
   session.connected = true;
   session.returning = false;
@@ -96,6 +105,8 @@ beforeEach(() => {
   session.reopening = false;
   session.privateComing = false;
   session.walletAddress = '0x00000000000000000000000000000000000000a1';
+  session.evmAddress = session.walletAddress;
+  session.solanaOwns = false;
   session.allLoading = false;
   session.silentChains = [];
   session.publicByChain = {};
@@ -185,9 +196,19 @@ describe('networks that do not answer', () => {
   it('keeps loading while the only network with a wallet has not answered', () => {
     session.publicByChain = Object.fromEntries(CHAINS.map((c) => [c.id, { ...ZERO_BALANCES }]));
     Object.assign(session, { solanaOwns: true, evmAddress: '' });
+    Object.assign(solana, { isOpen: true, address: 'So1' });
     session.silentChains = ['solana'];
     renderPage();
     expect(screen.getByRole('table')).toHaveAttribute('aria-busy', 'true');
+    Object.assign(session, { solanaOwns: false, evmAddress: session.walletAddress });
+  });
+
+  it('waits for none where the only wallet is on Solana and Moor is not there yet', () => {
+    session.publicByChain = Object.fromEntries(CHAINS.map((c) => [c.id, { ...ZERO_BALANCES }]));
+    Object.assign(session, { solanaOwns: true, evmAddress: '' });
+    solana.address = 'So1';
+    renderPage();
+    expect(screen.getByRole('table')).not.toHaveAttribute('aria-busy', 'true');
     Object.assign(session, { solanaOwns: false, evmAddress: session.walletAddress });
   });
 
@@ -278,27 +299,16 @@ describe('portfolio dashboard', () => {
       Object.assign(session, { unlocked: false, openPools: [] });
       const { onOpenPrivate } = renderPage();
       expect(who()).not.toHaveTextContent('Moor wallet');
-      fireEvent.click(
-        within(who() as HTMLElement).getByRole('button', { name: 'Show Moor address' }),
-      );
+      fireEvent.click(within(who() as HTMLElement).getByRole('button', { name: 'Sign to open' }));
       expect(onOpenPrivate).toHaveBeenCalledOnce();
     });
 
-    it('waits for a wallet to show it can rebuild the keys, and asks it on request', async () => {
-      const pool = open('robinhood', MOOR, false);
-      session.openPools = [pool];
+    it('stands there short as soon as the balance is open, and whole only once the wallet can rebuild its keys', () => {
+      session.openPools = [open('robinhood', MOOR, false)];
       renderPage();
+      expect(who()).toHaveTextContent(/^moorrh1…9x4k$/);
+      expect(within(who() as HTMLElement).queryByRole('button')).toBeNull();
       expect(document.body.innerHTML).not.toContain(MOOR);
-      const show = () =>
-        within(who() as HTMLElement).getByRole('button', { name: 'Show Moor address' });
-
-      pool.confirmKeys.mockRejectedValueOnce(Object.assign(new Error('no'), { code: 4001 }));
-      fireEvent.click(show());
-      await waitFor(() => expect(session.notify).toHaveBeenCalledOnce());
-      expect(session.notify.mock.calls[0]![0]).toMatch(/You rejected the signature/);
-
-      fireEvent.click(await waitFor(show));
-      await waitFor(() => expect(who()).toHaveTextContent(/^moorrh1…9x4k$/));
     });
 
     it('waits for the address while the balance opens by itself', () => {
@@ -315,9 +325,7 @@ describe('portfolio dashboard', () => {
     const { onUsername } = renderPage();
     fireEvent.click(screen.getByRole('button', { name: 'Add username' }));
     expect(onUsername).toHaveBeenCalledOnce();
-    expect(document.querySelector('.pfd__who')).toHaveTextContent(
-      /^Add usernameShow Moor address$/,
-    );
+    expect(document.querySelector('.pfd__who')).toHaveTextContent(/^Add usernameSign to open$/);
 
     cleanup();
     name.now = { state: 'off' };

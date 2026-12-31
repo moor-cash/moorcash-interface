@@ -52,7 +52,7 @@ import {
   percentText,
 } from '../lib/market';
 import { settleSmoothScroll } from '../lib/smoothScroll';
-import { useReveal, walletPool } from '../lib/moorWallet';
+import { walletPool } from '../lib/moorWallet';
 import { useMask, useSession } from '../lib/session';
 import { useAddressName, useNames, usernamesOn } from '../lib/usernames';
 import { usePopover } from '../lib/hooks';
@@ -964,7 +964,6 @@ export function Portfolio({
   const wallet = walletPool(session.openPools ?? [], chain);
   const nameChain = wallet?.chain ?? chain;
   const mine = useAddressName(nameChain, wallet?.mainAddress ?? null);
-  const { shown: addressShown, asking: revealing, reveal } = useReveal(wallet);
   const names = useNames(nameChain);
   const canName =
     usernamesOn() &&
@@ -1071,11 +1070,12 @@ export function Portfolio({
     if (connected) loadAllChains();
   }, [connected, walletAddress, evmAddress, solanaAddress]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // While no network has answered nothing is known, which is still loading rather than an empty wallet.
+  // While no network has answered nothing is known, which is still loading rather than an empty wallet. A wallet on a
+  // network Moor has not opened yet has none to wait for.
   const asked = demo
     ? chains
     : chains.filter((c) => (c.id === 'solana' ? solanaAddress : evmAddress));
-  const loading = allLoading || !asked.some((c) => publicByChain[c.id]);
+  const loading = allLoading || (asked.length > 0 && !asked.some((c) => publicByChain[c.id]));
   const silent = demo ? [] : session.silentChains;
   const anyPrivate = chains.some((c) => poolHere(c.id));
 
@@ -2199,26 +2199,26 @@ export function Portfolio({
                   {mine.state === 'none' ? 'Add username' : 'Add or show username'}
                 </button>
               )}
-              {/* One Moor wallet can have several public ones, so none of those stands for it here. */}
-              {wallet && addressShown ? (
+              {/* One Moor wallet can have several public ones, so none of those stands for it here. Short, it cannot be
+                  paid; whole, it waits until the wallet is known to rebuild its keys. */}
+              {wallet ? (
                 <span
                   className="pfd__addr"
-                  title={`Moor address on ${chainOf(wallet.chain).name}: ${wallet.mainAddress}`}
+                  title={
+                    wallet.keysChecked()
+                      ? `Moor address on ${chainOf(wallet.chain).name}: ${wallet.mainAddress}`
+                      : `Moor address on ${chainOf(wallet.chain).name}`
+                  }
                 >
                   {shortMoor(wallet.mainAddress)}
                 </span>
-              ) : returning || (!wallet && session.reopening) ? (
+              ) : returning || session.reopening ? (
                 <span className="pfd__addr">
                   <span className="skel pfd__skel-name" />
                 </span>
               ) : (
-                <button
-                  type="button"
-                  className="pfd__addr pfd__show"
-                  disabled={revealing}
-                  onClick={wallet ? () => void reveal() : onOpenPrivate}
-                >
-                  {revealing ? 'Confirm in your wallet' : 'Show Moor address'}
+                <button type="button" className="pfd__addr pfd__show" onClick={onOpenPrivate}>
+                  Sign to open
                 </button>
               )}
             </span>

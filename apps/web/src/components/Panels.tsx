@@ -48,7 +48,7 @@ import {
   type Symbol,
 } from '../lib/market';
 import { silentLine, unanswered, untilAnswered } from '../lib/keepAsking';
-import { useReveal } from '../lib/moorWallet';
+import { useWholeAddress } from '../lib/moorWallet';
 import { NETWORKS } from '../lib/onchain';
 import { useMask, useSession } from '../lib/session';
 import { usePoolLive } from '../lib/pool';
@@ -543,26 +543,13 @@ function LocalSync() {
 
 function MoorAddress() {
   const { moorAddress, localPool } = useSession();
-  const { shown, asking, reveal } = useReveal(localPool);
-  if (localPool && !shown) {
-    return (
-      <button
-        type="button"
-        className="chip wcard__show"
-        disabled={asking}
-        title="Your wallet signs once more, to check it can always open this address"
-        onClick={() => void reveal()}
-      >
-        {asking ? 'Confirm in your wallet' : 'Show address'}
-      </button>
-    );
-  }
+  const { whole, asking, confirm } = useWholeAddress(localPool);
   return (
     <>
-      <span className="wcard__val" title={moorAddress}>
-        {shortMoor(moorAddress)}
+      <span className="wcard__val" title={whole ? moorAddress : undefined}>
+        {asking ? 'Confirm in your wallet' : shortMoor(moorAddress)}
       </span>
-      <CopyChip what="Moor address" text={moorAddress} />
+      <CopyChip what="Moor address" text={moorAddress} before={confirm} />
     </>
   );
 }
