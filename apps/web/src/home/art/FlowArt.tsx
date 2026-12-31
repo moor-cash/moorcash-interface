@@ -16,7 +16,7 @@ function Usdc({ children }: { children: ReactNode }) {
 const STEPS: { title: string; body: string; shape: string; facts: [string, ReactNode][] }[] = [
   {
     title: 'Deposit into the shared pool',
-    body: 'Your tokens join the pool everyone on that chain shares. Your deposit is visible onchain. Your balance in the pool is not.',
+    body: 'Your tokens join one pool that everyone uses, so no balance in it points back to a wallet.',
     shape: 'Shared pool',
     facts: [
       ['You deposit', <Usdc key="in">1,000.00 USDC</Usdc>],

@@ -311,6 +311,7 @@
 /* Footer: the mark and one line on the left, four columns on the right, a quiet bar under them. */
 .home-footer {
   margin-top: 112px;
+  padding-bottom: 40px;
 }
 .home-explore + .home-footer {
   margin-top: 0;
@@ -387,20 +388,17 @@
     color: var(--ink);
   }
 }
-/* The last thing on the page: its line runs from edge to edge, the text keeps to the column. */
 .home-footer__bar {
-  margin-top: 96px;
-  padding-block: 24px;
-  border-top: 1px solid var(--hairline);
-  font-size: var(--fs-ui);
-  line-height: 18px;
-  color: var(--ink-3);
-}
-.home-footer__bar > .home-wrap {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 4px 16px;
+  margin-top: 40px;
+  padding-block: 20px;
+  border-block: 1px solid var(--hairline);
+  font-size: var(--fs-ui);
+  line-height: 18px;
+  color: var(--ink-3);
 }
 /* Shared bits: a white pill, a soft chip, a solid badge. */
 
@@ -536,11 +534,9 @@
 
 @media (max-width: 640px) {
   .home-footer__bar {
-    margin-top: 48px;
-  }
-  .home-footer__bar > .home-wrap {
     flex-direction: column;
     align-items: flex-start;
+    margin-top: 20px;
   }
 }
 

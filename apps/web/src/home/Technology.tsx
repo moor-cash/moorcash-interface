@@ -2,7 +2,6 @@ import type { ReactNode } from 'react';
 
 import { ArrowRightUpLinear } from '../components/icons';
 import { Link } from '../components/Link';
-import { ONE_CONFIRMATION } from '../lib/features';
 import './art/flow.css';
 import { FlowArt } from './art/FlowArt';
 import { Cipher, Rounds } from './art/TechArt';
@@ -21,7 +20,7 @@ const SPECS: { part: string; name: string; body: ReactNode; art?: ReactNode }[] 
   {
     part: 'Verifier',
     name: 'EIP\u20112537',
-    body: 'Every proof is checked onchain. EVM chains do it with the BLS12-381 precompile.',
+    body: 'The pool contract checks every proof with the BLS12-381 precompile.',
     art: <code>0x0f pairing check</code>,
   },
   {
@@ -39,7 +38,7 @@ const SPECS: { part: string; name: string; body: ReactNode; art?: ReactNode }[] 
   {
     part: 'Encryption',
     name: 'ChaCha20-Poly1305',
-    body: 'With ristretto255 and BLAKE2b, so only the sender and the recipient can read a note.',
+    body: 'With ristretto255 and BLAKE2b, so only the recipient can read a note.',
     art: <Cipher />,
   },
   {
@@ -47,12 +46,6 @@ const SPECS: { part: string; name: string; body: ReactNode; art?: ReactNode }[] 
     name: 'bech32m and F4Jumble',
     body: 'Changing one character scrambles the rest, so look-alikes stand out.',
     art: <code>moor1qv7x…8k2d</code>,
-  },
-  {
-    part: 'Deposit',
-    name: 'EIP\u20117702 and EIP\u20115792',
-    body: 'Wallets that support them approve and deposit a token in one confirmation.',
-    art: <code>approve + deposit</code>,
   },
   {
     part: 'Setup',
@@ -91,7 +84,7 @@ export function Technology() {
           </div>
           <div className="hx-spec__list">
             <dl>
-              {SPECS.filter((s) => ONE_CONFIRMATION || s.part !== 'Deposit').map((s) => (
+              {SPECS.map((s) => (
                 <div key={s.part}>
                   <dt>{s.part}</dt>
                   <dd>
