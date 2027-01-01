@@ -60,6 +60,7 @@ import { receiptOf } from '../lib/landed';
 import { nodes } from '../lib/nodes';
 import { matchWalletChain, nodesOf, type Eip1193 } from '../lib/onchain';
 import type { PoolChain } from '../lib/poolChains';
+import type { UniswapVenue } from '../lib/uniswapVenues';
 import { addCustomToken, customTokenAt, readToken } from '../lib/tokens';
 import { accountHistory } from './accountHistory';
 import { aheadSlot } from './ahead';
@@ -70,10 +71,10 @@ import { launchpadRoute } from './launchpads';
 import {
   feeSaleOf,
   hopsPayingFee,
-  outputAfterFee,
   priceSale,
+  routePaying,
   salePath,
-  type FeeVenue,
+  type FeeSale,
   type RouteFee,
 } from './feeRoute';
 import { bestRoute, quoteLegs, type Route } from './route';
@@ -812,46 +813,19 @@ export async function openLocalPool(
     return launchpad.amountOut > plain.amountOut ? launchpad : plain;
   };
 
-  /**
-   * The best route for a swap that also pays `fee`, with what is left to come out (ADR-0049 T2): from the WETH it goes
-   * through, or by selling a little of the token sold, else of the token bought. Null when none of these covers it.
-   */
-  const routePaying = async (
-    venue: FeeVenue & Parameters<typeof quoteLegs>[1],
-    tokenIn: Address,
-    tokenOut: Address,
-    amountIn: bigint,
-    fee: bigint,
-  ): Promise<(Route & { pays: RouteFee }) | null> => {
-    const isWeth = (a: Address) => a.toLowerCase() === venue.weth.toLowerCase();
-    if (isWeth(tokenIn)) {
-      const rest = amountIn > fee ? await quoteRoute(tokenIn, tokenOut, amountIn - fee) : null;
-      return rest && { ...rest, pays: { from: 'weth' } };
-    }
-    const route = await quoteRoute(tokenIn, tokenOut, amountIn);
-    if (!route) return null;
-    if (isWeth(tokenOut) || route.via.some(isWeth)) {
-      const amountOut = outputAfterFee(route, tokenOut, venue.weth, fee);
-      if (amountOut) return { ...route, amountOut, pays: { from: 'weth' } };
-      if (isWeth(tokenOut)) return null;
-    }
-    const saleOf = (token: Address) =>
-      feeSaleOf(token, venue.weth, fee, (a, b, amount) =>
-        quoteLegs(quoteClient, venue, a, b, amount),
-      );
-    const ofInput = await saleOf(tokenIn);
-    if (ofInput && ofInput.sold < amountIn) {
-      const rest = await quoteRoute(tokenIn, tokenOut, amountIn - ofInput.sold);
-      // Another route may now be best, and it may go through WETH; the sale pays on any of them.
-      if (rest) return { ...rest, pays: { from: 'sale', sale: ofInput, fee } };
-    }
-    const ofOutput = await saleOf(tokenOut);
-    if (!ofOutput || ofOutput.sold >= route.amountOut) return null;
-    return {
-      ...route,
-      amountOut: route.amountOut - ofOutput.sold,
-      pays: { from: 'sale', sale: ofOutput, fee },
-    };
+  /** The last sale of each token that pays for a swap. It does not depend on the amount, so typing on reuses it. */
+  const feeSales = new Map<Address, { fee: bigint; at: number; sale: Promise<FeeSale | null> }>();
+  const feeSaleFor = (venue: UniswapVenue, token: Address, fee: bigint) => {
+    const last = feeSales.get(token);
+    if (last?.fee === fee && Date.now() - last.at < SALE_QUOTE_MS) return last.sale;
+    const sale = feeSaleOf(token, venue.weth, fee, (a, b, amount) =>
+      quoteLegs(quoteClient, venue, a, b, amount),
+    );
+    feeSales.set(token, { fee, at: Date.now(), sale });
+    sale.catch(() => {
+      if (feeSales.get(token)?.sale === sale) feeSales.delete(token);
+    });
+    return sale;
   };
 
   /** The last sale priced for a relayer fee, by token; `from` is null when the token cannot be sold for it. */
@@ -1523,7 +1497,11 @@ export async function openLocalPool(
       } else {
         const [tokenIn, tokenOut] = [routerToken(from), routerToken(to)];
         const fee = forwarder ? wei(relayFee) : 0n;
-        const paying = fee > 0n ? await routePaying(venue, tokenIn, tokenOut, amountIn, fee) : null;
+        const ways = {
+          ...{ weth: venue.weth, quoteRoute },
+          saleOf: (token: Address) => feeSaleFor(venue, token, fee),
+        };
+        const paying = fee > 0n ? await routePaying(ways, tokenIn, tokenOut, amountIn, fee) : null;
         const plain = paying ? null : await quoteRoute(tokenIn, tokenOut, amountIn);
         const route = paying ?? (plain && { ...plain, pays: null });
         if (!route) throw new Error(NO_ROUTE);

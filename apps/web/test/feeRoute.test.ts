@@ -9,17 +9,19 @@ import {
   type Address,
   type Hex,
 } from 'viem';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   feeSaleOf,
   hopsPayingFee,
   outputAfterFee,
   priceSale,
+  routePaying,
   salePath,
   type RouteFee,
 } from '../src/private/feeRoute';
 import { CALLS_TYPE, NONE } from '../src/private/launchpads';
+import type { Route } from '../src/private/route';
 
 const WETH = '0x0Bd7D308f8E1639FAb988df18A8011f41EAcAD73';
 const USDG = '0x5fc5360d0400a0fd4f2af552add042d716f1d168';
@@ -205,6 +207,90 @@ describe('what a swap returns after the fee', () => {
     expect(left()).toBeNull();
     // The first hop pays USDG here, which says nothing about the WETH behind it.
     expect(left(100n, [USDG, WETH])).toBeNull();
+  });
+});
+
+describe('the route that also pays the fee', () => {
+  const FEE = 100n;
+  const plain = (amountOut: bigint): Route => ({
+    ...{ amountOut, hops: [v3(500)], via: [], label: 'plain' },
+  });
+  const throughWeth: Route = {
+    ...plain(5_000n),
+    hops: [v3(500), v3(500)],
+    via: [WETH],
+    firstOut: 1_000n,
+  };
+  const saleOf = (token: string, sold: bigint) => ({ token, sold, leg: v3(3000) }) as never;
+  const asks = (
+    quoteRoute: (amountIn: bigint) => Promise<Route | null>,
+    sales: (token: string) => Promise<never>,
+  ) => ({
+    weth: WETH,
+    quoteRoute: vi.fn((_in: string, _out: string, amountIn: bigint) => quoteRoute(amountIn)),
+    saleOf: vi.fn(sales),
+  });
+  const pay = (from: ReturnType<typeof asks>, tokenIn: Address = USDG, tokenOut: Address = AAPL) =>
+    routePaying(from as never, tokenIn, tokenOut, 10_000n, FEE);
+
+  it('prices the sale while the route is still being looked for', async () => {
+    let found!: (route: Route) => void;
+    const from = asks(
+      (amountIn) =>
+        amountIn === 10_000n
+          ? new Promise((resolve) => (found = resolve))
+          : Promise.resolve(plain(4_900n)),
+      () => Promise.resolve(saleOf(USDG, 200n)),
+    );
+    const priced = pay(from);
+    expect(from.saleOf).toHaveBeenCalledWith(USDG);
+    found(plain(5_000n));
+    expect(await priced).toMatchObject({
+      amountOut: 4_900n,
+      pays: { from: 'sale', sale: { token: USDG, sold: 200n }, fee: FEE },
+    });
+    expect(from.quoteRoute).toHaveBeenLastCalledWith(USDG, AAPL, 9_800n);
+  });
+
+  it('needs no sale on the way through WETH, and none that failed spoils it', async () => {
+    const from = asks(
+      () => Promise.resolve(throughWeth),
+      () => Promise.reject(new Error('no answer')),
+    );
+    expect(await pay(from)).toMatchObject({ amountOut: 4_500n, pays: { from: 'weth' } });
+  });
+
+  it('asks for no sale when one end is WETH', async () => {
+    const from = asks(
+      () => Promise.resolve(plain(5_000n)),
+      () => Promise.resolve(saleOf(USDG, 200n)),
+    );
+    expect(await pay(from, WETH, USDG)).toMatchObject({ pays: { from: 'weth' } });
+    expect(from.quoteRoute).toHaveBeenLastCalledWith(WETH, USDG, 9_900n);
+    expect(await pay(from, USDG, WETH)).toMatchObject({
+      amountOut: 4_900n,
+      pays: { from: 'weth' },
+    });
+    expect(from.saleOf).not.toHaveBeenCalled();
+  });
+
+  it('sells some of what is bought when nobody buys what is sold', async () => {
+    const from = asks(
+      () => Promise.resolve(plain(5_000n)),
+      (token) => Promise.resolve(token === AAPL ? saleOf(AAPL, 300n) : (null as never)),
+    );
+    expect(await pay(from)).toMatchObject({
+      amountOut: 4_700n,
+      pays: { from: 'sale', sale: { token: AAPL } },
+    });
+  });
+
+  it('says so when the sale it needs got no answer', async () => {
+    const from = asks(
+      () => Promise.resolve(plain(5_000n)),
+      () => Promise.reject(new Error('no answer')),
+    );
+    await expect(pay(from)).rejects.toThrow('no answer');
   });
 });
 

@@ -2,7 +2,7 @@ import type { LiveChainId } from './chains';
 import type { SwapVenue } from './poolChains';
 import { ROBINHOOD_UNISWAP } from './robinhoodVenues';
 
-type UniswapVenue = Omit<Extract<SwapVenue, { kind: 'uniswap' }>, 'kind'>;
+export type UniswapVenue = Omit<Extract<SwapVenue, { kind: 'uniswap' }>, 'kind'>;
 
 /** The same address on every chain. */
 const PERMIT2 = '0x000000000022D473030F116dDEE9F6B43aC78BA3';

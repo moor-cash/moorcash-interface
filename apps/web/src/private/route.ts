@@ -245,7 +245,13 @@ export async function bestRoute(
   tokenOut: Address,
   amountIn: bigint,
 ): Promise<Route | null> {
-  const direct = bestLeg(await quoteLegs(client, venue, tokenIn, tokenOut, amountIn));
+  const weth = venue.weth;
+  const mayPassWeth = lower(tokenIn) !== lower(weth) && lower(tokenOut) !== lower(weth);
+  // Side by side: every question in a row is a wait of its own for whoever looks at the form.
+  const [direct, first] = await Promise.all([
+    quoteLegs(client, venue, tokenIn, tokenOut, amountIn).then(bestLeg),
+    mayPassWeth ? quoteLegs(client, venue, tokenIn, weth, amountIn).then(bestLeg) : null,
+  ]);
   let top: Route | null = direct
     ? {
         amountOut: direct.amountOut,
@@ -255,20 +261,16 @@ export async function bestRoute(
       }
     : null;
 
-  const weth = venue.weth;
-  if (lower(tokenIn) !== lower(weth) && lower(tokenOut) !== lower(weth)) {
-    const first = bestLeg(await quoteLegs(client, venue, tokenIn, weth, amountIn));
-    if (first) {
-      const second = bestLeg(await quoteLegs(client, venue, weth, tokenOut, first.amountOut));
-      if (second && (!top || second.amountOut > top.amountOut)) {
-        top = {
-          amountOut: second.amountOut,
-          hops: [first.hop, second.hop],
-          via: [weth],
-          firstOut: first.amountOut,
-          label: `Uniswap ${hopLabel(first.hop)}, then ${hopLabel(second.hop)} through ${venue.wrapped ?? 'WETH'}`,
-        };
-      }
+  if (first) {
+    const second = bestLeg(await quoteLegs(client, venue, weth, tokenOut, first.amountOut));
+    if (second && (!top || second.amountOut > top.amountOut)) {
+      top = {
+        amountOut: second.amountOut,
+        hops: [first.hop, second.hop],
+        via: [weth],
+        firstOut: first.amountOut,
+        label: `Uniswap ${hopLabel(first.hop)}, then ${hopLabel(second.hop)} through ${venue.wrapped ?? 'WETH'}`,
+      };
     }
   }
   return top;

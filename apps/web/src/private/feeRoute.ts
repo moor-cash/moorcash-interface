@@ -304,6 +304,55 @@ export async function feeSaleOf(
   return priced && { token, sold: priced.sold, leg: priced.result.hop };
 }
 
+/**
+ * The best route for a swap that also pays `fee`, with what is left to come out (ADR-0049 T2): from the WETH it goes
+ * through, or by selling a little of the token sold, else of the token bought. Null when none of these covers it.
+ */
+export async function routePaying(
+  {
+    weth,
+    quoteRoute,
+    saleOf,
+  }: {
+    weth: Address;
+    quoteRoute: (tokenIn: Address, tokenOut: Address, amountIn: bigint) => Promise<Route | null>;
+    /** The sale of a token that raises `fee`. */
+    saleOf: (token: Address) => Promise<FeeSale | null>;
+  },
+  tokenIn: Address,
+  tokenOut: Address,
+  amountIn: bigint,
+  fee: bigint,
+): Promise<(Route & { pays: RouteFee }) | null> {
+  if (same(tokenIn, weth)) {
+    const rest = amountIn > fee ? await quoteRoute(tokenIn, tokenOut, amountIn - fee) : null;
+    return rest && { ...rest, pays: { from: 'weth' } };
+  }
+  // Whether the sale is needed shows only with the route, so it is priced meanwhile and its failure counts only then.
+  const saleOfInput = same(tokenOut, weth) ? null : saleOf(tokenIn);
+  saleOfInput?.catch(() => {});
+  const route = await quoteRoute(tokenIn, tokenOut, amountIn);
+  if (!route) return null;
+  if (same(tokenOut, weth) || route.via.some((t) => same(t, weth))) {
+    const amountOut = outputAfterFee(route, tokenOut, weth, fee);
+    if (amountOut) return { ...route, amountOut, pays: { from: 'weth' } };
+    if (same(tokenOut, weth)) return null;
+  }
+  const ofInput = await saleOfInput;
+  if (ofInput && ofInput.sold < amountIn) {
+    const rest = await quoteRoute(tokenIn, tokenOut, amountIn - ofInput.sold);
+    // Another route may now be best, and it may go through WETH; the sale pays on any of them.
+    if (rest) return { ...rest, pays: { from: 'sale', sale: ofInput, fee } };
+  }
+  const ofOutput = await saleOf(tokenOut);
+  if (!ofOutput || ofOutput.sold >= route.amountOut) return null;
+  return {
+    ...route,
+    amountOut: route.amountOut - ofOutput.sold,
+    pays: { from: 'sale', sale: ofOutput, fee },
+  };
+}
+
 /** The SwapAdapter path that sells `token` for WETH along `route`, as a withdrawal's terms name it. */
 export const salePath = (token: Address, weth: Address, route: Pick<Route, 'hops' | 'via'>): Hex =>
   toHex(encodeSwapPath([token, ...route.via, weth].map(BigInt), route.hops));

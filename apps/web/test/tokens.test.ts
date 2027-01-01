@@ -234,6 +234,19 @@ describe('swap routes', () => {
     expect(route?.label).toBe('Uniswap v2, then v3 1% through WETH');
   });
 
+  it('asks for the direct pools and for the way to WETH at the same time', async () => {
+    const asked = new Set<string>();
+    void bestRoute(
+      fakeClient((p) => void asked.add(`${p.from}>${p.to}`)),
+      venue,
+      AAPL,
+      PONS,
+      10n,
+    );
+    await Promise.resolve();
+    expect([...asked]).toEqual([`${AAPL}>${PONS}`, `${AAPL}>${WETH}`]);
+  });
+
   it('finds nothing when no pool answers', async () => {
     expect(
       await bestRoute(

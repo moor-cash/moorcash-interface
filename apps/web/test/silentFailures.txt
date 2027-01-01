@@ -244,6 +244,9 @@ apps/web/src/private/crossings.ts
 apps/web/src/private/deposits.ts
   early?.tx
 
+apps/web/src/private/feeRoute.ts
+  saleOfInput
+
 apps/web/src/private/gasLimit.ts
   client.estimateGas({ account, ...call })
 
@@ -277,6 +280,7 @@ apps/web/src/private/localPool.ts
   lastSeen(storeOptions)
   readToken(client, address)
   refreshRegistry({ now: true })
+  sale
   scanner.sync()
   store.saveHolds(holds)
   withdrawals .add({ account: feeAccountAddress(forwarder, tx.terms), terms: tx.terms, forw…
