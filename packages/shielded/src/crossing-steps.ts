@@ -205,9 +205,9 @@ export function departureSteps(d: Departure): {
       minimum - needs,
     );
   }
-  const forNative = needed(d.forNative);
-  const left = positive(amount - forNative.sold);
-  const raised = raise(d, forNative, needs);
+  const forNative = needs > 0n ? needed(d.forNative) : undefined;
+  const left = positive(amount - (forNative?.sold ?? 0n));
+  const raised = forNative ? raise(d, forNative, needs) : [];
   if (give === token) return exact(raised, left);
   return follows([...raised, ...sellRest(token, left)], needed(d.forGive).minimum);
 }

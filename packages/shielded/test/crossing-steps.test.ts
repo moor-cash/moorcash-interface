@@ -30,14 +30,12 @@ const FEE = 30n;
 const FIXED = 50n;
 
 /** Follows a departure to the bridge, whose call is a stand-in that takes what it may. */
-function depart(d: Omit<Departure, 'venue' | 'account' | 'fee' | 'fixed'>, paid = d.amount) {
-  const { steps, given, spend } = departureSteps({
-    venue,
-    account: ACCOUNT,
-    fee: FEE,
-    fixed: FIXED,
-    ...d,
-  });
+function depart(
+  d: Omit<Departure, 'venue' | 'account' | 'fee' | 'fixed'>,
+  paid = d.amount,
+  { fee, fixed } = { fee: FEE, fixed: FIXED },
+) {
+  const { steps, given, spend } = departureSteps({ venue, account: ACCOUNT, fee, fixed, ...d });
   const account = model();
   account.add(d.token, paid);
   const ask = {
@@ -51,8 +49,8 @@ function depart(d: Omit<Departure, 'venue' | 'account' | 'fee' | 'fixed'>, paid 
     receiver: pad(at(8)),
     arrival: pad(at(8)),
   };
-  const call = { target: BRIDGE, data: '0x12345678' as Hex, fixed: FIXED, parts: [] };
-  account.run([...steps, ...payingSteps(ask, spend, call)], FEE);
+  const call = { target: BRIDGE, data: '0x12345678' as Hex, fixed, parts: [] };
+  account.run([...steps, ...payingSteps(ask, spend, call)], fee);
   const [bridge, ...more] = account.reached;
   expect(more).toEqual([]);
   expect(account.standing()).toEqual([]);
@@ -116,6 +114,16 @@ describe('a departure', () => {
     expect([bridge.value, bridge.allowed.get(STABLE)]).toEqual([FIXED, given]);
     // One unit more than the fees came out of the sale.
     expect([account.of(STABLE), account.of(zeroAddress)]).toEqual([0n, 1n]);
+  });
+
+  it('sells nothing for fees nobody takes, as when the own wallet sends it over a bridge without a fixed part', () => {
+    const none = { fee: 0n, fixed: 0n };
+    const stable = { token: STABLE, give: STABLE, amount: 1_000_000n };
+    expect(depart(stable, stable.amount, none).given).toBe(stable.amount);
+    const forGive = { path: path(OTHER, STABLE), minimum: 9_900n };
+    const sold = depart({ token: OTHER, give: STABLE, amount: 1_000n, forGive }, 1_000n, none);
+    expect(sold.given).toBe(9_900n);
+    expect(sold.account.of(OTHER)).toBe(0n);
   });
 
   it('sells another token twice, for the fees and for the stablecoin', () => {
