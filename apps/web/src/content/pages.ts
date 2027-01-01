@@ -1,5 +1,6 @@
 import { getAddress, type Address } from 'viem';
 
+import { SWAPS_BETWEEN_CHAINS } from '../lib/crossingsAt';
 import { SWAPS_TO_SOLANA } from '../lib/poolChains';
 import { usernamesOn } from '../lib/usernames';
 import { parseMarkdown, type Block } from './parse';
@@ -26,7 +27,7 @@ export interface DocPage {
 const LAST_UPDATED = 'Last Updated:';
 
 /** What a build may be without, by the name its passages carry. */
-type Features = Record<'usernames' | 'swaps to solana', boolean>;
+type Features = Record<'usernames' | 'swaps to solana' | 'swaps between chains', boolean>;
 const PASSAGE = /<!-- with ([a-z ]+) -->\n([^]*?)(?:<!-- without \1 -->\n([^]*?))?<!-- end -->\n/g;
 
 /** Keeps the pages true of a build: what they say about a feature appears only where it has that feature. */
@@ -39,7 +40,11 @@ export function passagesFor(source: string, has: Features): string {
 }
 
 const inThisBuild = (source: string) =>
-  passagesFor(source, { usernames: usernamesOn(), 'swaps to solana': SWAPS_TO_SOLANA });
+  passagesFor(source, {
+    usernames: usernamesOn(),
+    'swaps to solana': SWAPS_TO_SOLANA,
+    'swaps between chains': SWAPS_BETWEEN_CHAINS,
+  });
 
 /** A legal file opens with its title (H1) and a "Last Updated" line; the page draws both itself, above the text. */
 export function legalPage(path: string, source: string): LegalPage {

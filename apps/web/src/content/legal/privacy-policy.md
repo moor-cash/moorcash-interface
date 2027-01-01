@@ -106,6 +106,12 @@ If you swap to a Solana wallet, one more party is involved: deBridge, the bridge
 
 <!-- end -->
 
+<!-- with swaps between chains -->
+
+If you swap to a token on another chain, the bridges that can carry it are involved: deBridge, Mayan and LI.FI. While you fill in the swap, the Interface asks our price server (`quotes.moor.cash`) about once a minute, and that server asks the bridges. The request names the two chains, the two tokens and the amount rounded to its first two digits, and no address of yours. Our server sees your IP address while it answers, counts for a minute how often it asked so that nobody floods the bridges, and keeps neither the address nor the request. The bridges see our server and not you. After you confirm, if LI.FI was chosen, our server also passes on the exact amount and the two one-time accounts of that swap. With deBridge and Mayan your browser writes the order itself and nothing more is asked. The relayer keeps the signed last step of your swap until it has been sent or eight days have passed, then deletes it.
+
+<!-- end -->
+
 We use no analytics service, no advertising pixel, no session recording and no chat or support widget. Fonts and icons are bundled with the Interface and served with it, so no font or icon service is contacted.
 
 ### 1.4 Blockchain data

@@ -26,6 +26,12 @@ On a public blockchain, everyone can see what your wallet holds and everyone you
 - **Private Swap** one token for another inside your private balance, through Uniswap, or Raydium on Solana. 0.20% Moor fee.
 - **Withdraw** to any wallet, your own included. 0.15% Moor fee.
 
+<!-- with swaps between chains -->
+
+You can also swap into a token on another chain, straight into your private balance there. Bridges run by others carry the money: deBridge, Mayan or LI.FI, whichever leaves you the most.
+
+<!-- end -->
+
 <!-- with swaps to solana -->
 
 From the other chains you can also swap into a token in a Solana wallet. A bridge run by others, deBridge, carries the money there.

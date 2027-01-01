@@ -52,6 +52,12 @@ Through the Interface you can:
 - **Private Swap** one token for another inside your private balance, through the Protocol's swap adapter, which trades on Uniswap v2, v3 and v4 pools and, through routes of calls, on other venues such as launchpad bonding curves on that chain. On Solana it trades in Raydium pools. Any token that trades there can be swapped into, deposited, sent and withdrawn; a token without a reserve gets one the first time it is deposited or swapped into.
 - **Withdraw** to any wallet, your own included.
 
+<!-- with swaps between chains -->
+
+You can also swap into a token on another chain. That is a withdrawal from the Protocol on one chain and, unless you send it to a wallet, a deposit on the other. In between, deBridge, Mayan or LI.FI carries the money. We run none of these bridges.
+
+<!-- end -->
+
 <!-- with swaps to solana -->
 
 From the chains other than Solana you can also swap into a token in a Solana wallet. That is a withdrawal from the Protocol, and deBridge, a bridge we do not run, carries the money to Solana.
@@ -90,6 +96,12 @@ The Moor fee is written into the contracts. Changing it takes a contract upgrade
 
 If a relayer sends your transaction, you also pay a relayer fee. The Interface works it out from the gas price, or uses the relayer's own fee where that is higher. The relayer is paid in the chain's native coin, from your private balance or out of the amount you move (section 16.2). On Solana it can also be paid in the token you move. Moor takes no share of other relayers' fees. If you send a transaction from your own wallet, you pay network gas. The Interface shows every fee before you confirm. The [Fees](/docs/fees) page has the details.
 
+<!-- with swaps between chains -->
+
+A swap to another chain is charged as a withdrawal and a deposit, at 0.15% each, or as a withdrawal alone when it goes to a wallet. The bridge and the relayers charge fees of their own. The Interface shows the total before you confirm. The fees are also due when a bridge returns the money.
+
+<!-- end -->
+
 <!-- with swaps to solana -->
 
 A swap to a Solana wallet is charged as a withdrawal, at 0.15%. deBridge charges fees of its own on top. The Interface shows its fixed fee by name and works the rest into the price it shows you.
@@ -118,9 +130,18 @@ Using Moor carries real risk. By using the Services you accept these risks:
 - **Irreversibility.** Blockchain transactions cannot be undone. Funds sent to a wrong address are gone.
 - **Third parties.** RPC nodes, the price feed, your wallet software, Uniswap and Raydium are run by others. They can fail, go offline or censor you.
 - **Regulatory risk.** Laws on privacy tools differ by place and can change in ways that affect whether you can use Moor.
-<!-- with swaps to solana -->
-- **Bridge risk.** A swap to a Solana wallet goes through deBridge. Once it starts, the money is with the bridge and outside the Protocol until it arrives or comes back. The bridge can be upgraded or paused by those who run it, can fail or be exploited, and can leave a swap unfilled. You can cancel an unfilled swap after a few minutes, which costs SOL, and the bridge can cancel one itself. Cancelling returns a stablecoin and not the token you swapped, and depends on the bridge working. We cannot recover money for you there.
+
+<!-- with swaps between chains -->
+
+- **Bridge risk.** A swap to another chain goes through deBridge, Mayan or LI.FI. Once it starts, the money is with the bridge and outside the Protocol until it arrives or comes back. A bridge can be upgraded or paused by those who run it, can fail or be exploited, and can leave a swap unfilled. A swap that is not filled comes back as the coin the bridge was given, which may differ from the token you sold, less fees, and only if the bridge works. We cannot recover money for you there.
+
 <!-- end -->
+<!-- with swaps to solana -->
+
+- **Bridge risk.** A swap to a Solana wallet goes through deBridge. Once it starts, the money is with the bridge and outside the Protocol until it arrives or comes back. The bridge can be upgraded or paused by those who run it, can fail or be exploited, and can leave a swap unfilled. You can cancel an unfilled swap after a few minutes, which costs SOL, and the bridge can cancel one itself. Cancelling returns a stablecoin and not the token you swapped, and depends on the bridge working. We cannot recover money for you there.
+
+<!-- end -->
+
 - **Tax risk.** You are responsible for your own tax reporting.
 
 ### 3.2 No guarantees

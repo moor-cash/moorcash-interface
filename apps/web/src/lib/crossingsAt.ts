@@ -21,3 +21,6 @@ export const crossingsAt = <Token extends Hex>(stable: Token | null): CrossingsA
     ? { accounts: getAddress(accounts), stable, prices: prices.replace(/\/+$/, '') }
     : null;
 };
+
+/** Whether this build has swaps between chains at all. */
+export const SWAPS_BETWEEN_CHAINS = crossingsAt('0x') !== null;

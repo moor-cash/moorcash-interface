@@ -58,6 +58,12 @@ A swap to a Solana wallet also depends on deBridge. Others run it, and they can 
 
 <!-- end -->
 
+<!-- with swaps between chains -->
+
+A swap to another chain also depends on the bridge that carries it: deBridge, Mayan or LI.FI. Others run them and can upgrade or pause them. From the start of the swap until the money arrives or comes back, it is with the bridge and not in Moor, and a flaw there can delay it or lose it. Moor stops using a bridge as soon as it learns of an attack on it. The rest of your balance stays in Moor and is not affected.
+
+<!-- end -->
+
 ## Check what you run
 
 - Use the app from the official address announced at https://github.com/moor-cash, or build it yourself from the source.

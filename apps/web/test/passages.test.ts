@@ -7,8 +7,8 @@ const sources = import.meta.glob<string>('../src/content/**/*.md', {
   import: 'default',
   eager: true,
 });
-const NOTHING = { usernames: false, 'swaps to solana': false };
-const EVERYTHING = { usernames: true, 'swaps to solana': true };
+const NOTHING = { usernames: false, 'swaps to solana': false, 'swaps between chains': false };
+const EVERYTHING = { usernames: true, 'swaps to solana': true, 'swaps between chains': true };
 
 describe('passages that depend on the build', () => {
   const text =
@@ -24,7 +24,7 @@ describe('passages that depend on the build', () => {
   });
 
   it.each(Object.entries(sources))('%s says only what the build has', (_, source) => {
-    expect(passagesFor(source, NOTHING)).not.toMatch(/username|debridge|<!--/i);
+    expect(passagesFor(source, NOTHING)).not.toMatch(/username|debridge|mayan|li\.fi|<!--/i);
     expect(passagesFor(source, EVERYTHING)).not.toContain('<!--');
   });
 
@@ -34,10 +34,18 @@ describe('passages that depend on the build', () => {
         expect(sentence).toContain(chain);
   });
 
-  it('say who carries a swap to Solana wherever that matters', () => {
-    const naming = Object.keys(sources).filter((path) =>
-      passagesFor(sources[path]!, EVERYTHING).includes('deBridge'),
-    );
+  it.each([
+    ['to Solana', { ...NOTHING, 'swaps to solana': true }, ['deBridge']],
+    [
+      'between chains',
+      { ...NOTHING, 'swaps between chains': true },
+      ['deBridge', 'Mayan', 'LI.FI'],
+    ],
+  ])('say who carries a swap %s wherever that matters', (_, has, bridges) => {
+    const naming = Object.keys(sources).filter((path) => {
+      const text = passagesFor(sources[path]!, has);
+      return bridges.every((bridge) => text.includes(bridge));
+    });
     for (const page of ['how-to-use-moor', 'fees', 'security', 'privacy-policy', 'terms-of-use'])
       expect(naming.join()).toContain(page);
   });

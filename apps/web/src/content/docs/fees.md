@@ -52,6 +52,22 @@ deBridge, which carries the money, charges 0.001 ETH per order, or 0.005 BNB on 
 
 <!-- end -->
 
+<!-- with swaps between chains -->
+
+## Swap to another chain
+
+Such a swap leaves your private balance on one chain and enters it on the other, so it costs a withdrawal and a deposit: 0.15% and 0.15%. Sent to a wallet, it costs the first 0.15% only. There is no swap fee.
+
+Each chain's relayer is paid for its own transaction. The bridge takes a fee too, and sometimes a token has to be sold on the way. The app adds all of it up under Fee before you confirm, and the amount shown as arriving is what is left after it.
+
+- **deBridge** charges a fixed 0.001 ETH, 0.005 BNB or 0.015 SOL for each order, and 0.04% of the amount.
+- **Mayan** has no fixed charge. Its price already holds its fee and what whoever fills the order keeps.
+- **LI.FI** charges 0.25% and serves swaps between the EVM chains only.
+
+The fixed charge weighs more on a small swap. Moor picks the bridge that leaves you the most at your amount, so small and large swaps often go different ways. When a swap comes back, you have paid both Moor fees and the relayers, and a bridge may keep a small fee for bringing it back. deBridge returns its fixed charge.
+
+<!-- end -->
+
 ## Refund
 
 The contracts support a refund on withdrawals: a small amount of native coin, taken from your private native-coin balance and sent with the withdrawal, so the receiving wallet can pay gas later. Each deployment fixes a cap per transaction, which can be zero. The refund is visible on chain. Moor takes no fee on it.
