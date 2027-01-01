@@ -70,7 +70,7 @@ describe('where the money of an order can end', () => {
     const ends = (takeDecimals: number) =>
       bridgeEnds('mayan', { logs, ...priced, order: { data, giveDecimals, takeDecimals } });
     expect(exact).toBeGreaterThan(80_030_570n);
-    expect(ends(6).arrives).toEqual([exact]);
+    expect(ends(6)).toMatchObject({ arrives: [exact], mayBringMore: true });
     expect(ends(18).arrives).toEqual([exact * 10n ** 10n]);
   });
 

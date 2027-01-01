@@ -86,6 +86,7 @@ const AHEAD = [
   { tenths: 30n, isAll: false },
   { tenths: 12n, isAll: false },
 ];
+const AHEAD_OF_MORE = AHEAD.toReversed();
 /** Prices are asked for without naming anybody. */
 const NOBODY: Parties = { sender: zeroHash, receiver: zeroHash, arrival: zeroHash };
 
@@ -458,12 +459,12 @@ export function solanaCrossings({
       };
       let prepared: ReturnType<typeof prepare> | null = null;
       return async (round) => {
-        const level = AHEAD[round];
-        if (!level) return [];
+        if (!AHEAD[round]) return [];
         const { rents, tokens, payer, nonces } = await (prepared ??= prepare());
         const steps: KeptStep[] = [];
-        for (const [i, { amounts }] of coins.entries()) {
+        for (const [i, { amounts, mayBeMore }] of coins.entries()) {
           const token = tokens[i]!;
+          const level = (mayBeMore ? AHEAD_OF_MORE : AHEAD)[round]!;
           const held = level.isAll ? amounts[0]! : amounts.at(-1)!;
           const how = { tenths: level.tenths, mayHoldMore: !level.isAll };
           const into = await entry({ payer, rents }, token, held, how).catch((e: unknown) => {

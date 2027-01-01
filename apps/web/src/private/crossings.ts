@@ -364,11 +364,11 @@ export function crossings({
     const arrival = receiver === zeroHash;
     // A page that only half the swap could do without is one that has to stay open.
     if (arrival && !to.waiting) return {};
-    const { by, arrives: amounts } = ends;
+    const { by, arrives: amounts, mayBringMore: mayBeMore = false } = ends;
     const at = { owner: from.owner, salt, by };
     return {
       ...(arrival && {
-        arrival: to.waiting!({ ...at, side: 'arrival', coins: [{ token, amounts }] }),
+        arrival: to.waiting!({ ...at, side: 'arrival', coins: [{ token, amounts, mayBeMore }] }),
       }),
       ...(ends.returns.length > 0 &&
         from.waiting && {

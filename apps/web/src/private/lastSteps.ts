@@ -11,6 +11,8 @@ export interface KeptStep extends Held {
 export interface Coming {
   token: Hex;
   amounts: readonly bigint[];
+  /** A little more than the amount may come. */
+  mayBeMore?: boolean;
 }
 
 /** Where the money of a swap can end, and who sent it to the bridge: the relayer, its chain, and its name for it. */

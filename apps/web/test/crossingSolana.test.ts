@@ -31,6 +31,7 @@ import mayan from '../../../packages/shielded/test/fixtures/bridges/mayan-solana
 import { bridgePrices } from '../src/lib/bridgePrices';
 import type { SolanaRelayer } from '../src/lib/solanaRelayers';
 import { solanaCrossings } from '../src/private/crossingSolana';
+import type { Coming } from '../src/private/lastSteps';
 import { playMarket } from '../src/private/solanaMarket';
 import { SolanaRelayError } from '../src/private/solanaRelay';
 import { solanaSponsorship } from '../src/private/solanaSponsor';
@@ -466,7 +467,7 @@ describe('money on its way to Solana, left with a relayer', () => {
   const JOB = '5f'.repeat(16);
   const WEEK = 7n * 24n * 3_600n;
   const { key } = crossingSolanaKey(keys.spending, SALT, 'arrival');
-  const leave = (coins: { token: Hex; amounts: bigint[] }[], chain = 8453) =>
+  const leave = (coins: Coming[], chain = 8453) =>
     engine().waiting!({
       ...{ owner: keys.spending, salt: SALT, side: 'arrival', coins },
       by: { chain, relayer: '0x01', job: JOB },
@@ -513,6 +514,21 @@ describe('money on its way to Solana, left with a relayer', () => {
     });
     expect(fees[1]! > 2n * fees[2]!).toBe(true);
     expect(await round(3)).toEqual([]);
+  });
+
+  it('leaves what is over at the lowest fee first, when the bridge may bring more', async () => {
+    const round = leave([{ ...dollars[0]!, mayBeMore: true }]);
+    for (const n of [0, 1, 2]) await round(n);
+    const fees = kept.slice(0, 2).map(({ transaction }) => {
+      ledger = new Ledger();
+      ledger.sol.set(RELAYER!, 10n ** 9n);
+      ledger.coins.set(tokenAccountOf(RELAYER!, USDC), 0n);
+      arrives(AMOUNT + 20_000n);
+      ledger.run(transaction);
+      expect(ledger.held(key, USDC)).toBe(20_000n);
+      return ledger.held(RELAYER!, USDC);
+    });
+    expect(2n * fees[0]! < fees[1]!).toBe(true);
   });
 
   it('is both coins of an order that is called back, each with a nonce of its own', async () => {

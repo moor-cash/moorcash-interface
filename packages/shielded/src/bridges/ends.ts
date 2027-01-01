@@ -9,6 +9,8 @@ import { MAYAN_SWIFT, mayanGivesBack, mayanLeast } from './mayan';
 export interface BridgeEnds {
   /** What may arrive on the other chain, the most first. */
   arrives: bigint[];
+  /** Whoever fills the order may bring more than that, because they bid for it. */
+  mayBringMore?: boolean;
   /**
    * What the account the order left gets back when nobody fills it: of each coin one of the amounts, the most first.
    * Empty when nobody can tell.
@@ -62,6 +64,7 @@ function mayanEnds(
   const amounts = mayanGivesBack(data, given, giveDecimals);
   return {
     arrives: [mayanLeast(data, given, takeDecimals)],
+    mayBringMore: true,
     returns: amounts.length > 0 ? [{ token: pad(paid.address), amounts }] : [],
   };
 }
