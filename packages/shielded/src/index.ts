@@ -20,6 +20,16 @@ export {
   ephemeralSecret,
 } from './encryption';
 export type { DecryptedNote, DecryptedOutgoing, EncryptNoteParams } from './encryption';
+export {
+  accountOf,
+  crossingAccount,
+  crossingKey,
+  crossingMemos,
+  crossingSolanaKey,
+  newCrossing,
+  parseCrossingMemos,
+} from './crossings';
+export type { CrossingSide, NotedCrossing } from './crossings';
 export { dialectOf, tokenAssetId } from './dialect';
 export type { Dialect, PoolCall } from './dialect';
 export { f4jumble, f4jumbleInverse } from './f4jumble';

@@ -2,6 +2,7 @@
 import type { Address, Hex } from 'viem';
 
 import { fromHex, toHex } from './bytes';
+import type { NotedCrossing } from './crossings';
 import type { NotedOrder } from './solana-orders';
 import type { ListStamp, OwnedNote, PublicTransfer, SentPayment, SwapRecord } from './store';
 import type { OpenWithdrawal } from './withdrawal-memo';
@@ -98,6 +99,7 @@ export function decodeTransfer(v: Fields): PublicTransfer {
     account: v.account as Address,
     ...(v.via === undefined ? {} : { via: v.via as Address }),
     ...(v.order === undefined ? {} : { order: decodeOrder(v.order as Fields) }),
+    ...(v.crossing === undefined ? {} : { crossing: decodeCrossing(v.crossing as Fields) }),
     blockNumber: big(v.blockNumber),
     ...(v.time === undefined ? {} : { time: big(v.time) }),
     ...txHash(v),
@@ -121,6 +123,14 @@ function decodeOrder(v: Fields): NotedOrder {
     stableHops: v.stableHops as Hex,
   };
 }
+
+const decodeCrossing = (v: Fields): NotedCrossing => ({
+  contract: v.contract as Address,
+  toChain: Number(v.toChain),
+  takeToken: v.takeToken as Hex,
+  receiver: v.receiver as Hex,
+  salt: v.salt as Hex,
+});
 
 export function decodeSwap(v: Fields): SwapRecord {
   return {

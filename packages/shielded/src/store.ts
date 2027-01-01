@@ -2,6 +2,7 @@ import type { Note } from '@moor/circuits';
 import type { Address, Hex } from 'viem';
 
 import type { TreePart } from './note-tree';
+import type { NotedCrossing } from './crossings';
 import type { NotedOrder } from './solana-orders';
 import type { OpenWithdrawal } from './withdrawal-memo';
 
@@ -107,6 +108,8 @@ export interface PublicTransfer {
   via?: Address;
   /** Set when `account` is the one-time address of an order for a token on Solana (ADR-0058). */
   order?: NotedOrder;
+  /** Set when `account` is the one-time account of a swap to another chain (ADR-0072). */
+  crossing?: NotedCrossing;
   blockNumber: bigint;
   time?: bigint;
   transactionHash?: Hex;

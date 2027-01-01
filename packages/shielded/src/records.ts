@@ -12,6 +12,7 @@ import type { ViewingKeys } from './keys';
 import type { FoundPage, OthersTransactions } from './note-finder';
 import { PAYOUT_BYTES } from './pool-list';
 import type { PoolEvent } from './scanner';
+import { parseCrossingMemos } from './crossings';
 import { parseSolanaOrderMemos } from './solana-orders';
 import type {
   OwnedNote,
@@ -94,6 +95,7 @@ function transferOf(txn: TransactionScan): PublicTransfer | undefined {
   const terms = parseWithdrawalMemos(txn.ownMemos);
   const passedOn = main.move === 'paid' && terms?.account === main.account;
   const order = main.move === 'paid' ? parseSolanaOrderMemos(txn.ownMemos) : undefined;
+  const crossing = main.move === 'paid' ? parseCrossingMemos(txn.ownMemos) : undefined;
   if (main.move === 'paid') {
     if (charged === 0n || txn.payments.length > 0) return undefined;
     // A merge can pay its relayer out of the amount, through a one-time address that is for nobody else.
@@ -108,6 +110,7 @@ function transferOf(txn: TransactionScan): PublicTransfer | undefined {
     account: passedOn ? terms.terms.recipient : main.account,
     ...(passedOn && { via: main.account }),
     ...(order && { order }),
+    ...(crossing && { crossing }),
     blockNumber: txn.blockNumber,
     ...(txn.blockTimestamp !== undefined && { time: txn.blockTimestamp }),
     ...(txn.transactionHash !== undefined && { transactionHash: txn.transactionHash }),

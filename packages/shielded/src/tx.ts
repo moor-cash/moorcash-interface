@@ -51,6 +51,8 @@ import {
   solanaOrderTerms,
 } from './solana-orders';
 import type { SolanaOrderTerms, SolanaOrdersRef } from './solana-orders';
+import { crossingAccount, crossingMemos } from './crossings';
+import type { NotedCrossing } from './crossings';
 import { parseWithdrawalMemos, withdrawalMemos } from './withdrawal-memo';
 import { depositFeeOf, moorFeeOf } from './fees';
 import { followUpMemo } from './follow-up-memo';
@@ -216,6 +218,8 @@ export interface PreparedTransaction {
    * terms, which also pay the relayer. The withdrawal carries them in its own notes (solana-orders.ts).
    */
   solanaOrder?: SolanaOrder;
+  /** Set on a withdrawal to the one-time account of a swap to another chain (ADR-0072). */
+  crossing?: NotedCrossing;
 }
 
 export interface SolanaOrder {
@@ -323,6 +327,7 @@ interface Plan extends BuildOptions {
   feeFromAmount?: bigint;
   terms?: FeeTerms;
   solanaOrder?: SolanaOrder;
+  crossing?: NotedCrossing;
   /** One per output, in slot order; only for a transaction whose outputs all go to this account. */
   memos?: Uint8Array[];
   feeInRoute?: boolean;
@@ -821,6 +826,50 @@ export class TransactionBuilder {
     });
   }
 
+  /**
+   * Withdraws to the one-time account a swap to another chain starts from (ADR-0072). What the account does next is
+   * signed apart from this, so the relayer is paid there and a price that moves costs no second proof.
+   */
+  async withdrawToCrossing(params: {
+    token: Address;
+    amount: bigint;
+    crossing: NotedCrossing;
+    /** What the account's first order pays whoever sends it, in the native coin. */
+    fee: bigint;
+    ahead?: BuildOptions['ahead'];
+  }): Promise<PreparedTransaction> {
+    assertAmount(params.amount);
+    const { amount, crossing } = params;
+    const token = this.dialect.address(params.token);
+    const moorFee = moorFeeOf(amount);
+    const account = crossingAccount(
+      crossing.contract,
+      this.options.keys.spending,
+      crossing.salt,
+      'departure',
+    );
+    const assetId = this.assetOf(token);
+    const inputs = this.selectNotes(assetId, amount);
+    return this.build({
+      kind: 'withdraw',
+      assetId,
+      mainInputs: inputs,
+      mainOutputs: [this.toSelf(sum(inputs) - amount), this.toSelf(0n)],
+      ext: {
+        recipient: this.dialect.toInt(account),
+        extAmount: moorFee - amount,
+        relayerFee: 0n,
+        refund: 0n,
+        moorFee,
+        token: this.dialect.toInt(token),
+      },
+      feeFromAmount: params.fee,
+      crossing,
+      memos: crossingMemos(crossing),
+      ...(params.ahead && { ahead: params.ahead }),
+    });
+  }
+
   private submitterOf(address: Address): bigint {
     if (this.options.pool.chain.chainFamily !== CHAIN_FAMILY_SOLANA) {
       throw new Error('only a pool on Solana takes a transaction of one submitter alone');
@@ -1236,6 +1285,7 @@ export class TransactionBuilder {
       assocRoot,
       ...(plan.terms ? { terms: plan.terms } : {}),
       ...(plan.solanaOrder ? { solanaOrder: plan.solanaOrder } : {}),
+      ...(plan.crossing ? { crossing: plan.crossing } : {}),
       ...(plan.feeInRoute ? { feeInRoute: true } : {}),
       ...(plan.swap &&
         swap && {
