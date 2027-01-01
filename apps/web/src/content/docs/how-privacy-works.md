@@ -88,7 +88,7 @@ When you swap to a Solana wallet, the bridge that carries it, deBridge, sees you
 
 Anyone can see that an amount of a token left the pool on one chain, which bridge took it, and what arrived on the other chain. A bridge's order joins the two ends, so they count as one public move. It runs between two accounts that are used once and never again. Nothing on chain says whose deposit paid for it or whose private balance it went to. If you send it to a wallet, that wallet is public.
 
-The app asks Moor's price server, which asks deBridge, Mayan and LI.FI. They see that server and not your IP address. Until you confirm, they are only told the two tokens and a rounded amount. When LI.FI is the one chosen, it also learns the exact amount and the two one-time accounts. Moor's server passes questions on and keeps none of them.
+The app asks Moor's price server, which asks Relay, deBridge, Mayan and LI.FI. They see that server and not your IP address. Until you confirm, they are only told the two tokens and a rounded amount. When Relay or LI.FI is the one chosen, it also learns the exact amount and the two one-time accounts. Moor's server passes questions on and keeps none of them.
 
 The amount and the time can still give a swap away, so the advice under [Before you withdraw](/docs/how-to-use-moor#before-you-withdraw) applies here as well.
 

@@ -94,6 +94,14 @@ describe('the question about a price', () => {
     }
   });
 
+  it('goes to the path Relay keeps, with nothing in it that Relay refuses there', () => {
+    const { url, body } = bridgeQuestion('relay', ask({}))!;
+    expect(url).toBe('https://api.relay.link/quote/v3');
+    for (const gone of ['useExternalLiquidity', 'useFallbacks', 'protocolVersion', 'useRebalancer'])
+      expect(body).not.toHaveProperty(gone);
+    expect(body).toMatchObject({ explicitDeposit: true, includeProtocolData: true });
+  });
+
   it('is not put to a bridge that does not go there', () => {
     expect(bridgeQuestion('mayan', ask({ toChain: 4663, take: USDG }))).toBeNull();
     expect(bridgeQuestion('mayan', ask({ fromChain: 4663, give: USDG }))).toBeNull();

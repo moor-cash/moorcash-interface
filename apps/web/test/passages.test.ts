@@ -67,7 +67,7 @@ describe('passages that depend on the build', () => {
     [
       'between chains',
       { ...NOTHING, 'swaps between chains': true },
-      ['deBridge', 'Mayan', 'LI.FI'],
+      ['Relay', 'deBridge', 'Mayan', 'LI.FI'],
     ],
   ])('say who carries a swap %s wherever that matters', (_, has, bridges) => {
     const naming = Object.keys(sources).filter((path) => {

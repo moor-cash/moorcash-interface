@@ -28,7 +28,7 @@ On a public blockchain, everyone can see what your wallet holds and everyone you
 
 <!-- with swaps between chains -->
 
-You can also swap into a token on another chain, straight into your private balance there. Bridges run by others carry the money: deBridge, Mayan or LI.FI, whichever leaves you the most.
+You can also swap into a token on another chain, straight into your private balance there. Bridges run by others carry the money: Relay, deBridge, Mayan or LI.FI, whichever leaves you the most.
 
 <!-- end -->
 

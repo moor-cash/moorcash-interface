@@ -42,7 +42,7 @@ export const relayServes = ({ fromChain, toChain }: BridgeAsk) =>
   fromChain in CHAINS && toChain in CHAINS;
 
 export const relayQuestion = (ask: BridgeAsk): BridgeQuestion => ({
-  url: 'https://api.relay.link/quote/v2',
+  url: 'https://api.relay.link/quote/v3',
   method: 'POST',
   body: {
     user: written(ask.fromChain, ask.sender),

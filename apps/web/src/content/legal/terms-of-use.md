@@ -54,7 +54,7 @@ Through the Interface you can:
 
 <!-- with swaps between chains -->
 
-You can also swap into a token on another chain. That is a withdrawal from the Protocol on one chain and, unless you send it to a wallet, a deposit on the other. In between, deBridge, Mayan or LI.FI carries the money. We run none of these bridges.
+You can also swap into a token on another chain. That is a withdrawal from the Protocol on one chain and, unless you send it to a wallet, a deposit on the other. In between, Relay, deBridge, Mayan or LI.FI carries the money. We run none of these bridges.
 
 <!-- end -->
 
@@ -133,7 +133,7 @@ Using Moor carries real risk. By using the Services you accept these risks:
 
 <!-- with swaps between chains -->
 
-- **Bridge risk.** A swap to another chain goes through deBridge, Mayan or LI.FI. Once it starts, the money is with the bridge and outside the Protocol until it arrives or comes back. A bridge can be upgraded or paused by those who run it, can fail or be exploited, and can leave a swap unfilled. A swap that is not filled comes back as the coin the bridge was given, which may differ from the token you sold, less fees, and only if the bridge works. We cannot recover money for you there.
+- **Bridge risk.** A swap to another chain goes through Relay, deBridge, Mayan or LI.FI. Once it starts, the money is with the bridge and outside the Protocol until it arrives or comes back. A bridge can be upgraded or paused by those who run it, can fail or be exploited, and can leave a swap unfilled. A swap that is not filled comes back as the coin the bridge was given, which may differ from the token you sold, less fees, and only if the bridge works. We cannot recover money for you there.
 
 <!-- end -->
 <!-- with swaps to solana -->

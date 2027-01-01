@@ -60,7 +60,7 @@ A swap to a Solana wallet also depends on deBridge. Others run it, and they can 
 
 <!-- with swaps between chains -->
 
-A swap to another chain also depends on the bridge that carries it: deBridge, Mayan or LI.FI. Others run them and can upgrade or pause them. From the start of the swap until the money arrives or comes back, it is with the bridge and not in Moor, and a flaw there can delay it or lose it. Moor stops using a bridge as soon as it learns of an attack on it. The rest of your balance stays in Moor and is not affected.
+A swap to another chain also depends on the bridge that carries it: Relay, deBridge, Mayan or LI.FI. Others run them and can upgrade or pause them. From the start of the swap until the money arrives or comes back, it is with the bridge and not in Moor, and a flaw there can delay it or lose it. Relay lost money from its deposits in an attack on 1 January 2027. It runs again and has not yet published the cause. Moor can stop using a bridge within a minute, without a new version of the app. The rest of your balance stays in Moor and is not affected.
 
 <!-- end -->
 

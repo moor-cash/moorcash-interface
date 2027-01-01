@@ -3,7 +3,7 @@
 //   npx wrangler secret put RELAY_KEY     a key of the bridge's own, typed there and nowhere else
 //   npx wrangler secret put LIFI_KEY      (and DEBRIDGE_KEY, MAYAN_KEY)
 //
-// Without a key deBridge answers 50 questions a minute and LI.FI 75 in two hours, for everybody together.
+// Without a key Relay answers nothing, deBridge 50 questions a minute and LI.FI 75 in two hours, for everybody together.
 {
   "name": "moor-quotes",
   "main": "./src/worker.ts",
@@ -20,9 +20,8 @@
       "simple": { "limit": 120, "period": 60 },
     },
   ],
-  // CLOSED stops a bridge within a minute of a deploy, with no new version of the app. Relay lost the money in its
-  // depositories on 2027-01-01 and has not said how: it stays closed until the cause is known and ended.
-  "vars": { "ORIGINS": "https://moor.cash", "CLOSED": "relay" },
+  // CLOSED stops a bridge within a minute of a deploy, with no new version of the app: "relay", or "relay, lifi".
+  "vars": { "ORIGINS": "https://moor.cash", "CLOSED": "" },
   "env": {
     // For the play-money page on this computer.
     "local": {
