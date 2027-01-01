@@ -162,6 +162,32 @@ describe('a swap to another network', () => {
     expect(at.lookAgain).toHaveBeenCalled();
   });
 
+  it('asks before the page is closed only until the relayer has the rest', async () => {
+    const isAsked = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+    let end!: (done: object) => void;
+    at.swap.mockReturnValue(new Promise((resolve) => (end = resolve)));
+    show();
+    sell();
+    expect(isAsked()).toBe(false);
+    await press();
+    expect(isAsked()).toBe(true);
+    const onKept = at.swap.mock.calls[0]![3] as () => void;
+    onKept();
+    expect(isAsked()).toBe(false);
+    end({ ...DONE, state: 'arrived' });
+    await waitFor(() => expect(at.notify).toHaveBeenCalled());
+  });
+
+  it('does not ask any more once the swap has failed', async () => {
+    at.swap.mockRejectedValue(new Error('no'));
+    show();
+    sell();
+    await press();
+    await waitFor(() =>
+      expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(true),
+    );
+  });
+
   it('says so when the money came back', async () => {
     at.swap.mockResolvedValue({ ...DONE, state: 'back' });
     show();

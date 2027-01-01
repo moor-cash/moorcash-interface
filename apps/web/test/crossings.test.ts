@@ -1,7 +1,7 @@
 import type { NotedCrossing } from '@moor/shielded';
 import { pad, zeroHash } from 'viem';
 import type { Hex } from 'viem';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { crossings } from '../src/private/crossings';
 import type { CrossingEngine, CrossingSwap } from '../src/private/crossings';
@@ -13,6 +13,7 @@ let [base, bnb] = [new Chain('base', 8453), new Chain('bnb', 56)];
 let bridge: (salt: Hex, receiver: Hex) => void;
 let count = 0;
 const notes: string[] = [];
+const kept = vi.fn();
 
 const leave: CrossingEngine['leave'] = ({ amount, to }) => {
   const salt = pad(`0x${(++count + 0x1000).toString(16)}`);
@@ -46,12 +47,15 @@ const swap = (more: Partial<CrossingSwap> = {}) =>
       ...more,
     } as CrossingSwap,
     (note) => notes.push(note),
+    null,
+    kept,
   );
 
 beforeEach(() => {
   [base, bnb] = [new Chain('base', 8453), new Chain('bnb', 56)];
   bridge = (_, receiver) => setTimeout(() => bnb.give(receiver, USDC, 97n), 6);
   notes.length = 0;
+  kept.mockReset();
   Object.assign(timing, { waitMs: 5_000, graceMs: 15_000 });
   ends = undefined;
 });
@@ -181,6 +185,7 @@ describe('a swap whose last steps are with the relayer', () => {
     expect(await swap()).toMatchObject({ state: 'arrived', amount: 96n });
     expect(bnb.balance).toEqual([[USDC, 96n]]);
     expect(notes).toContain(CLOSE);
+    expect(kept).toHaveBeenCalledOnce();
   });
 
   it('comes back the same way', async () => {

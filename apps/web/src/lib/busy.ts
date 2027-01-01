@@ -42,4 +42,11 @@ export function holdWhile(lost: () => boolean): () => void {
   return () => void holds.delete(lost);
 }
 
+/** Has the browser ask before the page is closed, until the returned function is called. Phones close it all the same. */
+export function askToStay(): () => void {
+  const ask = (e: BeforeUnloadEvent) => e.preventDefault();
+  window.addEventListener('beforeunload', ask);
+  return () => window.removeEventListener('beforeunload', ask);
+}
+
 export const isBusy = () => running > 0 || [...holds].some((lost) => lost());

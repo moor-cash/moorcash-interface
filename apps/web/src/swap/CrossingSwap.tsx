@@ -9,6 +9,7 @@ import { Well } from '../components/Well';
 import { TokenAmount } from '../components/figures/TokenAmount';
 import { shortHex } from '../lib/address';
 import { BIG_LOSS } from '../lib/bridge';
+import { askToStay } from '../lib/busy';
 import { localToken, relayerFeeFacts, useLocalAction, useProvingFiles } from '../lib/localAction';
 import {
   chainOf,
@@ -251,11 +252,17 @@ export function CrossingSwap({
         let done!: CrossingDone;
         await local.run(async () => {
           const receiver = isAway && { receiver: swaps.wordOf(to.chain, dest) };
-          done = await swaps.swap(
-            { ...wish(), ...receiver, agreed: fresh.agreed },
-            progress,
-            local.relayFor(terms),
-          );
+          const letGo = askToStay();
+          try {
+            done = await swaps.swap(
+              { ...wish(), ...receiver, agreed: fresh.agreed },
+              progress,
+              local.relayFor(terms),
+              letGo,
+            );
+          } finally {
+            letGo();
+          }
           return done;
         }, entry);
         const { state } = done;

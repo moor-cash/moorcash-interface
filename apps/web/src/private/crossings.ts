@@ -456,6 +456,8 @@ export function crossings({
       params: CrossingSwap,
       progress: Progress,
       relay?: LocalRelay | null,
+      /** The relayer has all that is left to do, so the page is not needed any more. */
+      onKept: () => void = () => undefined,
     ): Promise<CrossingDone> => {
       const [from, to] = [engineOf(params.from), engineOf(params.to)];
       const { token, amount, agreed, slippage, take, takeDecimals, receiver } = params;
@@ -480,9 +482,10 @@ export function crossings({
       sentOn.add(left.id);
       followed.add(left.id);
       progress('Crossing');
-      const steps = lastSteps(handedOver(left, ends), () =>
-        progress('On its way. You can close this page.'),
-      );
+      const steps = lastSteps(handedOver(left, ends), () => {
+        progress('On its way. You can close this page.');
+        onKept();
+      });
       try {
         const had = before?.[0]?.amount ?? null;
         const end = await follow(left, { arrives, least }, had, steps, progress);
