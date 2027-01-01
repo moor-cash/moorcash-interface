@@ -3,7 +3,7 @@ import { base58, base64 } from '@scure/base';
 import type { SolanaAddress } from './address';
 import { fromBase58, toBase58 } from './address';
 import { fromLongBase58 } from './base58';
-import { accountKeys, firstSignature } from './message';
+import { accountKeys, signersOf, firstSignature } from './message';
 
 /** How sure the network has to be of what it answers: about half a second for either. */
 export type Commitment = 'processed' | 'confirmed' | 'finalized';
@@ -50,6 +50,7 @@ export interface TransactionInfo {
   blockTime?: number | null;
   err: unknown;
   fee: bigint;
+  signers: SolanaAddress[];
   /** The calls programs made, in order. */
   inner: InnerInstruction[];
 }
@@ -318,15 +319,14 @@ export function solanaRpc(
       ]);
       if (!found?.meta) return null;
       const { writable = [], readonly = [] } = found.meta.loadedAddresses ?? {};
-      const keys = [
-        ...accountKeys(base64.decode(found.transaction[0])),
-        ...[...writable, ...readonly].map(fromBase58),
-      ];
+      const transaction = base64.decode(found.transaction[0]);
+      const keys = [...accountKeys(transaction), ...[...writable, ...readonly].map(fromBase58)];
       return {
         slot: found.slot,
         blockTime: found.blockTime ?? null,
         err: found.meta.err,
         fee: BigInt(found.meta.fee),
+        signers: signersOf(transaction),
         inner: (found.meta.innerInstructions ?? []).flatMap(({ instructions }) =>
           instructions.map(({ programIdIndex, data }) => ({
             program: keys[programIdIndex]!,

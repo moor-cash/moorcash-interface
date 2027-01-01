@@ -30,6 +30,8 @@ export {
   parseCrossingMemos,
 } from './crossings';
 export type { CrossingSide, NotedCrossing } from './crossings';
+export { crossingStage, evmDoor, solanaDoor } from './crossing-state';
+export type { CrossingEnd, CrossingStage, Door, Held } from './crossing-state';
 export { dialectOf, tokenAssetId } from './dialect';
 export type { Dialect, PoolCall } from './dialect';
 export { f4jumble, f4jumbleInverse } from './f4jumble';

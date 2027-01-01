@@ -276,6 +276,13 @@ export function messageOf(transaction: Uint8Array): Uint8Array {
  * The addresses a transaction names itself, in the order its instructions count them. Those that a version 0 transaction
  * takes from lookup tables come after them; the node lists them apart.
  */
+/** Who signed it; the first one pays. */
+export function signersOf(transaction: Uint8Array): SolanaAddress[] {
+  const message = messageOf(transaction);
+  const isSmall = !isLarge(message) && message[0] !== V0_PREFIX;
+  return accountKeys(transaction).slice(0, message[isSmall ? 0 : 1]);
+}
+
 export function accountKeys(transaction: Uint8Array): SolanaAddress[] {
   const message = messageOf(transaction);
   let at = 3;
