@@ -28,7 +28,7 @@ const CHAINS: Readonly<Record<number, number>> = {
   8453: 8453,
   [SOLANA_CHAIN]: 7_565_164,
 };
-const SOURCE = '0xeF4fB24aD0916217251F553c0596F8Edc630EB66';
+export const DEBRIDGE_SOURCE = '0xeF4fB24aD0916217251F553c0596F8Edc630EB66';
 const SOLANA_SOURCE = fromBase58('src5qyZHqTqecJV4aY6Cb6zDZLMDzrDKKezs22MPHr4');
 
 /**
@@ -169,7 +169,7 @@ export function debridgeSteps(ask: BridgeAsk, answer: unknown, spend: BridgeSpen
     ],
   });
   return payingSteps(ask, spend, {
-    target: SOURCE,
+    target: DEBRIDGE_SOURCE,
     data,
     fixed,
     parts: [

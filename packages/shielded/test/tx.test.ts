@@ -172,6 +172,13 @@ describe('transaction builder', () => {
     expect(tx.spends).toEqual([]);
   });
 
+  it('keeps a deposit good for as long as its money may take to come', async () => {
+    const week = 7n * 24n * 3_600n;
+    const waits = { token: USDC, amount: 25_000_000n, validFor: week };
+    const tx = await (await builder()).deposit(waits);
+    expect(tx.extData.deadline).toBe(1_000n + week - ((1_000n + week) % 120n));
+  });
+
   it('takes the 0.15% deposit fee from the amount entered: the sender pays E, the note holds E - fee', async () => {
     const tx = await (await builder()).deposit({ token: USDC, amount: 25_000_000n });
     expect(tx.fees.moorFee).toBe(37_500n);

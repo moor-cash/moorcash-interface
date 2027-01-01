@@ -144,6 +144,8 @@ export type {
   RelayStatus,
   RelayerListing,
 } from './relayer';
+export { leaveStep, stepState } from './waiting-step';
+export type { WaitingStep } from './waiting-step';
 export { KEPT_LEAVES, readAheadSource } from './read-ahead';
 export type { ReadAheadOptions, ReadAheadSource } from './read-ahead';
 export { ANSWER_TOO_LARGE, readPoolContext, rpcEventSource } from './rpc';

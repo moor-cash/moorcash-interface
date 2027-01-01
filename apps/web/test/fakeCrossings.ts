@@ -24,12 +24,34 @@ export class Chain {
   tooLittle = 0n;
   silent = false;
   prices = true;
+  /** What the relayer was left with, and whether it takes such steps and sends them. */
+  kept: { account: Hex; token: Hex; amount: bigint; round: number; isRun?: boolean }[] = [];
+  keeps = false;
+  relays = true;
+  deposits: { account: Hex; token: Hex; amount: bigint }[] = [];
   constructor(
     readonly id: 'base' | 'bnb',
     readonly number: number,
   ) {}
   give(to: Hex, token: Hex, amount: bigint) {
     this.held.set(`${to} ${token}`, amount);
+    setTimeout(() => this.relay(), 3);
+  }
+  /** What a relayer does with the steps it keeps, once their money is there. */
+  relay() {
+    if (!this.relays) return;
+    for (const step of this.kept) {
+      const { account: at, token, amount } = step;
+      if ((this.held.get(`${at} ${token}`) ?? 0n) < amount) continue;
+      step.isRun = true;
+      this.enter(at, token, amount);
+    }
+  }
+  enter(at: Hex, token: Hex, amount: bigint) {
+    this.held.delete(`${at} ${token}`);
+    this.used.add(at);
+    this.balance.push([token, amount - 1n]);
+    this.deposits.push({ account: at, token, amount: amount - 1n });
   }
   age(seconds: number) {
     this.noted = this.noted.map((n) => ({ ...n, time: n.time! - seconds }));
@@ -59,12 +81,26 @@ export class Chain {
       putIn: ({ salt, side, held: { token, amount } }) => {
         if (this.refuses) return Promise.reject(this.refuses);
         if (amount <= this.tooLittle) return Promise.reject(new FeesTooHighError());
-        const at = account(salt, side);
-        this.held.delete(`${at} ${token}`);
-        this.used.add(at);
-        this.balance.push([token, amount - 1n]);
+        this.enter(account(salt, side), token, amount);
         return Promise.resolve({ txHash: `0x${'1'.repeat(64)}`, amount: amount - 1n });
       },
+      deposited: (at) => this.deposits.filter((d) => d.account === at),
+      waiting:
+        ({ salt, side, coins }) =>
+        (round) => {
+          if (!this.keeps) return Promise.reject(new Error('the relayer keeps no steps'));
+          const steps = coins.flatMap(({ token, amounts }) =>
+            amounts.map((amount) => ({ account: account(salt, side), token, amount, round })),
+          );
+          this.kept.push(...steps);
+          this.relay();
+          return Promise.resolve(
+            steps.map((step) => ({
+              ...{ token: step.token, amount: step.amount - 1n },
+              ran: () => Promise.resolve('isRun' in step),
+            })),
+          );
+        },
       settled: {
         end: (at) => this.marks.get(at) ?? null,
         add: (at, end) => void this.marks.set(at, end),

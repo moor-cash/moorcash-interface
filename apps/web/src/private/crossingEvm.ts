@@ -5,8 +5,10 @@ import {
   depositFeeOf,
   depositReserve,
   evmDoor,
+  leaveStep,
   orderRelayers,
   rankRelayers,
+  stepState,
   type FeeLaneTerms,
   type PreparedTransaction,
   type RelayerListing,
@@ -14,7 +16,7 @@ import {
   type ShieldedKeys,
   type TransactionBuilder,
 } from '@moor/shielded';
-import { evmAddress } from '@moor/shielded/bridges';
+import { bridgeEnds, evmAddress } from '@moor/shielded/bridges';
 import type { AccountVenue } from '@moor/shielded/crossing-steps';
 import { isAddressEqual, pad, zeroAddress, zeroHash } from 'viem';
 import type { Address, Hex, PublicClient } from 'viem';
@@ -69,6 +71,13 @@ const word = (address: Address): Hex => pad(address.toLowerCase() as Hex);
 const LEAST_WORTH = 0.05;
 /** Money that has arrived is brought in without another question, as long as the fee has not run away since. */
 const MOST_FEE_RISE = 2;
+/**
+ * The fees a step is signed for before its money is there, in tenths of the fee of now. The relayer takes the lowest that
+ * pays for the gas of the moment, so the first has a little room in it and the others are for a network that gets dearer.
+ */
+const FEES_AHEAD = [12n, 30n, 100n];
+/** The chain is asked that long what became of an order, before only its price is known. */
+const RECEIPT_WITHIN_MS = 10_000;
 
 const isPriced = (price: CrossingPrice): price is PricedCrossing => 'wish' in price;
 
@@ -103,7 +112,11 @@ export function evmCrossings<Wallet>({
   keys: ShieldedKeys;
   scanner: Scanner;
   builder: TransactionBuilder;
-  deposit: (params: { token: Address; amount: bigint }) => Promise<PreparedTransaction>;
+  deposit: (params: {
+    token: Address;
+    amount: bigint;
+    validFor?: bigint;
+  }) => Promise<PreparedTransaction>;
   /** Waits out a lost connection. */
   read: PublicClient;
   quoteRoute: (from: Address, to: Address, amount: bigint) => Promise<Route | null>;
@@ -192,7 +205,11 @@ export function evmCrossings<Wallet>({
         },
       );
       await beforePaying(progress, token, fee, way);
-      const { tx: _, ...done } = await pay(
+      const {
+        tx: _,
+        job,
+        ...done
+      } = await pay(
         progress,
         () => planPayment('withdraw', token, amount, fee),
         mergeFor(token),
@@ -201,8 +218,58 @@ export function evmCrossings<Wallet>({
         undefined,
         CROSSING_GAS.leave,
       );
-      const { arrives, least, seconds } = taken()!;
-      return { ...done, crossing, arrives, least, seconds };
+      const { bridge, arrives, least, seconds } = taken()!;
+      const left = { ...done, crossing, arrives, least, seconds };
+      if (!done.relayer || !job) return left;
+      const logs = await read
+        .waitForTransactionReceipt({ hash: done.txHash as Hex, timeout: RECEIPT_WITHIN_MS })
+        .then((receipt) => receipt.logs)
+        .catch(() => []);
+      const by = { relayer: done.relayer, job };
+      return { ...left, ends: { by, ...bridgeEnds(bridge, { logs, arrives, least }) } };
+    },
+    deposited: (account) =>
+      scanner
+        .transfers()
+        .filter(({ kind, account: from }) => kind === 'deposit' && word(from) === account)
+        .map(({ token, amount }) => ({ token: word(token), amount })),
+    waiting: ({ owner, salt, side: end, coins, by }) => {
+      const options = { allowHttp: true };
+      const { secret } = crossingKey(owner, salt, end);
+      const prepare = async () => {
+        const relayer = listRelayers().find(
+          ({ address }) => address.toLowerCase() === by.relayer.toLowerCase(),
+        );
+        const published = relayer && publishedFee(relayer);
+        if (!published) throw new NotPossibleError('No relayer can wait for it');
+        const fee = feeForGas(published, CROSSING_GAS.putIn);
+        const sign = (await sideNow()).waiting({
+          ...{ secret, sender: relayer, fees: FEES_AHEAD.map((tenths) => (fee * tenths) / 10n) },
+          coins: coins.map(({ token, amounts }) => ({ token: evmAddress(token), amounts })),
+        });
+        return { relayer, sign };
+      };
+      let prepared: ReturnType<typeof prepare> | null = null;
+      return async (round) => {
+        const { relayer, sign } = await (prepared ??= prepare());
+        const signed = await sign(round);
+        if (round === 0 && signed.length === 0) throw new FeesTooHighError();
+        return Promise.all(
+          signed.map(async ({ token, needs, tx }) => {
+            const { contract, data } = tx.run!;
+            const waitsFor = { job: by.job, token, amount: needs };
+            const id = await leaveStep(
+              relayer,
+              { chainId, run: { contract, data }, waitsFor },
+              options,
+            );
+            return {
+              ...{ token: word(token), amount: tx.extData.extAmount - tx.fees.moorFee },
+              ran: async () => (await stepState(relayer, id, options)).status === 'confirmed',
+            };
+          }),
+        );
+      };
     },
     putIn: async ({ owner, salt, side: end, held }, progress) => {
       const { secret } = crossingKey(owner, salt, end);

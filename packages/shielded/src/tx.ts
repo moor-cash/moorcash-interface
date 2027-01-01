@@ -348,6 +348,7 @@ interface Plan extends BuildOptions {
   associationSet?: IncrementalMerkleTree;
   /** Instead of the scanner's, for a transaction that spends nothing. */
   root?: bigint;
+  validFor?: bigint;
 }
 
 export interface TransactionBuilderOptions {
@@ -412,6 +413,8 @@ export class TransactionBuilder {
     ahead?: BuildOptions['ahead'];
     /** Any root the pool has had. A deposit spends nothing, so it need not wait for the scan to have one. */
     root?: bigint;
+    /** How long it stays good, where that is longer than usual: for money that is still on its way. */
+    validFor?: bigint;
   }): Promise<PreparedTransaction> {
     const token = this.dialect.address(params.token);
     assertAmount(params.amount);
@@ -431,6 +434,7 @@ export class TransactionBuilder {
       },
       ...(params.ahead && { ahead: params.ahead }),
       ...(params.root !== undefined && { root: params.root }),
+      ...(params.validFor !== undefined && { validFor: params.validFor }),
     });
   }
 
@@ -1222,7 +1226,7 @@ export class TransactionBuilder {
     const ext: ExtData = {
       ...plan.ext,
       relayer: plan.submitter ? this.submitterOf(plan.submitter) : 0n,
-      deadline: this.deadline(relayed ? RELAYED_SECONDS : SELF_SENT_SECONDS),
+      deadline: this.deadline(plan.validFor ?? (relayed ? RELAYED_SECONDS : SELF_SENT_SECONDS)),
       ciphertextHashes: ciphertexts.map(ciphertextHash) as unknown as ExtData['ciphertextHashes'],
       swapDataHash: swap ? this.dialect.swapDataHash(swap.data) : 0n,
     };

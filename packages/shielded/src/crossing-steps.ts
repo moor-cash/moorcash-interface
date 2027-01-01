@@ -59,8 +59,11 @@ export interface Arrival {
   token: Address;
   amount: bigint;
   fee: bigint;
-  /** Needed for every coin but the native one and its wrapped form. */
-  forNative?: SaleForFees;
+  /**
+   * Needed for every coin but the native one and its wrapped form: what is sold for the fee. `held` when the fee is at
+   * the account in the native coin already, and nothing has to be.
+   */
+  forNative?: SaleForFees | 'held';
 }
 
 export type ArrivalEnd =
@@ -218,19 +221,21 @@ export const restTo = (sender: Address, fee: bigint): AccountStep =>
 
 /** What an arrival leaves once its fee is raised: the amount a deposit is proved for. */
 export function feeLeft({ venue, token, amount, fee, forNative }: Arrival): bigint {
+  if (forNative === 'held') return amount;
   const direct = isNative(token) || token === venue.wrappedNative;
   return positive(amount - (direct ? fee : needed(forNative).sold));
 }
 
 /** From what waits at an account into the private balance, or to an address. Money a bridge gave back goes the same way. */
 export function arrivalSteps(a: Arrival, end: ArrivalEnd): AccountStep[] {
-  const { venue, token, fee } = a;
+  const { venue, token, fee, forNative } = a;
   const left = feeLeft(a);
-  const steps = isNative(token)
-    ? []
-    : token === venue.wrappedNative
-      ? [unwrap(venue, fee)]
-      : raise(a, needed(a.forNative), fee);
+  const steps =
+    isNative(token) || forNative === 'held'
+      ? []
+      : token === venue.wrappedNative
+        ? [unwrap(venue, fee)]
+        : raise(a, needed(forNative), fee);
 
   if ('deposit' in end) {
     const { deposit, reserve } = end;

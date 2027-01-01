@@ -6,6 +6,8 @@ import { pad, zeroHash } from 'viem';
 import type { Hex } from 'viem';
 
 import type { ChainId } from '../lib/market';
+import { lastSteps } from './lastSteps';
+import type { Coming, Handed, LeaveSteps } from './lastSteps';
 import type { Done, LocalRelay, LocalToken, Progress } from './localPool';
 import { FeesTooHighError } from './refusals';
 
@@ -75,13 +77,30 @@ export interface CrossingEngine {
     progress: Progress,
     relay?: LocalRelay | null,
   ) => Promise<
-    Done & { crossing: NotedCrossing; arrives: bigint; least: bigint; seconds: number | null }
+    Done & {
+      crossing: NotedCrossing;
+      arrives: bigint;
+      least: bigint;
+      seconds: number | null;
+      /** Left out when no relayer sent it, or none that could send its last step as well. */
+      ends?: Handed;
+    }
   >;
   /** Moves what waits at an account of this chain into the private balance here. `amount` is what came in. */
   putIn: (
     params: { owner: Owner; salt: Hex; side: CrossingSide; held: Held },
     progress: Progress,
   ) => Promise<{ txHash: string; amount: bigint }>;
+  /** Leaves that with the relayer of the swap while the money is still on its way; missing where none can do it. */
+  waiting?: (params: {
+    owner: Owner;
+    salt: Hex;
+    side: CrossingSide;
+    coins: readonly Coming[];
+    by: Handed['by'];
+  }) => LeaveSteps;
+  /** What an account has put into the private balance here, as far as the scan has seen. */
+  deposited: (account: Hex) => Held[];
   /** What of an amount arriving here would be in the private balance once every fee is paid. */
   left: (token: Hex, amount: bigint) => Promise<bigint>;
   noted: () => NotedDeparture[];
@@ -150,17 +169,21 @@ const WATCHED_SECONDS = 7 * 24 * 3_600;
  * and another page can be the one that sends it.
  */
 const LEAVING_SECONDS = 180;
+/** How long money that is there is left to the relayer before the page moves it itself. */
+const GRACE_MS = 15_000;
 
 export function crossings({
   engines,
   waitMs = WAIT_MS,
   pollMs = POLL_MS,
+  graceMs = GRACE_MS,
   isClosed = () => false,
 }: {
   /** The private balances that are open. */
   engines: () => readonly CrossingEngine[];
   waitMs?: number;
   pollMs?: number;
+  graceMs?: number;
   isClosed?: () => boolean;
 }) {
   const engineOf = (id: ChainId) => {
@@ -199,15 +222,34 @@ export function crossings({
     });
   };
 
+  const accountAt = ({ noted, from, to, id }: Ours, side: CrossingSide) =>
+    side === 'departure' ? id : to.accountOf(from.owner, noted.crossing.salt, 'arrival');
+  const depositedBy = (crossing: Ours, side: CrossingSide) =>
+    (side === 'arrival' ? crossing.to : crossing.from).deposited(accountAt(crossing, side));
+  /** Writes down that it ended there, with what came of it. */
+  const ended = ({ noted, from, id }: Ours, side: CrossingSide, got: readonly Held[]) => {
+    // A bridge that gives money back may add the native coin it took as its own fee.
+    const isMain = ({ token }: Held) =>
+      side === 'arrival' ? token === noted.crossing.takeToken.toLowerCase() : token !== zeroHash;
+    const { token } = got.find(isMain) ?? got[0]!;
+    const end = side === 'arrival' ? ('arrived' as const) : ('back' as const);
+    from.settled.add(id, end);
+    const amount = got.reduce((sum, one) => (one.token === token ? sum + one.amount : sum), 0n);
+    return { end, got: token, amount };
+  };
+
   /** Puts what waits at an end of it into the private balance there. */
   const collect = async (
-    { noted, from, to, id }: Ours,
+    crossing: Ours,
     side: CrossingSide,
     held: readonly Held[],
     progress: Progress,
   ) => {
+    const { noted, from, to } = crossing;
     const at = side === 'arrival' ? to : from;
-    const got: Held[] = [];
+    // A bridge that brought more than the relayer's step was signed for leaves the rest for now.
+    const got = [...depositedBy(crossing, side)];
+    const before = got.length;
     let tooLittle: unknown;
     for (const one of held) {
       const put = { owner: from.owner, salt: noted.crossing.salt, side, held: one };
@@ -219,14 +261,8 @@ export function crossings({
         tooLittle = e;
       }
     }
-    if (got.length === 0) throw tooLittle;
-    // A bridge that gives money back may add the native coin it took as its own fee.
-    const isMain = ({ token }: Held) =>
-      side === 'arrival' ? token === noted.crossing.takeToken.toLowerCase() : token !== zeroHash;
-    const { token, amount } = got.find(isMain) ?? got[0]!;
-    const end = side === 'arrival' ? ('arrived' as const) : ('back' as const);
-    from.settled.add(id, end);
-    return { end, got: token, amount };
+    if (got.length === before) throw tooLittle;
+    return ended(crossing, side, got);
   };
   /** When this page first saw one that the chain gives no time for. */
   const seen = new Map<Hex, number>();
@@ -245,28 +281,58 @@ export function crossings({
         ? 'departure'
         : null;
 
+  /** The side whose account has passed its money on, with nobody here having seen to it. */
+  const passedOn = (crossing: Ours, stage: CrossingStage, wasBack = false): CrossingSide | null => {
+    if (stage === 'done') return 'arrival';
+    const isGone = stage === 'crossing' || stage === 'sent';
+    return isGone && (wasBack || depositedBy(crossing, 'departure').length > 0)
+      ? 'departure'
+      : null;
+  };
+
   const follow = async (
     crossing: Ours,
     { arrives, least }: { arrives: bigint; least: bigint },
     had: bigint | null,
+    steps: ReturnType<typeof lastSteps>,
     progress: Progress,
   ): Promise<{ state: CrossingState; got: Hex; amount: bigint }> => {
     const { noted, from, to, id } = crossing;
     const { takeToken, receiver } = noted.crossing;
     const until = Date.now() + waitMs;
     let stage: CrossingStage = 'unknown';
+    let wasBack = false;
+    let leftSince: number | null = null;
+    /** Whether money that is there is still the relayer's to move. */
+    const isLeftTo = (side: CrossingSide) => {
+      const has = steps.has(side);
+      if (!has) return false;
+      if (has === 'soon' || leftSince === null) leftSince = Date.now();
+      return Date.now() - leftSince < graceMs;
+    };
     // Once at least, so that what is said about it was seen.
     do {
       try {
         const now = await look(crossing, least);
         stage = now.stage;
         const side = sideOf(stage);
-        if (side) {
+        wasBack ||= stage === 'returned';
+        if (side)
           progress(
             side === 'arrival' ? 'Adding it to your private balance' : 'Bringing the money back',
           );
+        if (side && !isLeftTo(side)) {
           const { end, ...rest } = await collect(crossing, side, now.held, progress);
           return { state: end, ...rest };
+        }
+        const end = passedOn(crossing, stage, wasBack);
+        if (end) {
+          const ran = await steps.ran(end);
+          const got = ran.length > 0 ? ran : depositedBy(crossing, end);
+          if (got.length > 0) {
+            const { end: state, ...rest } = ended(crossing, end, got);
+            return { state, ...rest };
+          }
         }
         if (had !== null && stage === 'sent') {
           const [there] = await to.door.held(receiver, [takeToken]);
@@ -284,6 +350,28 @@ export function crossings({
     return { state: stage === 'sent' ? 'sent' : 'crossing', got: takeToken, amount: arrives };
   };
 
+  /** What the relayer can do for the two ends of a swap. */
+  const handedOver = ({ noted, from, to }: Ours, ends: Handed | undefined) => {
+    if (!ends) return {};
+    const { salt, receiver, takeToken: token } = noted.crossing;
+    const arrival = receiver === zeroHash;
+    // A page that only half the swap could do without is one that has to stay open.
+    if (arrival && !to.waiting) return {};
+    const { by, arrives: amounts } = ends;
+    const coins = ends.returns.map(({ amount, ...coin }) => ({ ...coin, amounts: [amount] }));
+    const at = { owner: from.owner, salt, by };
+    return {
+      ...(arrival && {
+        arrival: to.waiting!({ ...at, side: 'arrival', coins: [{ token, amounts }] }),
+      }),
+      ...(coins.length > 0 &&
+        from.waiting && { departure: from.waiting({ ...at, side: 'departure', coins }) }),
+    };
+  };
+
+  /** Shown or sent by this page, so whoever looks at it is told how they end. */
+  const followed = new Set<Hex>();
+
   /** Everything that may still move, newest first, with what the chains say; a chain that is silent says nothing. */
   const unsettled = async () => {
     const isWatched = ({ time }: NotedDeparture) =>
@@ -300,13 +388,15 @@ export function crossings({
     const found = await Promise.all(
       all.map(async (crossing) => {
         const now = await look(crossing).catch(() => ({ stage: 'unknown' as const, held: [] }));
-        // Put in from another device.
-        if (now.stage === 'done') crossing.from.settled.add(crossing.id, 'arrived');
-        return { crossing, ...now };
+        const end = passedOn(crossing, now.stage);
+        // It ended before this page was opened, which the history says.
+        if (end && !followed.has(crossing.id))
+          crossing.from.settled.add(crossing.id, end === 'arrival' ? 'arrived' : 'back');
+        return { crossing, ...now, end };
       }),
     );
     return found
-      .filter(({ stage }) => stage !== 'done')
+      .filter(({ crossing, end }) => !end || followed.has(crossing.id))
       .sort((a, b) => (b.crossing.noted.time ?? Infinity) - (a.crossing.noted.time ?? Infinity));
   };
   const shown = ({ id, from, to, noted }: Ours) => ({
@@ -372,6 +462,7 @@ export function crossings({
         arrives,
         least,
         seconds: _,
+        ends,
         ...done
       } = await from.leave(
         {
@@ -384,10 +475,16 @@ export function crossings({
       const left = ours(from, { crossing, token: take, amount, hash: done.txHash })!;
       busy.add(left.id);
       sentOn.add(left.id);
+      followed.add(left.id);
+      progress('Crossing');
+      const steps = lastSteps(handedOver(left, ends), () =>
+        progress('On its way. You can close this page.'),
+      );
       try {
-        progress('Crossing');
         const had = before?.[0]?.amount ?? null;
-        return { ...done, id: left.id, ...(await follow(left, { arrives, least }, had, progress)) };
+        const end = await follow(left, { arrives, least }, had, steps, progress);
+        if (end.state === 'arrived' || end.state === 'back') steps.stop();
+        return { ...done, id: left.id, ...end };
       } finally {
         busy.delete(left.id);
       }
@@ -397,29 +494,37 @@ export function crossings({
     open: async (): Promise<OpenCrossing[]> =>
       (await unsettled())
         .filter(({ stage }) => stage !== 'sent')
-        .map(({ crossing, stage }) => ({
-          ...shown(crossing),
-          state: isLeaving(crossing, stage) ? 'crossing' : stage,
-        })),
+        .map(({ crossing, stage, end }) => {
+          followed.add(crossing.id);
+          return {
+            ...shown(crossing),
+            state: end || isLeaving(crossing, stage) ? 'crossing' : stage,
+          };
+        }),
 
     /** Puts whatever has arrived or come back into the private balance, and says what ended. */
     finish: async (progress: Progress = () => undefined): Promise<EndedCrossing[]> => {
-      const ended: EndedCrossing[] = [];
-      for (const { crossing, stage, held } of await unsettled()) {
+      const over: EndedCrossing[] = [];
+      for (const { crossing, stage, held, end } of await unsettled()) {
         const side = sideOf(stage);
         const { id, from } = crossing;
+        // What came of it is said once the scan has seen it.
+        const got = end ? depositedBy(crossing, end) : [];
+        if (end && got.length > 0) over.push({ ...shown(crossing), ...ended(crossing, end, got) });
         if (!side || isLeaving(crossing, stage)) continue;
         if (busy.has(id) || from.settled.end(id)) continue;
         busy.add(id);
         try {
-          ended.push({ ...shown(crossing), ...(await collect(crossing, side, held, progress)) });
-        } catch {
-          // It stays where it is, and the next look tries again.
+          over.push({ ...shown(crossing), ...(await collect(crossing, side, held, progress)) });
+        } catch (e) {
+          // What is left after the relayer's step can be worth less than its fee. Anything else is tried again.
+          const got = e instanceof FeesTooHighError ? depositedBy(crossing, side) : [];
+          if (got.length > 0) ended(crossing, side, got);
         } finally {
           busy.delete(id);
         }
       }
-      return ended;
+      return over;
     },
   };
 }

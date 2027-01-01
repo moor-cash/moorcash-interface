@@ -39,6 +39,9 @@ export const CROSSING_GAS = { leave: 2_050_000n, putIn: 1_850_000n };
 /** A price older than this is asked for again before its order is signed. */
 const FRESH_MS = 15_000;
 
+/** What was signed for money on its way can run as long as anything may still come or come back. */
+const WAITS_SECONDS = 7n * 24n * 3_600n;
+
 /** What sends an account's order: a relayer, or the connected wallet, which is paid nothing. */
 type Sender = { address: Address };
 /** Called again for every relayer that is tried. */
@@ -63,7 +66,12 @@ export interface CrossingSideOptions {
   /** Frees the notes of one that will not be sent. */
   release: (tx: PreparedTransaction) => void;
   /** Proves a deposit into the private balance. */
-  deposit: (params: { token: Address; amount: bigint }) => Promise<PreparedTransaction>;
+  deposit: (params: {
+    token: Address;
+    amount: bigint;
+    /** Seconds, where the money may be a while in coming. */
+    validFor?: bigint;
+  }) => Promise<PreparedTransaction>;
   reserveOf: (token: Address) => Promise<Address>;
   /** Until when an order signed now may run. */
   deadline: () => bigint;
@@ -105,14 +113,23 @@ export function crossingSide({
   const signed = async (
     tx: PreparedTransaction,
     secret: Hex,
-    /** What the account holds first; any but the native coin is sold in part for the fees. */
-    token: Address,
     moves: AccountStep[],
-    { fee, sender, until }: { fee: bigint; sender: Sender | undefined; until: bigint },
+    {
+      fee,
+      sender,
+      until,
+      sells,
+    }: {
+      fee: bigint;
+      sender: Sender | undefined;
+      until: bigint;
+      /** Whether a coin is sold for the fee. What that brings beyond it goes to whoever sends the order. */
+      sells: boolean;
+    },
   ): Promise<PreparedTransaction> => {
     const feeTo = sender?.address ?? zeroAddress;
     const key = privateKeyToAddress(secret);
-    const steps = sender && !isNativeLike(token) ? [...moves, restTo(feeTo, fee)] : moves;
+    const steps = sender && sells ? [...moves, restTo(feeTo, fee)] : moves;
     const order = { key, steps, fee, feeTo, deadline: until, salt: freshSalt() };
     const { data } = await signedRun({ contract, chainId, order, secret });
     return { ...tx, fees: { ...tx.fees, relayerFee: fee }, run: { contract, data, feeTo } };
@@ -170,8 +187,8 @@ export function crossingSide({
       const fee = terms?.relayerFee ?? 0n;
       if (!proved || !hold(proved)) proved = await withdraw({ token, amount: entered, crossing });
       try {
-        return await signed(proved, secret, token, await stepsFor(fee), {
-          ...{ fee, sender, until: deadline() },
+        return await signed(proved, secret, await stepsFor(fee), {
+          ...{ fee, sender, until: deadline(), sells: !isNativeLike(token) },
         });
       } catch (e) {
         release(proved);
@@ -195,10 +212,18 @@ export function crossingSide({
     secret,
     token,
     amount,
+    holdsFee = () => false,
+    isAlone = true,
+    validFor,
   }: {
     secret: Hex;
     token: Address;
     amount: bigint;
+    /** Whether the account has this fee in the native coin beside the coin itself. */
+    holdsFee?: (fee: bigint) => boolean;
+    /** False when the account has native coin that another order is for. */
+    isAlone?: boolean;
+    validFor?: bigint;
   }): CrossingBuild => {
     const account = accountOf(contract, privateKeyToAddress(secret));
     const isDirect = isNativeLike(token);
@@ -219,18 +244,71 @@ export function crossingSide({
 
     return async (terms, sender) => {
       const fee = terms?.relayerFee ?? 0n;
-      const forNative = isDirect ? undefined : await saleFor(fee);
-      const costs = isDirect ? fee : forNative!.sold;
+      const sold = isDirect || holdsFee(fee) ? null : await saleFor(fee);
+      const costs = sold ? sold.sold : isDirect ? fee : 0n;
       if (amount <= costs) throw new FeesTooHighError();
+      const forNative = sold ?? (isDirect ? undefined : 'held');
       const at: Arrival = { venue, account, token, amount, fee, ...(forNative && { forNative }) };
       const left = feeLeft(at);
-      if (proved?.left !== left) proved = { left, tx: await deposit({ token, amount: left }) };
+      if (proved?.left !== left) {
+        const tx = await deposit({ token, amount: left, ...(validFor && { validFor }) });
+        proved = { left, tx };
+      }
       const { tx } = proved;
       const reserve = token === zeroAddress ? undefined : await reserveOf(token);
       const steps = arrivalSteps(at, { deposit: tx, ...(reserve && { reserve }) });
-      return signed(tx, secret, token, steps, { fee, sender, until: tx.extData.deadline });
+      const sells = sold !== null && isAlone;
+      return signed(tx, secret, steps, { fee, sender, until: tx.extData.deadline, sells });
     };
   };
 
-  return { quote, leave, putIn };
+  /**
+   * Orders for money that is still on its way, signed now for the relayer that will send them once it is there (ADR-0072
+   * C10). Of `amounts` one will be there, the most first. Each round is for the next of `fees`.
+   */
+  const waiting = ({
+    secret,
+    coins,
+    fees,
+    sender,
+  }: {
+    secret: Hex;
+    coins: readonly { token: Address; amounts: readonly bigint[] }[];
+    fees: readonly bigint[];
+    sender: Sender;
+  }) => {
+    const native = coins.find(({ token }) => token === zeroAddress);
+    const others = coins.filter((coin) => coin !== native);
+    const held = native?.amounts[0] ?? 0n;
+    // What a bridge gives back in the native coin pays the fee of the other coin too, if it is enough for both orders.
+    const forOthers = (others.length > 0 && fees.findLast((fee) => held >= 2n * fee)) || 0n;
+    const shared = { secret, isAlone: !native, validFor: WAITS_SECONDS };
+    const ordersFor = (token: Address, amounts: readonly bigint[]) =>
+      // The least comes first: whatever arrives, that one runs.
+      amounts.toReversed().map((needs) => ({
+        ...{ token, needs },
+        build: putIn({ ...shared, token, amount: needs, holdsFee: (fee) => fee <= forOthers }),
+      }));
+    const orders = others.map(({ token, amounts }) => ordersFor(token, amounts));
+    if (native)
+      orders.push(
+        ordersFor(
+          zeroAddress,
+          native.amounts.map((amount) => amount - forOthers),
+        ),
+      );
+
+    return async (round: number) => {
+      const signedNow: { token: Address; needs: bigint; tx: PreparedTransaction }[] = [];
+      for (const { build, ...order } of orders.flatMap((o) => (round === 0 ? o : o.slice(0, 1))))
+        try {
+          signedNow.push({ ...order, tx: await build({ relayerFee: fees[round]! }, sender) });
+        } catch (e) {
+          if (!(e instanceof FeesTooHighError)) throw e;
+        }
+      return signedNow;
+    };
+  };
+
+  return { quote, leave, putIn, waiting };
 }

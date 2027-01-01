@@ -24,11 +24,20 @@ const leave: CrossingEngine['leave'] = ({ amount, to }) => {
   base.used.add(account(salt, 'departure'));
   bridge(salt, to.receiver ?? account(salt, 'arrival'));
   const done = { txHash: `0x${'2'.repeat(64)}`, relayer: null, proofSeconds: 1, proofs: 1 };
-  return Promise.resolve({ ...done, crossing, arrives: 100n, least: 95n, seconds: 1 });
+  return Promise.resolve({
+    ...done,
+    crossing,
+    arrives: 100n,
+    least: 95n,
+    seconds: 1,
+    ...(ends && { ends }),
+  });
 };
+/** What the chain said of the order, and with whom its first transaction went. */
+let ends: Awaited<ReturnType<CrossingEngine['leave']>>['ends'];
 const all = () => [base.engine(leave), bnb.engine()];
 /** Long enough on a busy computer; the tests of what takes longer than anyone waits make it short. */
-const timing = { waitMs: 5_000, pollMs: 2 };
+const timing = { waitMs: 5_000, pollMs: 2, graceMs: 15_000 };
 const engine = () => crossings({ engines: all, ...timing });
 const swap = (more: Partial<CrossingSwap> = {}) =>
   engine().swap(
@@ -43,7 +52,8 @@ beforeEach(() => {
   [base, bnb] = [new Chain('base', 8453), new Chain('bnb', 56)];
   bridge = (_, receiver) => setTimeout(() => bnb.give(receiver, USDC, 97n), 6);
   notes.length = 0;
-  timing.waitMs = 5_000;
+  Object.assign(timing, { waitMs: 5_000, graceMs: 15_000 });
+  ends = undefined;
 });
 
 describe('a swap to another chain', () => {
@@ -144,6 +154,107 @@ describe('a swap to another chain', () => {
     bnb.silent = true;
     expect(await swap()).toMatchObject({ state: 'crossing' });
     await expect(engine().open()).resolves.toMatchObject([{ state: 'unknown' }]);
+  });
+});
+
+describe('a swap whose last steps are with the relayer', () => {
+  const CLOSE = 'On its way. You can close this page.';
+  beforeEach(() => {
+    ends = {
+      by: { relayer: '0x01', job: '5f' },
+      arrives: [97n, 95n],
+      returns: [
+        { token: USDC, amount: 99n },
+        { token: NATIVE, amount: 50n },
+      ],
+    };
+    [base.keeps, bnb.keeps] = [true, true];
+  });
+  /** As if the page that sent it had been closed right after. */
+  const closed = async () => {
+    timing.waitMs = 0;
+    expect(await swap()).toMatchObject({ state: 'crossing' });
+  };
+
+  it('ends without this page doing anything, and says that it may be closed', async () => {
+    bnb.refuses = new Error('the page has no part in it');
+    expect(await swap()).toMatchObject({ state: 'arrived', amount: 96n });
+    expect(bnb.balance).toEqual([[USDC, 96n]]);
+    expect(notes).toContain(CLOSE);
+  });
+
+  it('comes back the same way', async () => {
+    base.refuses = new Error('the page has no part in it');
+    bridge = (salt) =>
+      setTimeout(() => {
+        base.give(account(salt, 'departure'), USDC, 99n);
+        base.give(account(salt, 'departure'), NATIVE, 50n);
+      }, 6);
+    expect(await swap()).toMatchObject({ state: 'back', got: USDC, amount: 98n });
+    expect(base.balance).toHaveLength(2);
+    expect(await engine().open()).toEqual([]);
+  });
+
+  it('is signed for the fee of now first, and for higher ones after that', async () => {
+    await swap();
+    await expect.poll(() => bnb.kept.map(({ round }) => round)).toEqual([0, 0, 1, 1, 2, 2]);
+    expect(base.kept.map(({ round }) => round)).toEqual([0, 0, 1, 1, 2, 2]);
+  });
+
+  it('is put in by the page when the relayer does not do it', async () => {
+    bnb.relays = false;
+    timing.graceMs = 10;
+    expect(await swap()).toMatchObject({ state: 'arrived', amount: 96n });
+    expect(bnb.balance).toHaveLength(1);
+  });
+
+  it('asks nobody to leave while a relayer keeps no such steps', async () => {
+    bnb.keeps = false;
+    expect(await swap()).toMatchObject({ state: 'arrived', amount: 96n });
+    expect(notes).not.toContain(CLOSE);
+  });
+
+  it('only has to come back by itself when it goes to an address', async () => {
+    bridge = (_, receiver) => setTimeout(() => bnb.give(receiver, USDC, 97n), 6);
+    await swap({ receiver: pad('0xbeef') });
+    expect(notes).toContain(CLOSE);
+    expect(bnb.kept).toEqual([]);
+  });
+
+  it('is found ended by the next page, whichever way it went', async () => {
+    bridge = () => undefined;
+    await closed();
+    await closed();
+    const [there, here] = base.noted.map(({ crossing }) => crossing.salt);
+    const next = engine();
+    expect(await next.open()).toHaveLength(2);
+    bnb.give(account(there!, 'arrival'), USDC, 97n);
+    base.give(account(here!, 'departure'), USDC, 99n);
+    await expect.poll(() => [bnb.balance.length, base.balance.length]).toEqual([1, 1]);
+    const ended = await next.finish();
+    expect(ended.map(({ end, amount }) => [end, amount])).toEqual(
+      expect.arrayContaining([
+        ['arrived', 96n],
+        ['back', 98n],
+      ]),
+    );
+    expect(await next.open()).toEqual([]);
+    // Another browser learns of it from the history and says nothing.
+    base.marks.clear();
+    expect(await engine().finish()).toEqual([]);
+    expect(await engine().open()).toEqual([]);
+  });
+
+  it('is over when what is left there is worth less than its fee', async () => {
+    bridge = () => undefined;
+    await closed();
+    const at = account(base.noted[0]!.crossing.salt, 'arrival');
+    bnb.give(at, USDC, 97n);
+    await expect.poll(() => bnb.balance.length).toBe(1);
+    bnb.tooLittle = 20n;
+    bnb.held.set(`${at} ${USDC}`, 12n);
+    await engine().finish();
+    expect(await engine().open()).toEqual([]);
   });
 });
 

@@ -47,7 +47,8 @@ const UNASKED_SECONDS = DAY;
 const UNASKED_FEE = 1.2;
 
 /** A transaction that went through, with the version of it that did: each relayer may be handed another. */
-export type Sent = Done & { tx: PreparedTransaction };
+/** `job` is what the relayer calls it, when one sent it. */
+export type Sent = Done & { tx: PreparedTransaction; job?: string };
 
 /**
  * How the transactions of one action get to the chain: through the relayers, or from a wallet. The wallet is taken at the

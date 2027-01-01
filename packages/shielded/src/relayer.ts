@@ -966,7 +966,7 @@ function isHealth(json: unknown): boolean {
  * A relayer names a code in every refusal. A server error without one comes from the server in front of it, which may
  * have passed the request on before it lost the answer: that counts as silence.
  */
-function errorFrom(status: number, json: unknown): RelayError {
+export function errorFrom(status: number, json: unknown): RelayError {
   const error = isRecord(json) && isRecord(json.error) ? json.error : undefined;
   const code =
     typeof error?.code === 'string'
@@ -1021,7 +1021,7 @@ function asRelayError(error: unknown): RelayError {
   return new RelayError('unknown', error instanceof Error ? error.message : String(error));
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
@@ -1029,7 +1029,7 @@ function isHash(value: unknown): value is Hex {
   return typeof value === 'string' && /^0x[0-9a-fA-F]{64}$/.test(value);
 }
 
-function isStatus(value: unknown): value is RelayStatus {
+export function isStatus(value: unknown): value is RelayStatus {
   return (
     value === 'pending' || value === 'submitted' || value === 'confirmed' || value === 'failed'
   );

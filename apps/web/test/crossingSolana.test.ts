@@ -444,6 +444,13 @@ describe('the swaps between chains of Solana', () => {
     ]);
   });
 
+  it('are known to have come in once the scan found the deposit their key made', () => {
+    const { key } = crossingSolanaKey(keys.spending, pad('0x5a17'), 'arrival');
+    const came = { kind: 'deposit', token: USDC, amount: 5n, account: key };
+    transfers = [came, { ...came, account: pad('0x0d') }, { ...came, kind: 'withdrawal' }];
+    expect(engine().deposited(key)).toEqual([{ token: USDC, amount: 5n }]);
+  });
+
   it('leave a stranger’s dust where it is, and SOL that is used up by fetching it', () => {
     const { isWorth } = engine();
     expect(isWorth(USDC, 49_999n)).toBe(false);

@@ -244,6 +244,21 @@ describe('an arrival', () => {
     expect(account.of(zeroAddress)).toBe(1n);
   });
 
+  it('deposits all of a coin that came with the native coin its fee takes', () => {
+    const arrival: Arrival = {
+      ...{ venue, account: ACCOUNT, fee: FEE, token: STABLE, amount: 1_000_000n },
+      forNative: 'held',
+    };
+    expect(feeLeft(arrival)).toBe(1_000_000n);
+    const deposit = { to: POOL, data: '0xabcdef01' as Hex, value: 0n };
+    const account = model();
+    account.add(STABLE, 1_000_000n);
+    account.add(zeroAddress, 500n);
+    account.run(arrivalSteps(arrival, { deposit, reserve: RESERVE }), FEE);
+    expect(account.reached.at(-1)).toMatchObject({ target: POOL });
+    expect(account.of(zeroAddress)).toBe(500n - FEE);
+  });
+
   it('leaves nothing behind once the rest of the sale went to whoever sent it', () => {
     const arrival: Arrival = {
       ...{ venue, account: ACCOUNT, fee: FEE, token: STABLE, amount: 1_000_000n },

@@ -38,7 +38,7 @@ const orderOf = (run: Run) => {
   )[0];
 };
 
-let proofs: { kind: string; amount: bigint; crossing?: NotedCrossing }[];
+let proofs: { kind: string; amount: bigint; crossing?: NotedCrossing; validFor?: bigint }[];
 let priced: bigint[];
 let sent: PreparedTransaction[];
 /** What is asked of the build, one relayer after the other. */
@@ -90,8 +90,8 @@ const options = (): CrossingSideOptions => ({
   },
   hold: () => noteIsFree,
   release: (tx) => void freed.push(tx),
-  deposit: ({ amount }) => {
-    proofs.push({ kind: 'deposit', amount });
+  deposit: ({ amount, validFor }) => {
+    proofs.push({ kind: 'deposit', amount, ...(validFor && { validFor }) });
     return Promise.resolve(proof('deposit', amount));
   },
   reserveOf: () => Promise.resolve(RESERVE),
@@ -245,5 +245,74 @@ describe('arriving', () => {
     await expect(relayed(take(zeroAddress, 900n))).rejects.toMatchObject({
       name: 'NotPossibleError',
     });
+  });
+});
+
+describe('money that is still on its way', () => {
+  const { secret } = crossingKey(keys.spending, pad('0x5a17'), 'arrival');
+  const FEES = [1_000n, 3_000n, 10_000n];
+  const WEEK = 7n * 24n * 3_600n;
+  const waiting = (coins: { token: Address; amounts: bigint[] }[], fees = FEES) =>
+    side().waiting({ secret, coins, fees, sender: { address: ONE } });
+  const depositIn = (run: Run) => orderOf(run).steps.find(({ target }) => target === POOL);
+
+  it('is signed for every fee there may be, each with what that fee leaves', async () => {
+    const round = waiting([{ token: zeroAddress, amounts: [ETH] }]);
+    const steps = [await round(0), await round(1), await round(2)].flat();
+    expect(steps.map(({ token, needs, tx }) => [token, needs, tx.fees.relayerFee])).toEqual(
+      FEES.map((fee) => [zeroAddress, ETH, fee]),
+    );
+    expect(proofs).toEqual(
+      FEES.map((fee) => ({ kind: 'deposit', amount: ETH - fee, validFor: WEEK })),
+    );
+    expect(orderOf(steps[2]!.tx.run!)).toMatchObject({ fee: 10_000n, feeTo: ONE });
+  });
+
+  it('is signed for the least that may come first, and for more than that at the fee of now', async () => {
+    const round = waiting([{ token: zeroAddress, amounts: [ETH + 9n, ETH] }]);
+    expect((await round(0)).map(({ needs }) => needs)).toEqual([ETH, ETH + 9n]);
+    expect((await round(1)).map(({ needs }) => needs)).toEqual([ETH]);
+  });
+
+  it('comes back whole when the bridge gives back the native coin it took as well', async () => {
+    const fixed = 10n ** 15n;
+    const round = waiting([
+      { token: USDC, amounts: [200_000_000n] },
+      { token: zeroAddress, amounts: [fixed] },
+    ]);
+    const [coin, native] = await round(0);
+    expect(coin).toMatchObject({ token: USDC, needs: 200_000_000n });
+    expect(depositIn(coin!.tx.run!)).toMatchObject({ data: '0x1234' });
+    // Nothing of the coin is sold, and none of the native coin goes to whoever sends it but the fee.
+    expect(orderOf(coin!.tx.run!).steps).toHaveLength(2);
+    // Whichever goes first, the other one finds its fee: as much as the highest one is left alone.
+    expect(native).toMatchObject({ token: zeroAddress, needs: fixed - 10_000n });
+    expect(proofs.map(({ amount }) => amount)).toEqual([200_000_000n, fixed - 11_000n]);
+    await round(1);
+    // The same proof of the coin does for every fee.
+    expect(proofs.map(({ amount }) => amount)).toEqual([
+      ...[200_000_000n, fixed - 11_000n],
+      fixed - 13_000n,
+    ]);
+  });
+
+  it('sells a little of the coin where that native coin is not enough', async () => {
+    const fee = ETH / 10_000n;
+    const round = waiting(
+      [
+        { token: USDC, amounts: [200_000_000n] },
+        { token: zeroAddress, amounts: [fee] },
+      ],
+      [fee, fee * 3n],
+    );
+    const steps = await round(0);
+    expect(steps.map(({ token }) => token)).toEqual([USDC]);
+    expect(proofs[0]!.amount).toBeLessThan(200_000_000n);
+  });
+
+  it('is left out at a fee it is not worth', async () => {
+    const round = waiting([{ token: zeroAddress, amounts: [5_000n] }]);
+    expect(await round(0)).toHaveLength(1);
+    expect(await round(2)).toEqual([]);
   });
 });

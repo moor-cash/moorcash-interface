@@ -306,6 +306,11 @@ export function solanaCrossings({
       const price = name && usd(name);
       return !price || fromUnits(amount, coin(name).decimals) * price >= LEAST_WORTH;
     },
+    deposited: (key) =>
+      scanner
+        .transfers()
+        .filter(({ kind, account }) => kind === 'deposit' && account === key)
+        .map(({ token, amount }) => ({ token: word(token), amount })),
     noted: () =>
       scanner.transfers().flatMap(({ crossing, token, amount, time, transactionHash }) =>
         crossing && isAddressEqual(crossing.contract, at.accounts)

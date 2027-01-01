@@ -8,7 +8,7 @@ import {
 import type { PreparedTransaction, RelayerListing } from '@moor/shielded';
 import { getAddress, pad, zeroAddress, zeroHash } from 'viem';
 import type { Address, Hex } from 'viem';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { evmCrossings } from '../src/private/crossingEvm';
 import { CROSSING_GAS } from '../src/private/crossingSide';
@@ -31,18 +31,24 @@ const relayer = (tail: string, fee = PUBLISHED): RelayerListing => ({
 const crossing = {
   ...{ contract: ACCOUNTS, toChain: 56, takeToken: word(USDC), receiver: zeroHash, salt: SALT },
 };
+/** A proof of nothing but its amount. */
+const deposit = ({ amount }: { amount: bigint }) =>
+  Promise.resolve({
+    ...{ kind: 'deposit', to: POOL, data: '0x1234', value: amount, nullifiers: [] },
+    fees: { moorFee: depositFeeOf(amount), relayerFee: 0n, refund: 0n },
+    extData: { extAmount: amount, deadline: 2_000_000_000n },
+  } as unknown as PreparedTransaction);
 let transfers: object[];
 let relayers: RelayerListing[];
 let ran: { relay: LocalRelay | null; gas: bigint | undefined }[];
 
 const engine = () => {
-  const missing = () => Promise.reject(new Error('not used here'));
   return evmCrossings<never>({
     ...{ id: 'base', chainId: 8453, pool: POOL, wrappedNative: WETH, keys },
     at: { accounts: ACCOUNTS, stable: USDC, prices: 'https://quotes.example' },
     router: () => Promise.resolve(at('a1')),
     scanner: { transfers: () => transfers } as never,
-    ...{ builder: {} as never, deposit: missing, read: {} as never },
+    ...{ builder: {} as never, deposit, read: {} as never },
     quoteRoute: (_, to, amount) =>
       Promise.resolve({
         amountOut: to === WETH ? (amount * 10n ** 12n) / 3_000n : (amount * 3_000n) / 10n ** 12n,
@@ -149,5 +155,63 @@ describe('what an arrival leaves', () => {
 
   it('is refused when the fees take all of it', async () => {
     await expect(engine().left(word(USDC), 1_000n)).rejects.toThrow(/fees are more/);
+  });
+});
+
+describe('money on its way', () => {
+  const fee = feeForGas(PUBLISHED, CROSSING_GAS.putIn);
+  const leave = (amount: bigint, tail = '02') =>
+    engine().waiting!({
+      ...{ owner: keys.spending, salt: SALT, side: 'arrival' },
+      coins: [{ token: zeroHash, amounts: [amount] }],
+      by: { relayer: at(tail).toLowerCase(), job: '5f0c' },
+    });
+  let asked: { url: string; body: { waitsFor: unknown; run: unknown } | null }[];
+  let answer: unknown;
+  beforeEach(() => {
+    [asked, answer] = [[], { id: '77aa', status: 'waiting' }];
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+      const body = JSON.parse(
+        (init?.body as string | undefined) ?? 'null',
+      ) as (typeof asked)[0]['body'];
+      asked.push({ url, body });
+      return Promise.resolve(Response.json(answer));
+    });
+  });
+  afterEach(() => void vi.unstubAllGlobals());
+
+  it('is left with the relayer that sent the swap, for a fee with room in it', async () => {
+    const [step] = await leave(ETH)(0);
+    const waitsFor = { job: '5f0c', token: zeroAddress, amount: String(ETH) };
+    expect(asked).toMatchObject([{ url: 'https://02.example/v1/relay', body: { waitsFor } }]);
+    const paid = (fee * 12n) / 10n;
+    expect(step).toMatchObject({
+      ...{ token: zeroHash, amount: ETH - paid - depositFeeOf(ETH - paid) },
+    });
+    expect(await step!.ran()).toBe(false);
+    answer = { id: '77aa', status: 'confirmed' };
+    expect(await step!.ran()).toBe(true);
+    expect(asked.at(-1)!.url).toBe('https://02.example/v1/status/77aa');
+  });
+
+  it('is signed for a dearer network as well', async () => {
+    const round = leave(ETH);
+    const amounts = (await Promise.all([1, 2].map(round))).map(([step]) => step!.amount);
+    const rest = [fee * 3n, fee * 10n].map((cost) => ETH - cost - depositFeeOf(ETH - cost));
+    expect(amounts).toEqual(rest);
+  });
+
+  it('stays with the page when that relayer does not serve this chain or the fee takes it all', async () => {
+    await expect(leave(ETH, '03')(0)).rejects.toThrow(/No relayer/);
+    await expect(leave(fee)(0)).rejects.toThrow(/fees are more/);
+    expect(asked).toEqual([]);
+    expect(await leave(fee * 2n)(2)).toEqual([]);
+  });
+
+  it('is known to have come in once the scan found its deposit', () => {
+    const account = crossingAccount(ACCOUNTS, keys.spending, SALT, 'arrival');
+    const came = { kind: 'deposit', token: USDC, amount: 5n, account };
+    transfers = [came, { ...came, account: at('0d') }, { ...came, kind: 'withdrawal' }];
+    expect(engine().deposited(word(account))).toEqual([{ token: word(USDC), amount: 5n }]);
   });
 });

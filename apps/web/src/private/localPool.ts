@@ -1184,6 +1184,7 @@ export async function openLocalPool(
         relayer: result.relayer.address,
         proofs: 1,
         tx: result.tx,
+        job: result.id,
       };
     } catch (e) {
       if (e instanceof RelayError) {
