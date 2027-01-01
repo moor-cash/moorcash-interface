@@ -31,6 +31,8 @@ export class Chain {
   /** What the relayer was left with, and whether it takes such steps and sends them. */
   kept: { account: Hex; token: Hex; amount: bigint; round: number; isRun?: boolean }[] = [];
   keeps = false;
+  /** How long it takes until the steps of a round are signed. */
+  keepMs = 0;
   relays = true;
   deposits: { account: Hex; token: Hex; amount: bigint }[] = [];
   /** Takes the steps, but its answer is lost on the way. */
@@ -104,7 +106,8 @@ export class Chain {
       },
       waiting:
         ({ salt, side, coins }) =>
-        (round) => {
+        async (round) => {
+          if (this.keepMs) await new Promise((resolve) => setTimeout(resolve, this.keepMs));
           if (!this.keeps) return Promise.reject(new Error('the relayer keeps no steps'));
           const steps = coins.flatMap(({ token, amounts }) =>
             amounts.map((amount) => ({ account: account(salt, side), token, amount, round })),

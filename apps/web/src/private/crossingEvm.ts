@@ -26,6 +26,7 @@ import { bridgePrices } from '../lib/bridgePrices';
 import type { ChainId } from '../lib/market';
 import type { CrossingsAt } from '../lib/crossingsAt';
 import { fromUnits, toUnits } from '../lib/units';
+import { crossingAhead, type CrossingAheadOptions } from './crossingAhead';
 import { crossingPrices, type PricedCrossing } from './crossingPrice';
 import { CROSSING_GAS, crossingSide } from './crossingSide';
 import type { CrossingEngine, CrossingPrice } from './crossings';
@@ -93,6 +94,7 @@ export function evmCrossings<Wallet extends { account: Address }>({
   keys,
   scanner,
   builder,
+  early,
   deposit,
   read,
   quoteRoute,
@@ -113,6 +115,7 @@ export function evmCrossings<Wallet extends { account: Address }>({
   keys: ShieldedKeys;
   scanner: Scanner;
   builder: TransactionBuilder;
+  early: CrossingAheadOptions['early'];
   deposit: (params: {
     token: Address;
     amount: bigint;
@@ -133,6 +136,11 @@ export function evmCrossings<Wallet extends { account: Address }>({
     const name = tokenOf(isAddressEqual(address, wrappedNative) ? zeroAddress : address);
     return name ? { token: name, decimals: decimalsOf(name) } : null;
   };
+  const proofs = crossingAhead({
+    ...{ contract: at.accounts, early },
+    prove: (withdrawal, signal) =>
+      builder.withdrawToCrossing({ ...withdrawal, fee: 0n, ...(signal && { ahead: { signal } }) }),
+  });
   const sideNow = async () => {
     const venue: AccountVenue = { wrappedNative, router: await router() };
     return crossingSide({
@@ -141,7 +149,7 @@ export function evmCrossings<Wallet extends { account: Address }>({
         ...{ chainId, venue, stable: at.stable, prices: bridgePrices(at.prices), quoteRoute },
         gasPrice: () => read.getGasPrice(),
       }),
-      withdraw: (params) => builder.withdrawToCrossing({ ...params, fee: 0n }),
+      withdraw: proofs.withdraw,
       hold: (tx) => builder.hold(tx),
       release: (tx) => builder.release(tx),
       reserveOf: (token) => depositReserve(read, pool, token),
@@ -149,6 +157,15 @@ export function evmCrossings<Wallet extends { account: Address }>({
       decimalsOf: (token) => coinAt(token)?.decimals ?? 18,
     });
   };
+
+  const withdrawn = ({
+    token,
+    amount,
+    to,
+  }: Parameters<NonNullable<CrossingEngine['proveAhead']>>[0]) => ({
+    ...{ token: tokenAddress(token), amount, toChain: to.chain, take: to.take },
+    ...(to.receiver && { receiver: to.receiver }),
+  });
 
   const publishedFee = (relayer: RelayerListing) =>
     relayer.feeByChain[String(chainId)]?.[NATIVE_FEE_KEY] ?? 0n;
@@ -189,6 +206,12 @@ export function evmCrossings<Wallet extends { account: Address }>({
       const wish = { ...to, token: tokenAddress(token), entered: amount, fee };
       return (await sideNow()).quote(wish, onFirst);
     },
+    proveAhead: ({ token, amount, to }) => {
+      // The notes have to be combined first, and it is proved over the note that makes.
+      if (planPayment('withdraw', token, amount, 0n).merges === 0)
+        proofs.start(withdrawn({ token, amount, to }));
+    },
+    dropAhead: proofs.drop,
     leave: async ({ token, amount, agreed, slippage, to }, progress, relay) => {
       if (!isPriced(agreed)) throw new Error('This price is for leaving from another chain.');
       const side = await sideNow();
@@ -208,7 +231,7 @@ export function evmCrossings<Wallet extends { account: Address }>({
       const { crossing, build, taken, ends, bears, agreeTo } = side.leave({
         ...{ token: tokenAddress(token), entered: amount, agreed, slippage },
         ...{ toChain: to.chain, take: to.take, takeDecimals: to.takeDecimals },
-        ...(to.receiver && { receiver: to.receiver }),
+        crossing: proofs.crossingFor(withdrawn({ token, amount, to })),
         wallet: way.relay ? null : way.wallet.account,
       });
       await beforePaying(progress, token, fee, way);

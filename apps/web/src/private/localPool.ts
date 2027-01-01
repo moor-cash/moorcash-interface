@@ -935,19 +935,20 @@ export async function openLocalPool(
   const aheadKey = (p: Payment, from: PaidFrom, terms: FeeLaneTerms | undefined) =>
     [p.kind, p.to, tokenAddress(p.token), p.amount, from, terms?.relayerFee ?? 'wallet'].join();
 
-  /** Proves the payment, or takes the proof its form already had made for exactly these terms. */
-  const provePayment = async (p: Payment, from: PaidFrom, terms: FeeLaneTerms | undefined) => {
-    const early = ahead.take(aheadKey(p, from, terms));
-    if (early) {
-      if (!early.ready) onStage(stageNow);
-      const tx = await early.tx.catch(() => null);
-      if (tx && builder.hold(tx)) {
-        madeAhead.add(tx);
-        return tx;
-      }
-    }
-    return buildPayment(p, from, terms);
+  /** The proof made ahead for exactly this, once it is ready; null when there is none or its notes went elsewhere. */
+  const takeAhead = async (key: string) => {
+    const early = ahead.take(key);
+    if (!early) return null;
+    if (!early.ready) onStage(stageNow);
+    const tx = await early.tx.catch(() => null);
+    if (!tx || !builder.hold(tx)) return null;
+    madeAhead.add(tx);
+    return tx;
   };
+
+  /** Proves the payment, or takes the proof its form already had made for exactly these terms. */
+  const provePayment = async (p: Payment, from: PaidFrom, terms: FeeLaneTerms | undefined) =>
+    (await takeAhead(aheadKey(p, from, terms))) ?? buildPayment(p, from, terms);
 
   const prepare = async (progress: Progress, build: () => Promise<PreparedTransaction>) => {
     try {
@@ -1287,6 +1288,7 @@ export async function openLocalPool(
           ...{ id: chain.id, chainId: chain.chainId, at: chain.crossings, pool: pool.address },
           ...{ router: adapterAddress, wrappedNative: getAddress(chain.swap.weth) },
           ...{ keys, scanner, builder, read: patient, quoteRoute, listRelayers },
+          early: { ...ahead, take: takeAhead },
           deposit: (params) => builder.deposit({ ...params, root: scanner.tree.root }),
           ...{ usd: priceOf, tokenAddress, tokenOf, decimalsOf },
           paying: { planPayment, pay, mergeFor, firstFee, wayOf, beforePaying, runOne },

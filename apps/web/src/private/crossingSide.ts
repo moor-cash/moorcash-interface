@@ -4,7 +4,6 @@ import {
   crossingKey,
   crossingSolanaKey,
   moorFeeOf,
-  newCrossing,
   type FeeLaneTerms,
   type NotedCrossing,
   type PreparedTransaction,
@@ -150,7 +149,7 @@ export function crossingSide({
 
   const leave = ({
     agreed,
-    receiver,
+    crossing,
     wallet,
     ...leaving
   }: Leaving & {
@@ -158,14 +157,9 @@ export function crossingSide({
     agreed: PricedCrossing;
     /** The wallet that sends it, where no relayer does. */
     wallet: Address | null;
-    /** In 32 bytes; left out for the user's own private balance on the other chain. */
-    receiver?: Hex;
+    crossing: NotedCrossing;
   }) => {
-    const { token, entered, toChain, take, takeDecimals, slippage } = leaving;
-    const crossing = newCrossing({
-      ...{ contract, toChain, takeToken: take },
-      ...(receiver && { receiver }),
-    });
+    const { token, entered, takeDecimals, slippage } = leaving;
     const { secret } = crossingKey(spending, crossing.salt, 'departure');
     const account = crossingAccount(contract, spending, crossing.salt, 'departure');
     const pricedAt = Date.now();

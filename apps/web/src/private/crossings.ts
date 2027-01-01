@@ -75,6 +75,13 @@ export interface CrossingEngine {
     published: bigint,
     onFirst?: (price: CrossingPrice) => void,
   ) => Promise<CrossingPrice | null>;
+  /** Proves what `leave` will begin with, while the form is open. Missing where that hangs on the price. */
+  proveAhead?: (params: {
+    token: LocalToken;
+    amount: bigint;
+    to: { chain: number; take: Hex; receiver?: Hex };
+  }) => void;
+  dropAhead?: () => void;
   leave: (
     params: {
       token: LocalToken;
@@ -123,6 +130,11 @@ export interface CrossingEngine {
   };
 }
 
+/** What of a swap is known before it has a price. */
+export type CrossingLeaving = Pick<
+  CrossingSwap,
+  'from' | 'to' | 'token' | 'amount' | 'take' | 'receiver'
+>;
 export type CrossingSwap = {
   from: ChainId;
   to: ChainId;
@@ -504,6 +516,18 @@ export function crossings({
       return agreed && brings(agreed);
     },
 
+    /**
+     * Proves the withdrawal of a filled-in swap before the press. One at a time: the next one or `dropAhead` stops the
+     * last. Nothing leaves this device before the press.
+     */
+    proveAhead: ({ from, to, token, amount, take, receiver }: CrossingLeaving) => {
+      const { chain } = engineOf(to);
+      engineOf(from).proveAhead?.({
+        ...{ token, amount, to: { chain, take, ...(receiver && { receiver }) } },
+      });
+    },
+    dropAhead: () => engines().forEach((engine) => engine.dropAhead?.()),
+
     swap: async (
       params: CrossingSwap,
       progress: Progress,
@@ -536,16 +560,20 @@ export function crossings({
       sentOn.add(left.id);
       followed.add(left.id);
       progress(`Crossing to ${chainOf(to.id).name}`);
+      let isThere = false;
       const steps = lastSteps(async () => (ends ? handedOver(left, await ends()) : {}), {
         isOver: () => isClosed() || from.settled.end(left.id) !== null,
         onKept: () => {
-          progress('On its way. You can close this page.');
+          if (!isThere) progress('On its way. You can close this page.');
           onKept();
         },
       });
       try {
         const had = before?.[0]?.amount ?? null;
-        const end = await follow(left, { arrives, least }, had, steps, progress);
+        const end = await follow(left, { arrives, least }, had, steps, (note) => {
+          isThere = true;
+          progress(note);
+        });
         return { ...done, id: left.id, ...end };
       } finally {
         busy.delete(left.id);

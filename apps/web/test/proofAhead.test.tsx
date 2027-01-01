@@ -2,8 +2,14 @@ import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { useLocalAction } from '../src/lib/localAction';
+import type { CrossingLeaving } from '../src/private/crossings';
 import type { Relay } from '../src/swap/privacy';
-import { useDepositAhead, useProofAhead, type AheadPayment } from '../src/swap/proofAhead';
+import {
+  useCrossingAhead,
+  useDepositAhead,
+  useProofAhead,
+  type AheadPayment,
+} from '../src/swap/proofAhead';
 
 type Local = Pick<ReturnType<typeof useLocalAction>, 'pool' | 'relayFor'>;
 
@@ -91,5 +97,32 @@ describe('proving a filled-in form ahead', () => {
     rerender({ payment, running: false });
     wait(500);
     expect(proveAhead).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('proving the withdrawal of a swap to another network ahead', () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+  const leaving: CrossingLeaving = {
+    ...{ from: 'robinhood', to: 'base', token: 'ETH', amount: 5n, take: '0xdc' },
+  };
+
+  type Form = { leaving: CrossingLeaving | null; running: boolean };
+
+  it('starts once the form is left alone, and not again for a new price', () => {
+    const swaps = { proveAhead: vi.fn(), dropAhead: vi.fn() };
+    const open: Form = { leaving, running: false };
+    const { rerender } = renderHook((p: Form) => useCrossingAhead(swaps, p.leaving, p.running), {
+      initialProps: open,
+    });
+    wait(500);
+    rerender({ leaving: { ...leaving }, running: false });
+    wait(500);
+    expect(swaps.proveAhead.mock.calls).toEqual([[leaving]]);
+    swaps.dropAhead.mockClear();
+    rerender({ leaving: null, running: true });
+    expect(swaps.dropAhead).not.toHaveBeenCalled();
+    rerender({ leaving: null, running: false });
+    expect(swaps.dropAhead).toHaveBeenCalledOnce();
   });
 });

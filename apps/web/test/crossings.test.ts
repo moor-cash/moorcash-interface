@@ -228,6 +228,18 @@ describe('a swap whose last steps are with the relayer', () => {
     expect(kept).toHaveBeenCalledOnce();
   });
 
+  it('does not say that the page may be closed once the money is there', async () => {
+    // The bridge is quicker than the signing of the steps, and the relayer slower than both.
+    [bnb.keepMs, bnb.relays] = [10, false];
+    setTimeout(() => {
+      bnb.relays = true;
+      bnb.relay();
+    }, 150);
+    expect(await swap()).toMatchObject({ state: 'arrived', amount: 96n });
+    expect(kept).toHaveBeenCalledOnce();
+    expect(notes).not.toContain(CLOSE);
+  });
+
   it('is left with the relayer as soon as a node shows what the order says', async () => {
     receipt = vi
       .fn<() => Promise<void>>()

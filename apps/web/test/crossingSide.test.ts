@@ -5,6 +5,7 @@ import {
   deriveShieldedKeys,
   evmChain,
   moorFeeOf,
+  newCrossing,
 } from '@moor/shielded';
 import type { NotedCrossing, PreparedTransaction } from '@moor/shielded';
 import { moorAccountsAbi } from '@moor/contracts';
@@ -107,6 +108,19 @@ const options = (): CrossingSideOptions => ({
   chainTime: () => Promise.resolve(NOW),
 });
 const side = (more: Partial<CrossingSideOptions> = {}) => crossingSide({ ...options(), ...more });
+type Leave = Parameters<ReturnType<typeof crossingSide>['leave']>[0];
+/** A swap from there, through a crossing of its own. */
+const leaveFrom = (
+  from: ReturnType<typeof crossingSide>,
+  { receiver, ...params }: Omit<Leave, 'crossing'> & { receiver?: Hex },
+) => {
+  const { toChain, take } = params;
+  const crossing = newCrossing({
+    ...{ contract: CONTRACT, toChain, takeToken: take },
+    ...(receiver && { receiver }),
+  });
+  return from.leave({ ...params, crossing });
+};
 /** Runs a build as the relay client does: for one relayer, then the next. */
 const relayed = async (build: ReturnType<ReturnType<typeof side>['leave']>['build']) => {
   for (const { fee, address } of relayers) sent.push(await build({ relayerFee: fee }, { address }));
@@ -128,14 +142,14 @@ describe('leaving', () => {
   // deBridge calls an order back from its 302nd second on. An order signed for a relayer that did not send it would then
   // find that money at the account, and could send it off again.
   it('gives a relayer no longer than the first bridge takes to give money back', async () => {
-    const { build } = side().leave({ ...wish, agreed: await agreed() });
+    const { build } = leaveFrom(side(), { ...wish, agreed: await agreed() });
     expect(orderOf((await relayed(build)).run!)).toMatchObject({ deadline: NOW + 300n });
   });
 
   it('goes by the time of the chain, so a device whose clock is off can send as well', async () => {
     vi.useFakeTimers({ now: Number(NOW - 3_600n) * 1_000, toFake: ['Date'] });
     try {
-      const { build } = side().leave({ ...wish, agreed: await agreed() });
+      const { build } = leaveFrom(side(), { ...wish, agreed: await agreed() });
       expect(orderOf((await relayed(build)).run!)).toMatchObject({ deadline: NOW + 300n });
     } finally {
       vi.useRealTimers();
@@ -143,12 +157,12 @@ describe('leaving', () => {
   });
 
   it('leaves the connected wallet its time to confirm', async () => {
-    const { build } = side().leave({ ...wish, wallet: ONE, agreed: await agreed(0n) });
+    const { build } = leaveFrom(side(), { ...wish, wallet: ONE, agreed: await agreed(0n) });
     expect(orderOf((await build()).run!)).toMatchObject({ deadline: NOW + 600n });
   });
 
   it('withdraws to the crossing’s own account, whose order pays the relayer', async () => {
-    const { build, crossing } = side().leave({ ...wish, agreed: await agreed() });
+    const { build, crossing } = leaveFrom(side(), { ...wish, agreed: await agreed() });
     const tx = await relayed(build);
     expect(crossing).toMatchObject({ contract: CONTRACT, toChain: 56, receiver: zeroHash });
     expect(proofs).toEqual([{ kind: 'withdraw', amount: wish.entered, crossing }]);
@@ -174,7 +188,7 @@ describe('leaving', () => {
         },
       },
     });
-    const { build, crossing } = to.leave({ ...wish, toChain: 101, agreed: await agreed() });
+    const { build, crossing } = leaveFrom(to, { ...wish, toChain: 101, agreed: await agreed() });
     await relayed(build);
     const { key } = crossingSolanaKey(keys.spending, crossing.salt, 'arrival');
     expect(ends).toMatchObject([{ arrival: key, receiver: key }]);
@@ -195,7 +209,7 @@ describe('leaving', () => {
         },
       },
     });
-    const { build, ends } = to.leave({ ...wish, agreed: await agreed() });
+    const { build, ends } = leaveFrom(to, { ...wish, agreed: await agreed() });
     await relayed(build);
     const { arrives, returns } = ends(back.logs);
     // 910,421 in the eight decimals Mayan counts in: what the order says, and not what the price did.
@@ -210,7 +224,7 @@ describe('leaving', () => {
 
   it('proves once, and only signs again for another relayer', async () => {
     relayers.push({ fee: 1_000n, address: TWO }, { fee: 1_500n, address: TWO });
-    const { build } = side().leave({ ...wish, agreed: await agreed() });
+    const { build } = leaveFrom(side(), { ...wish, agreed: await agreed() });
     await relayed(build);
     expect(proofs).toHaveLength(1);
     expect(sent.map(({ run }) => orderOf(run!).feeTo)).toEqual([ONE, TWO, TWO]);
@@ -222,17 +236,17 @@ describe('leaving', () => {
   it('proves again when its notes went meanwhile', async () => {
     relayers.push({ fee: 1_000n, address: TWO });
     noteIsFree = false;
-    await relayed(side().leave({ ...wish, agreed: await agreed() }).build);
+    await relayed(leaveFrom(side(), { ...wish, agreed: await agreed() }).build);
     expect(proofs).toHaveLength(2);
   });
 
   it('asks for the price again for another fee, and stops when it fell too far', async () => {
     const was = await agreed();
     relayers = [{ fee: 2_000n, address: ONE }];
-    await relayed(side().leave({ ...wish, agreed: was }).build);
+    await relayed(leaveFrom(side(), { ...wish, agreed: was }).build);
     expect(priced).toEqual([1_000n, 2_000n]);
     least = (least * 98n) / 100n;
-    await expect(relayed(side().leave({ ...wish, agreed: was }).build)).rejects.toThrow(
+    await expect(relayed(leaveFrom(side(), { ...wish, agreed: was }).build)).rejects.toThrow(
       /price moved/,
     );
     // Nobody was given that one, so its notes can be spent again at once.
@@ -242,7 +256,7 @@ describe('leaving', () => {
   it('takes the better price that came in while it was proved', async () => {
     const was = await agreed();
     const best = Promise.resolve({ ...was, give: WETH });
-    const { build, taken } = side().leave({ ...wish, agreed: { ...was, best } });
+    const { build, taken } = leaveFrom(side(), { ...wish, agreed: { ...was, best } });
     await relayed(build);
     expect(taken()!.give).toBe(WETH);
     expect(priced).toEqual([1_000n]);
@@ -254,7 +268,7 @@ describe('leaving', () => {
   ])('keeps the price it was agreed to for when the better one %s', async (_, other) => {
     const was = await agreed();
     const { prices } = options();
-    const { build, taken } = side({
+    const from = side({
       prices: {
         ...prices,
         take: async (now, to) => {
@@ -262,7 +276,9 @@ describe('leaving', () => {
           return now.give === WETH ? { ...own, ...(await other()) } : own;
         },
       },
-    }).leave({ ...wish, agreed: { ...was, best: Promise.resolve({ ...was, give: WETH }) } });
+    });
+    const best = Promise.resolve({ ...was, give: WETH });
+    const { build, taken } = leaveFrom(from, { ...wish, agreed: { ...was, best } });
     await relayed(build);
     expect(taken()!.give).toBe(USDC);
   });
@@ -271,7 +287,7 @@ describe('leaving', () => {
     const was = await agreed();
     // Half a percent of what it brings at least.
     const most = 1_000n + was.least / 200n / was.worth(1n);
-    const { bears, agreeTo, build } = side().leave({ ...wish, agreed: was });
+    const { bears, agreeTo, build } = leaveFrom(side(), { ...wish, agreed: was });
     expect([bears(1_000n), bears(most), bears(most + 2n)]).toEqual([true, true, false]);
     // Once somebody said yes to it, what it costs no longer counts as the price moving.
     relayers = [{ fee: most * 2n, address: ONE }];
@@ -282,7 +298,7 @@ describe('leaving', () => {
   });
 
   it('leaves nothing at the account without a relayer either', async () => {
-    const { build } = side().leave({ ...wish, agreed: await agreed(0n), wallet: TWO });
+    const { build } = leaveFrom(side(), { ...wish, agreed: await agreed(0n), wallet: TWO });
     const { steps, fee } = orderOf((await build()).run!);
     expect(fee).toBe(0n);
     // What was sold for the bridge's own fee can bring a little more, which would pass for money that came back.
@@ -293,7 +309,7 @@ describe('leaving', () => {
 
   it('names whoever the money goes to, when that is not oneself', async () => {
     const receiver = pad('0xb0b');
-    const { crossing } = side().leave({ ...wish, receiver, agreed: await agreed() });
+    const { crossing } = leaveFrom(side(), { ...wish, receiver, agreed: await agreed() });
     expect(crossing.receiver).toBe(receiver);
   });
 });

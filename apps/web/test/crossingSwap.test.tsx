@@ -17,6 +17,7 @@ const at = vi.hoisted(() => {
     coming,
     quote: vi.fn(),
     swap: vi.fn(),
+    proveAhead: vi.fn(),
     lookAgain: vi.fn(),
     readChains: vi.fn(),
     setChain: vi.fn(),
@@ -56,6 +57,7 @@ vi.mock('../src/lib/session', () => {
       ...{ underWay: [], lookAgain: at.lookAgain },
       swaps: {
         ...{ quote: at.quote, swap: at.swap, isOpen: () => at.open },
+        ...{ proveAhead: at.proveAhead, dropAhead: () => undefined },
         written: () => ({ take: TAKE, decimals: 6 }),
         wordOf: (_: string, address: string) => pad(address.toLowerCase() as `0x${string}`),
       },
@@ -126,6 +128,24 @@ beforeEach(() => {
 });
 
 describe('a swap to another network', () => {
+  it('has its withdrawal proved while the price is still being asked for', async () => {
+    at.quote.mockReturnValue(new Promise(() => undefined));
+    show();
+    sell();
+    await waitFor(() => expect(at.proveAhead).toHaveBeenCalled());
+    const leaving = { from: 'robinhood', to: 'base', token: 'ETH', amount: 10n ** 18n, take: TAKE };
+    expect(at.proveAhead.mock.calls).toEqual([[leaving]]);
+  });
+
+  it('has nothing proved for an address that is still to be typed', async () => {
+    show();
+    toWallet();
+    sell();
+    expect(await screen.findByText(/Fee \$/)).toBeInTheDocument();
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect(at.proveAhead).not.toHaveBeenCalled();
+  });
+
   it('shows what ends up in the private balance there, and what all of it costs', async () => {
     show();
     sell();

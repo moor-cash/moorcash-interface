@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useRef } from 'react';
 
 import { localToken, type useLocalAction } from '../lib/localAction';
 import type { Symbol } from '../lib/market';
+import type { CrossingLeaving } from '../private/crossings';
 import type { Deposits } from '../private/localPool';
 import { drawRelay, type Relay } from './privacy';
 
@@ -35,6 +36,21 @@ export function useDepositAhead(
 ) {
   useSettled(deposits, deposit ? JSON.stringify(deposit) : '', running, () => {
     if (deposit) deposits?.proveDepositAhead(localToken(deposit.token), deposit.amount);
+  });
+}
+
+/** Has the withdrawal of a swap to another network proved as soon as its form is filled in, whatever the price will be. */
+export function useCrossingAhead(
+  swaps: {
+    proveAhead: (leaving: CrossingLeaving) => void;
+    dropAhead: () => void;
+  } | null,
+  leaving: CrossingLeaving | null,
+  running: boolean,
+) {
+  const key = leaving ? JSON.stringify({ ...leaving, amount: String(leaving.amount) }) : '';
+  useSettled(swaps, key, running, () => {
+    if (leaving) swaps?.proveAhead(leaving);
   });
 }
 

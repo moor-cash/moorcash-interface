@@ -60,6 +60,7 @@ const engine = () => {
       address === zeroAddress ? 'ETH' : getAddress(address) === USDC ? 'USDC' : null,
     decimalsOf: (token) => (token === 'USDC' ? 6 : 18),
     listRelayers: () => relayers,
+    early: { start: () => undefined, take: () => Promise.resolve(null), drop: () => undefined },
     paying: {
       runOne: (_: unknown, _build: unknown, way: { relay: LocalRelay | null }, gas?: bigint) => {
         ran.push({ relay: way.relay, gas });

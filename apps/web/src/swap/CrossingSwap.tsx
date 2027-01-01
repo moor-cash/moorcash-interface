@@ -35,7 +35,7 @@ import { plainSymbol } from '../lib/tokens';
 import { fromUnits } from '../lib/units';
 import { useChainReset } from '../lib/useChainReset';
 import { walletWriting } from '../lib/walletAddress';
-import type { CrossingDone, CrossingQuote } from '../private/crossings';
+import type { CrossingDone, CrossingLeaving, CrossingQuote } from '../private/crossings';
 import { planProblem, type PlanProblem } from '../private/feeNoteShort';
 import type { LocalPlan } from '../private/localPool';
 import { NotPossibleError } from '../private/refusals';
@@ -51,6 +51,7 @@ import {
   walletChoice,
 } from './privacy';
 import { AddressWell } from './PrivatePanel';
+import { useCrossingAhead } from './proofAhead';
 import { useRecipient } from './recipient';
 import { useDepositFirst, useDepositForFees, useShort } from './rows';
 import { TIPS } from './tips';
@@ -120,13 +121,15 @@ export function CrossingSwap({
   const value = parseFloat(amount) || 0;
   useProvingFiles(pool, value);
   const swaps = crossings?.swaps.isOpen(to.chain) ? crossings.swaps : null;
-  const wish = () => {
-    const { take, decimals: takeDecimals } = swaps!.written(to.chain, localToken(to.symbol));
-    return {
-      ...{ from: chain, to: to.chain, token: localToken(from), take, takeDecimals },
-      ...{ amount: pool!.spends(localToken(from), amount), slippage: settings.slippage },
-    };
-  };
+  const taken = () => swaps!.written(to.chain, localToken(to.symbol));
+  const leaving = (): CrossingLeaving => ({
+    ...{ from: chain, to: to.chain, token: localToken(from), take: taken().take },
+    amount: pool!.spends(localToken(from), amount),
+  });
+  const wish = () => ({
+    ...leaving(),
+    ...{ takeDecimals: taken().decimals, slippage: settings.slippage },
+  });
   const {
     quote: fresh,
     previous,
@@ -192,6 +195,15 @@ export function CrossingSwap({
     }
   }
   const { merges, problem: planned } = plan;
+  const canLeave = !!swaps && !!pool && value > 0 && value <= balance && !planned && merges === 0;
+  const leavesTo = isAway && dest && !destProblem ? swaps?.wordOf(to.chain, dest) : undefined;
+  useCrossingAhead(
+    swaps,
+    canLeave && (!isAway || leavesTo)
+      ? { ...leaving(), ...(leavesTo && { receiver: leavesTo }) }
+      : null,
+    run.phase === 'running',
+  );
   const depositFirst = useDepositFirst()(from);
   const depositForFees = useDepositForFees()(relayFee);
   const { behind, short } = useShort();
