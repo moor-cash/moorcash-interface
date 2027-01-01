@@ -1125,7 +1125,6 @@ export async function openLocalPool(
       if (!listing || published === undefined) return [];
       return [{ relayer: listing, fee: gas ? feeForGas(published, gas) : published }];
     });
-    const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
     let handedOver = false;
     const onProgress = (e: RelayProgress) => {
       if (e.type === 'sending') {
@@ -1134,7 +1133,7 @@ export async function openLocalPool(
       } else if (e.type === 'submitted') progress('Waiting for the network');
       else if (e.type === 'busy') progress('The relayer is busy, trying again');
       else if (e.type === 'failover') {
-        progress(`Relayer ${short(e.relayer.address)} did not send it`);
+        progress(failoverStep(e));
         const seconds = CANNOT_SEND[e.error.code];
         if (seconds) setRelayerAside(e.relayer.address, seconds);
       }
@@ -1820,6 +1819,11 @@ const CANNOT_SEND: Partial<Record<RelayError['code'], number>> = {
 };
 
 const FROM_WALLET = 'You can send it from your wallet, which then shows as the sender.';
+
+const short = (address: string) => `${address.slice(0, 6)}…${address.slice(-4)}`;
+
+export const failoverStep = ({ relayer, error }: Extract<RelayProgress, { type: 'failover' }>) =>
+  `Relayer ${short(relayer.address)} ${error.code === 'conflict' ? 'is sending it already' : 'did not send it'}`;
 
 export function relayMessage(e: RelayError): string {
   switch (e.code) {
