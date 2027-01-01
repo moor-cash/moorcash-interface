@@ -25,6 +25,7 @@ const ORDER = {
 let asked: { url: string; init: RequestInit }[];
 let answer: (url: string) => Response | Promise<Response>;
 let free: boolean;
+let clock = 1_800_000_000_000;
 const env = (more: Partial<Env> = {}): Env => ({
   ORIGINS: APP,
   ASKS: { limit: () => Promise.resolve({ success: free }) },
@@ -42,7 +43,8 @@ const post = (path: string, body: unknown, origin = APP, settings = env()) =>
 const everything = () => JSON.stringify(asked.map(({ url, init }) => [url, init]));
 
 beforeEach(() => {
-  vi.useFakeTimers({ now: 1_800_000_000_000 + Math.random() * 1e12 });
+  // Always later than the test before, whose prices are still remembered.
+  vi.useFakeTimers({ now: (clock += 3_600_000) });
   [asked, free] = [[], true];
   answer = (url) => Response.json({ from: new URL(url).hostname });
   vi.stubGlobal('fetch', (url: string, init: RequestInit) => {
@@ -53,6 +55,32 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+});
+
+describe('a bridge that is closed', () => {
+  const closed = env({ CLOSED: 'Relay, lifi' });
+  const over = (bridge: string) =>
+    post('/v1/order', { bridge, ask: ORDER }, APP, closed).then(({ status }) => status);
+
+  it('is asked for no price and gets no order, while the others go on', async () => {
+    const response = await post('/v1/prices', PRICE, APP, closed);
+    const { answers } = (await response.json()) as { answers: Record<string, unknown> };
+    expect(Object.keys(answers)).toEqual(['mayan', 'debridge']);
+    expect(everything()).not.toMatch(/relay|li\.fi|li\.quest/i);
+    asked = [];
+    expect(await over('relay')).toBe(400);
+    expect(asked).toEqual([]);
+    expect(await over('debridge')).toBe(200);
+  });
+
+  it('shows in the health answer, so that a slip in its name is seen', async () => {
+    const health = async (settings: Env): Promise<unknown> =>
+      (await server.fetch(new Request('https://quotes.moor.cash/health'), settings)).json();
+    expect(await health(closed)).toEqual({ ok: true, bridges: ['mayan', 'debridge'] });
+    expect(await health(env({ CLOSED: 'rellay' }))).toMatchObject({
+      bridges: ['relay', 'mayan', 'debridge', 'lifi'],
+    });
+  });
 });
 
 describe('prices', () => {

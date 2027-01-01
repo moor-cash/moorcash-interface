@@ -18,7 +18,9 @@
       "simple": { "limit": 60, "period": 60 },
     },
   ],
-  "vars": { "ORIGINS": "https://moor.cash" },
+  // CLOSED stops a bridge within a minute of a deploy, with no new version of the app. Relay lost the money in its
+  // depositories on 2027-01-01 and has not said how: it stays closed until the cause is known and ended.
+  "vars": { "ORIGINS": "https://moor.cash", "CLOSED": "relay" },
   "env": {
     // For the play-money page on this computer.
     "local": {

@@ -15,6 +15,8 @@ export interface Env {
   ASKS: Limiter;
   /** Sites whose pages may ask, comma-separated. */
   ORIGINS: string;
+  /** Bridges that get no money for now, comma-separated: nobody is given their price or an order of theirs. */
+  CLOSED?: string;
   /** Keys the bridges gave Moor. Without one a bridge answers fewer questions, or none. */
   RELAY_KEY?: string;
   LIFI_KEY?: string;
@@ -92,6 +94,17 @@ function readTrade(given: Fields): Omit<BridgeAsk, 'sender' | 'receiver' | 'arri
     amount: BigInt(amount),
   };
 }
+
+const openBridges = ({ CLOSED = '' }: Env): BridgeName[] => {
+  const closed = CLOSED.toLowerCase()
+    .split(',')
+    .map((name) => name.trim());
+  return BRIDGES.filter((name) => !closed.includes(name));
+};
+const bridgesOf = (question: BridgeAsk, env: Env) => {
+  const open = openBridges(env);
+  return bridgesFor(question).filter((name) => open.includes(name));
+};
 
 const keyOf = (bridge: BridgeName, env: Env): Record<string, string> => {
   if (bridge === 'relay' && env.RELAY_KEY) return { 'x-api-key': env.RELAY_KEY };
@@ -174,7 +187,7 @@ async function askPrices(given: Fields, env: Env) {
   const known = prices.get(key);
   if (known && now - known.at < PRICE_FOR_MS) return known.body;
   const body = Promise.all(
-    bridgesFor(question).map(async (name) => [name, await ask(name, question, env)] as const),
+    bridgesOf(question, env).map(async (name) => [name, await ask(name, question, env)] as const),
   ).then((answers) => ({ asked: words(question), answers: Object.fromEntries(answers) }));
   prices.delete(key);
   prices.set(key, { at: now, body });
@@ -196,7 +209,7 @@ async function askOrder(given: Fields, env: Env) {
     receiver: readWord(trade.toChain, details.receiver),
     arrival: readWord(trade.toChain, details.arrival),
   };
-  if (!bridgesFor(question).includes(bridge)) invalid();
+  if (!bridgesOf(question, env).includes(bridge)) invalid();
   return { answer: await ask(bridge, question, env) };
 }
 
@@ -221,7 +234,9 @@ const limitKey = (ip: string) =>
 
 async function handle(request: Request, env: Env): Promise<Response> {
   const { pathname } = new URL(request.url);
-  if (pathname === '/health' && request.method === 'GET') return json({ ok: true }, 200);
+  if (pathname === '/health' && request.method === 'GET') {
+    return json({ ok: true, bridges: openBridges(env) }, 200);
+  }
   const route = Object.hasOwn(ROUTES, pathname) ? ROUTES[pathname] : undefined;
   const origin = request.headers.get('origin') ?? '';
   const allowed = env.ORIGINS.split(',').some((site) => site.trim() === origin);
