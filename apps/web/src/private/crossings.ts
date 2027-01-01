@@ -443,6 +443,23 @@ export function crossings({
       return null;
     },
 
+    /**
+     * How a swap that left from this account ended, by what is in the balances already. The rest of a bridge's fee can
+     * still be on its way then, so nothing is settled by this.
+     */
+    endOf: (chain: ChainId, account: Hex): 'arrived' | 'back' | null => {
+      const from = engines().find((e) => e.id === chain);
+      const noted = from
+        ?.noted()
+        .find((n) => from.accountOf(from.owner, n.crossing.salt, 'departure') === account);
+      const one = from && noted && ours(from, noted);
+      if (!one) return null;
+      const asked = noted.crossing.takeToken.toLowerCase();
+      if (depositedBy(one, 'arrival').some(({ token }) => token === asked)) return 'arrived';
+      const isBack = depositedBy(one, 'departure').some(({ token }) => token !== zeroHash);
+      return isBack ? 'back' : null;
+    },
+
     /** What a swap brings when all is paid, with what it has to be agreed on. Null when no bridge goes there now. */
     quote: async (
       { from, to, receiver, ...wish }: Omit<CrossingSwap, 'agreed'>,

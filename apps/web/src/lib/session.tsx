@@ -805,7 +805,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const swaps = across.current?.swaps;
       const transfers = pool.transfers().map((t) => {
         const to = t.crossing && chainNumbered(t.crossing.toChain);
-        const row = transferEntry(t, {
+        const end = t.crossing && (t.crossing.end ?? swaps?.endOf(pool.chain, t.crossing.id));
+        const now = end ? { ...t, crossing: { ...t.crossing!, end } } : t;
+        const row = transferEntry(now, {
           to: to && { chain: to, token: swaps?.named(to, t.crossing!.take)?.token ?? null },
           end: t.kind === 'Deposit' ? swaps?.endAt(pool.chain, t.account) : null,
         });

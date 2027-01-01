@@ -271,6 +271,23 @@ describe('a swap whose last steps are with the relayer', () => {
     expect(base.marks.size).toBe(1);
   });
 
+  it('has ended once its money is in, also while the rest of a fee is still fetched', async () => {
+    bridge = () => undefined;
+    await closed();
+    await closed();
+    const [there, here] = base.noted.map(({ crossing }) => crossing.salt);
+    const swaps = engine();
+    const endOf = (salt: Hex) => swaps.endOf('base', account(salt, 'departure'));
+    expect([endOf(there!), endOf(here!)]).toEqual([null, null]);
+    bnb.enter(account(there!, 'arrival'), USDC, 97n);
+    // The native coin alone can be what a bridge gives back of its own fee.
+    base.enter(account(here!, 'departure'), zeroHash, 5n);
+    expect([endOf(there!), endOf(here!)]).toEqual(['arrived', null]);
+    base.enter(account(here!, 'departure'), USDC, 99n);
+    expect(endOf(here!)).toBe('back');
+    expect(swaps.endOf('bnb', account(here!, 'departure'))).toBeNull();
+  });
+
   it('is over when what is left there is worth less than its fee', async () => {
     bridge = () => undefined;
     await closed();
