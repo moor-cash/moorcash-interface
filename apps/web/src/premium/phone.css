@@ -16,9 +16,9 @@
     padding-right: max(16px, env(safe-area-inset-right));
     padding-left: max(16px, env(safe-area-inset-left));
   }
-  /* Near solid: black artwork passing under a clearer bar turns it grey. */
+  /* Solid and without the grain, like the bar at the bottom. */
   .top::before {
-    background: color-mix(in srgb, var(--bg) 94%, transparent);
+    background: var(--bg);
   }
   .top .brand .brand__word {
     display: block;

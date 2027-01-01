@@ -3,6 +3,7 @@ import {
   InsufficientFundsError,
   InvalidAddressError,
   PaidNames,
+  UnpaidSwaps,
   TransactionBuilder,
   deriveShieldedKeys,
   moorFeeOf,
@@ -249,6 +250,8 @@ export async function openSolanaPool(
     mainDiversifier: mainDiversifierOf(keys),
   });
   const paidNames = await PaidNames.open(storeOptions);
+  // The balance opens without it all the same.
+  const unpaid = await UnpaidSwaps.open(storeOptions).catch(() => null);
 
   let onStage: (stage: ProveStage) => void = () => {};
   let stageNow: ProveStage = 'loading';
@@ -826,7 +829,7 @@ export async function openSolanaPool(
     return new UnsettledError(refusalText(job?.reason) ?? NOT_ARRIVED, tx);
   };
 
-  const { pay, followUp } = paymentSteps({
+  const { pay, followUp, payUnpaid, ...owing } = paymentSteps({
     chain: { id: 'solana', name: NAME },
     scanSeconds: 2,
     pollMs: POLL_MS,
@@ -838,6 +841,9 @@ export async function openSolanaPool(
       Promise.resolve(termsFor(relay).lane('amount', token)),
     payingNow: paying,
     isClosed: () => closed,
+    unpaid,
+    tokenOf,
+    decimalsOf,
   });
 
   /** What a relayer says it wrote down, once it is there as it should be. With anything else the wallet does it alone. */
@@ -1324,6 +1330,8 @@ export async function openSolanaPool(
       );
       return followUp(tx, to, done, progress, way, onStep);
     },
+    ...owing,
+    payUnpaid: (id, progress, relay) => payUnpaid(id, progress, wayOf(relay)),
     planSend: (token, amount, relayFee = 0): LocalPlan =>
       localPlan(planOf('send', token, amount, relayFee)),
     /** What is typed, and what a relayer asks, in the units of the chain. */
@@ -1385,6 +1393,7 @@ export async function openSolanaPool(
       notes.close();
       store.close();
       paidNames.close();
+      unpaid?.close();
     },
   };
 }

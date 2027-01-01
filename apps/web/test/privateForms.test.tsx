@@ -17,6 +17,7 @@ const emptyPool = {
   loadProver: () => Promise.resolve(),
   dropAhead: () => undefined,
   waitingWithdrawals: () => Promise.resolve([]),
+  unpaidSwaps: () => Promise.resolve([]),
 };
 vi.mock('../src/lib/pool', async (original) => ({
   ...(await original<object>()),

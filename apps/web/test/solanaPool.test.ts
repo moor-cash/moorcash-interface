@@ -42,6 +42,8 @@ const at = vi.hoisted(() => ({
   envelope: null as { address: SolanaAddress; writer: SolanaAddress } | null,
   /** Whose private balance opens: the same number, the same account. */
   account: 1,
+  /** What the browser keeps of swaps that still owe someone. */
+  unpaid: [] as Shielded.UnpaidSwap[],
 }));
 
 vi.mock('@moor/shielded', async (original) => {
@@ -53,6 +55,21 @@ vi.mock('@moor/shielded', async (original) => {
       delete: () => Promise.resolve(void (at.store = new real.MemoryStore())),
     },
     PaidNames: { open: () => Promise.resolve({ close: () => undefined }) },
+    UnpaidSwaps: {
+      open: () =>
+        Promise.resolve({
+          all: () => Promise.resolve(at.unpaid),
+          save: (swap: Shielded.UnpaidSwap) => {
+            at.unpaid = [...at.unpaid.filter((s) => s.commitment !== swap.commitment), swap];
+            return Promise.resolve();
+          },
+          remove: (commitment: bigint) => {
+            at.unpaid = at.unpaid.filter((s) => s.commitment !== commitment);
+            return Promise.resolve();
+          },
+          close: () => undefined,
+        }),
+    },
     workerProver: () => ({
       prove: (input: Parameters<typeof publicSignalsOf>[0]) =>
         Promise.resolve({ proof: PROOF, publicSignals: publicSignalsOf(input) }),
@@ -68,6 +85,18 @@ vi.mock('@moor/shielded/solana', async (original) => ({
       ref: accounts.ref,
       state: { domain: solanaDomain, feeAsset: solanaPool.feeAsset },
     }),
+}));
+/** One SOL is 100 USDC here, whatever the amount. */
+vi.mock('../src/private/solanaMarket', async (original) => ({
+  ...(await original<object>()),
+  raydiumMarket: () => ({
+    look: () => Promise.resolve(),
+    joins: () => true,
+    best: (_from: unknown, _to: unknown, amountIn: bigint) => ({
+      ...{ out: amountIn / 10n, atRest: amountIn / 10n, via: [] },
+      call: { program: '0x' + '11'.repeat(32), accounts: [], data: new Uint8Array(1) },
+    }),
+  }),
 }));
 vi.mock('../src/private/scanKernel', () => ({ scanKernel: () => Promise.reject(new Error('no')) }));
 vi.mock('../src/private/keyRootSession', () => ({
@@ -143,6 +172,7 @@ beforeEach(() => {
     paidBy: [],
     account: 1,
     envelope: null,
+    unpaid: [],
   });
   at.submit = (payload) => node.include(payload, DEPOSITOR);
   vi.stubGlobal(
@@ -229,6 +259,43 @@ describe('the private balance on Solana', () => {
       wallet: OWNER,
     });
     pool.close();
+  });
+
+  it('pays the rest of a swap after the page that made it is gone', async () => {
+    const pool = await open();
+    await payIn(pool, '10');
+    await pool.watch();
+    const friends = [2, 3, 4, 5, 6, 7, 8].map((n) =>
+      encodeAddress(newPaymentAddress(deriveShieldedKeys(new Uint8Array(64).fill(n), LOCAL))),
+    );
+    const paid = (of: typeof pool) => of.sent().map((p) => friends.indexOf(p.to));
+    // The swap and the first send land. Then nothing takes another one.
+    let left = 2;
+    at.submit = (payload) => {
+      if (left-- === 0) throw new Error('the wallet went away');
+      node.include(payload, DEPOSITOR, 100_000_000n);
+      node.advance();
+    };
+    const swap = {
+      ...{ from: 'SOL', to: 'USDC', amount: '1', minOut: 90_000_000n },
+      recipients: friends.map((to) => ({ to, amount: '10' })),
+    };
+    const error = await pool.swap(swap, () => undefined, null).catch((e: unknown) => e);
+    expect(error).toMatchObject({ pending: false });
+    const { unpaid } = error as { unpaid: number };
+    expect(unpaid).toBe(2);
+    expect(paid(pool)).toHaveLength(5);
+    pool.close();
+
+    left = -1;
+    const later = await open();
+    const [row] = await later.unpaidSwaps();
+    expect(row).toMatchObject({ token: 'USDC', pending: false });
+    expect(row!.owed).toEqual(friends.slice(-unpaid).map((to) => ({ to, amount: 10 })));
+    expect(await later.payUnpaid(row!.id, () => undefined, null)).toBe(unpaid);
+    expect(paid(later).toSorted()).toEqual([0, 1, 2, 3, 4, 5, 6]);
+    expect(await later.unpaidSwaps()).toEqual([]);
+    later.close();
   });
 
   it.each([

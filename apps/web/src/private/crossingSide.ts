@@ -30,8 +30,12 @@ import { priceSale, salePath } from './feeRoute';
 import { FeesTooHighError, NotPossibleError } from './refusals';
 import type { Route } from './route';
 
-/** What a transaction of a crossing may burn, for its share of a relayer's published fee. Measured on all four chains. */
-export const CROSSING_GAS = { leave: 1_650_000n, putIn: 1_650_000n };
+/**
+ * The gas limit a relayer sets on a transaction of a crossing, which is what its share of the published fee is for: what
+ * it burns and a quarter. Measured on all four chains, with a sale on the way out. A limit above it only costs a second
+ * asking.
+ */
+export const CROSSING_GAS = { leave: 2_050_000n, putIn: 1_650_000n };
 /** A price older than this is asked for again before its order is signed. */
 const FRESH_MS = 15_000;
 

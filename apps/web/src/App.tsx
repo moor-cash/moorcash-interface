@@ -13,6 +13,7 @@ import { AnimatePresence, LazyMotion, MotionConfig, m } from 'motion/react';
 import { poolLive } from './lib/market';
 import { SessionProvider, useSessionStatus } from './lib/session';
 import { FormWaiting, PrivateGate, PrivateSend } from './swap/PrivatePanel';
+import { FinishUnpaid } from './swap/FinishUnpaid';
 import { PrivateSwap } from './swap/PrivateSwap';
 import { PrivateWithdraw } from './swap/PrivateWithdraw';
 import { PrivateDeposit } from './swap/PrivateDeposit';
@@ -486,6 +487,7 @@ function Shell() {
               <SettingsPanel toUsername={panel === 'username'} onClose={() => setPanel(null)} />
             )}
             <ConnectWallet open={walletOpen} onClose={() => setWalletOpen(false)} />
+            <FinishUnpaid />
             <Toaster />
           </div>
         </SignProvider>

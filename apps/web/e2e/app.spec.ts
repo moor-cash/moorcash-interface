@@ -54,6 +54,25 @@ test('the home page says what Moor is in two lines and ends under one rule from 
     document.body.getBoundingClientRect().width,
   ]);
   expect(ruled).toBe(whole);
+  await expect(bar.getByRole('link', { name: 'support@moor.cash' })).toHaveAttribute(
+    'href',
+    'mailto:support@moor.cash',
+  );
+  // One row on a phone too, from one edge of the text to the other.
+  const [copyright, mail, wrap] = await bar.evaluate((el) =>
+    [el.querySelector('span')!, el.querySelector('a')!, el.firstElementChild!].map((part) => {
+      const { top, right } = part.getBoundingClientRect();
+      const pad = parseFloat(getComputedStyle(part).paddingRight);
+      return { top: Math.round(top), right: Math.round(right - pad) };
+    }),
+  );
+  expect(mail!.top).toBe(copyright!.top);
+  expect(mail!.right).toBe(wrap!.right);
+  // The bar at the top hides what scrolls under it.
+  const under = await page
+    .locator('header.top')
+    .evaluate((el) => getComputedStyle(el, '::before').backgroundColor);
+  expect(under).toMatch(/^rgb\(/);
   await expect(foot.getByRole('link', { name: /^Network/ })).toHaveCount(0);
 });
 

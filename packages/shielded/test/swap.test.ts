@@ -18,9 +18,16 @@ import {
   encodeAddress,
   newPaymentAddress,
   payFollowUps,
+  payOwed,
   relayBody,
 } from '../src/index';
-import type { PoolEvent, PreparedTransaction, Prover, ShieldedKeys } from '../src/index';
+import type {
+  PlannedPayment,
+  PoolEvent,
+  PreparedTransaction,
+  Prover,
+  ShieldedKeys,
+} from '../src/index';
 import {
   DAI,
   FakeChain,
@@ -493,6 +500,62 @@ describe('private swap builder', () => {
     pool.include(retry);
     const bobScanner = await scannerFor(bob, pool);
     expect(bobScanner.balance(daiAsset)).toBe(1n + 2n + 3n + 4n);
+  });
+
+  it('pays the rest from what the chain holds when the page that made the swap is gone', async () => {
+    const { pool, builder } = await setup([[2_000n, usdcAsset]]);
+    const recipients = Array.from({ length: 7 }, (_, i) => ({
+      to: addressOf(bob),
+      amount: BigInt(i + 1),
+    }));
+    const tx = await builder.swap({
+      tokenIn: USDC,
+      tokenOut: DAI,
+      amount: 1_000n,
+      minOut: 800n,
+      route: ONE_HOP,
+      recipients,
+    });
+    pool.include(tx);
+
+    const scanner = await scannerFor(alice, pool);
+    const later = new TransactionBuilder({
+      keys: alice,
+      pool: poolContext,
+      scanner,
+      prover: stubProver,
+    });
+    const swap = scanner.swaps().find((s) => s.commitment === tx.commitments[0])!;
+    const sends: PreparedTransaction[] = [];
+    const pay = (payments: readonly PlannedPayment[]) =>
+      payOwed({
+        builder: later,
+        scanner,
+        swap,
+        payments,
+        pollMs: 1,
+        submit: async (prepare) => {
+          const send = await prepare();
+          if (sends.length === 1) {
+            later.release(send);
+            throw new Error('relayer down');
+          }
+          sends.push(send);
+          pool.include(send);
+        },
+      });
+    const { followUps } = tx.swap!;
+    const error = (await pay(followUps).catch((e: unknown) => e)) as FollowUpError;
+    expect(error.remaining.map((p) => p.amount)).toEqual([6n, 7n]);
+
+    // What a list kept in the browser is checked against: the address and the amount, just as they were written down.
+    const paid = scanner.sent().filter((p) => p.followUp && p.swap === swap.position);
+    expect(paid.map((p) => [p.recipient, p.value])).toEqual(
+      followUps.slice(0, 3).map((p) => [encodeAddress(p.to), p.amount]),
+    );
+    sends.length = 0;
+    await pay(error.remaining);
+    expect((await scannerFor(bob, pool)).balance(daiAsset)).toBe(28n);
   });
 
   it('reports every follow-up recipient as unpaid when the swap is not seen in time', async () => {

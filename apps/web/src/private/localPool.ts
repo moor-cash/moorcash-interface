@@ -7,6 +7,7 @@ import {
   RelayError,
   TransactionBuilder,
   PaidNames,
+  UnpaidSwaps,
   WithdrawalLog,
   KEY_ROOT_MESSAGE,
   accountImplementationOf,
@@ -263,6 +264,21 @@ export type LocalSwapParams = {
   minOut: bigint;
   recipients: { to: string; amount: string }[];
 };
+/** A swap that went through and still owes some of its recipients, with nothing paying them now. */
+export type LocalUnpaid = {
+  id: string;
+  /** What they get. */
+  token: LocalToken;
+  /** Who is not seen paid, in the order entered. */
+  owed: { to: string; amount: number }[];
+  /** A send to some of them went out and can still arrive, so nobody is paid before that is settled. */
+  pending: boolean;
+  /**
+   * The most a relayer may ask for one send while the app pays them without a press, in the chain's coin. Null when
+   * that is for the user to decide: the wallet sent the swap, it is long ago, or one of them was paid by hand since.
+   */
+  unaskedFee: number | null;
+};
 /** Where a Private Swap is: combining notes, the swap itself, then each follow-up send. */
 export type SwapStep = { phase: 'merge' | 'swap' | 'followUp'; index: number; total: number };
 /**
@@ -300,6 +316,8 @@ export class FollowUpsUnpaidError extends Error {
  */
 export type LocalRelay = {
   order: { address: string }[];
+  /** What the form said one transaction costs, in the chain's coin. */
+  fee?: number;
   confirmFeeIncrease: (increase: {
     previousFee: number;
     newFee: number;
@@ -637,6 +655,8 @@ export async function openLocalPool(
   const forwarder = await readForwarder;
   const withdrawals = await WithdrawalLog.open(storeOptions);
   const paidNames = await PaidNames.open(storeOptions);
+  // The balance opens without it all the same.
+  const unpaid = await UnpaidSwaps.open(storeOptions).catch(() => null);
 
   const builder = new TransactionBuilder({
     keys,
@@ -1197,7 +1217,7 @@ export async function openLocalPool(
       return relayedRun(progress, build, way.relay, gas);
     });
 
-  const { pay, followUp } = paymentSteps({
+  const { pay, followUp, payUnpaid, ...owing } = paymentSteps({
     chain,
     scanSeconds: scanDelay(chain),
     pollMs: chain.id === 'local' ? 250 : 1_000,
@@ -1208,6 +1228,9 @@ export async function openLocalPool(
     fromAmount: async (token, terms) => (await paidFrom('amount', token, terms)).relay,
     payingNow: paying,
     isClosed: () => closed,
+    unpaid,
+    tokenOf,
+    decimalsOf,
   });
 
   /** One call from the wallet connected now, of a contract that lets anyone make it. */
@@ -1582,6 +1605,12 @@ export async function openLocalPool(
       );
       return followUp(tx, params.to, done, progress, way, onStep);
     },
+    ...owing,
+    payUnpaid: async (id: string, progress: Progress, relay?: LocalRelay | null) => {
+      const way = wayOf(relay);
+      await walletPays(way, LEAST_GAS.payment);
+      return payUnpaid(id, progress, way);
+    },
     /**
      * Throws the same readable error as a payment when the balance cannot cover it. `relayFee` (native coin, per
      * transaction) checks that a separate native note can pay the fee lane, as planSwap does.
@@ -1737,6 +1766,7 @@ export async function openLocalPool(
       store.close();
       withdrawals.close();
       paidNames.close();
+      unpaid?.close();
     },
   };
 }

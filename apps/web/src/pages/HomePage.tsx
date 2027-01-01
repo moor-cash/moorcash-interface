@@ -279,7 +279,7 @@ function HomeFooter() {
       <div className="home-footer__bar">
         <div className="home-wrap">
           <span>© 2026 Moor</span>
-          <span>No sign-up. All you need is a wallet.</span>
+          <a href="mailto:support@moor.cash">support@moor.cash</a>
         </div>
       </div>
     </footer>

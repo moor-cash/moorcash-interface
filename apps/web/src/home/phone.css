@@ -266,7 +266,6 @@
   }
   .home .home-footer {
     margin-top: 32px;
-    padding-bottom: 24px;
   }
   .home .home-footer > .home-wrap {
     padding-top: 28px;
@@ -280,6 +279,14 @@
   }
   .home .home-footer nav a {
     min-height: 44px;
+  }
+  /* Two links only: side by side, each under a column above. */
+  .home .home-footer__cols > nav:last-child {
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+  }
+  .home .home-footer__cols > nav:last-child h2 {
+    grid-column: 1 / -1;
   }
 }
 

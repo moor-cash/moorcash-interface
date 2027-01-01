@@ -58,9 +58,9 @@ export class FollowUpError extends Error {
  * send stops the run with a FollowUpError naming the recipients still unpaid, so the app can ask before trying again.
  */
 export async function payFollowUps(options: FollowUpOptions): Promise<SwapRecord> {
-  const { builder, scanner, swap, submit } = options;
+  const { scanner, swap } = options;
   if (swap.kind !== 'swap' || swap.swap === undefined) throw new Error('not a prepared swap');
-  const { tokenOut, followUps } = swap.swap;
+  const { followUps } = swap.swap;
 
   try {
     await waitUntilSeen(options, swap);
@@ -74,13 +74,29 @@ export async function payFollowUps(options: FollowUpOptions): Promise<SwapRecord
       followUps,
     );
   }
+  await payOwed({ ...options, swap: record, payments: followUps });
+  return record;
+}
 
-  for (let first = 0; first < followUps.length; first += PAYMENTS_PER_SEND) {
-    const batch = followUps.slice(first, first + PAYMENTS_PER_SEND);
+export interface OwedOptions extends Omit<FollowUpOptions, 'swap'> {
+  /** The swap as the scanner found it. */
+  swap: Pick<SwapRecord, 'position' | 'tokenOut'>;
+  /** The recipients still to pay, in order. */
+  payments: readonly PlannedPayment[];
+}
+
+/**
+ * The sends of `payFollowUps`, for a swap that is on chain already. Nothing but its record is needed, so a page opened
+ * after the swap can make them too. Who was paid before is the caller's to leave out.
+ */
+export async function payOwed(options: OwedOptions): Promise<void> {
+  const { builder, scanner, swap, payments, submit } = options;
+  for (let first = 0; first < payments.length; first += PAYMENTS_PER_SEND) {
+    const batch = payments.slice(first, first + PAYMENTS_PER_SEND);
     const failed = (error: unknown, prepared?: PreparedTransaction) =>
       new FollowUpError(
         `follow-up send ${first / PAYMENTS_PER_SEND + 1} failed`,
-        followUps.slice(first),
+        payments.slice(first),
         error,
         prepared,
       );
@@ -89,9 +105,9 @@ export async function payFollowUps(options: FollowUpOptions): Promise<SwapRecord
       await submit(async (relay) => {
         sent = await builder.sendMany({
           payments: batch,
-          token: tokenOut,
+          token: swap.tokenOut,
           ...(relay && { relay }),
-          followUpOf: record.position,
+          followUpOf: swap.position,
         });
         return sent;
       });
@@ -113,7 +129,6 @@ export async function payFollowUps(options: FollowUpOptions): Promise<SwapRecord
     }
     options.onSent?.(batch);
   }
-  return record;
 }
 
 /** Syncs once; true when every note the transaction spends shows as spent. A failed sync answers false. */
