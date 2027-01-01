@@ -60,5 +60,5 @@ export { BRIDGES, BridgeRefusal, SOLANA_CHAIN, priceAsk } from './ask';
 export type { BridgeAsk, BridgeName, BridgeOffer, BridgeQuestion, BridgeSpend } from './ask';
 export { cheapestFirst, leftOf, scaledOffer, takeCheapest } from './choose';
 export type { BridgeCosts, RankedOffer } from './choose';
-export { bridgeInstructions } from './solana';
+export { BRIDGE_SOURCES, bridgeInstructions } from './solana';
 export type { SolanaOrderOptions } from './solana';

@@ -25,7 +25,7 @@ import type {
 } from './venue';
 
 /** Raydium's pools of concentrated liquidity. */
-const PROGRAM = fromBase58('CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK');
+export const CLMM_PROGRAM = fromBase58('CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK');
 const MEMO_PROGRAM = fromBase58('MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr');
 
 /** The program's accounts begin with a mark of their kind and never change their length. */
@@ -73,7 +73,7 @@ interface PoolState {
 
 function bodyOf(account: HeldAccount | null, kind: keyof typeof KIND): Uint8Array | null {
   const { mark, bytes } = KIND[kind];
-  if (account?.owner !== PROGRAM || account.data.length !== bytes) return null;
+  if (account?.owner !== CLMM_PROGRAM || account.data.length !== bytes) return null;
   return toHex(account.data.subarray(0, 8)) === mark ? account.data : null;
 }
 
@@ -207,10 +207,10 @@ function nearest(count: number, from: Iterable<number>): number[] {
 const tickArrayAddress = (pool: SolanaAddress, start: number) => {
   const seed = new Uint8Array(4);
   viewOf(seed).setInt32(0, start);
-  return programAddress(PROGRAM, ['tick_array', keyBytes(pool), seed]).address;
+  return programAddress(CLMM_PROGRAM, ['tick_array', keyBytes(pool), seed]).address;
 };
 const extensionAddress = (pool: SolanaAddress) =>
-  programAddress(PROGRAM, ['pool_tick_array_bitmap_extension', keyBytes(pool)]).address;
+  programAddress(CLMM_PROGRAM, ['pool_tick_array_bitmap_extension', keyBytes(pool)]).address;
 
 const read = (address: SolanaAddress): RouteAccount => ({
   address,
@@ -267,13 +267,13 @@ class ClmmPool implements VenuePool {
       // The older instruction takes its first array before the bitmap extension.
       const [own, ...others] = arrays.map((n) => write(this.arrayAddress(n)));
       return {
-        program: PROGRAM,
+        program: CLMM_PROGRAM,
         accounts: [...shared, own!, ...this.extensionFor(arrays), ...others],
         data: concatBytes(SWAP, terms),
       };
     }
     return {
-      program: PROGRAM,
+      program: CLMM_PROGRAM,
       accounts: [
         ...shared,
         read(TOKEN_2022_PROGRAM),
@@ -292,7 +292,7 @@ class ClmmPool implements VenuePool {
     if (arrays.length === 0) return null;
     const { config, observation, vaults } = this.state;
     return [
-      read(PROGRAM),
+      read(CLMM_PROGRAM),
       write(receiving),
       ...this.inOrder(mintIn, this.mints).map(read),
       read(config),
@@ -437,7 +437,7 @@ class ClmmPool implements VenuePool {
 
 export const clmm: Venue = {
   name: 'clmm',
-  program: PROGRAM,
+  program: CLMM_PROGRAM,
 
   needs(address, account) {
     const pool = readPool(account);

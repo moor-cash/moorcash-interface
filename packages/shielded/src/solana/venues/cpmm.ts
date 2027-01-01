@@ -7,7 +7,7 @@ import { readClock, readSwapMint, vaultBalance } from './mint';
 import type { SwapMint } from './mint';
 import type { HeldAccount, PoolQuote, Snapshot, Venue, VenuePool } from './venue';
 
-const PROGRAM = fromBase58('CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C');
+export const CPMM_PROGRAM = fromBase58('CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C');
 /** Signs for every vault: the program's own address under `vault_and_lp_mint_auth_seed`. */
 const AUTHORITY = fromBase58('GpMZbSM2GgvTKHJirzeGfMFoaZ8UR2X7F4v8vHTvxFbL');
 
@@ -55,7 +55,7 @@ interface Sale {
 }
 
 const holds = (account: HeldAccount, { mark, bytes }: typeof POOL) =>
-  account.owner === PROGRAM &&
+  account.owner === CPMM_PROGRAM &&
   account.data.length === bytes &&
   bytesEqual(account.data.subarray(0, mark.length), mark);
 
@@ -150,7 +150,7 @@ function openPool(address: SolanaAddress, snapshot: Snapshot): VenuePool | null 
       }
       const { sold, bought } = sale;
       return {
-        program: PROGRAM,
+        program: CPMM_PROGRAM,
         accounts: [
           { address: authority, writable: false, signer: true },
           read(AUTHORITY),
@@ -203,7 +203,7 @@ const write = (address: SolanaAddress): RouteAccount => ({
 
 export const cpmm: Venue = {
   name: 'cpmm',
-  program: PROGRAM,
+  program: CPMM_PROGRAM,
   needs(_, account) {
     const pool = readPool(account);
     return pool && [pool.config, ...pool.vaults, ...pool.mints];
@@ -225,9 +225,9 @@ export function cpmmPoolAddress(
 ): SolanaAddress {
   const fees = typeof config === 'number' ? configAddress(config) : config;
   const mints = mintA < mintB ? [mintA, mintB] : [mintB, mintA];
-  return programAddress(PROGRAM, ['pool', ...[fees, ...mints].map(keyBytes)]).address;
+  return programAddress(CPMM_PROGRAM, ['pool', ...[fees, ...mints].map(keyBytes)]).address;
 }
 
 /** Unlike every other number of the program, the one in this seed has its high byte first. */
 const configAddress = (index: number) =>
-  programAddress(PROGRAM, ['amm_config', Uint8Array.of(index >> 8, index & 0xff)]).address;
+  programAddress(CPMM_PROGRAM, ['amm_config', Uint8Array.of(index >> 8, index & 0xff)]).address;

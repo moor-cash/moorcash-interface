@@ -5,7 +5,7 @@ import type { RouteAccount } from '../payload';
 import { readClock, vaultBalance } from './mint';
 import type { HeldAccount, PoolQuote, Snapshot, Venue, VenuePool } from './venue';
 
-const PROGRAM = fromBase58('675kPX9MHTjS2zt1qfr1NYHuzeLXfQM9H24wFSUt1Mp8');
+export const AMM4_PROGRAM = fromBase58('675kPX9MHTjS2zt1qfr1NYHuzeLXfQM9H24wFSUt1Mp8');
 /** Signs for every vault: the program's own address under `amm authority`. */
 const AUTHORITY = fromBase58('5Q544fKrFoe6tsEbD7S8EmxGTJYAKtTVhAW5Q5pge4j1');
 /** The bump of that address. A pool that names another one is signed for by somebody else. */
@@ -36,7 +36,7 @@ interface PoolState {
 }
 
 function readPool(account: HeldAccount | null): PoolState | null {
-  if (account?.owner !== PROGRAM || account.data.length !== POOL_BYTES) return null;
+  if (account?.owner !== AMM4_PROGRAM || account.data.length !== POOL_BYTES) return null;
   const from = new Reader(account.data);
   const status = from.u64();
   const authorityBump = from.u64();
@@ -89,7 +89,7 @@ function openPool(address: SolanaAddress, snapshot: Snapshot): VenuePool | null 
         throw new RangeError('the pool cannot take this amount of this token');
       }
       return {
-        program: PROGRAM,
+        program: AMM4_PROGRAM,
         // The same whichever token is sold: the program tells that by the token of the source.
         accounts: [
           read(TOKEN_PROGRAM),
@@ -108,7 +108,7 @@ function openPool(address: SolanaAddress, snapshot: Snapshot): VenuePool | null 
       if (!mints.includes(mintIn)) return null;
       const itself = write(address);
       return [
-        read(PROGRAM),
+        read(AMM4_PROGRAM),
         write(receiving),
         read(mintIn),
         read(mintIn === mints[0] ? mints[1] : mints[0]),
@@ -137,7 +137,7 @@ const write = (address: SolanaAddress): RouteAccount => ({
 
 export const amm4: Venue = {
   name: 'amm4',
-  program: PROGRAM,
+  program: AMM4_PROGRAM,
   needs: (_, account) => readPool(account)?.vaults ?? null,
   open: openPool,
 };

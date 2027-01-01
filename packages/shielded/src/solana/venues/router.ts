@@ -12,7 +12,7 @@ import { TOKEN_ACCOUNT_BYTES } from '../tokens';
 import type { HeldAccount, PoolQuote, SwapAccounts, VenuePool } from './venue';
 
 /** Raydium's routing program: one pool after the other in one call, each selling what the one before it paid. */
-const PROGRAM = fromBase58('routeUGWgWzqBWFcrCfv8tritsqukccJPu3q5GPP3xS');
+export const ROUTER_PROGRAM = fromBase58('routeUGWgWzqBWFcrCfv8tritsqukccJPu3q5GPP3xS');
 /** Exactly this much in. Price limits could follow the two amounts, but one that is reached leaves tokens behind. */
 const SWAP = 0;
 /**
@@ -60,7 +60,7 @@ export function swapThrough(
   const legs = legsOf(first, second, mintIn, amountIn);
   if (!legs) return null;
   return {
-    program: PROGRAM,
+    program: ROUTER_PROGRAM,
     accounts: [
       read(TOKEN_PROGRAM),
       read(TOKEN_2022_PROGRAM),

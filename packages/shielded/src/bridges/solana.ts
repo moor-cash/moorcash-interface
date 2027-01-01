@@ -265,6 +265,9 @@ function debridgeInstructions(
 const randomNonce = () =>
   new DataView(crypto.getRandomValues(new Uint8Array(8)).buffer).getBigUint64(0);
 
+/** The programs that take an order out of Solana. */
+export const BRIDGE_SOURCES = [RELAY.program, MAYAN.program, DEBRIDGE];
+
 /** The instructions with which a one-time key on Solana takes the offer. */
 export function bridgeInstructions(
   bridge: BridgeName,
