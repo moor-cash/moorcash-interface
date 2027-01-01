@@ -1,5 +1,6 @@
 export * from './address';
 export * from './bridge';
+export * from './crossing';
 export * from './events';
 export * from './lookup';
 export * from './message';
