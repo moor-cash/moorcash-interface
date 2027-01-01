@@ -1,6 +1,6 @@
 {
   "name": "@moor/web",
-  "version": "1.37.0",
+  "version": "1.37.1",
   "private": true,
   "license": "GPL-3.0-only",
   "description": "MOOR web app: a private balance per chain (deposit, Private Send, Private Swap, withdraw) where a MOOR pool is deployed.",
