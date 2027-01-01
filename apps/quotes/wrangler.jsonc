@@ -1,0 +1,36 @@
+// The server at quotes.moor.cash that asks the bridges for a price (ADR-0072), apart from the website, which stays static.
+//   npx wrangler deploy --env=""
+//   npx wrangler secret put RELAY_KEY     a key of the bridge's own, typed there and nowhere else
+//   npx wrangler secret put LIFI_KEY
+{
+  "name": "moor-quotes",
+  "main": "./src/worker.ts",
+  "compatibility_date": "2026-12-01",
+  "routes": [{ "pattern": "quotes.moor.cash", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false,
+  // A request says what somebody is about to swap and comes with an IP address: neither may end up in a log.
+  "observability": { "enabled": false },
+  "ratelimits": [
+    {
+      "name": "ASKS",
+      "namespace_id": "5911",
+      "simple": { "limit": 60, "period": 60 },
+    },
+  ],
+  "vars": { "ORIGINS": "https://moor.cash" },
+  "env": {
+    // For the play-money page on this computer.
+    "local": {
+      "routes": [],
+      "ratelimits": [
+        {
+          "name": "ASKS",
+          "namespace_id": "5912",
+          "simple": { "limit": 120, "period": 60 },
+        },
+      ],
+      "vars": { "ORIGINS": "http://localhost:5342" },
+    },
+  },
+}

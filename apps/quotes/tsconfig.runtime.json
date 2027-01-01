@@ -1,0 +1,5 @@
+// The Worker has no Node APIs: src is checked here without Node's types, so one that slips in fails.
+{
+  "extends": "@moor/config/tsconfig/library.json",
+  "include": ["src"]
+}
