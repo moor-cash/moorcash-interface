@@ -21,6 +21,11 @@ describe('relayers that send around the relay router', () => {
     expect(relayedThrough({}, null)).toBeNull();
   });
 
+  it('expects nothing of a swap to another chain, which every relayer sends past the router', () => {
+    const run = { contract: '0x00000000000000000000000000000000000000dD', data: '0x12' };
+    expect(relayedThrough({ run }, router)).toBeNull();
+  });
+
   it('remembers a bypassing relayer whatever the case of its address', () => {
     const relayer = '0x9965507D1a55bcC2695C58ba16FB37d819B0A4dc';
     expect(isBypassing(relayer)).toBe(false);

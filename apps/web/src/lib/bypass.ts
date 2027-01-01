@@ -35,9 +35,10 @@ export const wentThroughRouter = (to: string | null | undefined, router: string 
 
 /**
  * The contract a relayed transaction has to go through: the chain's relay router, except for a swap to Solana, whose own
- * contract also pays the relayer (ADR-0058). Null when the chain has neither.
+ * contract also pays the relayer (ADR-0058). Null when the chain has neither, and for a swap to another chain: its
+ * one-time account pays the relayer, and no relayer can send that through the router (ADR-0072).
  */
 export const relayedThrough = (
-  tx: { solanaOrder?: { orders: { address: string } } },
+  tx: { solanaOrder?: { orders: { address: string } }; run?: unknown },
   router: string | null | undefined,
-): string | null => tx.solanaOrder?.orders.address ?? router ?? null;
+): string | null => (tx.run ? null : (tx.solanaOrder?.orders.address ?? router ?? null));
