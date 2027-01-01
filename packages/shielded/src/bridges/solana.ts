@@ -195,7 +195,7 @@ function debridgeInstructions(
   const chain = be(debridgeChain(ask.toChain), 32);
   const take = fromHex(rawAddress(ask.toChain, ask.take));
   const receiver = fromHex(rawAddress(ask.toChain, ask.receiver));
-  const arrival = fromHex(rawAddress(ask.toChain, ask.arrival));
+  const authority = fromHex(terms.authority);
   const solver = fromHex(terms.solver);
   const wants = be(terms.arrives, 32);
 
@@ -211,7 +211,7 @@ function debridgeInstructions(
       wants,
       short(receiver),
       short(key),
-      short(arrival),
+      short(authority),
       short(solver),
       short(new Uint8Array(0)),
       NONE,
@@ -250,7 +250,7 @@ function debridgeInstructions(
         NONE,
         key,
         NONE,
-        long(arrival),
+        long(authority),
         solver.length ? concatBytes(SOME, long(solver)) : NONE,
         NONE,
         SOME,

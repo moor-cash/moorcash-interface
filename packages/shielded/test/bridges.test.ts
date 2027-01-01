@@ -1,5 +1,5 @@
 import { base58 } from '@scure/base';
-import { decodeFunctionData, pad, parseAbi, zeroAddress, zeroHash } from 'viem';
+import { decodeFunctionData, encodeFunctionData, pad, parseAbi, zeroAddress, zeroHash } from 'viem';
 import type { Hex } from 'viem';
 import { describe, expect, it } from 'vitest';
 
@@ -18,6 +18,9 @@ const USDG = word('0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168');
 const SOLANA_USDC = solana('EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v');
 const ONE = word('0x1111111111111111111111111111111111111111');
 const TWO = word('0x2222222222222222222222222222222222222222');
+
+/** deBridge's own key for orders nobody filled. */
+const CALLS_BACK = '0x0746e7e4d15f30885616b4ac3d274393354e80c0';
 
 const HUNDRED = 100_000_000n;
 const ask = (changes: Partial<BridgeAsk> = {}): BridgeAsk => ({
@@ -256,8 +259,13 @@ describe('Mayan', () => {
 });
 
 describe('deBridge', () => {
+  const ORDER =
+    '(address giveTokenAddress, uint256 giveAmount, bytes takeTokenAddress, uint256 takeAmount, uint256 takeChainId, bytes receiverDst, address givePatchAuthoritySrc, bytes orderAuthorityAddressDst, bytes allowedTakerDst, bytes externalCall, bytes allowedCancelBeneficiarySrc) order';
   const dln = parseAbi([
-    'function createOrder((address giveTokenAddress, uint256 giveAmount, bytes takeTokenAddress, uint256 takeAmount, uint256 takeChainId, bytes receiverDst, address givePatchAuthoritySrc, bytes orderAuthorityAddressDst, bytes allowedTakerDst, bytes externalCall, bytes allowedCancelBeneficiarySrc) order, bytes affiliateFee, uint32 referralCode, bytes permitEnvelope) payable',
+    `function createOrder(${ORDER}, bytes affiliateFee, uint32 referralCode, bytes permitEnvelope) payable`,
+  ]);
+  const theirs = parseAbi([
+    `function createSaltedOrder(${ORDER}, uint64 salt, bytes affiliateFee, uint32 referralCode, bytes permitEnvelope, bytes metadata) payable`,
   ]);
 
   it('counts the fixed part apart from what arrives', () => {
@@ -271,10 +279,7 @@ describe('deBridge', () => {
   });
 
   it('writes the order itself, naming the solver that gave the price', () => {
-    const arrival = word('0x3333333333333333333333333333333333333333');
-    const steps = bridgeSteps('debridge', { ...debridgeAsk, arrival }, debridge.answer, {
-      follows: false,
-    });
+    const steps = bridgeSteps('debridge', debridgeAsk, debridge.answer, { follows: false });
     expect(steps[1]!.target).toBe('0xeF4fB24aD0916217251F553c0596F8Edc630EB66');
     expect(steps[1]!.value).toBe(1_000_000_000_000_000n);
     const { args } = decodeFunctionData({ abi: dln, data: steps[1]!.data });
@@ -285,13 +290,42 @@ describe('deBridge', () => {
       takeAmount: 99_784_511n,
       takeChainId: 4663n,
       receiverDst: `0x${TWO.slice(26)}`,
-      orderAuthorityAddressDst: `0x${arrival.slice(26)}`,
+      orderAuthorityAddressDst: CALLS_BACK,
       externalCall: '0x',
       allowedCancelBeneficiarySrc: `0x${ONE.slice(26)}`,
     });
     expect(order.allowedTakerDst).toMatch(/^0x[0-9a-f]{40}$/);
     expect(text(debridge.answer, 'tx.data')).toContain(order.allowedTakerDst.slice(2));
     expect(args.slice(1)).toEqual(['0x', 0, '0x']);
+  });
+
+  describe('to Solana', () => {
+    const { answer, receiver } = recorded('debridge-base-solana');
+    const there = ask({
+      ...{ toChain: 101, take: SOLANA_USDC, takeDecimals: 6 },
+      ...{ receiver: solana(receiver), arrival: pad('0x33') },
+    });
+    const orderFrom = (given: unknown) => {
+      const steps = bridgeSteps('debridge', there, given, { follows: false });
+      return decodeFunctionData({ abi: dln, data: steps[1]!.data }).args[0];
+    };
+
+    it('lets the bridge call back what nobody filled', () => {
+      expect(orderFrom(answer)).toMatchObject({
+        orderAuthorityAddressDst: solana('CjP5XNYCCkDTkvRJQ8knTYTKT6EAqTTxm8A6eM899yFH'),
+        receiverDst: there.receiver,
+      });
+    });
+
+    it('keeps that to the arrival when anybody may fill it, since there it could also lower the amount', () => {
+      const data = text(answer, 'tx.data') as Hex;
+      const { args } = decodeFunctionData({ abi: theirs, data });
+      const order = { ...args[0], allowedTakerDst: '0x' as Hex };
+      const open = encodeFunctionData({ abi: dln, args: [order, '0x', 0, '0x'] });
+      expect(orderFrom(changed(answer, 'tx.data', open))).toMatchObject({
+        orderAuthorityAddressDst: there.arrival,
+      });
+    });
   });
 
   it('asks for more in proportion when a sale brought more', () => {

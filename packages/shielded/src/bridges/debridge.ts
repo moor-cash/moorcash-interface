@@ -1,4 +1,4 @@
-import { decodeFunctionData, encodeFunctionData, parseAbi, size } from 'viem';
+import { decodeFunctionData, encodeFunctionData, pad, parseAbi, size } from 'viem';
 import type { Hex } from 'viem';
 
 import { fromHex, toHex } from '../bytes';
@@ -31,6 +31,14 @@ const CHAINS: Readonly<Record<number, number>> = {
 const SOURCE = '0xeF4fB24aD0916217251F553c0596F8Edc630EB66';
 const SOLANA_SOURCE = fromBase58('src5qyZHqTqecJV4aY6Cb6zDZLMDzrDKKezs22MPHr4');
 
+/**
+ * deBridge's own key on each side. Once nobody has filled an order for five minutes it calls the order back and pays
+ * for that, and the money goes to the account the order names on the chain it left.
+ */
+const CALLS_BACK = pad('0x0746e7e4d15f30885616b4ac3d274393354e80c0');
+const CALLS_BACK_SOLANA = fromBase58('CjP5XNYCCkDTkvRJQ8knTYTKT6EAqTTxm8A6eM899yFH');
+const callsBack = (chain: number) => (chain === SOLANA_CHAIN ? CALLS_BACK_SOLANA : CALLS_BACK);
+
 const ORDER =
   '(address giveTokenAddress, uint256 giveAmount, bytes takeTokenAddress, uint256 takeAmount, uint256 takeChainId, bytes receiverDst, address givePatchAuthoritySrc, bytes orderAuthorityAddressDst, bytes allowedTakerDst, bytes externalCall, bytes allowedCancelBeneficiarySrc) order';
 const sourceAbi = parseAbi([
@@ -54,7 +62,7 @@ export const debridgeQuestion = (ask: BridgeAsk): BridgeQuestion => {
     dstChainTokenOutAmount: 'auto',
     dstChainTokenOutRecipient: written(ask.toChain, ask.receiver),
     srcChainOrderAuthorityAddress: written(ask.fromChain, ask.sender),
-    dstChainOrderAuthorityAddress: written(ask.toChain, ask.arrival),
+    dstChainOrderAuthorityAddress: written(ask.toChain, callsBack(ask.toChain)),
     prependOperatingExpenses: 'false',
   });
   return { url: `https://dln.debridge.finance/v1.0/dln/order/create-tx?${query}`, method: 'GET' };
@@ -116,10 +124,14 @@ export function debridgeTerms(ask: BridgeAsk, answer: unknown, asked = ask.amoun
     sameWord(readWord(ask.toChain, taken.address), ask.take) &&
     digits(given.amount) === asked;
   if (!fits) return refuse("deBridge's offer is not for what was asked.");
+  const solver = solverIn(ask.fromChain, record(tx).data);
+  // On Solana that key could also lower what arrives. Only the named solver would gain by it, so one has to be named.
+  const isOpen = ask.toChain === SOLANA_CHAIN && size(solver) === 0;
   return {
     arrives: positive(String((digits(taken.recommendedAmount) * ask.amount) / asked)),
     fixed: digits(fixFee),
-    solver: solverIn(ask.fromChain, record(tx).data),
+    solver,
+    authority: rawAddress(ask.toChain, isOpen ? ask.arrival : callsBack(ask.toChain)),
     shareBps: (digits(protocolFee) * 10_000n) / asked,
     seconds: secondsOf(record(order).approximateFulfillmentDelay),
   };
@@ -132,7 +144,7 @@ export function readDebridge(ask: BridgeAsk, answer: unknown, asked?: bigint): B
 }
 
 export function debridgeSteps(ask: BridgeAsk, answer: unknown, spend: BridgeSpend) {
-  const { arrives, fixed, solver } = debridgeTerms(ask, answer, spend.asked);
+  const { arrives, fixed, solver, authority } = debridgeTerms(ask, answer, spend.asked);
   const sender = evmAddress(ask.sender);
   const data = encodeFunctionData({
     abi: sourceAbi,
@@ -146,7 +158,7 @@ export function debridgeSteps(ask: BridgeAsk, answer: unknown, spend: BridgeSpen
         takeChainId: BigInt(CHAINS[ask.toChain]!),
         receiverDst: rawAddress(ask.toChain, ask.receiver),
         givePatchAuthoritySrc: sender,
-        orderAuthorityAddressDst: rawAddress(ask.toChain, ask.arrival),
+        orderAuthorityAddressDst: authority,
         allowedTakerDst: solver,
         externalCall: '0x',
         allowedCancelBeneficiarySrc: sender,
