@@ -4,7 +4,7 @@ description: Unlock, deposit, receive, send, swap and withdraw, one step at a ti
 slug: how-to-use-moor
 group:
 order: 3
-updated: 2026-12-31
+updated: 2027-01-01
 ---
 
 # How to use Moor

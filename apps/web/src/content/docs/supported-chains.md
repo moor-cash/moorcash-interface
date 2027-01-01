@@ -4,7 +4,7 @@ description: Where Moor runs today, the nodes the app asks on each, and what dif
 slug: supported-chains
 group:
 order: 7
-updated: 2026-12-31
+updated: 2027-01-01
 ---
 
 # Supported chains

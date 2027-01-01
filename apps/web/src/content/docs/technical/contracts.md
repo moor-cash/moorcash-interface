@@ -4,7 +4,7 @@ description: The Pool, the per-token Reserves, the swap adapter, and how a token
 slug: technical/contracts
 group: Technical
 order: 10
-updated: 2026-12-31
+updated: 2027-01-01
 ---
 
 # Contracts

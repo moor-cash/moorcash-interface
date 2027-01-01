@@ -4,7 +4,7 @@ description: Where Moor stands before real funds, what protects your money, and 
 slug: security
 group:
 order: 8
-updated: 2026-12-31
+updated: 2027-01-01
 ---
 
 # Security

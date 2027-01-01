@@ -4,7 +4,7 @@ description: The three kinds of cost in Moor, who receives each one, and how the
 slug: fees
 group:
 order: 5
-updated: 2026-12-31
+updated: 2027-01-01
 ---
 
 # Fees

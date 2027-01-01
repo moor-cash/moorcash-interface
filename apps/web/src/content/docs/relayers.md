@@ -4,7 +4,7 @@ description: Who sends your private transaction to the chain, how the app picks 
 slug: relayers
 group:
 order: 6
-updated: 2026-12-31
+updated: 2027-01-01
 ---
 
 # Relayers

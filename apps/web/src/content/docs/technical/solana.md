@@ -4,7 +4,7 @@ description: The Moor program on Solana, how a Private Swap goes through Raydium
 slug: technical/solana
 group: Technical
 order: 10.5
-updated: 2026-12-31
+updated: 2027-01-01
 ---
 
 # Moor on Solana

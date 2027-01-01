@@ -4,7 +4,7 @@ description: Who can change Moor's contracts, how a proposal passes, and what a 
 slug: governance
 group:
 order: 8.5
-updated: 2026-12-23
+updated: 2027-01-01
 ---
 
 # How voting works

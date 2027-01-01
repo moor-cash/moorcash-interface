@@ -4,7 +4,7 @@ description: What Moor hides, what stays public, and the habits that decide how 
 slug: how-privacy-works
 group:
 order: 4
-updated: 2026-12-31
+updated: 2027-01-01
 ---
 
 # How privacy works
