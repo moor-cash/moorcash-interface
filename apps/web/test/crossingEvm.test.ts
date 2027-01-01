@@ -92,11 +92,14 @@ describe('the swaps between chains of one EVM chain', () => {
       );
   });
 
-  it('pays at once for the gas a relayer sets on a departure with a sale', () => {
-    // What a relayer set for ETH on Robinhood Chain sold for a dollar coin and handed to deBridge, the largest order.
-    const limit = 2_012_305n;
-    expect(CROSSING_GAS.leave).toBeGreaterThanOrEqual(limit);
-    expect(CROSSING_GAS.leave).toBeLessThan((limit * 105n) / 100n);
+  it.each([
+    // ETH on Robinhood Chain sold for a dollar coin and handed to deBridge, the largest order.
+    ['a departure', CROSSING_GAS.leave, 2_012_305n],
+    // A dollar coin on Base, sold in part for the fee.
+    ['an arrival', CROSSING_GAS.putIn, 1_837_530n],
+  ])('pays at once for the gas a relayer sets on %s with a sale', (_, paid, limit) => {
+    expect(paid).toBeGreaterThanOrEqual(limit);
+    expect(paid).toBeLessThan((limit * 105n) / 100n);
   });
 
   it('does not take a stranger’s dust for money that arrived', () => {
