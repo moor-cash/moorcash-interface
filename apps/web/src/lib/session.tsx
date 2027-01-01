@@ -734,18 +734,17 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   /** Withdrawals that left the pool and never got to their wallet: said once, Withdraw has the rest. */
   const tellWaiting = useCallback(
     (pool: LocalPool) =>
-      pool
-        .waitingWithdrawals()
-        .then((list) => {
+      keepAsking(() => pool.waitingWithdrawals(), { wanted: () => !pool.isClosed() }).then(
+        (list) => {
+          if (!list) return;
           const told = toldWaiting.current.get(pool) ?? new Set();
           toldWaiting.current.set(pool, new Set([...told, ...list.map(({ id }) => id)]));
           if (list.some(({ id }) => !told.has(id)))
             notify(
               `A withdrawal on ${chainOf(pool.chain).name} hasn’t reached its wallet. Open Withdraw to finish it.`,
             );
-        })
-        // Withdraw reads them again when it opens.
-        .catch(() => undefined),
+        },
+      ),
     [notify],
   );
 

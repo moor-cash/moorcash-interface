@@ -29,6 +29,7 @@ const state = vi.hoisted(() => ({
   received: [] as { id: string; amount: number; token: string; block: number; older?: boolean }[],
   readsOlder: false,
   waits: 0,
+  silent: 0,
   waiting: [] as { id: string }[],
   held: Object.create(null) as Record<string, Record<string, number>>,
   lookedUp: [] as string[],
@@ -143,6 +144,8 @@ vi.mock('../src/private/localPool', () => ({
       watch: () => Promise.resolve(false),
       waitingWithdrawals: () => {
         if (chain.id === 'robinhood') state.waits++;
+        if (chain.id === 'robinhood' && state.silent-- > 0)
+          return Promise.reject(new Error('No node answered.'));
         return Promise.resolve(chain.id === 'robinhood' ? [...state.waiting] : []);
       },
       close: vi.fn(),
@@ -257,6 +260,7 @@ beforeEach(() => {
     received: [],
     readsOlder: false,
     waits: 0,
+    silent: 0,
     waiting: [],
     held: {},
     lookedUp: [],
@@ -899,6 +903,15 @@ describe('an account whose older payments are still being looked for', () => {
     state.waiting = [{ id: 'one' }, { id: 'two' }];
     await sync();
     expect(said()).toBe(2);
+  });
+
+  it('hears of a withdrawal that waits when no node answered at first', async () => {
+    state.silent = 1;
+    state.waiting = [{ id: 'one' }];
+    await visit();
+    await waitFor(() => expect(text('toasts')).toContain('hasn’t reached its wallet'), {
+      timeout: 4_000,
+    });
   });
 
   it('hears of what comes in meanwhile', async () => {
