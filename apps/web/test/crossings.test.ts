@@ -240,6 +240,18 @@ describe('a swap whose last steps are with the relayer', () => {
     expect(notes).not.toContain(CLOSE);
   });
 
+  it('does not say so after the end of a swap the relayer finished between two looks', async () => {
+    bridge = () => undefined;
+    base.keepMs = 150;
+    const swapped = swap();
+    // The step for the way back of the second round is being signed: the last one before the page may be closed.
+    await expect.poll(() => bnb.kept.some(({ round }) => round === 1), { interval: 5 }).toBe(true);
+    bnb.enter(account(base.noted[0]!.crossing.salt, 'arrival'), USDC, 97n);
+    expect(await swapped).toMatchObject({ state: 'arrived', amount: 96n });
+    await expect.poll(() => kept.mock.calls.length).toBe(1);
+    expect(notes).not.toContain(CLOSE);
+  });
+
   it('is left with the relayer as soon as a node shows what the order says', async () => {
     receipt = vi
       .fn<() => Promise<void>>()
