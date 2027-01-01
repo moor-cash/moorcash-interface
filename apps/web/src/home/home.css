@@ -377,13 +377,15 @@
   white-space: nowrap;
 }
 .home-footer nav a:focus-visible,
-.home-footer .socials a:focus-visible {
+.home-footer .socials a:focus-visible,
+.home-footer__bar a:focus-visible {
   outline: 2px solid var(--ink);
   outline-offset: 2px;
   border-radius: var(--r-xs);
 }
 @media (hover: hover) and (pointer: fine) {
-  .home-footer nav a:hover {
+  .home-footer nav a:hover,
+  .home-footer__bar a:hover {
     color: var(--ink);
   }
 }
@@ -401,6 +403,17 @@
   align-items: center;
   justify-content: space-between;
   gap: 4px 16px;
+}
+.home-footer__bar a {
+  position: relative;
+  color: inherit;
+  text-decoration: none;
+}
+/* Room for a finger around one line of text. */
+.home-footer__bar a::after {
+  content: '';
+  position: absolute;
+  inset: -11px -8px;
 }
 /* Shared bits: a white pill, a soft chip, a solid badge. */
 

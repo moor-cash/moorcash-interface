@@ -54,6 +54,10 @@ test('the home page says what Moor is in two lines and ends under one rule from 
     document.body.getBoundingClientRect().width,
   ]);
   expect(ruled).toBe(whole);
+  await expect(bar.getByRole('link', { name: 'support@moor.cash' })).toHaveAttribute(
+    'href',
+    'mailto:support@moor.cash',
+  );
   await expect(foot.getByRole('link', { name: /^Network/ })).toHaveCount(0);
 });
 
