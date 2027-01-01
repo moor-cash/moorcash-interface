@@ -1,4 +1,4 @@
-import { FollowUpError } from '@moor/shielded';
+import { FollowUpError, deriveShieldedKeys, evmChain, newPaymentAddress } from '@moor/shielded';
 import type * as Shielded from '@moor/shielded';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -13,6 +13,8 @@ vi.mock('@moor/shielded', async (importOriginal) => ({
     await submit(() => ({}));
   },
 }));
+const keys = deriveShieldedKeys(new Uint8Array(64).fill(9), evmChain(8453));
+const owed = [1n, 2n].map((amount) => ({ to: newPaymentAddress(keys), amount }));
 
 type Wallet = { name: string };
 let connected: Wallet;
@@ -32,7 +34,12 @@ const steps = () =>
     builder: { holds: new Map() } as never,
     runOne: (_progress, _build, way) => {
       used.push(way);
-      const tx = { spends: [], swap: { followUps: [{}, {}] }, commitments: [1n] };
+      const tx = {
+        spends: [],
+        swap: { tokenOut: '0x', followUps: owed },
+        commitments: [1n],
+        extData: { deadline: 0n },
+      };
       return Promise.resolve({
         proofSeconds: 1,
         proofs: 1,
@@ -45,6 +52,9 @@ const steps = () =>
     fromAmount: (_token, terms) => Promise.resolve(terms),
     payingNow: () => connected,
     isClosed: () => false,
+    unpaid: null,
+    tokenOf: () => 'USDC',
+    decimalsOf: () => 6,
   });
 const names = () => used.map((w) => (w.relay ? 'relayer' : w.wallet.name));
 const build = () => Promise.reject(new Error('not built here'));

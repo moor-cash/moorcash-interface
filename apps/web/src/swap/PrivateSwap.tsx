@@ -70,14 +70,27 @@ import { Fanout, type Payee, type Recipient } from './PrivatePanel';
 import { SolanaSwap } from './SolanaSwap';
 import { OpenOrders } from './OpenOrders';
 import { useOpenOrders } from './useOpenOrders';
+import { UnpaidSwaps } from './UnpaidSwaps';
+import { addresses, paidText } from './unpaidText';
 import { keepSwap, keptSwap } from './keptSwap';
 import { usernamesOn } from '../lib/usernames';
-import type { Done, LocalSwapParams, LocalSwapPlan, SwapStep } from '../private/localPool';
+import type {
+  FollowUpsUnpaidError,
+  LocalSwapParams,
+  LocalSwapPlan,
+  SwapStep,
+} from '../private/localPool';
 import { TokenAmount } from '../components/figures/TokenAmount';
 
 type Pool = NonNullable<ReturnType<typeof useSession>['localPool']>;
 type SolanaOrders = NonNullable<Pool['toSolana']>;
-type RetryFrom = (progress: (note: string) => void) => Promise<Done>;
+type RetryFrom = FollowUpsUnpaidError['retry'];
+
+/** The error's class comes with the engine, which loads later, so it is known by its shape. */
+const unpaidIn = (e: unknown) => {
+  const left = e as FollowUpsUnpaidError;
+  return typeof left.retry === 'function' && typeof left.unpaid === 'number' ? left : null;
+};
 
 /**
  * Private Swap against the pool: the quote comes from the router the pool swaps through (on the dev-only local chain,
@@ -113,12 +126,15 @@ function SwapHereOrToSolana({ engine }: { engine: SolanaOrders }) {
     <>
       <OpenOrders {...orders} />
       {token ? (
-        <SolanaSwap
-          token={token}
-          onSolana={onSolana}
-          onLeave={() => setToken(null)}
-          refresh={orders.refresh}
-        />
+        <>
+          <UnpaidSwaps />
+          <SolanaSwap
+            token={token}
+            onSolana={onSolana}
+            onLeave={() => setToken(null)}
+            refresh={orders.refresh}
+          />
+        </>
       ) : (
         <PrivateSwapForm onSolana={onSolana} />
       )}
@@ -315,10 +331,9 @@ function PrivateSwapForm({ onSolana }: { onSolana?: OnSolana }) {
     .filter(Boolean)
     .join(' ');
 
-  // The error class lives in the dev-only engine module, so it is recognised by shape rather than imported.
   const unpaidFollowUps = (e: unknown): never => {
-    const left = e as { retry?: RetryFrom; unpaid?: number; pending?: boolean; message?: string };
-    if (typeof left.retry === 'function' && typeof left.unpaid === 'number') {
+    const left = unpaidIn(e);
+    if (left) {
       retry.current = left.retry;
       setUnpaid(left.unpaid);
       void syncLocal();
@@ -349,7 +364,7 @@ function PrivateSwapForm({ onSolana }: { onSolana?: OnSolana }) {
         retry.current = null;
         owed.current = [];
         setUnpaid(0);
-        return count === 1 ? 'Paid the last address.' : `Paid the ${count} remaining addresses.`;
+        return paidText(count);
       },
       { onDone: clearForm },
     );
@@ -384,6 +399,7 @@ function PrivateSwapForm({ onSolana }: { onSolana?: OnSolana }) {
         };
         const note = (text: string) => progress(group ? `${group}: ${text}` : text);
         const before = local.pool?.swaps()[0]?.id;
+        let unfinished = 0;
         await local
           .run(
             async (pool) => {
@@ -394,6 +410,13 @@ function PrivateSwapForm({ onSolana }: { onSolana?: OnSolana }) {
                 keep(named);
                 return done;
               } catch (e) {
+                const left = unpaidIn(e);
+                // No press is needed for what a relayer sends: the app goes on with it (FinishUnpaid.tsx).
+                if (left && drawn.relay === 'network') {
+                  keep(named);
+                  unfinished = left.unpaid;
+                  return left.swapDone;
+                }
                 // The swap may have landed with some of them paid and the rest left to the retry.
                 const paidNow = new Set(pool.sent().map((p) => p.to));
                 keep(named.filter((p) => paidNow.has(p.address)));
@@ -415,12 +438,17 @@ function PrivateSwapForm({ onSolana }: { onSolana?: OnSolana }) {
             },
           )
           .catch(unpaidFollowUps);
+        const still =
+          unfinished > 0
+            ? ` ${addresses(unfinished)} ${unfinished === 1 ? 'is' : 'are'} still being paid.`
+            : '';
         const latest = local.pool?.swaps()[0];
         // The scan can be behind the chain; the newest swap it knows is then an earlier one.
         if (!latest || latest.id === before)
-          return `Swapped ${shortAmount(value)} ${sold} for ${bought}.`;
+          return `Swapped ${shortAmount(value)} ${sold} for ${bought}.${still}`;
         const entered = `${shortAmount(latest.entered)} ${sold}`;
-        if (paid === 0) return `Swapped ${entered} for ${shortAmount(latest.amountOut)} ${bought}.`;
+        if (paid === 0 || still)
+          return `Swapped ${entered} for ${shortAmount(latest.amountOut)} ${bought}.${still}`;
         // What the router really paid, less every address, follow-ups included.
         const kept = Math.max(latest.amountOut - toOthers, 0);
         return `Swapped ${entered}, paid ${paid} Moor address${paid > 1 ? 'es' : ''} and kept ${shortAmount(kept)} ${bought}.`;
@@ -431,6 +459,8 @@ function PrivateSwapForm({ onSolana }: { onSolana?: OnSolana }) {
 
   return (
     <>
+      {/* The swap just made has the main button for this. */}
+      {unpaid === 0 && <UnpaidSwaps />}
       <Well
         label="Sell"
         held="private"

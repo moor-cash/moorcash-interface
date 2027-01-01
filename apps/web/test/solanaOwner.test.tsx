@@ -105,6 +105,7 @@ const engine = async (
     sync: () => Promise.resolve(0),
     watch: () => Promise.resolve(false),
     waitingWithdrawals: () => Promise.resolve([]),
+    unpaidSwaps: () => Promise.resolve([]),
     close: () => void seen.closed.push(owner.address),
   };
 };

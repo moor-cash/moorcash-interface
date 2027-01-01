@@ -12,6 +12,7 @@ const pool = vi.hoisted(() => ({
   dropAhead: () => undefined,
   loadProver: () => Promise.resolve(),
   waitingWithdrawals: () => Promise.resolve([]),
+  unpaidSwaps: () => Promise.resolve([]),
 }));
 vi.mock('../src/dev/solanaTestWallet', () => ({
   solanaTestWallet: { features: {} },

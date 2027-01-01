@@ -39,8 +39,8 @@ export type {
   FeeTerms,
   ForwardedFee,
 } from './fee-terms';
-export { FollowUpError, payFollowUps, waitUntilSeen } from './follow-up';
-export type { FollowUpOptions, SubmitPrepared } from './follow-up';
+export { FollowUpError, payFollowUps, payOwed, waitUntilSeen } from './follow-up';
+export type { FollowUpOptions, OwedOptions, SubmitPrepared } from './follow-up';
 export { FOLLOW_UP_MEMO_TAG, followUpMemo, parseFollowUpMemo } from './follow-up-memo';
 export { DIVERSIFIED_BASE_DST, GROUP_ORDER, diversifiedBase } from './group';
 export {
@@ -241,6 +241,8 @@ export type {
   SolanaOrderTerms,
   SolanaOrdersRef,
 } from './solana-orders';
+export { UnpaidSwaps } from './unpaid-swaps';
+export type { UnpaidSwap } from './unpaid-swaps';
 export { WithdrawalLog } from './withdrawal-log';
 export type { LoggedWithdrawal } from './withdrawal-log';
 export { receiptWitness, witnessedSource } from './witness';

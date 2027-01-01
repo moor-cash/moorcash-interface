@@ -169,6 +169,7 @@ export function useLocalAction() {
     if (order.length === 0) throw new Error('No relayer can send this now. Nothing was sent.');
     return {
       order: order.map((r) => ({ address: r.id })),
+      fee: relay.fee / relay.transactions,
       confirmFeeIncrease: (increase) =>
         new Promise<boolean>((resolve) => {
           if (gone.current) return resolve(false);
