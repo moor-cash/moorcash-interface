@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { passagesFor } from '../src/content/pages';
+import { passagesFor, resolveRoute } from '../src/content/pages';
+import { parseMarkdown } from '../src/content/parse';
 
 const sources = import.meta.glob<string>('../src/content/**/*.md', {
   query: '?raw',
@@ -37,6 +38,28 @@ describe('passages that depend on the build', () => {
   it.each(Object.entries(sources))('%s says of moving between chains what is true', (_, source) => {
     const cannot = /do not move between chains|^No\. Each chain has its own pool/m;
     expect(passagesFor(source, EVERYTHING)).not.toMatch(cannot);
+  });
+
+  it.each([
+    ['none of it', NOTHING],
+    ['all of it', EVERYTHING],
+  ])('link only to pages and headings that a build with %s has', (_, has) => {
+    const pages = Object.values(sources).map((source) => passagesFor(source, has));
+    const headings = new Map(
+      pages.map((text) => {
+        const { meta, blocks } = parseMarkdown(text);
+        return [meta.slug, blocks.flatMap((b) => (b.type === 'heading' ? [b.id] : []))];
+      }),
+    );
+    const links = pages.flatMap((text) =>
+      [...text.matchAll(/\]\((\/[^)\s]*)/g)].map(([, target = '']) => target),
+    );
+    expect(links.length).toBeGreaterThan(10);
+    for (const target of links) {
+      const [path = '', heading] = target.split('#');
+      expect(resolveRoute(path).kind, target).not.toBe('notFound');
+      if (heading) expect(headings.get(path.replace('/docs/', '')), target).toContain(heading);
+    }
   });
 
   it.each([

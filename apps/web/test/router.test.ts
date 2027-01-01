@@ -129,26 +129,13 @@ describe('routes', () => {
     expect(DOC_PAGES.every((p) => p.path === `/docs/${p.slug}` && p.title)).toBe(true);
   });
 
-  it('every in-text link in the docs and legal pages leads to a real page and heading', () => {
-    const sources = Object.values(
-      import.meta.glob<string>('../src/content/**/*.md', {
-        query: '?raw',
-        import: 'default',
-        eager: true,
-      }),
+  it('the tips link leads to a real heading', () => {
+    const [path = '', heading] = TIPS_HREF.split('#');
+    const route = resolveRoute(normalizePath(path));
+    if (!('page' in route) || typeof route.page === 'string') throw new Error(route.kind);
+    expect(route.page.blocks.flatMap((b) => (b.type === 'heading' ? [b.id] : []))).toContain(
+      heading,
     );
-    const targets = sources.flatMap((s) =>
-      [...s.matchAll(/\]\((\/[^)\s]*)/g)].map((m) => m[1] ?? ''),
-    );
-    expect(targets.length).toBeGreaterThan(10);
-    for (const target of [...targets, TIPS_HREF]) {
-      const [path = '', heading] = target.split('#');
-      const route = resolveRoute(normalizePath(path));
-      expect(route.kind, target).not.toBe('notFound');
-      if (!heading || !('page' in route) || typeof route.page === 'string') continue;
-      const ids = route.page.blocks.flatMap((b) => (b.type === 'heading' ? [b.id] : []));
-      expect(ids, target).toContain(heading);
-    }
   });
 });
 
