@@ -1,0 +1,229 @@
+import {
+  crossingAccount,
+  crossingKey,
+  crossingSolanaKey,
+  deriveShieldedKeys,
+  evmChain,
+  moorFeeOf,
+} from '@moor/shielded';
+import type { NotedCrossing, PreparedTransaction } from '@moor/shielded';
+import { moorAccountsAbi } from '@moor/contracts';
+import { decodeFunctionData, erc20Abi, getAddress, pad, zeroAddress, zeroHash } from 'viem';
+import type { Address, Hex } from 'viem';
+import { beforeEach, describe, expect, it } from 'vitest';
+
+import type { PricedCrossing, TakenCrossing } from '../src/private/crossingPrice';
+import { crossingSide } from '../src/private/crossingSide';
+import type { CrossingSideOptions } from '../src/private/crossingSide';
+import type { Route } from '../src/private/route';
+
+const ETH = 10n ** 18n;
+const at = (tail: string): Address => getAddress(pad(`0x${tail}`, { size: 20 }));
+const [CONTRACT, POOL, RESERVE, WETH, USDC] = ['acc0', 'b001', 'c0', 'eeee', 'dc'].map(at) as [
+  Address,
+  Address,
+  Address,
+  Address,
+  Address,
+];
+const [ONE, TWO] = [at('01'), at('02')];
+const keys = deriveShieldedKeys(new Uint8Array(64).fill(5), evmChain(8453));
+const DEADLINE = 2_000_000_600n;
+
+type Run = NonNullable<PreparedTransaction['run']>;
+const orderOf = (run: Run) => {
+  const { args } = decodeFunctionData({ abi: moorAccountsAbi, data: run.data });
+  return (
+    args as unknown as [{ [k: string]: unknown; steps: { target: Address; data: Hex }[] }]
+  )[0];
+};
+
+let proofs: { kind: string; amount: bigint; crossing?: NotedCrossing }[];
+let priced: bigint[];
+let sent: PreparedTransaction[];
+/** What is asked of the build, one relayer after the other. */
+let relayers: { fee: bigint; address: Address }[];
+let least: bigint;
+let noteIsFree: boolean;
+
+const proof = (kind: 'withdraw' | 'deposit', amount: bigint) =>
+  ({
+    ...{
+      kind,
+      to: POOL,
+      data: '0x1234',
+      value: kind === 'deposit' ? amount : 0n,
+      nullifiers: [1n],
+    },
+    ...{ fees: { moorFee: 0n, relayerFee: 0n, refund: 0n }, extData: { deadline: DEADLINE } },
+  }) as unknown as PreparedTransaction;
+
+const options = (): CrossingSideOptions => ({
+  chainId: 8453,
+  contract: CONTRACT,
+  venue: { wrappedNative: WETH, router: at('a1') },
+  spending: keys.spending,
+  prices: {
+    price: (wish) => {
+      priced.push(wish.fee);
+      return Promise.resolve({
+        ...{ wish, bridge: 'mayan', give: USDC, arrives: least + 10n, least, fixed: 0n },
+        ...{ seconds: 5, ranked: [], answers: [], worth: () => 0n, gasPrice: 1n },
+      } satisfies PricedCrossing);
+    },
+    take: (now, to) =>
+      Promise.resolve({
+        steps: [{ target: at('b21d6e'), value: 0n, data: to.account, fills: [] }],
+        ...{ bridge: now.bridge, arrives: least + 10n, least, fixed: 0n, seconds: 5 },
+      } satisfies TakenCrossing),
+  },
+  quoteRoute: (_, to, amount) =>
+    Promise.resolve({
+      // A dollar coin at 3,000 to the ETH.
+      amountOut: to === WETH ? (amount * 10n ** 12n) / 3_000n : (amount * 3_000n) / 10n ** 12n,
+      ...{ via: [], label: '', hops: [{ version: 3, fee: 500 }] as unknown as Route['hops'] },
+    }),
+  withdraw: ({ amount, crossing }) => {
+    proofs.push({ kind: 'withdraw', amount, crossing });
+    return Promise.resolve({ ...proof('withdraw', amount), crossing });
+  },
+  hold: () => noteIsFree,
+  deposit: ({ amount }) => {
+    proofs.push({ kind: 'deposit', amount });
+    return Promise.resolve(proof('deposit', amount));
+  },
+  reserveOf: () => Promise.resolve(RESERVE),
+  deadline: () => DEADLINE,
+});
+const side = (more: Partial<CrossingSideOptions> = {}) => crossingSide({ ...options(), ...more });
+/** Runs a build as the relay client does: for one relayer, then the next. */
+const relayed = async (build: ReturnType<ReturnType<typeof side>['leave']>['build']) => {
+  for (const { fee, address } of relayers) sent.push(await build({ relayerFee: fee }, { address }));
+  return sent.at(-1)!;
+};
+const wish = {
+  ...{ token: USDC, entered: 200_000_000n, toChain: 56, take: pad('0x8ac7'), takeDecimals: 18 },
+  slippage: 0.005,
+};
+
+beforeEach(() => {
+  [proofs, priced, sent, least, noteIsFree] = [[], [], [], 190n * ETH, true];
+  relayers = [{ fee: 1_000n, address: ONE }];
+});
+
+describe('leaving', () => {
+  const agreed = async (fee = 1_000n) => (await side().quote({ ...wish, fee }))!;
+
+  it('withdraws to the crossing’s own account, whose order pays the relayer', async () => {
+    const { build, crossing } = side().leave({ ...wish, agreed: await agreed() });
+    const tx = await relayed(build);
+    expect(crossing).toMatchObject({ contract: CONTRACT, toChain: 56, receiver: zeroHash });
+    expect(proofs).toEqual([{ kind: 'withdraw', amount: wish.entered, crossing }]);
+    expect(tx.run).toMatchObject({ contract: CONTRACT, feeTo: ONE });
+    expect(tx.fees.relayerFee).toBe(1_000n);
+    const order = orderOf(tx.run!);
+    expect(order).toMatchObject({ fee: 1_000n, feeTo: ONE, deadline: DEADLINE });
+    expect(order.key).toBe(crossingKey(keys.spending, crossing.salt, 'departure').address);
+    // The fake bridge puts the account it was given into its step.
+    const account = crossingAccount(CONTRACT, keys.spending, crossing.salt, 'departure');
+    expect(getAddress(order.steps[0]!.data)).toBe(account);
+  });
+
+  it('has it arrive at a key of its own where the other chain is Solana', async () => {
+    const ends: { arrival: Hex; receiver: Hex }[] = [];
+    const { prices } = options();
+    const to = side({
+      prices: {
+        ...prices,
+        take: (now, end) => {
+          ends.push(end);
+          return prices.take(now, end);
+        },
+      },
+    });
+    const { build, crossing } = to.leave({ ...wish, toChain: 101, agreed: await agreed() });
+    await relayed(build);
+    const { key } = crossingSolanaKey(keys.spending, crossing.salt, 'arrival');
+    expect(ends).toMatchObject([{ arrival: key, receiver: key }]);
+  });
+
+  it('prices what the Pool pays out, not what was typed', async () => {
+    const { wish: asked } = await agreed();
+    expect(asked.paidOut).toBe(wish.entered - moorFeeOf(wish.entered));
+  });
+
+  it('proves once, and only signs again for another relayer', async () => {
+    relayers.push({ fee: 1_000n, address: TWO }, { fee: 1_500n, address: TWO });
+    const { build } = side().leave({ ...wish, agreed: await agreed() });
+    await relayed(build);
+    expect(proofs).toHaveLength(1);
+    expect(sent.map(({ run }) => orderOf(run!).feeTo)).toEqual([ONE, TWO, TWO]);
+    expect(sent.map(({ run }) => orderOf(run!).fee)).toEqual([1_000n, 1_000n, 1_500n]);
+    // Two orders of one key are never the same one.
+    expect(new Set(sent.map(({ run }) => orderOf(run!).salt)).size).toBe(3);
+  });
+
+  it('proves again when its notes went meanwhile', async () => {
+    relayers.push({ fee: 1_000n, address: TWO });
+    noteIsFree = false;
+    await relayed(side().leave({ ...wish, agreed: await agreed() }).build);
+    expect(proofs).toHaveLength(2);
+  });
+
+  it('asks for the price again for another fee, and stops when it fell too far', async () => {
+    const was = await agreed();
+    relayers = [{ fee: 2_000n, address: ONE }];
+    await relayed(side().leave({ ...wish, agreed: was }).build);
+    expect(priced).toEqual([1_000n, 2_000n]);
+    least = (least * 98n) / 100n;
+    await expect(relayed(side().leave({ ...wish, agreed: was }).build)).rejects.toThrow(
+      /price moved/,
+    );
+  });
+
+  it('names whoever the money goes to, when that is not oneself', async () => {
+    const receiver = pad('0xb0b');
+    const { crossing } = side().leave({ ...wish, receiver, agreed: await agreed() });
+    expect(crossing.receiver).toBe(receiver);
+  });
+});
+
+describe('arriving', () => {
+  const salt = pad('0x5a17');
+  const { secret } = crossingKey(keys.spending, salt, 'arrival');
+  const take = (token: Address, amount: bigint) => side().putIn({ secret, token, amount });
+
+  it('deposits all but the fee, out of the account', async () => {
+    const tx = await relayed(take(zeroAddress, ETH));
+    expect(proofs).toEqual([{ kind: 'deposit', amount: ETH - 1_000n }]);
+    const order = orderOf(tx.run!);
+    expect(order.steps).toEqual([
+      expect.objectContaining({ target: POOL, data: '0x1234', value: ETH - 1_000n }),
+    ]);
+    expect(tx.fees.relayerFee).toBe(1_000n);
+  });
+
+  it('sells a little of a token for the fee, and lets the reserve take the rest', async () => {
+    relayers = [{ fee: ETH / 10_000n, address: ONE }];
+    const tx = await relayed(take(USDC, 190_000_000n));
+    const [{ amount }] = proofs as [{ amount: bigint }];
+    // About 31 cents.
+    expect(190_000_000n - amount).toBeGreaterThan(300_000n);
+    expect(190_000_000n - amount).toBeLessThan(330_000n);
+    const approve = orderOf(tx.run!).steps.at(-2)!;
+    const { args } = decodeFunctionData({ abi: erc20Abi, data: approve.data });
+    expect([approve.target, args]).toEqual([USDC, [RESERVE, amount]]);
+  });
+
+  it('keeps its proof for another relayer at the same fee, and makes a new one for another fee', async () => {
+    relayers.push({ fee: 1_000n, address: TWO }, { fee: 1_500n, address: TWO });
+    await relayed(take(zeroAddress, ETH));
+    expect(proofs.map(({ amount }) => amount)).toEqual([ETH - 1_000n, ETH - 1_500n]);
+  });
+
+  it('is refused when the fee is more than what came', async () => {
+    await expect(relayed(take(zeroAddress, 900n))).rejects.toMatchObject({
+      name: 'NotPossibleError',
+    });
+  });
+});

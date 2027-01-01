@@ -71,6 +71,8 @@ const WRITTEN_HERE: ReadonlySet<BridgeName> = new Set(['mayan', 'debridge']);
 const word = (address: Address): Hex =>
   address === zeroAddress ? zeroHash : pad(address.toLowerCase() as Hex);
 
+export type CrossingPrices = ReturnType<typeof crossingPrices>;
+
 export function crossingPrices({
   chainId,
   venue,
