@@ -69,7 +69,7 @@ const options = (): CrossingSideOptions => ({
       priced.push(wish.fee);
       return Promise.resolve({
         ...{ wish, bridge: 'mayan', give: USDC, arrives: least + 10n, least, fixed: 0n },
-        ...{ seconds: 5, ranked: [], answers: [], worth: () => 0n, gasPrice: 1n },
+        ...{ seconds: 5, ranked: [], answers: [], worth: (wei) => wei * 10n ** 14n, gasPrice: 1n },
       } satisfies PricedCrossing);
     },
     take: (now, to) =>
@@ -183,6 +183,20 @@ describe('leaving', () => {
     );
     // Nobody was given that one, so its notes can be spent again at once.
     expect(freed).toHaveLength(1);
+  });
+
+  it('bears a higher fee inside the price protection, and asks about one beyond it', async () => {
+    const was = await agreed();
+    // Half a percent of what it brings at least.
+    const most = 1_000n + was.least / 200n / was.worth(1n);
+    const { bears, agreeTo, build } = side().leave({ ...wish, agreed: was });
+    expect([bears(1_000n), bears(most), bears(most + 2n)]).toEqual([true, true, false]);
+    // Once somebody said yes to it, what it costs no longer counts as the price moving.
+    relayers = [{ fee: most * 2n, address: ONE }];
+    least = (least * 99n) / 100n;
+    await expect(relayed(build)).rejects.toThrow(/price moved/);
+    agreeTo(most * 2n);
+    await expect(relayed(build)).resolves.toBeDefined();
   });
 
   it('names whoever the money goes to, when that is not oneself', async () => {

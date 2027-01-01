@@ -137,6 +137,17 @@ export function crossingSide({
     const pricedAt = Date.now();
     let proved: PreparedTransaction | null = null;
     let taken: TakenCrossing | null = null;
+    /** The highest fee that was said yes to. */
+    let agreedFee = agreed.wish.fee;
+
+    const floor = minOutFor(agreed.least, slippage);
+    /** The least it may bring: a fee that was agreed to lowers it, and the price protection covers the rest. */
+    const leastOf = (fee: bigint) => floor - agreed.worth(fee - agreed.wish.fee);
+    /** Whether the price protection covers a higher fee as well, so that nobody has to be asked about it. */
+    const bears = (fee: bigint) => agreed.worth(fee - agreedFee) <= agreed.least - floor;
+    const agreeTo = (fee: bigint) => {
+      if (fee > agreedFee) agreedFee = fee;
+    };
 
     /** The way through the best bridge of this moment, unless the price has left what was agreed to. */
     const stepsFor = async (fee: bigint) => {
@@ -147,9 +158,7 @@ export function crossingSide({
         now = again;
       }
       taken = await prices.take(now, { account, ...arrivalOf(crossing) });
-      // A pricier relayer was agreed to on its own; whatever else moved stays within the price protection.
-      const costs = fee > agreed.wish.fee ? agreed.worth(fee - agreed.wish.fee) : 0n;
-      if (taken.least < minOutFor(agreed.least, slippage) - costs)
+      if (taken.least < leastOf(agreedFee))
         throw new NotPossibleError('The price moved. Check the new one and try again.');
       return taken.steps;
     };
@@ -165,7 +174,7 @@ export function crossingSide({
         throw e;
       }
     };
-    return { crossing, account, build, taken: () => taken };
+    return { crossing, account, build, bears, agreeTo, taken: () => taken };
   };
 
   /** Where a crossing ends on the other chain, and who answers for it there. */

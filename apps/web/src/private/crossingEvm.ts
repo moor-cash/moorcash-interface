@@ -22,7 +22,7 @@ import type { Address, Hex, PublicClient } from 'viem';
 import { bridgePrices } from '../lib/bridgePrices';
 import type { ChainId } from '../lib/market';
 import type { CrossingsAt } from '../lib/crossingsAt';
-import { fromUnits } from '../lib/units';
+import { fromUnits, toUnits } from '../lib/units';
 import { crossingPrices, type PricedCrossing } from './crossingPrice';
 import { CROSSING_GAS, crossingSide } from './crossingSide';
 import type { CrossingEngine, CrossingPrice } from './crossings';
@@ -172,15 +172,26 @@ export function evmCrossings<Wallet>({
     },
     leave: async ({ token, amount, agreed, slippage, to }, progress, relay) => {
       if (!isPriced(agreed)) throw new Error('This price is for leaving from another chain.');
-      const way = wayOf(relay);
-      const fee = firstFee(relay);
       const side = await sideNow();
-      await beforePaying(progress, token, fee, way);
-      const { crossing, build, taken } = side.leave({
+      const { crossing, build, taken, bears, agreeTo } = side.leave({
         ...{ token: tokenAddress(token), entered: amount, agreed, slippage },
         ...{ toChain: to.chain, take: to.take, takeDecimals: to.takeDecimals },
         ...(to.receiver && { receiver: to.receiver }),
       });
+      const fee = firstFee(relay);
+      const way = wayOf(
+        relay && {
+          ...relay,
+          confirmFeeIncrease: async (increase) => {
+            const more = toUnits(increase.newFee.toFixed(18), 18);
+            if (bears(more)) return true;
+            const yes = await relay.confirmFeeIncrease(increase);
+            if (yes) agreeTo(more);
+            return yes;
+          },
+        },
+      );
+      await beforePaying(progress, token, fee, way);
       const { tx: _, ...done } = await pay(
         progress,
         () => planPayment('withdraw', token, amount, fee),
