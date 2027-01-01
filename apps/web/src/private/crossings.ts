@@ -1,7 +1,8 @@
 import { crossingStage, type Door, type Held, type NotedCrossing } from '@moor/shielded';
 import type { CrossingSide, CrossingStage } from '@moor/shielded';
 import type { BridgeName } from '@moor/shielded/bridges';
-import { zeroHash } from 'viem';
+import { fromBase58 } from '@moor/shielded/solana';
+import { pad, zeroHash } from 'viem';
 import type { Hex } from 'viem';
 
 import type { ChainId } from '../lib/market';
@@ -321,6 +322,10 @@ export function crossings({
         .find((e) => e.id === chain)
         ?.named(token) ?? null,
     written: (chain: ChainId, token: LocalToken) => engineOf(chain).written(token),
+    /** An address as its chain writes it, in the 32 bytes a crossing has for it. */
+    wordOf: (chain: ChainId, address: string): Hex =>
+      chain === 'solana' ? fromBase58(address) : pad(address.toLowerCase() as Hex),
+    isOpen: (chain: ChainId) => engines().some((e) => e.id === chain),
     /** The swap a one-time account of a chain is an end of, so what it puts in there can be told from a deposit. */
     endAt: (chain: ChainId, account: Hex) => {
       const at = account.toLowerCase();

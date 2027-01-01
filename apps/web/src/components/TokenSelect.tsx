@@ -89,6 +89,16 @@ type Props = {
   held?: 'wallet' | 'private';
   /** Tokens on Solana offered next to this network's, where what is bought can go to a wallet there. */
   onSolana?: OnSolana | undefined;
+  across?: Across | undefined;
+};
+
+/** A token on another network than the one on screen. */
+export type TokenThere = { chain: ChainId; symbol: Symbol };
+/** For a side whose token can be on another network: picking one there leaves the app on this one. */
+export type Across = {
+  value: TokenThere | null;
+  reaches: (id: ChainId) => boolean;
+  onPick: (token: TokenThere) => void;
 };
 
 const HOTKEY = '/';
@@ -162,6 +172,7 @@ const TokenSelectView = memo(function TokenSelectView({
   hotkey = true,
   held = 'wallet',
   onSolana,
+  across,
 }: Props) {
   const { chain, setChain } = useSession();
   const [open, setOpen] = useState(false);
@@ -174,8 +185,9 @@ const TokenSelectView = memo(function TokenSelectView({
   const search = useRef<HTMLInputElement>(null);
   const escape = useRef<() => boolean>(() => false);
   const bridged = onSolana?.value ?? null;
-  const token = bridged ?? tokenInfo(value);
-  const address = bridged ? bridged.mint : tokenInfo(value).custom?.address;
+  const shown: TokenThere = across?.value ?? { chain, symbol: value };
+  const token = bridged ?? tokenInfo(shown.symbol);
+  const address = bridged ? bridged.mint : tokenInfo(shown.symbol).custom?.address;
 
   // A layout effect, so the carried token replaces the network's default before the browser paints either.
   useLayoutEffect(() => {
@@ -212,6 +224,10 @@ const TokenSelectView = memo(function TokenSelectView({
           onChange(s);
           return;
         }
+        if (across?.reaches(on)) {
+          across.onPick({ chain: on, symbol: s });
+          return;
+        }
         carry({ chain: on, label, symbol: s });
         // A switch that fails or is refused must not leave the pick waiting, or reaching that network some other
         // way later would apply it.
@@ -221,7 +237,7 @@ const TokenSelectView = memo(function TokenSelectView({
       }),
     // setChain comes from the session and only matters at the moment of a pick.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [chain, label, onChange, closeThen],
+    [chain, label, onChange, across, closeThen],
   );
   const solanaTokens = useMemo(
     () =>
@@ -254,14 +270,14 @@ const TokenSelectView = memo(function TokenSelectView({
             ? `${label}: select token`
             : bridged
               ? `${label}: ${bridged.symbol} on Solana`
-              : `${label}: ${plainSymbol(value)}${address ? ` ${shortAddress(address)}` : ''} on ${chainOf(chain).name}`
+              : `${label}: ${plainSymbol(shown.symbol)}${address ? ` ${shortAddress(address)}` : ''} on ${chainOf(shown.chain).name}`
         }
         title={address && tokenAddressText(address)}
         onClick={show}
       >
         <AutoWidth>
           <Swap
-            k={empty ? 'empty' : bridged ? bridged.mint : `${value}:${chain}`}
+            k={empty ? 'empty' : bridged ? bridged.mint : `${shown.symbol}:${shown.chain}`}
             className="tsel__face"
             y={roll}
             scale={0.96}
@@ -273,11 +289,11 @@ const TokenSelectView = memo(function TokenSelectView({
                 {bridged ? (
                   <SolanaTokenMark token={bridged} size={28} />
                 ) : (
-                  <TokenOnChain symbol={value} size={28} chain={chain} />
+                  <TokenOnChain symbol={shown.symbol} size={28} chain={shown.chain} />
                 )}
                 <span className="tsel__text">
                   <span className="tsel__sym">
-                    {buttonSymbol(bridged ? bridged.symbol : plainSymbol(value))}
+                    {buttonSymbol(bridged ? bridged.symbol : plainSymbol(shown.symbol))}
                   </span>
                   <span className="tsel__name">{token.name}</span>
                 </span>
@@ -299,7 +315,7 @@ const TokenSelectView = memo(function TokenSelectView({
         {/* Only rendered while the picker is up, so typing elsewhere on the page never rebuilds the token list. */}
         <TokenPickerBody
           key={opening}
-          value={empty || bridged ? undefined : value}
+          picked={empty || bridged ? undefined : shown}
           exclude={exclude}
           label={label}
           tokens={tokens}
@@ -346,7 +362,7 @@ function SkeletonRows({ count }: { count: number }) {
 
 type BodyProps = {
   /** Unset while the trigger is still empty, so its placeholder token is never marked as picked. */
-  value: Symbol | undefined;
+  picked: TokenThere | undefined;
   exclude: Symbol | undefined;
   label: string;
   tokens: Token[] | undefined;
@@ -408,7 +424,7 @@ function PasteTip({ onDismiss }: { onDismiss: () => void }) {
 }
 
 const TokenPickerBody = memo(function TokenPickerBody({
-  value,
+  picked,
   exclude,
   label,
   tokens,
@@ -614,7 +630,7 @@ const TokenPickerBody = memo(function TokenPickerBody({
     return rows.flatMap(({ chain: on, token: t, name, group: part, balance, bridged }, i) => {
       const address = t.custom?.address ?? NETWORKS[on]?.tokens[t.symbol]?.address;
       const current = on === chain;
-      const selected = current && t.symbol === value;
+      const selected = on === picked?.chain && t.symbol === picked.symbol;
       const first = i === 0 || rows[i - 1]?.group !== part;
       const group = first ? (
         <li key={`head:${part}`} className="tpick__heading">
@@ -699,7 +715,7 @@ const TokenPickerBody = memo(function TokenPickerBody({
   }, [
     rows,
     chain,
-    value,
+    picked,
     exclude,
     hidden,
     onPick,
@@ -897,7 +913,9 @@ const TokenPickerBody = memo(function TokenPickerBody({
                           type="button"
                           className="tpick__chip"
                           aria-label={`${t.symbol} on ${chainOf(chain).name}`}
-                          aria-current={t.symbol === value || undefined}
+                          aria-current={
+                            (t.symbol === picked?.symbol && picked.chain === chain) || undefined
+                          }
                           disabled={t.symbol === exclude}
                           onClick={() => onPick(t.symbol, chain)}
                         >

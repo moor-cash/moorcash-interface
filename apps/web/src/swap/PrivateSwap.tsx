@@ -16,6 +16,8 @@ import {
   type Symbol,
   shortAmount,
 } from '../lib/market';
+import { crosses } from '../lib/crossingChains';
+import type { Across, TokenThere } from '../components/TokenSelect';
 import { plainSymbol } from '../lib/tokens';
 import type { BridgeToken } from '../lib/bridge';
 import { usePoolLive } from '../lib/pool';
@@ -67,7 +69,9 @@ import {
   missingFeeNote,
 } from './privacy';
 import { Fanout, type Payee, type Recipient } from './PrivatePanel';
+import { CrossingSwap } from './CrossingSwap';
 import { SolanaSwap } from './SolanaSwap';
+import { UnderWay } from './UnderWay';
 import { OpenOrders } from './OpenOrders';
 import { useOpenOrders } from './useOpenOrders';
 import { keepSwap, keptSwap } from './keptSwap';
@@ -95,8 +99,37 @@ export function PrivateSwap() {
       />
     );
   }
+  if (localPool?.crossing) return <SwapHereOrAcross />;
   const toSolana = localPool?.toSolana;
   return toSolana ? <SwapHereOrToSolana engine={toSolana} /> : <PrivateSwapForm />;
+}
+
+/** The token bought decides the form: one of this network is swapped in its pool, any other crosses over. */
+function SwapHereOrAcross() {
+  const { chain } = useSession();
+  const [there, setThere] = useState<TokenThere | null>(() => keptSwap(chain)?.across ?? null);
+  // Selling on the network a token is bought on makes it an ordinary swap there, which starts with that token.
+  const [buys, setBuys] = useState<Symbol | null>(null);
+  useChainReset((c) => {
+    setBuys(there?.chain === c ? there.symbol : null);
+    setThere(keptSwap(c)?.across ?? (there?.chain === c ? null : there));
+  });
+  const orders = useOpenOrders();
+  const across = useMemo<Across>(
+    () => ({ value: there, reaches: crosses, onPick: setThere }),
+    [there],
+  );
+  return (
+    <>
+      <OpenOrders {...orders} />
+      <UnderWay />
+      {there ? (
+        <CrossingSwap to={there} across={across} onLeave={() => setThere(null)} />
+      ) : (
+        <PrivateSwapForm across={across} buys={buys} />
+      )}
+    </>
+  );
 }
 
 /** The token bought decides where it goes: one of this network into the private balance, one on Solana to a wallet there. */
@@ -126,16 +159,27 @@ function SwapHereOrToSolana({ engine }: { engine: SolanaOrders }) {
   );
 }
 
-function PrivateSwapForm({ onSolana }: { onSolana?: OnSolana }) {
+function PrivateSwapForm({
+  onSolana,
+  across,
+  buys = null,
+}: {
+  onSolana?: OnSolana;
+  across?: Across;
+  /** The token to start buying, where nothing was left on the form. */
+  buys?: Symbol | null;
+}) {
   const { chain, privateBalance, settings, payerShort, syncLocal, keepPaidName } = useSession();
   const local = useLocalAction();
   const live = usePoolLive();
   const native = chainOf(chain).native;
   const resume = keptSwap(chain);
-  const [from, setFrom] = useState<Symbol>(resume?.from ?? native);
-  const [to, setTo] = useState<Symbol>(resume?.to ?? stableFor(chain));
+  const [from, setFrom] = useState<Symbol>(
+    resume?.from ?? (buys === native ? stableFor(chain) : native),
+  );
+  const [to, setTo] = useState<Symbol>(resume?.to ?? buys ?? stableFor(chain));
   // The Buy side starts empty; `to` only holds a placeholder until the first pick.
-  const [toPicked, setToPicked] = useState(resume?.toPicked ?? false);
+  const [toPicked, setToPicked] = useState(resume?.toPicked ?? !!buys);
   const [amount, setAmount] = useState(resume?.amount ?? '');
   useEffect(() => {
     keepSwap({ chain, from, to, toPicked, amount });
@@ -461,6 +505,7 @@ function PrivateSwapForm({ onSolana }: { onSolana?: OnSolana }) {
       <Well
         label="Buy"
         onSolana={onSolana}
+        across={across}
         held="private"
         token={to}
         onToken={pick('to')}

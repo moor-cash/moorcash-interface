@@ -1326,6 +1326,9 @@ export async function openSolanaPool(
     },
     planSend: (token, amount, relayFee = 0): LocalPlan =>
       localPlan(planOf('send', token, amount, relayFee)),
+    /** What is typed, and what a relayer asks, in the units of the chain. */
+    spends: spendUnits,
+    relayFeeUnits: lamports,
     planWithdraw: (token, amount, relayFee = 0, to?: string): LocalPlan =>
       localPlan(planOf('withdraw', token, amount, relayFee, to), SOL_DECIMALS),
     proveAhead: (kind, to, token, amount, relay) => {

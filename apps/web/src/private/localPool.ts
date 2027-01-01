@@ -1596,6 +1596,9 @@ export async function openLocalPool(
      */
     readRecipient: (_to: string, _token: LocalToken): Promise<string | null> =>
       Promise.resolve(null),
+    /** What is typed, and what a relayer asks, in the units of the chain. */
+    spends: spendUnits,
+    relayFeeUnits: wei,
     planWithdraw: (token: LocalToken, amount: string, relayFee = 0, _to?: string): LocalPlan =>
       planned(() =>
         localPlan(planPayment('withdraw', token, spendUnits(token, amount), wei(relayFee))),

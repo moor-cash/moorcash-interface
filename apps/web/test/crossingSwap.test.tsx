@@ -1,0 +1,190 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { domAnimation, LazyMotion } from 'motion/react';
+import { pad } from 'viem';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const TAKE = pad('0xdc');
+const FRIEND = '0x70997970C51812dc3A010C7d01b50e0d17dc79C8';
+const at = vi.hoisted(() => ({
+  open: true,
+  quote: vi.fn(),
+  swap: vi.fn(),
+  lookAgain: vi.fn(),
+  readChains: vi.fn(),
+  setChain: vi.fn(),
+  notify: vi.fn(),
+  record: vi.fn(),
+}));
+const pool = vi.hoisted(() => ({
+  chain: 'robinhood',
+  planWithdraw: () => ({ merges: 0, ownFee: null }),
+  spends: (_: string, amount: string) => BigInt(Math.round(Number(amount) * 1e6)) * 10n ** 12n,
+  relayFeeUnits: () => 0n,
+  spendable: () => 2,
+  readRecipient: () => Promise.resolve(null),
+  feeFromAmount: true,
+}));
+vi.mock('../src/lib/session', () => {
+  const session = {
+    ...{ chain: 'robinhood', connected: true, payer: '0x1', payerShort: '0x1', evmAddress: '' },
+    ...{ privateBalance: { ETH: 2 }, settings: { slippage: 0.005, relay: 'self' }, arriving: [] },
+    ...{ setChain: at.setChain, notify: at.notify, readChains: at.readChains },
+    localPool: pool,
+    openPools: [pool, { ...pool, chain: 'base' }],
+    crossings: {
+      ...{ underWay: [], lookAgain: at.lookAgain },
+      swaps: {
+        ...{ quote: at.quote, swap: at.swap, isOpen: () => at.open },
+        written: () => ({ take: TAKE, decimals: 6 }),
+        wordOf: (_: string, address: string) => pad(address.toLowerCase() as `0x${string}`),
+      },
+    },
+  };
+  return { useSession: () => session, useMask: () => (text: string) => text };
+});
+vi.mock('../src/lib/pool', () => ({ usePoolLive: () => true }));
+vi.mock('../src/lib/localAction', () => ({
+  localToken: (s: string) => s,
+  relayerFeeFacts: () => ({}),
+  useProvingFiles: () => undefined,
+  useLocalAction: () => ({
+    pool,
+    feeAsk: null,
+    relayFor: () => null,
+    run: async (go: (p: unknown) => Promise<unknown>, entry: unknown) => {
+      at.record(entry);
+      await go(pool);
+    },
+  }),
+}));
+
+import { PRICE } from '../src/lib/market';
+import { CrossingSwap } from '../src/swap/CrossingSwap';
+
+const QUOTE = {
+  agreed: { bridge: 'mayan', arrives: 2_990_000_000n, least: 2_970_000_000n, seconds: 40 },
+  gets: 2_980_000_000n,
+  least: 2_960_000_000n,
+};
+const DONE = { txHash: '0x2', relayer: null, id: TAKE, got: TAKE, amount: 2_981_500_000n };
+const to = { chain: 'base', symbol: 'USDC' } as const;
+const show = () =>
+  render(
+    <LazyMotion features={domAnimation}>
+      <CrossingSwap
+        to={to}
+        across={{ value: to, reaches: () => true, onPick: vi.fn() }}
+        onLeave={vi.fn()}
+      />
+    </LazyMotion>,
+  );
+const sell = () =>
+  fireEvent.change(screen.getByRole('textbox', { name: 'Sell amount' }), {
+    target: { value: '1' },
+  });
+const press = async () => {
+  const button = await screen.findByRole('button', { name: 'Swap' });
+  await waitFor(() => expect(button).toBeEnabled());
+  fireEvent.click(button);
+  await waitFor(() => expect(at.swap).toHaveBeenCalled());
+};
+const toWallet = () => fireEvent.click(screen.getByRole('switch', { name: /Send to a wallet/ }));
+
+beforeEach(() => {
+  Object.values(at).forEach((f) => typeof f === 'function' && f.mockReset());
+  at.open = true;
+  at.quote.mockResolvedValue(QUOTE);
+  at.swap.mockResolvedValue({ ...DONE, state: 'arrived' });
+  Object.assign(PRICE, { ETH: 3_000, USDC: 1 });
+});
+
+describe('a swap to another network', () => {
+  it('shows what ends up in the private balance there, and what all of it costs', async () => {
+    show();
+    sell();
+    expect(await screen.findByText(/Fee \$20/)).toBeInTheDocument();
+    expect(screen.getByRole('status', { name: 'Buy amount' })).toHaveTextContent('2,980');
+    fireEvent.click(document.querySelector('.tsum__toggle')!);
+    expect(screen.getByText('Mayan')).toBeInTheDocument();
+  });
+
+  it('goes into the private balance there unless told otherwise', async () => {
+    show();
+    sell();
+    await press();
+    expect(at.swap.mock.calls[0]![0]).toEqual({
+      ...{ from: 'robinhood', to: 'base', token: 'ETH', amount: 10n ** 18n, take: TAKE },
+      ...{ takeDecimals: 6, slippage: 0.005, agreed: QUOTE.agreed },
+    });
+    await waitFor(() =>
+      expect(at.notify).toHaveBeenCalledWith(
+        'Swapped 1 ETH for 2,981.5 USDC, now in your private balance on Base.',
+      ),
+    );
+    expect(at.readChains).toHaveBeenCalledWith('base');
+  });
+
+  it('pays a wallet there when asked to', async () => {
+    show();
+    sell();
+    toWallet();
+    expect(await screen.findByRole('button', { name: 'Add a wallet' })).toBeDisabled();
+    fireEvent.change(screen.getByRole('textbox', { name: 'To wallet' }), {
+      target: { value: FRIEND },
+    });
+    await press();
+    expect(at.swap.mock.calls[0]![0]).toMatchObject({
+      receiver: pad(FRIEND.toLowerCase() as `0x${string}`),
+    });
+  });
+
+  it('does not keep anyone waiting for a bridge that is slow', async () => {
+    at.swap.mockResolvedValue({ ...DONE, state: 'crossing' });
+    show();
+    sell();
+    await press();
+    await waitFor(() => expect(at.notify).toHaveBeenCalled());
+    expect(at.notify.mock.calls[0]![0]).toContain('on its way to your private balance on Base');
+    expect(at.lookAgain).toHaveBeenCalled();
+  });
+
+  it('says so when the money came back', async () => {
+    at.swap.mockResolvedValue({ ...DONE, state: 'back' });
+    show();
+    sell();
+    await press();
+    expect(await screen.findByText(/didn’t go through/)).toBeInTheDocument();
+    expect(at.notify).not.toHaveBeenCalled();
+  });
+
+  it('waits for the balance on the other network to open', async () => {
+    at.open = false;
+    show();
+    sell();
+    const button = await screen.findByRole('button', { name: 'Opening your balance on Base…' });
+    expect(button).toBeDisabled();
+    expect(at.quote).not.toHaveBeenCalled();
+  });
+
+  it('says it when no bridge goes there', async () => {
+    at.quote.mockResolvedValue(null);
+    show();
+    sell();
+    expect(
+      await screen.findByRole('button', { name: 'No bridge takes this swap now' }),
+    ).toBeDisabled();
+  });
+
+  it('warns when the fees eat a good part of a small amount', async () => {
+    at.quote.mockResolvedValue({ ...QUOTE, gets: 2_400_000_000n });
+    show();
+    sell();
+    expect(await screen.findByText(/about 20% less/)).toBeInTheDocument();
+  });
+
+  it('turns around to the other network', () => {
+    show();
+    fireEvent.click(screen.getByRole('button', { name: 'Switch tokens' }));
+    expect(at.setChain).toHaveBeenCalledWith('base');
+  });
+});

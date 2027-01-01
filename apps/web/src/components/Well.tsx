@@ -16,6 +16,7 @@ import {
 import { plainSymbol } from '../lib/tokens';
 import { TokenSelect } from './TokenSelect';
 import type { OnSolana } from './SolanaToken';
+import type { Across } from './TokenSelect';
 import { TokenOnChain } from './TokenOnChain';
 import { useMask, useSession } from '../lib/session';
 import { Swap } from './Presence';
@@ -37,6 +38,8 @@ type Props = {
   aside?: ReactNode;
   /** Passed to the token picker: tokens on Solana it may offer as well. */
   onSolana?: OnSolana | undefined;
+  /** Lets this side hold a token of another network. */
+  across?: Across | undefined;
   /** The balance is still being read from the chain. */
   loading?: boolean;
   /** Token list and picker note passed to the token picker. */
@@ -78,6 +81,7 @@ export function Well({
   spendable,
   aside,
   onSolana,
+  across,
   loading = false,
   tokens,
   tokenNote,
@@ -197,6 +201,7 @@ export function Well({
           empty={emptyToken}
           held={held}
           onSolana={onSolana}
+          across={across}
           {...(roll === undefined ? {} : { roll })}
         />
       </div>
