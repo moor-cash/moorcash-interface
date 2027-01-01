@@ -36,6 +36,16 @@ describe('what a relayer on Solana asks', () => {
     expect(fees.get(fromBase58(USDC))?.transaction).toBe(375_070n);
   });
 
+  it('names its price for the transactions of one-time keys, and is used without one', () => {
+    const sponsor = { perSol: { [USDC]: '72270000' }, priorityFee: '14000' };
+    const terms = parseTerms({ ...said, sponsor }, pool, 104).sponsor!;
+    expect(terms.perSol.get(fromBase58(USDC))).toBe(72_270_000n);
+    expect(terms.priorityFee).toBe(14_000n);
+    expect(parseTerms(said, pool, 104).sponsor).toBeNull();
+    const strange = { perSol: { [USDC]: 'free' }, priorityFee: '14000' };
+    expect(parseTerms({ ...said, sponsor: strange }, pool, 104).sponsor).toBeNull();
+  });
+
   it.each([
     ['another network', { ...said, chainId: 101 }],
     ['another pool', { ...said, pool: RELAYER }],
@@ -91,6 +101,19 @@ describe('talking to a relayer on Solana', () => {
     'has nothing of its own to say about %j',
     (reason) => expect(refusalText(reason)).toBeUndefined(),
   );
+
+  it('has a one-time key’s transaction paid, and hears what fee it would have taken', async () => {
+    const id = 'b'.repeat(32);
+    const asked = answers({ id, status: 'sending' });
+    expect(await relay.sponsor(Uint8Array.of(1, 2, 255))).toEqual({ id, status: 'sending' });
+    const [url, init] = asked.mock.calls[0]!;
+    expect(url).toBe('https://relay.example/v1/solana/sponsor');
+    expect(JSON.parse(init!.body as string)).toEqual({ transaction: 'AQL/' });
+
+    answers({ error: { code: 'fee_too_low', message: 'more', requiredFee: '1750' } }, 422);
+    const refused = await relay.sponsor(Uint8Array.of(1)).catch((e: unknown) => e);
+    expect(refused).toMatchObject({ code: 'fee_too_low', requiredFee: 1_750n });
+  });
 
   it('says nothing about who asks', async () => {
     const asked = answers(said);

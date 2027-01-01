@@ -1,11 +1,12 @@
 import { crossingStage, type Door, type Held, type NotedCrossing } from '@moor/shielded';
 import type { CrossingSide, CrossingStage } from '@moor/shielded';
+import type { BridgeName } from '@moor/shielded/bridges';
 import { zeroHash } from 'viem';
 import type { Hex } from 'viem';
 
 import type { ChainId } from '../lib/market';
-import type { PricedCrossing } from './crossingPrice';
 import type { Done, LocalRelay, LocalToken, Progress } from './localPool';
+import { FeesTooHighError } from './refusals';
 
 /**
  * Swaps between two chains (ADR-0072), from the private balance on one to the private balance on the other or to an
@@ -27,6 +28,23 @@ export interface NotedDeparture {
   hash?: string;
 }
 
+export type LeavingWish = {
+  token: LocalToken;
+  amount: bigint;
+  toChain: number;
+  take: Hex;
+  takeDecimals: number;
+  slippage: number;
+};
+/** What is said yes to before anything leaves. */
+export interface CrossingPrice {
+  bridge: BridgeName;
+  /** At the other end, before it is put into a private balance there: at the price of now, and at least. */
+  arrives: bigint;
+  least: bigint;
+  seconds: number | null;
+}
+
 /** One chain's part. Tokens and accounts are 32 bytes, so an EVM chain and Solana read alike. */
 export interface CrossingEngine {
   id: ChainId;
@@ -39,11 +57,14 @@ export interface CrossingEngine {
   accountOf: (owner: Owner, salt: Hex, side: CrossingSide) => Hex;
   /** False for what a stranger may have sent an account they saw, to be in the way. */
   isWorth: (token: Hex, amount: bigint) => boolean;
+  /** `published` is what the relayer that goes first asks for one of its ordinary transactions. Null when no bridge goes. */
+  quote: (wish: LeavingWish, published: bigint) => Promise<CrossingPrice | null>;
   leave: (
     params: {
       token: LocalToken;
       amount: bigint;
-      agreed: PricedCrossing;
+      /** From this engine's own `quote`. */
+      agreed: CrossingPrice;
       slippage: number;
       to: { chain: number; take: Hex; takeDecimals: number; receiver?: Hex };
     },
@@ -78,8 +99,11 @@ export type CrossingSwap = {
   receiver?: Hex;
   slippage: number;
   /** The price the user said yes to. */
-  agreed: PricedCrossing;
+  agreed: CrossingPrice;
 };
+
+/** What the user ends up with: at the price of now, and at least. */
+export type CrossingQuote = { agreed: CrossingPrice; gets: bigint; least: bigint };
 
 /**
  * `crossing` goes on by itself. `sent` left for an address, where it has not been seen. `back` is in the private balance
@@ -117,6 +141,11 @@ const WAIT_MS = 60_000;
 const POLL_MS = 1_500;
 /** After this nothing comes back any more, not even from the bridge that takes longest. */
 const WATCHED_SECONDS = 7 * 24 * 3_600;
+/**
+ * Money at the first account of a younger one may be about to leave: on Solana it stops there on its way to the bridge,
+ * and another page can be the one that sends it.
+ */
+const LEAVING_SECONDS = 180;
 
 export function crossings({
   engines,
@@ -175,10 +204,18 @@ export function crossings({
   ) => {
     const at = side === 'arrival' ? to : from;
     const got: Held[] = [];
+    let tooLittle: unknown;
     for (const one of held) {
       const put = { owner: from.owner, salt: noted.crossing.salt, side, held: one };
-      got.push({ token: one.token, amount: (await at.putIn(put, progress)).amount });
+      try {
+        got.push({ token: one.token, amount: (await at.putIn(put, progress)).amount });
+      } catch (e) {
+        // What a bridge adds to the money can be worth less than fetching it. The money itself cannot be passed over.
+        if (!(e instanceof FeesTooHighError)) throw e;
+        tooLittle = e;
+      }
     }
+    if (got.length === 0) throw tooLittle;
     // A bridge that gives money back may add the native coin it took as its own fee.
     const isMain = ({ token }: Held) =>
       side === 'arrival' ? token === noted.crossing.takeToken.toLowerCase() : token !== zeroHash;
@@ -186,6 +223,16 @@ export function crossings({
     const end = side === 'arrival' ? ('arrived' as const) : ('back' as const);
     from.settled.add(id, end);
     return { end, got: token, amount };
+  };
+  /** When this page first saw one that the chain gives no time for. */
+  const seen = new Map<Hex, number>();
+  /** Sent on by this page, which so knows that nothing is left to do for them. */
+  const sentOn = new Set<Hex>();
+  const isLeaving = ({ id, noted: { time } }: Ours, stage: CrossingStage) => {
+    if (sideOf(stage) !== 'departure' || sentOn.has(id)) return false;
+    const now = Date.now() / 1_000;
+    if (!seen.has(id)) seen.set(id, now);
+    return now - (time ?? seen.get(id)!) < LEAVING_SECONDS;
   };
   const sideOf = (stage: CrossingStage): CrossingSide | null =>
     stage === 'arrived'
@@ -266,6 +313,19 @@ export function crossings({
   });
 
   return {
+    /** What a swap brings when all is paid, with what it has to be agreed on. Null when no bridge goes there now. */
+    quote: async (
+      { from, to, receiver, ...wish }: Omit<CrossingSwap, 'agreed'>,
+      published: bigint,
+    ): Promise<CrossingQuote | null> => {
+      const there = engineOf(to);
+      const agreed = await engineOf(from).quote({ ...wish, toChain: there.chain }, published);
+      if (!agreed) return null;
+      const left = (amount: bigint) => (receiver ? amount : there.left(wish.take, amount));
+      const [gets, least] = await Promise.all([left(agreed.arrives), left(agreed.least)]);
+      return { agreed, gets, least };
+    },
+
     swap: async (
       params: CrossingSwap,
       progress: Progress,
@@ -290,6 +350,7 @@ export function crossings({
       );
       const left = ours(from, { crossing, token: take, amount, hash: done.txHash })!;
       busy.add(left.id);
+      sentOn.add(left.id);
       try {
         progress('Crossing');
         const had = before?.[0]?.amount ?? null;
@@ -303,7 +364,10 @@ export function crossings({
     open: async (): Promise<OpenCrossing[]> =>
       (await unsettled())
         .filter(({ stage }) => stage !== 'sent')
-        .map(({ crossing, stage }) => ({ ...shown(crossing), state: stage })),
+        .map(({ crossing, stage }) => ({
+          ...shown(crossing),
+          state: isLeaving(crossing, stage) ? 'crossing' : stage,
+        })),
 
     /** Puts whatever has arrived or come back into the private balance, and says what ended. */
     finish: async (progress: Progress = () => undefined): Promise<EndedCrossing[]> => {
@@ -311,7 +375,8 @@ export function crossings({
       for (const { crossing, stage, held } of await unsettled()) {
         const side = sideOf(stage);
         const { id, from } = crossing;
-        if (!side || busy.has(id) || from.settled.end(id)) continue;
+        if (!side || isLeaving(crossing, stage)) continue;
+        if (busy.has(id) || from.settled.end(id)) continue;
         busy.add(id);
         try {
           ended.push({ ...shown(crossing), ...(await collect(crossing, side, held, progress)) });

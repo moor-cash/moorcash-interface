@@ -27,7 +27,7 @@ import { privateKeyToAddress } from 'viem/accounts';
 import { minOutFor } from '../lib/split';
 import type { CrossingPrices, CrossingWish, PricedCrossing, TakenCrossing } from './crossingPrice';
 import { priceSale, salePath } from './feeRoute';
-import { NotPossibleError } from './refusals';
+import { FeesTooHighError, NotPossibleError } from './refusals';
 import type { Route } from './route';
 
 /** What a transaction of a crossing may burn, for its share of a relayer's published fee. Measured on all four chains. */
@@ -208,7 +208,7 @@ export function crossingSide({
       const fee = terms?.relayerFee ?? 0n;
       const forNative = isDirect ? undefined : await saleFor(fee);
       const costs = isDirect ? fee : forNative!.sold;
-      if (amount <= costs) throw new NotPossibleError('The fees are more than what is there');
+      if (amount <= costs) throw new FeesTooHighError();
       const at: Arrival = { venue, account, token, amount, fee, ...(forNative && { forNative }) };
       const left = feeLeft(at);
       if (proved?.left !== left) proved = { left, tx: await deposit({ token, amount: left }) };

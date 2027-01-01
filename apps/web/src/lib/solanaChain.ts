@@ -1,6 +1,7 @@
 import { LISTED_TOKENS, type ListedToken } from '@moor/shielded/solana-tokens';
 import type { SolanaAddress } from '@moor/shielded/solana';
 import type { SplitFile } from '@moor/shielded';
+import { crossingsAt, type CrossingsAt } from './crossingsAt';
 import { DEV_PROVING, RELEASED_PROVING } from './proving';
 
 /**
@@ -33,6 +34,8 @@ export type SolanaChain = {
   /** With play money: the exchange swaps go through instead, and what it always pays for one SOL. */
   exchange: { program: SolanaAddress; usdcPerSol: number } | null;
   proving: { wasm: string | SplitFile; zkey: string | SplitFile };
+  /** Null keeps every swap on this chain. */
+  crossings: CrossingsAt<SolanaAddress> | null;
 };
 
 /** Moor's number for the real network. Every other one is play money. */
@@ -74,6 +77,7 @@ function released(): SolanaChain | null {
     table: key(env.VITE_MOOR_SOLANA_TABLE),
     exchange: null,
     proving: RELEASED_PROVING,
+    crossings: crossingsAt(LISTED_TOKENS[0]!.mint),
   };
 }
 
@@ -86,6 +90,7 @@ function onThisComputer(): SolanaChain | null {
     env.VITE_MOOR_SOLANA_TABLE,
   ].map(key) as [Key, Key, Key, Key, Key];
   if (!program || !pool) return null;
+  const tokens = tokensWith(usdc);
   return {
     rpcs: String(env.VITE_MOOR_SOLANA_RPC || 'http://127.0.0.1:8899').split(','),
     archive: null,
@@ -93,13 +98,14 @@ function onThisComputer(): SolanaChain | null {
     program,
     pool,
     relayerUrl: String(env.VITE_MOOR_SOLANA_RELAYER_URL || 'http://127.0.0.1:8790'),
-    tokens: tokensWith(usdc),
+    tokens,
     table,
     exchange: exchange && {
       program: exchange,
       usdcPerSol: Number(env.VITE_MOOR_SOLANA_USDC_PER_SOL || 60),
     },
     proving: DEV_PROVING,
+    crossings: crossingsAt(tokens[0]!.mint),
   };
 }
 

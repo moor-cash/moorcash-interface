@@ -16,6 +16,7 @@ export type SolanaRelayer = {
   relay: SolanaRelay;
   fees: SolanaTerms['fees'];
   middles: SolanaTerms['middles'];
+  sponsor: SolanaTerms['sponsor'];
 };
 
 type Listed = SolanaRelayer & { terms: SolanaTerms };
@@ -45,8 +46,8 @@ export async function loadSolanaRelayers(): Promise<void> {
   const { relayerUrl, pool, chainId } = SOLANA_CHAIN;
   const relay = solanaRelay(relayerUrl, pool, chainId);
   const terms = await relay.terms();
-  const { relayer, fees, middles } = terms;
-  listed = [{ address: relayer, relay, fees: allFees(terms), middles, terms }];
+  const { relayer, fees, middles, sponsor } = terms;
+  listed = [{ address: relayer, relay, fees: allFees(terms), middles, sponsor, terms }];
   const shown = toBase58(relayer);
   const inSol = fees.get(zeroAddress);
   setSolanaRelayers(

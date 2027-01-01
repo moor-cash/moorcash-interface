@@ -79,13 +79,13 @@ describe('the swaps between chains of one EVM chain', () => {
       { ...withdrawal, crossing: { ...crossing, contract: at('0d') } },
       withdrawal,
     ];
-    expect(engine().engine.noted()).toEqual([
+    expect(engine().noted()).toEqual([
       { crossing, token: word(USDC), amount: 5n, time: 9, hash: pad('0x1') },
     ]);
   });
 
   it('finds both accounts of one from the key and its salt', () => {
-    const { accountOf } = engine().engine;
+    const { accountOf } = engine();
     for (const side of ['departure', 'arrival'] as const)
       expect(accountOf(keys.spending, SALT, side)).toBe(
         word(crossingAccount(ACCOUNTS, keys.spending, SALT, side)),
@@ -93,7 +93,7 @@ describe('the swaps between chains of one EVM chain', () => {
   });
 
   it('does not take a stranger’s dust for money that arrived', () => {
-    const { isWorth } = engine().engine;
+    const { isWorth } = engine();
     expect(isWorth(word(USDC), 49_999n)).toBe(false);
     expect(isWorth(word(USDC), 50_000n)).toBe(true);
     expect(isWorth(zeroHash, ETH / 100_000n)).toBe(false);
@@ -103,7 +103,7 @@ describe('the swaps between chains of one EVM chain', () => {
 
   it('brings money in through a relayer it draws, without asking, unless the fee ran away', async () => {
     const put = { owner: keys.spending, salt: SALT, side: 'arrival' as const };
-    const done = await engine().engine.putIn(
+    const done = await engine().putIn(
       { ...put, held: { token: word(USDC), amount: 1_000n } },
       () => undefined,
     );
@@ -122,11 +122,11 @@ describe('what an arrival leaves', () => {
 
   it('is the native coin less the relayer’s and Moor’s fee', async () => {
     const rest = ETH - fee;
-    expect(await engine().engine.left(zeroHash, ETH)).toBe(rest - depositFeeOf(rest));
+    expect(await engine().left(zeroHash, ETH)).toBe(rest - depositFeeOf(rest));
   });
 
   it('is a token less what has to be sold of it for the fee', async () => {
-    const left = await engine().engine.left(word(USDC), 100_000_000n);
+    const left = await engine().left(word(USDC), 100_000_000n);
     const dollars = (Number(fee) / 1e18) * 3_000;
     expect(Number(left) / 1e6).toBeLessThan(100 - dollars);
     expect(Number(left) / 1e6).toBeGreaterThan(100 - dollars * 1.1 - 0.5);
@@ -134,10 +134,10 @@ describe('what an arrival leaves', () => {
 
   it('is not promised while no relayer can bring it in', async () => {
     relayers = [];
-    await expect(engine().engine.left(zeroHash, ETH)).rejects.toThrow(/No relayer/);
+    await expect(engine().left(zeroHash, ETH)).rejects.toThrow(/No relayer/);
   });
 
   it('is refused when the fees take all of it', async () => {
-    await expect(engine().engine.left(word(USDC), 1_000n)).rejects.toThrow(/fees are more/);
+    await expect(engine().left(word(USDC), 1_000n)).rejects.toThrow(/fees are more/);
   });
 });

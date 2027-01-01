@@ -167,6 +167,15 @@ describe('a deposit of a key', () => {
     expect(signedByPayer(all)).toEqual([loan]);
   });
 
+  it('opens the vault of a token the Pool never had before it goes in', () => {
+    const before = [{ ...deposit, data: Uint8Array.of(9) }];
+    const all = depositInstructions({
+      ...{ key: KEY, payer: PAYER, token: usdc, held: 1_000_000n, fee: 30_000n },
+      ...{ lent: 3_000_000n, spent: 3_000_000n, before, deposit },
+    });
+    expect(all.slice(2, 4)).toEqual([before[0], deposit]);
+  });
+
   it('of SOL borrows nothing: the key pays for all of it', () => {
     const all = depositInstructions({
       ...{ key: KEY, payer: PAYER, token: { mint: zeroAddress, decimals: 9 }, held: 10n ** 9n },

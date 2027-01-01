@@ -70,6 +70,7 @@ export const CHAIN: SolanaChain = {
   table: null,
   exchange: { program: EXCHANGE, usdcPerSol: 60 },
   archive: null,
+  crossings: null,
   proving: { wasm: '', zkey: '' },
 };
 

@@ -23,6 +23,13 @@ export class NotPossibleError extends Error {
   override name = 'NotPossibleError';
 }
 
+/** What is there would be used up by bringing it in. */
+export class FeesTooHighError extends NotPossibleError {
+  constructor() {
+    super('The fees are more than that');
+  }
+}
+
 /** Solana wallets share no code for a no, so what they say decides. */
 export const solanaRefusal = (e: unknown) =>
   isRejection(e) || /reject|declin|cancel/i.test(String(e))

@@ -163,6 +163,7 @@ export function depositInstructions({
   held,
   lent,
   spent,
+  before = [],
   deposit,
 }: KeyPays & {
   token: KeyToken;
@@ -170,6 +171,8 @@ export function depositInstructions({
   lent: bigint;
   /** The SOL the deposit takes from the key, in all. */
   spent: bigint;
+  /** What the key has to do first, as opening the Pool's vault for a token it never had. */
+  before?: readonly Instruction[];
   /** For all the key holds less the fee, and for SOL less the accounts too. */
   deposit: Instruction;
 }): Instruction[] {
@@ -180,6 +183,7 @@ export function depositInstructions({
   return [
     ...(lent > 0n ? [transferSol(payer, key, lent)] : []),
     ...(sol ? [] : [transferToken(token, key, payer, fee)]),
+    ...before,
     deposit,
     ...(rest > 0n ? [transferSol(key, payer, rest)] : []),
     ...(sol ? [] : closeAccount(key, payer, token)),

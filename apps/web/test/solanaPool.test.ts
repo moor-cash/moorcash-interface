@@ -113,6 +113,7 @@ const chain: SolanaChain = {
   table: null,
   exchange: null,
   archive: null,
+  crossings: null,
   proving: { wasm: '', zkey: '' },
 };
 const [OWNER, PAYER] = [

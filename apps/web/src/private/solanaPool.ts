@@ -20,6 +20,7 @@ import {
   type ProveStage,
   type SwapPlan,
   type UsernameStatement,
+  type NotedCrossing,
 } from '@moor/shielded';
 import {
   KIND,
@@ -58,7 +59,7 @@ import { swapFeeOf } from '@moor/circuits';
 import { bytesToHex, getAddress, hexToBytes, zeroAddress, type Hex } from 'viem';
 import { NoAnswerError, silentLine, untilAnswered } from '../lib/keepAsking';
 import { waitText } from '../lib/catchUp';
-import { NO_SOLANA_ROUTE, TOO_LARGE } from '../lib/market';
+import { NO_SOLANA_ROUTE, TOO_LARGE, priceOf } from '../lib/market';
 import type { SolanaChain } from '../lib/solanaChain';
 import {
   coinOffer,
@@ -479,8 +480,8 @@ export async function openSolanaPool(
   type Terms = ReturnType<typeof termsOf>;
   const NO_RELAYER = termsOf(undefined);
   /** As the relayer that asks `fee` lists them now. */
-  const termsNow = (fee: number) => {
-    const asked = lamports(fee);
+  const termsNow = (fee: number) => termsAt(lamports(fee));
+  const termsAt = (asked: bigint) => {
     if (asked === 0n) return NO_RELAYER;
     const listed = solanaRelayers().find((r) => r.fees.get(zeroAddress)?.transaction === asked);
     return termsOf(listed, asked);
@@ -511,6 +512,8 @@ export async function openSolanaPool(
     to: string;
     token: LocalToken;
     amount: bigint;
+    /** Set when it goes to the one-time key of a swap to another chain. */
+    crossing?: NotedCrossing;
   };
   const laneOf = ({ kind, to, token }: Payment, from: PaidFrom, terms: Terms) =>
     terms.lane(from, token, kind === 'withdraw' ? terms.accountFee(to, token) : undefined);
@@ -521,6 +524,7 @@ export async function openSolanaPool(
       ...(relay && { relay }),
       ...(signal && { ahead: { signal } }),
     };
+    if (p.crossing) return builder.withdrawToCrossing({ ...params, crossing: p.crossing });
     return p.kind === 'send'
       ? builder.send({ ...params, to: p.to })
       : builder.withdraw({ ...params, recipient: p.to });
@@ -1113,6 +1117,54 @@ export async function openSolanaPool(
   onSilent = () => undefined;
   show();
 
+  /** Stands for a one-time key where only the cost of paying one is asked. Its account always has to be made. */
+  const NEW_KEY = 'new';
+  const toNewKey = (key: string, token: LocalToken) => {
+    if (token !== NATIVE) ready.set(readyKey(key, token), false);
+    return key;
+  };
+  const crossingsHere = async (at: NonNullable<SolanaChain['crossings']>) => {
+    const [{ solanaCrossings }, { solanaSponsorship }, { bridgePrices }] = await Promise.all([
+      import('./crossingSolana'),
+      import('./solanaSponsor'),
+      import('../lib/bridgePrices'),
+    ]);
+    return solanaCrossings({
+      ...{ at, pool: accounts, keys, scanner, rpc, market, tokenOf, needsVault, vaultRent, landed },
+      prices: bridgePrices(at.prices),
+      sponsorship: solanaSponsorship({
+        rpc,
+        payers: async () => {
+          if (solanaRelayers().length === 0) await loadSolanaRelayers().catch(() => undefined);
+          return solanaRelayers();
+        },
+      }),
+      usd: (token) => priceOf(token),
+      coin: (token) => {
+        const { address, decimals, program } = known(token);
+        return { mint: address, decimals, ...(program && { program }) };
+      },
+      withdraw: async ({ token, amount, crossing, key }, progress, relay) => {
+        const to = toNewKey(toBase58(key), token);
+        const payment = { kind: 'withdraw' as const, to, token, amount, crossing };
+        const { tx: _, ...done } = await payOut(payment, progress, relay, wayOf(relay));
+        return done;
+      },
+      received: (token, amount, published) => {
+        const terms = termsAt(published);
+        const taken = terms.feeIn(token)?.direct;
+        const extra = terms.accountFee(toNewKey(NEW_KEY, token), token).inToken;
+        return amount - moorFeeOf(amount) - (taken === undefined ? 0n : taken + extra);
+      },
+      deposit: async (params, progress) => {
+        const put = () => builder.deposit({ ...params, root: scanner.tree.root });
+        return (await timed(progress, put)).tx;
+      },
+    });
+  };
+  /** Swaps to and from the other chains; loaded only where there are any. */
+  const crossing = chain.crossings && (await crossingsHere(chain.crossings));
+
   return {
     account: owner.kind === 'evm' ? getAddress(owner.address) : owner.address,
     deposits,
@@ -1321,7 +1373,7 @@ export async function openSolanaPool(
     finishWithdrawal: () =>
       Promise.reject(new Error('On Solana a withdrawal arrives in the transaction that makes it.')),
     toSolana: null,
-    crossing: null,
+    crossing,
     close: () => {
       closed = true;
       ahead.drop();

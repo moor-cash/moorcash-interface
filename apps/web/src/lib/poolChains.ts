@@ -2,6 +2,7 @@ import type { SplitFile } from '@moor/shielded';
 
 import bnbHistory from './bnb-history.bin?url&no-inline';
 import { CHAINS, type ChainId, type LiveChainId } from './chains';
+import { crossingsAt, type CrossingsAt } from './crossingsAt';
 import type { Symbol } from './market';
 import { LOCAL_CHAIN, type LocalChain } from './localChain';
 import { NETWORKS } from './onchain';
@@ -66,22 +67,6 @@ const solanaOrdersAt = (id: ChainId, contract: unknown): SolanaOrdersAt | null =
   const at = address(contract);
   const stable = (NETWORKS[id].tokens.USDG ?? NETWORKS[id].tokens.USDC)?.address;
   return at && stable ? { address: at, bridge: BRIDGE, stable: stable as `0x${string}` } : null;
-};
-
-/** Swaps between this chain and the others (ADR-0072): MoorAccounts, which has one address on every EVM chain. */
-export type CrossingsAt = {
-  accounts: `0x${string}`;
-  /** The coin every bridge takes here. */
-  stable: `0x${string}`;
-  /** Moor's server that asks the bridges for their prices. */
-  prices: string;
-};
-const crossingsAt = (id: ChainId, contract: unknown, prices: string | null): CrossingsAt | null => {
-  const accounts = address(contract);
-  const stable = (NETWORKS[id].tokens.USDG ?? NETWORKS[id].tokens.USDC)?.address;
-  return accounts && stable && prices
-    ? { accounts, stable: stable as `0x${string}`, prices: prices.replace(/\/+$/, '') }
-    : null;
 };
 
 export type PoolChain = {
@@ -159,12 +144,6 @@ const block = (v: unknown) =>
 
 const httpsUrl = (v: unknown) =>
   typeof v === 'string' && /^https:\/\/\S+$/.test(v.trim()) ? v.trim() : null;
-
-/** On this computer it runs without a certificate. */
-const pricesUrl =
-  httpsUrl(env.VITE_MOOR_QUOTES_URL) ||
-  (env.DEV && typeof env.VITE_MOOR_QUOTES_URL === 'string' && env.VITE_MOOR_QUOTES_URL) ||
-  null;
 
 const addresses = (v: unknown) =>
   typeof v === 'string' ? v.split(',').flatMap((one) => address(one) ?? []) : [];
@@ -316,7 +295,7 @@ function deployed(id: LiveChainId): PoolChain | null {
     registry: null,
     feeForwarder: address(env[`VITE_MOOR_FEE_FORWARDER_${key}`]),
     solanaOrders: solanaOrdersAt(id, env[`VITE_MOOR_SOLANA_ORDERS_${key}`]),
-    crossings: crossingsAt(id, env.VITE_MOOR_ACCOUNTS, pricesUrl),
+    crossings: crossingsAt(stableOn(id)),
     swap: { kind: 'uniswap', ...UNISWAP[id] },
     proving: RELEASED_PROVING,
     confirmations,
@@ -332,6 +311,10 @@ function deployed(id: LiveChainId): PoolChain | null {
     ),
   };
 }
+
+/** The coin every bridge takes on this chain. */
+const stableOn = (id: ChainId) =>
+  address((NETWORKS[id].tokens.USDG ?? NETWORKS[id].tokens.USDC)?.address);
 
 /** The chain's listed tokens, as its pool knows them. */
 const tokensOn = (id: ChainId) =>
@@ -358,7 +341,7 @@ function local(chain: LocalChain): PoolChain {
     registry: chain.registry,
     feeForwarder: chain.feeForwarder,
     solanaOrders: solanaOrdersAt('local', env.VITE_MOOR_SOLANA_ORDERS_LOCAL),
-    crossings: crossingsAt('local', env.VITE_MOOR_ACCOUNTS, pricesUrl),
+    crossings: crossingsAt(stableOn('local')),
     swap: chain.swap,
     proving: DEV_PROVING,
     // A local node does not reorg.

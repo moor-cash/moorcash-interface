@@ -16,7 +16,7 @@ import type { Address, Hex } from 'viem';
 import type { BridgePrices, PricedOffer } from '../lib/bridgePrices';
 import { minOutFor } from '../lib/split';
 import { priceSale, salePath } from './feeRoute';
-import { NotPossibleError } from './refusals';
+import { FeesTooHighError, NotPossibleError } from './refusals';
 import type { Route } from './route';
 
 /**
@@ -116,7 +116,7 @@ export function crossingPrices({
     const needs = fee + fixed;
     const base: Departure = { venue, account, token, amount: paidOut, fee, fixed, give };
     const check = (left: bigint) => {
-      if (left <= 0n) throw new NotPossibleError('The fees are more than that');
+      if (left <= 0n) throw new FeesTooHighError();
       return left;
     };
     if (isNativeLike(token)) {

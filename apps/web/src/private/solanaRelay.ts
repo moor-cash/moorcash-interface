@@ -34,6 +34,16 @@ export type SolanaTerms = {
   fees: ReadonlyMap<SolanaAddress, SolanaFee>;
   /** Accounts it keeps for swaps that go through a third token, by that token. */
   middles: ReadonlyMap<SolanaAddress, readonly SolanaAddress[]>;
+  /** For transactions of one-time keys; null when it pays for none. */
+  sponsor: SolanaSponsor | null;
+};
+
+/** What it asks to pay the network for somebody else's transaction. */
+export type SolanaSponsor = {
+  /** For each whole SOL the transaction costs it, by the token the fee is in. */
+  perSol: ReadonlyMap<SolanaAddress, bigint>;
+  /** What it pays for a place in a block, in lamports. */
+  priorityFee: bigint;
 };
 
 /** What a payment names besides its payload: the accounts of a swap's route, and the programs of its tokens. */
@@ -59,6 +69,8 @@ export class SolanaRelayError extends Error {
     message: string,
     /** The program's own error number when the pool refused, or a word of the relayer's. */
     readonly reason?: string,
+    /** What it would have taken, when the fee was too low. */
+    readonly requiredFee?: bigint,
   ) {
     super(message);
   }
@@ -113,6 +125,19 @@ function parseFee(fee: unknown): SolanaFee {
   };
 }
 
+/** A relayer from before swaps between chains says nothing of it, and one that talks nonsense here still pays. */
+function parseSponsor(answer: unknown): SolanaSponsor | null {
+  if (!isObject(answer) || !isObject(answer.perSol)) return null;
+  try {
+    const perSol = Object.entries(answer.perSol).map(
+      ([mint, asked]) => [solanaAddress(fromBase58(mint)), amount(asked)] as const,
+    );
+    return { perSol: new Map(perSol), priorityFee: amount(answer.priorityFee) };
+  } catch {
+    return null;
+  }
+}
+
 export function parseCoin(answer: unknown, mint: SolanaAddress): SolanaCoin {
   if (!isObject(answer) || !Array.isArray(answer.pools) || fromBase58(String(answer.mint)) !== mint)
     throw new Error('The relayer says nothing of this coin.');
@@ -141,6 +166,7 @@ export function parseTerms(answer: unknown, pool: SolanaAddress, chainId: number
     relayer: fromBase58(String(answer.relayer)),
     fees,
     middles: parseMiddles(answer.middles),
+    sponsor: parseSponsor(answer.sponsor),
   };
 }
 
@@ -179,7 +205,7 @@ export function solanaRelay(url: string, pool: SolanaAddress, chainId: number) {
     });
     const said: unknown = await answer.json().catch(() => null);
     if (answer.ok) return said;
-    const { code, reason } = isObject(said) && isObject(said.error) ? said.error : {};
+    const { code, reason, requiredFee } = isObject(said) && isObject(said.error) ? said.error : {};
     // Something in between can answer for a relayer that took the transaction and is still sending it.
     if (typeof code !== 'string' || !CODE.test(code))
       throw new Error(`the relayer gave no answer (${answer.status})`);
@@ -187,6 +213,7 @@ export function solanaRelay(url: string, pool: SolanaAddress, chainId: number) {
       code,
       `the relayer refused: ${code}`,
       typeof reason === 'string' && REASON.test(reason) ? reason : undefined,
+      typeof requiredFee === 'string' ? amount(requiredFee) : undefined,
     );
   }
 
@@ -229,6 +256,9 @@ export function solanaRelay(url: string, pool: SolanaAddress, chainId: number) {
           ...(programs.out && { tokenProgramOut: toBase58(programs.out) }),
         }),
       ),
+    /** A one-time key's own transaction, which names this relayer as who pays. Posted again it has the same job. */
+    sponsor: async (transaction: Uint8Array) =>
+      job(await ask('/sponsor', { transaction: btoa(String.fromCharCode(...transaction)) })),
     job: async (id: string) => job(await ask(`/jobs/${id}`)),
     /** The pool's records between two leaves, where it saves asking a node for each of them or no node has them. */
     history: async (fromLeaf: number, toLeaf: number, isNeeded = false): Promise<KeptRecord[]> => {

@@ -1,0 +1,389 @@
+import {
+  crossingAccount,
+  crossingSolanaKey,
+  depositFeeOf,
+  newCrossing,
+  solanaDoor,
+  type NotedCrossing,
+  type PreparedTransaction,
+  type Scanner,
+  type ShieldedKeys,
+} from '@moor/shielded';
+import {
+  SOLANA_CHAIN,
+  bridgeInstructions,
+  cheapestFirst,
+  readOffer,
+  scaledOffer,
+  takeCheapest,
+  type BridgeAsk,
+  type BridgeName,
+} from '@moor/shielded/bridges';
+import {
+  decodePayload,
+  depositInstructions,
+  openVault,
+  orderInstructions,
+  saleInstructions,
+  transact,
+  transactAccounts,
+  type Instruction,
+  type KeyToken,
+  type PoolAccounts,
+  type SolanaAddress,
+  type SolanaRpc,
+} from '@moor/shielded/solana';
+import { hexToBytes, isAddressEqual, pad, zeroAddress, zeroHash } from 'viem';
+import type { Hex } from 'viem';
+
+import type { BridgePrices, PricedOffer } from '../lib/bridgePrices';
+import type { CrossingsAt } from '../lib/crossingsAt';
+import { minOutFor } from '../lib/split';
+import { fromUnits } from '../lib/units';
+import type { CrossingEngine } from './crossings';
+import type { Done, LocalRelay, LocalToken, Progress } from './localPool';
+import { FeesTooHighError, NotPossibleError } from './refusals';
+import type { SolanaMarket } from './solanaMarket';
+import { settledOrders } from './solanaOrders';
+import type { solanaSponsorship, Limits, Payer, Rents } from './solanaSponsor';
+
+/**
+ * Solana's part in the swaps between chains (ADR-0072 C8). There is no contract of Moor's for it: a one-time key holds the
+ * money and signs for it, and a relayer pays the network. Leaving takes up to three transactions, each made once the
+ * money of the one before is there. When one of them cannot be made the money is at the key, from where it goes back into
+ * the private balance.
+ */
+type Wish = { toChain: number; take: Hex; takeDecimals: number };
+type Parties = Pick<BridgeAsk, 'sender' | 'receiver' | 'arrival'>;
+
+const LIMITS = {
+  sale: { units: 600_000 },
+  order: { units: 400_000 },
+  deposit: { units: 1_400_000, loadedBytes: 8 << 20 },
+} as const satisfies Record<string, Limits>;
+/** The Pool marks three notes as spent for every deposit, and each mark is an account. */
+const MARKS = 3n;
+/** The transactions before the bridge gets the money take about a second each. */
+const BEFORE_BRIDGE_SECONDS = 2;
+/** Less than this at a key is a stranger's, or not worth the fee of fetching it. In dollars. */
+const LEAST_WORTH = 0.05;
+/** SOL pays for the accounts of its own deposit, which take about half of this. */
+const LEAST_SOL = 2_000_000n;
+/** Bridges whose orders Moor writes itself from the price. */
+const WRITTEN_HERE: ReadonlySet<BridgeName> = new Set(['mayan', 'debridge']);
+/** Prices are asked for without naming anybody. */
+const NOBODY: Parties = { sender: zeroHash, receiver: zeroHash, arrival: zeroHash };
+
+export function solanaCrossings({
+  at,
+  pool,
+  keys,
+  scanner,
+  rpc,
+  market,
+  prices,
+  sponsorship: { payer: payerNow, rents: rentsNow, feeFor, send, again, wait, landedMs },
+  usd,
+  coin,
+  tokenOf,
+  needsVault,
+  vaultRent,
+  withdraw,
+  received,
+  deposit,
+  landed,
+}: {
+  at: CrossingsAt<SolanaAddress>;
+  pool: PoolAccounts;
+  keys: ShieldedKeys;
+  scanner: Pick<Scanner, 'transfers'>;
+  rpc: SolanaRpc;
+  market: Pick<SolanaMarket, 'look' | 'sell'>;
+  prices: BridgePrices;
+  sponsorship: ReturnType<typeof solanaSponsorship>;
+  /** Dollars for one whole token; null when nobody says. */
+  usd: (token: LocalToken) => number | null;
+  coin: (token: LocalToken) => KeyToken;
+  tokenOf: (mint: SolanaAddress) => LocalToken | null;
+  needsVault: (mint: SolanaAddress) => Promise<boolean>;
+  vaultRent: () => Promise<bigint>;
+  /** Pays a one-time key out of the private balance, through a relayer. */
+  withdraw: (
+    params: { token: LocalToken; amount: bigint; crossing: NotedCrossing; key: SolanaAddress },
+    progress: Progress,
+    relay: LocalRelay,
+  ) => Promise<Done>;
+  /** What of an amount reaches such a key when its relayer asks so many lamports for a transaction. */
+  received: (token: LocalToken, amount: bigint, published: bigint) => bigint;
+  /** Proves a deposit, which whoever holds the money can then make. */
+  deposit: (
+    params: { token: SolanaAddress; amount: bigint },
+    progress: Progress,
+  ) => Promise<PreparedTransaction>;
+  /** The signature under which the Pool took it in; null when it did not. */
+  landed: (tx: PreparedTransaction) => Promise<string | null>;
+}): CrossingEngine {
+  const usdc: KeyToken = { mint: at.stable, decimals: 6 };
+  /** SOL is all zeros as a token of a crossing, and the zero address in the Pool. */
+  const word = (mint: SolanaAddress): Hex => (mint === zeroAddress ? zeroHash : mint);
+  const nameOf = (token: Hex) => tokenOf(token === zeroHash ? zeroAddress : token);
+  const coinAt = (token: Hex): KeyToken => {
+    const name = nameOf(token);
+    if (!name) throw new NotPossibleError('Moor does not know this coin.');
+    return coin(name);
+  };
+
+  const door = solanaDoor(rpc, (mint) => {
+    const name = nameOf(mint);
+    return name ? coin(name).program : undefined;
+  });
+  const heldBy = async (key: SolanaAddress, { mint }: KeyToken) =>
+    (await door.held(key, [word(mint)]))[0]!.amount;
+  /** What a transaction that is through brought. The node asked can be a few blocks behind. */
+  const waitFor = async (key: SolanaAddress, token: KeyToken, least = 1n) => {
+    for (const until = Date.now() + landedMs; ; await wait()) {
+      const amount = await heldBy(key, token).catch(() => 0n);
+      if (amount >= least) return amount;
+      if (Date.now() >= until) throw new Error('The network does not show the money yet.');
+    }
+  };
+
+  /** What selling all of it for USDC brings the key, after the fee. */
+  const saleOf = async (
+    { payer, rents }: { payer: Payer; rents: Rents },
+    { key, token, amount }: { key: SolanaAddress; token: KeyToken; amount: bigint },
+    slippage: number,
+    { isNow = false, leastFee = 0n } = {},
+  ) => {
+    await market.look(token.mint, usdc.mint, isNow);
+    const sale = market.sell(token.mint, usdc.mint, amount, { key, program: token.program });
+    if (!sale) throw new NotPossibleError('No pool sells this token right now');
+    const minimum = minOutFor(sale.out, slippage);
+    const made = (fee: bigint) =>
+      saleInstructions({
+        ...{ key, payer: payer.address, fee, token, amount, into: usdc, minimum },
+        ...{ route: sale.call, ...(sale.middle && { middle: sale.middle }) },
+      });
+    const fee = feeFor(payer, usdc.mint, rents, made(0n), leastFee);
+    if (fee >= minimum) throw new FeesTooHighError();
+    return { left: sale.out - fee, least: minimum - fee, instructions: made(fee) };
+  };
+
+  const askFor = (wish: Wish, amount: bigint, who: Parties): BridgeAsk => ({
+    ...{ fromChain: SOLANA_CHAIN, give: at.stable, amount, ...wish, ...who },
+  });
+  type Offer = PricedOffer & { fee: bigint };
+  const orderOf = (
+    payer: Payer,
+    rents: Rents,
+    { offer: { bridge }, answer, asked }: PricedOffer,
+    ask: BridgeAsk,
+  ) => bridgeInstructions(bridge, ask, answer, { payer: payer.address, rent: rents.of, asked });
+  /** The bridges' offers for what a key holds, the one that leaves the most after the relayer's fee first. */
+  const offersFor = async (
+    { payer, rents }: { payer: Payer; rents: Rents },
+    held: bigint,
+    wish: Wish,
+    leastFee = 0n,
+  ) => {
+    const ask = askFor(wish, held, NOBODY);
+    const answers = await prices.offers(ask);
+    const top = answers.reduce((best, o) => (o.offer.arrives > best ? o.offer.arrives : best), 0n);
+    const offers = answers.flatMap((priced): Offer[] => {
+      // The others take nothing but the coin.
+      const isOurs = WRITTEN_HERE.has(priced.offer.bridge);
+      try {
+        const order = isOurs ? orderOf(payer, rents, priced, ask) : [];
+        const all = orderInstructions({
+          ...{ key: ask.sender, payer: payer.address, fee: 0n, token: usdc, held, order },
+        });
+        return [{ ...priced, fee: feeFor(payer, usdc.mint, rents, all, leastFee) }];
+      } catch {
+        // Its order cannot be written from that.
+        return [];
+      }
+    });
+    const ranked = cheapestFirst(
+      // What the bridge takes in SOL is lent by the relayer, and in its fee.
+      offers.map(({ offer, fee }) => ({ ...offer, fixed: fee })),
+      {
+        ...{ follows: false, now: Date.now() / 1_000, gasPrice: 0n },
+        worth: (fee) => (fee * top) / held,
+      },
+    );
+    return { ranked, of: (bridge: BridgeName) => offers.find((o) => o.offer.bridge === bridge)! };
+  };
+
+  const around = async () => {
+    const [payer, rents] = await Promise.all([payerNow(), rentsNow()]);
+    return { payer, rents };
+  };
+
+  /** Sells all the key was paid, and says how much USDC it then has. */
+  const sell = (key: SolanaAddress, secret: Uint8Array, token: KeyToken, slippage: number) =>
+    again(async (leastFee) => {
+      const [now, amount] = await Promise.all([around(), heldBy(key, token)]);
+      const sale = await saleOf(now, { key, token, amount }, slippage, { isNow: true, leastFee });
+      await send(now.payer, secret, sale.instructions, LIMITS.sale, async () => {
+        return (await heldBy(key, token)) < amount;
+      });
+      return waitFor(key, usdc, sale.least);
+    });
+
+  /** Hands the USDC of the key to the bridge that leaves the most of it now. */
+  const order = (
+    key: SolanaAddress,
+    secret: Uint8Array,
+    wish: Wish,
+    paid: Omit<Parties, 'sender'>,
+    agreedLeast: bigint,
+  ) =>
+    again(async (leastFee) => {
+      const [now, held] = await Promise.all([around(), heldBy(key, usdc)]);
+      const { ranked, of } = await offersFor(now, held, wish, leastFee);
+      const taken = await takeCheapest(ranked, async (bridge) => {
+        const { fee, ...priced } = of(bridge);
+        const ask = askFor(wish, held - fee, { sender: key, ...paid });
+        const real = WRITTEN_HERE.has(bridge)
+          ? priced
+          : { ...priced, answer: await prices.order(bridge, ask), asked: ask.amount };
+        const read = readOffer(bridge, { ...ask, amount: real.asked }, real.answer);
+        const offer = scaledOffer(read, ask.amount, real.asked);
+        const instructions = orderInstructions({
+          ...{ key, payer: now.payer.address, fee, token: usdc, held },
+          order: orderOf(now.payer, now.rents, real, ask),
+        });
+        return { ...offer, left: offer.arrives, instructions };
+      });
+      if (taken.least < agreedLeast)
+        throw new NotPossibleError('The price moved. Check the new one and try again.');
+      await send(now.payer, secret, taken.instructions, LIMITS.order, async () => {
+        return (await heldBy(key, usdc)) < held;
+      });
+      return taken;
+    });
+
+  /** What becomes of an amount at a key on its way into the Pool. */
+  const entry = async (
+    { payer, rents }: { payer: Payer; rents: Rents },
+    token: KeyToken,
+    held: bigint,
+    leastFee = 0n,
+  ) => {
+    const isSol = token.mint === zeroAddress;
+    const isFirst = await needsVault(token.mint);
+    const takes = MARKS * rents.empty + (isFirst ? await vaultRent() : 0n);
+    const made = (key: SolanaAddress, fee: bigint, put: Instruction) =>
+      depositInstructions({
+        ...{ key, payer: payer.address, fee, token, held, deposit: put },
+        // Exactly what the Pool's accounts take, so that the key ends with nothing.
+        ...(isSol ? { lent: 0n, spent: held - fee } : { lent: takes, spent: takes }),
+        ...(isFirst && { before: [openVault(pool, key, token.mint, token.program)] }),
+      });
+    const nothing = { program: pool.ref.program, accounts: [], data: new Uint8Array() };
+    const fee = feeFor(payer, token.mint, rents, made(zeroHash, 0n, nothing), leastFee);
+    const amount = held - fee - (isSol ? takes : 0n);
+    if (amount <= 0n) throw new FeesTooHighError();
+    return { amount, made: (key: SolanaAddress, put: Instruction) => made(key, fee, put) };
+  };
+
+  return {
+    ...{ id: 'solana', chain: SOLANA_CHAIN, owner: keys.spending, door },
+    returns: [zeroHash, at.stable],
+    settled: settledOrders(keys),
+    accountOf: (owner, salt, side) => crossingSolanaKey(owner, salt, side).key,
+    isWorth: (token, amount) => {
+      if (token === zeroHash && amount < LEAST_SOL) return false;
+      const name = nameOf(token);
+      const price = name && usd(name);
+      return !price || fromUnits(amount, coin(name).decimals) * price >= LEAST_WORTH;
+    },
+    noted: () =>
+      scanner.transfers().flatMap(({ crossing, token, amount, time, transactionHash }) =>
+        crossing && isAddressEqual(crossing.contract, at.accounts)
+          ? {
+              ...{ crossing, token: word(token), amount },
+              ...(time !== undefined && { time: Number(time) }),
+              ...(transactionHash && { hash: transactionHash }),
+            }
+          : [],
+      ),
+
+    quote: async ({ token: name, amount, slippage, ...wish }, published) => {
+      const [token, paid] = [coin(name), received(name, amount, published)];
+      if (paid <= 0n) throw new FeesTooHighError();
+      const now = await around();
+      const sale =
+        token.mint === usdc.mint
+          ? { left: paid, least: paid }
+          : await saleOf(now, { key: zeroHash, token, amount: paid }, slippage);
+      const { ranked, of } = await offersFor(now, sale.left, wish);
+      const [best] = ranked;
+      if (!best) return null;
+      const { fee } = of(best.bridge);
+      if (fee >= sale.least) throw new FeesTooHighError();
+      return {
+        bridge: best.bridge,
+        arrives: scaledOffer(best, sale.left - fee, sale.left).arrives,
+        least: scaledOffer(best, sale.least - fee, sale.left).least,
+        seconds: best.seconds === null ? null : best.seconds + BEFORE_BRIDGE_SECONDS,
+      };
+    },
+
+    leave: async ({ token: name, amount, agreed, slippage, to }, progress, relay) => {
+      if (!relay) throw new NotPossibleError('No relayer on Solana carries this right now.');
+      // Nothing leaves the balance as long as nobody is there to take it on from the key.
+      await payerNow();
+      const crossing = newCrossing({
+        ...{ contract: at.accounts, toChain: to.chain, takeToken: to.take },
+        ...(to.receiver && { receiver: to.receiver }),
+      });
+      const { secret, key } = crossingSolanaKey(keys.spending, crossing.salt, 'departure');
+      const arrival = pad(
+        crossingAccount(at.accounts, keys.spending, crossing.salt, 'arrival').toLowerCase() as Hex,
+      );
+      const token = coin(name);
+      const done = { ...(await withdraw({ token: name, amount, crossing, key }, progress, relay)) };
+      try {
+        progress('Crossing');
+        await waitFor(key, token);
+        if (token.mint !== usdc.mint) await sell(key, secret, token, slippage);
+        const { arrives, least, seconds } = await order(
+          ...([key, secret] as const),
+          { toChain: to.chain, take: to.take, takeDecimals: to.takeDecimals },
+          { arrival, receiver: to.receiver ?? arrival },
+          minOutFor(agreed.least, slippage),
+        );
+        return { ...done, crossing, arrives, least, seconds };
+      } catch {
+        // The money waits at its key, and whoever follows the crossing brings it back from there.
+        return { ...done, crossing, arrives: agreed.arrives, least: agreed.least, seconds: null };
+      }
+    },
+
+    putIn: ({ owner, salt, side, held: { token: mint } }, progress) =>
+      again(async (leastFee) => {
+        const { secret, key } = crossingSolanaKey(owner, salt, side);
+        const token = coinAt(mint);
+        const [now, held] = await Promise.all([around(), heldBy(key, token)]);
+        const { amount, made } = await entry(now, token, held, leastFee);
+        const tx = await deposit({ token: token.mint, amount }, progress);
+        const payload = hexToBytes(tx.data);
+        const accounts = transactAccounts(pool, key, decodePayload(payload), token.program);
+        let txHash: string | null = null;
+        await send(
+          now.payer,
+          secret,
+          made(key, transact(pool, accounts, payload)),
+          LIMITS.deposit,
+          async () => (txHash = await landed(tx)) !== null,
+        );
+        return { txHash: txHash!, amount: amount - tx.fees.moorFee };
+      }),
+
+    left: async (token, held) => {
+      const { amount } = await entry(await around(), coinAt(token), held);
+      return amount - depositFeeOf(amount);
+    },
+  };
+}

@@ -3,6 +3,7 @@ import {
   fromBase58,
   type ListedPool,
   type SolanaAddress,
+  tokenAccountOf,
 } from '@moor/shielded/solana';
 import { LISTED_TOKENS } from '@moor/shielded/solana-tokens';
 import { bytesToHex, concatBytes, hexToBytes, zeroAddress } from 'viem';
@@ -282,6 +283,32 @@ describe('a pool too small for a trade', () => {
   });
 });
 
+describe('a sale of a one-time key', () => {
+  const KEY = fromBase58('HfNzvJ1CZhKRGg1uWGp9sPJQeJdNoxU1CmYeUYr1dFMs');
+  const own = (mint: SolanaAddress) => tokenAccountOf(KEY, mint, TOKEN_PROGRAM);
+  const WSOL = fromBase58('So11111111111111111111111111111111111111112');
+
+  it('is for the same price, out of its own accounts and signed by it', async () => {
+    const swaps = market();
+    await swaps.look(zeroAddress, USDC);
+    const sale = swaps.sell(zeroAddress, USDC, 10n ** 9n, { key: KEY })!;
+    expect(sale.out).toBe(swaps.best(zeroAddress, USDC, 10n ** 9n)!.out);
+    expect(sale.middle).toBeUndefined();
+    const { accounts } = sale.call;
+    expect(accounts.filter((a) => a.signer).map((a) => a.address)).toEqual([KEY]);
+    expect(accounts.map((a) => a.address)).toEqual(expect.arrayContaining([own(WSOL), own(USDC)]));
+    expect(accounts.map((a) => a.address)).not.toContain(pool.scratchIn);
+  });
+
+  it('goes through a coin in between without an account of the relayer’s for it', async () => {
+    const swaps = market();
+    await swaps.look(zeroAddress, RAY);
+    const sale = swaps.sell(zeroAddress, RAY, 10n ** 9n, { key: KEY })!;
+    expect(sale.middle).toBe(USDC);
+    expect(sale.call.accounts.map((a) => a.address)).toContain(own(USDC));
+  });
+});
+
 describe('swaps with play money', () => {
   it('go through the exchange, at the price it always has', async () => {
     const program = fromBase58('HfNzvJ1CZhKRGg1uWGp9sPJQeJdNoxU1CmYeUYr1dFMs');
@@ -290,5 +317,9 @@ describe('swaps with play money', () => {
     expect(swaps.best(zeroAddress, USDC, 10n ** 9n)).toMatchObject({ out: 60_000_000n, via: [] });
     expect(swaps.best(USDC, zeroAddress, 60_000_000n)!.out).toBe(10n ** 9n);
     expect(swaps.best(zeroAddress, USDC, 10n ** 9n)!.call.program).toBe(program);
+    const key = QUIET;
+    const sale = swaps.sell(zeroAddress, USDC, 10n ** 9n, { key })!;
+    expect(sale.out).toBe(60_000_000n);
+    expect(sale.call.accounts[0]).toMatchObject({ address: key, signer: true });
   });
 });

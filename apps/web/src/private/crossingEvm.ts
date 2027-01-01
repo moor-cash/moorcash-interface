@@ -21,17 +21,17 @@ import type { Address, Hex, PublicClient } from 'viem';
 
 import { bridgePrices } from '../lib/bridgePrices';
 import type { ChainId } from '../lib/market';
-import type { CrossingsAt } from '../lib/poolChains';
+import type { CrossingsAt } from '../lib/crossingsAt';
 import { fromUnits } from '../lib/units';
-import { crossingPrices } from './crossingPrice';
+import { crossingPrices, type PricedCrossing } from './crossingPrice';
 import { CROSSING_GAS, crossingSide } from './crossingSide';
-import type { CrossingEngine } from './crossings';
+import type { CrossingEngine, CrossingPrice } from './crossings';
 import { priceSale } from './feeRoute';
 import { feeForGas } from './gasShare';
 import type { LocalRelay, LocalToken, Progress } from './localPool';
 import type { PaymentPlan } from './paymentPlan';
 import type { RunOne, Sent, Way } from './paymentSteps';
-import { NotPossibleError } from './refusals';
+import { FeesTooHighError, NotPossibleError } from './refusals';
 import type { Route } from './route';
 import { settledOrders } from './solanaOrders';
 
@@ -69,6 +69,8 @@ const word = (address: Address): Hex => pad(address.toLowerCase() as Hex);
 const LEAST_WORTH = 0.05;
 /** Money that has arrived is brought in without another question, as long as the fee has not run away since. */
 const MOST_FEE_RISE = 2;
+
+const isPriced = (price: CrossingPrice): price is PricedCrossing => 'wish' in price;
 
 /** An EVM chain's part in the swaps between chains: the engine `crossings` runs, and the price of leaving from here. */
 export function evmCrossings<Wallet>({
@@ -112,7 +114,7 @@ export function evmCrossings<Wallet>({
   decimalsOf: (token: LocalToken) => number;
   listRelayers: () => readonly RelayerListing[];
   paying: Paying<Wallet>;
-}) {
+}): CrossingEngine {
   const sideNow = async () => {
     const venue: AccountVenue = { wrappedNative, router: await router() };
     return crossingSide({
@@ -138,7 +140,7 @@ export function evmCrossings<Wallet>({
       Promise.resolve(newFee <= previousFee * MOST_FEE_RISE),
   });
 
-  const engine: CrossingEngine = {
+  return {
     ...{ id, chain: chainId, owner: keys.spending, door: evmDoor(read) },
     returns: [zeroHash, word(wrappedNative), word(at.stable)],
     settled: settledOrders(keys),
@@ -158,7 +160,12 @@ export function evmCrossings<Wallet>({
             }
           : [],
       ),
+    quote: async ({ token, amount, ...to }, published) => {
+      const fee = feeForGas(published, CROSSING_GAS.leave);
+      return (await sideNow()).quote({ ...to, token: tokenAddress(token), entered: amount, fee });
+    },
     leave: async ({ token, amount, agreed, slippage, to }, progress, relay) => {
+      if (!isPriced(agreed)) throw new Error('This price is for leaving from another chain.');
       const way = wayOf(relay);
       const fee = firstFee(relay);
       const side = await sideNow();
@@ -205,32 +212,8 @@ export function evmCrossings<Wallet>({
         if (!priced) throw new NotPossibleError('No pool sells this token for the fees right now');
         costs = priced.sold;
       }
-      if (costs >= amount) throw new NotPossibleError('The fees are more than that');
+      if (costs >= amount) throw new FeesTooHighError();
       return amount - costs - depositFeeOf(amount - costs);
-    },
-  };
-
-  return {
-    engine,
-    /** What leaving with `amount` brings at the other end, before it is put into a private balance there. */
-    quote: async (
-      {
-        token,
-        amount,
-        ...to
-      }: {
-        token: LocalToken;
-        amount: bigint;
-        toChain: number;
-        take: Hex;
-        takeDecimals: number;
-        slippage: number;
-      },
-      /** What the relayer that goes first asks for one of its ordinary transactions. */
-      published: bigint,
-    ) => {
-      const fee = feeForGas(published, CROSSING_GAS.leave);
-      return (await sideNow()).quote({ ...to, token: tokenAddress(token), entered: amount, fee });
     },
   };
 }

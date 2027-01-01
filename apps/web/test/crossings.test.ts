@@ -5,11 +5,12 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import { crossings } from '../src/private/crossings';
 import type { CrossingEngine, CrossingSwap } from '../src/private/crossings';
-import { NotPossibleError } from '../src/private/refusals';
+import { FeesTooHighError, NotPossibleError } from '../src/private/refusals';
 
 const USDC = pad('0xdc');
 const NATIVE = zeroHash;
 const OWNER = { ask: 7n };
+const PRICE = { bridge: 'relay', least: 95n, seconds: 1 } as const;
 const account = (salt: Hex, side: string) =>
   pad(`0x${salt.slice(-4)}${side === 'arrival' ? 'aa' : 'dd'}`);
 
@@ -22,13 +23,19 @@ class Chain {
   balance: [Hex, bigint][] = [];
   marks = new Map<string, 'arrived' | 'back'>();
   refuses: Error | null = null;
+  /** So much of a coin that fetching it would cost more. */
+  tooLittle = 0n;
   silent = false;
+  prices = true;
   constructor(
     readonly id: 'base' | 'bnb',
     readonly number: number,
   ) {}
   give(to: Hex, token: Hex, amount: bigint) {
     this.held.set(`${to} ${token}`, amount);
+  }
+  age(seconds: number) {
+    this.noted = this.noted.map((n) => ({ ...n, time: n.time! - seconds }));
   }
   engine(
     leave: CrossingEngine['leave'] = () => Promise.reject(new Error('not from here')),
@@ -47,9 +54,12 @@ class Chain {
       },
       isWorth: (_, amount) => amount >= 10n,
       noted: () => this.noted,
+      quote: ({ amount }) =>
+        Promise.resolve(this.prices ? { ...PRICE, arrives: amount - 3n } : null),
       left: (_, amount) => Promise.resolve(amount - 1n),
       putIn: ({ salt, side, held: { token, amount } }) => {
         if (this.refuses) return Promise.reject(this.refuses);
+        if (amount <= this.tooLittle) return Promise.reject(new FeesTooHighError());
         const at = account(salt, side);
         this.held.delete(`${at} ${token}`);
         this.used.add(at);
@@ -147,6 +157,29 @@ describe('a swap to another chain', () => {
     ]);
   });
 
+  it('comes back without what the bridge added when fetching that costs more', async () => {
+    base.tooLittle = 15n;
+    bridge = (salt) => {
+      base.give(account(salt, 'departure'), USDC, 99n);
+      base.give(account(salt, 'departure'), NATIVE, 12n);
+    };
+    expect(await swap()).toMatchObject({ state: 'back', amount: 98n });
+    expect(await engine().open()).toEqual([]);
+  });
+
+  it('is left alone by another page while it may still be on its way out', async () => {
+    timing.waitMs = 40;
+    bridge = () => undefined;
+    await swap();
+    base.give(account(base.noted[0]!.crossing.salt, 'departure'), USDC, 99n);
+    const other = engine();
+    expect(await other.finish()).toEqual([]);
+    expect(await other.open()).toMatchObject([{ state: 'crossing' }]);
+    base.age(200);
+    expect(await other.open()).toMatchObject([{ state: 'returned' }]);
+    expect(await other.finish()).toMatchObject([{ end: 'back' }]);
+  });
+
   it('is left to go on when it takes longer, and finished later', async () => {
     timing.waitMs = 40;
     let arrive: () => void = () => undefined;
@@ -180,6 +213,25 @@ describe('a swap to another chain', () => {
   });
 });
 
+describe('what a swap to another chain brings', () => {
+  const wish = { from: 'base', to: 'bnb', token: 'USDC', amount: 100n, take: USDC } as const;
+  const ask = (more = {}) =>
+    engine().quote({ ...wish, takeDecimals: 6, slippage: 0.005, ...more }, 0n);
+
+  it('is what is left once it is in the private balance there', async () => {
+    expect(await ask()).toMatchObject({ gets: 96n, least: 94n, agreed: { arrives: 97n } });
+  });
+
+  it('is all that arrives at an address', async () => {
+    expect(await ask({ receiver: pad('0xb0b') })).toMatchObject({ gets: 97n, least: 95n });
+  });
+
+  it('is nothing when no bridge goes there', async () => {
+    base.prices = false;
+    expect(await ask()).toBeNull();
+  });
+});
+
 describe('a swap to an address', () => {
   const receiver = pad('0xb0b');
 
@@ -202,6 +254,7 @@ describe('a swap to an address', () => {
     timing.waitMs = 40;
     bridge = () => undefined;
     await swap({ receiver });
+    base.age(200);
     base.give(account(base.noted[0]!.crossing.salt, 'departure'), USDC, 99n);
     expect(await engine().finish()).toMatchObject([{ end: 'back' }]);
     expect(base.balance).toHaveLength(1);

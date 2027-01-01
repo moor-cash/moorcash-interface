@@ -30,12 +30,30 @@ export interface SolanaTrade {
   call: SwapRoute;
 }
 
+export interface SolanaSeller {
+  key: SolanaAddress;
+  /** The token program of what it sells. */
+  program?: SolanaAddress | null | undefined;
+}
+export interface SolanaSale {
+  out: bigint;
+  call: SwapRoute;
+  middle?: SolanaAddress;
+}
+
 /** Where a private balance on Solana trades. The coin goes by the zero address, as everywhere in the pool. */
 export interface SolanaMarket {
   /** Reads what a swap between two tokens can go through, unless that was just done. `now` is for the press. */
   look(from: SolanaAddress, to: SolanaAddress, now?: boolean): Promise<void>;
   /** The best of what was read last. Null when nothing there trades the two, or not that much. */
   best(from: SolanaAddress, to: SolanaAddress, amountIn: bigint): SolanaTrade | null;
+  /** The same for a one-time key that sells from its own accounts, and can open one for a coin in between. */
+  sell(
+    from: SolanaAddress,
+    to: SolanaAddress,
+    amountIn: bigint,
+    key: SolanaSeller,
+  ): SolanaSale | null;
   /** Whether anything there trades the two at all. */
   joins(from: SolanaAddress, to: SolanaAddress): boolean;
 }
@@ -185,6 +203,23 @@ export function raydiumMarket({
         call: route.build({ authority, source, target }, middle ? between.get(middle) : undefined),
       };
     },
+    sell(from, to, amountIn, { key, program }) {
+      const known = seen.get([from, to].sort().join());
+      if (!known || from === to || amountIn <= 0n) return null;
+      const [mintIn, mintOut] = [mintOf(from), mintOf(to)];
+      const through = [WRAPPED_SOL, usdc.mint].filter((m) => m !== mintIn && m !== mintOut);
+      const route = bestRoute(known.pools, { mintIn, mintOut, amountIn, through });
+      if (!route) return null;
+      const { middle, out } = route;
+      const own = (mint: SolanaAddress, of = TOKEN_PROGRAM) => tokenAccountOf(key, mint, of);
+      const held = {
+        authority: key,
+        source: own(mintIn, program ?? TOKEN_PROGRAM),
+        target: own(mintOut),
+      };
+      const call = route.build(held, middle ? own(middle) : undefined);
+      return { out, call, ...(middle && { middle }) };
+    },
     joins(from, to) {
       const known = seen.get([from, to].sort().join());
       if (!known) return false;
@@ -210,31 +245,45 @@ export function playMarket(
   });
   const joins = (from: SolanaAddress, to: SolanaAddress) =>
     (from === zeroAddress && to === usdc) || (from === usdc && to === zeroAddress);
+  const exchange = (
+    [from, to]: readonly [SolanaAddress, SolanaAddress],
+    amountIn: bigint,
+    [authority, source, target]: readonly [SolanaAddress, SolanaAddress, SolanaAddress],
+  ) => {
+    if (!joins(from, to) || amountIn <= 0n) return null;
+    const sells = from === zeroAddress;
+    const out = sells ? (amountIn * dollars) / sol : (amountIn * sol) / dollars;
+    const data = new DataView(new ArrayBuffer(17));
+    data.setUint8(0, 1);
+    data.setBigUint64(1, amountIn, true);
+    data.setBigUint64(9, out, true);
+    const call: SwapRoute = {
+      program,
+      accounts: [
+        { address: authority, writable: false, signer: true },
+        plain(source, true),
+        plain(target, true),
+        plain(tokenAccountOf(desk, mintOf(from), TOKEN_PROGRAM), true),
+        plain(tokenAccountOf(desk, mintOf(to), TOKEN_PROGRAM), true),
+        plain(desk),
+        plain(TOKEN_PROGRAM),
+      ],
+      data: new Uint8Array(data.buffer),
+    };
+    return { out, call };
+  };
   return {
     look: () => Promise.resolve(),
     joins,
     best(from, to, amountIn) {
-      if (!joins(from, to) || amountIn <= 0n) return null;
-      const sells = from === zeroAddress;
-      const out = sells ? (amountIn * dollars) / sol : (amountIn * sol) / dollars;
-      const data = new DataView(new ArrayBuffer(17));
-      data.setUint8(0, 1);
-      data.setBigUint64(1, amountIn, true);
-      data.setBigUint64(9, out, true);
-      const call: SwapRoute = {
-        program,
-        accounts: [
-          { address: pool.scratch, writable: false, signer: true },
-          plain(pool.scratchIn, true),
-          plain(pool.scratchOut, true),
-          plain(tokenAccountOf(desk, mintOf(from), TOKEN_PROGRAM), true),
-          plain(tokenAccountOf(desk, mintOf(to), TOKEN_PROGRAM), true),
-          plain(desk),
-          plain(TOKEN_PROGRAM),
-        ],
-        data: new Uint8Array(data.buffer),
-      };
-      return { out, atRest: out, via: [], call };
+      const found = exchange([from, to], amountIn, [pool.scratch, pool.scratchIn, pool.scratchOut]);
+      return found && { ...found, atRest: found.out, via: [] };
     },
+    sell: (from, to, amountIn, { key }) =>
+      exchange([from, to], amountIn, [
+        key,
+        tokenAccountOf(key, mintOf(from), TOKEN_PROGRAM),
+        tokenAccountOf(key, mintOf(to), TOKEN_PROGRAM),
+      ]),
   };
 }
