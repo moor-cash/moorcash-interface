@@ -60,7 +60,7 @@ export { BRIDGES, BridgeRefusal, SOLANA_CHAIN, evmAddress, priceAsk } from './as
 export type { BridgeAsk, BridgeName, BridgeOffer, BridgeQuestion, BridgeSpend } from './ask';
 export { cheapestFirst, leftOf, scaledOffer, takeCheapest } from './choose';
 export type { BridgeCosts, RankedOffer } from './choose';
-export { BRIDGE_SOURCES, bridgeInstructions } from './solana';
+export { BRIDGE_SOURCES, bridgeInstructions, solanaEnds } from './solana';
 export type { SolanaOrderOptions } from './solana';
 export { bridgeEnds } from './ends';
 export type { BridgeEnds, BridgeLogs } from './ends';

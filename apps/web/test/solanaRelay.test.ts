@@ -1,5 +1,5 @@
 import { fromBase58, SYSTEM_PROGRAM } from '@moor/shielded/solana';
-import { zeroAddress } from 'viem';
+import { bytesToHex, zeroAddress } from 'viem';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { refusalText } from '../src/private/solanaErrors';
@@ -113,6 +113,28 @@ describe('talking to a relayer on Solana', () => {
     answers({ error: { code: 'fee_too_low', message: 'more', requiredFee: '1750' } }, 422);
     const refused = await relay.sponsor(Uint8Array.of(1)).catch((e: unknown) => e);
     expect(refused).toMatchObject({ code: 'fee_too_low', requiredFee: 1_750n });
+  });
+
+  it('borrows a nonce for a swap and leaves a transaction that waits for its money', async () => {
+    const [nonce, job] = ['9xQeWvG816bUx9EPjHmaT23yvVM2ZWbrrpZb9PusVFin', '5f0c'];
+    let asked = answers({ nonce, value: USDC });
+    const lent = await relay.lend({ from: 8453, job });
+    expect(asked.mock.calls[0]![0]).toBe('https://relay.example/v1/solana/nonce');
+    expect(JSON.parse(asked.mock.calls[0]![1]!.body as string)).toEqual({ from: 8453, job });
+    expect(lent.nonce).toBe(fromBase58(nonce));
+    expect(bytesToHex(lent.value)).toBe(fromBase58(USDC));
+
+    const id = 'c'.repeat(32);
+    asked = answers({ id, status: 'waiting' });
+    const waitsFor = { account: fromBase58(RELAYER), amount: 50n };
+    expect(await relay.keep(Uint8Array.of(1, 2, 255), lent.nonce, waitsFor)).toBe(id);
+    expect(JSON.parse(asked.mock.calls[0]![1]!.body as string)).toEqual({
+      ...{ transaction: 'AQL/', nonce, waitsFor: { account: RELAYER, amount: '50' } },
+    });
+    expect(await relay.job(id)).toEqual({ id, status: 'waiting' });
+
+    answers({ nonce: 'nothing' });
+    await expect(relay.lend({ job })).rejects.toThrow();
   });
 
   it('says nothing about who asks', async () => {

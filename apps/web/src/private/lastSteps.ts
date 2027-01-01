@@ -13,12 +13,14 @@ export interface Coming {
   amounts: readonly bigint[];
 }
 
-/** Where the money of a swap can end, and the relayer that sent its first transaction. */
-export type Handed = BridgeEnds & { by: { relayer: string; job: string } };
+/** Where the money of a swap can end, and who sent it to the bridge: the relayer, its chain, and its name for it. */
+export type Handed = BridgeEnds & { by: { chain: number; relayer: string; job: string } };
 
 /** Signs the steps for what comes to one account and leaves them with the relayer. Every round is for a higher fee. */
 export type LeaveSteps = (round: number) => Promise<KeptStep[]>;
 
+/** What was signed for money on its way can run as long as anything may still come or come back. */
+export const WAITS_SECONDS = 7n * 24n * 3_600n;
 /** The fee of now, and two above it in case the network gets dearer before the money comes. */
 const ROUNDS = 3;
 /** The page may be closed once the relayer has the steps of the rounds up to this one. Gas often rises a little. */

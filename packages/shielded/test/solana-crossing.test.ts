@@ -9,11 +9,14 @@ import {
   TOKEN_PROGRAM,
   WRAPPED_SOL,
   accountKeys,
+  advanceNonce,
   depositInstructions,
   fromBase58,
+  keptTransaction,
   messageOf,
   orderInstructions,
   payersCost,
+  readMessage,
   saleInstructions,
   sponsoredTransaction,
   tokenAccountOf,
@@ -80,6 +83,25 @@ describe('a transaction of a one-time key on Solana', () => {
     expect(() => sponsoredTransaction({ ...params, secret: new Uint8Array(32).fill(8) })).toThrow(
       'key',
     );
+  });
+
+  it('stays good until the payer sends it when it goes by a nonce of the payer', () => {
+    const nonce = { nonce: COIN, value: new Uint8Array(32).fill(5) };
+    const { blockhash: _, ...rest } = params;
+    const transaction = keptTransaction({ ...rest, nonce });
+    const message = readMessage(messageOf(transaction));
+    expect(message.signers).toEqual([PAYER, KEY]);
+    expect(message.blockhash).toEqual(nonce.value);
+    // The network looks for it in the first place only. The small format has its limits there.
+    expect(transaction[0]).toBe(0x81);
+    const [first, ...others] = message.instructions;
+    expect(first!.data).toEqual(advanceNonce(COIN, PAYER).data);
+    expect(first!.accounts.map((a) => a.address)[0]).toBe(COIN);
+    expect(others).toHaveLength(instructions.length);
+    const signature = transaction.slice(-64);
+    expect(ed25519.verify(signature, messageOf(transaction), KEY.slice(2))).toBe(true);
+    const stranger = new Uint8Array(32).fill(8);
+    expect(() => keptTransaction({ ...rest, nonce, secret: stranger })).toThrow('key');
   });
 });
 
@@ -165,6 +187,16 @@ describe('a deposit of a key', () => {
     expect([u64At(rest!, 4), rest!.accounts[1]!.address]).toEqual([1_000_000n, PAYER]);
     expect(move(close!)[0]).toBe('close');
     expect(signedByPayer(all)).toEqual([loan]);
+  });
+
+  it('leaves the account when more than that may have come', () => {
+    const params = {
+      ...{ key: KEY, payer: PAYER, token: usdc, held: 1_000_000n, fee: 30_000n },
+      ...{ lent: 3_000_000n, spent: 3_000_000n, deposit },
+    };
+    const closed = depositInstructions(params);
+    expect(move(closed.at(-1)!)[0]).toBe('close');
+    expect(depositInstructions({ ...params, mayHoldMore: true })).toEqual(closed.slice(0, -1));
   });
 
   it('opens the vault of a token the Pool never had before it goes in', () => {

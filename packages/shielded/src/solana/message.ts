@@ -233,7 +233,7 @@ export function largeMessage({
   );
 }
 
-const isLarge = (message: Uint8Array) => message[0] === V1_PREFIX;
+export const isLarge = (message: Uint8Array) => message[0] === V1_PREFIX;
 
 /** A signed transaction as nodes take it: the format of the two puts the signatures at opposite ends. */
 export function signedTransaction(

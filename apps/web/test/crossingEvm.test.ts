@@ -160,11 +160,11 @@ describe('what an arrival leaves', () => {
 
 describe('money on its way', () => {
   const fee = feeForGas(PUBLISHED, CROSSING_GAS.putIn);
-  const leave = (amount: bigint, tail = '02') =>
+  const leave = (amount: bigint, tail = '02', chain = 8453) =>
     engine().waiting!({
       ...{ owner: keys.spending, salt: SALT, side: 'arrival' },
       coins: [{ token: zeroHash, amounts: [amount] }],
-      by: { relayer: at(tail).toLowerCase(), job: '5f0c' },
+      by: { chain, relayer: at(tail).toLowerCase(), job: '5f0c' },
     });
   let asked: { url: string; body: { waitsFor: unknown; run: unknown } | null }[];
   let answer: unknown;
@@ -206,6 +206,31 @@ describe('money on its way', () => {
     await expect(leave(fee)(0)).rejects.toThrow(/fees are more/);
     expect(asked).toEqual([]);
     expect(await leave(fee * 2n)(2)).toEqual([]);
+  });
+
+  it('from Solana is left with the first relayer whose operator sent it there', async () => {
+    const refusal = {
+      error: { code: 'unsupported_transaction', reason: 'no_departure', message: '' },
+    };
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+      asked.push({ url, body: JSON.parse(init?.body as string) as (typeof asked)[0]['body'] });
+      return Promise.resolve(
+        url.includes('01.example')
+          ? Response.json(refusal, { status: 422 })
+          : Response.json({ id: '77aa', status: 'waiting' }),
+      );
+    });
+    const round = leave(ETH, 'ff', 101);
+    expect(await round(0)).toHaveLength(1);
+    expect(await round(1)).toHaveLength(1);
+    const waitsFor = { from: 101, job: '5f0c', amount: String(ETH) };
+    expect(asked).toMatchObject([
+      { url: 'https://01.example/v1/relay', body: { waitsFor } },
+      { url: 'https://02.example/v1/relay', body: { waitsFor } },
+      { url: 'https://02.example/v1/relay', body: { waitsFor } },
+    ]);
+    relayers = [relayer('01')];
+    await expect(leave(ETH, 'ff', 101)(0)).rejects.toThrow(/No relayer/);
   });
 
   it('is known to have come in once the scan found its deposit', () => {

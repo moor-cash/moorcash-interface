@@ -28,6 +28,7 @@ import { privateKeyToAddress } from 'viem/accounts';
 import { minOutFor } from '../lib/split';
 import type { CrossingPrices, CrossingWish, PricedCrossing, TakenCrossing } from './crossingPrice';
 import { priceSale, salePath } from './feeRoute';
+import { WAITS_SECONDS } from './lastSteps';
 import { FeesTooHighError, NotPossibleError } from './refusals';
 import type { Route } from './route';
 
@@ -39,9 +40,6 @@ import type { Route } from './route';
 export const CROSSING_GAS = { leave: 2_050_000n, putIn: 1_850_000n };
 /** A price older than this is asked for again before its order is signed. */
 const FRESH_MS = 15_000;
-
-/** What was signed for money on its way can run as long as anything may still come or come back. */
-const WAITS_SECONDS = 7n * 24n * 3_600n;
 
 /** What sends an account's order: a relayer, or the connected wallet, which is paid nothing. */
 type Sender = { address: Address };

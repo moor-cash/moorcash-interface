@@ -1,15 +1,17 @@
 import {
   TOKEN_ACCOUNT_BYTES,
+  keptTransaction,
   payersCost,
   sponsoredTransaction,
   type Instruction,
+  type Nonce,
   type SolanaAddress,
   type SolanaRpc,
 } from '@moor/shielded/solana';
 
 import type { SolanaRelayer } from '../lib/solanaRelayers';
 import { NotPossibleError } from './refusals';
-import { SolanaRelayError, type SolanaJob, type SolanaSponsor } from './solanaRelay';
+import { SolanaRelayError, type SolanaJob, type SolanaSponsor, type WaitsFor } from './solanaRelay';
 
 /**
  * A one-time key has no SOL. A relayer pays the network for it and takes its fee out of the same transaction, so what the
@@ -47,15 +49,19 @@ export function solanaSponsorship({
   settleMs?: number;
 }) {
   const wait = () => new Promise((resolve) => setTimeout(resolve, pollMs));
+  /** Those that pay for keys, the one to ask first at the front. */
+  const all = async (): Promise<Payer[]> => {
+    const found = (await payers()).filter((r): r is Payer => r.sponsor !== null);
+    if (found.length === 0)
+      throw new NotPossibleError('No relayer on Solana carries this right now.');
+    return found;
+  };
 
   return {
     wait,
     landedMs,
-    payer: async (): Promise<Payer> => {
-      const found = (await payers()).find((r): r is Payer => r.sponsor !== null);
-      if (!found) throw new NotPossibleError('No relayer on Solana carries this right now.');
-      return found;
-    },
+    all,
+    payer: async (): Promise<Payer> => (await all())[0]!,
     rents: async (): Promise<Rents> => {
       const [empty, account] = await Promise.all([rpc.rent(0), rpc.rent(TOKEN_ACCOUNT_BYTES)]);
       const each = (account - empty) / BigInt(TOKEN_ACCOUNT_BYTES);
@@ -85,7 +91,7 @@ export function solanaSponsorship({
     },
     /**
      * Has the relayer send a key's transaction, and waits for the chain to show that it is through. What the relayer says
-     * only tells when to stop waiting.
+     * only tells when to stop waiting. Returns the relayer's name for it.
      */
     send: async (
       { relay, address, sponsor: { priorityFee } }: Payer,
@@ -93,7 +99,7 @@ export function solanaSponsorship({
       instructions: readonly Instruction[],
       limits: Limits,
       isThrough: () => Promise<boolean>,
-    ): Promise<void> => {
+    ): Promise<string | null> => {
       const { blockhash } = await rpc.blockhash();
       const transaction = sponsoredTransaction({
         ...{ secret, payer: address, instructions, blockhash, limits: { ...limits, priorityFee } },
@@ -111,7 +117,7 @@ export function solanaSponsorship({
         if (isOver) until = Math.min(until, Date.now() + settleMs);
         do {
           const isLooking = job?.status !== 'sending' || round % LOOK_EVERY === 0;
-          if (isLooking && (await isThrough().catch(() => false))) return;
+          if (isLooking && (await isThrough().catch(() => false))) return job?.id ?? null;
           if (Date.now() >= until)
             throw new SolanaRelayError('not_landed', 'it is not on chain', job?.reason);
           await wait();
@@ -119,6 +125,21 @@ export function solanaSponsorship({
         job = await ask(job);
       }
     },
+    /** Leaves a key's transaction with the relayer that lent the nonce, until its money is there. */
+    keep: (
+      { relay, address, sponsor: { priorityFee } }: Payer,
+      secret: Uint8Array,
+      instructions: readonly Instruction[],
+      limits: Limits,
+      nonce: Nonce,
+      waitsFor: WaitsFor,
+    ): Promise<string> =>
+      relay.keep(
+        keptTransaction({
+          ...{ secret, nonce, payer: address, instructions, limits: { ...limits, priorityFee } },
+        }),
+        ...([nonce.nonce, waitsFor] as const),
+      ),
     /** Tries again with what the relayer now asks, or as the world is a moment later. */
     again: async <T>(attempt: (leastFee: bigint) => Promise<T>): Promise<T> => {
       let leastFee = 0n;

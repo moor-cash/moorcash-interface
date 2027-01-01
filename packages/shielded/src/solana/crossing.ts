@@ -12,6 +12,7 @@ import {
 import type { SolanaAddress } from './address';
 import { concatBytes, u64, u8 } from './layout';
 import {
+  isLarge,
   LEGACY_TRANSACTION_BYTES,
   accountKeys,
   largeMessage,
@@ -20,6 +21,8 @@ import {
   transactionBytes,
 } from './message';
 import type { Instruction, MessageParams } from './message';
+import { advanceNonce } from './nonce';
+import type { Nonce } from './nonce';
 import type { SwapRoute } from './payload';
 import { createTokenAccount, transferSol } from './tokens';
 
@@ -165,6 +168,7 @@ export function depositInstructions({
   spent,
   before = [],
   deposit,
+  mayHoldMore = false,
 }: KeyPays & {
   token: KeyToken;
   held: bigint;
@@ -175,6 +179,8 @@ export function depositInstructions({
   before?: readonly Instruction[];
   /** For all the key holds less the fee, and for SOL less the accounts too. */
   deposit: Instruction;
+  /** Set when `held` is the least there will be. An account with anything left in it cannot be closed. */
+  mayHoldMore?: boolean;
 }): Instruction[] {
   assertLeft(held, fee);
   const sol = isSol(token);
@@ -186,7 +192,7 @@ export function depositInstructions({
     ...before,
     deposit,
     ...(rest > 0n ? [transferSol(key, payer, rest)] : []),
-    ...(sol ? [] : closeAccount(key, payer, token)),
+    ...(sol || mayHoldMore ? [] : closeAccount(key, payer, token)),
   ];
 }
 
@@ -234,11 +240,28 @@ export function sponsoredTransaction({
   ...params
 }: MessageParams & { secret: Uint8Array }): Uint8Array {
   const small = legacyMessage(params);
-  const message =
-    transactionBytes(small) <= LEGACY_TRANSACTION_BYTES ? small : largeMessage(params);
+  const fits = transactionBytes(small) <= LEGACY_TRANSACTION_BYTES;
+  return signedByKey(fits ? small : largeMessage(params), secret);
+}
+
+/**
+ * The same, good until the payer sends it: it names the value of a nonce account of the payer's, and no recent block.
+ * Always in the large format. The small one has its limits among the instructions, before the one that has to be first.
+ */
+export function keptTransaction({
+  secret,
+  nonce: { nonce, value },
+  ...params
+}: Omit<MessageParams, 'blockhash'> & { secret: Uint8Array; nonce: Nonce }): Uint8Array {
+  const instructions = [advanceNonce(nonce, params.payer), ...params.instructions];
+  return signedByKey(largeMessage({ ...params, instructions, blockhash: value }), secret);
+}
+
+function signedByKey(message: Uint8Array, secret: Uint8Array): Uint8Array {
   const unsigned = signedTransaction(message, [EMPTY_SIGNATURE, EMPTY_SIGNATURE]);
   const key = toHex(ed25519.getPublicKey(secret));
-  const signers = message === small ? message[0] : message[1];
+  // A large message counts its signers in its second byte.
+  const signers = isLarge(message) ? message[1] : message[0];
   if (signers !== 2 || accountKeys(unsigned)[1] !== key) {
     throw new Error('the transaction is signed by its key and its payer, and by nobody else');
   }

@@ -51,6 +51,7 @@ const pool = new PoolAccounts({
 });
 const rentOf = (bytes: number) => 329_600n + 2_575n * BigInt(bytes);
 const ACCOUNT = rentOf(165);
+const someone = (seed: number) => bytesToHex(new Uint8Array(32).fill(seed));
 const NO_TEXTS = Array.from({ length: 5 }, () => new Uint8Array(CIPHERTEXT_BYTES));
 const u64 = ({ data }: { data: Uint8Array }, at: number) =>
   new DataView(data.buffer, data.byteOffset).getBigUint64(at, true);
@@ -89,6 +90,7 @@ class Ledger {
     const { program, data, accounts } = instruction;
     const at = (i: number) => accounts[i]!.address;
     const tag = data[0];
+    if (program === SYSTEM_PROGRAM && tag === 4) return 'nonce';
     if (program === SYSTEM_PROGRAM) {
       this.add(this.sol, at(0), -u64(instruction, 4));
       // SOL sent to a token account is the coin once it is counted.
@@ -166,6 +168,11 @@ let answers: Record<string, unknown>;
 let withoutVault: Set<SolanaAddress>;
 let sponsor: SolanaRelayer['sponsor'];
 let withdrawn: NotedCrossing[];
+/** What the relayer lent nonces for, what it keeps, and how long its deposits are good. */
+let lentFor: object[];
+let kept: { transaction: Uint8Array; nonce: SolanaAddress; waitsFor: object }[];
+let validFor: (bigint | undefined)[];
+let status: 'waiting' | 'landed';
 const inAnHour = <T>(answer: T, was: string): T =>
   JSON.parse(
     JSON.stringify(answer).replaceAll(was, String(Math.floor(Date.now() / 1_000) + 3_600)),
@@ -182,7 +189,17 @@ const relay = {
     }
     return Promise.resolve({ id: 'a'.repeat(32), status: 'landed' as const });
   },
-  job: (id: string) => Promise.resolve({ id, status: 'landed' as const }),
+  job: (id: string) => Promise.resolve({ id, status }),
+  lend: (swap: object) => {
+    const refusal = refusals.shift();
+    if (refusal) return Promise.reject(refusal);
+    lentFor.push(swap);
+    return Promise.resolve({ nonce: someone(lentFor.length), value: new Uint8Array(32).fill(5) });
+  },
+  keep: (transaction: Uint8Array, nonce: SolanaAddress, waitsFor: object) => {
+    kept.push({ transaction, nonce, waitsFor });
+    return Promise.resolve('b'.repeat(31) + String(kept.length));
+  },
 };
 const rpc = {
   rent: (bytes: number) => Promise.resolve(rentOf(bytes)),
@@ -228,7 +245,8 @@ const engine = () =>
       return Promise.resolve({ txHash: 'withdrawal', relayer: null, proofSeconds: 1, proofs: 1 });
     },
     received: (_, amount) => amount - FEE,
-    deposit: ({ token, amount }) => {
+    deposit: ({ token, amount, validFor: seconds }) => {
+      validFor.push(seconds);
       const payload = encodePayload({
         ...{ proof: new Uint8Array(192), root: 1n, nullifiers: [1n, 2n, 3n] },
         ...{
@@ -269,6 +287,7 @@ beforeEach(() => {
   ledger.sol.set(RELAYER!, 10n ** 9n);
   ledger.coins.set(tokenAccountOf(RELAYER!, USDC), 0n);
   [refusals, transfers, withdrawn, withoutVault] = [[], [], [], new Set()];
+  [lentFor, kept, validFor, status] = [[], [], [], 'landed'];
   sponsor = { perSol: PER_SOL, priorityFee: 14_000n };
   answers = { mayan: inAnHour(mayan.answer, '1798794025'), debridge: debridge.answer };
   vi.stubGlobal('fetch', () =>
@@ -320,6 +339,18 @@ describe('leaving Solana for another chain', () => {
     expect(left.arrives).toBeGreaterThanOrEqual(agreed.arrives);
     expect(ledger.isEmpty(key)).toBe(true);
     expect(earned()).toBeGreaterThanOrEqual(0n);
+  });
+
+  it('says who sent it to the bridge, and where it can end', async () => {
+    const { left } = await swap('USDC', AMOUNT);
+    expect(left.ends).toMatchObject({
+      by: { chain: 101, relayer: RELAYER, job: 'a'.repeat(32) },
+      arrives: [left.least],
+      returns: [{ token: USDC }],
+    });
+    refusals = [new SolanaRelayError('unavailable', 'no')];
+    const { ends } = (await swap('USDC', AMOUNT)).left;
+    expect(ends).toBeDefined();
   });
 
   it('pays the address it was asked to, and names the own account there for what goes wrong', async () => {
@@ -427,6 +458,91 @@ describe('arriving on Solana', () => {
   it('says when it is less than the fees', async () => {
     await expect(arrive(USDC, 5_000n)).rejects.toThrow('fees');
     await expect(engine().left(zeroHash, 900_000n)).rejects.toThrow('fees');
+  });
+});
+
+describe('money on its way to Solana, left with a relayer', () => {
+  const SALT = pad('0x5a17');
+  const JOB = '5f'.repeat(16);
+  const WEEK = 7n * 24n * 3_600n;
+  const { key } = crossingSolanaKey(keys.spending, SALT, 'arrival');
+  const leave = (coins: { token: Hex; amounts: bigint[] }[], chain = 8453) =>
+    engine().waiting!({
+      ...{ owner: keys.spending, salt: SALT, side: 'arrival', coins },
+      by: { chain, relayer: '0x01', job: JOB },
+    });
+  const dollars = [{ token: USDC, amounts: [AMOUNT] }];
+  const arrives = (amount: bigint) => {
+    ledger.coins.set(tokenAccountOf(key, USDC), amount);
+  };
+
+  it('goes in by itself, all of it, for the fee of now with some room', async () => {
+    const [step, ...more] = await leave(dollars)(0);
+    expect(more).toEqual([]);
+    expect(lentFor).toEqual([{ from: 8453, job: JOB }]);
+    expect(validFor).toEqual([WEEK]);
+    expect(kept).toMatchObject([
+      { nonce: someone(1), waitsFor: { account: tokenAccountOf(key, USDC), amount: AMOUNT } },
+    ]);
+    arrives(AMOUNT);
+    ledger.run(kept[0]!.transaction);
+    expect(ledger.ran[0]!.join()).toBe('nonce,sol,pay,pool,close');
+    const [[, amount]] = ledger.pooled as [[SolanaAddress, bigint]];
+    expect(step).toMatchObject({ token: USDC, amount: amount - depositFeeOf(amount) });
+    expect(amount).toBe(AMOUNT - ledger.held(RELAYER!, USDC));
+    expect(ledger.isEmpty(key)).toBe(true);
+    const left = await engine().left(USDC, AMOUNT);
+    const now = AMOUNT - left - depositFeeOf(AMOUNT);
+    expect(Number(ledger.held(RELAYER!, USDC)) / Number(now)).toBeCloseTo(1.2, 1);
+  });
+
+  it('also goes in when more came than was waited for, and when the network got dearer', async () => {
+    const round = leave(dollars);
+    for (const n of [0, 1, 2]) await round(n);
+    expect(lentFor).toHaveLength(1);
+    expect(kept).toHaveLength(3);
+    const fees = kept.map(({ transaction }, n) => {
+      ledger = new Ledger();
+      ledger.sol.set(RELAYER!, 10n ** 9n);
+      ledger.coins.set(tokenAccountOf(RELAYER!, USDC), 0n);
+      arrives(AMOUNT + 1n);
+      if (n === 0) expect(() => ledger.run(transaction)).toThrow('full');
+      else ledger.run(transaction);
+      expect(ledger.held(key, USDC)).toBe(n === 0 ? AMOUNT + 1n : 1n);
+      return ledger.held(RELAYER!, USDC);
+    });
+    expect(fees[1]! > 2n * fees[2]!).toBe(true);
+    expect(await round(3)).toEqual([]);
+  });
+
+  it('is both coins of an order that is called back, each with a nonce of its own', async () => {
+    const coins = [...dollars, { token: zeroHash, amounts: [18_553_380n, 15_000_000n] }];
+    const round = leave(coins, 101);
+    for (const n of [0, 1, 2]) await round(n);
+    // The swap left here, so there is no other chain to ask.
+    expect(lentFor).toEqual([{ job: JOB }, { job: JOB }]);
+    const inSol = kept.filter(({ nonce }) => nonce === someone(2));
+    expect(inSol.map(({ waitsFor }) => waitsFor)).toEqual(
+      [18_553_380n, 15_000_000n, 15_000_000n].map((amount) => ({ account: key, amount })),
+    );
+    ledger.sol.set(key, 18_553_380n);
+    ledger.run(inSol[0]!.transaction);
+    expect(ledger.held(key, zeroAddress)).toBe(0n);
+  });
+
+  it('is through when the relayer says so', async () => {
+    const [step] = await leave(dollars)(0);
+    status = 'waiting';
+    expect(await step!.ran()).toBe(false);
+    status = 'landed';
+    expect(await step!.ran()).toBe(true);
+  });
+
+  it('stays with the page when no relayer waits for it or the fee takes it all', async () => {
+    refusals = [new SolanaRelayError('unsupported_transaction', 'no', 'no_departure')];
+    await expect(leave(dollars)(0)).rejects.toThrow(/No relayer/);
+    await expect(leave([{ token: USDC, amounts: [5_000n] }])(0)).rejects.toThrow(/fees/);
+    expect(kept).toEqual([]);
   });
 });
 

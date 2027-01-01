@@ -5,11 +5,12 @@ import {
   toBase58,
   type KeptRecord,
   type ListedPool,
+  type Nonce,
   type RouteAccount,
   type SolanaAddress,
   type TokenPrograms,
 } from '@moor/shielded/solana';
-import type { Hex } from 'viem';
+import { hexToBytes, type Hex } from 'viem';
 
 /** What a relayer asks, in the units of the token it is paid in. */
 export type SolanaFee = {
@@ -53,12 +54,17 @@ const MAX_MIDDLES = 4;
 
 export type SolanaJob = {
   id: string;
-  /** `unknown`: it may be on chain, and no node can tell. */
-  status: 'sending' | 'landed' | 'failed' | 'unknown';
+  /** `unknown`: it may be on chain, and no node can tell. `waiting`: its money is not there yet. */
+  status: 'waiting' | 'sending' | 'landed' | 'failed' | 'unknown';
   signature?: string;
   /** The program's own error number when the pool refused it, or a word of the relayer's. */
   reason?: string;
 };
+
+/** A swap whose first transaction the relayer sent, or the same operator's relayer on the chain it came `from`. */
+export type SentSwap = { from?: number; job: string };
+/** The account the money of a kept transaction comes to, and how much of it has to be there. */
+export type WaitsFor = { account: SolanaAddress; amount: bigint };
 
 export type SolanaEnvelope = { address: SolanaAddress; writer: SolanaAddress };
 
@@ -78,7 +84,7 @@ export class SolanaRelayError extends Error {
 
 const CODE = /^[a-z_]{1,40}$/;
 const REASON = /^(\d{1,10}|[a-z_]{1,40})$/;
-const STATUS: readonly unknown[] = ['sending', 'landed', 'failed', 'unknown'];
+const STATUS: readonly unknown[] = ['waiting', 'sending', 'landed', 'failed', 'unknown'];
 
 const TIMEOUT_MS = 10_000;
 /** The history is asked for from a round place, so nobody learns how far this visitor had read the last time. */
@@ -87,6 +93,7 @@ const HISTORY_STEP = 1_000;
 const WORTH_ASKING = 50;
 const MAX_PAGES = 4_000;
 
+const base64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));
 const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
 
@@ -258,7 +265,24 @@ export function solanaRelay(url: string, pool: SolanaAddress, chainId: number) {
       ),
     /** A one-time key's own transaction, which names this relayer as who pays. Posted again it has the same job. */
     sponsor: async (transaction: Uint8Array) =>
-      job(await ask('/sponsor', { transaction: btoa(String.fromCharCode(...transaction)) })),
+      job(await ask('/sponsor', { transaction: base64(transaction) })),
+    /** A nonce for what a key signs before its money is there. */
+    lend: async (swap: SentSwap): Promise<Nonce> => {
+      const answer = await ask('/nonce', swap);
+      if (!isObject(answer)) throw new SolanaRelayError('unavailable', 'no nonce');
+      const [nonce, value] = [answer.nonce, answer.value].map((v) => fromBase58(String(v)));
+      return { nonce: nonce!, value: hexToBytes(value!) };
+    },
+    /** Leaves such a transaction with the relayer, which sends it once the money is there. Returns its job. */
+    keep: async (transaction: Uint8Array, nonce: SolanaAddress, { account, amount }: WaitsFor) => {
+      const kept = job(
+        await ask('/sponsor', {
+          ...{ transaction: base64(transaction), nonce: toBase58(nonce) },
+          waitsFor: { account: toBase58(account), amount: String(amount) },
+        }),
+      );
+      return kept.id;
+    },
     job: async (id: string) => job(await ask(`/jobs/${id}`)),
     /** The pool's records between two leaves, where it saves asking a node for each of them or no node has them. */
     history: async (fromLeaf: number, toLeaf: number, isNeeded = false): Promise<KeptRecord[]> => {

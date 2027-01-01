@@ -1,6 +1,6 @@
 import { bigIntToBytesBE } from '@moor/circuits';
 import { sha256 } from '@noble/hashes/sha256';
-import { keccak256 } from 'viem';
+import { keccak256, zeroHash } from 'viem';
 
 import { concatBytes, fromHex } from '../bytes';
 import {
@@ -17,8 +17,9 @@ import { u16, u64, u8 } from '../solana/layout';
 import type { Instruction } from '../solana/message';
 import { TOKEN_ACCOUNT_BYTES, createTokenAccount, transferSol } from '../solana/tokens';
 import { SOLANA_CHAIN, isNative, rawAddress, refuse } from './ask';
-import type { BridgeAsk, BridgeName } from './ask';
+import type { BridgeAsk, BridgeName, BridgeOffer } from './ask';
 import { debridgeChain, debridgeTerms } from './debridge';
+import type { BridgeEnds } from './ends';
 import { mayanRandom, mayanTerms, mayanWormhole } from './mayan';
 import { relayOrder } from './relay';
 
@@ -287,4 +288,52 @@ export function bridgeInstructions(
     case 'lifi':
       return refuse('LI.FI carries nothing out of Solana that can be checked.');
   }
+}
+
+/** Where an order of Mayan names what it keeps: for calling the order off, and for bringing its money back. */
+const MAYAN_FEES_AT = 107;
+/**
+ * The SOL of deBridge's own accounts for an order, which goes to the key with the fixed part when the order is called
+ * back. So it was for orders in January 2027. Nobody promised it, so the fixed part alone is waited for as well.
+ */
+const DEBRIDGE_ACCOUNTS_BACK = 3_553_380n;
+
+/** What a key on Solana gets back when nobody fills its order, which `bridgeInstructions` wrote. */
+function returnsOf(
+  bridge: BridgeName,
+  { give: token, amount }: BridgeAsk,
+  order: readonly Instruction[],
+  fixed: bigint,
+): BridgeEnds['returns'] {
+  if (bridge === 'debridge')
+    return [
+      { token, amounts: [amount] },
+      { token: zeroHash, amounts: [fixed + DEBRIDGE_ACCOUNTS_BACK, fixed] },
+    ];
+  const placed = bridge === 'mayan' && order.find(({ program }) => program === MAYAN.program);
+  if (!placed) return [];
+  const view = new DataView(placed.data.buffer, placed.data.byteOffset + MAYAN_FEES_AT);
+  const [cancelFee, refundFee] = [view.getBigUint64(0, true), view.getBigUint64(8, true)];
+  const most = amount - refundFee;
+  const amounts = [most, most - cancelFee].filter((left) => left > 0n);
+  return amounts.length > 0 ? [{ token, amounts }] : [];
+}
+
+/** Where the money of an order that leaves Solana can end. */
+export function solanaEnds(
+  bridge: BridgeName,
+  {
+    ask,
+    order,
+    offer: { arrives, least, fixed },
+  }: {
+    ask: BridgeAsk;
+    order: readonly Instruction[];
+    offer: Pick<BridgeOffer, 'arrives' | 'least' | 'fixed'>;
+  },
+): BridgeEnds {
+  return {
+    arrives: arrives > least ? [arrives, least] : [least],
+    returns: returnsOf(bridge, ask, order, fixed),
+  };
 }

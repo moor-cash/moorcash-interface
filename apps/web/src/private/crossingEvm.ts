@@ -1,5 +1,6 @@
 import {
   NATIVE_FEE_KEY,
+  RelayError,
   crossingAccount,
   crossingKey,
   depositFeeOf,
@@ -16,7 +17,7 @@ import {
   type ShieldedKeys,
   type TransactionBuilder,
 } from '@moor/shielded';
-import { evmAddress } from '@moor/shielded/bridges';
+import { SOLANA_CHAIN, evmAddress } from '@moor/shielded/bridges';
 import type { AccountVenue } from '@moor/shielded/crossing-steps';
 import { isAddressEqual, pad, zeroAddress, zeroHash } from 'viem';
 import type { Address, Hex, PublicClient } from 'viem';
@@ -226,7 +227,7 @@ export function evmCrossings<Wallet>({
         .waitForTransactionReceipt({ hash: done.txHash as Hex, timeout: RECEIPT_WITHIN_MS })
         .then((receipt) => receipt.logs)
         .catch(() => []);
-      const by = { relayer: done.relayer, job };
+      const by = { chain: chainId, relayer: done.relayer, job };
       return { ...left, ends: { by, ...ends(logs) } };
     },
     readAgain: () => scanner.sync(),
@@ -238,28 +239,39 @@ export function evmCrossings<Wallet>({
     waiting: ({ owner, salt, side: end, coins, by }) => {
       const options = { allowHttp: true };
       const { secret } = crossingKey(owner, salt, end);
-      const prepare = async () => {
-        const relayer = listRelayers().find(
-          ({ address }) => address.toLowerCase() === by.relayer.toLowerCase(),
-        );
-        const published = relayer && publishedFee(relayer);
-        if (!published) throw new NotPossibleError('No relayer can wait for it');
-        const fee = feeForGas(published, CROSSING_GAS.putIn);
-        const sign = (await sideNow()).waiting({
-          ...{ secret, sender: relayer, fees: FEES_AHEAD.map((tenths) => (fee * tenths) / 10n) },
-          coins: coins.map(({ token, amounts }) => ({ token: evmAddress(token), amounts })),
-        });
-        return { relayer, sign };
-      };
-      let prepared: ReturnType<typeof prepare> | null = null;
-      return async (round) => {
-        const { relayer, sign } = await (prepared ??= prepare());
+      const isFromSolana = by.chain === SOLANA_CHAIN;
+      // The relayer that sent it there goes by another name here, so each of them is asked.
+      const among = listRelayers().filter(
+        (relayer) =>
+          publishedFee(relayer) > 0n &&
+          (isFromSolana || relayer.address.toLowerCase() === by.relayer.toLowerCase()),
+      );
+      const signers = among.map((relayer) => {
+        const fee = feeForGas(publishedFee(relayer), CROSSING_GAS.putIn);
+        let sign: ReturnType<ReturnType<typeof crossingSide>['waiting']> | null = null;
+        return {
+          relayer,
+          sign: async (round: number) => {
+            sign ??= (await sideNow()).waiting({
+              ...{
+                secret,
+                sender: relayer,
+                fees: FEES_AHEAD.map((tenths) => (fee * tenths) / 10n),
+              },
+              coins: coins.map(({ token, amounts }) => ({ token: evmAddress(token), amounts })),
+            });
+            return sign(round);
+          },
+        };
+      });
+      const leaveWith = async ({ relayer, sign }: (typeof signers)[number], round: number) => {
         const signed = await sign(round);
         if (round === 0 && signed.length === 0) throw new FeesTooHighError();
         return Promise.all(
           signed.map(async ({ token, needs, tx }) => {
             const { contract, data } = tx.run!;
-            const waitsFor = { job: by.job, token, amount: needs };
+            const swap = { job: by.job, ...(isFromSolana && { from: SOLANA_CHAIN }) };
+            const waitsFor = { ...swap, token, amount: needs };
             const id = await leaveStep(
               relayer,
               { chainId, run: { contract, data }, waitsFor },
@@ -271,6 +283,19 @@ export function evmCrossings<Wallet>({
             };
           }),
         );
+      };
+      return async (round) => {
+        for (;;) {
+          const [signer] = signers;
+          if (!signer) throw new NotPossibleError('No relayer can wait for it');
+          try {
+            return await leaveWith(signer, round);
+          } catch (e) {
+            // Once one has taken a step, the swap is known to it alone.
+            if (round > 0 || !(e instanceof RelayError)) throw e;
+            signers.shift();
+          }
+        }
       };
     },
     putIn: async ({ owner, salt, side: end, held }, progress) => {

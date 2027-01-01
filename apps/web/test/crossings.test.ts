@@ -166,7 +166,7 @@ describe('a swap whose last steps are with the relayer', () => {
   const CLOSE = 'On its way. You can close this page.';
   beforeEach(() => {
     ends = {
-      by: { relayer: '0x01', job: '5f' },
+      by: { chain: 8453, relayer: '0x01', job: '5f' },
       arrives: [97n, 95n],
       returns: [
         { token: USDC, amounts: [99n] },

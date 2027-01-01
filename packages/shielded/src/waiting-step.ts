@@ -14,6 +14,8 @@ export interface WaitingStep {
   waitsFor: {
     /** What the relayer called the swap's first transaction. */
     job: string;
+    /** Set when the swap left Solana, and the same operator's relayer there gave it that name. */
+    from?: number;
     /** `address(0)` is the native coin. */
     token: Address;
     amount: bigint;
