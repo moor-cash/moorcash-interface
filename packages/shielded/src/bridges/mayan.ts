@@ -81,6 +81,9 @@ export const mayanQuestion = (ask: BridgeAsk): BridgeQuestion => ({
   },
 });
 
+/** An order counts a token in at most eight decimals: one of its units, in the token's own smallest unit. */
+const unitOf = (decimals: number) => 10n ** BigInt(Math.max(decimals - MOST_DECIMALS, 0));
+
 /** The terms of an order Moor writes itself; `least` in the units the order carries. */
 export interface MayanTerms {
   least: bigint;
@@ -119,7 +122,7 @@ export function mayanTerms(ask: BridgeAsk, answer: unknown, asked = ask.amount):
   const id = quote.quoteId;
   if (!isHex(id) || size(id) !== 16) return refuse('Mayan gave no offer.');
 
-  const unit = 10n ** BigInt(Math.max(ask.takeDecimals - MOST_DECIMALS, 0));
+  const unit = unitOf(ask.takeDecimals);
   return {
     least: positive(String(((digits(quote.minAmountOutBaseUnits) / unit) * ask.amount) / asked)),
     unit,
@@ -140,9 +143,16 @@ export function mayanTerms(ask: BridgeAsk, answer: unknown, asked = ask.amount):
 export function mayanGivesBack(order: Hex, given: bigint, giveDecimals: number): bigint[] {
   const { args } = decodeFunctionData({ abi: swiftAbi, data: order });
   const { cancelFee, refundFee } = args[2];
-  const unit = 10n ** BigInt(Math.max(giveDecimals - MOST_DECIMALS, 0));
+  const unit = unitOf(giveDecimals);
   const most = given / unit - refundFee;
   return [most, most - cancelFee].filter((left) => left > 0n).map((left) => left * unit);
+}
+
+/** The least an order lets arrive when it placed `given`: its account raises what was written by the same share. */
+export function mayanLeast(order: Hex, given: bigint, takeDecimals: number): bigint {
+  const { args } = decodeFunctionData({ abi: swiftAbi, data: order });
+  const [, written, { minAmountOut }] = args;
+  return ((minAmountOut * given) / written) * unitOf(takeDecimals);
 }
 
 /** Sixteen bytes that name the offer to whoever fills the order, and sixteen that make the order like no other. */

@@ -3,7 +3,7 @@ import type { Hex, Log } from 'viem';
 
 import type { BridgeName } from './ask';
 import { DEBRIDGE_SOURCE } from './debridge';
-import { MAYAN_SWIFT, mayanGivesBack } from './mayan';
+import { MAYAN_SWIFT, mayanGivesBack, mayanLeast } from './mayan';
 
 /** Where the money of an order can end once the bridge has it. */
 export interface BridgeEnds {
@@ -48,17 +48,22 @@ function debridgeEnds(logs: BridgeLogs): BridgeEnds | null {
 export interface WrittenOrder {
   data: Hex;
   giveDecimals: number;
+  takeDecimals: number;
 }
 
-function mayanReturns(
+function mayanEnds(
   logs: BridgeLogs,
-  { data, giveDecimals }: WrittenOrder,
-): BridgeEnds['returns'] {
+  { data, giveDecimals, takeDecimals }: WrittenOrder,
+): BridgeEnds | null {
   const moved = parseEventLogs({ abi: erc20Abi, eventName: 'Transfer', logs: logs as Log[] });
   const paid = moved.find(({ args }) => isAddressEqual(args.to, MAYAN_SWIFT));
-  if (!paid) return [];
-  const amounts = mayanGivesBack(data, paid.args.value, giveDecimals);
-  return amounts.length > 0 ? [{ token: pad(paid.address), amounts }] : [];
+  if (!paid) return null;
+  const given = paid.args.value;
+  const amounts = mayanGivesBack(data, given, giveDecimals);
+  return {
+    arrives: [mayanLeast(data, given, takeDecimals)],
+    returns: amounts.length > 0 ? [{ token: pad(paid.address), amounts }] : [],
+  };
 }
 
 export function bridgeEnds(
@@ -70,10 +75,11 @@ export function bridgeEnds(
     order,
   }: { logs: BridgeLogs; arrives: bigint; least: bigint; order?: WrittenOrder },
 ): BridgeEnds {
-  const read = bridge === 'debridge' ? debridgeEnds(logs) : null;
-  if (read) return read;
-  return {
-    arrives: arrives > least ? [arrives, least] : [least],
-    returns: bridge === 'mayan' && order ? mayanReturns(logs, order) : [],
-  };
+  const read =
+    bridge === 'debridge'
+      ? debridgeEnds(logs)
+      : bridge === 'mayan' && order
+        ? mayanEnds(logs, order)
+        : null;
+  return read ?? { arrives: arrives > least ? [arrives, least] : [least], returns: [] };
 }

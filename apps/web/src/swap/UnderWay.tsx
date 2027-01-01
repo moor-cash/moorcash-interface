@@ -26,7 +26,7 @@ export function UnderWay() {
       ];
     return [
       `${sold} is on its way to ${there}`,
-      'You can close this page. Moor picks the swap up again the next time you open it.',
+      'You can close this page. If anything is left to do, Moor does it the next time you open it.',
     ];
   };
 

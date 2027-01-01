@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 
-import { pad, zeroHash } from 'viem';
+import { pad, toHex, zeroHash } from 'viem';
 import type { Address, Hex } from 'viem';
 import { describe, expect, it } from 'vitest';
 
@@ -33,6 +33,13 @@ const givenBack = JSON.parse(
   logs: { address: Address; topics: [Hex]; data: Hex }[];
 }[];
 const priced = { arrives: 7n, least: 5n };
+const wordAt = (index: number) => 2 + 2 * (4 + 32 * index);
+const wordOf = (data: Hex, index: number): Hex =>
+  `0x${data.slice(wordAt(index), wordAt(index + 1))}`;
+const withWord = (data: Hex, index: number, value: bigint) =>
+  (data.slice(0, wordAt(index)) +
+    pad(toHex(value)).slice(2) +
+    data.slice(wordAt(index + 1))) as Hex;
 
 describe('where the money of an order can end', () => {
   it('is what deBridge wrote down, to the last unit', () => {
@@ -45,7 +52,7 @@ describe('where the money of an order can end', () => {
   });
 
   it.each(givenBack)('is one of two amounts when Mayan gives it back on $chain ($home)', (one) => {
-    const order = { data: one.order, giveDecimals: one.decimals };
+    const order = { data: one.order, giveDecimals: one.decimals, takeDecimals: 6 };
     const { returns } = bridgeEnds('mayan', { logs: one.logs, ...priced, order });
     expect(returns).toHaveLength(1);
     const { amounts } = returns[0]!;
@@ -54,10 +61,24 @@ describe('where the money of an order can end', () => {
     expect(amounts[0]).toBeGreaterThan(amounts[1]!);
   });
 
+  it('is the least of a Mayan order, raised by what it was given above the least', () => {
+    const [{ order: placed, decimals: giveDecimals, logs }] = givenBack as [(typeof givenBack)[0]];
+    const paid = BigInt(wordOf(placed, 1));
+    // Written for 80.178 dollars and given what the sale brought.
+    const data = withWord(withWord(placed, 1, paid - 486_785n), 8, 80_030_570n);
+    const exact = (80_030_570n * paid) / (paid - 486_785n);
+    const ends = (takeDecimals: number) =>
+      bridgeEnds('mayan', { logs, ...priced, order: { data, giveDecimals, takeDecimals } });
+    expect(exact).toBeGreaterThan(80_030_570n);
+    expect(ends(6).arrives).toEqual([exact]);
+    expect(ends(18).arrives).toEqual([exact * 10n ** 10n]);
+  });
+
   it('is not guessed when Mayan was given nothing', () => {
     const [{ order: data, decimals: giveDecimals }] = givenBack as [(typeof givenBack)[0]];
-    const ends = bridgeEnds('mayan', { logs: [], ...priced, order: { data, giveDecimals } });
-    expect(ends.returns).toEqual([]);
+    const order = { data, giveDecimals, takeDecimals: 6 };
+    const ends = bridgeEnds('mayan', { logs: [], ...priced, order });
+    expect(ends).toEqual({ arrives: [7n, 5n], returns: [] });
   });
 
   it('is the price and the least of it with a bridge that says no more', () => {

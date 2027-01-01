@@ -47,7 +47,8 @@ import { makeTable, tableAddresses } from './solana-table';
 
 const SOL = 1_000_000_000n;
 const USDC = 1_000_000n;
-const CHAIN_ID = 104n;
+/** Moor's number for a chain on this computer, unless it stands in for another one. */
+const CHAIN_ID = BigInt(process.env.MOOR_SOLANA_CHAIN_ID ?? 104);
 const LIMIT = SOL / 10n;
 
 const [url = 'http://127.0.0.1:8899', treeBytes, keyFolder, copied] = process.argv.slice(2);

@@ -149,7 +149,7 @@ export function crossingSide({
     /** In 32 bytes; left out for the user's own private balance on the other chain. */
     receiver?: Hex;
   }) => {
-    const { token, entered, toChain, take, slippage } = leaving;
+    const { token, entered, toChain, take, takeDecimals, slippage } = leaving;
     const crossing = newCrossing({
       ...{ contract, toChain, takeToken: take },
       ...(receiver && { receiver }),
@@ -199,7 +199,7 @@ export function crossingSide({
     /** Where the money of the order that was sent can end. `logs` are what the chain wrote down in that transaction. */
     const ends = (logs: BridgeLogs): BridgeEnds => {
       const { bridge, give, steps, arrives, least } = taken!;
-      const order = { data: steps.at(-1)!.data, giveDecimals: decimalsOf(give) };
+      const order = { data: steps.at(-1)!.data, giveDecimals: decimalsOf(give), takeDecimals };
       return bridgeEnds(bridge, { logs, arrives, least, order });
     };
     return { crossing, account, build, bears, agreeTo, ends, taken: () => taken };
