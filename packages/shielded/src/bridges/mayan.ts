@@ -58,8 +58,11 @@ const LEAST = 260n;
 export const mayanServes = ({ fromChain, toChain, give }: BridgeAsk) =>
   fromChain in CHAINS && toChain in CHAINS && !isNative(give);
 
+/** A native coin goes by the same address on every chain, Solana included. */
 const mayanToken = (chain: number, token: Hex) =>
   isNative(token) ? zeroAddress : written(chain, token);
+const readToken = (chain: number, value: unknown) =>
+  value === zeroAddress ? zeroHash : readWord(chain, value);
 
 export const mayanQuestion = (ask: BridgeAsk): BridgeQuestion => ({
   url: 'https://price-api.mayan.finance/v3/quote',
@@ -113,7 +116,7 @@ export function mayanTerms(ask: BridgeAsk, answer: unknown, asked = ask.amount):
     quote.fromChain === CHAINS[ask.fromChain]!.name &&
     quote.toChain === to.name &&
     digits(quote.effectiveAmountIn64) === asked &&
-    sameWord(readWord(ask.toChain, record(quote.toToken).contract), ask.take) &&
+    sameWord(readToken(ask.toChain, record(quote.toToken).contract), ask.take) &&
     // Anything else here is a token it would sell ours for first.
     sameWord(readWord(ask.fromChain, quote.swiftInputContract), ask.give) &&
     (ask.fromChain === SOLANA_CHAIN ||

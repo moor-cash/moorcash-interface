@@ -222,6 +222,19 @@ describe('Mayan', () => {
     });
   });
 
+  it('brings SOL itself, which it calls by the zero address of the other chains', () => {
+    const toSol = ask({ toChain: 101, take: zeroHash, takeDecimals: 9, amount: 59_000_000n });
+    const { answer } = recorded('mayan-base-sol');
+    expect(readOffer('mayan', toSol, answer).arrives).toBe(973_797_440n);
+    const [, order] = bridgeSteps('mayan', toSol, answer, { follows: false });
+    const { args } = decodeFunctionData({ abi: swift, data: order!.data });
+    expect(args[2]).toMatchObject({
+      ...{ destChainId: 1, tokenOut: zeroHash, minAmountOut: 97_379_744n },
+    });
+    const toDollars = { ...toSol, take: SOLANA_USDC, takeDecimals: 6 };
+    expect(refusal('mayan', toDollars, answer)).toThrow(BridgeRefusal);
+  });
+
   it('asks for more in proportion when a sale brought more', () => {
     const [approval, order] = bridgeSteps('mayan', ask(), mayan.answer, { follows: true });
     const part = { keep: 0n, numerator: 1n, denominator: 1n, minimum: HUNDRED };
