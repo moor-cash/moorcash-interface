@@ -6,6 +6,7 @@ import {
   moorRelayersAbi,
   moorSolanaOrdersAbi,
   solanaOrderAccountAbi,
+  moorAccountsAbi,
 } from '@moor/contracts';
 import {
   BaseError,
@@ -13,13 +14,15 @@ import {
   decodeFunctionData,
   encodeFunctionData,
   getAddress,
+  isAddressEqual,
   maxUint256,
 } from 'viem';
 import type { Address, Hex, PublicClient } from 'viem';
 
 import { feeTermsJson } from './fee-terms';
 import { solanaOrderJson } from './solana-orders';
-import type { FeeLaneTerms, PreparedTransaction } from './tx';
+import { sentTogether } from './together';
+import type { AccountRun, FeeLaneTerms, PreparedTransaction } from './tx';
 
 /** Key of the native coin in a relayer's fee document (the registry convention the app reads). */
 export const NATIVE_FEE_KEY = '0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee';
@@ -247,8 +250,11 @@ export interface RelayClientOptions {
 }
 
 export interface RelayRequest {
-  /** Builds and proves the transaction for these relay terms, e.g. `(relay) => builder.send({ ...params, relay })`. */
-  prepare(terms: FeeLaneTerms): Promise<PreparedTransaction>;
+  /**
+   * Builds and proves the transaction for these relay terms, e.g. `(relay) => builder.send({ ...params, relay })`. One
+   * with an order of a one-time account is asked for again for each relayer, whose address the order names.
+   */
+  prepare(terms: FeeLaneTerms, relayer: RelayerListing): Promise<PreparedTransaction>;
   /** Frees the notes of a prepared transaction that will not be used (TransactionBuilder.release). */
   release?(tx: PreparedTransaction): void;
 }
@@ -348,15 +354,18 @@ export class RelayClient {
         }
         acceptedFee = fee;
       }
-      if (tx === undefined || tx.fees.relayerFee !== fee) {
+      const isOthers = tx?.run && !isAddressEqual(tx.run.feeTo, relayer.address);
+      if (tx === undefined || tx.fees.relayerFee !== fee || isOthers) {
         this.emit({ type: 'preparing', relayer, fee, attempt });
         await this.failIfLanded(turnedDown);
         // Freed so that proving again can pick the same notes; checkSameNotes makes sure it did.
         if (tx) request.release?.(tx);
-        const next = await request.prepare({ relayerFee: fee }).catch(async (error: unknown) => {
-          await this.failIfLanded(turnedDown);
-          throw error;
-        });
+        const next = await request
+          .prepare({ relayerFee: fee }, relayer)
+          .catch(async (error: unknown) => {
+            await this.failIfLanded(turnedDown);
+            throw error;
+          });
         try {
           checkPrepared(next, fee);
           checkSameNotes(next, attempts);
@@ -520,7 +529,7 @@ export class RelayClient {
     tx: PreparedTransaction,
   ): Promise<{ id: string; txHash: Hex }> {
     const url = endpoint(relayer.url, `/${RELAY_API_VERSION}/relay`, this.options.allowHttp);
-    const body = JSON.stringify(relayBody(this.options.chainId, tx));
+    const body = JSON.stringify(relayRequest(this.options.chainId, tx));
     const response = await this.request(
       url,
       { method: 'POST', headers: { 'content-type': 'application/json' }, body },
@@ -604,14 +613,18 @@ export class RelayClient {
   private async landed(attempts: readonly Attempt[], looks = 1): Promise<RelayResult | undefined> {
     const version = await this.findLanded(new Set(attempts.map((a) => a.tx)), looks);
     if (!version) return undefined;
-    const accepted = attempts.find((a) => a.tx === version && a.ack);
+    // An order signed again for another relayer goes with the same notes, and it says nothing which of the two ran.
+    const landed = attempts.filter(({ tx }) =>
+      tx.nullifiers.every((n) => version.nullifiers.includes(n)),
+    );
+    const accepted = landed.find((a) => a.ack);
     if (accepted?.ack) {
-      return { relayer: accepted.relayer, ...accepted.ack, tx: version };
+      return { relayer: accepted.relayer, ...accepted.ack, tx: accepted.tx };
     }
     // Whoever sent it still knows its hash, and answers the same transaction with the job it had.
-    for (const { relayer } of attempts.filter((a) => a.tx === version && a.silent)) {
-      const ack = await this.post(relayer, version).catch(() => undefined);
-      if (ack) return { relayer, ...ack, tx: version };
+    for (const { relayer, tx } of landed.filter((a) => a.silent)) {
+      const ack = await this.post(relayer, tx).catch(() => undefined);
+      if (ack) return { relayer, ...ack, tx };
     }
     throw wentThrough();
   }
@@ -730,18 +743,20 @@ export function poolReader(
       if (viaRouter && !router) {
         throw new Error('a fee out of the amount needs the relay router');
       }
-      const { solanaOrder } = tx;
+      const { solanaOrder, run } = tx;
       try {
         await client.call(
-          solanaOrder
-            ? {
-                account: relayer.address,
-                to: solanaOrder.orders.address,
-                data: solanaOrderCalldata(tx),
-              }
-            : viaRouter
-              ? { account: relayer.address, to: router!, data: relayRouterCalldata(tx) }
-              : { to: tx.to, data: tx.data },
+          run
+            ? { account: relayer.address, ...runCall(tx, run) }
+            : solanaOrder
+              ? {
+                  account: relayer.address,
+                  to: solanaOrder.orders.address,
+                  data: solanaOrderCalldata(tx),
+                }
+              : viaRouter
+                ? { account: relayer.address, to: router!, data: relayRouterCalldata(tx) }
+                : { to: tx.to, data: tx.data },
         );
       } catch (error) {
         const reason = revertReason(error);
@@ -755,6 +770,10 @@ export function poolReader(
   };
 }
 
+/** What a relayer sends for a transaction with an order: the order alone where that makes the deposit, or both as one. */
+const runCall = (tx: PreparedTransaction, { contract, data }: AccountRun) =>
+  tx.kind === 'deposit' ? { to: contract, data } : sentTogether([tx, { to: contract, data }]);
+
 /** Errors of every contract a relayed transaction can revert in, each name once. */
 const REVERT_ABI = [
   ...moorPoolAbi,
@@ -764,6 +783,7 @@ const REVERT_ABI = [
   ...moorRelayersAbi,
   ...moorSolanaOrdersAbi,
   ...solanaOrderAccountAbi,
+  ...moorAccountsAbi,
 ].filter((item) => item.type === 'error');
 
 /** Reverts that say something about the relayer asked and nothing about the transaction: the next one may send it. */
@@ -784,9 +804,11 @@ function revertReason(error: unknown): string | undefined {
 /**
  * The POST /v1/relay body: the Pool.transact arguments, numbers as decimal strings. A Private Swap adds the two
  * arguments Pool.swap takes beyond them, `swapData` and `surplusCiphertext`; a withdrawal or send that pays its
- * relayer out of the amount adds `terms` (ADR-0049), and one that ends on Solana adds `solanaOrder` (ADR-0058).
+ * relayer out of the amount adds `terms` (ADR-0049), one that ends on Solana adds `solanaOrder` (ADR-0058), and one that
+ * starts a swap to another chain adds `run` (ADR-0072).
  */
 export function relayBody(chainId: number, tx: PreparedTransaction) {
+  const run = tx.run && { contract: tx.run.contract, data: tx.run.data };
   const { functionName, args } = decodeFunctionData({ abi: moorPoolAbi, data: tx.data });
   if (functionName !== 'transact' && functionName !== 'swap') {
     throw new Error('the calldata is not a Pool.transact or Pool.swap call');
@@ -841,6 +863,7 @@ export function relayBody(chainId: number, tx: PreparedTransaction) {
       ...body,
       ciphertexts: [...ciphertexts],
       ...(tx.terms ? { terms: feeTermsJson(tx.terms) } : {}),
+      ...(run && { run }),
       ...(tx.solanaOrder
         ? {
             solanaOrder: {
@@ -866,8 +889,16 @@ export function relayBody(chainId: number, tx: PreparedTransaction) {
   };
 }
 
+/** The same for whatever a relayer takes: a deposit a one-time account makes is that account's order, and nothing else. */
+export const relayRequest = (chainId: number, tx: PreparedTransaction) =>
+  tx.run && tx.kind === 'deposit'
+    ? { chainId, run: { contract: tx.run.contract, data: tx.run.data } }
+    : relayBody(chainId, tx);
+
 function checkPrepared(tx: PreparedTransaction, fee: bigint): void {
-  if (tx.kind === 'deposit' || tx.value !== 0n || tx.approval) {
+  // A one-time account deposits by its own order, which is what the relayer sends.
+  const byAccount = tx.run && tx.kind === 'deposit';
+  if (!byAccount && (tx.kind === 'deposit' || tx.value !== 0n || tx.approval)) {
     throw new Error(
       "a deposit is sent from the user's own wallet; relayers only take sends, withdrawals and swaps",
     );
@@ -883,6 +914,8 @@ function checkPrepared(tx: PreparedTransaction, fee: bigint): void {
  * land. Without this, proving again after a new incoming note could spend other notes and pay the recipient twice.
  */
 function checkSameNotes(tx: PreparedTransaction, attempts: readonly Attempt[]): void {
+  // A deposit spends none: the money is at its account once, for whichever order runs first.
+  if (tx.run && tx.kind === 'deposit') return;
   for (const { tx: earlier } of attempts) {
     if (!earlier.nullifiers.some((n) => tx.nullifiers.includes(n))) {
       throw new RelayError(

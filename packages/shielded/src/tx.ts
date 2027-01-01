@@ -220,6 +220,16 @@ export interface PreparedTransaction {
   solanaOrder?: SolanaOrder;
   /** Set on a withdrawal to the one-time account of a swap to another chain (ADR-0072). */
   crossing?: NotedCrossing;
+  /** The order of a one-time account that is sent with it, or that makes this deposit itself. */
+  run?: AccountRun;
+}
+
+/** An order of a one-time account as its key signed it: `data` is the call of MoorAccounts. */
+export interface AccountRun {
+  contract: Address;
+  data: Hex;
+  /** The relayer it pays. For any other it has to be signed again, which takes no new proof. */
+  feeTo: Address;
 }
 
 export interface SolanaOrder {

@@ -3,7 +3,6 @@ import {
   encodeFunctionData,
   erc20Abi,
   isAddressEqual,
-  multicall3Abi,
   parseAbi,
   size,
   slice,
@@ -14,6 +13,8 @@ import type { Address, Hex } from 'viem';
 import { AS_VALUE } from './accounts';
 import type { AccountFill, AccountStep } from './accounts';
 import type { BridgeSpend } from './bridges/ask';
+
+export { sentTogether } from './together';
 
 /**
  * The steps of a crossing's two accounts (ADR-0072). Every amount that is known when the order is signed is written out;
@@ -69,8 +70,6 @@ export type ArrivalEnd =
   | { to: Address };
 
 const wrappedAbi = parseAbi(['function deposit() payable', 'function withdraw(uint256 amount)']);
-/** The same address on every chain Moor is on. */
-const MULTICALL: Address = '0xcA11bde05977b3631167028862bE2a173976CA11';
 
 // Where an amount stands in the calldata of each call.
 const WITHDRAWN = 4n;
@@ -243,18 +242,3 @@ export function arrivalSteps(a: Arrival, end: ArrivalEnd): AccountStep[] {
   }
   return steps;
 }
-
-/**
- * Several calls as one transaction, which fails whole if one of them does: a withdrawal and the order of the account it
- * pays. The Pool and MoorAccounts both look only at what was signed or proved, not at who calls.
- */
-export const sentTogether = (
-  calls: readonly { to: Address; data: Hex }[],
-): { to: Address; data: Hex } => ({
-  to: MULTICALL,
-  data: encodeFunctionData({
-    abi: multicall3Abi,
-    functionName: 'aggregate3',
-    args: [calls.map(({ to, data }) => ({ target: to, allowFailure: false, callData: data }))],
-  }),
-});
