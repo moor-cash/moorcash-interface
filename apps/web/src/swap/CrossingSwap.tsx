@@ -221,8 +221,9 @@ export function CrossingSwap({
   };
   const [worthIn, worthOut] = [usdOf(sold, from), usdOf(gets, to.symbol)];
   const isPriced = worthIn !== null && worthOut !== null && !!quote;
-  const allFees = isPriced ? Math.max(worthIn - worthOut, 0) : null;
   const moorFees = (usdOf(moorHere.amount, from) ?? 0) + (usdOf(moorThere.amount, to.symbol) ?? 0);
+  // The prices of the two coins come from a market each, so what is lost between them can look like less than it is.
+  const allFees = isPriced ? Math.max(worthIn - worthOut, moorFees) : null;
   const loss = isPriced && worthIn > 0 ? 1 - worthOut / worthIn : 0;
 
   const askAgain = failed === 'quote-failed' ? askPrice : null;
@@ -439,7 +440,7 @@ export function CrossingSwap({
                       Relayers and bridge
                     </Term>
                   ),
-                  value: dollars(Math.max(allFees - moorFees, 0)),
+                  value: dollars(allFees - moorFees),
                 },
                 {
                   key: 'bridge',

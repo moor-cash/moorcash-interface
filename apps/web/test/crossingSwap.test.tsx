@@ -155,6 +155,13 @@ describe('a swap to another network', () => {
     expect(screen.getByText('Mayan')).toBeInTheDocument();
   });
 
+  it('never costs less than Moor’s own fees, also when the prices of two coins do not quite agree', async () => {
+    PRICE.ETH = 2_970;
+    show();
+    sell();
+    expect(await screen.findByText('Fee $8.93')).toBeInTheDocument();
+  });
+
   it('keeps to the amount its price was for until there is a new one', async () => {
     show();
     sell();
