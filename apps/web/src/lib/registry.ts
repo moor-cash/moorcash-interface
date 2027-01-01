@@ -91,6 +91,9 @@ const MAX_FEE_TOKENS = 64;
 /** A fee in base units. 2^128 has 39 digits; anything longer is not a fee. */
 const FEE_AMOUNT = /^(0|[1-9]\d{0,38})$/;
 const REFRESH_MS = 60_000;
+/** A relayer that missed an answer is asked again this soon, and for this long goes by the fees it last published. */
+const ASK_AGAIN_MS = 15_000;
+const MISSED_FOR_MS = 5 * 60_000;
 
 const strip = (hex: string) => hex.replace(/^0x/, '');
 const wordAt = (data: string, byte: number) =>
@@ -423,12 +426,27 @@ export function setRelayerAside(address: string, seconds: number) {
   asideUntil.set(address.toLowerCase(), Date.now() + seconds * 1000);
 }
 
-/** The fees `relayer` publishes; null when they cannot be read or it is set aside. */
-export const offeredFees = async (
+const lastFees = new Map<string, { at: number; doc: FeeDoc }>();
+const isMissing = (address: string) => (lastFees.get(address.toLowerCase())?.at ?? 0) < lastAttempt;
+
+/**
+ * The fees `relayer` publishes; null when it is set aside, or none of its answers could be read for minutes. One lost
+ * answer is not enough to leave it out: with no relayer, a payment goes out from the user's own wallet for all to see.
+ */
+export async function offeredFees(
   { address, url }: Pick<ActiveRelayer, 'address' | 'url'>,
   allowHttp = false,
-): Promise<FeeDoc | null> =>
-  Date.now() < (asideUntil.get(address.toLowerCase()) ?? 0) ? null : fetchFees(url, allowHttp);
+): Promise<FeeDoc | null> {
+  const key = address.toLowerCase();
+  if (Date.now() < (asideUntil.get(key) ?? 0)) return null;
+  const doc = await fetchFees(url, allowHttp);
+  if (doc) {
+    lastFees.set(key, { at: Date.now(), doc });
+    return doc;
+  }
+  const known = lastFees.get(key);
+  return known && Date.now() - known.at < MISSED_FOR_MS ? known.doc : null;
+}
 
 /** `active` with what each one is paid; one without any fee to offer is left out. `priced` names the chains with a common price. */
 async function withFees(
@@ -586,6 +604,9 @@ export async function refreshRegistry({ now = false } = {}) {
         ? [FIRST_RELAYER]
         : [];
     const { relayers, priced } = await withFees(active);
+    if (active.some(({ address }) => isMissing(address))) {
+      lastAttempt += ASK_AGAIN_MS - REFRESH_MS;
+    }
     setStakedRelayers(relayers, priced);
     publish({ status: 'ready', relayers });
   } catch {
