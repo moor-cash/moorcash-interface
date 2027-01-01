@@ -575,24 +575,15 @@ export function crossings({
       sentOn.add(left.id);
       followed.add(left.id);
       progress(`Crossing to ${chainOf(to.id).name}`);
-      // Once the money has come, or the swap has said how it ended, this would be old news.
-      let isOnItsWay = true;
       const steps = lastSteps(async () => (ends ? handedOver(left, await ends()) : {}), {
         isOver: () => isClosed() || from.settled.end(left.id) !== null,
-        onKept: () => {
-          if (isOnItsWay) progress('On its way. You can close this page.');
-          onKept();
-        },
+        onKept,
       });
       try {
         const had = before?.[0]?.amount ?? null;
-        const end = await follow(left, { arrives, least }, had, steps, (note) => {
-          isOnItsWay = false;
-          progress(note);
-        });
+        const end = await follow(left, { arrives, least }, had, steps, progress);
         return { ...done, id: left.id, ...end };
       } finally {
-        isOnItsWay = false;
         busy.delete(left.id);
       }
     },

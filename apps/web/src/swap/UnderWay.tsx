@@ -24,10 +24,7 @@ export function UnderWay() {
         `The swap to ${there} didn’t go through`,
         `Moor is putting ${coin ? sold : 'the money'} back into your private balance.`,
       ];
-    return [
-      `${sold} is on its way to ${there}`,
-      'You can close this page. If anything is left to do, Moor does it the next time you open it.',
-    ];
+    return [`${sold} is on its way to ${there}`, 'Moor finishes it by itself.'];
   };
 
   const notes = list.map((one) => [one.id, ...words(one)] as const);

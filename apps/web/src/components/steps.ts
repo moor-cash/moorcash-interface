@@ -43,12 +43,14 @@ export function addStep(steps: readonly Step[], note: string): Step[] {
 export const stepsFromNotes = (notes: readonly string[]) => notes.reduce<Step[]>(addStep, []);
 
 /**
- * The rows for one action: pass `note` as the task's progress callback, and `clear` before the next run. The rows stay
- * after the action ends, so the list can keep its ticks until the form resets.
+ * The rows for one action: pass `note` as the task's progress callback, and `clear` before the next run. `end` has the
+ * last row say how that step ended. The rows stay after the action ends, so the list can keep its ticks until the form
+ * resets.
  */
 export function useSteps() {
   const [steps, setSteps] = useState<Step[]>([]);
   const note = useCallback((text: string) => setSteps((s) => addStep(s, text)), []);
+  const end = useCallback((text: string) => setSteps((s) => addStep(s.slice(0, -1), text)), []);
   const clear = useCallback(() => setSteps([]), []);
-  return { steps, note, clear };
+  return { steps, note, end, clear };
 }

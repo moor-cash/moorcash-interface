@@ -202,7 +202,6 @@ describe('a swap to another chain', () => {
 });
 
 describe('a swap whose last steps are with the relayer', () => {
-  const CLOSE = 'On its way. You can close this page.';
   beforeEach(() => {
     ends = {
       by: { chain: 8453, relayer: '0x01', job: '5f' },
@@ -220,36 +219,11 @@ describe('a swap whose last steps are with the relayer', () => {
     expect(await swap()).toMatchObject({ state: 'crossing' });
   };
 
-  it('ends without this page doing anything, and says that it may be closed', async () => {
+  it('ends without this page doing anything', async () => {
     bnb.refuses = new Error('the page has no part in it');
     expect(await swap()).toMatchObject({ state: 'arrived', amount: 96n });
     expect(bnb.balance).toEqual([[USDC, 96n]]);
-    expect(notes).toContain(CLOSE);
     expect(kept).toHaveBeenCalledOnce();
-  });
-
-  it('does not say that the page may be closed once the money is there', async () => {
-    // The bridge is quicker than the signing of the steps, and the relayer slower than both.
-    [bnb.keepMs, bnb.relays] = [10, false];
-    setTimeout(() => {
-      bnb.relays = true;
-      bnb.relay();
-    }, 150);
-    expect(await swap()).toMatchObject({ state: 'arrived', amount: 96n });
-    expect(kept).toHaveBeenCalledOnce();
-    expect(notes).not.toContain(CLOSE);
-  });
-
-  it('does not say so after the end of a swap the relayer finished between two looks', async () => {
-    bridge = () => undefined;
-    base.keepMs = 150;
-    const swapped = swap();
-    // The step for the way back of the second round is being signed: the last one before the page may be closed.
-    await expect.poll(() => bnb.kept.some(({ round }) => round === 1), { interval: 5 }).toBe(true);
-    bnb.enter(account(base.noted[0]!.crossing.salt, 'arrival'), USDC, 97n);
-    expect(await swapped).toMatchObject({ state: 'arrived', amount: 96n });
-    await expect.poll(() => kept.mock.calls.length).toBe(1);
-    expect(notes).not.toContain(CLOSE);
   });
 
   describe('and brings more than the step was signed for', () => {
@@ -334,16 +308,15 @@ describe('a swap whose last steps are with the relayer', () => {
     expect(await swap()).toMatchObject({ state: 'arrived', amount: 96n });
   });
 
-  it('asks nobody to leave while a relayer keeps no such steps', async () => {
+  it('is ended by the page while a relayer keeps no such steps', async () => {
     bnb.keeps = false;
     expect(await swap()).toMatchObject({ state: 'arrived', amount: 96n });
-    expect(notes).not.toContain(CLOSE);
   });
 
   it('only has to come back by itself when it goes to an address', async () => {
     bridge = (_, receiver) => setTimeout(() => bnb.give(receiver, USDC, 97n), 6);
     await swap({ receiver: pad('0xbeef') });
-    expect(notes).toContain(CLOSE);
+    expect(notes).toEqual(['Crossing to BNB Chain']);
     expect(bnb.kept).toEqual([]);
   });
 

@@ -250,7 +250,7 @@ describe('A private transaction sent by the wallet itself', () => {
     });
     await send();
     expect(sign).toHaveBeenCalledTimes(2);
-    expect(said).toContain('That took too long. Confirm once more in your wallet');
+    expect(said).toContain('Confirm once more in your wallet');
     expect(node.paid).toBe(true);
   });
 

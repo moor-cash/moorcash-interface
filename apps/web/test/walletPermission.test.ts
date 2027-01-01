@@ -110,9 +110,7 @@ describe('a wallet that lists the account but not on this network', () => {
 
   it('takes a no as a no', async () => {
     const w = metamask('declines');
-    expect(runErrorText(await refusal(w.send()))).toBe(
-      'You said no in your wallet. Nothing was sent.',
-    );
+    expect(runErrorText(await refusal(w.send()))).toBe('Rejected in your wallet');
     expect(w.times('eth_sendTransaction')).toBe(1);
   });
 

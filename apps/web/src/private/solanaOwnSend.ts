@@ -181,9 +181,7 @@ export async function sendFromWallet(
         message([advance(pool, HASHES_PER_ADVANCE)], MAX_UNITS - i),
       ),
     ];
-    progress(
-      ask === 1 ? 'Confirm in your wallet' : 'That took too long. Confirm once more in your wallet',
-    );
+    progress(ask === 1 ? 'Confirm in your wallet' : 'Confirm once more in your wallet');
     const signed = await sign(
       messages.map((m) => signedTransaction(m, [new Uint8Array(64)])),
     ).catch((e: unknown) => {

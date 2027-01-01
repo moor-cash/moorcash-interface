@@ -29,6 +29,23 @@ describe('the steps under a button', () => {
     expect(await steps(task)).toEqual(['On its way']);
     expect(notify).toHaveBeenLastCalledWith('It’s on its way.');
   });
+
+  it('say by themselves that the wallet was told no, with no sentence next to them', async () => {
+    const { result } = renderHook(() => useInlineRun());
+    act(() =>
+      result.current.start((progress) => {
+        progress('Proving');
+        progress('Confirm in your wallet');
+        return Promise.reject(Object.assign(new Error('User rejected'), { code: 4001 }));
+      }),
+    );
+    await waitFor(() => expect(result.current.outcome).toBe('failed'));
+    expect(result.current.steps.map((s) => s.label)).toEqual([
+      'Proving',
+      'Rejected in your wallet',
+    ]);
+    expect(result.current.error).toBe('');
+  });
 });
 
 describe('what is typed while an action runs', () => {

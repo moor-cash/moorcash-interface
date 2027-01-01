@@ -90,7 +90,7 @@ The Buy list has the tokens of every chain Moor runs on. Pick one that lives on 
 
 Bridges run by others carry the money. Moor asks Relay, deBridge, Mayan and LI.FI for every swap and takes the one that leaves you the most after all fees. The details under the price name it and say how long it usually takes.
 
-Keep the page open until it says "On its way. You can close this page.", which takes about 20 seconds. By then the last step is signed and the relayer holds it. The relayer sends it once the money arrives, so the swap finishes without you. It cannot change the amount or where the money goes. If the relayer is down, Moor finishes the swap the next time you open your private balance.
+Keep the page open for about 20 seconds after you confirm. By then the last step is signed and the relayer holds it. The relayer sends it once the money arrives, so the swap finishes without you. It cannot change the amount or where the money goes. If you close the page too early, your browser asks first. If the relayer is down, Moor finishes the swap the next time you open your private balance.
 
 If nobody at the bridge fills the swap, the money comes back to your private balance on the chain it left, less the fees. This usually takes about five minutes with deBridge and a quarter of an hour with Mayan. Relay sends it back by itself as well, less the cost of doing so, and you have to open Moor again for the last step. With LI.FI it takes at least two days, and you have to open Moor again after that. What comes back is the coin the bridge was given: the chain's own coin or its stablecoin, which may not be the token you sold.
 

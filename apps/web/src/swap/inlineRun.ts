@@ -12,6 +12,7 @@ import { useSteps, type Step, type StepsState } from '../components/steps';
 const DONE_MS = 3000;
 /** The least time each step shows with its spinner before the next appears, so fast steps can still be read. */
 const STEP_MS = 650;
+const REJECTED = 'Rejected in your wallet';
 /** Progress notes left out of the list. */
 const QUIET_STEPS = /^(waiting for the network|syncing your balance)/i;
 /** The button's turn into its spinner (ActionButton's `enter`); the task's first heavy step waits it out. */
@@ -72,7 +73,7 @@ export const clearSent = (sent: string) => (now: string) => (now === sent ? '' :
 
 /** Wallet and node errors carry raw hex and library versions; the line under the button says only what to do. */
 export function runErrorText(e: unknown) {
-  if (isUserRejection(e)) return 'You said no in your wallet. Nothing was sent.';
+  if (isUserRejection(e)) return REJECTED;
   const text = errorWords(e);
   if (isShortOfFunds(e))
     return 'Your wallet does not have enough for this plus network gas. Nothing was sent.';
@@ -97,7 +98,7 @@ export function runErrorText(e: unknown) {
 export function useInlineRun(): InlineRun {
   const { notify } = useSession();
   const [phase, setPhase] = useState<RunPhase>('idle');
-  const { steps, note: addNote, clear: clearSteps } = useSteps();
+  const { steps, note: addNote, end: endStep, clear: clearSteps } = useSteps();
   // Notes queue here and reach the list one per STEP_MS while the run is on its way; once it went through, the rest
   // follow at once, since nobody should wait for a list.
   const queue = useRef<string[]>([]);
@@ -196,9 +197,13 @@ export function useInlineRun(): InlineRun {
         .catch((e: unknown) => {
           setOutcome('failed');
           setPhase('idle');
+          // Saying no in the wallet is a choice, not a failure: its step says so, with no line above it and no buzz.
+          if (isUserRejection(e)) {
+            showRest();
+            endStep(REJECTED);
+            return;
+          }
           setError(errorText(e));
-          // Saying no in the wallet is a choice, not a failure, so it gets no buzz.
-          if (isUserRejection(e)) return;
           haptic('error');
           // With the form gone there is no line under a button to say it on.
           if (gone.current) notify(errorText(e), 'error');
@@ -208,7 +213,7 @@ export function useInlineRun(): InlineRun {
         });
       void busyWith(whole);
     },
-    [notify, note, addNote, clear, showRest],
+    [notify, note, addNote, endStep, clear, showRest],
   );
 
   return { phase, steps, outcome, result, error, start, setError, reset };
