@@ -9,6 +9,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./address": "./src/address.ts",
+    "./bridges": "./src/bridges/index.ts",
     "./groth16-kernel": "./src/groth16-kernel.ts",
     "./groth16-kernel.wasm": "./src/groth16-kernel.wasm",
     "./save-work": "./src/save-work.ts",

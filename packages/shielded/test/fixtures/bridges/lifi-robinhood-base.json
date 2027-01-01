@@ -1,0 +1,486 @@
+{
+  "sender": "0x230024f85358e36e74f30ff21f5d69d6232c4fcd",
+  "receiver": "0xf031e5ac5ebffc9481575277c31ded84855f7d93",
+  "answer": {
+    "type": "lifi",
+    "id": "01a2d039-7d0d-70ce-bd2d-5fb22bbafe44:0",
+    "tool": "layerswap",
+    "toolDetails": {
+      "key": "layerswap",
+      "name": "Layerswap",
+      "logoURI": "https://raw.githubusercontent.com/lifinance/types/main/src/assets/icons/bridges/layerswap.svg"
+    },
+    "action": {
+      "fromToken": {
+        "address": "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168",
+        "chainId": 4663,
+        "symbol": "USDG",
+        "decimals": 6,
+        "name": "USDG",
+        "coinKey": "USDG",
+        "logoURI": "https://s2.coinmarketcap.com/static/img/coins/64x64/33793.png",
+        "priceUSD": "1.0002054502752213",
+        "tags": ["stablecoin"],
+        "verificationStatus": "verified",
+        "verificationStatusBreakdown": [
+          {
+            "provider": "hypernative",
+            "result": "verified",
+            "providerResult": "accept"
+          }
+        ]
+      },
+      "fromAmount": "100000000",
+      "toToken": {
+        "address": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+        "chainId": 8453,
+        "symbol": "USDC",
+        "decimals": 6,
+        "name": "USD Coin",
+        "coinKey": "USDC",
+        "logoURI": "https://raw.githubusercontent.com/trustwallet/assets/master/blockchains/ethereum/assets/0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48/logo.png",
+        "priceUSD": "0.9997564260679118",
+        "tags": ["stablecoin"],
+        "verificationStatus": "verified",
+        "verificationStatusBreakdown": [
+          {
+            "provider": "hypernative",
+            "result": "verified",
+            "providerResult": "accept"
+          }
+        ]
+      },
+      "fromChainId": 4663,
+      "toChainId": 8453,
+      "slippage": 0.008734925462634257,
+      "fromAddress": "0x230024f85358e36e74f30ff21f5d69d6232c4fcd",
+      "toAddress": "0xf031e5ac5ebffc9481575277c31ded84855f7d93"
+    },
+    "estimate": {
+      "tool": "layerswap",
+      "approvalAddress": "0xB477751B76CF82d00a686A1232f5fCD772414Af3",
+      "toAmountMin": "98076756",
+      "toAmount": "99809580",
+      "fromAmount": "100000000",
+      "feeCosts": [
+        {
+          "name": "LIFI Fixed Fee",
+          "description": "Fixed LIFI fee, independent of any other fee",
+          "token": {
+            "address": "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168",
+            "chainId": 4663,
+            "symbol": "USDG",
+            "decimals": 6,
+            "name": "USDG",
+            "coinKey": "USDG",
+            "logoURI": "https://s2.coinmarketcap.com/static/img/coins/64x64/33793.png",
+            "priceUSD": "1.0002054502752213",
+            "tags": ["stablecoin"],
+            "verificationStatus": "verified",
+            "verificationStatusBreakdown": [
+              {
+                "provider": "hypernative",
+                "result": "verified",
+                "providerResult": "accept"
+              }
+            ]
+          },
+          "amount": "250000",
+          "amountUSD": "0.2501",
+          "percentage": "0.0025",
+          "included": true,
+          "feeSplit": {
+            "lifiFee": "250000",
+            "integratorFee": "0",
+            "recipients": [
+              {
+                "name": "lifi",
+                "type": "FIXED",
+                "fee": "250000"
+              }
+            ]
+          }
+        },
+        {
+          "name": "LayerSwap fee",
+          "description": "LayerSwap bridge fee",
+          "percentage": "0.0003",
+          "token": {
+            "address": "0x0000000000000000000000000000000000000000",
+            "chainId": 4663,
+            "symbol": "ETH",
+            "decimals": 18,
+            "name": "ETH",
+            "coinKey": "ETH",
+            "logoURI": "https://raw.githubusercontent.com/trustwallet/assets/master/blockchains/ethereum/assets/0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2/logo.png",
+            "priceUSD": "1597.27",
+            "tags": ["major_asset"],
+            "verificationStatus": "unverified",
+            "verificationStatusBreakdown": []
+          },
+          "amount": "17110000000000",
+          "amountUSD": "0.027334",
+          "included": true
+        }
+      ],
+      "gasCosts": [
+        {
+          "type": "SEND",
+          "price": "20012000",
+          "estimate": "873268",
+          "limit": "1135248",
+          "amount": "17475839216000",
+          "amountUSD": "0.0279",
+          "token": {
+            "address": "0x0000000000000000000000000000000000000000",
+            "chainId": 4663,
+            "symbol": "ETH",
+            "decimals": 18,
+            "name": "ETH",
+            "coinKey": "ETH",
+            "logoURI": "https://raw.githubusercontent.com/trustwallet/assets/master/blockchains/ethereum/assets/0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2/logo.png",
+            "priceUSD": "1597.55",
+            "tags": ["major_asset"],
+            "verificationStatus": "unverified",
+            "verificationStatusBreakdown": []
+          }
+        }
+      ],
+      "executionDuration": 11,
+      "fromAmountUSD": "100.0205",
+      "toAmountUSD": "99.7853"
+    },
+    "includedSteps": [
+      {
+        "id": "67fc86fc-b9ec-4a44-b841-eb500bb467da",
+        "type": "protocol",
+        "action": {
+          "fromChainId": 4663,
+          "fromAmount": "100000000",
+          "fromToken": {
+            "address": "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168",
+            "chainId": 4663,
+            "symbol": "USDG",
+            "decimals": 6,
+            "name": "USDG",
+            "coinKey": "USDG",
+            "logoURI": "https://s2.coinmarketcap.com/static/img/coins/64x64/33793.png",
+            "priceUSD": "1.0002054502752213",
+            "tags": ["stablecoin"],
+            "verificationStatus": "verified",
+            "verificationStatusBreakdown": [
+              {
+                "provider": "hypernative",
+                "result": "verified",
+                "providerResult": "accept"
+              }
+            ]
+          },
+          "toChainId": 4663,
+          "toToken": {
+            "address": "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168",
+            "chainId": 4663,
+            "symbol": "USDG",
+            "decimals": 6,
+            "name": "USDG",
+            "coinKey": "USDG",
+            "logoURI": "https://s2.coinmarketcap.com/static/img/coins/64x64/33793.png",
+            "priceUSD": "1.0002054502752213",
+            "tags": ["stablecoin"],
+            "verificationStatus": "verified",
+            "verificationStatusBreakdown": [
+              {
+                "provider": "hypernative",
+                "result": "verified",
+                "providerResult": "accept"
+              }
+            ]
+          },
+          "slippage": 0.008734925462634257,
+          "fromAddress": "0xB477751B76CF82d00a686A1232f5fCD772414Af3",
+          "toAddress": "0xB477751B76CF82d00a686A1232f5fCD772414Af3"
+        },
+        "estimate": {
+          "fromAmount": "100000000",
+          "toAmount": "99750000",
+          "toAmountMin": "99750000",
+          "tool": "feeCollection",
+          "approvalAddress": "0xEf17eF207Fc9558F8Da5D32fBb94Ea6d4348f24F",
+          "gasCosts": [
+            {
+              "type": "SEND",
+              "price": "20012000",
+              "estimate": "130000",
+              "limit": "169000",
+              "amount": "2601560000000",
+              "amountUSD": "0.0042",
+              "token": {
+                "address": "0x0000000000000000000000000000000000000000",
+                "chainId": 4663,
+                "symbol": "ETH",
+                "decimals": 18,
+                "name": "ETH",
+                "coinKey": "ETH",
+                "logoURI": "https://raw.githubusercontent.com/trustwallet/assets/master/blockchains/ethereum/assets/0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2/logo.png",
+                "priceUSD": "1597.27",
+                "tags": ["major_asset"],
+                "verificationStatus": "unverified",
+                "verificationStatusBreakdown": []
+              }
+            }
+          ],
+          "feeCosts": [
+            {
+              "name": "LIFI Fixed Fee",
+              "description": "Fixed LIFI fee, independent of any other fee",
+              "token": {
+                "address": "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168",
+                "chainId": 4663,
+                "symbol": "USDG",
+                "decimals": 6,
+                "name": "USDG",
+                "coinKey": "USDG",
+                "logoURI": "https://s2.coinmarketcap.com/static/img/coins/64x64/33793.png",
+                "priceUSD": "1.0002054502752213",
+                "tags": ["stablecoin"],
+                "verificationStatus": "verified",
+                "verificationStatusBreakdown": [
+                  {
+                    "provider": "hypernative",
+                    "result": "verified",
+                    "providerResult": "accept"
+                  }
+                ]
+              },
+              "amount": "250000",
+              "amountUSD": "0.2501",
+              "percentage": "0.0025",
+              "included": true,
+              "feeSplit": {
+                "lifiFee": "250000",
+                "integratorFee": "0",
+                "recipients": [
+                  {
+                    "name": "lifi",
+                    "type": "FIXED",
+                    "fee": "250000"
+                  }
+                ]
+              }
+            }
+          ],
+          "executionDuration": 0
+        },
+        "tool": "feeCollection",
+        "toolDetails": {
+          "key": "feeCollection",
+          "name": "Integrator Fee",
+          "logoURI": "https://raw.githubusercontent.com/lifinance/types/main/src/assets/icons/protocols/feeCollection.svg"
+        }
+      },
+      {
+        "id": "395a5139-609c-4f70-afeb-572118db54b1",
+        "type": "swap",
+        "action": {
+          "fromChainId": 4663,
+          "fromAmount": "99750000",
+          "fromToken": {
+            "address": "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168",
+            "chainId": 4663,
+            "symbol": "USDG",
+            "decimals": 6,
+            "name": "USDG",
+            "coinKey": "USDG",
+            "logoURI": "https://s2.coinmarketcap.com/static/img/coins/64x64/33793.png",
+            "priceUSD": "1.0002054502752213",
+            "tags": ["stablecoin"],
+            "verificationStatus": "verified",
+            "verificationStatusBreakdown": [
+              {
+                "provider": "hypernative",
+                "result": "verified",
+                "providerResult": "accept"
+              }
+            ]
+          },
+          "toChainId": 4663,
+          "toToken": {
+            "address": "0x0000000000000000000000000000000000000000",
+            "chainId": 4663,
+            "symbol": "ETH",
+            "decimals": 18,
+            "name": "ETH",
+            "coinKey": "ETH",
+            "logoURI": "https://raw.githubusercontent.com/trustwallet/assets/master/blockchains/ethereum/assets/0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2/logo.png",
+            "priceUSD": "1597.27",
+            "tags": ["major_asset"],
+            "verificationStatus": "unverified",
+            "verificationStatusBreakdown": []
+          },
+          "slippage": 0.008734925462634257,
+          "fromAddress": "0xB477751B76CF82d00a686A1232f5fCD772414Af3",
+          "toAddress": "0xB477751B76CF82d00a686A1232f5fCD772414Af3"
+        },
+        "estimate": {
+          "tool": "polyswap",
+          "fromAmount": "99750000",
+          "toAmount": "62447703254335896",
+          "toAmountMin": "61904408236023173",
+          "approvalAddress": "0xa701788E9A0d824d41DA7536221c338235E16FD7",
+          "executionDuration": 0,
+          "feeCosts": [],
+          "gasCosts": [
+            {
+              "type": "SEND",
+              "price": "20012000",
+              "estimate": "578272",
+              "limit": "751754",
+              "amount": "11572379264000",
+              "amountUSD": "0.0185",
+              "token": {
+                "address": "0x0000000000000000000000000000000000000000",
+                "chainId": 4663,
+                "symbol": "ETH",
+                "decimals": 18,
+                "name": "ETH",
+                "coinKey": "ETH",
+                "logoURI": "https://raw.githubusercontent.com/trustwallet/assets/master/blockchains/ethereum/assets/0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2/logo.png",
+                "priceUSD": "1597.55",
+                "tags": ["major_asset"],
+                "verificationStatus": "unverified",
+                "verificationStatusBreakdown": []
+              }
+            }
+          ]
+        },
+        "tool": "polyswap",
+        "toolDetails": {
+          "key": "polyswap",
+          "name": "Polymer Swap",
+          "logoURI": "https://raw.githubusercontent.com/lifinance/types/main/src/assets/icons/exchanges/polymer_labs.svg"
+        }
+      },
+      {
+        "id": "6bb81e05-f49e-4f8e-b25a-b4fb95e52dec",
+        "type": "cross",
+        "action": {
+          "fromChainId": 4663,
+          "fromAmount": "62447703254335896",
+          "fromToken": {
+            "address": "0x0000000000000000000000000000000000000000",
+            "chainId": 4663,
+            "symbol": "ETH",
+            "decimals": 18,
+            "name": "ETH",
+            "coinKey": "ETH",
+            "logoURI": "https://raw.githubusercontent.com/trustwallet/assets/master/blockchains/ethereum/assets/0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2/logo.png",
+            "priceUSD": "1597.27",
+            "tags": ["major_asset"],
+            "verificationStatus": "unverified",
+            "verificationStatusBreakdown": []
+          },
+          "toChainId": 8453,
+          "toToken": {
+            "address": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+            "chainId": 8453,
+            "symbol": "USDC",
+            "decimals": 6,
+            "name": "USD Coin",
+            "coinKey": "USDC",
+            "logoURI": "https://raw.githubusercontent.com/trustwallet/assets/master/blockchains/ethereum/assets/0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48/logo.png",
+            "priceUSD": "0.9997564260679118",
+            "tags": ["stablecoin"],
+            "verificationStatus": "verified",
+            "verificationStatusBreakdown": [
+              {
+                "provider": "hypernative",
+                "result": "verified",
+                "providerResult": "accept"
+              }
+            ]
+          },
+          "slippage": 0.008734925462634257,
+          "fromAddress": "0xB477751B76CF82d00a686A1232f5fCD772414Af3",
+          "toAddress": "0xf031e5ac5ebffc9481575277c31ded84855f7d93",
+          "destinationGasConsumption": "0"
+        },
+        "estimate": {
+          "tool": "layerswap",
+          "fromAmount": "61904408236023173",
+          "toAmount": "99809580",
+          "toAmountMin": "98076756",
+          "gasCosts": [
+            {
+              "type": "SEND",
+              "price": "20012000",
+              "estimate": "150000",
+              "limit": "195000",
+              "amount": "3001800000000",
+              "amountUSD": "0.0048",
+              "token": {
+                "address": "0x0000000000000000000000000000000000000000",
+                "chainId": 4663,
+                "symbol": "ETH",
+                "decimals": 18,
+                "name": "ETH",
+                "coinKey": "ETH",
+                "logoURI": "https://raw.githubusercontent.com/trustwallet/assets/master/blockchains/ethereum/assets/0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2/logo.png",
+                "priceUSD": "1597.55",
+                "tags": ["major_asset"],
+                "verificationStatus": "unverified",
+                "verificationStatusBreakdown": []
+              }
+            }
+          ],
+          "executionDuration": 11,
+          "approvalAddress": "0xB477751B76CF82d00a686A1232f5fCD772414Af3",
+          "feeCosts": [
+            {
+              "name": "LayerSwap fee",
+              "description": "LayerSwap bridge fee",
+              "percentage": "0.0003",
+              "token": {
+                "address": "0x0000000000000000000000000000000000000000",
+                "chainId": 4663,
+                "symbol": "ETH",
+                "decimals": 18,
+                "name": "ETH",
+                "coinKey": "ETH",
+                "logoURI": "https://raw.githubusercontent.com/trustwallet/assets/master/blockchains/ethereum/assets/0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2/logo.png",
+                "priceUSD": "1597.27",
+                "tags": ["major_asset"],
+                "verificationStatus": "unverified",
+                "verificationStatusBreakdown": []
+              },
+              "amount": "17110000000000",
+              "amountUSD": "0.027334",
+              "included": true
+            }
+          ]
+        },
+        "tool": "layerswap",
+        "toolDetails": {
+          "key": "layerswap",
+          "name": "Layerswap",
+          "logoURI": "https://raw.githubusercontent.com/lifinance/types/main/src/assets/icons/bridges/layerswap.svg"
+        }
+      }
+    ],
+    "integrator": "lifi-api",
+    "stepSimulation": {
+      "status": "success",
+      "gasSource": "simulation"
+    },
+    "transactionRequest": {
+      "value": "0x0",
+      "to": "0xB477751B76CF82d00a686A1232f5fCD772414Af3",
+      "data": "0x4c279d6b000000000000000000000000000000000000000000000000000000000000006000000000000000000000000000000000000000000000000000000000000002000000000000000000000000000000000000000000000000000000000000001140f4b5cf768858641a60fa7b423a58fefca94d7c973f7d6c1ddcac0f609c9d9adf0000000000000000000000000000000000000000000000000000000000000140000000000000000000000000000000000000000000000000000000000000018000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000f031e5ac5ebffc9481575277c31ded84855f7d9300000000000000000000000000000000000000000000000000dbedbb36f05d8500000000000000000000000000000000000000000000000000000000000021050000000000000000000000000000000000000000000000000000000000000001000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000096c617965727377617000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000200000000000000000000000000000000000000000000000000000000000000400000000000000000000000000000000000000000000000000000000000000200000000000000000000000000ef17ef207fc9558f8da5d32fbb94ea6d4348f24f000000000000000000000000ef17ef207fc9558f8da5d32fbb94ea6d4348f24f0000000000000000000000005fc5360d0400a0fd4f2af552add042d716f1d1680000000000000000000000005fc5360d0400a0fd4f2af552add042d716f1d1680000000000000000000000000000000000000000000000000000000005f5e10000000000000000000000000000000000000000000000000000000000000000e0000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000000000a4332d746b0000000000000000000000005fc5360d0400a0fd4f2af552add042d716f1d16800000000000000000000000000000000000000000000000000000000000000400000000000000000000000000000000000000000000000000000000000000001000000000000000000000000c06ebbefd94032b85424d51906e2a335efae264b000000000000000000000000000000000000000000000000000000000003d09000000000000000000000000000000000000000000000000000000000000000000000000000000000a701788e9a0d824d41da7536221c338235e16fd7000000000000000000000000a701788e9a0d824d41da7536221c338235e16fd70000000000000000000000005fc5360d0400a0fd4f2af552add042d716f1d16800000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000005f2107000000000000000000000000000000000000000000000000000000000000000e000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000c042213bc0b00000000000000000000000020ed14224e2e92183248e70c4456f34029dddb650000000000000000000000005fc5360d0400a0fd4f2af552add042d716f1d1680000000000000000000000000000000000000000000000000000000005f2107000000000000000000000000020ed14224e2e92183248e70c4456f34029dddb6500000000000000000000000000000000000000000000000000000000000000a00000000000000000000000000000000000000000000000000000000000000b241fff991f000000000000000000000000b477751b76cf82d00a686a1232f5fcd772414af3000000000000000000000000eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee00000000000000000000000000000000000000000000000000dbedbb36f05d8500000000000000000000000000000000000000000000000000000000000000a0d755210d05b04517ddcd9241221870eed75f1d14b1918cadb4e10d542605c47600000000000000000000000000000000000000000000000000000000000000080000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000000000022000000000000000000000000000000000000000000000000000000000000003400000000000000000000000000000000000000000000000000000000000000460000000000000000000000000000000000000000000000000000000000000058000000000000000000000000000000000000000000000000000000000000007400000000000000000000000000000000000000000000000000000000000000840000000000000000000000000000000000000000000000000000000000000098000000000000000000000000000000000000000000000000000000000000000e4c1fb425e00000000000000000000000020ed14224e2e92183248e70c4456f34029dddb650000000000000000000000005fc5360d0400a0fd4f2af552add042d716f1d1680000000000000000000000000000000000000000000000000000000005f210700000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000006b375ba900000000000000000000000000000000000000000000000000000000000000c000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000e48d68a15600000000000000000000000020ed14224e2e92183248e70c4456f34029dddb6500000000000000000000000000000000000000000000000000000000000bd1d10000000000000000000000000000000000000000000000000000000000000080000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000405fc5360d0400a0fd4f2af552add042d716f1d1682e00000000000000000000000023c54fed61179a8d6261d6117cc2133c37b721f49de2a7a74833232b3b4c0c0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000e48d68a15600000000000000000000000020ed14224e2e92183248e70c4456f34029dddb6500000000000000000000000000000000000000000000000000000000000f42400000000000000000000000000000000000000000000000000000000000000080000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000405fc5360d0400a0fd4f2af552add042d716f1d1688400000500000000000000000000000000000001000276a4bbb6c29bcc3a1028a2b54310df73f4f7a3bcb3730000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000e48d68a15600000000000000000000000020ed14224e2e92183248e70c4456f34029dddb6500000000000000000000000000000000000000000000000000000000000f4240000000000000000000000000000000000000000000000000000000000000008000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000040117cc2133c37b721f49de2a7a74833232b3b4c0c84000001fffd8963efd1fc6a506488495d951d5263988d250bd7d308f8e1639fab988df18a8011f41eacad73000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000184af72634f00000000000000000000000020ed14224e2e92183248e70c4456f34029dddb65000000000000000000000000bbb6c29bcc3a1028a2b54310df73f4f7a3bcb37300000000000000000000000000000000000000000000000000000000000f42400000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000400000000000000000000000000000000000000000000000000000000000000090000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000490f4240fffd8963efd1fc6a506488495d951d5263988d2501eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee0001f3000005000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000c438c9c147000000000000000000000000eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee00000000000000000000000000000000000000000000000000000000000f42400000000000000000000000000bd7d308f8e1639fab988df18a8011f41eacad73000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000a0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000010438c9c1470000000000000000000000000bd7d308f8e1639fab988df18a8011f41eacad7300000000000000000000000000000000000000000000000000000000000f42400000000000000000000000000bd7d308f8e1639fab988df18a8011f41eacad73000000000000000000000000000000000000000000000000000000000000000400000000000000000000000000000000000000000000000000000000000000a000000000000000000000000000000000000000000000000000000000000000242e1a7d4d0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000a45f80abae0000000000000000000000007b26e3834dbc7f9f4752cd6180b957ce471aa824000000000000000000000000eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee00000000000000000000000000000000000000000000000000dddbdaf183819800000000000000000000000000000000000000000000000000000000000f424000000000000000000000000000000000000000000000000000000000000f424000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000021d58870000000000000000000000002fc617e933a52713247ce25730f6695920b3befe000000000000000000000000230024f85358e36e74f30ff21f5d69d6232c4fcd000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000c0000000000000000000000000000000000000000000000000000000006b375cd600000000000000000000000000000000000000000000000000000000000000415e61205bca5635022d2657aba31e1a2e65111386dddabe95a722bae578251750597fbed1cea00e0fe70b1473bbaa8a1d23407c58f821d02486bfa2e799f139b81c00000000000000000000000000000000000000000000000000000000000000",
+      "from": "0x230024f85358e36e74f30ff21f5d69d6232c4fcd",
+      "chainId": 4663,
+      "gasPrice": "0x1315be0",
+      "gasLimit": "0x115290"
+    },
+    "transactionId": "0xf4b5cf768858641a60fa7b423a58fefca94d7c973f7d6c1ddcac0f609c9d9adf",
+    "recommendedSlippage": 0.008885659222882461
+  }
+}

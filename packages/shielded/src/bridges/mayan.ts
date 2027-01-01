@@ -1,0 +1,191 @@
+import { randomBytes } from '@noble/hashes/utils';
+import { encodeFunctionData, isHex, parseAbi, size, zeroAddress, zeroHash } from 'viem';
+import type { Hex } from 'viem';
+
+import { concatBytes, fromHex, toHex } from '../bytes';
+import {
+  SOLANA_CHAIN,
+  digits,
+  evmAddress,
+  isNative,
+  list,
+  positive,
+  readWord,
+  record,
+  refuse,
+  sameWord,
+  secondsOf,
+  written,
+} from './ask';
+import type { BridgeAsk, BridgeOffer, BridgeQuestion, BridgeSpend } from './ask';
+import { payingSteps } from './pay';
+
+/** Mayan's name for a chain, and Wormhole's number for it, which the orders carry. */
+const CHAINS: Readonly<Record<number, { name: string; wormhole: number }>> = {
+  1: { name: 'ethereum', wormhole: 2 },
+  56: { name: 'bsc', wormhole: 4 },
+  8453: { name: 'base', wormhole: 30 },
+  [SOLANA_CHAIN]: { name: 'solana', wormhole: 1 },
+};
+/** The order contract, which takes the money itself. */
+const SWIFT = '0x40fFE85A28DC9993541449464d7529a922142960';
+/** What the price server wants to be told about the software that asks. */
+const CLIENT = {
+  sdkVersion: '16_2_0',
+  forwarderAddress: '0x337685fdaB40D39bd02028545a4FfA7D287cC3E2',
+  solanaProgram: 'FC4eXxkyrMPTjiYUpp4EAnkmwMbQyZ6NDCh1kfLn6vsf',
+};
+/** Amounts on the other chain are written with no more digits than this after the point. */
+const MOST_DECIMALS = 8;
+/** An order placed later than this before its end may find nobody in time. */
+const LAST_SECONDS = 300;
+
+const ORDER =
+  '(uint8 payloadType, bytes32 trader, bytes32 destAddr, uint16 destChainId, bytes32 referrerAddr, bytes32 tokenOut, uint64 minAmountOut, uint64 gasDrop, uint64 cancelFee, uint64 refundFee, uint64 deadline, uint8 referrerBps, uint8 auctionMode, bytes32 random) params';
+const swiftAbi = parseAbi([
+  `function createOrderWithToken(address tokenIn, uint256 amountIn, ${ORDER}, bytes customPayload)`,
+  `function createOrderWithEth(${ORDER}, bytes customPayload) payable`,
+]);
+const TOKEN_AMOUNT = 36n;
+const TOKEN_LEAST = 260n;
+const NATIVE_LEAST = 196n;
+
+export const mayanServes = ({ fromChain, toChain }: BridgeAsk) =>
+  fromChain in CHAINS && toChain in CHAINS;
+
+const mayanToken = (chain: number, token: Hex) =>
+  isNative(token) ? zeroAddress : written(chain, token);
+
+export const mayanQuestion = (ask: BridgeAsk): BridgeQuestion => ({
+  url: 'https://price-api.mayan.finance/v3/quote',
+  method: 'POST',
+  body: {
+    amountIn64: String(ask.amount),
+    fromToken: mayanToken(ask.fromChain, ask.give),
+    fromChain: CHAINS[ask.fromChain]!.name,
+    toToken: mayanToken(ask.toChain, ask.take),
+    toChain: CHAINS[ask.toChain]!.name,
+    slippageBps: 'auto',
+    swift: true,
+    mctp: false,
+    fastMctp: false,
+    gasless: false,
+    onlyDirect: false,
+    fullList: true,
+    ...CLIENT,
+  },
+});
+
+/** The terms of an order Moor writes itself; `least` in the units the order carries. */
+export interface MayanTerms {
+  least: bigint;
+  /** One unit of `least`, in the token's own smallest unit. */
+  unit: bigint;
+  cancelFee: bigint;
+  refundFee: bigint;
+  deadline: bigint;
+  auctionMode: number;
+  protocolBps: number;
+  quote: Hex;
+  seconds: number | null;
+}
+
+const smallNumber = (value: unknown) => {
+  const number = digits(value ?? 0);
+  return number < 256n ? Number(number) : refuse('Mayan gave no offer.');
+};
+
+export function mayanTerms(ask: BridgeAsk, answer: unknown, asked = ask.amount): MayanTerms {
+  const quote = list(record(answer).quotes)
+    .map(record)
+    .find((q) => q.type === 'SWIFT' && q.swiftVersion === 'V2');
+  if (!quote) return refuse('Mayan gave no offer.');
+  const to = CHAINS[ask.toChain]!;
+  const fits =
+    quote.fromChain === CHAINS[ask.fromChain]!.name &&
+    quote.toChain === to.name &&
+    digits(quote.effectiveAmountIn64) === asked &&
+    sameWord(readWord(ask.toChain, record(quote.toToken).contract), ask.take) &&
+    // Anything else here is a token it would sell ours for first.
+    sameWord(readWord(ask.fromChain, quote.swiftInputContract), ask.give) &&
+    (ask.fromChain === SOLANA_CHAIN ||
+      String(quote.swiftMayanContract).toLowerCase() === SWIFT.toLowerCase());
+  if (!fits) return refuse("Mayan's offer is not for what was asked.");
+  const id = quote.quoteId;
+  if (!isHex(id) || size(id) !== 16) return refuse('Mayan gave no offer.');
+
+  const unit = 10n ** BigInt(Math.max(ask.takeDecimals - MOST_DECIMALS, 0));
+  return {
+    least: positive(String(((digits(quote.minAmountOutBaseUnits) / unit) * ask.amount) / asked)),
+    unit,
+    cancelFee: digits(quote.cancelRelayerFee64),
+    refundFee: digits(quote.refundRelayerFee64),
+    deadline: positive(quote.deadline64),
+    auctionMode: smallNumber(quote.swiftAuctionMode),
+    protocolBps: smallNumber(quote.protocolBps),
+    quote: id,
+    seconds: secondsOf(quote.etaSeconds),
+  };
+}
+
+/** Sixteen bytes that name the offer to whoever fills the order, and sixteen that make the order like no other. */
+export const mayanRandom = (terms: MayanTerms): Hex =>
+  toHex(concatBytes(fromHex(terms.quote), randomBytes(16)));
+
+export const mayanWormhole = (chain: number) => CHAINS[chain]!.wormhole;
+
+/** Mayan is held to all it offers, so the price is also the least. */
+export function readMayan(ask: BridgeAsk, answer: unknown, asked?: bigint): BridgeOffer {
+  const { least, unit, deadline, seconds } = mayanTerms(ask, answer, asked);
+  const arrives = least * unit;
+  return {
+    bridge: 'mayan',
+    arrives,
+    least: arrives,
+    fixed: 0n,
+    seconds,
+    until: Number(deadline) - LAST_SECONDS,
+  };
+}
+
+export function mayanSteps(ask: BridgeAsk, answer: unknown, spend: BridgeSpend) {
+  const terms = mayanTerms(ask, answer, spend.asked);
+  const params = {
+    payloadType: 1,
+    trader: ask.sender,
+    destAddr: ask.receiver,
+    destChainId: mayanWormhole(ask.toChain),
+    referrerAddr: zeroHash,
+    tokenOut: ask.take,
+    minAmountOut: terms.least,
+    gasDrop: 0n,
+    cancelFee: terms.cancelFee,
+    refundFee: terms.refundFee,
+    deadline: terms.deadline,
+    referrerBps: 0,
+    auctionMode: terms.auctionMode,
+    random: mayanRandom(terms),
+  };
+  return isNative(ask.give)
+    ? payingSteps(ask, spend, {
+        target: SWIFT,
+        data: encodeFunctionData({
+          abi: swiftAbi,
+          functionName: 'createOrderWithEth',
+          args: [params, '0x'],
+        }),
+        parts: [{ offset: NATIVE_LEAST, amount: terms.least }],
+      })
+    : payingSteps(ask, spend, {
+        target: SWIFT,
+        data: encodeFunctionData({
+          abi: swiftAbi,
+          functionName: 'createOrderWithToken',
+          args: [evmAddress(ask.give), ask.amount, params, '0x'],
+        }),
+        parts: [
+          { offset: TOKEN_AMOUNT, amount: ask.amount },
+          { offset: TOKEN_LEAST, amount: terms.least },
+        ],
+      });
+}
