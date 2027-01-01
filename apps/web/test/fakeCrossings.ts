@@ -24,6 +24,8 @@ export class Chain {
   tooLittle = 0n;
   silent = false;
   prices = true;
+  /** Whether anybody says what its coins cost. */
+  priced = true;
   /** What the relayer was left with, and whether it takes such steps and sends them. */
   kept: { account: Hex; token: Hex; amount: bigint; round: number; isRun?: boolean }[] = [];
   keeps = false;
@@ -78,6 +80,7 @@ export class Chain {
         used: (at) => Promise.resolve(this.used.has(at)),
       },
       isWorth: (_, amount) => amount >= 10n,
+      dollars: (_, amount) => (this.priced ? Number(amount) : null),
       noted: () => this.noted,
       quote: ({ amount }) =>
         Promise.resolve(this.prices ? { ...PRICE, arrives: amount - 3n } : null),

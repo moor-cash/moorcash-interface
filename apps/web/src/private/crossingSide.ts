@@ -124,7 +124,7 @@ export function crossingSide({
       fee: bigint;
       sender: Sender | undefined;
       until: bigint;
-      /** Whether a coin is sold for the fee. What that brings beyond it goes to whoever sends the order. */
+      /** Whether a coin is sold for the fees. What that brings beyond them goes to whoever sends the order. */
       sells: boolean;
     },
   ): Promise<PreparedTransaction> => {
@@ -142,10 +142,13 @@ export function crossingSide({
   const leave = ({
     agreed,
     receiver,
+    wallet,
     ...leaving
   }: Leaving & {
     /** The price the user said yes to. */
     agreed: PricedCrossing;
+    /** The wallet that sends it, where no relayer does. */
+    wallet: Address | null;
     /** In 32 bytes; left out for the user's own private balance on the other chain. */
     receiver?: Hex;
   }) => {
@@ -184,7 +187,10 @@ export function crossingSide({
         throw new NotPossibleError('The price moved. Check the new one and try again.');
       return taken.steps;
     };
-    const build: CrossingBuild = async (terms, sender) => {
+    const build: CrossingBuild = async (
+      terms,
+      sender = wallet ? { address: wallet } : undefined,
+    ) => {
       const fee = terms?.relayerFee ?? 0n;
       if (!proved || !hold(proved)) proved = await withdraw({ token, amount: entered, crossing });
       try {

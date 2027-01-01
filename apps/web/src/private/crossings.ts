@@ -63,6 +63,8 @@ export interface CrossingEngine {
   written: (token: LocalToken) => { take: Hex; decimals: number };
   /** False for what a stranger may have sent an account they saw, to be in the way. */
   isWorth: (token: Hex, amount: bigint) => boolean;
+  /** What that costs; null when nobody says. */
+  dollars: (token: Hex, amount: bigint) => number | null;
   /** `published` is what the relayer that goes first asks for one of its ordinary transactions. Null when no bridge goes. */
   quote: (wish: LeavingWish, published: bigint) => Promise<CrossingPrice | null>;
   leave: (
@@ -168,6 +170,11 @@ const WAIT_MS = 60_000;
 const POLL_MS = 1_500;
 /** After this nothing comes back any more, not even from the bridge that takes longest. */
 const WATCHED_SECONDS = 7 * 24 * 3_600;
+/**
+ * A swap has come back once the account it left holds this part of what it was sent with. A bridge keeps less than the
+ * rest for itself. A little money there is somebody else's, and must not end a swap that is still under way.
+ */
+const BACK_SHARE = 0.25;
 /** Somebody who closed the page is told how it ended when they come back within this time. */
 const NEWS_SECONDS = 24 * 3_600;
 /**
@@ -210,10 +217,20 @@ export function crossings({
   const distinct = (tokens: readonly Hex[]) => [
     ...new Set(tokens.map((t) => t.toLowerCase() as Hex)),
   ];
+  const isWatched = ({ time }: NotedDeparture) =>
+    time === undefined || Date.now() / 1_000 - time < WATCHED_SECONDS;
+  const isBack = ({ noted, from }: Ours, held: readonly Held[]) => {
+    const sent = from.dollars(noted.token, noted.amount);
+    const back = held.map(({ token, amount }) => from.dollars(token, amount));
+    if (sent === null || back.includes(null) || !isWatched(noted)) return true;
+    return back.reduce<number>((sum, one) => sum + one!, 0) >= sent * BACK_SHARE;
+  };
   /** Where it is now. `least` is known to whoever just sent it, and leaves no room for a stranger's coins. */
-  const look = ({ noted, from, to, id }: Ours, least?: bigint) => {
+  const look = (crossing: Ours, least?: bigint) => {
+    const { noted, from, to, id } = crossing;
     const { salt, takeToken, receiver } = noted.crossing;
     return crossingStage({
+      isBack: (held) => isBack(crossing, held),
       departure: { door: from.door, account: id, tokens: distinct([...from.returns, noted.token]) },
       arrival: {
         ...{ door: to.door, account: to.accountOf(from.owner, salt, 'arrival') },
@@ -232,6 +249,10 @@ export function crossings({
     side === 'departure' ? id : to.accountOf(from.owner, noted.crossing.salt, 'arrival');
   const depositedBy = (crossing: Ours, side: CrossingSide) =>
     (side === 'arrival' ? crossing.to : crossing.from).deposited(accountAt(crossing, side));
+  const isHome = (crossing: Ours) => {
+    const home = depositedBy(crossing, 'departure');
+    return home.length > 0 && isBack(crossing, home);
+  };
   /** Writes down that it ended there, with what came of it. */
   const ended = ({ noted, from, id }: Ours, side: CrossingSide, got: readonly Held[]) => {
     // A bridge that gives money back may add the native coin it took as its own fee.
@@ -291,9 +312,7 @@ export function crossings({
   const passedOn = (crossing: Ours, stage: CrossingStage, wasBack = false): CrossingSide | null => {
     if (stage === 'done') return 'arrival';
     const isGone = stage === 'crossing' || stage === 'sent';
-    return isGone && (wasBack || depositedBy(crossing, 'departure').length > 0)
-      ? 'departure'
-      : null;
+    return isGone && (wasBack || isHome(crossing)) ? 'departure' : null;
   };
 
   const follow = async (
@@ -382,8 +401,6 @@ export function crossings({
 
   /** Everything that may still move, newest first, with what the chains say; a chain that is silent says nothing. */
   const unsettled = async () => {
-    const isWatched = ({ time }: NotedDeparture) =>
-      time === undefined || Date.now() / 1_000 - time < WATCHED_SECONDS;
     const all = engines().flatMap((from) =>
       from
         .noted()
@@ -456,8 +473,7 @@ export function crossings({
       if (!one) return null;
       const asked = noted.crossing.takeToken.toLowerCase();
       if (depositedBy(one, 'arrival').some(({ token }) => token === asked)) return 'arrived';
-      const isBack = depositedBy(one, 'departure').some(({ token }) => token !== zeroHash);
-      return isBack ? 'back' : null;
+      return isHome(one) ? 'back' : null;
     },
 
     /** What a swap brings when all is paid, with what it has to be agreed on. Null when no bridge goes there now. */

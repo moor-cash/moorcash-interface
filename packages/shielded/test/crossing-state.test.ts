@@ -61,6 +61,16 @@ describe('where the money of a crossing is', () => {
     expect((await stage(door({ [COIN]: 1n }), empty, { worth })).stage).toBe('unknown');
   });
 
+  it('has not come back because of a little money where it left from', async () => {
+    const isBack = (held: readonly { amount: bigint }[]) => held.some(({ amount }) => amount > 2n);
+    const dusty = door({ [GIVEN]: 1n }, true);
+    expect(await stage(dusty, empty, { isBack })).toEqual({ stage: 'crossing', held: [] });
+    expect((await stage(dusty, door({ [COIN]: 4n }), { isBack })).stage).toBe('arrived');
+    expect((await stage(door({ [GIVEN]: 3n }, true), empty, { isBack })).stage).toBe('returned');
+    // Before it left, whatever is there is what is to be sent.
+    expect((await stage(door({ [GIVEN]: 1n }), empty, { isBack })).stage).toBe('waiting');
+  });
+
   it('fails as a whole when one of the chains does not answer', async () => {
     const silent: Door = { ...empty, held: () => Promise.reject(new Error('no answer')) };
     await expect(stage(gone, silent)).rejects.toThrow('no answer');

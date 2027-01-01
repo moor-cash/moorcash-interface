@@ -35,7 +35,12 @@ type Run = NonNullable<PreparedTransaction['run']>;
 const orderOf = (run: Run) => {
   const { args } = decodeFunctionData({ abi: moorAccountsAbi, data: run.data });
   return (
-    args as unknown as [{ [k: string]: unknown; steps: { target: Address; data: Hex }[] }]
+    args as unknown as [
+      {
+        [k: string]: unknown;
+        steps: { target: Address; data: Hex; fills: readonly unknown[] }[];
+      },
+    ]
   )[0];
 };
 
@@ -108,7 +113,7 @@ const relayed = async (build: ReturnType<ReturnType<typeof side>['leave']>['buil
 };
 const wish = {
   ...{ token: USDC, entered: 200_000_000n, toChain: 56, take: pad('0x8ac7'), takeDecimals: 18 },
-  slippage: 0.005,
+  ...{ slippage: 0.005, wallet: null },
 };
 
 beforeEach(() => {
@@ -170,7 +175,8 @@ describe('leaving', () => {
     const { build, ends } = to.leave({ ...wish, agreed: await agreed() });
     await relayed(build);
     const { arrives, returns } = ends(back.logs);
-    expect(arrives).toEqual([least + 10n, least]);
+    // 910,421 in the eight decimals Mayan counts in: what the order says, and not what the price did.
+    expect(arrives).toEqual([910_421n * 10n ** 10n]);
     expect(returns[0]!.amounts).toContain(BigInt(back.home));
   });
 
@@ -222,6 +228,16 @@ describe('leaving', () => {
     await expect(relayed(build)).rejects.toThrow(/price moved/);
     agreeTo(most * 2n);
     await expect(relayed(build)).resolves.toBeDefined();
+  });
+
+  it('leaves nothing at the account without a relayer either', async () => {
+    const { build } = side().leave({ ...wish, agreed: await agreed(0n), wallet: TWO });
+    const { steps, fee } = orderOf((await build()).run!);
+    expect(fee).toBe(0n);
+    // What was sold for the bridge's own fee can bring a little more, which would pass for money that came back.
+    const rest = steps.at(-1)!;
+    expect(rest).toMatchObject({ target: TWO, data: '0x' });
+    expect(rest.fills).toHaveLength(1);
   });
 
   it('names whoever the money goes to, when that is not oneself', async () => {

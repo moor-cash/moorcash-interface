@@ -344,6 +344,12 @@ export function solanaCrossings({
     throw new NotPossibleError('No relayer on Solana can wait for it');
   };
 
+  const dollars = (token: Hex, amount: bigint) => {
+    const name = nameOf(token);
+    const price = name && usd(name);
+    return price ? fromUnits(amount, coin(name).decimals) * price : null;
+  };
+
   return {
     ...{ id: 'solana', chain: SOLANA_CHAIN, owner: keys.spending, door },
     returns: [zeroHash, at.stable],
@@ -359,10 +365,9 @@ export function solanaCrossings({
     },
     isWorth: (token, amount) => {
       if (token === zeroHash && amount < LEAST_SOL) return false;
-      const name = nameOf(token);
-      const price = name && usd(name);
-      return !price || fromUnits(amount, coin(name).decimals) * price >= LEAST_WORTH;
+      return (dollars(token, amount) ?? LEAST_WORTH) >= LEAST_WORTH;
     },
+    dollars,
     readAgain: () => scanner.sync(),
     deposited: (key) =>
       scanner

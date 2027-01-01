@@ -83,7 +83,7 @@ const RECEIPT_WITHIN_MS = 10_000;
 const isPriced = (price: CrossingPrice): price is PricedCrossing => 'wish' in price;
 
 /** An EVM chain's part in the swaps between chains: the engine `crossings` runs, and the price of leaving from here. */
-export function evmCrossings<Wallet>({
+export function evmCrossings<Wallet extends { account: Address }>({
   id,
   chainId,
   at,
@@ -159,6 +159,12 @@ export function evmCrossings<Wallet>({
       Promise.resolve(newFee <= previousFee * MOST_FEE_RISE),
   });
 
+  const dollars = (token: Hex, amount: bigint) => {
+    const name = tokenOf(evmAddress(token));
+    const price = name && usd(name);
+    return price ? fromUnits(amount, decimalsOf(name)) * price : null;
+  };
+
   return {
     ...{ id, chain: chainId, owner: keys.spending, door: evmDoor(read) },
     returns: [zeroHash, word(wrappedNative), word(at.stable)],
@@ -166,11 +172,8 @@ export function evmCrossings<Wallet>({
     accountOf: (owner, salt, side) => word(crossingAccount(at.accounts, owner, salt, side)),
     named: (token) => coinAt(evmAddress(token)),
     written: (token) => ({ take: word(tokenAddress(token)), decimals: decimalsOf(token) }),
-    isWorth: (token, amount) => {
-      const name = tokenOf(evmAddress(token));
-      const price = name && usd(name);
-      return !price || fromUnits(amount, decimalsOf(name)) * price >= LEAST_WORTH;
-    },
+    dollars,
+    isWorth: (token, amount) => (dollars(token, amount) ?? LEAST_WORTH) >= LEAST_WORTH,
     noted: () =>
       scanner.transfers().flatMap(({ crossing, token, amount, time, transactionHash }) =>
         crossing && isAddressEqual(crossing.contract, at.accounts)
@@ -188,11 +191,6 @@ export function evmCrossings<Wallet>({
     leave: async ({ token, amount, agreed, slippage, to }, progress, relay) => {
       if (!isPriced(agreed)) throw new Error('This price is for leaving from another chain.');
       const side = await sideNow();
-      const { crossing, build, taken, ends, bears, agreeTo } = side.leave({
-        ...{ token: tokenAddress(token), entered: amount, agreed, slippage },
-        ...{ toChain: to.chain, take: to.take, takeDecimals: to.takeDecimals },
-        ...(to.receiver && { receiver: to.receiver }),
-      });
       const fee = firstFee(relay);
       const way = wayOf(
         relay && {
@@ -206,6 +204,12 @@ export function evmCrossings<Wallet>({
           },
         },
       );
+      const { crossing, build, taken, ends, bears, agreeTo } = side.leave({
+        ...{ token: tokenAddress(token), entered: amount, agreed, slippage },
+        ...{ toChain: to.chain, take: to.take, takeDecimals: to.takeDecimals },
+        ...(to.receiver && { receiver: to.receiver }),
+        wallet: way.relay ? null : way.wallet.account,
+      });
       await beforePaying(progress, token, fee, way);
       const {
         tx: _,

@@ -77,6 +77,34 @@ describe('a swap to another chain', () => {
     expect(bnb.balance).toHaveLength(1);
   });
 
+  it('has not come back because of a little money at the account it left', async () => {
+    bridge = (salt, receiver) => {
+      base.give(account(salt, 'departure'), NATIVE, 12n);
+      setTimeout(() => bnb.give(receiver, USDC, 97n), 20);
+    };
+    expect(await swap()).toMatchObject({ state: 'arrived', amount: 96n });
+    expect(notes).not.toContain('Bringing the money back');
+    expect([base.balance, bnb.balance]).toEqual([[], [[USDC, 96n]]]);
+  });
+
+  it('is found under way by a later visit as well, with a little money at the account it left', async () => {
+    timing.waitMs = 10;
+    bridge = (salt) => base.give(account(salt, 'departure'), NATIVE, 12n);
+    await swap();
+    base.age(3_600);
+    expect(await engine().open()).toMatchObject([{ state: 'crossing' }]);
+    expect(await engine().finish()).toEqual([]);
+    // After this long nothing more can come, so what is there is fetched.
+    base.age(8 * 24 * 3_600);
+    expect(await engine().finish()).toMatchObject([{ end: 'back' }]);
+  });
+
+  it('comes back also when nobody says what its coins cost', async () => {
+    base.priced = false;
+    bridge = (salt) => setTimeout(() => base.give(account(salt, 'departure'), USDC, 20n), 6);
+    expect(await swap()).toMatchObject({ state: 'back', amount: 19n });
+  });
+
   it('comes back into the private balance it left when the bridge gives it back', async () => {
     bridge = (salt) => setTimeout(() => base.give(account(salt, 'departure'), USDC, 99n), 6);
     expect(await swap()).toMatchObject({ state: 'back', amount: 98n });
@@ -199,6 +227,19 @@ describe('a swap whose last steps are with the relayer', () => {
     expect(await swap()).toMatchObject({ state: 'back', got: USDC, amount: 98n });
     expect(base.balance).toHaveLength(2);
     expect(await engine().open()).toEqual([]);
+  });
+
+  it('has not come back when somebody sent the relayer’s step for a bridge’s fee what it waits for', async () => {
+    ends!.returns[1]!.amounts = [12n];
+    [bnb.relays, timing.graceMs] = [false, 10];
+    bridge = (salt, receiver) => {
+      base.give(account(salt, 'departure'), NATIVE, 12n);
+      setTimeout(() => bnb.give(receiver, USDC, 97n), 40);
+    };
+    expect(await swap()).toMatchObject({ state: 'arrived', amount: 96n });
+    expect([base.balance, bnb.balance]).toEqual([[[NATIVE, 11n]], [[USDC, 96n]]]);
+    const [{ crossing }] = base.noted as [(typeof base.noted)[0]];
+    expect(engine().endOf('base', account(crossing.salt, 'departure'))).toBe('arrived');
   });
 
   it('is signed for the fee of now first, and for higher ones after that', async () => {

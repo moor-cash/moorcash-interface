@@ -52,6 +52,7 @@ export async function crossingStage({
   arrival,
   toOneself,
   worth = (_, { amount }) => amount > 0n,
+  isBack = () => true,
 }: {
   departure: CrossingEnd;
   arrival: CrossingEnd;
@@ -59,6 +60,8 @@ export async function crossingStage({
   toOneself: boolean;
   /** Whether that is the crossing's own money. Anybody can send a little to an account they see on chain. */
   worth?: (side: Side, held: Held) => boolean;
+  /** Whether what an account that has passed its money on holds is that money again, and not a little somebody sent. */
+  isBack?: (held: readonly Held[]) => boolean;
 }): Promise<{ stage: CrossingStage; held: Held[] }> {
   const look = async (side: Side, { door, account, tokens }: CrossingEnd) => {
     // In this order: an account that has been used and is empty afterwards has really passed the money on.
@@ -68,7 +71,8 @@ export async function crossingStage({
   };
   const [from, to] = await Promise.all([look('departure', departure), look('arrival', arrival)]);
   if (to.held.length > 0) return { stage: 'arrived', held: to.held };
-  if (from.held.length > 0) return { stage: from.used ? 'returned' : 'waiting', held: from.held };
+  const isThere = from.held.length > 0 && (!from.used || isBack(from.held));
+  if (isThere) return { stage: from.used ? 'returned' : 'waiting', held: from.held };
   if (toOneself && to.used) return { stage: 'done', held: [] };
   if (!from.used) return { stage: 'unknown', held: [] };
   return { stage: toOneself ? 'crossing' : 'sent', held: [] };
