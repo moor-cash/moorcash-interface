@@ -1105,6 +1105,7 @@ export async function openSolanaPool(
     receipt: deposits.receipt,
     chain: 'solana',
     canSwap: true,
+    unfinishedSwap: (_relay: () => LocalRelay | null) => Promise.resolve(null),
     feeFromAmount: true,
     mainAddress,
     keysChecked,

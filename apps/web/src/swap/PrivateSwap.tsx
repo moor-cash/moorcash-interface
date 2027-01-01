@@ -152,6 +152,9 @@ function PrivateSwapForm({ onSolana }: { onSolana?: OnSolana }) {
   // Set once a swap went through but some follow-up sends did not: the button then pays only those.
   const retry = useRef<RetryFrom | null>(null);
   const [unpaid, setUnpaid] = useState(0);
+  const [restoredFor, setRestoredFor] = useState<Pool | null>(null);
+  const [recoveryError, setRecoveryError] = useState('');
+  const [checkRequest, setCheckRequest] = useState(0);
   // Who that swap pays by username, remembered once each has the money.
   const owed = useRef<{ address: string; name: string }[]>([]);
   useChainReset((c) => {
@@ -167,6 +170,40 @@ function PrivateSwapForm({ onSolana }: { onSolana?: OnSolana }) {
     setUnpaid(0);
   });
   const liveRelay = useRelay();
+  const relayNow = useRef(liveRelay);
+  const localNow = useRef(local);
+  useEffect(() => {
+    relayNow.current = liveRelay;
+    localNow.current = local;
+  }, [liveRelay, local]);
+  const pool = local.pool;
+  useEffect(() => {
+    retry.current = null;
+    if (!pool) return;
+    let active = true;
+    void pool
+      .unfinishedSwap(() => localNow.current.relayFor(relayNow.current))
+      .then(
+        (job) => {
+          if (!active) return;
+          if (job) {
+            retry.current = job.retry;
+            setUnpaid(job.unpaid);
+          } else setUnpaid(0);
+          setRecoveryError('');
+          setRestoredFor(pool);
+        },
+        () => {
+          if (!active) return;
+          setUnpaid(0);
+          setRecoveryError('Check unfinished payments');
+          setRestoredFor(pool);
+        },
+      );
+    return () => {
+      active = false;
+    };
+  }, [pool, checkRequest]);
   const relayFee = liveRelay.relay === 'network' ? liveRelay.fee : 0;
   // Only sends that follow the swap pay their fee in the token bought.
   const pricing = useFeePricing(relayFee, ...(toPicked && sendOn ? [from, to] : [from]));
@@ -293,8 +330,16 @@ function PrivateSwapForm({ onSolana }: { onSolana?: OnSolana }) {
     label = `Pay the ${unpaid} remaining`;
     disabled = false;
   }
+  if (local.pool && restoredFor !== local.pool) {
+    label = 'Checking unfinished payments';
+    disabled = true;
+  }
+  if (recoveryError) {
+    label = recoveryError;
+    disabled = false;
+  }
   const sender = usePayingWallet(liveRelay.relay === 'self');
-  if (sender.missing) {
+  if (sender.missing && !recoveryError) {
     label = sender.label;
     disabled = false;
   }
@@ -345,7 +390,13 @@ function PrivateSwapForm({ onSolana }: { onSolana?: OnSolana }) {
             owed.current.forEach((p) => keepPaidName(pool, p.address, p.name));
             return done;
           }, null)
-          .catch(unpaidFollowUps);
+          .catch((error: unknown) => {
+            if ((error as { swapExpired?: boolean }).swapExpired) {
+              retry.current = null;
+              setUnpaid(0);
+            }
+            return unpaidFollowUps(error);
+          });
         retry.current = null;
         owed.current = [];
         setUnpaid(0);
@@ -427,6 +478,12 @@ function PrivateSwapForm({ onSolana }: { onSolana?: OnSolana }) {
       },
       { onDone: clearForm },
     );
+  };
+
+  const checkUnfinished = () => {
+    setRestoredFor(null);
+    setRecoveryError('');
+    setCheckRequest((request) => request + 1);
   };
 
   return (
@@ -606,6 +663,7 @@ function PrivateSwapForm({ onSolana }: { onSolana?: OnSolana }) {
         }
         run={run}
         onClick={
+          (recoveryError && checkUnfinished) ||
           (sender.missing && sender.open) ||
           (shortBalance && depositFirst) ||
           (needsFeeNote && depositForFees) ||

@@ -1,6 +1,7 @@
 import {
   FeeNoteError,
   FollowUpError,
+  PAYMENTS_PER_SEND,
   encodeAddress,
   payFollowUps,
   waitUntilSeen,
@@ -58,6 +59,9 @@ export function paymentSteps<Wallet>({
   fromAmount,
   payingNow,
   isClosed,
+  onFollowUpPrepared,
+  onFollowUpsDone,
+  canRetryUncertain,
 }: {
   chain: { id: ChainId; name: string };
   /** How far the scan stays behind the chain's head. */
@@ -77,6 +81,12 @@ export function paymentSteps<Wallet>({
   /** The wallet connected now, for a press of its own. */
   payingNow: () => Wallet;
   isClosed: () => boolean;
+  onFollowUpPrepared?: (
+    tx: PreparedTransaction,
+    recipients: readonly PlannedPayment[],
+  ) => Promise<void>;
+  onFollowUpsDone?: () => Promise<void>;
+  canRetryUncertain?: (tx: PreparedTransaction) => Promise<boolean>;
 }) {
   /** Reads the balance back. What was sent is mined by now, so failing here is not a failure to send. */
   const readBack = async (progress: Progress) => {
@@ -153,15 +163,18 @@ export function paymentSteps<Wallet>({
     progress: Progress,
     way: Way<Wallet>,
     onStep?: (step: SwapStep) => void,
+    resume = false,
+    previousFlight?: PreparedTransaction,
+    wayOnRetry?: () => Way<Wallet>,
   ): Promise<Done> => {
     const owed = swapTx.swap?.followUps ?? [];
     if (owed.length === 0) return swapDone;
     await readBack(progress);
-    const total = Math.ceil(owed.length / 3);
+    const total = Math.ceil(owed.length / PAYMENTS_PER_SEND);
     let done = swapDone;
     let sent = 0;
     // A follow-up send that failed but may still land: no retry while its notes are held and unspent.
-    let inFlight: PreparedTransaction | undefined;
+    let inFlight: PreparedTransaction | undefined = previousFlight;
 
     /** The owed recipients no follow-up of this swap has paid yet, read from the outgoing payments the scanner found. */
     const notPaidYet = (): PlannedPayment[] => {
@@ -195,7 +208,7 @@ export function paymentSteps<Wallet>({
       progressNow: Progress,
       by: Way<Wallet>,
     ): Promise<Done> => {
-      const first = total - Math.ceil(pending.length / 3);
+      const first = total - Math.ceil(pending.length / PAYMENTS_PER_SEND);
       try {
         await payFollowUps({
           builder,
@@ -204,6 +217,7 @@ export function paymentSteps<Wallet>({
           pollMs,
           timeoutMs: SEEN_TIMEOUT_MS,
           submit: async (prepareSend) => {
+            const batch = pending.slice(sent * PAYMENTS_PER_SEND, (sent + 1) * PAYMENTS_PER_SEND);
             const index = first + sent + 1;
             onStep?.({ phase: 'followUp', index, total });
             // The review's step list names the send; the button keeps the short note so it fits a phone.
@@ -211,10 +225,14 @@ export function paymentSteps<Wallet>({
               progressNow,
               async (terms) => {
                 try {
-                  return await prepareSend(terms);
+                  const tx = await prepareSend(terms);
+                  await onFollowUpPrepared?.(tx, batch);
+                  return tx;
                 } catch (e) {
                   if (!(e instanceof FeeNoteError)) throw e;
-                  return prepareSend(await fromAmount(token, terms, by));
+                  const tx = await prepareSend(await fromAmount(token, terms, by));
+                  await onFollowUpPrepared?.(tx, batch);
+                  return tx;
                 }
               },
               by,
@@ -231,6 +249,7 @@ export function paymentSteps<Wallet>({
             sent++;
           },
         });
+        await onFollowUpsDone?.();
         return done;
       } catch (e) {
         if (!(e instanceof FollowUpError)) throw e;
@@ -243,20 +262,39 @@ export function paymentSteps<Wallet>({
     };
 
     const retry = async (progressNow: Progress): Promise<Done> => {
-      const again = way.relay ? way : { relay: null, wallet: payingNow() };
       progressNow('Checking who is already paid');
       await untilAnswered(() => scanner.sync(), {
         wanted: () => !isClosed(),
         onMiss: () => progressNow(silentLine(chain.name)),
       });
       const pending = notPaidYet();
-      if (inFlight && mayStillLand(inFlight))
+      if (pending.length === 0) {
+        await onFollowUpsDone?.();
+        return done;
+      }
+      if (
+        inFlight &&
+        (canRetryUncertain ? !(await canRetryUncertain(inFlight)) : mayStillLand(inFlight))
+      )
         throw new FollowUpsUnpaidError(done, pending.length, retry, true);
       inFlight = undefined;
-      if (pending.length === 0) return done;
+      const again = wayOnRetry
+        ? wayOnRetry()
+        : way.relay
+          ? way
+          : { relay: null, wallet: payingNow() };
       return attempt(pending, progressNow, again);
     };
 
+    if (resume) {
+      await scanner.sync();
+      const pending = notPaidYet();
+      if (pending.length === 0) {
+        await onFollowUpsDone?.();
+        return done;
+      }
+      throw new FollowUpsUnpaidError(done, pending.length, retry, !!inFlight);
+    }
     return attempt(owed, progress, way);
   };
 

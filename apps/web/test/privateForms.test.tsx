@@ -17,6 +17,7 @@ const emptyPool = {
   loadProver: () => Promise.resolve(),
   dropAhead: () => undefined,
   waitingWithdrawals: () => Promise.resolve([]),
+  unfinishedSwap: () => Promise.resolve(null),
 };
 vi.mock('../src/lib/pool', async (original) => ({
   ...(await original<object>()),
@@ -93,7 +94,7 @@ describe('a form while the last action is still being read', () => {
     textOf(Form);
     fireEvent.change(screen.getByLabelText(field), { target: { value: '5' } });
     // The label it had before fades out in the same button.
-    expect(screen.getByRole('button', { name: /Updating your balance…$/ })).toBeDisabled();
+    expect(await screen.findByRole('button', { name: /Updating your balance…$/ })).toBeDisabled();
     act(read);
     expect(await screen.findByRole('button', { name: /Deposit ETH first$/ })).toBeInTheDocument();
   });

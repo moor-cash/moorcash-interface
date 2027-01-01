@@ -22,6 +22,8 @@ import {
   tokenAssetId,
   workerNoteFinder,
   workerProver,
+  decodeAddress,
+  encodeAddress,
   type FeeForwarderRef,
   type ForwardedFee,
   type FeeIncrease,
@@ -95,6 +97,7 @@ import { NotPossibleError, RejectedError, UnconfirmedError, isRejection } from '
 import { scanKernel } from './scanKernel';
 import { selfSender, type PayingWallet } from './selfSend';
 import { stillPaying } from './stillPaying';
+import { UnfinishedSwapStore, followUpSeen, type UnfinishedSwap } from './unfinishedSwap';
 import { walletRoot, type Owner } from './walletRoot';
 
 /**
@@ -279,6 +282,19 @@ export class FollowUpsUnpaidError extends Error {
     this.unpaid = unpaid;
     this.retry = retry;
     this.pending = pending;
+  }
+}
+
+/** Only an unfinished payment is a recovery result; a failed check must remain an error. */
+export async function checkedUnfinishedFollowUp(
+  check: () => Promise<Done>,
+): Promise<FollowUpsUnpaidError | null> {
+  try {
+    await check();
+    return null;
+  } catch (error) {
+    if (error instanceof FollowUpsUnpaidError) return error;
+    throw error;
   }
 }
 /**
@@ -624,6 +640,17 @@ export async function openLocalPool(
   const forwarder = await readForwarder;
   const withdrawals = await WithdrawalLog.open(storeOptions);
   const paidNames = await PaidNames.open(storeOptions);
+  const unfinished = await UnfinishedSwapStore.open(storeOptions).catch(() => null);
+  let unfinishedJob = (await unfinished?.load()) ?? null;
+  const saveUnfinished = async (next: UnfinishedSwap) => {
+    if (!unfinished) throw new Error('Private storage is unavailable. The swap was not sent.');
+    await unfinished.save(next);
+    unfinishedJob = next;
+  };
+  const clearUnfinished = async () => {
+    await unfinished?.clear();
+    unfinishedJob = null;
+  };
 
   const builder = new TransactionBuilder({
     keys,
@@ -1194,6 +1221,45 @@ export async function openLocalPool(
     fromAmount: async (token, terms) => (await paidFrom('amount', token, terms)).relay,
     payingNow: paying,
     isClosed: () => closed,
+    onFollowUpPrepared: async (tx, recipients) => {
+      if (!unfinishedJob)
+        throw new Error('The unfinished swap record is missing. Nothing was sent.');
+      await saveUnfinished({
+        ...unfinishedJob,
+        inFlight: {
+          nullifiers: tx.spends.map((note) => note.nullifier.toString()),
+          deadline: tx.extData.deadline.toString(),
+          commitments: tx.commitments
+            .slice(0, recipients.length)
+            .map((commitment) => commitment.toString()),
+        },
+      });
+    },
+    onFollowUpsDone: clearUnfinished,
+    canRetryUncertain: async (tx) => {
+      const job = unfinishedJob;
+      if (!job?.inFlight) return false;
+      const record = scanner
+        .swaps()
+        .find((s) =>
+          job.candidates.some((candidate) => candidate.commitment === s.commitment.toString()),
+        );
+      if (record && followUpSeen(job.inFlight, scanner.sent(), record.position)) return true;
+      if (scanner.next <= 0n) return false;
+      const last = await patient.getBlock({ blockNumber: scanner.next - 1n });
+      if (last.timestamp <= tx.extData.deadline) return false;
+      const spent = await Promise.all(
+        tx.spends.map((note) =>
+          patient.readContract({
+            address: pool.address,
+            abi: moorPoolAbi,
+            functionName: 'isSpent',
+            args: [note.nullifier],
+          }),
+        ),
+      );
+      return spent.every((value) => value === false);
+    },
   });
 
   /** One call from the wallet connected now, of a contract that lets anyone make it. */
@@ -1516,6 +1582,8 @@ export async function openLocalPool(
       relay?: LocalRelay | null,
       onStep?: (step: SwapStep) => void,
     ): Promise<Done> => {
+      if (unfinishedJob)
+        throw new Error('Finish the earlier swap’s remaining payments before starting another.');
       const way = wayOf(relay);
       const fee = firstFee(relay);
       await throughSilence(progress, () =>
@@ -1533,17 +1601,145 @@ export async function openLocalPool(
             amount: needs,
             ...(await paidFrom(mergesFrom, params.from, terms)),
           }),
-        ({ inRoute }, terms) => {
+        async ({ inRoute }, terms) => {
           onStep?.({ phase: 'swap', index: 1, total: 1 });
-          return builder.swap({
+          const tx = await builder.swap({
             ...(terms && inRoute ? swapParams(params, true, terms.relayerFee) : swap),
             ...(terms && { relay: { relayerFee: terms.relayerFee, inRoute } }),
           });
+          if (tx.swap?.followUps.length) {
+            const candidate = {
+              commitment: tx.commitments[0].toString(),
+              nullifiers: tx.spends.map((note) => note.nullifier.toString()),
+              deadline: tx.extData.deadline.toString(),
+            };
+            await saveUnfinished({
+              candidates: [
+                ...(unfinishedJob?.candidates ?? []).filter(
+                  (old) => old.commitment !== candidate.commitment,
+                ),
+                candidate,
+              ],
+              token: params.to,
+              owed: tx.swap.followUps.map((p) => ({
+                to: encodeAddress(p.to),
+                amount: p.amount.toString(),
+              })),
+              ...(unfinishedJob?.inFlight && { inFlight: unfinishedJob.inFlight }),
+            });
+          }
+          return tx;
         },
         way,
         onStep,
       );
       return followUp(tx, params.to, done, progress, way, onStep);
+    },
+    async unfinishedSwap(relay: () => LocalRelay | null): Promise<{
+      unpaid: number;
+      pending: boolean;
+      retry: (progress: Progress) => Promise<Done>;
+    } | null> {
+      const job = unfinishedJob;
+      if (!job) return null;
+      await scanner.sync();
+      const record = scanner
+        .swaps()
+        .find((s) =>
+          job.candidates.some((candidate) => candidate.commitment === s.commitment.toString()),
+        );
+      if (!record) {
+        if (job.candidates.length && scanner.next > 0n) {
+          const last = await patient.getBlock({ blockNumber: scanner.next - 1n });
+          if (job.candidates.every((candidate) => last.timestamp > BigInt(candidate.deadline))) {
+            const spent = await Promise.all(
+              job.candidates
+                .flatMap((candidate) => candidate.nullifiers)
+                .map((nullifier) =>
+                  patient.readContract({
+                    address: pool.address,
+                    abi: moorPoolAbi,
+                    functionName: 'isSpent',
+                    args: [BigInt(nullifier)],
+                  }),
+                ),
+            );
+            if (spent.every((value) => value === false)) {
+              await clearUnfinished();
+              return null;
+            }
+          }
+        }
+        return {
+          unpaid: job.owed.length,
+          pending: true,
+          retry: async (progress) => {
+            progress('Checking the swap');
+            await scanner.sync();
+            const landed = scanner
+              .swaps()
+              .some((swap) =>
+                job.candidates.some(
+                  (candidate) => candidate.commitment === swap.commitment.toString(),
+                ),
+              );
+            const updated = await this.unfinishedSwap(relay);
+            if (!updated) {
+              if (landed) return { txHash: '0x', proofSeconds: 0, proofs: 1, relayer: null };
+              throw Object.assign(
+                new Error('The original swap did not land. Its unfinished plan was cleared.'),
+                {
+                  swapExpired: true,
+                },
+              );
+            }
+            if (!landed)
+              throw new Error(
+                'The swap has not appeared in your balance yet. Check again shortly.',
+              );
+            return updated.retry(progress);
+          },
+        };
+      }
+      const owed = job.owed.map((p) => ({
+        to: decodeAddress(p.to, pool.chain),
+        amount: BigInt(p.amount),
+      }));
+      const inFlight =
+        job.inFlight &&
+        ({
+          spends: job.inFlight.nullifiers.map((n) => ({ nullifier: BigInt(n) })),
+          extData: { deadline: BigInt(job.inFlight.deadline) },
+        } as unknown as PreparedTransaction);
+      const swapTx = {
+        kind: 'swap',
+        spends: [],
+        commitments: [record.commitment],
+        swap: { tokenOut: record.tokenOut, followUps: owed },
+      } as unknown as PreparedTransaction;
+      // A saved job may be inspected before a self-paying wallet is connected; ask for it only on a retry press.
+      const way = { relay: null } as Way<PayingWallet>;
+      const done = {
+        txHash: record.transactionHash ?? '0x',
+        proofSeconds: 0,
+        proofs: 1,
+        relayer: null,
+      } as Done;
+      const result = await checkedUnfinishedFollowUp(() =>
+        followUp(
+          swapTx,
+          job.token,
+          done,
+          () => undefined,
+          way,
+          undefined,
+          true,
+          inFlight,
+          () => wayOf(relay()),
+        ),
+      );
+      if (!result) return null;
+      return { unpaid: result.unpaid, pending: result.pending, retry: result.retry };
     },
     /**
      * Throws the same readable error as a payment when the balance cannot cover it. `relayFee` (native coin, per
@@ -1695,6 +1891,7 @@ export async function openLocalPool(
       store.close();
       withdrawals.close();
       paidNames.close();
+      unfinished?.close();
     },
   };
 }
