@@ -2,8 +2,8 @@
 
 The web app for MOOR: a private balance, built to work on every chain, with deposit, Private Send,
 Private Swap and withdraw, plus the governance vote, the relayer pages, the docs and the legal pages. It is a static
-React site. Keys, notes and proofs stay in the browser. Three small Cloudflare Workers sit beside it: for
-usernames, for the status page, and for opening a balance fast in a large pool.
+React site. Keys, notes and proofs stay in the browser. Four small Cloudflare Workers sit beside it: for
+usernames, for the status page, for opening a balance fast in a large pool, and for asking the bridges their prices.
 
 The circuits live in [moor-cash/moorcash-core](https://github.com/moor-cash/moorcash-core), the trusted setup in
 [moor-cash/moorcash-ceremony](https://github.com/moor-cash/moorcash-ceremony), and the source of the contracts on
@@ -35,6 +35,7 @@ repository (or `MOOR_CORE` set to one) with its dependencies installed, plus Fou
 | `apps/web`            | The app (Vite, React). Deploy notes are in its README.                             |
 | `apps/keeper`         | A Cloudflare Worker that moves the tree of the pool on Solana forward when no relayer does. |
 | `apps/names`          | The usernames server at names.moor.cash, a Cloudflare Worker.                      |
+| `apps/quotes`         | The price server at quotes.moor.cash, a Cloudflare Worker that asks the bridges for the app. |
 | `apps/status`         | The status page at status.moor.cash, a Cloudflare Worker that checks every minute. |
 | `apps/sync`           | The short list of transactions and the encrypted saves at sync.moor.cash, a Cloudflare Worker. |
 | `packages/shielded`   | Client side of the shielded pool: keys, addresses, scanning, transactions, prover. |
