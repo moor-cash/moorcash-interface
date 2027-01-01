@@ -115,7 +115,6 @@ export const LINES: Line[] = [
       ...solana.seen,
     ],
   },
-  only('relayer', 'Relayer', async () => ((await relays()) ? 'up' : 'down')),
   only('app', 'App', async () => {
     const page = await (await ask(`${SITE}/`)).text();
     const script = /<script type="module"[^>]* src="(\/assets\/[^"]+)"/.exec(page)?.[1];
@@ -143,10 +142,15 @@ export const LISTS = [
 ];
 
 /**
- * What only the owner hears of: without the sync server and its lists the app reads the chain itself, which takes longer
- * and is no outage.
+ * What only the owner hears of: the relayers, and the sync server with its lists, without which the app reads the chain
+ * itself. That takes longer and is no outage.
  */
 const UNSEEN: Part[] = [
+  {
+    id: 'relayer',
+    name: 'Relayer',
+    check: async () => ((await relays()) ? 'up' : 'down'),
+  },
   {
     id: 'sync',
     name: 'Sync server (sync.moor.cash)',

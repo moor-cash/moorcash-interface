@@ -64,8 +64,9 @@ describe('the headline', () => {
   it('says nothing of what only the owner hears of', async () => {
     const usual = await shown(await rounds({}, {}));
     db = testDatabase();
-    const odd = { sync: 'down', 'list-56': 'down' } as const;
+    const odd = { relayer: 'down', sync: 'down', 'list-56': 'down' } as const;
     expect(await shown(await rounds(odd, odd))).toBe(usual);
+    expect(usual).not.toMatch(/relayer/i);
   });
 
   it('tells a backup from an outage', async () => {
