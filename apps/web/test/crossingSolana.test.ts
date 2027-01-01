@@ -82,10 +82,17 @@ class Ledger {
     try {
       this.add(this.sol, signers[0]!, -10_000n - (limits.priorityFee ?? 0n));
       this.ran.push(instructions.map((i) => this.apply(i)));
+      this.assertRent();
     } catch (e) {
       [this.sol, this.coins] = before;
       throw e;
     }
+  }
+  /** An account may end with nothing, but not with less than its rent. */
+  private assertRent() {
+    for (const amount of this.sol.values())
+      if (amount > 0n && amount < rentOf(0))
+        throw new SolanaRelayError('simulation_failed', 'insufficient funds for rent');
   }
   private apply(instruction: ReadInstruction): string {
     const { program, data, accounts } = instruction;
@@ -530,6 +537,23 @@ describe('money on its way to Solana, left with a relayer', () => {
     });
     expect(2n * fees[0]! < fees[1]!).toBe(true);
   });
+
+  it.each([0n, 1n, 296_009n, rentOf(0), 5_000_000n])(
+    'goes in as SOL when %d lamports more come than the least',
+    async (more) => {
+      const least = 986_698_040n;
+      const round = leave([{ token: zeroHash, amounts: [least], mayBeMore: true }]);
+      for (const n of [0, 1, 2]) await round(n);
+      kept.slice(0, 2).forEach(({ transaction, waitsFor }) => {
+        expect(waitsFor).toEqual({ account: key, amount: least });
+        ledger = new Ledger();
+        ledger.sol.set(RELAYER!, 10n ** 9n);
+        ledger.sol.set(key, least + more);
+        ledger.run(transaction);
+        expect(ledger.held(key, zeroAddress)).toBe(rentOf(0) + more);
+      });
+    },
+  );
 
   it('is both coins of an order that is called back, each with a nonce of its own', async () => {
     const coins = [...dollars, { token: zeroHash, amounts: [18_553_380n, 15_000_000n] }];

@@ -35,7 +35,7 @@ export function UnderWay() {
       {list.map((one) => {
         const [title, text] = words(one);
         return (
-          <section key={one.id} className="waiting" aria-label="Swap on its way">
+          <section key={one.id} className="waiting" aria-label={title}>
             <h3 className="waiting__title">{title}</h3>
             <p className="waiting__text">{text}</p>
           </section>

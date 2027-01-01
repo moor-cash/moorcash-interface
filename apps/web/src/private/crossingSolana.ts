@@ -79,7 +79,8 @@ const WRITTEN_HERE: ReadonlySet<BridgeName> = new Set(['mayan', 'debridge']);
 /**
  * What is signed for money that is not there yet, a round at a time: a fee in tenths of the one of now, and for how much.
  * The relayer sends the lowest fee it can. Only for all of the money is the key's account closed, and that fails when
- * there is one unit more. The others leave what is over, so nobody can hold a swap up by sending it dust.
+ * there is one unit more. The others leave what is over, of SOL with the rent of an account (about 0.0003), so nobody can
+ * hold a swap up by sending it dust.
  */
 const AHEAD = [
   { tenths: 12n, isAll: true },
@@ -295,10 +296,13 @@ export function solanaCrossings({
   const entry = async (
     { payer, rents }: { payer: Payer; rents: Rents },
     token: KeyToken,
-    held: bigint,
+    there: bigint,
     { leastFee = 0n, tenths = 10n, mayHoldMore = false } = {},
   ) => {
     const isSol = token.mint === zeroAddress;
+    // Solana turns a transaction down that leaves less SOL in an account than its rent, so a little more than was
+    // counted on would stop it. With the rent left in, any amount more is fine.
+    const held = isSol && mayHoldMore ? there - rents.empty : there;
     const isFirst = await needsVault(token.mint);
     const takes = MARKS * rents.empty + (isFirst ? await vaultRent() : 0n);
     const made = (key: SolanaAddress, fee: bigint, put: Instruction) =>
