@@ -209,6 +209,13 @@ export function departureSteps(d: Departure): {
   return follows([...raised, ...sellRest(token, left)], needed(d.forGive).minimum);
 }
 
+/**
+ * The last step of an order that sold something for its fees: what the sale brought beyond them goes to whoever sends
+ * it. An account that has passed its money on is then empty, and native coin found there later came back from a bridge.
+ */
+export const restTo = (sender: Address, fee: bigint): AccountStep =>
+  step(sender, '0x', [allOf(zeroAddress, AS_VALUE, 0n, fee)]);
+
 /** What an arrival leaves once its fee is raised: the amount a deposit is proved for. */
 export function feeLeft({ venue, token, amount, fee, forNative }: Arrival): bigint {
   const direct = isNative(token) || token === venue.wrappedNative;

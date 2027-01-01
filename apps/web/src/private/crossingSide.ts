@@ -15,6 +15,7 @@ import { SOLANA_CHAIN } from '@moor/shielded/bridges';
 import {
   arrivalSteps,
   feeLeft,
+  restTo,
   type AccountVenue,
   type Arrival,
   type SaleForFees,
@@ -90,15 +91,21 @@ export function crossingSide({
 }: CrossingSideOptions) {
   const { wrappedNative } = venue;
 
+  const isNativeLike = (token: Address) =>
+    token === zeroAddress || isAddressEqual(token, wrappedNative);
+
   /** The order of an account, as part of the transaction that is sent for it. */
   const signed = async (
     tx: PreparedTransaction,
     secret: Hex,
-    steps: AccountStep[],
+    /** What the account holds first; any but the native coin is sold in part for the fees. */
+    token: Address,
+    moves: AccountStep[],
     { fee, sender, until }: { fee: bigint; sender: Sender | undefined; until: bigint },
   ): Promise<PreparedTransaction> => {
     const feeTo = sender?.address ?? zeroAddress;
     const key = privateKeyToAddress(secret);
+    const steps = sender && !isNativeLike(token) ? [...moves, restTo(feeTo, fee)] : moves;
     const order = { key, steps, fee, feeTo, deadline: until, salt: freshSalt() };
     const { data } = await signedRun({ contract, chainId, order, secret });
     return { ...tx, fees: { ...tx.fees, relayerFee: fee }, run: { contract, data, feeTo } };
@@ -142,7 +149,7 @@ export function crossingSide({
       const costs = fee > agreed.wish.fee ? agreed.worth(fee - agreed.wish.fee) : 0n;
       if (taken.least < minOutFor(agreed.least, slippage) - costs)
         throw new NotPossibleError('The price moved. Check the new one and try again.');
-      return signed(proved, secret, taken.steps, { fee, sender, until: deadline() });
+      return signed(proved, secret, token, taken.steps, { fee, sender, until: deadline() });
     };
     return { crossing, account, build, taken: () => taken };
   };
@@ -167,7 +174,7 @@ export function crossingSide({
     amount: bigint;
   }): CrossingBuild => {
     const account = accountOf(contract, privateKeyToAddress(secret));
-    const isDirect = token === zeroAddress || isAddressEqual(token, wrappedNative);
+    const isDirect = isNativeLike(token);
     let sale: { fee: bigint; at: number; sale: SaleForFees } | null = null;
     let proved: { left: bigint; tx: PreparedTransaction } | null = null;
 
@@ -194,7 +201,7 @@ export function crossingSide({
       const { tx } = proved;
       const reserve = token === zeroAddress ? undefined : await reserveOf(token);
       const steps = arrivalSteps(at, { deposit: tx, ...(reserve && { reserve }) });
-      return signed(tx, secret, steps, { fee, sender, until: tx.extData.deadline });
+      return signed(tx, secret, token, steps, { fee, sender, until: tx.extData.deadline });
     };
   };
 

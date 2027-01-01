@@ -9,14 +9,14 @@ import {
 import type { Address, Hex } from 'viem';
 import { describe, expect, it } from 'vitest';
 
-import { arrivalSteps, departureSteps, feeLeft, sentTogether } from '../src/crossing-steps';
+import { arrivalSteps, departureSteps, feeLeft, restTo, sentTogether } from '../src/crossing-steps';
 import type { Arrival, Departure } from '../src/crossing-steps';
 import { payingSteps } from '../src/bridges/pay';
 import { AccountModel } from './account-model';
 
 const at = (n: number) => getAddress(`0x${n.toString(16).padStart(40, '0')}`);
 const [ACCOUNT, ROUTER, WRAPPED, STABLE, OTHER] = [at(1), at(2), at(3), at(4), at(5)];
-const [BRIDGE, POOL, RESERVE, SOMEBODY] = [at(11), at(12), at(13), at(14)];
+const [BRIDGE, POOL, RESERVE, SOMEBODY, SENDER] = [at(11), at(12), at(13), at(14), at(15)];
 const venue = { router: ROUTER, wrappedNative: WRAPPED };
 const path = (from: Address, to: Address): Hex =>
   encodePacked(['address', 'uint24', 'address'], [from, 500, to]);
@@ -242,6 +242,18 @@ describe('an arrival', () => {
     expect(approval.data).toContain(RESERVE.slice(2).toLowerCase());
     expect(approval.data).toContain(left.toString(16));
     expect(account.of(zeroAddress)).toBe(1n);
+  });
+
+  it('leaves nothing behind once the rest of the sale went to whoever sent it', () => {
+    const arrival: Arrival = {
+      ...{ venue, account: ACCOUNT, fee: FEE, token: STABLE, amount: 1_000_000n },
+      forNative: { path: path(STABLE, WRAPPED), sold: 62_000n },
+    };
+    const account = model();
+    account.add(STABLE, 1_000_000n);
+    account.run([...arrivalSteps(arrival, { to: SOMEBODY }), restTo(SENDER, FEE)], FEE);
+    expect(account.reached.at(-1)).toMatchObject({ target: SENDER, value: 1n });
+    expect([account.of(STABLE), account.of(zeroAddress)]).toEqual([0n, 0n]);
   });
 
   it('unwraps the fee out of the wrapped native coin', () => {

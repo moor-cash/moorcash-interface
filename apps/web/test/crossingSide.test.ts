@@ -210,9 +210,11 @@ describe('arriving', () => {
     // About 31 cents.
     expect(190_000_000n - amount).toBeGreaterThan(300_000n);
     expect(190_000_000n - amount).toBeLessThan(330_000n);
-    const approve = orderOf(tx.run!).steps.at(-2)!;
+    const approve = orderOf(tx.run!).steps.at(-3)!;
     const { args } = decodeFunctionData({ abi: erc20Abi, data: approve.data });
     expect([approve.target, args]).toEqual([USDC, [RESERVE, amount]]);
+    // What the sale brought beyond the fee does not stay behind.
+    expect(orderOf(tx.run!).steps.at(-1)).toMatchObject({ target: ONE, data: '0x' });
   });
 
   it('keeps its proof for another relayer at the same fee, and makes a new one for another fee', async () => {
