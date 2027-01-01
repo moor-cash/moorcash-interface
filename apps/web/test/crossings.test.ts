@@ -69,6 +69,14 @@ describe('a swap to another chain', () => {
     expect(await engine().open()).toEqual([]);
   });
 
+  it('is seen to arrive as a coin that the chain it left does not know', async () => {
+    const far = pad('0xfa');
+    base.foreign.add(far);
+    timing.waitMs = 300;
+    bridge = (_, receiver) => setTimeout(() => bnb.give(receiver, far, 97n), 6);
+    expect(await swap({ take: far })).toMatchObject({ state: 'arrived', amount: 96n });
+  });
+
   it('is not finished by a stranger’s dust', async () => {
     bridge = (_, receiver) => {
       bnb.give(receiver, USDC, 20n);

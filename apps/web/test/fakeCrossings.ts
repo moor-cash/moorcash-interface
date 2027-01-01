@@ -23,6 +23,8 @@ export class Chain {
   /** So much of a coin that fetching it would cost more. */
   tooLittle = 0n;
   silent = false;
+  /** Coins of other chains, which a node here has no answer about. */
+  foreign = new Set<Hex>();
   prices = true;
   /** Whether anybody says what its coins cost. */
   priced = true;
@@ -72,7 +74,7 @@ export class Chain {
       written: () => ({ take: USDC, decimals: 6 }),
       door: {
         held: (at, tokens) =>
-          this.silent
+          this.silent || tokens.some((token) => this.foreign.has(token))
             ? Promise.reject(new Error('no node answers'))
             : Promise.resolve(
                 tokens.map((token) => ({ token, amount: this.held.get(`${at} ${token}`) ?? 0n })),

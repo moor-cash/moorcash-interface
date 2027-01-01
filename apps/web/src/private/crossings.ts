@@ -515,7 +515,9 @@ export function crossings({
         progress,
         relay,
       );
-      const left = ours(from, { crossing, token: take, amount, hash: done.txHash })!;
+      const left = ours(from, {
+        ...{ crossing, token: from.written(token).take, amount, hash: done.txHash },
+      })!;
       busy.add(left.id);
       sentOn.add(left.id);
       followed.add(left.id);
