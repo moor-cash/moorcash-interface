@@ -10,7 +10,7 @@ import type { NotedCrossing, PreparedTransaction } from '@moor/shielded';
 import { moorAccountsAbi } from '@moor/contracts';
 import { decodeFunctionData, erc20Abi, getAddress, pad, zeroAddress, zeroHash } from 'viem';
 import type { Address, Hex } from 'viem';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { PricedCrossing, TakenCrossing } from '../src/private/crossingPrice';
 import { crossingSide } from '../src/private/crossingSide';
@@ -29,7 +29,8 @@ const [CONTRACT, POOL, RESERVE, WETH, USDC] = ['acc0', 'b001', 'c0', 'eeee', 'dc
 ];
 const [ONE, TWO] = [at('01'), at('02')];
 const keys = deriveShieldedKeys(new Uint8Array(64).fill(5), evmChain(8453));
-const DEADLINE = 2_000_000_600n;
+const NOW = 2_000_000_000n;
+const DEADLINE = NOW + 600n;
 
 type Run = NonNullable<PreparedTransaction['run']>;
 const orderOf = (run: Run) => {
@@ -103,7 +104,7 @@ const options = (): CrossingSideOptions => ({
   },
   decimalsOf: () => 6,
   reserveOf: () => Promise.resolve(RESERVE),
-  deadline: () => DEADLINE,
+  chainTime: () => Promise.resolve(NOW),
 });
 const side = (more: Partial<CrossingSideOptions> = {}) => crossingSide({ ...options(), ...more });
 /** Runs a build as the relay client does: for one relayer, then the next. */
@@ -124,6 +125,28 @@ beforeEach(() => {
 describe('leaving', () => {
   const agreed = async (fee = 1_000n) => (await side().quote({ ...wish, fee }))!;
 
+  // deBridge calls an order back from its 302nd second on. An order signed for a relayer that did not send it would then
+  // find that money at the account, and could send it off again.
+  it('gives a relayer no longer than the first bridge takes to give money back', async () => {
+    const { build } = side().leave({ ...wish, agreed: await agreed() });
+    expect(orderOf((await relayed(build)).run!)).toMatchObject({ deadline: NOW + 300n });
+  });
+
+  it('goes by the time of the chain, so a device whose clock is off can send as well', async () => {
+    vi.useFakeTimers({ now: Number(NOW - 3_600n) * 1_000, toFake: ['Date'] });
+    try {
+      const { build } = side().leave({ ...wish, agreed: await agreed() });
+      expect(orderOf((await relayed(build)).run!)).toMatchObject({ deadline: NOW + 300n });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('leaves the connected wallet its time to confirm', async () => {
+    const { build } = side().leave({ ...wish, wallet: ONE, agreed: await agreed(0n) });
+    expect(orderOf((await build()).run!)).toMatchObject({ deadline: NOW + 600n });
+  });
+
   it('withdraws to the crossing’s own account, whose order pays the relayer', async () => {
     const { build, crossing } = side().leave({ ...wish, agreed: await agreed() });
     const tx = await relayed(build);
@@ -132,7 +155,7 @@ describe('leaving', () => {
     expect(tx.run).toMatchObject({ contract: CONTRACT, feeTo: ONE });
     expect(tx.fees.relayerFee).toBe(1_000n);
     const order = orderOf(tx.run!);
-    expect(order).toMatchObject({ fee: 1_000n, feeTo: ONE, deadline: DEADLINE });
+    expect(order).toMatchObject({ fee: 1_000n, feeTo: ONE });
     expect(order.key).toBe(crossingKey(keys.spending, crossing.salt, 'departure').address);
     // The fake bridge puts the account it was given into its step.
     const account = crossingAccount(CONTRACT, keys.spending, crossing.salt, 'departure');

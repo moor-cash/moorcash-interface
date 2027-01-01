@@ -40,6 +40,13 @@ import type { Route } from './route';
 export const CROSSING_GAS = { leave: 2_050_000n, putIn: 1_850_000n };
 /** A price older than this is asked for again before its order is signed. */
 const FRESH_MS = 15_000;
+/**
+ * A departure's order for a relayer ends before any bridge can give its money back, the first after five minutes. Of
+ * the relayers that were tried each holds an order for that money, and one that was not sent could send it off again.
+ */
+const RELAYED_FOR = 300n;
+/** Nobody but the user holds an order the connected wallet sends, and a wallet may take its time. */
+const OWN_FOR = 600n;
 
 /** What sends an account's order: a relayer, or the connected wallet, which is paid nothing. */
 type Sender = { address: Address };
@@ -72,8 +79,8 @@ export interface CrossingSideOptions {
     validFor?: bigint;
   }) => Promise<PreparedTransaction>;
   reserveOf: (token: Address) => Promise<Address>;
-  /** Until when an order signed now may run. */
-  deadline: () => bigint;
+  /** Unix seconds by the chain's own clock: the one of a device may be minutes off. */
+  chainTime: () => Promise<bigint>;
   decimalsOf: (token: Address) => number;
 }
 
@@ -102,7 +109,7 @@ export function crossingSide({
   release,
   deposit,
   reserveOf,
-  deadline,
+  chainTime,
   decimalsOf,
 }: CrossingSideOptions) {
   const { wrappedNative } = venue;
@@ -194,8 +201,10 @@ export function crossingSide({
       const fee = terms?.relayerFee ?? 0n;
       if (!proved || !hold(proved)) proved = await withdraw({ token, amount: entered, crossing });
       try {
-        return await signed(proved, secret, await stepsFor(fee), {
-          ...{ fee, sender, until: deadline(), sells: !isNativeLike(token) },
+        const steps = await stepsFor(fee);
+        return await signed(proved, secret, steps, {
+          ...{ fee, sender, sells: !isNativeLike(token) },
+          until: (await chainTime()) + (terms ? RELAYED_FOR : OWN_FOR),
         });
       } catch (e) {
         release(proved);

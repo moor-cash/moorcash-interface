@@ -145,7 +145,7 @@ export function evmCrossings<Wallet extends { account: Address }>({
       hold: (tx) => builder.hold(tx),
       release: (tx) => builder.release(tx),
       reserveOf: (token) => depositReserve(read, pool, token),
-      deadline: () => builder.relayedUntil(),
+      chainTime: async () => (await read.getBlock()).timestamp,
       decimalsOf: (token) => coinAt(token)?.decimals ?? 18,
     });
   };
