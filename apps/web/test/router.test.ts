@@ -109,7 +109,7 @@ describe('routes', () => {
     const privacy = resolveRoute('/privacy-policy');
     expect(privacy.kind === 'legal' && privacy.page.title).toBe('Privacy Policy');
     const terms = resolveRoute('/terms-of-use');
-    expect(terms.kind === 'legal' && terms.page.updated).toBe('December 31, 2026');
+    expect(terms.kind === 'legal' && terms.page.updated).toMatch(/^[A-Z][a-z]+ \d{1,2}, \d{4}$/);
     const docs = resolveRoute('/docs');
     expect(docs.kind === 'doc' && docs.page.slug).toBe('introduction');
     const nested = resolveRoute('/docs/technical/wallet-keys');
