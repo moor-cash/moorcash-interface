@@ -16,7 +16,7 @@ import {
   type ShieldedKeys,
   type TransactionBuilder,
 } from '@moor/shielded';
-import { bridgeEnds, evmAddress } from '@moor/shielded/bridges';
+import { evmAddress } from '@moor/shielded/bridges';
 import type { AccountVenue } from '@moor/shielded/crossing-steps';
 import { isAddressEqual, pad, zeroAddress, zeroHash } from 'viem';
 import type { Address, Hex, PublicClient } from 'viem';
@@ -128,6 +128,10 @@ export function evmCrossings<Wallet>({
   listRelayers: () => readonly RelayerListing[];
   paying: Paying<Wallet>;
 }): CrossingEngine {
+  const coinAt = (address: Address) => {
+    const name = tokenOf(isAddressEqual(address, wrappedNative) ? zeroAddress : address);
+    return name ? { token: name, decimals: decimalsOf(name) } : null;
+  };
   const sideNow = async () => {
     const venue: AccountVenue = { wrappedNative, router: await router() };
     return crossingSide({
@@ -141,6 +145,7 @@ export function evmCrossings<Wallet>({
       release: (tx) => builder.release(tx),
       reserveOf: (token) => depositReserve(read, pool, token),
       deadline: () => builder.relayedUntil(),
+      decimalsOf: (token) => coinAt(token)?.decimals ?? 18,
     });
   };
 
@@ -158,11 +163,7 @@ export function evmCrossings<Wallet>({
     returns: [zeroHash, word(wrappedNative), word(at.stable)],
     settled: settledOrders(keys),
     accountOf: (owner, salt, side) => word(crossingAccount(at.accounts, owner, salt, side)),
-    named: (token) => {
-      const address = evmAddress(token);
-      const name = tokenOf(isAddressEqual(address, wrappedNative) ? zeroAddress : address);
-      return name ? { token: name, decimals: decimalsOf(name) } : null;
-    },
+    named: (token) => coinAt(evmAddress(token)),
     written: (token) => ({ take: word(tokenAddress(token)), decimals: decimalsOf(token) }),
     isWorth: (token, amount) => {
       const name = tokenOf(evmAddress(token));
@@ -186,7 +187,7 @@ export function evmCrossings<Wallet>({
     leave: async ({ token, amount, agreed, slippage, to }, progress, relay) => {
       if (!isPriced(agreed)) throw new Error('This price is for leaving from another chain.');
       const side = await sideNow();
-      const { crossing, build, taken, bears, agreeTo } = side.leave({
+      const { crossing, build, taken, ends, bears, agreeTo } = side.leave({
         ...{ token: tokenAddress(token), entered: amount, agreed, slippage },
         ...{ toChain: to.chain, take: to.take, takeDecimals: to.takeDecimals },
         ...(to.receiver && { receiver: to.receiver }),
@@ -218,7 +219,7 @@ export function evmCrossings<Wallet>({
         undefined,
         CROSSING_GAS.leave,
       );
-      const { bridge, arrives, least, seconds } = taken()!;
+      const { arrives, least, seconds } = taken()!;
       const left = { ...done, crossing, arrives, least, seconds };
       if (!done.relayer || !job) return left;
       const logs = await read
@@ -226,7 +227,7 @@ export function evmCrossings<Wallet>({
         .then((receipt) => receipt.logs)
         .catch(() => []);
       const by = { relayer: done.relayer, job };
-      return { ...left, ends: { by, ...bridgeEnds(bridge, { logs, arrives, least }) } };
+      return { ...left, ends: { by, ...ends(logs) } };
     },
     readAgain: () => scanner.sync(),
     deposited: (account) =>

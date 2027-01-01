@@ -11,7 +11,8 @@ import {
   type ShieldedKeys,
 } from '@moor/shielded';
 import { signedRun, type AccountStep } from '@moor/shielded/accounts';
-import { SOLANA_CHAIN } from '@moor/shielded/bridges';
+import { SOLANA_CHAIN, bridgeEnds } from '@moor/shielded/bridges';
+import type { BridgeEnds, BridgeLogs } from '@moor/shielded/bridges';
 import {
   arrivalSteps,
   feeLeft,
@@ -75,6 +76,7 @@ export interface CrossingSideOptions {
   reserveOf: (token: Address) => Promise<Address>;
   /** Until when an order signed now may run. */
   deadline: () => bigint;
+  decimalsOf: (token: Address) => number;
 }
 
 type Leaving = Omit<CrossingWish, 'fee' | 'paidOut'> & {
@@ -103,6 +105,7 @@ export function crossingSide({
   deposit,
   reserveOf,
   deadline,
+  decimalsOf,
 }: CrossingSideOptions) {
   const { wrappedNative } = venue;
 
@@ -195,7 +198,13 @@ export function crossingSide({
         throw e;
       }
     };
-    return { crossing, account, build, bears, agreeTo, taken: () => taken };
+    /** Where the money of the order that was sent can end. `logs` are what the chain wrote down in that transaction. */
+    const ends = (logs: BridgeLogs): BridgeEnds => {
+      const { bridge, give, steps, arrives, least } = taken!;
+      const order = { data: steps.at(-1)!.data, giveDecimals: decimalsOf(give) };
+      return bridgeEnds(bridge, { logs, arrives, least, order });
+    };
+    return { crossing, account, build, bears, agreeTo, ends, taken: () => taken };
   };
 
   /** Where a crossing ends on the other chain, and who answers for it there. */

@@ -1,5 +1,13 @@
 import { randomBytes } from '@noble/hashes/utils';
-import { encodeFunctionData, isHex, parseAbi, size, zeroAddress, zeroHash } from 'viem';
+import {
+  decodeFunctionData,
+  encodeFunctionData,
+  isHex,
+  parseAbi,
+  size,
+  zeroAddress,
+  zeroHash,
+} from 'viem';
 import type { Hex } from 'viem';
 
 import { concatBytes, fromHex, toHex } from '../bytes';
@@ -28,14 +36,14 @@ const CHAINS: Readonly<Record<number, { name: string; wormhole: number }>> = {
   [SOLANA_CHAIN]: { name: 'solana', wormhole: 1 },
 };
 /** The order contract, which takes the money itself. */
-const SWIFT = '0x40fFE85A28DC9993541449464d7529a922142960';
+export const MAYAN_SWIFT = '0x40fFE85A28DC9993541449464d7529a922142960';
 /** What the price server wants to be told about the software that asks. */
 const CLIENT = {
   sdkVersion: '16_2_0',
   forwarderAddress: '0x337685fdaB40D39bd02028545a4FfA7D287cC3E2',
   solanaProgram: 'FC4eXxkyrMPTjiYUpp4EAnkmwMbQyZ6NDCh1kfLn6vsf',
 };
-/** Amounts on the other chain are written with no more digits than this after the point. */
+/** Amounts and fees are written with no more digits than this after the point. */
 const MOST_DECIMALS = 8;
 /** An order placed later than this before its end may find nobody in time. */
 const LAST_SECONDS = 300;
@@ -106,7 +114,7 @@ export function mayanTerms(ask: BridgeAsk, answer: unknown, asked = ask.amount):
     // Anything else here is a token it would sell ours for first.
     sameWord(readWord(ask.fromChain, quote.swiftInputContract), ask.give) &&
     (ask.fromChain === SOLANA_CHAIN ||
-      String(quote.swiftMayanContract).toLowerCase() === SWIFT.toLowerCase());
+      String(quote.swiftMayanContract).toLowerCase() === MAYAN_SWIFT.toLowerCase());
   if (!fits) return refuse("Mayan's offer is not for what was asked.");
   const id = quote.quoteId;
   if (!isHex(id) || size(id) !== 16) return refuse('Mayan gave no offer.');
@@ -123,6 +131,18 @@ export function mayanTerms(ask: BridgeAsk, answer: unknown, asked = ask.amount):
     quote: id,
     seconds: secondsOf(quote.etaSeconds),
   };
+}
+
+/**
+ * What comes back of an order that placed `given`, the most first. The fee for bringing it back is always kept; the one
+ * for calling it off as well, when the order was called off by somebody else than who fills orders.
+ */
+export function mayanGivesBack(order: Hex, given: bigint, giveDecimals: number): bigint[] {
+  const { args } = decodeFunctionData({ abi: swiftAbi, data: order });
+  const { cancelFee, refundFee } = args[2];
+  const unit = 10n ** BigInt(Math.max(giveDecimals - MOST_DECIMALS, 0));
+  const most = given / unit - refundFee;
+  return [most, most - cancelFee].filter((left) => left > 0n).map((left) => left * unit);
 }
 
 /** Sixteen bytes that name the offer to whoever fills the order, and sixteen that make the order like no other. */
@@ -164,7 +184,7 @@ export function mayanSteps(ask: BridgeAsk, answer: unknown, spend: BridgeSpend) 
     random: mayanRandom(terms),
   };
   return payingSteps(ask, spend, {
-    target: SWIFT,
+    target: MAYAN_SWIFT,
     data: encodeFunctionData({
       abi: swiftAbi,
       functionName: 'createOrderWithToken',

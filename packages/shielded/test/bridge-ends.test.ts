@@ -14,6 +14,16 @@ const order = JSON.parse(
   home: { token: Address; amount: string };
   take: string;
 };
+/** Orders that came back on Base and BNB Chain, with the calls that placed them and what the accounts got. */
+const givenBack = JSON.parse(
+  readFileSync(new URL('./fixtures/bridges/mayan-given-back.json', import.meta.url), 'utf8'),
+) as {
+  chain: string;
+  decimals: number;
+  order: Hex;
+  home: string;
+  logs: { address: Address; topics: [Hex]; data: Hex }[];
+}[];
 const priced = { arrives: 7n, least: 5n };
 
 describe('where the money of an order can end', () => {
@@ -21,9 +31,25 @@ describe('where the money of an order can end', () => {
     const ends = bridgeEnds('debridge', { logs: order.logs, ...priced });
     expect(ends.arrives).toEqual([BigInt(order.take)]);
     expect(ends.returns).toEqual([
-      { token: pad(order.home.token), amount: BigInt(order.home.amount) },
-      { token: zeroHash, amount: 1_000_000_000_000_000n },
+      { token: pad(order.home.token), amounts: [BigInt(order.home.amount)] },
+      { token: zeroHash, amounts: [1_000_000_000_000_000n] },
     ]);
+  });
+
+  it.each(givenBack)('is one of two amounts when Mayan gives it back on $chain ($home)', (one) => {
+    const order = { data: one.order, giveDecimals: one.decimals };
+    const { returns } = bridgeEnds('mayan', { logs: one.logs, ...priced, order });
+    expect(returns).toHaveLength(1);
+    const [{ amounts }] = returns as [{ amounts: bigint[] }];
+    expect(amounts).toContain(BigInt(one.home));
+    expect(amounts).toHaveLength(2);
+    expect(amounts[0]).toBeGreaterThan(amounts[1]!);
+  });
+
+  it('is not guessed when Mayan was given nothing', () => {
+    const [{ order: data, decimals: giveDecimals }] = givenBack as [(typeof givenBack)[0]];
+    const ends = bridgeEnds('mayan', { logs: [], ...priced, order: { data, giveDecimals } });
+    expect(ends.returns).toEqual([]);
   });
 
   it('is the price and the least of it with a bridge that says no more', () => {

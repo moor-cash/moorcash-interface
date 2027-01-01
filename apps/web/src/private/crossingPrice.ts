@@ -56,6 +56,8 @@ export interface PricedCrossing {
 
 export interface TakenCrossing {
   bridge: BridgeName;
+  /** The coin the bridge is given. */
+  give: Address;
   steps: AccountStep[];
   arrives: bigint;
   least: bigint;
@@ -232,7 +234,7 @@ export function crossingPrices({
         );
         const whole = scaledOffer(offer, expected, given);
         return {
-          ...{ bridge, fixed, seconds: offer.seconds },
+          ...{ bridge, give, fixed, seconds: offer.seconds },
           steps: [...steps, ...bridgeSteps(bridge, ask, answer, { ...spend, asked })],
           ...{ arrives: whole.arrives, least: offer.least },
           left: leftOf(whole, { gasPrice: gas, worth: (wei) => worth(wei - fixed) }),

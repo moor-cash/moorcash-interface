@@ -63,4 +63,4 @@ export type { BridgeCosts, RankedOffer } from './choose';
 export { BRIDGE_SOURCES, bridgeInstructions } from './solana';
 export type { SolanaOrderOptions } from './solana';
 export { bridgeEnds } from './ends';
-export type { BridgeEnds } from './ends';
+export type { BridgeEnds, BridgeLogs } from './ends';

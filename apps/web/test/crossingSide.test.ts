@@ -16,6 +16,7 @@ import type { PricedCrossing, TakenCrossing } from '../src/private/crossingPrice
 import { crossingSide } from '../src/private/crossingSide';
 import type { CrossingSideOptions } from '../src/private/crossingSide';
 import type { Route } from '../src/private/route';
+import givenBack from '../../../packages/shielded/test/fixtures/bridges/mayan-given-back.json';
 
 const ETH = 10n ** 18n;
 const at = (tail: string): Address => getAddress(pad(`0x${tail}`, { size: 20 }));
@@ -75,7 +76,8 @@ const options = (): CrossingSideOptions => ({
     take: (now, to) =>
       Promise.resolve({
         steps: [{ target: at('b21d6e'), value: 0n, data: to.account, fills: [] }],
-        ...{ bridge: now.bridge, arrives: least + 10n, least, fixed: 0n, seconds: 5 },
+        ...{ bridge: now.bridge, give: now.give, arrives: least + 10n, least },
+        ...{ fixed: 0n, seconds: 5 },
       } satisfies TakenCrossing),
   },
   quoteRoute: (_, to, amount) =>
@@ -94,6 +96,7 @@ const options = (): CrossingSideOptions => ({
     proofs.push({ kind: 'deposit', amount, ...(validFor && { validFor }) });
     return Promise.resolve(proof('deposit', amount));
   },
+  decimalsOf: () => 6,
   reserveOf: () => Promise.resolve(RESERVE),
   deadline: () => DEADLINE,
 });
@@ -147,6 +150,28 @@ describe('leaving', () => {
     await relayed(build);
     const { key } = crossingSolanaKey(keys.spending, crossing.salt, 'arrival');
     expect(ends).toMatchObject([{ arrival: key, receiver: key }]);
+  });
+
+  it('knows what comes back from the order it signed and what the chain logged', async () => {
+    const [back] = givenBack as unknown as [
+      { order: Hex; home: string; logs: { address: Address; topics: [Hex]; data: Hex }[] },
+    ];
+    const { prices } = options();
+    const to = crossingSide({
+      ...options(),
+      prices: {
+        ...prices,
+        take: async (now, end) => {
+          const taken = await prices.take(now, end);
+          return { ...taken, steps: [{ ...taken.steps[0]!, data: back.order }] };
+        },
+      },
+    });
+    const { build, ends } = to.leave({ ...wish, agreed: await agreed() });
+    await relayed(build);
+    const { arrives, returns } = ends(back.logs);
+    expect(arrives).toEqual([least + 10n, least]);
+    expect(returns[0]!.amounts).toContain(BigInt(back.home));
   });
 
   it('prices what the Pool pays out, not what was typed', async () => {

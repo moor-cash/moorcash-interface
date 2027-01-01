@@ -145,6 +145,7 @@ describe('a swap to another chain', () => {
 
   it('keeps what nobody can put in yet, and says so', async () => {
     timing.waitMs = 40;
+    bridge = (_, receiver) => bnb.give(receiver, USDC, 97n);
     bnb.refuses = new NotPossibleError('The fees are more than what is there');
     expect(await swap()).toMatchObject({ state: 'crossing' });
     expect(await engine().open()).toMatchObject([{ state: 'arrived' }]);
@@ -168,8 +169,8 @@ describe('a swap whose last steps are with the relayer', () => {
       by: { relayer: '0x01', job: '5f' },
       arrives: [97n, 95n],
       returns: [
-        { token: USDC, amount: 99n },
-        { token: NATIVE, amount: 50n },
+        { token: USDC, amounts: [99n] },
+        { token: NATIVE, amounts: [50n] },
       ],
     };
     [base.keeps, bnb.keeps] = [true, true];

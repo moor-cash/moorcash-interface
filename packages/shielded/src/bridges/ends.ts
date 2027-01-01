@@ -1,19 +1,23 @@
-import { isAddressEqual, pad, parseAbi, parseEventLogs, zeroHash } from 'viem';
+import { erc20Abi, isAddressEqual, pad, parseAbi, parseEventLogs, zeroHash } from 'viem';
 import type { Hex, Log } from 'viem';
 
 import type { BridgeName } from './ask';
 import { DEBRIDGE_SOURCE } from './debridge';
+import { MAYAN_SWIFT, mayanGivesBack } from './mayan';
 
 /** Where the money of an order can end once the bridge has it. */
 export interface BridgeEnds {
   /** What may arrive on the other chain, the most first. */
   arrives: bigint[];
-  /** What the account the order left gets back when nobody fills it. Empty when the chain does not tell. */
-  returns: { token: Hex; amount: bigint }[];
+  /**
+   * What the account the order left gets back when nobody fills it: of each coin one of the amounts, the most first.
+   * Empty when nobody can tell.
+   */
+  returns: { token: Hex; amounts: bigint[] }[];
 }
 
 /** What the chain logged in the transaction that placed the order. */
-type OrderLog = Pick<Log, 'address' | 'topics' | 'data'>;
+export type BridgeLogs = readonly Pick<Log, 'address' | 'topics' | 'data'>[];
 
 const placed = parseAbi([
   'struct Order { uint64 makerOrderNonce; bytes makerSrc; uint256 giveChainId; bytes giveTokenAddress; uint256 giveAmount; uint256 takeChainId; bytes takeTokenAddress; uint256 takeAmount; bytes receiverDst; bytes givePatchAuthoritySrc; bytes orderAuthorityAddressDst; bytes allowedTakerDst; bytes allowedCancelBeneficiarySrc; bytes externalCall; }',
@@ -21,26 +25,55 @@ const placed = parseAbi([
 ]);
 
 /** An order that is called back gives back its amount, the share taken from that and the fixed part. */
-function debridgeEnds(logs: readonly OrderLog[]): BridgeEnds | null {
+function debridgeEnds(logs: BridgeLogs): BridgeEnds | null {
   const own = logs.filter(({ address }) => isAddressEqual(address, DEBRIDGE_SOURCE));
   const [found] = parseEventLogs({ abi: placed, logs: own as Log[] });
   if (!found) return null;
   const { order, nativeFixFee, percentFee } = found.args;
-  const given = { token: pad(order.giveTokenAddress), amount: order.giveAmount + percentFee };
-  const fixed = { token: zeroHash, amount: nativeFixFee };
+  const token = pad(order.giveTokenAddress);
+  const given = order.giveAmount + percentFee;
   return {
     arrives: [order.takeAmount],
     returns:
-      given.token === zeroHash
-        ? [{ ...given, amount: given.amount + nativeFixFee }]
-        : [given, fixed].filter(({ amount }) => amount > 0n),
+      token === zeroHash
+        ? [{ token, amounts: [given + nativeFixFee] }]
+        : [
+            { token, amounts: [given] },
+            ...(nativeFixFee > 0n ? [{ token: zeroHash, amounts: [nativeFixFee] }] : []),
+          ],
   };
+}
+
+/** The order as it was written, for a bridge whose logs do not say what it keeps. */
+export interface WrittenOrder {
+  data: Hex;
+  giveDecimals: number;
+}
+
+function mayanReturns(
+  logs: BridgeLogs,
+  { data, giveDecimals }: WrittenOrder,
+): BridgeEnds['returns'] {
+  const moved = parseEventLogs({ abi: erc20Abi, eventName: 'Transfer', logs: logs as Log[] });
+  const paid = moved.find(({ args }) => isAddressEqual(args.to, MAYAN_SWIFT));
+  if (!paid) return [];
+  const amounts = mayanGivesBack(data, paid.args.value, giveDecimals);
+  return amounts.length > 0 ? [{ token: pad(paid.address), amounts }] : [];
 }
 
 export function bridgeEnds(
   bridge: BridgeName,
-  { logs, arrives, least }: { logs: readonly OrderLog[]; arrives: bigint; least: bigint },
+  {
+    logs,
+    arrives,
+    least,
+    order,
+  }: { logs: BridgeLogs; arrives: bigint; least: bigint; order?: WrittenOrder },
 ): BridgeEnds {
   const read = bridge === 'debridge' ? debridgeEnds(logs) : null;
-  return read ?? { arrives: arrives > least ? [arrives, least] : [least], returns: [] };
+  if (read) return read;
+  return {
+    arrives: arrives > least ? [arrives, least] : [least],
+    returns: bridge === 'mayan' && order ? mayanReturns(logs, order) : [],
+  };
 }

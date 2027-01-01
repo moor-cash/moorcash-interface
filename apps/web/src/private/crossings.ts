@@ -361,14 +361,15 @@ export function crossings({
     // A page that only half the swap could do without is one that has to stay open.
     if (arrival && !to.waiting) return {};
     const { by, arrives: amounts } = ends;
-    const coins = ends.returns.map(({ amount, ...coin }) => ({ ...coin, amounts: [amount] }));
     const at = { owner: from.owner, salt, by };
     return {
       ...(arrival && {
         arrival: to.waiting!({ ...at, side: 'arrival', coins: [{ token, amounts }] }),
       }),
-      ...(coins.length > 0 &&
-        from.waiting && { departure: from.waiting({ ...at, side: 'departure', coins }) }),
+      ...(ends.returns.length > 0 &&
+        from.waiting && {
+          departure: from.waiting({ ...at, side: 'departure', coins: ends.returns }),
+        }),
     };
   };
 
