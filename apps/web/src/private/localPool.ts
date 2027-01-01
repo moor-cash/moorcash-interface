@@ -1821,7 +1821,7 @@ const CANNOT_SEND: Partial<Record<RelayError['code'], number>> = {
 
 const FROM_WALLET = 'You can send it from your wallet, which then shows as the sender.';
 
-function relayMessage(e: RelayError): string {
+export function relayMessage(e: RelayError): string {
   switch (e.code) {
     case 'fee_increase_declined':
       return 'Stopped before a pricier relayer. Nothing was sent.';
@@ -1844,6 +1844,11 @@ function relayMessage(e: RelayError): string {
       return 'The clock on this device is wrong. Nothing was sent. Set the clock, then try again.';
     case 'conflict':
       return 'Your notes changed while this was being sent. Try again.';
+    case 'simulation_failed':
+      return (
+        (e.reason && POOL_ERRORS[e.reason]) ||
+        'A trial run failed, so nothing was sent. The price may have moved. Try again.'
+      );
     default:
       return (
         (e.reason && POOL_ERRORS[e.reason]) ||
