@@ -13,7 +13,7 @@
   "vars": {
     // Both take transactions from a Worker. Solana's own node turns Cloudflare away, and not every public one sends.
     "NODES": "https://solana-rpc.publicnode.com,https://solana.api.pocket.network",
-    // Filled in once the pool on Solana is deployed. Until then it does nothing.
+    // Moor's pool on Solana.
     "PROGRAM": "9zNEdxZpHtnZeiQs8RqcN4DGjZmKVthP8kvXYW2pprJq",
     "TREE": "Grt6d2aHz627UYswL9nppnuXsdnaYyz1x3kttNAEhAhC",
   },

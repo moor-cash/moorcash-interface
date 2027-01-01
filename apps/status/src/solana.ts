@@ -11,7 +11,7 @@ export interface SolanaSettings {
   wallets: { relayer: string; keeper: string };
 }
 
-/** Filled in once the pool on Solana is deployed. Until then nothing here is checked or shown. */
+/** Moor's pool on Solana. */
 export const SOLANA: SolanaSettings = {
   nodes: [
     'https://solana-rpc.publicnode.com',
