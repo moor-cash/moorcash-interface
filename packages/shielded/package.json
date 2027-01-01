@@ -8,8 +8,10 @@
   "sideEffects": false,
   "exports": {
     ".": "./src/index.ts",
+    "./accounts": "./src/accounts.ts",
     "./address": "./src/address.ts",
     "./bridges": "./src/bridges/index.ts",
+    "./crossing-steps": "./src/crossing-steps.ts",
     "./groth16-kernel": "./src/groth16-kernel.ts",
     "./groth16-kernel.wasm": "./src/groth16-kernel.wasm",
     "./save-work": "./src/save-work.ts",
