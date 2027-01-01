@@ -61,6 +61,20 @@ describe('swaps between the open networks', () => {
     expect(result.current?.underWay).toEqual([]);
   });
 
+  it('says nothing of one that ended long ago, and has the history read again', async () => {
+    leftBefore();
+    base.age(3 * 24 * 3_600);
+    bnb.enter(account(SALT, 'arrival'), USDC, 97n);
+    const ended = vi.fn();
+    const engines = [base.engine(), bnb.engine()];
+    renderHook(() => useCrossings(engines, ended));
+    await settle();
+    await settle();
+    expect(ended).toHaveBeenCalledExactlyOnceWith([
+      expect.objectContaining({ end: 'arrived', isOld: true }),
+    ]);
+  });
+
   it('has nothing to say while no balance is open', async () => {
     const { result } = renderHook(() => useCrossings([], vi.fn()));
     await settle();

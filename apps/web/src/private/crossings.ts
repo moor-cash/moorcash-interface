@@ -159,6 +159,8 @@ export type EndedCrossing = Omit<OpenCrossing, 'state'> & {
   end: 'arrived' | 'back';
   got: Hex;
   amount: bigint;
+  /** Found out now, and no news any more. */
+  isOld?: true;
 };
 
 /** As long as a button can be kept waiting. */
@@ -166,6 +168,8 @@ const WAIT_MS = 60_000;
 const POLL_MS = 1_500;
 /** After this nothing comes back any more, not even from the bridge that takes longest. */
 const WATCHED_SECONDS = 7 * 24 * 3_600;
+/** Somebody who closed the page is told how it ended when they come back within this time. */
+const NEWS_SECONDS = 24 * 3_600;
 /**
  * Money at the first account of a younger one may be about to leave: on Solana it stops there on its way to the bridge,
  * and another page can be the one that sends it.
@@ -392,17 +396,16 @@ export function crossings({
     const found = await Promise.all(
       all.map(async (crossing) => {
         const now = await look(crossing).catch(() => ({ stage: 'unknown' as const, held: [] }));
-        const end = passedOn(crossing, now.stage);
-        // It ended before this page was opened, which the history says.
-        if (end && !followed.has(crossing.id))
-          crossing.from.settled.add(crossing.id, end === 'arrival' ? 'arrived' : 'back');
-        return { crossing, ...now, end };
+        return { crossing, ...now, end: passedOn(crossing, now.stage) };
       }),
     );
-    return found
-      .filter(({ crossing, end }) => !end || followed.has(crossing.id))
-      .sort((a, b) => (b.crossing.noted.time ?? Infinity) - (a.crossing.noted.time ?? Infinity));
+    return found.sort(
+      (a, b) => (b.crossing.noted.time ?? Infinity) - (a.crossing.noted.time ?? Infinity),
+    );
   };
+  /** Ended before this page was opened, and not just now: whoever looks knows it, or sees it in the history. */
+  const isOld = ({ id, noted: { time } }: Ours) =>
+    !followed.has(id) && (time === undefined || Date.now() / 1_000 - time > NEWS_SECONDS);
   const shown = ({ id, from, to, noted }: Ours) => ({
     ...{ id, from: from.id, to: to.id, token: noted.token, amount: noted.amount },
     take: noted.crossing.takeToken,
@@ -500,7 +503,9 @@ export function crossings({
     /** Every crossing whose money is not where it was sent. One to an address counts as sent once it left. */
     open: async (): Promise<OpenCrossing[]> =>
       (await unsettled())
-        .filter(({ stage }) => stage !== 'sent')
+        .filter(
+          ({ crossing, stage, end }) => stage !== 'sent' && (!end || followed.has(crossing.id)),
+        )
         .map(({ crossing, stage, end }) => {
           followed.add(crossing.id);
           return {
@@ -517,7 +522,11 @@ export function crossings({
         const { id, from } = crossing;
         // What came of it is said once the scan has seen it.
         const got = end ? depositedBy(crossing, end) : [];
-        if (end && got.length > 0) over.push({ ...shown(crossing), ...ended(crossing, end, got) });
+        if (end && got.length > 0)
+          over.push({
+            ...{ ...shown(crossing), ...ended(crossing, end, got) },
+            ...(isOld(crossing) && { isOld: true as const }),
+          });
         if (!side || isLeaving(crossing, stage)) continue;
         if (busy.has(id) || from.settled.end(id)) continue;
         busy.add(id);

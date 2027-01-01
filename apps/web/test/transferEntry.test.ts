@@ -50,7 +50,7 @@ describe('a row of the history', () => {
       ...{ from: 'private', to: 'private' },
     });
     expect(transferEntry(put, { end: { ...from, side: 'departure' } })).toMatchObject({
-      ...{ title: 'Back from a swap to Base', across: 'base' },
+      ...{ title: 'Back from a swap to Base', across: 'base', isReturn: true },
     });
     expect(transferEntry(put)).toMatchObject({ kind: 'Deposit', from: WALLET, sender: WALLET });
   });

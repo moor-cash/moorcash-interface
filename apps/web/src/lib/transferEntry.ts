@@ -29,6 +29,7 @@ export function transferEntry(t: LocalTransfer, { to, end }: Across = {}): Entry
     const across = hasArrived ? end.from : end.to;
     return {
       ...{ ...row, ...fee, ...inside, kind: 'Swap', status: 'Completed', across },
+      ...(!hasArrived && { isReturn: true }),
       title: `${hasArrived ? 'From' : 'Back from a swap to'} ${chainOf(across).name}`,
     };
   }

@@ -848,7 +848,13 @@ function HistoryList({
                     <EntryIcon a={a} size={40} />
                   </span>
                   <span className="hist__main">
-                    <b>{a.status === 'Completed' ? KIND_DONE[a.kind] : a.kind}</b>
+                    <b>
+                      {a.isReturn
+                        ? 'Returned'
+                        : a.status === 'Completed'
+                          ? KIND_DONE[a.kind]
+                          : a.kind}
+                    </b>
                     <span className="hist__meta">
                       {/* The network is worth a mark only once the history spans more than one. */}
                       {chains.length > 1 && (

@@ -897,6 +897,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   );
   const crossings = useCrossings(engines, (ended) => {
     for (const one of ended) {
+      if (one.isOld) continue;
       const text = endedText(one, across.current!.swaps.named, settings.hideBalances);
       notify(text);
       if (settings.alerts) alertOutside(text, `moor-crossing-${one.id}`);

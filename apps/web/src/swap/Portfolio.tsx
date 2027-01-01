@@ -327,6 +327,8 @@ const KIND_DONE: Record<Activity['kind'], string> = {
   Receive: 'Received',
 };
 
+const doneWord = (a: Activity) => (a.isReturn ? 'Returned' : KIND_DONE[a.kind]);
+
 const KIND_GLYPH: Record<Activity['kind'], { icon: Icon; hue: Hue }> = {
   Deposit: NAV_GLYPHS.deposit,
   Swap: NAV_GLYPHS.swap,
@@ -1815,7 +1817,7 @@ export function Portfolio({
                     </span>
                     <span className="pfd__tl-main">
                       <small>
-                        {KIND_DONE[a.kind]}
+                        {doneWord(a)}
                         {a.chain !== 'local' && ` · ${chainOf(a.chain).name}`}
                       </small>
                       <b data-sign={signOf(a.amount)}>{mask(shortAmount(a.amount))}</b>
@@ -2118,7 +2120,7 @@ export function Portfolio({
                     <td>
                       <span className="pfd__kind">
                         <Glyph size={16} aria-hidden="true" />
-                        {KIND_DONE[a.kind]}
+                        {doneWord(a)}
                         {a.status !== 'Completed' && (
                           <span className={`status status--${a.status.toLowerCase()}`}>
                             {a.status}

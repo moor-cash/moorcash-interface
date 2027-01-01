@@ -536,6 +536,8 @@ export type Activity = {
   sold?: string;
   /** The other network of a swap between two. */
   across?: ChainId;
+  /** What a bridge gave back of a swap that did not go through. */
+  isReturn?: boolean;
   /** Onchain facts recorded when the action happened; any of them can be missing, and older entries have none. */
   hash?: string;
   block?: number;

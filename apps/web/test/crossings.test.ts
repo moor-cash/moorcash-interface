@@ -251,10 +251,24 @@ describe('a swap whose last steps are with the relayer', () => {
       ]),
     );
     expect(await next.open()).toEqual([]);
-    // Another browser learns of it from the history and says nothing.
+  });
+
+  it('is told to whoever opens the page after it ended, and only noted when that was long ago', async () => {
+    bridge = () => undefined;
+    await closed();
+    base.give(account(base.noted[0]!.crossing.salt, 'departure'), USDC, 99n);
+    await expect.poll(() => base.balance).toHaveLength(1);
+    const next = engine();
+    expect(await next.open()).toEqual([]);
+    const [told] = await next.finish();
+    expect(told).toMatchObject({ end: 'back', got: USDC, amount: 98n });
+    expect(told).not.toHaveProperty('isOld');
+    expect(await next.finish()).toEqual([]);
+    // Another browser finds all of them at once.
     base.marks.clear();
-    expect(await engine().finish()).toEqual([]);
-    expect(await engine().open()).toEqual([]);
+    base.age(2 * 24 * 3_600);
+    expect(await engine().finish()).toMatchObject([{ end: 'back', isOld: true }]);
+    expect(base.marks.size).toBe(1);
   });
 
   it('is over when what is left there is worth less than its fee', async () => {
