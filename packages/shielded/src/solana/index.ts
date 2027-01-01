@@ -4,6 +4,7 @@ export * from './crossing';
 export * from './events';
 export * from './lookup';
 export * from './message';
+export * from './read-message';
 export * from './payload';
 export * from './program';
 export * from './rpc';

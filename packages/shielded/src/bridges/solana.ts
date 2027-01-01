@@ -80,12 +80,14 @@ const MAYAN = {
 };
 const NOBODY = new Uint8Array(32);
 const SIMPLE_ORDER = 1;
+/** Of the account an order opens, next to the one its coins wait in. */
+const MAYAN_ORDER_BYTES = 10;
 const TRANSFER = 3;
 
 function mayanInstructions(
   ask: BridgeAsk,
   answer: unknown,
-  { payer, asked }: SolanaOrderOptions,
+  { payer, rent, asked }: SolanaOrderOptions,
 ): Instruction[] {
   const terms = mayanTerms(ask, answer, asked);
   const { sender, give, amount } = ask;
@@ -120,9 +122,9 @@ function mayanInstructions(
   const state = programAddress(MAYAN.program, ['STATE_SOURCE', hash, u16(chain)]).address;
   const vault = tokenAccountOf(state, give, TOKEN_PROGRAM);
   return [
-    // Its program insists on an account for the payer's own fee, which is nothing here.
-    createTokenAccount(payer, payer, give),
     createTokenAccount(payer, state, give),
+    // The key opens the order itself, so that the payer's signature reaches no program but Solana's own.
+    transferSol(payer, sender, rent(MAYAN_ORDER_BYTES)),
     {
       program: TOKEN_PROGRAM,
       accounts: [
@@ -136,10 +138,10 @@ function mayanInstructions(
       program: MAYAN.program,
       accounts: [
         readonly(sender),
-        signer(payer),
+        signer(sender),
         writable(state),
         writable(vault),
-        writable(tokenAccountOf(payer, give, TOKEN_PROGRAM)),
+        writable(tokenAccountOf(sender, give, TOKEN_PROGRAM)),
         readonly(MAYAN.program),
         readonly(give),
         readonly(MAYAN.feeManager),

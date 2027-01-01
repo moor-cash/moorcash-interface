@@ -92,15 +92,20 @@ describe('an order out of Solana, signed by a one-time key while somebody else p
   it('with Mayan moves exactly the amount out of the key and has the payer pay for the rest', () => {
     const { sender, receiver, answer } = recorded('mayan-solana-base');
     const of = ask(sender, receiver);
-    const [own, vault, move, order] = bridgeInstructions('mayan', of, answer, options);
-    // Mayan wants the payer to have an account for the coin, though nothing is paid into it.
-    expect(keysOf(own!).slice(0, 3)).toEqual([PAYER, keysOf(order!)[4], PAYER]);
+    const all = bridgeInstructions('mayan', of, answer, options);
+    const [vault, loan, move, order] = all;
     expect(keysOf(vault!)[0]).toBe(PAYER);
+    expect(keysOf(loan!)).toEqual([PAYER, of.sender]);
+    expect(new DataView(loan!.data.buffer, loan!.data.byteOffset).getBigUint64(4, true)).toBe(
+      options.rent(10),
+    );
+    // No program but Solana's own gets the payer's signature.
+    expect(all.filter((i) => keysOf(i).includes(PAYER))).toEqual([vault, loan]);
     expect(new DataView(move!.data.buffer, move!.data.byteOffset).getBigUint64(1, true)).toBe(
       of.amount,
     );
     expect(move!.accounts.filter((a) => a.signer).map((a) => a.address)).toEqual([of.sender]);
-    expect(order!.accounts.filter((a) => a.signer).map((a) => a.address)).toEqual([PAYER]);
+    expect(order!.accounts.filter((a) => a.signer).map((a) => a.address)).toEqual([of.sender]);
     const data = toHex(order!.data);
     expect(data).toContain(of.receiver.slice(2));
     expect(data).toContain(of.take.slice(2));
