@@ -3,13 +3,13 @@ import type { SpendingKey } from '@moor/circuits';
 import { ed25519 } from '@noble/curves/ed25519';
 import { secp256k1 } from '@noble/curves/secp256k1';
 import { randomBytes } from '@noble/hashes/utils';
-import { getAddress, pad, size, zeroHash } from 'viem';
+import { getAddress, getContractAddress, pad, size, zeroHash } from 'viem';
 import { privateKeyToAddress } from 'viem/accounts';
 import type { Address, Hex } from 'viem';
 
 import { concatBytes, fromHex, toHex } from './bytes';
 import { MEMO_BYTES } from './encryption';
-import { accountImplementationOf, cloneAddress } from './fee-terms';
+import { cloneAddress } from './fee-terms';
 import type { SolanaKey } from './solana-orders';
 
 /** The end of a crossing an account stands at: where the money leaves a Pool, or where the bridge brings it. */
@@ -70,10 +70,24 @@ export function crossingSolanaKey(
   return { secret, key: toHex(ed25519.getPublicKey(secret)) };
 }
 
+/**
+ * keccak256 of the creation code of MoorAccount, the code every account shares. MoorAccounts deploys it with CREATE2
+ * under a salt of zero. It changes with every byte of the contract's source, comments included.
+ */
+const ACCOUNT_CODE_HASH = '0x3e802f666b6eb77f3fd6c8c5ccb694e5e1610b9b425d46f2721245ceba261f25';
+
 /** The one-time account of an EVM key, worked out here for the reason feeAccountAddress gives. */
 export const accountOf = (contract: Address, key: Address): Address =>
   cloneAddress(
-    { address: contract, accountImplementation: accountImplementationOf(contract) },
+    {
+      address: contract,
+      accountImplementation: getContractAddress({
+        opcode: 'CREATE2',
+        from: contract,
+        salt: zeroHash,
+        bytecodeHash: ACCOUNT_CODE_HASH,
+      }),
+    },
     pad(key),
   );
 

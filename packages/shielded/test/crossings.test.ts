@@ -11,6 +11,7 @@ import {
   MemoryStore,
   Scanner,
   TransactionBuilder,
+  accountOf,
   crossingAccount,
   crossingKey,
   crossingMemos,
@@ -103,6 +104,14 @@ describe('the keys of a crossing', () => {
     expect(evm.address).toBe(privateKeyToAddress(evm.secret));
     const solana = crossingSolanaKey(alice.spending, salt, 'arrival');
     expect(solana.key).toBe(toHex(ed25519.getPublicKey(solana.secret)));
+  });
+
+  // Answers of MoorAccounts itself, deployed from the build that will go on every chain.
+  it.each([
+    ['0x0000000000000000000000000000000000000001', '0x60810245AB4B6a5422457bb4E6003dE30ED03B7d'],
+    ['0x7E5F4552091A69125d5DfCb7b8C2659029395Bdf', '0x594Bd3c19178161dDA1528701E2ec9283E7c81EA'],
+  ] as const)('have the account the contract gives them: %s', (key, account) => {
+    expect(accountOf('0x2F6BB5A9aC905E238D2B6f9DB3dddF4b077e0497', key)).toBe(account);
   });
 
   it('give each side an account of its own', () => {
