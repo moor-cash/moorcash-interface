@@ -47,6 +47,7 @@ class Chain {
       },
       isWorth: (_, amount) => amount >= 10n,
       noted: () => this.noted,
+      left: (_, amount) => Promise.resolve(amount - 1n),
       putIn: ({ salt, side, held: { token, amount } }) => {
         if (this.refuses) return Promise.reject(this.refuses);
         const at = account(salt, side);
@@ -82,7 +83,8 @@ const leave: CrossingEngine['leave'] = ({ amount, to }) => {
   return Promise.resolve({ ...done, crossing, arrives: 100n, least: 95n, seconds: 1 });
 };
 const all = () => [base.engine(leave), bnb.engine()];
-const timing = { waitMs: 60, pollMs: 2 };
+/** Long enough on a busy computer; the tests of what takes longer than anyone waits make it short. */
+const timing = { waitMs: 5_000, pollMs: 2 };
 const engine = () => crossings({ engines: all, ...timing });
 const swap = (more: Partial<CrossingSwap> = {}) =>
   engine().swap(
@@ -97,6 +99,7 @@ beforeEach(() => {
   [base, bnb] = [new Chain('base', 8453), new Chain('bnb', 56)];
   bridge = (_, receiver) => setTimeout(() => bnb.give(receiver, USDC, 97n), 6);
   notes.length = 0;
+  timing.waitMs = 5_000;
 });
 
 describe('a swap to another chain', () => {
@@ -145,6 +148,7 @@ describe('a swap to another chain', () => {
   });
 
   it('is left to go on when it takes longer, and finished later', async () => {
+    timing.waitMs = 40;
     let arrive: () => void = () => undefined;
     bridge = (_, receiver) => (arrive = () => bnb.give(receiver, USDC, 97n));
     expect(await swap()).toMatchObject({ state: 'crossing' });
@@ -159,6 +163,7 @@ describe('a swap to another chain', () => {
   });
 
   it('keeps what nobody can put in yet, and says so', async () => {
+    timing.waitMs = 40;
     bnb.refuses = new NotPossibleError('The fees are more than what is there');
     expect(await swap()).toMatchObject({ state: 'crossing' });
     expect(await engine().open()).toMatchObject([{ state: 'arrived' }]);
@@ -168,6 +173,7 @@ describe('a swap to another chain', () => {
   });
 
   it('claims nothing while a node is silent', async () => {
+    timing.waitMs = 40;
     bnb.silent = true;
     expect(await swap()).toMatchObject({ state: 'crossing' });
     await expect(engine().open()).resolves.toMatchObject([{ state: 'unknown' }]);
@@ -186,12 +192,14 @@ describe('a swap to an address', () => {
   });
 
   it('is said to be sent, and no more, when that was not seen', async () => {
+    timing.waitMs = 40;
     bridge = () => undefined;
     expect(await swap({ receiver })).toMatchObject({ state: 'sent' });
     expect(await engine().open()).toEqual([]);
   });
 
   it('still comes back when the bridge returns it later', async () => {
+    timing.waitMs = 40;
     bridge = () => undefined;
     await swap({ receiver });
     base.give(account(base.noted[0]!.crossing.salt, 'departure'), USDC, 99n);
@@ -201,6 +209,7 @@ describe('a swap to an address', () => {
 });
 
 it('puts one crossing in once, however often that is asked for', async () => {
+  timing.waitMs = 40;
   let arrive: () => void = () => undefined;
   bridge = (_, receiver) => (arrive = () => bnb.give(receiver, USDC, 97n));
   const one = engine();

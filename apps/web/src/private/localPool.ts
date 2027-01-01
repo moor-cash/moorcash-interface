@@ -18,6 +18,7 @@ import {
   feeTermsJson,
   poolReader,
   signUsername,
+  runCall,
   solanaOrderCalldata,
   tokenAssetId,
   workerNoteFinder,
@@ -62,6 +63,7 @@ import { accountHistory } from './accountHistory';
 import { aheadSlot } from './ahead';
 import { depositor } from './deposits';
 import { LEAST_GAS, needGasMoney } from './gasMoney';
+import { feeForGas } from './gasShare';
 import { launchpadRoute } from './launchpads';
 import {
   feeSaleOf,
@@ -88,8 +90,8 @@ import { lookOut } from './lookOut';
 import { mainAddressOf } from './mainAddress';
 import { networkOf, takeHistory } from './poolHistory';
 import { openScan } from './openScan';
-import { localPlan, paymentPlanner, type PaidFrom } from './paymentPlan';
-import { paymentSteps, type Sent, type Way } from './paymentSteps';
+import { localPlan, paymentPlanner, type PaidFrom, type PaymentPlan } from './paymentPlan';
+import { paymentSteps, type RunOne, type Sent, type Way } from './paymentSteps';
 import { poolTokensOf } from './poolTokens';
 import { NotPossibleError, RejectedError, UnconfirmedError, isRejection } from './refusals';
 import { scanKernel } from './scanKernel';
@@ -958,10 +960,13 @@ export async function openLocalPool(
   };
 
   /** A withdrawal to Solana goes through the contract that also places its order, whoever sends it. */
-  const forWallet = (tx: PreparedTransaction): PreparedTransaction =>
-    tx.solanaOrder
-      ? { ...tx, to: tx.solanaOrder.orders.address, data: solanaOrderCalldata(tx) }
-      : tx;
+  const forWallet = ({ approval, ...tx }: PreparedTransaction): PreparedTransaction =>
+    // The order of a one-time account moves that account's money, and none of the wallet's.
+    tx.run
+      ? { ...tx, ...runCall(tx, tx.run), value: 0n }
+      : tx.solanaOrder
+        ? { ...tx, to: tx.solanaOrder.orders.address, data: solanaOrderCalldata(tx) }
+        : { ...tx, ...(approval && { approval }) };
 
   /** From the connected wallet: the wallet is the public sender. */
   const selfRun = async (
@@ -1077,15 +1082,17 @@ export async function openLocalPool(
    */
   const relayedRun = async (
     progress: Progress,
-    build: (relay?: FeeLaneTerms) => Promise<PreparedTransaction>,
+    build: Parameters<RunOne<PayingWallet>>[1],
     relay: LocalRelay,
+    gas?: bigint,
   ): Promise<Sent> => {
     const relayers = listRelayers();
     const byAddress = new Map(relayers.map((r) => [r.address.toLowerCase(), r]));
     const order: RankedRelayer[] = relay.order.flatMap(({ address }) => {
       const listing = byAddress.get(address.toLowerCase());
-      const fee = listing?.feeByChain[String(chain.chainId)]?.[NATIVE_FEE_KEY];
-      return listing && fee !== undefined ? [{ relayer: listing, fee }] : [];
+      const published = listing?.feeByChain[String(chain.chainId)]?.[NATIVE_FEE_KEY];
+      if (!listing || published === undefined) return [];
+      return [{ relayer: listing, fee: gas ? feeForGas(published, gas) : published }];
     });
     const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
     let handedOver = false;
@@ -1120,8 +1127,8 @@ export async function openLocalPool(
     const submitTo = () =>
       relayClient.submit(
         {
-          prepare: async (terms) => {
-            const step = await timed(progress, () => build(terms));
+          prepare: async (terms, relayer) => {
+            const step = await timed(progress, () => build(terms, relayer));
             proofSeconds = step.proofSeconds;
             early = madeAhead.has(step.tx);
             through = relayedThrough(step.tx, router);
@@ -1170,17 +1177,13 @@ export async function openLocalPool(
     }
   };
 
-  const runOne = (
-    progress: Progress,
-    build: (relay?: FeeLaneTerms) => Promise<PreparedTransaction>,
-    way: Way<PayingWallet>,
-  ) =>
+  const runOne: RunOne<PayingWallet> = (progress, build, way, gas) =>
     throughSilence(progress, () => {
       // Only a null relay means the user chose to send from the wallet; an empty order must not fall back to it.
       if (!way.relay) return selfRun(progress, build, way.wallet);
       if (way.relay.order.length === 0)
         throw new Error('No relayer can send this now. Nothing was sent.');
-      return relayedRun(progress, build, way.relay);
+      return relayedRun(progress, build, way.relay, gas);
     });
 
   const { pay, followUp } = paymentSteps({
@@ -1214,6 +1217,25 @@ export async function openLocalPool(
     return { account, send };
   };
 
+  const mergeFor =
+    (token: LocalToken) =>
+    async ({ needs, from }: PaymentPlan, terms?: FeeLaneTerms) =>
+      builder.merge({
+        token: tokenAddress(token),
+        amount: needs,
+        ...(await paidFrom(from, token, terms)),
+      });
+  /** Prices the fee for merges, and checks the wallet's gas when it is the sender. */
+  const beforePaying = async (
+    progress: Progress,
+    token: LocalToken,
+    fee: bigint,
+    way: Way<PayingWallet>,
+  ) => {
+    await throughSilence(progress, () => feeForAction(token, fee));
+    await walletPays(way, LEAST_GAS.payment);
+  };
+
   /** Swaps to Solana, where this chain has the contract for them; loaded only then. */
   const toSolana = chain.solanaOrders
     ? (await import('./solanaOrders')).solanaOrdering({
@@ -1240,25 +1262,28 @@ export async function openLocalPool(
         quoteRoute,
         planPayment,
         pay,
-        mergeFor:
-          (token) =>
-          async ({ needs, from }, terms) =>
-            builder.merge({
-              token: tokenAddress(token),
-              amount: needs,
-              ...(await paidFrom(from, token, terms)),
-            }),
+        mergeFor,
         firstFee,
         wayOf,
-        beforePaying: async (progress, token, fee, way) => {
-          await throughSilence(progress, () => feeForAction(token, fee));
-          await walletPays(way, LEAST_GAS.payment);
-        },
+        beforePaying,
         callFromWallet,
         confirmed: (hash) => client.getTransactionReceipt({ hash }),
         isClosed: () => closed,
       })
     : null;
+
+  /** Swaps to and from the other chains, where this one has the contract for them; loaded only then. */
+  const crossing =
+    chain.crossings && chain.swap
+      ? (await import('./crossingEvm')).evmCrossings<PayingWallet>({
+          ...{ id: chain.id, chainId: chain.chainId, at: chain.crossings, pool: pool.address },
+          ...{ router: adapterAddress, wrappedNative: getAddress(chain.swap.weth) },
+          ...{ keys, scanner, builder, read: patient, quoteRoute, listRelayers },
+          deposit: (params) => builder.deposit({ ...params, root: scanner.tree.root }),
+          ...{ usd: priceOf, tokenAddress, tokenOf, decimalsOf },
+          paying: { planPayment, pay, mergeFor, firstFee, wayOf, beforePaying, runOne },
+        })
+      : null;
 
   const swapParams = (p: LocalSwapParams, forSwap = false, feeInRoute = 0n) => ({
     tokenIn: tokenAddress(p.from),
@@ -1688,6 +1713,8 @@ export async function openLocalPool(
     },
     /** Swaps from here to a wallet on Solana; null on a chain without them. */
     toSolana,
+    /** This chain's part in swaps between chains; null where there are none. */
+    crossing,
     /** Stops the proving worker and closes the stores; the keys go with this object. */
     close: () => {
       closed = true;

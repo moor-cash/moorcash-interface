@@ -56,7 +56,7 @@ export const bridgeSteps = (
   spend: BridgeSpend,
 ): AccountStep[] => KNOWN[bridge].steps(ask, answer, spend);
 
-export { BRIDGES, BridgeRefusal, SOLANA_CHAIN, priceAsk } from './ask';
+export { BRIDGES, BridgeRefusal, SOLANA_CHAIN, evmAddress, priceAsk } from './ask';
 export type { BridgeAsk, BridgeName, BridgeOffer, BridgeQuestion, BridgeSpend } from './ask';
 export { cheapestFirst, leftOf, scaledOffer, takeCheapest } from './choose';
 export type { BridgeCosts, RankedOffer } from './choose';

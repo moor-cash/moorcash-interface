@@ -126,6 +126,7 @@ export {
   rankRelayers,
   relayBody,
   relayRequest,
+  runCall,
   relayRouterCalldata,
   solanaOrderCalldata,
   secureRandomBelow,

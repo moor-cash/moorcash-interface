@@ -671,7 +671,7 @@ const BACK = '<';
  * visit. Kept as marks that say nothing without the account's own keys.
  */
 export function settledOrders(keys: Pick<ShieldedKeys, 'ivk'>) {
-  const mark = (order: Address) =>
+  const mark = (order: Hex) =>
     keccak256(toHex(`moor/order-mark/${keys.ivk}/${order.toLowerCase()}`)).slice(2, 18);
   const load = (): string[] => {
     try {
@@ -683,12 +683,12 @@ export function settledOrders(keys: Pick<ShieldedKeys, 'ivk'>) {
   };
   let marks = load();
   return {
-    end: (order: Address): OrderEnd | null => {
+    end: (order: Hex): OrderEnd | null => {
       const own = mark(order);
       if (marks.includes(own)) return 'arrived';
       return marks.includes(own + BACK) ? 'back' : null;
     },
-    add: (order: Address, end: OrderEnd) => {
+    add: (order: Hex, end: OrderEnd) => {
       const own = end === 'back' ? mark(order) + BACK : mark(order);
       marks = [...new Set([...load(), own])].slice(-SETTLED_KEPT);
       try {

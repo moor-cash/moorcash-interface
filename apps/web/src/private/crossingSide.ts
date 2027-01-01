@@ -56,6 +56,8 @@ export interface CrossingSideOptions {
   }) => Promise<PreparedTransaction>;
   /** Takes the notes of a proved transaction again; false once they are spent or held by another one. */
   hold: (tx: PreparedTransaction) => boolean;
+  /** Frees the notes of one that will not be sent. */
+  release: (tx: PreparedTransaction) => void;
   /** Proves a deposit into the private balance. */
   deposit: (params: { token: Address; amount: bigint }) => Promise<PreparedTransaction>;
   reserveOf: (token: Address) => Promise<Address>;
@@ -85,6 +87,7 @@ export function crossingSide({
   quoteRoute,
   withdraw,
   hold,
+  release,
   deposit,
   reserveOf,
   deadline,
@@ -135,9 +138,8 @@ export function crossingSide({
     let proved: PreparedTransaction | null = null;
     let taken: TakenCrossing | null = null;
 
-    const build: CrossingBuild = async (terms, sender) => {
-      const fee = terms?.relayerFee ?? 0n;
-      if (!proved || !hold(proved)) proved = await withdraw({ token, amount: entered, crossing });
+    /** The way through the best bridge of this moment, unless the price has left what was agreed to. */
+    const stepsFor = async (fee: bigint) => {
       let now = agreed;
       if (agreed.wish.fee !== fee || Date.now() - pricedAt > FRESH_MS) {
         const again = await quote({ ...leaving, fee });
@@ -149,7 +151,19 @@ export function crossingSide({
       const costs = fee > agreed.wish.fee ? agreed.worth(fee - agreed.wish.fee) : 0n;
       if (taken.least < minOutFor(agreed.least, slippage) - costs)
         throw new NotPossibleError('The price moved. Check the new one and try again.');
-      return signed(proved, secret, token, taken.steps, { fee, sender, until: deadline() });
+      return taken.steps;
+    };
+    const build: CrossingBuild = async (terms, sender) => {
+      const fee = terms?.relayerFee ?? 0n;
+      if (!proved || !hold(proved)) proved = await withdraw({ token, amount: entered, crossing });
+      try {
+        return await signed(proved, secret, token, await stepsFor(fee), {
+          ...{ fee, sender, until: deadline() },
+        });
+      } catch (e) {
+        release(proved);
+        throw e;
+      }
     };
     return { crossing, account, build, taken: () => taken };
   };

@@ -57,6 +57,8 @@ export interface CrossingEngine {
     params: { owner: Owner; salt: Hex; side: CrossingSide; held: Held },
     progress: Progress,
   ) => Promise<{ txHash: string; amount: bigint }>;
+  /** What of an amount arriving here would be in the private balance once every fee is paid. */
+  left: (token: Hex, amount: bigint) => Promise<bigint>;
   noted: () => NotedDeparture[];
   /** Which crossings of this chain have ended, by their first account. */
   settled: {
@@ -202,7 +204,8 @@ export function crossings({
     const { takeToken, receiver } = noted.crossing;
     const until = Date.now() + waitMs;
     let stage: CrossingStage = 'unknown';
-    while (Date.now() < until && !isClosed()) {
+    // Once at least, so that what is said about it was seen.
+    do {
       try {
         const now = await look(crossing, least);
         stage = now.stage;
@@ -226,7 +229,7 @@ export function crossings({
         // A node or a relayer that does not answer now may in a moment, and the money stays where it is.
       }
       await new Promise((resolve) => setTimeout(resolve, pollMs));
-    }
+    } while (Date.now() < until && !isClosed());
     return { state: stage === 'sent' ? 'sent' : 'crossing', got: takeToken, amount: arrives };
   };
 

@@ -36,6 +36,9 @@ interface ImportMetaEnv {
   readonly VITE_MOOR_SOLANA_ORDERS_BASE?: string;
   readonly VITE_MOOR_SOLANA_ORDERS_BNB?: string;
   readonly VITE_MOOR_SOLANA_ORDERS_LOCAL?: string;
+  /** MoorAccounts and Moor's price server (ADR-0072); without both no swap leaves its chain for another one. */
+  readonly VITE_MOOR_ACCOUNTS?: string;
+  readonly VITE_MOOR_QUOTES_URL?: string;
   readonly VITE_MOOR_SOLANA_WALLETS?: string;
   readonly VITE_MOOR_ONE_CONFIRMATION?: string;
   /** The pool on Solana (ADR-0068): 32-byte addresses in hex. Unset, the app has no Solana. */

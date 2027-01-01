@@ -1,0 +1,143 @@
+import {
+  NATIVE_FEE_KEY,
+  crossingAccount,
+  deriveShieldedKeys,
+  depositFeeOf,
+  evmChain,
+} from '@moor/shielded';
+import type { PreparedTransaction, RelayerListing } from '@moor/shielded';
+import { getAddress, pad, zeroAddress, zeroHash } from 'viem';
+import type { Address, Hex } from 'viem';
+import { beforeEach, describe, expect, it } from 'vitest';
+
+import { evmCrossings } from '../src/private/crossingEvm';
+import { CROSSING_GAS } from '../src/private/crossingSide';
+import { feeForGas } from '../src/private/gasShare';
+import type { LocalRelay } from '../src/private/localPool';
+import type { Route } from '../src/private/route';
+
+const ETH = 10n ** 18n;
+const at = (tail: string): Address => getAddress(pad(`0x${tail}`, { size: 20 }));
+const word = (address: Address): Hex => pad(address.toLowerCase() as Hex);
+const [ACCOUNTS, POOL, WETH, USDC] = [at('acc0'), at('b001'), at('eeee'), at('dc')];
+const keys = deriveShieldedKeys(new Uint8Array(64).fill(5), evmChain(8453));
+const SALT = pad('0x5a17');
+const PUBLISHED = ETH / 1_000n;
+
+const relayer = (tail: string, fee = PUBLISHED): RelayerListing => ({
+  ...{ address: at(tail), url: `https://${tail}.example` },
+  feeByChain: { '8453': { [NATIVE_FEE_KEY]: fee } },
+});
+const crossing = {
+  ...{ contract: ACCOUNTS, toChain: 56, takeToken: word(USDC), receiver: zeroHash, salt: SALT },
+};
+let transfers: object[];
+let relayers: RelayerListing[];
+let ran: { relay: LocalRelay | null; gas: bigint | undefined }[];
+
+const engine = () => {
+  const missing = () => Promise.reject(new Error('not used here'));
+  return evmCrossings<never>({
+    ...{ id: 'base', chainId: 8453, pool: POOL, wrappedNative: WETH, keys },
+    at: { accounts: ACCOUNTS, stable: USDC, prices: 'https://quotes.example' },
+    router: () => Promise.resolve(at('a1')),
+    scanner: { transfers: () => transfers } as never,
+    ...{ builder: {} as never, deposit: missing, read: {} as never },
+    quoteRoute: (_, to, amount) =>
+      Promise.resolve({
+        amountOut: to === WETH ? (amount * 10n ** 12n) / 3_000n : (amount * 3_000n) / 10n ** 12n,
+        ...{ via: [], label: '', hops: [{ version: 3, fee: 500 }] as unknown as Route['hops'] },
+      }),
+    usd: (token) => (token === 'ETH' ? 3_000 : token === 'USDC' ? 1 : null),
+    tokenAddress: (token) => (token === 'USDC' ? USDC : zeroAddress),
+    tokenOf: (address) =>
+      address === zeroAddress ? 'ETH' : getAddress(address) === USDC ? 'USDC' : null,
+    decimalsOf: (token) => (token === 'USDC' ? 6 : 18),
+    listRelayers: () => relayers,
+    paying: {
+      runOne: (_: unknown, _build: unknown, way: { relay: LocalRelay | null }, gas?: bigint) => {
+        ran.push({ relay: way.relay, gas });
+        return Promise.resolve({
+          ...{ txHash: pad('0x7a'), relayer: null, proofSeconds: 1, proofs: 1 },
+          tx: { extData: { extAmount: 1_000n }, fees: { moorFee: 3n } } as PreparedTransaction,
+        } as never);
+      },
+    } as never,
+  });
+};
+
+beforeEach(() => {
+  [transfers, ran, relayers] = [[], [], [relayer('01'), relayer('02')]];
+});
+
+describe('the swaps between chains of one EVM chain', () => {
+  it('knows its own from the withdrawals the scan found', () => {
+    const withdrawal = { token: USDC, amount: 5n, time: 9n, transactionHash: pad('0x1') };
+    transfers = [
+      { ...withdrawal, crossing },
+      // One of another contract, and an ordinary withdrawal.
+      { ...withdrawal, crossing: { ...crossing, contract: at('0d') } },
+      withdrawal,
+    ];
+    expect(engine().engine.noted()).toEqual([
+      { crossing, token: word(USDC), amount: 5n, time: 9, hash: pad('0x1') },
+    ]);
+  });
+
+  it('finds both accounts of one from the key and its salt', () => {
+    const { accountOf } = engine().engine;
+    for (const side of ['departure', 'arrival'] as const)
+      expect(accountOf(keys.spending, SALT, side)).toBe(
+        word(crossingAccount(ACCOUNTS, keys.spending, SALT, side)),
+      );
+  });
+
+  it('does not take a stranger’s dust for money that arrived', () => {
+    const { isWorth } = engine().engine;
+    expect(isWorth(word(USDC), 49_999n)).toBe(false);
+    expect(isWorth(word(USDC), 50_000n)).toBe(true);
+    expect(isWorth(zeroHash, ETH / 100_000n)).toBe(false);
+    // Nobody says what this one is worth, so it is not passed over.
+    expect(isWorth(word(at('77')), 1n)).toBe(true);
+  });
+
+  it('brings money in through a relayer it draws, without asking, unless the fee ran away', async () => {
+    const put = { owner: keys.spending, salt: SALT, side: 'arrival' as const };
+    const done = await engine().engine.putIn(
+      { ...put, held: { token: word(USDC), amount: 1_000n } },
+      () => undefined,
+    );
+    expect(done).toEqual({ txHash: pad('0x7a'), amount: 997n });
+    const [{ relay, gas }] = ran as [{ relay: LocalRelay; gas: bigint }];
+    expect(gas).toBe(CROSSING_GAS.putIn);
+    expect(relay.order.map(({ address }) => address).sort()).toEqual([at('01'), at('02')]);
+    const rise = (newFee: number) =>
+      relay.confirmFeeIncrease({ previousFee: 10, newFee, relayer: at('02') });
+    expect(await Promise.all([rise(20), rise(21)])).toEqual([true, false]);
+  });
+});
+
+describe('what an arrival leaves', () => {
+  const fee = feeForGas(PUBLISHED, CROSSING_GAS.putIn);
+
+  it('is the native coin less the relayer’s and Moor’s fee', async () => {
+    const rest = ETH - fee;
+    expect(await engine().engine.left(zeroHash, ETH)).toBe(rest - depositFeeOf(rest));
+  });
+
+  it('is a token less what has to be sold of it for the fee', async () => {
+    const left = await engine().engine.left(word(USDC), 100_000_000n);
+    const dollars = (Number(fee) / 1e18) * 3_000;
+    expect(Number(left) / 1e6).toBeLessThan(100 - dollars);
+    expect(Number(left) / 1e6).toBeGreaterThan(100 - dollars * 1.1 - 0.5);
+  });
+
+  it('is not promised while no relayer can bring it in', async () => {
+    relayers = [];
+    await expect(engine().engine.left(zeroHash, ETH)).rejects.toThrow(/No relayer/);
+  });
+
+  it('is refused when the fees take all of it', async () => {
+    await expect(engine().engine.left(word(USDC), 1_000n)).rejects.toThrow(/fees are more/);
+  });
+});

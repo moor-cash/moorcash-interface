@@ -1,0 +1,236 @@
+import {
+  NATIVE_FEE_KEY,
+  crossingAccount,
+  crossingKey,
+  depositFeeOf,
+  depositReserve,
+  evmDoor,
+  orderRelayers,
+  rankRelayers,
+  type FeeLaneTerms,
+  type PreparedTransaction,
+  type RelayerListing,
+  type Scanner,
+  type ShieldedKeys,
+  type TransactionBuilder,
+} from '@moor/shielded';
+import { evmAddress } from '@moor/shielded/bridges';
+import type { AccountVenue } from '@moor/shielded/crossing-steps';
+import { isAddressEqual, pad, zeroAddress, zeroHash } from 'viem';
+import type { Address, Hex, PublicClient } from 'viem';
+
+import { bridgePrices } from '../lib/bridgePrices';
+import type { ChainId } from '../lib/market';
+import type { CrossingsAt } from '../lib/poolChains';
+import { fromUnits } from '../lib/units';
+import { crossingPrices } from './crossingPrice';
+import { CROSSING_GAS, crossingSide } from './crossingSide';
+import type { CrossingEngine } from './crossings';
+import { priceSale } from './feeRoute';
+import { feeForGas } from './gasShare';
+import type { LocalRelay, LocalToken, Progress } from './localPool';
+import type { PaymentPlan } from './paymentPlan';
+import type { RunOne, Sent, Way } from './paymentSteps';
+import { NotPossibleError } from './refusals';
+import type { Route } from './route';
+import { settledOrders } from './solanaOrders';
+
+type Paying<Wallet> = {
+  planPayment: (kind: 'withdraw', token: LocalToken, amount: bigint, fee: bigint) => PaymentPlan;
+  pay: (
+    progress: Progress,
+    plan: () => PaymentPlan,
+    merge: (plan: PaymentPlan, relay?: FeeLaneTerms) => Promise<PreparedTransaction>,
+    build: (
+      plan: PaymentPlan,
+      relay?: FeeLaneTerms,
+      relayer?: { address: Address },
+    ) => Promise<PreparedTransaction>,
+    way: Way<Wallet>,
+    onStep: undefined,
+    gas: bigint,
+  ) => Promise<Sent>;
+  mergeFor: (
+    token: LocalToken,
+  ) => (plan: PaymentPlan, relay?: FeeLaneTerms) => Promise<PreparedTransaction>;
+  firstFee: (relay: LocalRelay | null | undefined) => bigint;
+  wayOf: (relay: LocalRelay | null | undefined) => Way<Wallet>;
+  beforePaying: (
+    progress: Progress,
+    token: LocalToken,
+    fee: bigint,
+    way: Way<Wallet>,
+  ) => Promise<void>;
+  runOne: RunOne<Wallet>;
+};
+
+const word = (address: Address): Hex => pad(address.toLowerCase() as Hex);
+/** Less than this at an account is a stranger's, or not worth the fee of fetching it. In dollars. */
+const LEAST_WORTH = 0.05;
+/** Money that has arrived is brought in without another question, as long as the fee has not run away since. */
+const MOST_FEE_RISE = 2;
+
+/** An EVM chain's part in the swaps between chains: the engine `crossings` runs, and the price of leaving from here. */
+export function evmCrossings<Wallet>({
+  id,
+  chainId,
+  at,
+  pool,
+  router,
+  wrappedNative,
+  keys,
+  scanner,
+  builder,
+  deposit,
+  read,
+  quoteRoute,
+  usd,
+  tokenAddress,
+  tokenOf,
+  decimalsOf,
+  listRelayers,
+  paying: { planPayment, pay, mergeFor, firstFee, wayOf, beforePaying, runOne },
+}: {
+  id: ChainId;
+  chainId: number;
+  at: CrossingsAt;
+  pool: Address;
+  /** The router the Pool sells through. */
+  router: () => Promise<Address>;
+  wrappedNative: Address;
+  keys: ShieldedKeys;
+  scanner: Scanner;
+  builder: TransactionBuilder;
+  deposit: (params: { token: Address; amount: bigint }) => Promise<PreparedTransaction>;
+  /** Waits out a lost connection. */
+  read: PublicClient;
+  quoteRoute: (from: Address, to: Address, amount: bigint) => Promise<Route | null>;
+  /** Dollars for one whole token; null when nobody says. */
+  usd: (token: LocalToken) => number | null;
+  tokenAddress: (token: LocalToken) => Address;
+  tokenOf: (address: Address) => LocalToken | null;
+  decimalsOf: (token: LocalToken) => number;
+  listRelayers: () => readonly RelayerListing[];
+  paying: Paying<Wallet>;
+}) {
+  const sideNow = async () => {
+    const venue: AccountVenue = { wrappedNative, router: await router() };
+    return crossingSide({
+      ...{ chainId, contract: at.accounts, venue, spending: keys.spending, quoteRoute, deposit },
+      prices: crossingPrices({
+        ...{ chainId, venue, stable: at.stable, prices: bridgePrices(at.prices), quoteRoute },
+        gasPrice: () => read.getGasPrice(),
+      }),
+      withdraw: (params) => builder.withdrawToCrossing({ ...params, fee: 0n }),
+      hold: (tx) => builder.hold(tx),
+      release: (tx) => builder.release(tx),
+      reserveOf: (token) => depositReserve(read, pool, token),
+      deadline: () => builder.relayedUntil(),
+    });
+  };
+
+  const publishedFee = (relayer: RelayerListing) =>
+    relayer.feeByChain[String(chainId)]?.[NATIVE_FEE_KEY] ?? 0n;
+  /** A draw of its own for money that comes in: nobody is there to be shown one. */
+  const drawn = (): LocalRelay => ({
+    order: orderRelayers(rankRelayers(listRelayers(), chainId)).map(({ relayer }) => relayer),
+    confirmFeeIncrease: ({ previousFee, newFee }) =>
+      Promise.resolve(newFee <= previousFee * MOST_FEE_RISE),
+  });
+
+  const engine: CrossingEngine = {
+    ...{ id, chain: chainId, owner: keys.spending, door: evmDoor(read) },
+    returns: [zeroHash, word(wrappedNative), word(at.stable)],
+    settled: settledOrders(keys),
+    accountOf: (owner, salt, side) => word(crossingAccount(at.accounts, owner, salt, side)),
+    isWorth: (token, amount) => {
+      const name = tokenOf(evmAddress(token));
+      const price = name && usd(name);
+      return !price || fromUnits(amount, decimalsOf(name)) * price >= LEAST_WORTH;
+    },
+    noted: () =>
+      scanner.transfers().flatMap(({ crossing, token, amount, time, transactionHash }) =>
+        crossing && isAddressEqual(crossing.contract, at.accounts)
+          ? {
+              ...{ crossing, token: word(token), amount },
+              ...(time !== undefined && { time: Number(time) }),
+              ...(transactionHash && { hash: transactionHash }),
+            }
+          : [],
+      ),
+    leave: async ({ token, amount, agreed, slippage, to }, progress, relay) => {
+      const way = wayOf(relay);
+      const fee = firstFee(relay);
+      const side = await sideNow();
+      await beforePaying(progress, token, fee, way);
+      const { crossing, build, taken } = side.leave({
+        ...{ token: tokenAddress(token), entered: amount, agreed, slippage },
+        ...{ toChain: to.chain, take: to.take, takeDecimals: to.takeDecimals },
+        ...(to.receiver && { receiver: to.receiver }),
+      });
+      const { tx: _, ...done } = await pay(
+        progress,
+        () => planPayment('withdraw', token, amount, fee),
+        mergeFor(token),
+        (_plan, terms, relayer) => build(terms, relayer),
+        way,
+        undefined,
+        CROSSING_GAS.leave,
+      );
+      const { arrives, least, seconds } = taken()!;
+      return { ...done, crossing, arrives, least, seconds };
+    },
+    putIn: async ({ owner, salt, side: end, held }, progress) => {
+      const { secret } = crossingKey(owner, salt, end);
+      const side = await sideNow();
+      const build = side.putIn({ secret, token: evmAddress(held.token), amount: held.amount });
+      const { tx, txHash } = await runOne(progress, build, { relay: drawn() }, CROSSING_GAS.putIn);
+      return { txHash, amount: tx.extData.extAmount - tx.fees.moorFee };
+    },
+    left: async (token, amount) => {
+      const address = evmAddress(token);
+      const [first] = drawn().order;
+      const listing = listRelayers().find((r) => r.address === first?.address);
+      if (!listing)
+        throw new NotPossibleError('No relayer can bring it into your private balance right now');
+      const fee = feeForGas(publishedFee(listing), CROSSING_GAS.putIn);
+      let costs = fee;
+      if (fee > 0n && address !== zeroAddress && !isAddressEqual(address, wrappedNative)) {
+        const probe = await quoteRoute(wrappedNative, address, fee);
+        const priced =
+          probe &&
+          (await priceSale(fee, probe.amountOut, (sold) =>
+            quoteRoute(address, wrappedNative, sold),
+          ));
+        if (!priced) throw new NotPossibleError('No pool sells this token for the fees right now');
+        costs = priced.sold;
+      }
+      if (costs >= amount) throw new NotPossibleError('The fees are more than that');
+      return amount - costs - depositFeeOf(amount - costs);
+    },
+  };
+
+  return {
+    engine,
+    /** What leaving with `amount` brings at the other end, before it is put into a private balance there. */
+    quote: async (
+      {
+        token,
+        amount,
+        ...to
+      }: {
+        token: LocalToken;
+        amount: bigint;
+        toChain: number;
+        take: Hex;
+        takeDecimals: number;
+        slippage: number;
+      },
+      /** What the relayer that goes first asks for one of its ordinary transactions. */
+      published: bigint,
+    ) => {
+      const fee = feeForGas(published, CROSSING_GAS.leave);
+      return (await sideNow()).quote({ ...to, token: tokenAddress(token), entered: amount, fee });
+    },
+  };
+}

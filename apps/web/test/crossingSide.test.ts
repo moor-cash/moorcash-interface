@@ -45,6 +45,7 @@ let sent: PreparedTransaction[];
 let relayers: { fee: bigint; address: Address }[];
 let least: bigint;
 let noteIsFree: boolean;
+let freed: PreparedTransaction[];
 
 const proof = (kind: 'withdraw' | 'deposit', amount: bigint) =>
   ({
@@ -88,6 +89,7 @@ const options = (): CrossingSideOptions => ({
     return Promise.resolve({ ...proof('withdraw', amount), crossing });
   },
   hold: () => noteIsFree,
+  release: (tx) => void freed.push(tx),
   deposit: ({ amount }) => {
     proofs.push({ kind: 'deposit', amount });
     return Promise.resolve(proof('deposit', amount));
@@ -107,7 +109,7 @@ const wish = {
 };
 
 beforeEach(() => {
-  [proofs, priced, sent, least, noteIsFree] = [[], [], [], 190n * ETH, true];
+  [proofs, priced, sent, least, noteIsFree, freed] = [[], [], [], 190n * ETH, true, []];
   relayers = [{ fee: 1_000n, address: ONE }];
 });
 
@@ -179,6 +181,8 @@ describe('leaving', () => {
     await expect(relayed(side().leave({ ...wish, agreed: was }).build)).rejects.toThrow(
       /price moved/,
     );
+    // Nobody was given that one, so its notes can be spent again at once.
+    expect(freed).toHaveLength(1);
   });
 
   it('names whoever the money goes to, when that is not oneself', async () => {
@@ -206,7 +210,7 @@ describe('arriving', () => {
   it('sells a little of a token for the fee, and lets the reserve take the rest', async () => {
     relayers = [{ fee: ETH / 10_000n, address: ONE }];
     const tx = await relayed(take(USDC, 190_000_000n));
-    const [{ amount }] = proofs as [{ amount: bigint }];
+    const { amount } = proofs[0]!;
     // About 31 cents.
     expect(190_000_000n - amount).toBeGreaterThan(300_000n);
     expect(190_000_000n - amount).toBeLessThan(330_000n);

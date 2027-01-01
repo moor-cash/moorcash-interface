@@ -771,7 +771,7 @@ export function poolReader(
 }
 
 /** What a relayer sends for a transaction with an order: the order alone where that makes the deposit, or both as one. */
-const runCall = (tx: PreparedTransaction, { contract, data }: AccountRun) =>
+export const runCall = (tx: PreparedTransaction, { contract, data }: AccountRun) =>
   tx.kind === 'deposit' ? { to: contract, data } : sentTogether([tx, { to: contract, data }]);
 
 /** Errors of every contract a relayed transaction can revert in, each name once. */

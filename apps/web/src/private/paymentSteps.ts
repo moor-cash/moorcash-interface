@@ -11,6 +11,8 @@ import {
   type SpendPlan,
   type TransactionBuilder,
 } from '@moor/shielded';
+import type { Address } from 'viem';
+
 import { waitText } from '../lib/catchUp';
 import { countDown } from '../lib/countdown';
 import { silentLine, untilAnswered } from '../lib/keepAsking';
@@ -39,8 +41,11 @@ export type Way<Wallet> = { relay: LocalRelay } | { relay: null; wallet: Wallet 
 
 export type RunOne<Wallet> = (
   progress: Progress,
-  build: (relay?: FeeLaneTerms) => Promise<PreparedTransaction>,
+  /** `relayer` is the one about to be asked, whom the order of a one-time account names. */
+  build: (relay?: FeeLaneTerms, relayer?: { address: Address }) => Promise<PreparedTransaction>,
   way: Way<Wallet>,
+  /** Gas of a transaction that relayers are paid for by its size, and not by their one published fee. */
+  gas?: bigint,
 ) => Promise<Sent>;
 
 /**
@@ -112,9 +117,15 @@ export function paymentSteps<Wallet>({
     progress: Progress,
     plan: () => P,
     merge: (plan: P, relay?: FeeLaneTerms) => Promise<PreparedTransaction>,
-    build: (plan: P, relay?: FeeLaneTerms) => Promise<PreparedTransaction>,
+    build: (
+      plan: P,
+      relay?: FeeLaneTerms,
+      relayer?: { address: Address },
+    ) => Promise<PreparedTransaction>,
     way: Way<Wallet>,
     onStep?: (step: SwapStep) => void,
+    /** Of the payment itself; the merges cost what every other transaction does. */
+    gas?: bigint,
   ): Promise<Sent> => {
     let seconds = 0;
     let step = 0;
@@ -132,7 +143,7 @@ export function paymentSteps<Wallet>({
       left = planned(plan);
     }
     const last = left;
-    const done = await runOne(progress, (terms) => build(last, terms), way);
+    const done = await runOne(progress, (terms, relayer) => build(last, terms, relayer), way, gas);
     return { ...done, proofSeconds: done.proofSeconds + seconds, proofs: step + 1 };
   };
 
