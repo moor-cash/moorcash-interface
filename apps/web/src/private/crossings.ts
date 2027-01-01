@@ -85,8 +85,8 @@ export interface CrossingEngine {
       arrives: bigint;
       least: bigint;
       seconds: number | null;
-      /** Left out when no relayer sent it, or none that could send its last step as well. */
-      ends?: Handed;
+      /** Left out when no relayer sent it, or none that could send its last step as well. Fails while no node tells. */
+      ends?: () => Promise<Handed>;
     }
   >;
   /** Moves what waits at an account of this chain into the private balance here. `amount` is what came in. */
@@ -378,8 +378,7 @@ export function crossings({
   };
 
   /** What the relayer can do for the two ends of a swap. */
-  const handedOver = ({ noted, from, to }: Ours, ends: Handed | undefined) => {
-    if (!ends) return {};
+  const handedOver = ({ noted, from, to }: Ours, ends: Handed) => {
     const { salt, receiver, takeToken: token } = noted.crossing;
     const arrival = receiver === zeroHash;
     // A page that only half the swap could do without is one that has to stay open.
@@ -522,14 +521,16 @@ export function crossings({
       sentOn.add(left.id);
       followed.add(left.id);
       progress(`Crossing to ${chainOf(to.id).name}`);
-      const steps = lastSteps(handedOver(left, ends), () => {
-        progress('On its way. You can close this page.');
-        onKept();
+      const steps = lastSteps(async () => (ends ? handedOver(left, await ends()) : {}), {
+        isOver: () => isClosed() || from.settled.end(left.id) !== null,
+        onKept: () => {
+          progress('On its way. You can close this page.');
+          onKept();
+        },
       });
       try {
         const had = before?.[0]?.amount ?? null;
         const end = await follow(left, { arrives, least }, had, steps, progress);
-        if (end.state === 'arrived' || end.state === 'back') steps.stop();
         return { ...done, id: left.id, ...end };
       } finally {
         busy.delete(left.id);

@@ -77,7 +77,7 @@ const MOST_FEE_RISE = 2;
  * pays for the gas of the moment, so the first has a little room in it and the others are for a network that gets dearer.
  */
 const FEES_AHEAD = [12n, 30n, 100n];
-/** The chain is asked that long what became of an order, before only its price is known. */
+/** A node is given that long to show what became of an order, before it is asked anew. */
 const RECEIPT_WITHIN_MS = 10_000;
 
 const isPriced = (price: CrossingPrice): price is PricedCrossing => 'wish' in price;
@@ -227,12 +227,15 @@ export function evmCrossings<Wallet extends { account: Address }>({
       const { arrives, least, seconds } = taken()!;
       const left = { ...done, crossing, arrives, least, seconds };
       if (!done.relayer || !job) return left;
-      const logs = await read
-        .waitForTransactionReceipt({ hash: done.txHash as Hex, timeout: RECEIPT_WITHIN_MS })
-        .then((receipt) => receipt.logs)
-        .catch(() => []);
-      const by = { chain: chainId, relayer: done.relayer, job };
-      return { ...left, ends: { by, ...ends(logs) } };
+      const [hash, by] = [done.txHash as Hex, { chain: chainId, relayer: done.relayer, job }];
+      return {
+        ...left,
+        // The price alone could promise more than the order brings, and a step that waits for that waits for good.
+        ends: async () => {
+          const sent = await read.waitForTransactionReceipt({ hash, timeout: RECEIPT_WITHIN_MS });
+          return { by, ...ends(sent.logs) };
+        },
+      };
     },
     readAgain: () => scanner.sync(),
     deposited: (account) =>
@@ -252,9 +255,12 @@ export function evmCrossings<Wallet extends { account: Address }>({
       );
       const signers = among.map((relayer) => {
         const fee = feeForGas(publishedFee(relayer), CROSSING_GAS.putIn);
-        let sign: ReturnType<ReturnType<typeof crossingSide>['waiting']> | null = null;
+        type Sign = ReturnType<ReturnType<typeof crossingSide>['waiting']>;
+        let sign: Sign | null = null;
+        const signed = new Map<number, Awaited<ReturnType<Sign>>>();
         return {
           relayer,
+          /** The same again for a round that was signed before, which the relayer knows as one step. */
           sign: async (round: number) => {
             sign ??= (await sideNow()).waiting({
               ...{
@@ -264,7 +270,8 @@ export function evmCrossings<Wallet extends { account: Address }>({
               },
               coins: coins.map(({ token, amounts }) => ({ token: evmAddress(token), amounts })),
             });
-            return sign(round);
+            if (!signed.has(round)) signed.set(round, await sign(round));
+            return signed.get(round)!;
           },
         };
       });
@@ -288,18 +295,19 @@ export function evmCrossings<Wallet extends { account: Address }>({
           }),
         );
       };
+      let open = signers;
       return async (round) => {
-        for (;;) {
-          const [signer] = signers;
-          if (!signer) throw new NotPossibleError('No relayer can wait for it');
+        for (const signer of open) {
           try {
-            return await leaveWith(signer, round);
-          } catch (e) {
+            const steps = await leaveWith(signer, round);
             // Once one has taken a step, the swap is known to it alone.
+            open = [signer];
+            return steps;
+          } catch (e) {
             if (round > 0 || !(e instanceof RelayError)) throw e;
-            signers.shift();
           }
         }
+        throw new NotPossibleError('No relayer can wait for it');
       };
     },
     putIn: async ({ owner, salt, side: end, held }, progress) => {

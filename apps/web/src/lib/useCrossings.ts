@@ -11,6 +11,7 @@ import {
 import type { CrossingEngine, EndedCrossing, OpenCrossing, crossings } from '../private/crossings';
 import { watchCrossings } from './arrivals';
 import { keepPage } from './busy';
+import { keepAsking } from './keepAsking';
 import { chainOf, fmt } from './market';
 import { fromUnits } from './units';
 
@@ -56,15 +57,11 @@ export function useCrossings(
   useEffect(() => {
     if (!isOpen || swaps) return;
     let live = true;
-    import('../private/crossings').then(
-      (engine) => {
-        if (!live) return;
-        const here = { engines: () => latest.current, isClosed: () => latest.current.length === 0 };
-        setSwaps(engine.crossings(here));
-      },
-      // The page lost its connection; the next balance to open asks again.
-      () => undefined,
-    );
+    void keepAsking(() => import('../private/crossings'), { wanted: () => live }).then((engine) => {
+      if (!engine || !live) return;
+      const here = { engines: () => latest.current, isClosed: () => latest.current.length === 0 };
+      setSwaps(engine.crossings(here));
+    });
     return () => {
       live = false;
     };

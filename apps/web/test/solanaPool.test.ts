@@ -398,7 +398,8 @@ describe('the private balance on Solana', () => {
     node.sent.splice(0, 1);
     at.store = new MemoryStore();
     await expect(open()).rejects.toThrow();
-  });
+    // It asks the node again for a while before it gives up.
+  }, 60_000);
 
   it('says what the wallet lacks before it is asked to sign', async () => {
     const pool = await open();

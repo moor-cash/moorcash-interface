@@ -194,6 +194,23 @@ describe('money on its way', () => {
     expect(asked.at(-1)!.url).toBe('https://02.example/v1/status/77aa');
   });
 
+  it('is offered again as it was signed when the relayer missed it or its answer was lost', async () => {
+    const answers = vi.fn(fetch);
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) =>
+      answers.mock.calls.length < 2
+        ? answers(url, init).then(() => Promise.reject(new TypeError()))
+        : answers(url, init),
+    );
+    const round = leave(ETH);
+    await expect(round(0)).rejects.toThrow(/No relayer/);
+    await expect(round(0)).rejects.toThrow(/No relayer/);
+    expect(await round(0)).toHaveLength(1);
+    expect(asked).toHaveLength(3);
+    // The relayer knows the same step again, and has room for only so many of one swap.
+    expect(asked[1]).toEqual(asked[0]);
+    expect(asked[2]).toEqual(asked[0]);
+  });
+
   it('is signed for a dearer network as well', async () => {
     const round = leave(ETH);
     const amounts = (await Promise.all([1, 2].map(round))).map(([step]) => step!.amount);
@@ -231,6 +248,26 @@ describe('money on its way', () => {
     ]);
     relayers = [relayer('01')];
     await expect(leave(ETH, 'ff', 101)(0)).rejects.toThrow(/No relayer/);
+  });
+
+  it('from Solana is offered again when the relayer that knows it did not answer', async () => {
+    let isDown = true;
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+      asked.push({ url, body: JSON.parse(init?.body as string) as (typeof asked)[0]['body'] });
+      if (url.includes('02.example'))
+        return isDown
+          ? Promise.reject(new TypeError())
+          : Promise.resolve(Response.json({ id: '77aa', status: 'waiting' }));
+      const error = { code: 'unsupported_transaction', reason: 'no_departure', message: '' };
+      return Promise.resolve(Response.json({ error }, { status: 422 }));
+    });
+    const round = leave(ETH, 'ff', 101);
+    await expect(round(0)).rejects.toThrow(/No relayer/);
+    isDown = false;
+    expect(await round(0)).toHaveLength(1);
+    expect(asked.map(({ url }) => new URL(url).host)).toEqual([
+      ...['01.example', '02.example', '01.example', '02.example'],
+    ]);
   });
 
   it('is known to have come in once the scan found its deposit', () => {

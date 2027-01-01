@@ -2,6 +2,8 @@ import type { CrossingSide, Held } from '@moor/shielded';
 import type { BridgeEnds } from '@moor/shielded/bridges';
 import type { Hex } from 'viem';
 
+import { FeesTooHighError } from './refusals';
+
 /** A signed step that the relayer sends by itself once its money is there. `amount` is what reaches the balance. */
 export interface KeptStep extends Held {
   ran: () => Promise<boolean>;
@@ -28,39 +30,59 @@ const ROUNDS = 3;
 /** The page may be closed once the relayer has the steps of the rounds up to this one. Gas often rises a little. */
 const ENOUGH = 1;
 const SIDES: readonly CrossingSide[] = ['arrival', 'departure'];
+/** Waits before a step is offered again; the last one repeats until the swap is over. */
+const WAITS = [1_500, 3_000, 5_000, 10_000, 30_000];
 
 /**
  * The last steps of a swap to another chain (ADR-0072 C10), left with the relayer while the money is under way. Once
- * enough of them are there the swap ends whether or not this page stays open.
+ * enough of them are there the swap ends whether or not this page stays open. An answer that a node or the relayer misses
+ * is asked for again: without it the swap would need this page to the end.
  */
 export function lastSteps(
-  leave: Partial<Record<CrossingSide, LeaveSteps>>,
-  onKept: () => void,
+  find: () => Promise<Partial<Record<CrossingSide, LeaveSteps>>>,
+  {
+    onKept,
+    isOver,
+    waits = WAITS,
+  }: { onKept: () => void; isOver: () => boolean; waits?: readonly number[] },
 ): {
   /** Whether the relayer has a step for the money there, or is about to get one. */
   has: (side: CrossingSide) => 'kept' | 'soon' | null;
   ran: (side: CrossingSide) => Promise<Held[]>;
-  stop: () => void;
 } {
   const kept: Record<CrossingSide, KeptStep[]> = { arrival: [], departure: [] };
-  const sides = SIDES.filter((side) => leave[side]);
-  const soon = new Set(sides);
-  let isOver = false;
+  const soon = new Set(SIDES);
 
+  /** Null when it is no use any more. */
+  const insist = async <T>(ask: () => Promise<T>): Promise<T | null> => {
+    for (let tries = 0; !isOver(); tries++) {
+      try {
+        return await ask();
+      } catch (e) {
+        // Money that comes before the relayer answers is put in by the page.
+        soon.clear();
+        if (e instanceof FeesTooHighError) return null;
+      }
+      const wait = waits[Math.min(tries, waits.length - 1)];
+      await new Promise((resolve) => setTimeout(resolve, wait));
+    }
+    return null;
+  };
   const run = async () => {
+    const leave = await insist(find);
+    const sides = SIDES.filter((side) => leave?.[side]);
+    for (const side of SIDES) if (!sides.includes(side)) soon.delete(side);
     for (let round = 0; round < ROUNDS; round++) {
       for (const side of sides) {
-        if (isOver) return;
-        kept[side].push(...(await leave[side]!(round)));
+        const steps = await insist(() => leave![side]!(round));
+        if (!steps) return;
+        kept[side].push(...steps);
         soon.delete(side);
       }
       if (round === ENOUGH && sides.length > 0) onKept();
     }
   };
-  // Without the relayer the page does what is left itself, or the next one that is opened.
-  void run()
-    .catch(() => undefined)
-    .finally(() => soon.clear());
+  void run();
 
   return {
     has: (side) => (soon.has(side) ? 'soon' : kept[side].length > 0 ? 'kept' : null),
@@ -70,6 +92,5 @@ export function lastSteps(
       );
       return answers.flat().map(({ token, amount }) => ({ token, amount }));
     },
-    stop: () => void (isOver = true),
   };
 }

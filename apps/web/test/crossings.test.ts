@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { crossings } from '../src/private/crossings';
 import type { CrossingEngine, CrossingSwap } from '../src/private/crossings';
+import type { Handed } from '../src/private/lastSteps';
 import { NotPossibleError } from '../src/private/refusals';
 import { Chain, NATIVE, USDC, account } from './fakeCrossings';
 
@@ -31,11 +32,12 @@ const leave: CrossingEngine['leave'] = ({ amount, to }) => {
     arrives: 100n,
     least: 95n,
     seconds: 1,
-    ...(ends && { ends }),
+    ...(ends && { ends: async () => (await receipt(), ends!) }),
   });
 };
 /** What the chain said of the order, and with whom its first transaction went. */
-let ends: Awaited<ReturnType<CrossingEngine['leave']>>['ends'];
+let ends: Handed | undefined;
+let receipt: () => Promise<void>;
 const all = () => [base.engine(leave), bnb.engine()];
 /** Long enough on a busy computer; the tests of what takes longer than anyone waits make it short. */
 const timing = { waitMs: 5_000, pollMs: 2, graceMs: 15_000 };
@@ -57,7 +59,7 @@ beforeEach(() => {
   notes.length = 0;
   kept.mockReset();
   Object.assign(timing, { waitMs: 5_000, graceMs: 15_000 });
-  ends = undefined;
+  [ends, receipt] = [undefined, () => Promise.resolve()];
 });
 
 describe('a swap to another chain', () => {
@@ -224,6 +226,17 @@ describe('a swap whose last steps are with the relayer', () => {
     expect(bnb.balance).toEqual([[USDC, 96n]]);
     expect(notes).toContain(CLOSE);
     expect(kept).toHaveBeenCalledOnce();
+  });
+
+  it('is left with the relayer as soon as a node shows what the order says', async () => {
+    receipt = vi
+      .fn<() => Promise<void>>()
+      .mockRejectedValueOnce(new Error('no node answers'))
+      .mockResolvedValue();
+    bridge = () => undefined;
+    timing.waitMs = 10;
+    expect(await swap()).toMatchObject({ state: 'crossing' });
+    await expect.poll(() => kept.mock.calls.length, { timeout: 4_000 }).toBe(1);
   });
 
   it('comes back the same way', async () => {

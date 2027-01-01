@@ -54,6 +54,7 @@ apps/web/src/lib/arrivals.ts
   const seen = await look();
   step()
   step()
+  step()
 
 apps/web/src/lib/bridge.ts
   response.json()
@@ -165,6 +166,8 @@ apps/web/src/lib/session.tsx
   openPools(chain, false)
   openPools(chain, false)
   pool .savePaidName({ address, name, time: Date.now() / 1000 }) .then(() => readPaidNames(…
+  pool.sync()
+  readChains(...ended.flatMap(({ from, to }) => [from, to]))
   readPaidNames(pool)
   readUpToNow()
   tellWaiting(pool)
@@ -225,6 +228,18 @@ apps/web/src/private/ahead.ts
 apps/web/src/private/bridgeOrders.ts
   stateOf(orderId)
 
+apps/web/src/private/crossingPrice.ts
+  Promise.allSettled(gives.map((give) => priceWith(wish, give, gas)))
+
+apps/web/src/private/crossingSolana.ts
+  heldBy(key, token)
+  progress('Leaving Solana');
+
+apps/web/src/private/crossings.ts
+  const now = await look(crossing, least);
+  look(crossing)
+  to.door.held(receiver, [take])
+
 apps/web/src/private/deposits.ts
   early?.tx
 
@@ -239,6 +254,10 @@ apps/web/src/private/keyRootSession.ts
   const root = await crypto.subtle.decrypt( { name: 'AES-GCM', iv: fromB64(saved.iv), addit…
   const saved = await get<CryptoKey>(SEAL_KEY_ID);
   key = await sealKey();
+
+apps/web/src/private/lastSteps.ts
+  run()
+  step.ran()
 
 apps/web/src/private/listedSource.ts
   fetchPoolList(url)
@@ -308,6 +327,7 @@ apps/web/src/private/solanaPool.ts
   early.tx
   lastSeen(storeOptions)
   loadSolanaRelayers()
+  loadSolanaRelayers()
   nameCoins()
   post()
   relay.job(last.id)
@@ -316,6 +336,9 @@ apps/web/src/private/solanaPool.ts
 
 apps/web/src/private/solanaRelay.ts
   answer.json()
+
+apps/web/src/private/solanaSponsor.ts
+  isThrough()
 
 apps/web/src/relayers/JoinFlow.tsx
   approve .run(async (s) => { await actions.approve(amount, s); return true; }, approvalSta…
@@ -345,6 +368,11 @@ apps/web/src/relayers/useRelayers.ts
   const url = await rpcFor(config.chain, settings.rpc || undefined);
   read()
   read()
+
+apps/web/src/swap/CrossingSwap.tsx
+  session.readChains?.(chain)
+  session.readChains?.(to.chain)
+  session.setChain(to.chain)
 
 apps/web/src/swap/FinishUnpaid.tsx
   const terms = local.relayFor(drawRelay(relay));
@@ -405,6 +433,9 @@ apps/web/src/vote/useGovernance.ts
   read()
   read()
 
+packages/shielded/src/bridges/choose.ts
+  const real = await ask(bridge);
+
 packages/shielded/src/follow-up.ts
   await scanner.sync();
 
@@ -448,7 +479,7 @@ packages/shielded/src/relayer.ts
   return (await ask(increase)) === true;
   return (await response.json()) as unknown;
   return await this.options.pool.isSpent(tx.nullifiers);
-  this.post(relayer, version)
+  this.post(relayer, tx)
   this.status(relayer, ack.id)
 
 packages/shielded/src/rpc.ts
@@ -489,6 +520,10 @@ packages/shielded/src/solana/submit.ts
   rpc.blockHeight()
   rpc.send(transaction)
   rpc.statuses([signature])
+
+packages/shielded/src/waiting-step.ts
+  fetch(to, { ...init, signal })
+  response.json()
 
 packages/shielded/src/withdrawal-log.ts
   this.all()

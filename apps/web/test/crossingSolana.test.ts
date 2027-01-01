@@ -170,7 +170,9 @@ const PER_SOL = new Map<SolanaAddress, bigint>([
 const FEE = 100_000n;
 
 let ledger: Ledger;
-let refusals: Error[];
+let refusals: (Error | null)[];
+/** The relayer takes a step, and its answer is lost. */
+let mumbles: boolean;
 let transfers: object[];
 let answers: Record<string, unknown>;
 let withoutVault: Set<SolanaAddress>;
@@ -206,6 +208,7 @@ const relay = {
   },
   keep: (transaction: Uint8Array, nonce: SolanaAddress, waitsFor: object) => {
     kept.push({ transaction, nonce, waitsFor });
+    if (mumbles) return Promise.reject(new Error('no answer'));
     return Promise.resolve('b'.repeat(31) + String(kept.length));
   },
 };
@@ -295,6 +298,7 @@ beforeEach(() => {
   ledger.sol.set(RELAYER!, 10n ** 9n);
   ledger.coins.set(tokenAccountOf(RELAYER!, USDC), 0n);
   [refusals, transfers, withdrawn, withoutVault] = [[], [], [], new Set()];
+  mumbles = false;
   [lentFor, kept, validFor, status] = [[], [], [], 'landed'];
   sponsor = { perSol: PER_SOL, priorityFee: 14_000n };
   answers = { mayan: inAnHour(mayan.answer, '1798794025'), debridge: debridge.answer };
@@ -351,7 +355,7 @@ describe('leaving Solana for another chain', () => {
 
   it('says who sent it to the bridge, and where it can end', async () => {
     const { left } = await swap('USDC', AMOUNT);
-    expect(left.ends).toMatchObject({
+    expect(await left.ends!()).toMatchObject({
       by: { chain: 101, relayer: RELAYER, job: 'a'.repeat(32) },
       arrives: [left.least],
       returns: [{ token: USDC }],
@@ -381,7 +385,7 @@ describe('leaving Solana for another chain', () => {
     );
     // Mayan's order counts in eight decimals, and the coin on BNB Chain has eighteen.
     expect(left.least % 10n ** 10n).toBe(0n);
-    expect(left.ends!.arrives).toEqual([left.least]);
+    expect((await left.ends!()).arrives).toEqual([left.least]);
   });
 
   it('pays the address it was asked to, and names the own account there for what goes wrong', async () => {
@@ -591,6 +595,31 @@ describe('money on its way to Solana, left with a relayer', () => {
     ledger.sol.set(key, 18_553_380n);
     ledger.run(inSol[0]!.transaction);
     expect(ledger.held(key, zeroAddress)).toBe(0n);
+  });
+
+  it('is offered again as it was signed when the answer was lost', async () => {
+    const round = leave(dollars);
+    mumbles = true;
+    await expect(round(0)).rejects.toThrow('no answer');
+    mumbles = false;
+    expect(await round(0)).toHaveLength(1);
+    expect(lentFor).toHaveLength(1);
+    expect(kept).toHaveLength(2);
+    expect(kept[1]).toEqual(kept[0]);
+    expect(validFor).toHaveLength(1);
+  });
+
+  it('asks again for the nonces that are still missing', async () => {
+    const coins = [...dollars, { token: zeroHash, amounts: [18_553_380n] }];
+    const round = leave(coins, 101);
+    refusals = [new SolanaRelayError('unavailable', 'no')];
+    await expect(round(0)).rejects.toThrow(/No relayer/);
+    refusals = [null, new SolanaRelayError('unavailable', 'no')];
+    await expect(round(0)).rejects.toThrow(/No relayer/);
+    expect(await round(0)).toHaveLength(2);
+    // A relayer lends one swap no more than its two coins need.
+    expect(lentFor).toHaveLength(2);
+    expect(kept.map(({ nonce }) => nonce)).toEqual([someone(1), someone(2)]);
   });
 
   it('is through when the relayer says so', async () => {
