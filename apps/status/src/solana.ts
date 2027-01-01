@@ -22,8 +22,8 @@ export const SOLANA: SolanaSettings = {
   program: '9zNEdxZpHtnZeiQs8RqcN4DGjZmKVthP8kvXYW2pprJq',
   tree: 'Grt6d2aHz627UYswL9nppnuXsdnaYyz1x3kttNAEhAhC',
   wallets: {
-    relayer: '',
-    keeper: '',
+    relayer: '6Ns1Pq6GotyGd7DGQ1qUD8CPUiHjf7hBWmTgtteZ2vK3',
+    keeper: 'EhXdQKW497x2m4SQyV6vgpDVMpJG2t38TseyxDhYH9oa',
   },
 };
 
