@@ -1,5 +1,5 @@
 import { bls12_381 } from '@noble/curves/bls12-381';
-import { concatBytes, hexToBytes, numberToHex, zeroAddress } from 'viem';
+import { concatBytes, getAddress, hexToBytes, numberToHex, pad, zeroAddress } from 'viem';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -12,6 +12,9 @@ import {
   encodeAddress,
   newPaymentAddress,
   tokenAssetId,
+  crossingSolanaKey,
+  moorFeeOf,
+  newCrossing,
 } from '../src/index';
 import type { PreparedTransaction } from '../src/index';
 import { fromHex } from '../src/bytes';
@@ -494,6 +497,39 @@ describe('a pool on Solana', () => {
     const own = await builder.withdraw({ token, amount: SOL, recipient });
     expect(payloadOf(own).bound).toBe(false);
     expect(own.extData.relayer).toBe(0n);
+  });
+
+  it('pays the one-time key of a swap to another chain, which the scan finds again', async () => {
+    const node = new FakeSolana();
+    const { scanner, builder } = await open(node);
+    await scanner.sync();
+    const deposit = await builder.deposit({ token: USDC_MINT, amount: 100_000_000n });
+    node.include(fromHex(deposit.data), DEPOSITOR);
+    node.advance();
+    await scanner.sync();
+
+    const crossing = newCrossing({
+      contract: getAddress(pad('0xac', { size: 20 })),
+      toChain: 8453,
+      takeToken: pad('0xdc'),
+    });
+    const { key } = crossingSolanaKey(alice.spending, crossing.salt, 'departure');
+    const relay = { relayerFee: 50_000n, fromAmount: { direct: 150_000n }, submitter: RELAYER };
+    const amount = 20_000_000n;
+    const tx = await builder.withdrawToCrossing({ token: USDC_MINT, amount, crossing, relay });
+    const moorFee = moorFeeOf(amount);
+    expect(payloadOf(tx)).toMatchObject({
+      ...{ kind: KIND.withdraw, mint: USDC_MINT, recipient: key, bound: true },
+      ...{ amount: amount - moorFee, moorFee, feeFromAmount: 150_000n },
+    });
+    expect(tx.crossing).toEqual(crossing);
+
+    node.include(fromHex(tx.data), RELAYER);
+    node.advance();
+    await scanner.sync();
+    expect(scanner.transfers().at(-1)).toMatchObject({
+      ...{ kind: 'withdrawal', amount, account: key, crossing },
+    });
   });
 
   it('refuses a fee that eats the whole amount, and an address of another chain', async () => {

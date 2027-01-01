@@ -51,7 +51,7 @@ import {
   solanaOrderTerms,
 } from './solana-orders';
 import type { SolanaOrderTerms, SolanaOrdersRef } from './solana-orders';
-import { crossingAccount, crossingMemos } from './crossings';
+import { crossingAccount, crossingMemos, crossingSolanaKey } from './crossings';
 import type { NotedCrossing } from './crossings';
 import { parseWithdrawalMemos, withdrawalMemos } from './withdrawal-memo';
 import { depositFeeOf, moorFeeOf } from './fees';
@@ -727,8 +727,21 @@ export class TransactionBuilder {
     associationSet?: IncrementalMerkleTree;
     ahead?: BuildOptions['ahead'];
   }): Promise<PreparedTransaction> {
+    return this.payOut({ ...params, recipient: this.recipientOf(params.recipient) });
+  }
+
+  private async payOut(params: {
+    recipient: Address;
+    token: Address;
+    amount: bigint;
+    relay?: FeeLaneTerms;
+    associationSet?: IncrementalMerkleTree;
+    /** What it starts, when `recipient` is the one-time key of a swap to another chain. */
+    crossing?: NotedCrossing;
+    ahead?: BuildOptions['ahead'];
+  }): Promise<PreparedTransaction> {
     assertAmount(params.amount);
-    const recipient = this.recipientOf(params.recipient);
+    const { recipient, crossing } = params;
     const token = this.dialect.address(params.token);
     const assetId = this.assetOf(token);
     const relayerFee = params.relay?.relayerFee ?? 0n;
@@ -760,12 +773,12 @@ export class TransactionBuilder {
     }
     const inputs = this.selectNotes(assetId, params.amount, set);
     const account = forwarded && terms && feeAccountAddress(forwarded.forwarder, terms);
-    const memos =
+    const termMemos =
       forwarded &&
       terms &&
       withdrawalMemos({ forwarder: forwarded.forwarder.address, terms, paidOut });
     // Money at an address whose terms do not read back could be lost for good.
-    if (memos && parseWithdrawalMemos(memos.map(padMemo))?.account !== account) {
+    if (termMemos && parseWithdrawalMemos(termMemos.map(padMemo))?.account !== account) {
       throw new Error('the terms of this withdrawal would not read back from its notes');
     }
     return this.build({
@@ -785,7 +798,8 @@ export class TransactionBuilder {
       submitter: params.relay?.submitter,
       ...(fromAmount && { feeFromAmount: relayerFee }),
       ...(terms && { terms }),
-      ...(memos ? { memos } : {}),
+      ...(termMemos && { memos: termMemos }),
+      ...(crossing && { crossing, memos: crossingMemos(crossing) }),
       ...(set ? { associationSet: set } : {}),
       ...(params.ahead && { ahead: params.ahead }),
     });
@@ -838,26 +852,28 @@ export class TransactionBuilder {
 
   /**
    * Withdraws to the one-time account a swap to another chain starts from (ADR-0072). What the account does next is
-   * signed apart from this, so the relayer is paid there and a price that moves costs no second proof.
+   * signed apart from this. On an EVM chain it happens in the same transaction, so the relayer is paid there, with `fee`,
+   * and a price that moves costs no second proof. On Solana it follows, and the withdrawal pays its relayer as any other.
    */
   async withdrawToCrossing(params: {
     token: Address;
     amount: bigint;
     crossing: NotedCrossing;
     /** What the account's first order pays whoever sends it, in the native coin. */
-    fee: bigint;
+    fee?: bigint;
+    relay?: FeeLaneTerms;
     ahead?: BuildOptions['ahead'];
   }): Promise<PreparedTransaction> {
     assertAmount(params.amount);
-    const { amount, crossing } = params;
+    const { amount, crossing, fee = 0n } = params;
+    const { spending } = this.options.keys;
+    if (this.options.pool.chain.chainFamily === CHAIN_FAMILY_SOLANA) {
+      const { key } = crossingSolanaKey(spending, crossing.salt, 'departure');
+      return this.payOut({ ...params, recipient: key });
+    }
     const token = this.dialect.address(params.token);
     const moorFee = moorFeeOf(amount);
-    const account = crossingAccount(
-      crossing.contract,
-      this.options.keys.spending,
-      crossing.salt,
-      'departure',
-    );
+    const account = crossingAccount(crossing.contract, spending, crossing.salt, 'departure');
     const assetId = this.assetOf(token);
     const inputs = this.selectNotes(assetId, amount);
     return this.build({
@@ -873,7 +889,7 @@ export class TransactionBuilder {
         moorFee,
         token: this.dialect.toInt(token),
       },
-      feeFromAmount: params.fee,
+      feeFromAmount: fee,
       crossing,
       memos: crossingMemos(crossing),
       ...(params.ahead && { ahead: params.ahead }),

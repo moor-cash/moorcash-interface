@@ -13,6 +13,7 @@ import {
   fromBase58,
   messageOf,
   orderInstructions,
+  payersCost,
   saleInstructions,
   sponsoredTransaction,
   tokenAccountOf,
@@ -184,5 +185,45 @@ describe('a deposit of a key', () => {
         ...{ lent: 1n, spent: 2n, deposit },
       }),
     ).toThrow('SOL');
+  });
+});
+
+describe('what a transaction of a key costs whoever pays for it', () => {
+  const rates = { rent: 750_000n, priorityFee: 14_000n };
+  const cost = (instructions: readonly Instruction[], payer = PAYER) =>
+    payersCost({ instructions, payer, ...rates });
+  const sale = (token = { mint: COIN, decimals: 6 }) =>
+    saleInstructions({
+      ...{ key: KEY, payer: PAYER, into: usdc, minimum: 900_000n, fee: 20_000n, route },
+      ...{ token, amount: 5_000n },
+    });
+
+  it('is the two signatures and the place in the block when nothing is left behind', () => {
+    // One account is made and another closed.
+    expect(cost(sale())).toBe(24_000n);
+  });
+
+  it('counts an account that stays, and takes off one that is handed over', () => {
+    expect(cost(sale({ mint: zeroAddress, decimals: 9 }))).toBe(24_000n + 750_000n);
+    const order = { ...{ key: KEY, payer: PAYER, token: usdc, held: 9n, fee: 1n }, order: [] };
+    expect(cost(orderInstructions(order))).toBe(24_000n - 750_000n);
+  });
+
+  it('counts what is lent and not given back, and gains nothing by what is', () => {
+    const put = (lent: bigint, spent: bigint) =>
+      depositInstructions({
+        ...{ key: KEY, payer: PAYER, token: usdc, held: 9n, fee: 1n, lent, spent },
+        deposit: { program: ROUTER, accounts: route.accounts, data: route.data },
+      });
+    expect(cost(put(4_000_000n, 3_000_000n))).toBe(24_000n + 3_000_000n - 750_000n);
+    const ofSol = depositInstructions({
+      ...{ key: KEY, payer: PAYER, token: { mint: zeroAddress, decimals: 9 }, held: 900n },
+      ...{ fee: 500n, lent: 0n, spent: 400n, deposit: route },
+    });
+    expect(cost(ofSol)).toBe(24_000n);
+  });
+
+  it('is none of anybody else’s', () => {
+    expect(cost(sale(), fromBase58('11111111111111111111111111111112'))).toBe(24_000n);
   });
 });

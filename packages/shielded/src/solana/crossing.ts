@@ -2,7 +2,13 @@ import { ed25519 } from '@noble/curves/ed25519';
 import { zeroAddress } from 'viem';
 
 import { toHex } from '../bytes';
-import { TOKEN_PROGRAM, WRAPPED_SOL, tokenAccountOf } from './address';
+import {
+  ASSOCIATED_TOKEN_PROGRAM,
+  SYSTEM_PROGRAM,
+  TOKEN_PROGRAM,
+  WRAPPED_SOL,
+  tokenAccountOf,
+} from './address';
 import type { SolanaAddress } from './address';
 import { concatBytes, u64, u8 } from './layout';
 import {
@@ -178,6 +184,41 @@ export function depositInstructions({
     ...(rest > 0n ? [transferSol(key, payer, rest)] : []),
     ...(sol ? [] : closeAccount(key, payer, token)),
   ];
+}
+
+const SYSTEM_TRANSFER = 2;
+const SIGNATURE_LAMPORTS = 5_000n;
+const SIGNERS = 2n;
+
+/**
+ * What a transaction of these costs its payer before the fee in it, in lamports: what a relayer asks its price for. Every
+ * account it is named to pay for counts as one that has to be made, as it does for the relayer.
+ */
+export function payersCost({
+  instructions,
+  payer,
+  rent,
+  priorityFee,
+}: {
+  instructions: readonly Instruction[];
+  payer: SolanaAddress;
+  /** Of a token account. */
+  rent: bigint;
+  priorityFee: bigint;
+}): bigint {
+  let accounts = 0n;
+  let loan = 0n;
+  for (const { program, accounts: named, data } of instructions) {
+    const isPayer = (at: number) => named[at]?.address === payer;
+    if (program === ASSOCIATED_TOKEN_PROGRAM && isPayer(0)) accounts += 1n;
+    if (program === TOKEN_PROGRAM && data[0] === TAG.close && isPayer(1)) accounts -= 1n;
+    if (program === SYSTEM_PROGRAM && data[0] === SYSTEM_TRANSFER) {
+      const amount = new DataView(data.buffer, data.byteOffset).getBigUint64(4, true);
+      if (isPayer(0)) loan += amount;
+      if (isPayer(1)) loan -= amount;
+    }
+  }
+  return SIGNERS * SIGNATURE_LAMPORTS + priorityFee + accounts * rent + (loan > 0n ? loan : 0n);
 }
 
 /**
