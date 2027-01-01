@@ -90,7 +90,7 @@ describe('an account on an EVM chain', () => {
 describe('a key on Solana', () => {
   const secret = new Uint8Array(32).fill(7);
   const key = toHex(ed25519.getPublicKey(secret));
-  const other = pad('0x5a') as SolanaAddress;
+  const other: SolanaAddress = pad('0x5a');
   const common = { blockhash: new Uint8Array(32).fill(1), limits: { units: 1 } };
   const byKey = sponsoredTransaction({
     ...{ secret, payer: other, ...common },
