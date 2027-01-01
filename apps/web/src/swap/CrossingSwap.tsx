@@ -137,20 +137,22 @@ export function CrossingSwap({
     loading,
     waiting,
     refresh: askPrice,
-  } = useQuote<CrossingQuote>(
+  } = useQuote<CrossingQuote & { sold: number }>(
     swaps,
     `${chain}:${from}>${to.chain}:${to.symbol}:${isAway}`,
     `${amount}:${relayFee}:${settings.slippage}`,
     value,
     swaps &&
       pool &&
-      ((onFirst) =>
-        // Who gets it does not change the price, only that it stays out of the private balance there.
-        swaps.quote(
+      (async (onFirst) => {
+        const priced = await swaps.quote(
+          // Who gets it does not change the price, only that it stays out of the private balance there.
           { ...wish(), ...(isAway && { receiver: '0x' as const }) },
           pool.relayFeeUnits(relayFee),
-          onFirst,
-        )),
+          (first) => onFirst({ ...first, sold: value }),
+        );
+        return priced && { ...priced, sold: value };
+      }),
     (e) => e.name === 'NotPossibleError',
   );
   const idle = run.phase === 'idle';
@@ -164,6 +166,8 @@ export function CrossingSwap({
   const inToken = (units: bigint) =>
     fromUnits(units, swaps?.written(to.chain, localToken(to.symbol)).decimals ?? 18);
   const gets = quote ? inToken(quote.gets) : 0;
+  // The fees belong to the amount that was priced, which is not the typed one while a new price is on its way.
+  const sold = quote?.sold ?? value;
   const turnAround = () => {
     const pair = { to: stableFor(to.chain), toPicked: false };
     const back = { chain, symbol: from };
@@ -210,12 +214,12 @@ export function CrossingSwap({
   const missingFee = walletChoice(relay, payerShort)?.warning;
   const sender = usePayingWallet(relay.relay === 'self');
 
-  const moorHere = { amount: value * FEE.withdraw, token: from };
+  const moorHere = { amount: sold * FEE.withdraw, token: from };
   const moorThere = {
     amount: isAway ? 0 : (gets * FEE.deposit) / (1 - FEE.deposit),
     token: to.symbol,
   };
-  const [worthIn, worthOut] = [usdOf(value, from), usdOf(gets, to.symbol)];
+  const [worthIn, worthOut] = [usdOf(sold, from), usdOf(gets, to.symbol)];
   const isPriced = worthIn !== null && worthOut !== null && !!quote;
   const allFees = isPriced ? Math.max(worthIn - worthOut, 0) : null;
   const moorFees = (usdOf(moorHere.amount, from) ?? 0) + (usdOf(moorThere.amount, to.symbol) ?? 0);

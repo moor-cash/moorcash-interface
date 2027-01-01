@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { BridgeRefusal, cheapestFirst, scaledOffer, takeCheapest } from '../src/bridges';
+import { BridgeRefusal, cheapestFirst, offerFor, scaledOffer, takeCheapest } from '../src/bridges';
 import type { BridgeName, BridgeOffer } from '../src/bridges';
 
 const offer = (
@@ -20,7 +20,7 @@ const offer = (
 const costs = { gasPrice: 0n, worth: (wei: bigint) => wei };
 const now = 1_800_000_000;
 const order = (offers: BridgeOffer[], more = {}) =>
-  cheapestFirst(offers, { follows: false, now, ...costs, ...more }).map((o) => o.bridge);
+  cheapestFirst(offers, { now, ...costs, ...more }).map((o) => o.bridge);
 
 describe('the cheapest offer', () => {
   it('is the one that leaves the most, not the one that promises the most', () => {
@@ -30,7 +30,7 @@ describe('the cheapest offer', () => {
       offer('mayan', 9_994n),
     ];
     expect(order(offers)).toEqual(['mayan', 'lifi', 'debridge']);
-    const [first, , last] = cheapestFirst(offers, { follows: false, now, ...costs });
+    const [first, , last] = cheapestFirst(offers, { now, ...costs });
     expect([first!.left, last!.left]).toEqual([9_994n, 9_828n]);
   });
 
@@ -65,7 +65,18 @@ describe('the cheapest offer', () => {
   });
 
   it('is not LI.FI when a sale comes first', () => {
-    expect(order([offer('lifi', 100n), offer('mayan', 90n)], { follows: true })).toEqual(['mayan']);
+    const sale = { given: 995n, expected: 1_000n };
+    expect(order([offer('lifi', 100n), offer('mayan', 90n)], { sale })).toEqual(['mayan']);
+  });
+
+  it('counts for Relay only what its order says, which a sale before it may go beyond', () => {
+    const sale = { given: 995n, expected: 1_000n };
+    const offers = [offer('relay', 10_000n, { least: 9_970n }), offer('mayan', 9_960n)];
+    expect(order(offers)).toEqual(['relay', 'mayan']);
+    expect(order(offers, { sale })).toEqual(['mayan', 'relay']);
+    const of = (bridge: BridgeName) => offerFor(offer(bridge, 20_000n), 2_000n, sale);
+    expect(of('relay')).toMatchObject({ arrives: 9_950n, least: 9_950n });
+    expect(of('mayan')).toMatchObject({ arrives: 10_000n, least: 9_950n });
   });
 });
 

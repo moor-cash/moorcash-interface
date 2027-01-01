@@ -234,7 +234,7 @@ export function solanaCrossings({
       // What the bridge takes in SOL is lent by the relayer, and in its fee.
       offers.map(({ offer, fee }) => ({ ...offer, fixed: fee })),
       {
-        ...{ follows: false, now: Date.now() / 1_000, gasPrice: 0n },
+        ...{ now: Date.now() / 1_000, gasPrice: 0n },
         worth: (fee) => (fee * top) / held,
       },
     );

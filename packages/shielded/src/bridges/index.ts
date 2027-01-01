@@ -58,7 +58,7 @@ export const bridgeSteps = (
 
 export { BRIDGES, BridgeRefusal, SOLANA_CHAIN, evmAddress, priceAsk } from './ask';
 export type { BridgeAsk, BridgeName, BridgeOffer, BridgeQuestion, BridgeSpend } from './ask';
-export { cheapestFirst, leftOf, scaledOffer, takeCheapest } from './choose';
+export { cheapestFirst, leftOf, offerFor, scaledOffer, takeCheapest } from './choose';
 export type { BridgeCosts, RankedOffer } from './choose';
 export { BRIDGE_SOURCES, bridgeInstructions, solanaEnds } from './solana';
 export type { SolanaOrderOptions } from './solana';

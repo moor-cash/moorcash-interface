@@ -155,6 +155,18 @@ describe('a swap to another network', () => {
     expect(screen.getByText('Mayan')).toBeInTheDocument();
   });
 
+  it('keeps to the amount its price was for until there is a new one', async () => {
+    show();
+    sell();
+    expect(await screen.findByText('Fee $20.00')).toBeInTheDocument();
+    at.quote.mockReturnValue(new Promise(() => undefined));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Sell amount' }), {
+      target: { value: '0.5' },
+    });
+    await waitFor(() => expect(at.quote).toHaveBeenCalledTimes(2));
+    expect(screen.getByText('Fee $20.00')).toBeInTheDocument();
+  });
+
   it('shows what the private balance there holds already', () => {
     at.there = { base: { USDC: 12.5 } };
     show();

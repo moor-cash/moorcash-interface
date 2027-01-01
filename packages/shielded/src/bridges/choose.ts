@@ -8,6 +8,8 @@ const GAS: Readonly<Record<BridgeName, bigint>> = {
   debridge: 295_000n,
   lifi: 290_000n,
 };
+/** Their orders name an amount and no rate, and nobody says that giving them more brings more. */
+const NAMES_AN_AMOUNT: ReadonlySet<BridgeName> = new Set(['relay']);
 /** In thousandths: an offer that may pay out less than this part of what it says is no price to compare. */
 const LEAST_SHARE = 995n;
 
@@ -16,9 +18,15 @@ export interface RankedOffer extends BridgeOffer {
   left: bigint;
 }
 
+/** What an account has for its bridge after a sale: for sure, and when the price of now holds. */
+export interface Sale {
+  given: bigint;
+  expected: bigint;
+}
+
 export interface BridgeCosts {
-  /** Whether a sale comes first, so that the amount is not known to the last digit. */
-  follows: boolean;
+  /** Set when a sale comes first, so that the amount is not known to the last digit. */
+  sale?: Sale;
   /** Unix time. */
   now: number;
   /** Of the chain the money leaves, in wei; 0 on Solana. */
@@ -34,6 +42,16 @@ export const scaledOffer = (offer: BridgeOffer, amount: bigint, asked: bigint): 
   least: (offer.least * amount) / asked,
 });
 
+/** An offer for `asked`, as it is when a sale comes first: only what is sure to come is counted on. */
+export const offerFor = (
+  offer: BridgeOffer,
+  asked: bigint,
+  { given, expected }: Sale,
+): BridgeOffer => ({
+  ...scaledOffer(offer, NAMES_AN_AMOUNT.has(offer.bridge) ? given : expected, asked),
+  least: scaledOffer(offer, given, asked).least,
+});
+
 export const leftOf = (
   offer: BridgeOffer,
   { gasPrice, worth }: Pick<BridgeCosts, 'gasPrice' | 'worth'>,
@@ -46,9 +64,12 @@ export function cheapestFirst(offers: readonly BridgeOffer[], costs: BridgeCosts
       (offer) =>
         offer.least * 1000n >= offer.arrives * LEAST_SHARE &&
         (offer.until === null || offer.until > costs.now) &&
-        !(costs.follows && offer.bridge === 'lifi'),
+        !(costs.sale && offer.bridge === 'lifi'),
     )
-    .map((offer) => ({ ...offer, left: leftOf(offer, costs) }))
+    .map((offer) => {
+      const counted = costs.sale ? offerFor(offer, costs.sale.expected, costs.sale) : offer;
+      return { ...offer, left: leftOf(counted, costs) };
+    })
     .filter(({ left }) => left > 0n)
     .sort((a, b) =>
       a.left === b.left

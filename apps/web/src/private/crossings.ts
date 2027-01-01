@@ -285,31 +285,45 @@ export function crossings({
     return { end, got: token, amount };
   };
 
-  /** Puts what waits at an end of it into the private balance there. */
-  const collect = async (
-    crossing: Ours,
+  /** Puts coins that wait at an end of it into the private balance there, but those that cost more than they bring. */
+  const putIn = async (
+    { noted, from, to }: Ours,
     side: CrossingSide,
     held: readonly Held[],
     progress: Progress,
   ) => {
-    const { noted, from, to } = crossing;
     const at = side === 'arrival' ? to : from;
-    // A bridge that brought more than the relayer's step was signed for leaves the rest for now.
-    const got = [...depositedBy(crossing, side)];
-    const before = got.length;
+    const got: Held[] = [];
     let tooLittle: unknown;
     for (const one of held) {
       const put = { owner: from.owner, salt: noted.crossing.salt, side, held: one };
       try {
         got.push({ token: one.token, amount: (await at.putIn(put, progress)).amount });
       } catch (e) {
-        // What a bridge adds to the money can be worth less than fetching it. The money itself cannot be passed over.
         if (!(e instanceof FeesTooHighError)) throw e;
         tooLittle = e;
       }
     }
-    if (got.length === before) throw tooLittle;
-    return ended(crossing, side, got);
+    return { got, tooLittle };
+  };
+  /** Puts what waits at an end of it into the private balance there, which ends it. */
+  const collect = async (
+    crossing: Ours,
+    side: CrossingSide,
+    held: readonly Held[],
+    progress: Progress,
+  ) => {
+    // Of a swap that an earlier page or the relayer put in, this is the rest.
+    const before = [...depositedBy(crossing, side)];
+    const { got, tooLittle } = await putIn(crossing, side, held, progress);
+    // What a bridge adds to the money can be worth less than fetching it. The money itself cannot be passed over.
+    if (got.length === 0) throw tooLittle;
+    return ended(crossing, side, [...before, ...got]);
+  };
+  /** What a bridge brought beyond the amount the relayer's step was signed for. */
+  const restOf = async (crossing: Ours, progress: Progress) => {
+    const { stage, held } = await look(crossing);
+    return stage === 'arrived' ? (await putIn(crossing, 'arrival', held, progress)).got : [];
   };
   /** When this page first saw one that the chain gives no time for. */
   const seen = new Map<Hex, number>();
@@ -376,7 +390,8 @@ export function crossings({
           if (ran.length === 0) await (end === 'arrival' ? to : from).readAgain();
           const got = ran.length > 0 ? ran : depositedBy(crossing, end);
           if (got.length > 0) {
-            const { end: state, ...rest } = ended(crossing, end, got);
+            const more = end === 'arrival' ? await restOf(crossing, progress) : [];
+            const { end: state, ...rest } = ended(crossing, end, [...got, ...more]);
             return { state, ...rest };
           }
         }

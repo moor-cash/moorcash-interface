@@ -53,8 +53,10 @@ export class Chain {
     for (const step of this.kept) {
       const { account: at, token, amount } = step;
       if ((this.held.get(`${at} ${token}`) ?? 0n) < amount) continue;
+      const rest = this.held.get(`${at} ${token}`)! - amount;
       step.isRun = true;
       this.enter(at, token, amount);
+      if (rest > 0n) this.held.set(`${at} ${token}`, rest);
     }
   }
   enter(at: Hex, token: Hex, amount: bigint) {

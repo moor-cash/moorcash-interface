@@ -252,6 +252,33 @@ describe('a swap whose last steps are with the relayer', () => {
     expect(notes).not.toContain(CLOSE);
   });
 
+  describe('and brings more than the step was signed for', () => {
+    beforeEach(() => {
+      ends = { ...ends!, arrives: [200n, 95n] };
+      bridge = (_, receiver) => setTimeout(() => bnb.give(receiver, USDC, 120n), 6);
+    });
+
+    it('has the rest put in by the page, and says what came in all', async () => {
+      expect(await swap()).toMatchObject({ state: 'arrived', amount: 94n + 24n });
+      expect(bnb.balance).toEqual([
+        [USDC, 94n],
+        [USDC, 24n],
+      ]);
+    });
+
+    it('ends without the rest when that is worth less than its fee', async () => {
+      bnb.tooLittle = 30n;
+      expect(await swap()).toMatchObject({ state: 'arrived', amount: 94n });
+      expect(await engine().open()).toEqual([]);
+    });
+
+    it('asks again when the rest cannot be put in at once', async () => {
+      bnb.refuses = new Error('no node answers');
+      setTimeout(() => (bnb.refuses = null), 30);
+      expect(await swap()).toMatchObject({ state: 'arrived', amount: 94n + 24n });
+    });
+  });
+
   it('is left with the relayer as soon as a node shows what the order says', async () => {
     receipt = vi
       .fn<() => Promise<void>>()

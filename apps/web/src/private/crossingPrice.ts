@@ -3,7 +3,7 @@ import {
   cheapestFirst,
   leftOf,
   readOffer,
-  scaledOffer,
+  offerFor,
   takeCheapest,
 } from '@moor/shielded/bridges';
 import type { BridgeAsk, BridgeName, RankedOffer } from '@moor/shielded/bridges';
@@ -209,8 +209,9 @@ export function crossingPrices({
       0n,
     );
     const worth = (wei: bigint) => (wei * native * top) / (probe * expected);
-    const { spend } = departureSteps(departure);
-    const costs = { follows: spend.follows, now: now(), gasPrice: gas, worth };
+    const { spend, given } = departureSteps(departure);
+    const sale = spend.follows && { sale: { given, expected } };
+    const costs = { ...sale, now: now(), gasPrice: gas, worth };
     const ranked = cheapestFirst(
       answers.map(({ offer }) => offer),
       costs,
@@ -221,8 +222,10 @@ export function crossingPrices({
     // The fixed part comes out of the amount too, and what raises it is sold with a margin.
     const real =
       fixed === 0n ? { departure, expected } : await draft(wish, give, fixed, zeroAddress);
-    const { arrives } = scaledOffer(best, real.expected, expected);
-    const { least } = scaledOffer(best, departureSteps(real.departure).given, expected);
+    const { arrives, least } = offerFor(best, expected, {
+      given: departureSteps(real.departure).given,
+      expected: real.expected,
+    });
     return {
       ...{ wish, bridge, give, arrives, least, fixed, seconds },
       ...{ ranked, answers, worth, gasPrice: gas },
@@ -283,7 +286,7 @@ export function crossingPrices({
         const asked = own ? priced.asked : given;
         // As the order says it: some count in fewer digits than the token, and whoever waits for more waits for good.
         const offer = readOffer(bridge, ask, answer, asked);
-        const whole = scaledOffer(offer, expected, given);
+        const whole = offerFor(offer, given, { given, expected });
         return {
           ...{ bridge, give, fixed, seconds: offer.seconds },
           steps: [...steps, ...bridgeSteps(bridge, ask, answer, { ...spend, asked })],

@@ -103,14 +103,15 @@ describe('the price of a crossing', () => {
     shares = { relay: { native: 99, stable: 99.9 } };
     const priced = (await engine().price(native))!;
     expect(priced.give).toBe(USDC);
-    // A sale may bring a little less than it says, and the least follows that.
-    expect(priced.least).toBeLessThan((priced.arrives * 996n) / 1_000n);
-    expect(asked.map(({ give }) => give).sort()).toEqual([
-      zeroHash,
-      zeroHash,
-      word(USDC),
-      word(USDC),
-    ]);
+    // A sale may bring a little less than it says. Relay's order is for that, and nobody knows that more brings more.
+    const sale = 2_997;
+    expect(Number(priced.arrives) / 1e18).toBeCloseTo((sale - 0.3) * 0.995 * 0.999, 0);
+    expect(priced.least).toBe(priced.arrives);
+    shares = { debridge: { native: 99, stable: 99.9 } };
+    const other = (await engine().price(native))!;
+    expect(other.least).toBeLessThan((other.arrives * 996n) / 1_000n);
+    const gives = [zeroHash, word(USDC)];
+    expect(asked.map(({ give }) => give)).toEqual([...gives, ...gives, ...gives]);
   });
 
   it('is there from the first answer on, which knows of the best one that is still to come', async () => {
