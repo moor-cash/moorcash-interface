@@ -37,6 +37,11 @@ describe('swaps between networks that have not ended', () => {
     expect(screen.getByRole('heading', { name: title })).toBeInTheDocument();
   });
 
+  it('tells a screen reader as well when that changes', () => {
+    show('crossing');
+    expect(screen.getByRole('status')).toHaveTextContent('97.25 USDC is on its way to Base');
+  });
+
   it('asks nothing of anyone', () => {
     show('returned');
     expect(screen.queryByRole('button')).toBeNull();

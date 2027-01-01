@@ -30,17 +30,20 @@ export function UnderWay() {
     ];
   };
 
+  const notes = list.map((one) => [one.id, ...words(one)] as const);
   return (
-    <Reveal show={list.length > 0}>
-      {list.map((one) => {
-        const [title, text] = words(one);
-        return (
-          <section key={one.id} className="waiting" aria-label={title}>
+    <>
+      <span className="sr-only" role="status">
+        {notes.map(([, title]) => title).join('. ')}
+      </span>
+      <Reveal show={notes.length > 0}>
+        {notes.map(([id, title, text]) => (
+          <section key={id} className="waiting" aria-label={title}>
             <h3 className="waiting__title">{title}</h3>
             <p className="waiting__text">{text}</p>
           </section>
-        );
-      })}
-    </Reveal>
+        ))}
+      </Reveal>
+    </>
   );
 }
