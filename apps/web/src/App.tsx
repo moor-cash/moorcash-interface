@@ -381,7 +381,7 @@ function Shell() {
                             <h1 className="sr-only">
                               Private {TABS.find((t) => t.id === tab)?.label ?? 'Swap'}
                             </h1>
-                            <NetworkBanner />
+                            <NetworkBanner tab={tab} />
                             <CeremonyBanner />
                             <Reveal show={!!connectError && !walletOpen}>
                               <p className="connect-err" role="alert">
