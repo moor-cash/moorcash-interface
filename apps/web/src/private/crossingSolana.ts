@@ -96,7 +96,7 @@ export function solanaCrossings({
   at: CrossingsAt<SolanaAddress>;
   pool: PoolAccounts;
   keys: ShieldedKeys;
-  scanner: Pick<Scanner, 'transfers'>;
+  scanner: Pick<Scanner, 'transfers' | 'sync'>;
   rpc: SolanaRpc;
   market: Pick<SolanaMarket, 'look' | 'sell'>;
   prices: BridgePrices;
@@ -306,6 +306,7 @@ export function solanaCrossings({
       const price = name && usd(name);
       return !price || fromUnits(amount, coin(name).decimals) * price >= LEAST_WORTH;
     },
+    readAgain: () => scanner.sync(),
     deposited: (key) =>
       scanner
         .transfers()

@@ -228,6 +228,7 @@ export function evmCrossings<Wallet>({
       const by = { relayer: done.relayer, job };
       return { ...left, ends: { by, ...bridgeEnds(bridge, { logs, arrives, least }) } };
     },
+    readAgain: () => scanner.sync(),
     deposited: (account) =>
       scanner
         .transfers()

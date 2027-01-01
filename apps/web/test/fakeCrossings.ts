@@ -29,6 +29,10 @@ export class Chain {
   keeps = false;
   relays = true;
   deposits: { account: Hex; token: Hex; amount: bigint }[] = [];
+  /** Takes the steps, but its answer is lost on the way. */
+  mumbles = false;
+  /** How many of the deposits the scan has seen; null while it sees each at once. */
+  scanned: number | null = null;
   constructor(
     readonly id: 'base' | 'bnb',
     readonly number: number,
@@ -84,7 +88,12 @@ export class Chain {
         this.enter(account(salt, side), token, amount);
         return Promise.resolve({ txHash: `0x${'1'.repeat(64)}`, amount: amount - 1n });
       },
-      deposited: (at) => this.deposits.filter((d) => d.account === at),
+      deposited: (at) =>
+        this.deposits.slice(0, this.scanned ?? undefined).filter((d) => d.account === at),
+      readAgain: () => {
+        if (this.scanned !== null) this.scanned = this.deposits.length;
+        return Promise.resolve();
+      },
       waiting:
         ({ salt, side, coins }) =>
         (round) => {
@@ -94,6 +103,7 @@ export class Chain {
           );
           this.kept.push(...steps);
           this.relay();
+          if (this.mumbles) return Promise.reject(new Error('no answer'));
           return Promise.resolve(
             steps.map((step) => ({
               ...{ token: step.token, amount: step.amount - 1n },

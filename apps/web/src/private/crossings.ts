@@ -101,6 +101,8 @@ export interface CrossingEngine {
   }) => LeaveSteps;
   /** What an account has put into the private balance here, as far as the scan has seen. */
   deposited: (account: Hex) => Held[];
+  /** Reads what the chain has new, when somebody else may have put money in. */
+  readAgain: () => Promise<unknown>;
   /** What of an amount arriving here would be in the private balance once every fee is paid. */
   left: (token: Hex, amount: bigint) => Promise<bigint>;
   noted: () => NotedDeparture[];
@@ -328,6 +330,7 @@ export function crossings({
         const end = passedOn(crossing, stage, wasBack);
         if (end) {
           const ran = await steps.ran(end);
+          if (ran.length === 0) await (end === 'arrival' ? to : from).readAgain();
           const got = ran.length > 0 ? ran : depositedBy(crossing, end);
           if (got.length > 0) {
             const { end: state, ...rest } = ended(crossing, end, got);

@@ -208,6 +208,12 @@ describe('a swap whose last steps are with the relayer', () => {
     expect(bnb.balance).toHaveLength(1);
   });
 
+  it('is seen to have ended when the relayer took the step and its answer was lost', async () => {
+    [bnb.mumbles, bnb.scanned] = [true, 0];
+    bnb.refuses = new Error('the relayer was first');
+    expect(await swap()).toMatchObject({ state: 'arrived', amount: 96n });
+  });
+
   it('asks nobody to leave while a relayer keeps no such steps', async () => {
     bnb.keeps = false;
     expect(await swap()).toMatchObject({ state: 'arrived', amount: 96n });
