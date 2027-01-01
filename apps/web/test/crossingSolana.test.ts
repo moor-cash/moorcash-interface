@@ -22,7 +22,7 @@ import {
 } from '@moor/shielded/solana';
 import type { ReadInstruction, SolanaAddress } from '@moor/shielded/solana';
 import { LISTED_TOKENS } from '@moor/shielded/solana-tokens';
-import { bytesToHex, getAddress, pad, zeroAddress, zeroHash } from 'viem';
+import { bytesToHex, getAddress, pad, slice, zeroAddress, zeroHash } from 'viem';
 import type { Hex } from 'viem';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -359,6 +359,29 @@ describe('leaving Solana for another chain', () => {
     refusals = [new SolanaRelayError('unavailable', 'no')];
     const { ends } = (await swap('USDC', AMOUNT)).left;
     expect(ends).toBeDefined();
+  });
+
+  it('waits for no more than the order lets arrive, to the last digit', async () => {
+    const take = pad('0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d');
+    const quotes = mayan.answer.quotes.map((quote) => ({
+      ...{ ...quote, toChain: 'bsc', toToken: { ...quote.toToken, contract: slice(take, 12) } },
+      minAmountOutBaseUnits: `${quote.minAmountOutBaseUnits}123456789012`,
+    }));
+    answers = { mayan: inAnHour({ ...mayan.answer, quotes }, '1798794025') };
+    const own = engine();
+    const wanted = { ...wish, take, takeDecimals: 18, toChain: 56 };
+    const agreed = (await own.quote({ ...wanted, token: 'USDC', amount: AMOUNT }, FEE))!;
+    const left = await own.leave(
+      {
+        ...{ token: 'USDC', amount: AMOUNT, agreed, slippage: 0.005 },
+        to: { chain: 56, take, takeDecimals: 18 },
+      },
+      progress,
+      byRelayer,
+    );
+    // Mayan's order counts in eight decimals, and the coin on BNB Chain has eighteen.
+    expect(left.least % 10n ** 10n).toBe(0n);
+    expect(left.ends!.arrives).toEqual([left.least]);
   });
 
   it('pays the address it was asked to, and names the own account there for what goes wrong', async () => {

@@ -6,7 +6,7 @@ import {
   scaledOffer,
   takeCheapest,
 } from '@moor/shielded/bridges';
-import type { BridgeAsk, BridgeName, BridgeOffer, RankedOffer } from '@moor/shielded/bridges';
+import type { BridgeAsk, BridgeName, RankedOffer } from '@moor/shielded/bridges';
 import type { AccountStep } from '@moor/shielded/accounts';
 import { departureSteps } from '@moor/shielded/crossing-steps';
 import type { AccountVenue, Departure, SaleForFees } from '@moor/shielded/crossing-steps';
@@ -227,11 +227,8 @@ export function crossingPrices({
         const own = WRITTEN_HERE.has(bridge);
         const answer = own ? priced.answer : await prices.order(bridge, ask);
         const asked = own ? priced.asked : given;
-        const offer: BridgeOffer = scaledOffer(
-          readOffer(bridge, { ...ask, amount: asked }, answer),
-          given,
-          asked,
-        );
+        // As the order says it: some count in fewer digits than the token, and whoever waits for more waits for good.
+        const offer = readOffer(bridge, ask, answer, asked);
         const whole = scaledOffer(offer, expected, given);
         return {
           ...{ bridge, give, fixed, seconds: offer.seconds },

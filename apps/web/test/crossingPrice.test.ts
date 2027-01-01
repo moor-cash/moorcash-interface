@@ -1,4 +1,4 @@
-import { getAddress, pad, zeroAddress, zeroHash } from 'viem';
+import { getAddress, pad, slice, zeroAddress, zeroHash } from 'viem';
 import type { Address, Hex } from 'viem';
 import { beforeEach, describe, expect, it } from 'vitest';
 
@@ -151,5 +151,14 @@ describe('the steps of a crossing', () => {
     expect(taken.steps[1]!.target).toBe(ROUTER);
     expect(taken.steps[1]!.data).toContain(account.slice(2).toLowerCase());
     expect(taken.least).toBeGreaterThanOrEqual((priced.least * 999n) / 1_000n);
+  });
+
+  it('let no less arrive than they say, to the last digit', async () => {
+    const at = engine({ prices: real, now: () => 0 });
+    const priced = (await at.price({ ...wish, paidOut: 104_000_000n }))!;
+    const taken = await at.take(priced, { account, arrival: there, receiver: there });
+    // Mayan's order counts in eight decimals, and the coin on BNB Chain has eighteen.
+    const written = BigInt(slice(taken.steps.at(-1)!.data, 260, 292));
+    expect(taken.least).toBe(written * 10n ** 10n);
   });
 });

@@ -274,8 +274,8 @@ export function solanaCrossings({
         const real = WRITTEN_HERE.has(bridge)
           ? priced
           : { ...priced, answer: await prices.order(bridge, ask), asked: ask.amount };
-        const read = readOffer(bridge, { ...ask, amount: real.asked }, real.answer);
-        const offer = scaledOffer(read, ask.amount, real.asked);
+        // As the order says it: some count in fewer digits than the token, and whoever waits for more waits for good.
+        const offer = readOffer(bridge, ask, real.answer, real.asked);
         const instructions = orderInstructions({
           ...{ key, payer: now.payer.address, fee, token: usdc, held },
           order: orderOf(now.payer, now.rents, real, ask),
