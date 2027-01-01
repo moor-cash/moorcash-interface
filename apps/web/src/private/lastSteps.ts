@@ -21,11 +21,13 @@ export type LeaveSteps = (round: number) => Promise<KeptStep[]>;
 
 /** The fee of now, and two above it in case the network gets dearer before the money comes. */
 const ROUNDS = 3;
+/** The page may be closed once the relayer has the steps of the rounds up to this one. Gas often rises a little. */
+const ENOUGH = 1;
 const SIDES: readonly CrossingSide[] = ['arrival', 'departure'];
 
 /**
- * The last steps of a swap to another chain (ADR-0072 C10), left with the relayer while the money is under way. Once the
- * first round is there the swap ends whether or not this page stays open.
+ * The last steps of a swap to another chain (ADR-0072 C10), left with the relayer while the money is under way. Once
+ * enough of them are there the swap ends whether or not this page stays open.
  */
 export function lastSteps(
   leave: Partial<Record<CrossingSide, LeaveSteps>>,
@@ -48,7 +50,7 @@ export function lastSteps(
         kept[side].push(...(await leave[side]!(round)));
         soon.delete(side);
       }
-      if (round === 0 && sides.length > 0) onKept();
+      if (round === ENOUGH && sides.length > 0) onKept();
     }
   };
   // Without the relayer the page does what is left itself, or the next one that is opened.
