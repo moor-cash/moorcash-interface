@@ -421,7 +421,7 @@ export function solanaCrossings({
       const token = coin(name);
       const done = { ...(await withdraw({ token: name, amount, crossing, key }, progress, relay)) };
       try {
-        progress('Crossing');
+        progress('Leaving Solana');
         await waitFor(key, token);
         if (token.mint !== usdc.mint) await sell(key, secret, token, slippage);
         const { arrives, least, seconds, handed } = await order(

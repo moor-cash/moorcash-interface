@@ -5,6 +5,7 @@ import { fromBase58 } from '@moor/shielded/solana';
 import { pad, zeroHash } from 'viem';
 import type { Hex } from 'viem';
 
+import { chainOf } from '../lib/market';
 import type { ChainId } from '../lib/market';
 import { lastSteps } from './lastSteps';
 import type { Coming, Handed, LeaveSteps } from './lastSteps';
@@ -518,7 +519,7 @@ export function crossings({
       busy.add(left.id);
       sentOn.add(left.id);
       followed.add(left.id);
-      progress('Crossing');
+      progress(`Crossing to ${chainOf(to.id).name}`);
       const steps = lastSteps(handedOver(left, ends), () => {
         progress('On its way. You can close this page.');
         onKept();

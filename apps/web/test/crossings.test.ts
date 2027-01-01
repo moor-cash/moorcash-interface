@@ -64,6 +64,7 @@ describe('a swap to another chain', () => {
   it('ends in the private balance there', async () => {
     const done = await swap();
     expect(done).toMatchObject({ state: 'arrived', amount: 96n });
+    expect(notes[0]).toBe('Crossing to BNB Chain');
     expect(bnb.balance).toEqual([[USDC, 96n]]);
     expect(await engine().open()).toEqual([]);
   });
