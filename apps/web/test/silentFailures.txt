@@ -229,13 +229,14 @@ apps/web/src/private/bridgeOrders.ts
   stateOf(orderId)
 
 apps/web/src/private/crossingPrice.ts
-  Promise.allSettled(gives.map((give) => priceWith(wish, give, gas)))
+  Promise.allSettled(asked)
 
 apps/web/src/private/crossingSolana.ts
   heldBy(key, token)
   progress('Leaving Solana');
 
 apps/web/src/private/crossings.ts
+  brings(first)
   const now = await look(crossing, least);
   look(crossing)
   to.door.held(receiver, [take])

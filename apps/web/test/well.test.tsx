@@ -28,6 +28,24 @@ const press = (name: string) =>
     within(screen.getByRole('group', { name: 'Amount shortcuts' })).getByRole('button', { name }),
   );
 
+describe('the side that is bought', () => {
+  it('shows what is held of the coin, with nothing to press', () => {
+    render(
+      <Well
+        label="Buy"
+        token="ETH"
+        onToken={vi.fn()}
+        amount=""
+        usdValue={0}
+        held="private"
+        balance={2.5}
+      />,
+    );
+    expect(screen.getByText('2.5 ETH')).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Amount shortcuts' })).toBeNull();
+  });
+});
+
 describe('the amount shortcuts', () => {
   beforeEach(() => onAmount.mockReset());
 

@@ -141,11 +141,12 @@ export function CrossingSwap({
     value,
     swaps &&
       pool &&
-      (() =>
+      ((onFirst) =>
         // Who gets it does not change the price, only that it stays out of the private balance there.
         swaps.quote(
           { ...wish(), ...(isAway && { receiver: '0x' as const }) },
           pool.relayFeeUnits(relayFee),
+          onFirst,
         )),
     (e) => e.name === 'NotPossibleError',
   );
@@ -169,6 +170,9 @@ export function CrossingSwap({
   };
 
   const balance = privateBalance[from] ?? 0;
+  const heldThere = session.privateByChain[to.chain];
+  const isComing = !heldThere && !!session.comingChains?.includes(to.chain);
+  const balanceThere = heldThere ? (heldThere[to.symbol] ?? 0) : isComing ? 0 : undefined;
   const writing = walletWriting(to.chain);
   const solanaWallet = useSolanaWallet()?.address ?? '';
   const mine = to.chain === 'solana' ? solanaWallet : evmAddress;
@@ -313,6 +317,9 @@ export function CrossingSwap({
         roll={-6}
         amount={quote ? fmt(gets, decimalsOf(to.symbol)) : ''}
         usdValue={usdOf(gets, to.symbol)}
+        // What goes to a wallet does not add to it.
+        balance={isAway ? undefined : balanceThere}
+        loading={isComing}
         pending={stale}
         quoting={loading && !quote}
       />

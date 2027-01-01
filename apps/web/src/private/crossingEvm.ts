@@ -184,9 +184,10 @@ export function evmCrossings<Wallet extends { account: Address }>({
             }
           : [],
       ),
-    quote: async ({ token, amount, ...to }, published) => {
+    quote: async ({ token, amount, ...to }, published, onFirst) => {
       const fee = feeForGas(published, CROSSING_GAS.leave);
-      return (await sideNow()).quote({ ...to, token: tokenAddress(token), entered: amount, fee });
+      const wish = { ...to, token: tokenAddress(token), entered: amount, fee };
+      return (await sideNow()).quote(wish, onFirst);
     },
     leave: async ({ token, amount, agreed, slippage, to }, progress, relay) => {
       if (!isPriced(agreed)) throw new Error('This price is for leaving from another chain.');

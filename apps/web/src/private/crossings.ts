@@ -66,8 +66,15 @@ export interface CrossingEngine {
   isWorth: (token: Hex, amount: bigint) => boolean;
   /** What that costs; null when nobody says. */
   dollars: (token: Hex, amount: bigint) => number | null;
-  /** `published` is what the relayer that goes first asks for one of its ordinary transactions. Null when no bridge goes. */
-  quote: (wish: LeavingWish, published: bigint) => Promise<CrossingPrice | null>;
+  /**
+   * `published` is what the relayer that goes first asks for one of its ordinary transactions. Null when no bridge goes.
+   * `onFirst` hears a price that holds before all are in.
+   */
+  quote: (
+    wish: LeavingWish,
+    published: bigint,
+    onFirst?: (price: CrossingPrice) => void,
+  ) => Promise<CrossingPrice | null>;
   leave: (
     params: {
       token: LocalToken;
@@ -480,13 +487,21 @@ export function crossings({
     quote: async (
       { from, to, receiver, ...wish }: Omit<CrossingSwap, 'agreed'>,
       published: bigint,
+      onFirst?: (quote: CrossingQuote) => void,
     ): Promise<CrossingQuote | null> => {
       const there = engineOf(to);
-      const agreed = await engineOf(from).quote({ ...wish, toChain: there.chain }, published);
-      if (!agreed) return null;
       const left = (amount: bigint) => (receiver ? amount : there.left(wish.take, amount));
-      const [gets, least] = await Promise.all([left(agreed.arrives), left(agreed.least)]);
-      return { agreed, gets, least };
+      const brings = async (agreed: CrossingPrice): Promise<CrossingQuote> => {
+        const [gets, least] = await Promise.all([left(agreed.arrives), left(agreed.least)]);
+        return { agreed, gets, least };
+      };
+      const agreed = await engineOf(from).quote(
+        { ...wish, toChain: there.chain },
+        published,
+        // What fails here fails for the best price too, which says so.
+        onFirst && ((first) => void brings(first).then(onFirst, () => undefined)),
+      );
+      return agreed && brings(agreed);
     },
 
     swap: async (

@@ -21,7 +21,8 @@ export function useQuote<Q>(
   pair: string,
   input: string,
   value: number,
-  ask: (() => Promise<Q | null>) | null,
+  /** May tell a first price before the best one is known. */
+  ask: ((onFirst: (quote: Q) => void) => Promise<Q | null>) | null,
   known: (e: Error) => boolean,
 ) {
   const [tick, setTick] = useState(0);
@@ -34,20 +35,27 @@ export function useQuote<Q>(
   const [silent, setSilent] = useState('');
   const key = `${pair}:${input}:${tick}`;
   const asks = !!ask && value > 0;
-  const read = useEffectEvent(() => ask?.() ?? Promise.resolve(null));
+  const read = useEffectEvent(
+    (onFirst: (quote: Q) => void) => ask?.(onFirst) ?? Promise.resolve(null),
+  );
   const words = useEffectEvent((e: unknown) =>
     e instanceof Error && known(e) ? e.message : 'quote-failed',
   );
   useEffect(() => {
     if (!asks) return;
     let live = true;
+    let isSettled = false;
+    const show = (quote: Q | null) => {
+      if (live) setResult({ key, pair, quote, failed: null });
+    };
     const timer = window.setTimeout(() => {
-      untilAnswered(() => read(), {
+      untilAnswered(() => read((first) => !isSettled && show(first)), {
         wanted: () => live,
         onMiss: () => live && setSilent(key),
       })
         .then((quote) => {
-          if (live) setResult({ key, pair, quote, failed: null });
+          isSettled = true;
+          show(quote);
         })
         .catch((e: unknown) => {
           if (live) setResult({ key, pair, quote: null, failed: words(e) });

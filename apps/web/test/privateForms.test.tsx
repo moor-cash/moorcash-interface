@@ -8,7 +8,8 @@ import type * as Session from '../src/lib/session';
 const now = vi.hoisted(() => {
   const older: string[] = [];
   const seen: Record<string, Record<string, number>> = {};
-  return { older, seen, hidden: false, deposits: false, live: false };
+  const holds: Record<string, number> = {};
+  return { older, seen, holds, hidden: false, deposits: false, live: false };
 });
 /** An open private balance with nothing in it. */
 const emptyPool = {
@@ -32,7 +33,7 @@ vi.mock('../src/lib/session', async (original) => {
       return {
         ...session,
         chain: 'robinhood',
-        ...(now.live && { localPool: emptyPool }),
+        ...(now.live && { localPool: emptyPool, privateBalance: now.holds }),
         connected: true,
         unlocked: false,
         deposits: now.deposits
@@ -76,6 +77,24 @@ describe('a form that spends from the private balance', () => {
     expect(textOf(Form)).toContain(CHECKING_OLDER);
     now.older = ['base'];
     expect(textOf(Form)).not.toContain(CHECKING_OLDER);
+  });
+});
+
+describe('the coin a swap buys', () => {
+  it('comes with what the private balance holds of it', () => {
+    [now.live, now.holds] = [true, { ETH: 2, USDG: 40.5 }];
+    onTestFinished(() => void ([now.live, now.holds] = [false, {}]));
+    keepSwap({ chain: 'robinhood', from: 'ETH', to: 'USDG', toPicked: true, amount: '' });
+    textOf(PrivateSwap);
+    expect(screen.getByText('40.5 USDG')).toBeInTheDocument();
+  });
+
+  it('has no balance before it is picked', () => {
+    [now.live, now.holds] = [true, { ETH: 2, USDG: 40.5 }];
+    onTestFinished(() => void ([now.live, now.holds] = [false, {}]));
+    keepSwap({ chain: 'robinhood', from: 'ETH', to: 'USDG', toPicked: false, amount: '' });
+    textOf(PrivateSwap);
+    expect(screen.queryByText('40.5 USDG')).toBeNull();
   });
 });
 

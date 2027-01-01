@@ -7,17 +7,23 @@ import type * as Market from '../src/lib/market';
 
 const TAKE = pad('0xdc');
 const FRIEND = '0x70997970C51812dc3A010C7d01b50e0d17dc79C8';
-const at = vi.hoisted(() => ({
-  open: true,
-  relay: 'self',
-  quote: vi.fn(),
-  swap: vi.fn(),
-  lookAgain: vi.fn(),
-  readChains: vi.fn(),
-  setChain: vi.fn(),
-  notify: vi.fn(),
-  record: vi.fn(),
-}));
+const at = vi.hoisted(() => {
+  const there: Record<string, Record<string, number>> = {};
+  const coming: string[] = [];
+  return {
+    open: true,
+    relay: 'self',
+    there,
+    coming,
+    quote: vi.fn(),
+    swap: vi.fn(),
+    lookAgain: vi.fn(),
+    readChains: vi.fn(),
+    setChain: vi.fn(),
+    notify: vi.fn(),
+    record: vi.fn(),
+  };
+});
 const pool = vi.hoisted(() => ({
   chain: 'robinhood',
   planWithdraw: () => ({ merges: 0, ownFee: null }),
@@ -31,6 +37,12 @@ vi.mock('../src/lib/session', () => {
   const session = {
     ...{ chain: 'robinhood', connected: true, payer: '0x1', payerShort: '0x1', evmAddress: '' },
     ...{ privateBalance: { ETH: 2 }, arriving: [] },
+    get privateByChain() {
+      return at.there;
+    },
+    get comingChains() {
+      return at.coming;
+    },
     settings: {
       ...{ slippage: 0.005, relayerId: 'auto' },
       get relay() {
@@ -107,6 +119,7 @@ beforeEach(() => {
   Object.values(at).forEach((f) => typeof f === 'function' && f.mockReset());
   at.open = true;
   at.relay = 'self';
+  [at.there, at.coming] = [{}, []];
   at.quote.mockResolvedValue(QUOTE);
   at.swap.mockResolvedValue({ ...DONE, state: 'arrived' });
   Object.assign(PRICE, { ETH: 3_000, USDC: 1 });
@@ -120,6 +133,37 @@ describe('a swap to another network', () => {
     expect(screen.getByRole('status', { name: 'Buy amount' })).toHaveTextContent('2,980');
     fireEvent.click(document.querySelector('.tsum__toggle')!);
     expect(screen.getByText('Mayan')).toBeInTheDocument();
+  });
+
+  it('shows what the private balance there holds already', () => {
+    at.there = { base: { USDC: 12.5 } };
+    show();
+    expect(screen.getByText('12.5 USDC')).toBeInTheDocument();
+    // What is paid out to a wallet does not add to it.
+    toWallet();
+    expect(screen.queryByText('12.5 USDC')).toBeNull();
+  });
+
+  it('waits for the balance there, and claims none that was not read', () => {
+    at.coming = ['base'];
+    const { unmount } = show();
+    expect(screen.getByRole('img', { name: 'Loading' })).toBeInTheDocument();
+    unmount();
+    at.coming = [];
+    show();
+    expect(screen.queryByRole('img', { name: 'Loading' })).toBeNull();
+    expect(screen.queryByText('0 USDC')).toBeNull();
+  });
+
+  it('can be made at the first price, before every bridge has answered', async () => {
+    at.quote.mockImplementation((_: unknown, __: unknown, onFirst: (q: typeof QUOTE) => void) => {
+      onFirst(QUOTE);
+      return new Promise(() => undefined);
+    });
+    show();
+    sell();
+    await press();
+    expect(at.swap.mock.calls[0]![0]).toMatchObject({ agreed: QUOTE.agreed });
   });
 
   it('goes into the private balance there unless told otherwise', async () => {

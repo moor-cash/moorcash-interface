@@ -546,6 +546,7 @@ function PrivateSwapForm({
           .slice(0, 5)}
         amount={quote ? fmt(quote.out, decimalsOf(to)) : ''}
         usdValue={usdOf(quote?.out ?? 0, to)}
+        balance={toPicked && !sendOn ? (privateBalance[to] ?? 0) : undefined}
         pending={stale}
         quoting={loading && !quote}
         roll={-6}

@@ -239,6 +239,34 @@ describe('leaving', () => {
     expect(freed).toHaveLength(1);
   });
 
+  it('takes the better price that came in while it was proved', async () => {
+    const was = await agreed();
+    const best = Promise.resolve({ ...was, give: WETH });
+    const { build, taken } = side().leave({ ...wish, agreed: { ...was, best } });
+    await relayed(build);
+    expect(taken()!.give).toBe(WETH);
+    expect(priced).toEqual([1_000n]);
+  });
+
+  it.each([
+    ['lets less arrive', () => Promise.resolve({ least: 1n })],
+    ['cannot be had after all', () => Promise.reject(new Error('The bridge has no order.'))],
+  ])('keeps the price it was agreed to for when the better one %s', async (_, other) => {
+    const was = await agreed();
+    const { prices } = options();
+    const { build, taken } = side({
+      prices: {
+        ...prices,
+        take: async (now, to) => {
+          const own = await prices.take(now, to);
+          return now.give === WETH ? { ...own, ...(await other()) } : own;
+        },
+      },
+    }).leave({ ...wish, agreed: { ...was, best: Promise.resolve({ ...was, give: WETH }) } });
+    await relayed(build);
+    expect(taken()!.give).toBe(USDC);
+  });
+
   it('bears a higher fee inside the price protection, and asks about one beyond it', async () => {
     const was = await agreed();
     // Half a percent of what it brings at least.

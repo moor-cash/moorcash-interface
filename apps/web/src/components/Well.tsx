@@ -205,13 +205,13 @@ export function Well({
           {...(roll === undefined ? {} : { roll })}
         />
       </div>
-      {/* One line under the amount: its dollar value on the left, the wallet's balance on the right. */}
+      {/* One line under the amount: its dollar value on the left, what is held of the token on the right. */}
       <div className="well__foot">
         <span className="well__usd">
           {usdText(usdValue)}
           {usdNote}
         </span>
-        {editable && connected && balance !== undefined && (
+        {connected && balance !== undefined && (
           <span
             className="well__bal"
             title={mask(`${fmt(floorTo(balance, 8), 8)} ${plainSymbol(token)}`)}

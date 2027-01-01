@@ -47,6 +47,8 @@ export interface PricedCrossing {
   /** Native coin the bridge takes on top of the amount. */
   fixed: bigint;
   seconds: number | null;
+  /** Set on the first price that is known, while the other coin is still asked about: the best of both. */
+  best?: Promise<PricedCrossing | null>;
   /** For `take` alone. */
   ranked: readonly RankedOffer[];
   answers: readonly PricedOffer[];
@@ -192,20 +194,36 @@ export function crossingPrices({
   };
 
   return {
-    /** Null when no bridge carries it. */
-    price: async (wish: CrossingWish): Promise<PricedCrossing | null> => {
+    /** Null when no bridge carries it. A bridge can take seconds over one coin and be done with the other at once. */
+    price: async (
+      wish: CrossingWish,
+      onFirst?: (priced: PricedCrossing) => void,
+    ): Promise<PricedCrossing | null> => {
       const gas = await gasPrice();
       const isStable = wish.token !== zeroAddress && isAddressEqual(wish.token, stable);
       const gives = isStable ? [stable] : [zeroAddress, stable];
-      const found = await Promise.allSettled(gives.map((give) => priceWith(wish, give, gas)));
-      const priced = found.flatMap((f) => (f.status === 'fulfilled' && f.value ? [f.value] : []));
-      const failed = found.find((f) => f.status === 'rejected');
-      if (priced.length === 0 && failed) throw failed.reason;
-      const leaves = ({ ranked }: PricedCrossing) => ranked[0]!.left;
-      return priced.reduce<PricedCrossing | null>(
-        (best, one) => (best && leaves(best) >= leaves(one) ? best : one),
-        null,
-      );
+      let isTold = gives.length === 1;
+      const tell = (priced: PricedCrossing | null) => {
+        if (!priced || isTold) return;
+        isTold = true;
+        onFirst?.({ ...priced, best });
+      };
+      const asked = gives.map(async (give) => {
+        const priced = await priceWith(wish, give, gas);
+        tell(priced);
+        return priced;
+      });
+      const best = Promise.allSettled(asked).then((found) => {
+        const priced = found.flatMap((f) => (f.status === 'fulfilled' && f.value ? [f.value] : []));
+        const failed = found.find((f) => f.status === 'rejected');
+        if (priced.length === 0 && failed) throw failed.reason;
+        const leaves = ({ ranked }: PricedCrossing) => ranked[0]!.left;
+        return priced.reduce<PricedCrossing | null>(
+          (top, one) => (top && leaves(top) >= leaves(one) ? top : one),
+          null,
+        );
+      });
+      return best;
     },
 
     /**

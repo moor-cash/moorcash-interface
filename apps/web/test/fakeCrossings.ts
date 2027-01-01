@@ -84,8 +84,11 @@ export class Chain {
       isWorth: (_, amount) => amount >= 10n,
       dollars: (_, amount) => (this.priced ? Number(amount) : null),
       noted: () => this.noted,
-      quote: ({ amount }) =>
-        Promise.resolve(this.prices ? { ...PRICE, arrives: amount - 3n } : null),
+      quote: ({ amount }, _, onFirst) => {
+        if (!this.prices) return Promise.resolve(null);
+        onFirst?.({ ...PRICE, arrives: amount - 10n });
+        return Promise.resolve({ ...PRICE, arrives: amount - 3n });
+      },
       left: (_, amount) => Promise.resolve(amount - 1n),
       putIn: ({ salt, side, held: { token, amount } }) => {
         if (this.refuses) return Promise.reject(this.refuses);

@@ -1,13 +1,13 @@
 import { getAddress, pad, slice, zeroAddress, zeroHash } from 'viem';
 import type { Address, Hex } from 'viem';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { readOffer, scaledOffer } from '@moor/shielded/bridges';
 import type { BridgeAsk, BridgeName, BridgeOffer } from '@moor/shielded/bridges';
 import mayan from '../../../packages/shielded/test/fixtures/bridges/mayan-base-bnb.json';
 import type { PricedOffer } from '../src/lib/bridgePrices';
 import { crossingPrices } from '../src/private/crossingPrice';
-import type { CrossingWish } from '../src/private/crossingPrice';
+import type { CrossingWish, PricedCrossing } from '../src/private/crossingPrice';
 import type { Route } from '../src/private/route';
 
 const WETH: Address = '0x4200000000000000000000000000000000000006';
@@ -111,6 +111,29 @@ describe('the price of a crossing', () => {
       word(USDC),
       word(USDC),
     ]);
+  });
+
+  it('is there from the first answer on, which knows of the best one that is still to come', async () => {
+    shares = { debridge: { native: 99.9, stable: 99 } };
+    let answer = () => {};
+    const slow = new Promise<void>((resolve) => (answer = resolve));
+    const first = vi.fn<(priced: PricedCrossing) => void>();
+    const { price } = engine({
+      prices: {
+        offers: async (ask: BridgeAsk) => {
+          if (ask.give === zeroHash) await slow;
+          return offers(ask);
+        },
+      },
+    });
+    const all = price({ ...wish, token: zeroAddress, paidOut: ETH }, first);
+    await vi.waitFor(() => expect(first).toHaveBeenCalled());
+    const shown = first.mock.calls[0]![0];
+    expect(shown.give).toBe(USDC);
+    answer();
+    expect((await shown.best)!.give).toBe(zeroAddress);
+    expect((await all)!.give).toBe(zeroAddress);
+    expect(first).toHaveBeenCalledOnce();
   });
 
   it('asks about what is left once the fees are out, never about the amount typed', async () => {

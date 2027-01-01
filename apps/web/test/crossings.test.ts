@@ -377,6 +377,14 @@ describe('what a swap to another chain brings', () => {
     expect(await ask({ receiver: pad('0xb0b') })).toMatchObject({ gets: 97n, least: 95n });
   });
 
+  it('is said from the first price on', async () => {
+    const first = vi.fn();
+    await engine().quote({ ...wish, takeDecimals: 6, slippage: 0.005 }, 0n, first);
+    expect(first).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ gets: 89n, least: 94n }),
+    );
+  });
+
   it('is nothing when no bridge goes there', async () => {
     base.prices = false;
     expect(await ask()).toBeNull();

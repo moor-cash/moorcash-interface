@@ -143,8 +143,10 @@ export function crossingSide({
     return { ...tx, fees: { ...tx.fees, relayerFee: fee }, run: { contract, data, feeTo } };
   };
 
-  const quote = ({ entered, ...wish }: Leaving & { fee: bigint }) =>
-    prices.price({ ...wish, paidOut: entered - moorFeeOf(entered) });
+  const quote = (
+    { entered, ...wish }: Leaving & { fee: bigint },
+    onFirst?: (priced: PricedCrossing) => void,
+  ) => prices.price({ ...wish, paidOut: entered - moorFeeOf(entered) }, onFirst);
 
   const leave = ({
     agreed,
@@ -181,18 +183,30 @@ export function crossingSide({
       if (fee > agreedFee) agreedFee = fee;
     };
 
-    /** The way through the best bridge of this moment, unless the price has left what was agreed to. */
-    const stepsFor = async (fee: bigint) => {
-      let now = agreed;
+    /** The price to go by now, the best first. */
+    const pricesFor = async (fee: bigint): Promise<PricedCrossing[]> => {
       if (agreed.wish.fee !== fee || Date.now() - pricedAt > FRESH_MS) {
         const again = await quote({ ...leaving, fee });
         if (!again) throw new NotPossibleError('No bridge carries that right now');
-        now = again;
+        return [again];
       }
-      taken = await prices.take(now, { account, ...arrivalOf(crossing) });
-      if (taken.least < leastOf(agreedFee))
-        throw new NotPossibleError('The price moved. Check the new one and try again.');
-      return taken.steps;
+      const best = await agreed.best;
+      return best ? [best, agreed] : [agreed];
+    };
+    /** The way through the best bridge of this moment, unless the price has left what was agreed to. */
+    const stepsFor = async (fee: bigint) => {
+      let fault: unknown;
+      for (const now of await pricesFor(fee))
+        try {
+          const way = await prices.take(now, { account, ...arrivalOf(crossing) });
+          if (way.least < leastOf(agreedFee))
+            throw new NotPossibleError('The price moved. Check the new one and try again.');
+          taken = way;
+          return way.steps;
+        } catch (e) {
+          fault = e;
+        }
+      throw fault;
     };
     const build: CrossingBuild = async (
       terms,
