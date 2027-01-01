@@ -3,10 +3,13 @@ import { domAnimation, LazyMotion } from 'motion/react';
 import { pad } from 'viem';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type * as Market from '../src/lib/market';
+
 const TAKE = pad('0xdc');
 const FRIEND = '0x70997970C51812dc3A010C7d01b50e0d17dc79C8';
 const at = vi.hoisted(() => ({
   open: true,
+  relay: 'self',
   quote: vi.fn(),
   swap: vi.fn(),
   lookAgain: vi.fn(),
@@ -27,7 +30,13 @@ const pool = vi.hoisted(() => ({
 vi.mock('../src/lib/session', () => {
   const session = {
     ...{ chain: 'robinhood', connected: true, payer: '0x1', payerShort: '0x1', evmAddress: '' },
-    ...{ privateBalance: { ETH: 2 }, settings: { slippage: 0.005, relay: 'self' }, arriving: [] },
+    ...{ privateBalance: { ETH: 2 }, arriving: [] },
+    settings: {
+      ...{ slippage: 0.005, relayerId: 'auto' },
+      get relay() {
+        return at.relay;
+      },
+    },
     ...{ setChain: at.setChain, notify: at.notify, readChains: at.readChains },
     localPool: pool,
     openPools: [pool, { ...pool, chain: 'base' }],
@@ -43,6 +52,10 @@ vi.mock('../src/lib/session', () => {
   return { useSession: () => session, useMask: () => (text: string) => text };
 });
 vi.mock('../src/lib/pool', () => ({ usePoolLive: () => true }));
+vi.mock('../src/lib/market', async (importOriginal) => ({
+  ...(await importOriginal<typeof Market>()),
+  poolLive: () => true,
+}));
 vi.mock('../src/lib/localAction', () => ({
   localToken: (s: string) => s,
   relayerFeeFacts: () => ({}),
@@ -93,6 +106,7 @@ const toWallet = () => fireEvent.click(screen.getByRole('switch', { name: /Send 
 beforeEach(() => {
   Object.values(at).forEach((f) => typeof f === 'function' && f.mockReset());
   at.open = true;
+  at.relay = 'self';
   at.quote.mockResolvedValue(QUOTE);
   at.swap.mockResolvedValue({ ...DONE, state: 'arrived' });
   Object.assign(PRICE, { ETH: 3_000, USDC: 1 });
@@ -173,6 +187,13 @@ describe('a swap to another network', () => {
     expect(
       await screen.findByRole('button', { name: 'No bridge takes this swap now' }),
     ).toBeDisabled();
+  });
+
+  it('says who will be seen as the sender when no relayer can take it', async () => {
+    at.relay = 'network';
+    show();
+    sell();
+    expect(await screen.findByText(/No relayer: anyone can see 0x1 sent it/)).toBeInTheDocument();
   });
 
   it('warns when the fees eat a good part of a small amount', async () => {

@@ -44,10 +44,10 @@ import { ActionButton, Details, FeeCell, FlipButton, TradeSummary, WalletWarning
 import {
   drawRelay,
   feeSummary,
-  missingFeeNote,
   relayerPart,
   useFeePricing,
   useRelay,
+  walletChoice,
 } from './privacy';
 import { AddressWell } from './PrivatePanel';
 import { useRecipient } from './recipient';
@@ -190,7 +190,7 @@ export function CrossingSwap({
   const depositFirst = useDepositFirst()(from);
   const depositForFees = useDepositForFees()(relayFee);
   const { behind, short } = useShort();
-  const missingFee = missingFeeNote(relay, payerShort);
+  const missingFee = walletChoice(relay, payerShort)?.warning;
   const sender = usePayingWallet(relay.relay === 'self');
 
   const moorHere = { amount: value * FEE.withdraw, token: from };
