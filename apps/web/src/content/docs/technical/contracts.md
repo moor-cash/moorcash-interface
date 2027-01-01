@@ -36,6 +36,18 @@ A Private Swap goes through Moor's swap adapter, set for each chain when Moor is
 - **Your minimum holds.** The adapter checks what actually reached the output Reserve against your minimum and reverts the whole swap below it. A pool that takes less than the full input also reverts the swap, so nothing is left behind in the adapter.
 - **Quotes stay on chain.** The app prices routes by asking Uniswap's quoter contracts through your RPC, never a price service, which would see what you are about to trade.
 
+<!-- with swaps between chains -->
+
+## Swap to another chain
+
+`MoorAccounts` gives every key pair one account, at an address that follows from the key alone and is the same on all four EVM chains. A swap uses two such accounts, one where the money leaves and one where it arrives, with keys your browser works out from your Moor keys for that swap only.
+
+The pool pays your withdrawal to the first account. In the same transaction that account carries out the order its key signed: sell for what the bridge takes, hand it to the bridge, pay the relayer. An order lists every call with its amounts, the fee and who gets it. It runs once and whole, or not at all, and a relayer can change nothing in it. When the money arrives, the second account's order puts it into the pool. If a bridge returns the money, it goes back to the first account, and an order from there puts it back into your private balance.
+
+The contract has no owner, holds no funds of its own and cannot be upgraded. On Solana no such contract is needed: a one-time key holds the money for a moment and signs the same steps itself.
+
+<!-- end -->
+
 <!-- with swaps to solana -->
 
 ## Swap to a Solana wallet

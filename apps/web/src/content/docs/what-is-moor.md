@@ -43,7 +43,11 @@ The app offers private features only. There is no public trading mode.
 ## What Moor is not
 
 - **Not a custodian.** Moor never holds your funds or your keys. The contracts have no owner and no admin; only a vote of Moor token holders can upgrade them, after a 5-day wait. On Solana, until the token exists, the Moor contributors can upgrade the program, also after 5 days in public.
+<!-- with swaps between chains -->
+- **Not a bridge.** Each chain has its own pool. When you swap to another chain, a bridge run by others carries the money.
+<!-- without swaps between chains -->
 - **Not a bridge.** Each chain has its own pool. Funds do not move between chains inside Moor.
+<!-- end -->
 - **Not a promise of anonymity.** Moor hides some links between transactions, not all of them. See [How privacy works](/docs/how-privacy-works).
 
 ## Where things stand

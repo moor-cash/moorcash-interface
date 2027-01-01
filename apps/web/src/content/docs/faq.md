@@ -89,7 +89,15 @@ This needs a pool that trades your token for ETH or BNB. If there is none, keep 
 
 ## Can I move funds between chains inside Moor?
 
+<!-- with swaps between chains -->
+
+Yes, with a swap. Each chain has its own pool, so a bridge carries the money from one to the other, and it ends up in your private balance there. What leaves and what arrives is public; whose it is does not show on chain. See [Swap to another chain](/docs/how-to-use-moor#swap-to-another-chain).
+
+<!-- without swaps between chains -->
+
 No. Each chain has its own pool. Withdraw on one chain and deposit on the other; both steps are public.
+
+<!-- end -->
 
 ## Can I prove my funds did not come from a hack?
 

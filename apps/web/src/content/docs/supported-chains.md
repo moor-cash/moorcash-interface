@@ -60,7 +60,17 @@ You can replace any default RPC with your own `https://` node in Settings. The a
 
 ## One pool per chain
 
+<!-- with swaps between chains -->
+
+Each chain has its own pool, its own Moor addresses and its own keys. A [swap to another chain](/docs/how-to-use-moor#swap-to-another-chain) takes money out of one pool and puts it into the other, with a bridge in between. Both ends are public.
+
+Every chain can be swapped to from every other. deBridge serves all of these ways. Mayan serves those between Base, Ethereum, BNB Chain and Solana, and LI.FI most of those between the four EVM chains. Where more than one can carry a swap, Moor takes the one that leaves you the most.
+
+<!-- without swaps between chains -->
+
 Each chain has its own pool, its own Moor addresses and its own keys. Funds do not move between chains inside Moor. To move value to another chain, withdraw on one chain and deposit on the other. Both steps are public.
+
+<!-- end -->
 
 Each new pool starts empty, so early users on a chain have less cover. See [How privacy works](/docs/how-privacy-works).
 

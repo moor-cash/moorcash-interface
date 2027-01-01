@@ -34,6 +34,11 @@ describe('passages that depend on the build', () => {
         expect(sentence).toContain(chain);
   });
 
+  it.each(Object.entries(sources))('%s says of moving between chains what is true', (_, source) => {
+    const cannot = /do not move between chains|^No\. Each chain has its own pool/m;
+    expect(passagesFor(source, EVERYTHING)).not.toMatch(cannot);
+  });
+
   it.each([
     ['to Solana', { ...NOTHING, 'swaps to solana': true }, ['deBridge']],
     [
