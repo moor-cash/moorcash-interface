@@ -610,8 +610,12 @@ export async function refreshRegistry({ now = false } = {}) {
     setStakedRelayers(relayers, priced);
     publish({ status: 'ready', relayers });
   } catch {
-    // Unreadable before any success: no relayer is offered, as when no registry is set.
-    if (state.status !== 'ready') publish({ status: 'failed', relayers: [] });
+    // Unreadable before any success: no relayer is offered, as when no registry is set. Until one is, the wallet pays
+    // and is seen, so the next try does not wait a minute.
+    if (state.status !== 'ready') {
+      lastAttempt += ASK_AGAIN_MS - REFRESH_MS;
+      publish({ status: 'failed', relayers: [] });
+    }
   } finally {
     inFlight = false;
   }

@@ -8,12 +8,14 @@ const now = vi.hoisted(() => ({
 vi.mock('../src/lib/session', () => ({ useSession: () => now.session }));
 
 import { useOpenOrders } from '../src/swap/useOpenOrders';
+import { useUnpaidSwaps } from '../src/swap/useUnpaidSwaps';
 import { useWaitingWithdrawals } from '../src/swap/waitingWithdrawals';
 
 const ask = vi.fn<() => Promise<{ id: string; state: string }[]>>();
 const poolWith = (toSolana = { open: ask, endOf: () => 'arrived' }) => ({
   chain: 'robinhood',
   waitingWithdrawals: ask,
+  unpaidSwaps: ask,
   toSolana,
 });
 const noNode = () => Promise.reject(new Error('No node answered.'));
@@ -30,6 +32,7 @@ afterEach(() => vi.useRealTimers());
 describe.each([
   ['withdrawals that never reached their wallet', useWaitingWithdrawals],
   ['swaps to Solana that have not arrived', useOpenOrders],
+  ['swaps that still owe someone', useUnpaidSwaps],
 ])('%s', (_, useList) => {
   const one = [{ id: '0xa1', state: 'waiting' }];
 
@@ -74,6 +77,7 @@ describe.each([
       localPool: {
         ...poolWith({ open: other, endOf: () => 'arrived' }),
         waitingWithdrawals: other,
+        unpaidSwaps: other,
       },
     };
     rerender();

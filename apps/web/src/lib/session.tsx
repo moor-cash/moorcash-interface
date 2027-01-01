@@ -1001,20 +1001,18 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           showLocal(pool);
           void readPaidNames(pool).catch(() => undefined);
           // Opened right after a deposit, the scan stops short of it: read on until this moment is in.
-          void pool
-            .head()
-            .then((head) =>
-              scannedPast(
-                pool,
-                async () => {
-                  const found = await pool.sync();
-                  if (found > 0 || pool.hasScanned(head)) showLocal(pool);
-                  return found;
-                },
-                head,
-              ),
-            )
-            .catch(() => undefined);
+          const readUpToNow = async () => {
+            const head = await keepAsking(() => pool.head(), { wanted: () => !pool.isClosed() });
+            if (head === null) return;
+            const sync = async () => {
+              const found = await pool.sync();
+              if (found > 0 || pool.hasScanned(head)) showLocal(pool);
+              return found;
+            };
+            await scannedPast(pool, sync, head);
+          };
+          // It is given up only after minutes, and the regular scan goes on all the same.
+          void readUpToNow().catch(() => undefined);
           void tellWaiting(pool);
         })().finally(() => {
           settled = true;

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { getAddress } from 'viem';
+import { getAddress, type Address } from 'viem';
 
+import { keepAsking } from '../lib/keepAsking';
 import { rpcFor } from '../lib/onchain';
 import { fetchFees, type FeeDoc } from '../lib/registry';
 import {
@@ -43,7 +44,7 @@ export function useRelayers() {
   const [state, setState] = useState<RegistryState>(() =>
     RELAYER_REGISTRY ? { kind: 'loading' } : { kind: 'off' },
   );
-  const [account, setAccount] = useState<RelayerAccount | null>(null);
+  const [known, setKnown] = useState<{ of: Address; account: RelayerAccount } | null>(null);
   const [tick, setTick] = useState(0);
   const reload = useCallback(() => setTick((t) => t + 1), []);
   const rpcUrl = useRef<string | null>(null);
@@ -78,18 +79,18 @@ export function useRelayers() {
 
   const me = evmAddress ? getAddress(evmAddress) : null;
   useEffect(() => {
-    if (state.kind !== 'live' || !me || !rpcUrl.current) {
-      setAccount(null);
-      return;
-    }
+    const url = rpcUrl.current;
+    if (state.kind !== 'live' || !me || !url) return;
     let live = true;
-    readRelayerAccount(state, rpcUrl.current, me)
-      .then((a) => live && setAccount(a))
-      .catch(() => live && setAccount(null));
+    void keepAsking(() => readRelayerAccount(state, url, me), { wanted: () => live }).then(
+      (account) => live && account && setKnown({ of: me, account }),
+    );
     return () => {
       live = false;
     };
   }, [state, me]);
+  // What was read last stays while a later read fails: a form over the page goes away with it.
+  const account = state.kind === 'live' && known && known.of === me ? known.account : null;
 
   const actions = useMemo((): RelayerActions | null => {
     const config = RELAYER_REGISTRY;

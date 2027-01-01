@@ -248,9 +248,8 @@ export async function openSolanaPool(
     ...{ keys, domain },
     mainDiversifier: mainDiversifierOf(keys),
   });
-  const paidNames = await PaidNames.open(storeOptions);
-  // The balance opens without it all the same.
-  const unpaid = await UnpaidSwaps.open(storeOptions).catch(() => null);
+  const paidNames = new PaidNames(storeOptions);
+  const unpaid = new UnpaidSwaps(storeOptions);
 
   let onStage: (stage: ProveStage) => void = () => {};
   let stageNow: ProveStage = 'loading';
@@ -1336,7 +1335,7 @@ export async function openSolanaPool(
       notes.close();
       store.close();
       paidNames.close();
-      unpaid?.close();
+      unpaid.close();
     },
   };
 }

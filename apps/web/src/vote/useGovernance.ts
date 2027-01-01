@@ -14,6 +14,7 @@ import {
   type ProposalData,
 } from '../lib/governance';
 import * as tx from '../lib/governanceTx';
+import { keepAsking } from '../lib/keepAsking';
 import { draftGov, pendingOf } from './pending';
 import { useSession } from '../lib/session';
 
@@ -53,7 +54,7 @@ export function useGovernance() {
   const [status, setStatus] = useState<GovStatus>(() =>
     GOVERNANCE ? { kind: 'loading' } : { kind: 'off' },
   );
-  const [account, setAccount] = useState<AccountGov | null>(null);
+  const [known, setKnown] = useState<{ of: Address; account: AccountGov } | null>(null);
   const [tick, setTick] = useState(0);
   const reload = useCallback(() => setTick((t) => t + 1), []);
   const rpcUrl = useRef<string | null>(null);
@@ -88,18 +89,18 @@ export function useGovernance() {
 
   const me = evmAddress ? getAddress(evmAddress) : null;
   useEffect(() => {
-    if (status.kind !== 'live' || !me || !rpcUrl.current) {
-      setAccount(null);
-      return;
-    }
+    const url = rpcUrl.current;
+    if (status.kind !== 'live' || !me || !url) return;
     let live = true;
-    readAccount(status, rpcUrl.current, me)
-      .then((a) => live && setAccount(a))
-      .catch(() => live && setAccount(null));
+    void keepAsking(() => readAccount(status, url, me), { wanted: () => live }).then(
+      (account) => live && account && setKnown({ of: me, account }),
+    );
     return () => {
       live = false;
     };
   }, [status, me]);
+  // What was read last stays while a later read fails: a form over the page goes away with it.
+  const account = status.kind === 'live' && known && known.of === me ? known.account : null;
 
   const actions = useMemo((): GovActions | null => {
     const config = GOVERNANCE;

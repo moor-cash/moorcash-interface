@@ -11,6 +11,7 @@ import {
 } from '../src/lib/priceHistory';
 
 const ALL_IDS = [...new Set(Object.values(PRICE_IDS))];
+const PRICED = Object.keys(PRICE_IDS).length;
 
 /** An answer holding two prices for every coin the request asked for. */
 function answer(url: string, price = 2000) {
@@ -116,6 +117,22 @@ describe('loading past prices', () => {
     const { result } = renderHook(() => usePriceHistory('1W', true));
     expect(result.current?.USDC?.[0]?.v).toBe(5);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('asks again in a minute for the coins a failed request left out', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const urls = chartUrls('1D');
+    expect(urls.length).toBeGreaterThan(1);
+    const ask = vi.fn((url: string) =>
+      Promise.resolve(url === chartUrls('1Y')[0] ? new Response('', { status: 503 }) : answer(url)),
+    );
+    vi.stubGlobal('fetch', ask);
+    await loadPriceHistory('1Y');
+    vi.setSystemTime(Date.now() + 61_000);
+    ask.mockImplementation((url) => Promise.resolve(answer(url)));
+    const { result } = renderHook(() => usePriceHistory('1Y', true));
+    await waitFor(() => expect(Object.keys(result.current ?? {})).toHaveLength(PRICED));
+    vi.useRealTimers();
   });
 
   it('gives nothing when the service fails, and asks nothing while disabled', async () => {

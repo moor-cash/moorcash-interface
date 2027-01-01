@@ -360,7 +360,16 @@ describe('a list nobody can pay from', () => {
     at.unpaid.remove = () => Promise.reject(new Error('no storage'));
     await page(at).swap();
     expect(at.paid()).toEqual([0, 1, 2, 3, 4]);
-    expect(await page(at).unpaidSwaps()).toEqual([]);
+  });
+
+  it('is not taken for an empty one when the browser does not say', async () => {
+    await failed(page(at, 'lands', 'refused').swap());
+    const { all } = at.unpaid;
+    at.unpaid.all = () => Promise.reject(new Error('no storage'));
+    const again = page(at);
+    await expect(again.unpaidSwaps()).rejects.toThrow('no storage');
+    at.unpaid.all = all;
+    expect(await again.unpaidSwaps()).toHaveLength(1);
   });
 
   it('is known to the page that made the swap even when the browser keeps nothing', async () => {

@@ -54,21 +54,20 @@ vi.mock('@moor/shielded', async (original) => {
       open: () => Promise.resolve(Object.assign(at.store!, { close: () => undefined })),
       delete: () => Promise.resolve(void (at.store = new real.MemoryStore())),
     },
-    PaidNames: { open: () => Promise.resolve({ close: () => undefined }) },
-    UnpaidSwaps: {
-      open: () =>
-        Promise.resolve({
-          all: () => Promise.resolve(at.unpaid),
-          save: (swap: Shielded.UnpaidSwap) => {
-            at.unpaid = [...at.unpaid.filter((s) => s.commitment !== swap.commitment), swap];
-            return Promise.resolve();
-          },
-          remove: (commitment: bigint) => {
-            at.unpaid = at.unpaid.filter((s) => s.commitment !== commitment);
-            return Promise.resolve();
-          },
-          close: () => undefined,
-        }),
+    PaidNames: class {
+      close = () => undefined;
+    },
+    UnpaidSwaps: class {
+      all = () => Promise.resolve(at.unpaid);
+      save = (swap: Shielded.UnpaidSwap) => {
+        at.unpaid = [...at.unpaid.filter((s) => s.commitment !== swap.commitment), swap];
+        return Promise.resolve();
+      };
+      remove = (commitment: bigint) => {
+        at.unpaid = at.unpaid.filter((s) => s.commitment !== commitment);
+        return Promise.resolve();
+      };
+      close = () => undefined;
     },
     workerProver: () => ({
       prove: (input: Parameters<typeof publicSignalsOf>[0]) =>

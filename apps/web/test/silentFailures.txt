@@ -1,0 +1,498 @@
+Every place that goes on after a failure without a word. Each was read: something asks again, or nothing is lost.
+
+A new line is a question that may never be asked again, and an empty answer then looks as if there were nothing. Where a
+node, a server or the browser can fail, ask with keepAsking, untilAnswered (apps/web/src/lib/keepAsking.ts) or usePoolRead
+(apps/web/src/swap/usePoolRead.ts) instead. Where that is not needed, find what asks again first, then accept the line with
+pnpm --filter @moor/web exec vitest run test/silentFailures.test.ts -u
+
+apps/web/src/App.tsx
+  loadHomePage()
+
+apps/web/src/components/ConnectSolana.tsx
+  ask(picked)
+  ask(wallet)
+  await connectSolana(wallet);
+
+apps/web/src/components/ConnectWallet.tsx
+  const { createTestWallet } = await import('../dev/testWallet');
+  pickTestWallet()
+
+apps/web/src/components/CopyChip.tsx
+  copy()
+
+apps/web/src/components/Overlay.tsx
+  loadSheet().then(() => { if (sheetWarmed || !('requestIdleCallback' in window)) return; i…
+
+apps/web/src/components/Review.tsx
+  gasPrice(chain, settings.rpc || undefined) .then((p) => { if (live) setGasNative(p * gasU…
+
+apps/web/src/components/SettingsPanel.tsx
+  askForAlerts().then((allowed) => { setRefused(!allowed); setSettings({ alerts: allowed })…
+  refreshRegistry()
+  rpcChainId(settings.rpc) .then((id) => live && setRpcServes(networkNameOf(id) ?? ''))
+  rpcChainId(url) .then((id) => { if (!networkNameOf(id)) { setRpcCheck({ checking: false, …
+
+apps/web/src/components/SignDialog.tsx
+  fresh
+
+apps/web/src/components/TokenSelect.tsx
+  setChain(on).then((switched) => { if (!switched) carry(null); })
+
+apps/web/src/components/UsernameSetting.tsx
+  ask()
+  ask()
+  isNameFree(name)
+  set(asking.name, asking.from)
+
+apps/web/src/components/chain/parts.tsx
+  copyText(address).then((ok) => ok && flash('yes', 1400))
+
+apps/web/src/home/art/sloganInk.ts
+  document.fonts .load(font(100))
+
+apps/web/src/lib/arrivals.ts
+  const seen = await look();
+  step()
+  step()
+
+apps/web/src/lib/bridge.ts
+  response.json()
+
+apps/web/src/lib/busy.ts
+  holds.delete(lost)
+
+apps/web/src/lib/catchUp.ts
+  watching.delete(see)
+
+apps/web/src/lib/ceremony.ts
+  call<{ left: boolean }>(`/api/queue/${ticket}`, { method: 'DELETE' })
+  res.json()
+
+apps/web/src/lib/copy.ts
+  await navigator.clipboard.writeText(text);
+
+apps/web/src/lib/dayCharts.ts
+  listeners.delete(l)
+
+apps/web/src/lib/governance.ts
+  client .getBlock({ blockNumber: b }) .then((blk) => cache.blockTimes.set(b, Number(blk.ti…
+  client .readContract({ address: c.address, abi: governedAbi, functionName: 'governance' })
+  client .readContract({ address: pool.address, abi: moorPoolAbi, functionName: 'reserveOf'…
+  readImplementation(client, c)
+
+apps/web/src/lib/keepAsking.ts
+  return await ask();
+
+apps/web/src/lib/lastWallet.ts
+  const accounts = (await wallet.request({ method: 'eth_accounts' })) as string[];
+
+apps/web/src/lib/localAction.ts
+  deposits.receipt(result.txHash)
+  keepPage( open ? readBack(open, result, entry, undefined, now.syncLocal) : // The scan th…
+  keepPage(readBack(localPool, result, entry, before))
+  localPool.receipt(result.txHash)
+  scanned .then(() => { const id = engine(localPool); if (id && id !== before) annotate(loc…
+  sync()
+  syncLocal()
+
+apps/web/src/lib/moorStatus.ts
+  ask()
+  ask()
+  ask()
+  const res = await fetch(`${STATUS_URL}/state.json`, { credentials: 'omit', referrerPolicy…
+
+apps/web/src/lib/motion.ts
+  current.finished.then(() => { if (run === current) settle(); })
+
+apps/web/src/lib/newMoney.ts
+  listeners.delete(listener)
+
+apps/web/src/lib/newVersion.ts
+  ask(file, 'HEAD')
+  const res = await ask('/', 'GET');
+  step(false)
+  step(true)
+
+apps/web/src/lib/onchain.ts
+  id
+  servedBy(override)
+  solanaChainId(SOLANA_CHAIN, url)
+
+apps/web/src/lib/portfolioHistory.ts
+  listeners.delete(listener)
+
+apps/web/src/lib/priceHistory.ts
+  Promise.allSettled( urls.map(async (url) => { const res = await fetch(url, { credentials:…
+  check()
+  listeners.delete(l)
+
+apps/web/src/lib/prices.ts
+  const res = await fetch(PRICE_URL, { credentials: 'omit', referrerPolicy: 'no-referrer' }…
+  refreshPrices().then(() => { if (mine === run) timer = window.setTimeout(tick, REFRESH_MS…
+
+apps/web/src/lib/registry.ts
+  Promise.all([gasPriceWei(chain), burnShare(chain)])
+  call(rpcUrl, c.target, c.data)
+  const active = MOOR_REGISTRY ? await readActiveRelayers(MOOR_REGISTRY, NETWORKS.robinhood…
+  const res = await fetch(target, { credentials: 'omit', referrerPolicy: 'no-referrer', red…
+  import('./solanaRelayers') .then(({ loadSolanaRelayers }) => loadSolanaRelayers())
+  loadLocalRelayers()
+  refreshRegistry()
+  refreshRegistry()
+  share
+
+apps/web/src/lib/relayers.ts
+  scanRelays(client, config, router)
+
+apps/web/src/lib/router.ts
+  run.ready
+
+apps/web/src/lib/sanctions.ts
+  answer
+
+apps/web/src/lib/session.tsx
+  Promise.all([import('../private/poolHistory'), rpcFor(chain, settings.rpc || undefined)])
+  Promise.all(firstTries).then(() => { if (reading.current === round) setAllLoading(false);…
+  Promise.allSettled(rest.map((id) => openOne(id, false)))
+  Promise.allSettled(rest.map((id) => openOne(id, false))).then(arrived)
+  heldHere(target, opener.address)
+  import('../private/lastSeen') .then(({ heldHere }) => [...notBegun].forEach((id) => { con…
+  keepPage(requestAccount(p)) .then((a) => { if (!a) return; setConnectError(''); // Only n…
+  keepPage(switchWalletChain(p, chain, chainOf(chain).name, chainOf(chain).native)) .then((…
+  lastWalletAccount().then((last) => { if (!live) return; // A Solana wallet comes back by …
+  load // The switch re-renders the whole app, so it renders as a transition the phone can …
+  openAgain.current(id)
+  openPools(chain, false)
+  openPools(chain, false)
+  pool .savePaidName({ address, name, time: Date.now() / 1000 }) .then(() => readPaidNames(…
+  readPaidNames(pool)
+  readUpToNow()
+  tellWaiting(pool)
+  tellWaiting(pool)
+  untilAnswered(() => readRelayRouter(id), { wanted, onMiss: () => onStep('silent'), })
+  walletChainId(p) .then(setWalletChain)
+
+apps/web/src/lib/solanaRelayers.ts
+  loadSolanaRelayers()
+
+apps/web/src/lib/solanaWallet.ts
+  connectSolana(wallet, true)
+  import('../dev/solanaTestWallet').then(({ solanaTestWallet, solanaOnlyTestWallet }) => re…
+  wallet?.features['standard:disconnect']?.disconnect()
+
+apps/web/src/lib/soleUse.ts
+  locks .request(name, { ifAvailable: true }, (lock) => { if (!lock) return answer(null); r…
+  locksOf() ?.query()
+
+apps/web/src/lib/tokenVolumes.ts
+  Promise.allSettled(chains.map(read))
+  listeners.delete(l)
+  refreshVolumes()
+
+apps/web/src/lib/tokens.ts
+  client .readContract({ address: token, abi: erc20Abi, functionName: 'symbol' })
+  client.readContract({ address: token, abi: erc20Abi, functionName: 'name' })
+
+apps/web/src/lib/usernames.ts
+  const res = await fetch(`${server()}${path}`, { credentials: 'omit', referrerPolicy: 'no-…
+  listeners.delete(l)
+  look(list, chain, address)
+  readAll(chain)
+  readNames(chain).then(() => { if (gone) return; const ready = lists.get(chain)?.list.stat…
+
+apps/web/src/lib/walletSender.ts
+  accountsOf(p, 'eth_accounts')
+  accountsOf(p, 'eth_accounts')
+
+apps/web/src/lib/walletTx.ts
+  landed(client, hash, { wanted: () => true })
+
+apps/web/src/main.tsx
+  Promise.race([ document.fonts.load('450 16px "Inter Variable"'), new Promise((resolve) =>…
+
+apps/web/src/pages/CeremonyPage.tsx
+  copyText(step.hash).then(setCopied)
+  fetchStatus()
+  leaveQueue(ticketRef.current)
+  queuePosition(step.ticket)
+  run(step.ticket)
+  run(ticket)
+  start()
+
+apps/web/src/private/ahead.ts
+  mine.tx
+
+apps/web/src/private/bridgeOrders.ts
+  stateOf(orderId)
+
+apps/web/src/private/deposits.ts
+  early?.tx
+
+apps/web/src/private/gasLimit.ts
+  client.estimateGas({ account, ...call })
+
+apps/web/src/private/gasMoney.ts
+  Promise.all([ client.getBalance({ address: from }), client.getGasPrice(), ])
+
+apps/web/src/private/keyRootSession.ts
+  const id = slot(chainId, account);
+  const root = await crypto.subtle.decrypt( { name: 'AES-GCM', iv: fromB64(saved.iv), addit…
+  const saved = await get<CryptoKey>(SEAL_KEY_ID);
+  key = await sealKey();
+
+apps/web/src/private/listedSource.ts
+  fetchPoolList(url)
+
+apps/web/src/private/localPool.ts
+  Promise.all(scanner.passedOn().map((account) => withdrawals.remove(account)))
+  checkRoute(result.txHash, result.relayer.address, through)
+  client .readContract({ address: router, abi: moorRelayAbi, functionName: 'feeForwarder' })
+  client.getTransaction({ hash })
+  discoverTokens(patient, chain, pool.address)
+  discoverTokens(patient, chain, pool.address)
+  early.tx
+  keep()
+  keep()
+  keep()
+  lastSeen(storeOptions)
+  readToken(client, address)
+  refreshRegistry({ now: true })
+  scanner.sync()
+  store.saveHolds(holds)
+  withdrawals .add({ account: feeAccountAddress(forwarder, tx.terms), terms: tx.terms, forw…
+
+apps/web/src/private/lookOut.ts
+  scanner.incoming()
+
+apps/web/src/private/oneConfirmation.ts
+  client .simulateBlocks({ blocks: [{ calls: calls.map((call) => ({ account, ...call })) }]…
+  patient .getContractEvents({ ...{ address: what.pool, abi: moorPoolAbi, eventName: 'Nulli…
+  provider .request({ method: 'wallet_getCallsStatus', params: [id] }) .then((said) => { co…
+  provider .request({ method: 'wallet_getCapabilities', params: [account, [toHex(chainId)]]…
+
+apps/web/src/private/openScan.ts
+  IndexedDbStore.open(options)
+  const [state, mark, holds, leaves] = await Promise.all([ saved?.peek(), saved?.loadMark()…
+
+apps/web/src/private/payOnce.ts
+  handedOver.set(tx, until)
+
+apps/web/src/private/paymentSteps.ts
+  scanner.sync()
+  scanner.sync()
+  unpaid.all()
+  unpaid.remove(commitment)
+  unpaid.save(swap)
+
+apps/web/src/private/poolHistory.ts
+  history.readAhead()
+
+apps/web/src/private/scanSource.ts
+  headOf(main)
+  node.events(block, block)
+
+apps/web/src/private/selfSend.ts
+  options.onRefused()
+
+apps/web/src/private/solanaOrders.ts
+  bridge.stateOf(orderId)
+  usdOnSolana(mint)
+
+apps/web/src/private/solanaOwnSend.ts
+  Promise.allSettled(hashing.map(land))
+  land(close)
+  land(signed[i]!)
+
+apps/web/src/private/solanaPool.ts
+  counted.sync()
+  early.tx
+  lastSeen(storeOptions)
+  loadSolanaRelayers()
+  nameCoins()
+  post()
+  relay.job(last.id)
+  rpc.account(said.address)
+  store.saveHolds(new Map(kept))
+
+apps/web/src/private/solanaRelay.ts
+  answer.json()
+
+apps/web/src/relayers/JoinFlow.tsx
+  approve .run(async (s) => { await actions.approve(amount, s); return true; }, approvalSta…
+  reg .run(async (s) => { await actions.register(url, amount, s); return true; }) .then((ok…
+
+apps/web/src/relayers/StakeDialog.tsx
+  approve .run( async (s) => { await actions.approve(amount, s); return true; }, demo ? DEM…
+  main.run( (s) => (mode === 'stake' ? actions.stake(amount, s) : actions.requestUnstake(am…
+
+apps/web/src/relayers/UrlDialog.tsx
+  save.run((s) => actions.setUrl(url, s), demo ? DEMO_STAGES : undefined)
+
+apps/web/src/relayers/YourRelayer.tsx
+  cancel.run((s) => actions.cancelUnstake(s), stages)
+  withdraw.run((s) => actions.withdraw(s), stages)
+
+apps/web/src/relayers/hooks.ts
+  probe(target).then((doc) => { if (latest.current !== target) return; setResult({ url: tar…
+  probe(url).then( (doc) => live && setRead({ url, read: doc ? { kind: 'ok', doc } : { kind…
+  refresh()
+  refresh()
+
+apps/web/src/relayers/parts.tsx
+  copyText(url).then((ok) => ok && flash('yes', 1400))
+
+apps/web/src/relayers/useRelayers.ts
+  const url = await rpcFor(config.chain, settings.rpc || undefined);
+  read()
+  read()
+
+apps/web/src/swap/FinishUnpaid.tsx
+  const terms = local.relayFor(drawRelay(relay));
+  pay()
+  syncLocal()
+
+apps/web/src/swap/OpenOrders.tsx
+  act(o, kind)
+  syncLocal()
+
+apps/web/src/swap/PrivatePanel.tsx
+  import('../private/localPool')
+
+apps/web/src/swap/PrivateSwap.tsx
+  syncLocal()
+
+apps/web/src/swap/UnpaidSwaps.tsx
+  drop(swap)
+  pay(swap)
+  syncLocal()
+
+apps/web/src/swap/WaitingList.tsx
+  copyText(w.details).then((ok) => ok ? notify('Withdrawal details copied.') : notify('Your…
+  finish(w)
+
+apps/web/src/swap/inlineRun.ts
+  busyWith(whole)
+
+apps/web/src/swap/recipient.ts
+  untilAnswered(() => latest.current(), { wanted: () => live })
+
+apps/web/src/swap/usePoolRead.ts
+  ask(localPool)
+  look()
+  look()
+
+apps/web/src/swap/useUnpaidSwaps.ts
+  ask()
+  listeners.delete(listener)
+
+apps/web/src/vote/LockDialog.tsx
+  approve .run(async (s) => { await actions.approve(amount, s); return true; }, approvalSta…
+  main.run((s) => mode === 'lock' ? actions.lock(amount, s) : actions.unlock(token.address,…
+
+apps/web/src/vote/ProposalDetail.tsx
+  exec.run((s) => actions.execute(p, s))
+
+apps/web/src/vote/ProposeFlow.tsx
+  checkImplementation()
+  codeCheck(getAddress(a))
+  send()
+
+apps/web/src/vote/VoteDialog.tsx
+  tx.run( (s) => actions.vote(proposal.id, choice, words, s), demo ? DEMO_STAGES : undefine…
+
+apps/web/src/vote/useGovernance.ts
+  const url = await govRpc(config, settings.rpc);
+  read()
+  read()
+
+packages/shielded/src/follow-up.ts
+  await scanner.sync();
+
+packages/shielded/src/list-reader.ts
+  rooting
+
+packages/shielded/src/list-statement.ts
+  const message = listStatement(list);
+
+packages/shielded/src/listed.ts
+  leavesAt(end)
+  list()
+
+packages/shielded/src/note-finder-worker.ts
+  kernel
+
+packages/shielded/src/note-finder.ts
+  clearTimeout(idle);
+  loadKernel()
+
+packages/shielded/src/pool-events.ts
+  next
+
+packages/shielded/src/proof-worker.ts
+  const made = await (await start()).prove(readWitness(witness), zkey, given.checkWanted);
+  file
+  for (;;) { const { done, value } = await reader.read(); if (done) return at === place.len…
+  load(file)
+  reader.cancel()
+  start()
+  team?.then((team) => team.dismiss())
+
+packages/shielded/src/read-ahead.ts
+  loaded
+  loaded
+  run
+  source.leafCount(block)
+
+packages/shielded/src/relayer.ts
+  const url = endpoint(relayer.url, '/health', this.options.allowHttp);
+  return (await ask(increase)) === true;
+  return (await response.json()) as unknown;
+  return await this.options.pool.isSpent(tx.nullifiers);
+  this.post(relayer, version)
+  this.status(relayer, ack.id)
+
+packages/shielded/src/rpc.ts
+  along
+  asked.reserves
+
+packages/shielded/src/save-client.ts
+  let last = await memory.loadSaved();
+
+packages/shielded/src/save.ts
+  const head = sealed.slice(0, 1 + NONCE_BYTES);
+
+packages/shielded/src/scanner.ts
+  first
+  known
+  list.saved?.()
+  list.source.newest()
+  page
+  page
+  run
+  source.leavesNow?.()
+  this.options.source.leafCount?.(block)
+  this.readWhole(this.whole, last)
+  this.reload()
+  this.reload()
+
+packages/shielded/src/side-db.ts
+  this.opening
+
+packages/shielded/src/solana/source.ts
+  Promise.allSettled(part.map((s) => node.transaction(s)))
+  kept?.(leaves(), Number(queued), isNeeded)
+  mark()
+  marks .saveMark({ newest: at, slot: last?.slot ?? base.slot, leaves: endOf(last) ?? base.…
+  marks?.loadMark()
+
+packages/shielded/src/solana/submit.ts
+  rpc.blockHeight()
+  rpc.send(transaction)
+  rpc.statuses([signature])
+
+packages/shielded/src/withdrawal-log.ts
+  this.all()
+
+packages/shielded/src/witness.ts
+  confirm(told, others, true).then(() => { if (refused.size > 0) onRefused?.(); })
+  within(witness(asked), patience)

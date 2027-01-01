@@ -18,12 +18,11 @@ let inflight: Promise<void> | null = null;
 const listeners = new Set<() => void>();
 
 function refresh() {
-  inflight ??= readCharts(chartRequests(STEPS + 1, '15m', 900)).then((charts) => {
-    const whole = Object.keys(charts).length > 0;
+  inflight ??= readCharts(chartRequests(STEPS + 1, '15m', 900)).then(({ charts, isWhole }) => {
     state = {
       charts: { ...state.charts, ...charts },
       settled: true,
-      readAt: Date.now() - (whole ? 0 : TTL_MS - RETRY_MS),
+      readAt: Date.now() - (isWhole ? 0 : TTL_MS - RETRY_MS),
     };
     inflight = null;
     listeners.forEach((l) => l());

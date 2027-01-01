@@ -6,8 +6,10 @@ import {
   type WaitForTransactionReceiptParameters,
 } from 'viem';
 
-import { untilAnswered } from './keepAsking';
+import { keepAsking, untilAnswered } from './keepAsking';
 
+/** How long to look for the receipt of something that is on chain already. */
+const RECEIPT_MS = 10_000;
 /** When a wait is long enough to say something about it. */
 const SLOW_MS = 30_000;
 
@@ -51,4 +53,19 @@ export async function landed(
   } finally {
     clearTimeout(slow);
   }
+}
+
+/**
+ * The receipt of a transaction somebody else saw land. The node asked here can be a block behind or miss a question, so
+ * it is asked for a while; null when it still cannot say.
+ */
+export function receiptOf(
+  client: Pick<PublicClient, 'getTransactionReceipt'>,
+  hash: Hex,
+): Promise<TransactionReceipt | null> {
+  const until = Date.now() + RECEIPT_MS;
+  return keepAsking(() => client.getTransactionReceipt({ hash }), {
+    wanted: () => Date.now() < until,
+    waits: [500, 1_000, 2_000],
+  });
 }

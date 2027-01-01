@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { waitingEntryId } from './activityFacts';
 import { keepPage } from './busy';
 import { scannedPast, untilRead, waitIsLong, waitText } from './catchUp';
+import { keepAsking } from './keepAsking';
 import { LOCAL_CHAIN } from './localChain';
 import { SOLANA_CHAIN, SOLANA_MAINNET } from './solanaChain';
 import { useSession, type ActivityFacts, type NewActivity } from './session';
@@ -131,8 +132,14 @@ export function useLocalAction() {
     refreshBalance();
     // The last transaction's facts; a missing receipt only leaves the block and gas out.
     const receipt = await localPool.receipt(result.txHash).catch(() => null);
-    const landed = receipt?.block ?? (await localPool.head().catch(() => undefined));
-    if (landed !== undefined && !localPool.isCounted(landed)) {
+    const sent = sentFacts(localPool.chain, result, receipt);
+    if (entry && !('engine' in entry)) noteEntry(localPool.chain, entry, sent, result);
+    // Without a block nothing tells that the scan has yet to reach it, and the balance would pass for up to date.
+    const landed =
+      receipt?.block ??
+      (await keepAsking(() => localPool.head(), { wanted: () => !localPool.isClosed() }));
+    if (landed === null) return read();
+    if (!localPool.isCounted(landed)) {
       const deposited = entry && 'kind' in entry && entry.kind === 'Deposit';
       expectArrival({
         chain: localPool.chain,
@@ -147,9 +154,7 @@ export function useLocalAction() {
     const scanned = scannedPast(localPool, sync, landed);
     // Nothing waits on this: the action is done, and the balance catches up on its own.
     scanned.then(read, read);
-    if (!entry) return;
-    const sent = sentFacts(localPool.chain, result, receipt);
-    if (!('engine' in entry)) return noteEntry(localPool.chain, entry, sent, result);
+    if (!entry || !('engine' in entry)) return;
     const { engine, facts, fallback } = entry;
     scanned
       .then(() => {

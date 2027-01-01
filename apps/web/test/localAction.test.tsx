@@ -1,5 +1,5 @@
 import { act, renderHook } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { isBehind } from '../src/lib/catchUp';
 import { useLocalAction } from '../src/lib/localAction';
@@ -55,6 +55,60 @@ describe('the balance after an action', () => {
     expect([isBehind('robinhood'), isBehind('base')]).toEqual([true, false]);
     scanned = true;
     await vi.waitFor(() => expect(isBehind('robinhood')).toBe(false), { timeout: 3_000 });
+  });
+});
+
+describe('an action that went through while no node answers', () => {
+  const done = { txHash: '0xd1', relayer: null, sender: '0xaa' } as never;
+  const noNode = () => Promise.reject(new Error('No node answered.'));
+  const head = vi.fn<() => Promise<number>>();
+  const at = { scanned: 0 };
+  const pool = {
+    ...{ chain: 'robinhood', receipt: noNode, head, isClosed: () => false },
+    isCounted: (block: number) => at.scanned >= block,
+    hasScanned: (block: number) => at.scanned >= block,
+  };
+  beforeEach(() => {
+    vi.useFakeTimers();
+    at.scanned = 0;
+    head.mockReset().mockImplementationOnce(noNode).mockResolvedValue(9);
+    Object.assign(session, { localPool: pool });
+  });
+  afterEach(() => vi.useRealTimers());
+  const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+  it('still says what is on its way, and counts the balance as behind until it is in', async () => {
+    const { result } = renderHook(() => useLocalAction());
+    const entry = { scope: 'public', kind: 'Deposit', amount: '+1 ETH' } as NewActivity;
+    await act(() => result.current.run(() => Promise.resolve(done), entry));
+    await wait(0);
+    // The history does not wait for the network.
+    expect(session.record).toHaveBeenCalledTimes(1);
+    expect(isBehind('robinhood')).toBe(true);
+    await wait(2_000);
+    expect(session.expectArrival).toHaveBeenCalledWith({
+      ...{ chain: 'robinhood', hash: '0xd1', block: 9, amount: '1 ETH' },
+    });
+    expect(isBehind('robinhood')).toBe(true);
+    at.scanned = 9;
+    await wait(5_000);
+    expect(isBehind('robinhood')).toBe(false);
+    expect(session.record).toHaveBeenCalledTimes(1);
+  });
+
+  it('is told once in the history, by the entry its own scan makes', async () => {
+    const { result } = renderHook(() => useLocalAction());
+    const entry = {
+      engine: () => (at.scanned >= 9 ? 'swap-1' : undefined),
+      facts: {},
+      fallback: { kind: 'Swap' },
+    };
+    await act(() => result.current.run(() => Promise.resolve(done), entry as never));
+    await wait(2_000);
+    at.scanned = 9;
+    await wait(5_000);
+    expect(session.record).not.toHaveBeenCalled();
+    expect(session.annotate.mock.calls[0]!.slice(0, 2)).toEqual(['robinhood', 'swap-1']);
   });
 });
 

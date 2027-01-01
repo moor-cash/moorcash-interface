@@ -55,6 +55,7 @@ import {
 import { NO_ROUTE, TOO_LARGE, priceOf } from '../lib/market';
 import { solanaTokenPrice } from '../lib/prices';
 import { silentLine, unanswered, untilAnswered } from '../lib/keepAsking';
+import { receiptOf } from '../lib/landed';
 import { nodes } from '../lib/nodes';
 import { matchWalletChain, nodesOf, type Eip1193 } from '../lib/onchain';
 import type { PoolChain } from '../lib/poolChains';
@@ -640,10 +641,9 @@ export async function openLocalPool(
   // From here on each scan reads a few new blocks.
   history.source.forget();
   const forwarder = await readForwarder;
-  const withdrawals = await WithdrawalLog.open(storeOptions);
-  const paidNames = await PaidNames.open(storeOptions);
-  // The balance opens without it all the same.
-  const unpaid = await UnpaidSwaps.open(storeOptions).catch(() => null);
+  const withdrawals = new WithdrawalLog(storeOptions);
+  const paidNames = new PaidNames(storeOptions);
+  const unpaid = new UnpaidSwaps(storeOptions);
 
   const builder = new TransactionBuilder({
     keys,
@@ -1060,8 +1060,8 @@ export async function openLocalPool(
   const leftBehind = async (hash: Hex, terms: FeeTerms): Promise<Address | undefined> => {
     if (!forwarder) return undefined;
     const account = feeAccountAddress(forwarder, terms);
-    // A failed read is no answer; the next time the balance opens asks again.
-    const receipt = await client.getTransactionReceipt({ hash }).catch(() => null);
+    const receipt = await receiptOf(client, hash);
+    // Nobody can say; the list of waiting withdrawals asks again.
     if (!receipt) return undefined;
     const passedOn = parseEventLogs({
       abi: moorRelayFeesAbi,
@@ -1278,7 +1278,7 @@ export async function openLocalPool(
           await walletPays(way, LEAST_GAS.payment);
         },
         callFromWallet,
-        confirmed: (hash) => client.getTransactionReceipt({ hash }),
+        confirmed: (hash) => receiptOf(client, hash),
         isClosed: () => closed,
       })
     : null;
@@ -1724,7 +1724,7 @@ export async function openLocalPool(
       store.close();
       withdrawals.close();
       paidNames.close();
-      unpaid?.close();
+      unpaid.close();
     },
   };
 }

@@ -139,8 +139,10 @@ export function parseCharts(bodies: ChartBody[]): PriceHistory {
   return out;
 }
 
-/** Reads the requests side by side; one that fails only leaves its coins out. */
-export async function readCharts(urls: string[]): Promise<PriceHistory> {
+/** Reads the requests side by side; one that fails leaves its coins out, and `isWhole` is false then. */
+export async function readCharts(
+  urls: string[],
+): Promise<{ charts: PriceHistory; isWhole: boolean }> {
   const answers = await Promise.allSettled(
     urls.map(async (url) => {
       const res = await fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer' });
@@ -148,7 +150,9 @@ export async function readCharts(urls: string[]): Promise<PriceHistory> {
       return (await res.json()) as ChartBody;
     }),
   );
-  return parseCharts(answers.flatMap((a) => (a.status === 'fulfilled' ? [a.value] : [])));
+  const bodies = answers.flatMap((a) => (a.status === 'fulfilled' ? [a.value] : []));
+  const charts = parseCharts(bodies);
+  return { charts, isWhole: bodies.length === urls.length && Object.keys(charts).length > 0 };
 }
 
 /** Reads the range's prices once, however many charts ask. */
@@ -156,8 +160,11 @@ export function loadPriceHistory(range: Range): Promise<void> {
   let run = inflight.get(range);
   if (!run) {
     run = (async () => {
-      const data = await readCharts(chartUrls(range));
-      publish(range, { at: Date.now(), data: Object.keys(data).length ? data : null });
+      const { charts, isWhole } = await readCharts(chartUrls(range));
+      const data = Object.keys(charts).length ? charts : null;
+      // With coins missing it goes stale as soon as a failed read does.
+      const age = data && !isWhole ? Math.max(0, TTL[range] - RETRY_MS) : 0;
+      publish(range, { at: Date.now() - age, data });
     })().finally(() => inflight.delete(range));
     inflight.set(range, run);
   }
