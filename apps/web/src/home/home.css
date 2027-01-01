@@ -400,6 +400,7 @@
 }
 .home-footer__bar > .home-wrap {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 4px 16px;
@@ -413,7 +414,7 @@
 .home-footer__bar a::after {
   content: '';
   position: absolute;
-  inset: -11px -8px;
+  inset: -13px -8px;
 }
 /* Shared bits: a white pill, a soft chip, a solid badge. */
 
@@ -549,11 +550,7 @@
 
 @media (max-width: 640px) {
   .home-footer__bar {
-    margin-top: 48px;
-  }
-  .home-footer__bar > .home-wrap {
-    flex-direction: column;
-    align-items: flex-start;
+    margin-top: 32px;
   }
 }
 
