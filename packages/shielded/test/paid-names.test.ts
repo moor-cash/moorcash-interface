@@ -12,20 +12,20 @@ describe('the usernames paid', () => {
   it('are kept through a reload and from two tabs, for the same account only', async () => {
     const indexedDB = new IDBFactory();
     const options = { keys, pool: POOL, indexedDB };
-    const [names, tab] = [await PaidNames.open(options), await PaidNames.open(options)];
+    const [names, tab] = [new PaidNames(options), new PaidNames(options)];
     expect(await names.load()).toEqual([]);
     await Promise.all([names.save(linh), tab.save(minh)]);
     await names.save({ ...linh, time: 3 });
     names.close();
-    expect(await (await PaidNames.open(options)).load()).toEqual([{ ...linh, time: 3 }, minh]);
+    expect(await new PaidNames(options).load()).toEqual([{ ...linh, time: 3 }, minh]);
     const other = deriveShieldedKeys(new Uint8Array(64).fill(2), chain);
-    expect(await (await PaidNames.open({ ...options, keys: other })).load()).toEqual([]);
+    expect(await new PaidNames({ ...options, keys: other }).load()).toEqual([]);
   });
 
   it('outlive the scan, which is deleted whenever it is out of step', async () => {
     const options = { keys, pool: POOL, indexedDB: new IDBFactory() };
     (await IndexedDbStore.open(options)).close();
-    const names = await PaidNames.open(options);
+    const names = new PaidNames(options);
     await names.save(linh);
     await IndexedDbStore.delete(options);
     expect(await names.load()).toEqual([linh]);

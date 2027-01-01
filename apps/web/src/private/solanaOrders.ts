@@ -35,7 +35,7 @@ import {
   toHex,
   zeroAddress,
 } from 'viem';
-import type { Address, Hex, PublicClient } from 'viem';
+import type { Address, Hex, PublicClient, TransactionReceipt } from 'viem';
 
 import { BIG_LOSS, SOLANA_LISTED, bridgeQuote, type BridgeToken } from '../lib/bridge';
 import { unanswered } from '../lib/keepAsking';
@@ -234,7 +234,8 @@ export function solanaOrdering<Wallet>({
     account: Address;
     send: (call: { to: Address; data: Hex }, what: string, progress: Progress) => Promise<Hex>;
   };
-  confirmed: (hash: Hex) => ReturnType<PublicClient['getTransactionReceipt']>;
+  /** The receipt of a transaction that landed; null while no node can say. */
+  confirmed: (hash: Hex) => Promise<TransactionReceipt | null>;
   isClosed: () => boolean;
 }) {
   const settled = settledOrders(keys);
@@ -394,7 +395,7 @@ export function solanaOrdering<Wallet>({
 
   /** Its order at the bridge, from the withdrawal's own transaction where that placed it. */
   const placedId = async (t: Ours): Promise<Hex | null> => {
-    const receipt = t.transactionHash && (await confirmed(t.transactionHash).catch(() => null));
+    const receipt = t.transactionHash && (await confirmed(t.transactionHash));
     const own = receipt && orderIn(receipt.logs, t.account);
     if (own) return own.orderId;
     const id = await read.readContract({
@@ -536,7 +537,7 @@ export function solanaOrdering<Wallet>({
       });
       const terms = tx.solanaOrder!.terms;
       const account = solanaOrderAddress(orders, terms);
-      const receipt = await confirmed(done.txHash as Hex).catch(() => null);
+      const receipt = await confirmed(done.txHash as Hex);
       const order = receipt && orderIn(receipt.logs, account);
       const waiting = account;
       if (receipt && !order) return { ...done, bought: 0, state: 'waiting', waiting };

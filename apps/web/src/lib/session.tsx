@@ -740,18 +740,17 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   /** Withdrawals that left the pool and never got to their wallet: said once, Withdraw has the rest. */
   const tellWaiting = useCallback(
     (pool: LocalPool) =>
-      pool
-        .waitingWithdrawals()
-        .then((list) => {
+      keepAsking(() => pool.waitingWithdrawals(), { wanted: () => !pool.isClosed() }).then(
+        (list) => {
+          if (!list) return;
           const told = toldWaiting.current.get(pool) ?? new Set();
           toldWaiting.current.set(pool, new Set([...told, ...list.map(({ id }) => id)]));
           if (list.some(({ id }) => !told.has(id)))
             notify(
               `A withdrawal on ${chainOf(pool.chain).name} hasn’t reached its wallet. Open Withdraw to finish it.`,
             );
-        })
-        // Withdraw reads them again when it opens.
-        .catch(() => undefined),
+        },
+      ),
     [notify],
   );
 
@@ -1027,20 +1026,18 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           showLocal(pool);
           void readPaidNames(pool).catch(() => undefined);
           // Opened right after a deposit, the scan stops short of it: read on until this moment is in.
-          void pool
-            .head()
-            .then((head) =>
-              scannedPast(
-                pool,
-                async () => {
-                  const found = await pool.sync();
-                  if (found > 0 || pool.hasScanned(head)) showLocal(pool);
-                  return found;
-                },
-                head,
-              ),
-            )
-            .catch(() => undefined);
+          const readUpToNow = async () => {
+            const head = await keepAsking(() => pool.head(), { wanted: () => !pool.isClosed() });
+            if (head === null) return;
+            const sync = async () => {
+              const found = await pool.sync();
+              if (found > 0 || pool.hasScanned(head)) showLocal(pool);
+              return found;
+            };
+            await scannedPast(pool, sync, head);
+          };
+          // It is given up only after minutes, and the regular scan goes on all the same.
+          void readUpToNow().catch(() => undefined);
           void tellWaiting(pool);
         })().finally(() => {
           settled = true;

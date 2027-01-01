@@ -27,12 +27,12 @@ const withdrawal = (index: number): LoggedWithdrawal => ({
 describe('withdrawal log', () => {
   it('gives back exactly the terms it was given, after a reload and for the same account only', async () => {
     const indexedDB = new IDBFactory();
-    const log = await WithdrawalLog.open({ keys: alice, pool: POOL, indexedDB });
+    const log = new WithdrawalLog({ keys: alice, pool: POOL, indexedDB });
     await log.add(withdrawal(1));
     log.close();
-    const again = await WithdrawalLog.open({ keys: alice, pool: POOL, indexedDB });
+    const again = new WithdrawalLog({ keys: alice, pool: POOL, indexedDB });
     expect(await again.all()).toEqual([withdrawal(1)]);
-    const other = await WithdrawalLog.open({ keys: bob, pool: POOL, indexedDB });
+    const other = new WithdrawalLog({ keys: bob, pool: POOL, indexedDB });
     expect(await other.all()).toEqual([]);
   });
 
@@ -40,14 +40,14 @@ describe('withdrawal log', () => {
     const indexedDB = new IDBFactory();
     const options = { keys: alice, pool: POOL, indexedDB };
     (await IndexedDbStore.open(options)).close();
-    const log = await WithdrawalLog.open(options);
+    const log = new WithdrawalLog(options);
     await log.add(withdrawal(1));
     await IndexedDbStore.delete(options);
     expect(await log.all()).toHaveLength(1);
   });
 
   it('reports what waits, ignores dust, and drops a record only once the pool refuses it', async () => {
-    const log = await WithdrawalLog.open({
+    const log = new WithdrawalLog({
       keys: alice,
       pool: POOL,
       indexedDB: new IDBFactory(),
@@ -69,7 +69,7 @@ describe('withdrawal log', () => {
   });
 
   it('keeps every record when the balance cannot be read', async () => {
-    const log = await WithdrawalLog.open({
+    const log = new WithdrawalLog({
       keys: alice,
       pool: POOL,
       indexedDB: new IDBFactory(),

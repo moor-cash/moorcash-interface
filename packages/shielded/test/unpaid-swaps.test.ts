@@ -22,23 +22,23 @@ const sending = { nullifiers: [5n, 6n], deadline: 2_000n };
 describe('the swaps that still owe someone', () => {
   it('are kept through a reload and from two tabs, for the same account only', async () => {
     const options = { keys, pool: POOL, indexedDB: new IDBFactory() };
-    const [swaps, tab] = [await UnpaidSwaps.open(options), await UnpaidSwaps.open(options)];
+    const [swaps, tab] = [new UnpaidSwaps(options), new UnpaidSwaps(options)];
     expect(await swaps.all()).toEqual([]);
     await Promise.all([swaps.save(swap(1n)), tab.save(swap(2n))]);
     await swaps.save({ ...swap(1n), fee, sending });
     swaps.close();
-    const again = await UnpaidSwaps.open(options);
+    const again = new UnpaidSwaps(options);
     expect(await again.all()).toEqual([{ ...swap(1n), fee, sending }, swap(2n)]);
     await again.remove(2n);
     expect(await tab.all()).toEqual([{ ...swap(1n), fee, sending }]);
     const other = deriveShieldedKeys(new Uint8Array(64).fill(2), chain);
-    expect(await (await UnpaidSwaps.open({ ...options, keys: other })).all()).toEqual([]);
+    expect(await new UnpaidSwaps({ ...options, keys: other }).all()).toEqual([]);
   });
 
   it('outlive the scan, which is deleted whenever it is out of step', async () => {
     const options = { keys, pool: POOL, indexedDB: new IDBFactory() };
     (await IndexedDbStore.open(options)).close();
-    const swaps = await UnpaidSwaps.open(options);
+    const swaps = new UnpaidSwaps(options);
     await swaps.save(swap(1n));
     await IndexedDbStore.delete(options);
     expect(await swaps.all()).toEqual([swap(1n)]);
@@ -47,7 +47,7 @@ describe('the swaps that still owe someone', () => {
   it('say nothing to someone who reads the disk', async () => {
     const indexedDB = new IDBFactory();
     const options = { keys, pool: POOL, indexedDB };
-    await (await UnpaidSwaps.open(options)).save(swap(0xabcdefn));
+    await new UnpaidSwaps(options).save(swap(0xabcdefn));
     const [{ name }] = (await indexedDB.databases()) as [{ name: string }];
     const db = await request(indexedDB.open(name));
     const [table] = [...db.objectStoreNames];
@@ -60,7 +60,7 @@ describe('the swaps that still owe someone', () => {
   it('start over when what was saved cannot be read', async () => {
     const indexedDB = new IDBFactory();
     const options = { keys, pool: POOL, indexedDB };
-    const swaps = await UnpaidSwaps.open(options);
+    const swaps = new UnpaidSwaps(options);
     await swaps.save(swap(1n));
     const db = await request(indexedDB.open(databaseName(storeKey(options), 'unpaid-swaps')));
     const tx = db.transaction('unpaid-swaps', 'readwrite');

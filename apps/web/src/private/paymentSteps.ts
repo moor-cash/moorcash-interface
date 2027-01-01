@@ -130,8 +130,8 @@ export function paymentSteps<Wallet>({
   /** The wallet connected now, for a press of its own. */
   payingNow: () => Wallet;
   isClosed: () => boolean;
-  /** Null where the browser keeps nothing: what a swap still owes is then known to this page alone. */
-  unpaid: Pick<UnpaidSwaps, 'all' | 'save' | 'remove'> | null;
+  /** Where the browser keeps nothing it fails: what a swap still owes is then known to this page alone. */
+  unpaid: Pick<UnpaidSwaps, 'all' | 'save' | 'remove'>;
   tokenOf: (address: Address) => LocalToken | null;
   decimalsOf: (token: LocalToken) => number;
 }) {
@@ -170,7 +170,7 @@ export function paymentSteps<Wallet>({
   /** What the browser did not take. */
   const unkept = new Map<bigint, UnpaidSwap>();
   const write = async (swap: UnpaidSwap) => {
-    const isKept = await unpaid?.save(swap).then(
+    const isKept = await unpaid.save(swap).then(
       () => true,
       () => false,
     );
@@ -185,10 +185,10 @@ export function paymentSteps<Wallet>({
   };
   const forget = async (commitment: bigint) => {
     unkept.delete(commitment);
-    await unpaid?.remove(commitment).catch(() => undefined);
+    await unpaid.remove(commitment).catch(() => undefined);
   };
   const kept = async () => {
-    const saved = (await unpaid?.all().catch(() => [])) ?? [];
+    const saved = await unpaid.all().catch(() => []);
     return [...saved.filter((s) => !unkept.has(s.commitment)), ...unkept.values()];
   };
 
@@ -466,7 +466,9 @@ export function paymentSteps<Wallet>({
    */
   const unpaidSwaps = async (): Promise<LocalUnpaid[]> => {
     const rows: LocalUnpaid[] = [];
-    for (const swap of await kept()) {
+    // A list that cannot be read is no empty one, so whoever asked has to ask again. What only this page knows shows
+    // all the same.
+    for (const swap of unkept.size > 0 ? await kept() : await unpaid.all()) {
       if (await isTaken(lockOf(swap.commitment))) continue;
       const owed = recordOf(swap) ? stillOwed(swap) : null;
       if (owed ? owed.length === 0 : await neverCame(swap)) await forget(swap.commitment);

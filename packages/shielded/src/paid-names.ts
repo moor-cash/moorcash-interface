@@ -1,12 +1,5 @@
-import {
-  StoreError,
-  databaseName,
-  openRecord,
-  request,
-  sealRecord,
-  storeKey,
-  transactionDone,
-} from './store-idb';
+import { SideDb } from './side-db';
+import { openRecord, request, sealRecord } from './store-idb';
 import type { IndexedDbStoreOptions } from './store-idb';
 
 /** A username as it was when its address was last paid. */
@@ -17,7 +10,6 @@ export interface PaidName {
   time: number;
 }
 
-const VERSION = 1;
 const STORE = 'paid-names';
 const LIST = 'list';
 
@@ -29,20 +21,10 @@ const decoder = new TextDecoder();
  * have a database of their own: the scan's is deleted whenever it is out of step. Sealed under the same key.
  */
 export class PaidNames {
-  private constructor(
-    private readonly db: IDBDatabase,
-    private readonly key: Uint8Array,
-  ) {
-    db.onversionchange = () => db.close();
-  }
+  private readonly db: SideDb;
 
-  static async open(options: IndexedDbStoreOptions): Promise<PaidNames> {
-    const factory = options.indexedDB ?? globalThis.indexedDB;
-    if (!factory) throw new StoreError('IndexedDB is not available here');
-    const key = storeKey(options);
-    const opening = factory.open(databaseName(key, STORE), VERSION);
-    opening.onupgradeneeded = () => opening.result.createObjectStore(STORE);
-    return new PaidNames(await request(opening), key);
+  constructor(options: IndexedDbStoreOptions) {
+    this.db = new SideDb(options, STORE);
   }
 
   close(): void {
@@ -50,23 +32,24 @@ export class PaidNames {
   }
 
   /** Newest first. */
-  async load(): Promise<PaidName[]> {
-    const store = this.db.transaction(STORE, 'readonly').objectStore(STORE);
-    return this.read(await request<unknown>(store.get(LIST)));
+  load(): Promise<PaidName[]> {
+    return this.db.run('readonly', async (table, key) =>
+      read(key, await request<unknown>(table.get(LIST))),
+    );
   }
 
   /** Read and written in one transaction, so two tabs paying at once both keep theirs. */
-  async save(paid: PaidName): Promise<void> {
-    const tx = this.db.transaction(STORE, 'readwrite');
-    const store = tx.objectStore(STORE);
-    const saved = this.read(await request<unknown>(store.get(LIST)));
-    const next = [paid, ...saved.filter((p) => p.address !== paid.address || p.name !== paid.name)];
-    store.put(sealRecord(this.key, STORE, LIST, encoder.encode(JSON.stringify(next))), LIST);
-    await transactionDone(tx);
+  save(paid: PaidName): Promise<void> {
+    return this.db.run('readwrite', async (table, key) => {
+      const saved = read(key, await request<unknown>(table.get(LIST)));
+      const isOther = (p: PaidName) => p.address !== paid.address || p.name !== paid.name;
+      const next = encoder.encode(JSON.stringify([paid, ...saved.filter(isOther)]));
+      table.put(sealRecord(key, STORE, LIST, next), LIST);
+    });
   }
+}
 
-  private read(record: unknown): PaidName[] {
-    if (record === undefined) return [];
-    return JSON.parse(decoder.decode(openRecord(this.key, STORE, LIST, record))) as PaidName[];
-  }
+function read(key: Uint8Array, record: unknown): PaidName[] {
+  if (record === undefined) return [];
+  return JSON.parse(decoder.decode(openRecord(key, STORE, LIST, record))) as PaidName[];
 }

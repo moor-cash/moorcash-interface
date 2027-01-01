@@ -1,14 +1,7 @@
 import type { Address, Hex } from 'viem';
 
-import {
-  StoreError,
-  databaseName,
-  openRecord,
-  request,
-  sealRecord,
-  storeKey,
-  transactionDone,
-} from './store-idb';
+import { SideDb } from './side-db';
+import { openRecord, request, sealRecord } from './store-idb';
 import type { IndexedDbStoreOptions } from './store-idb';
 import type { OpenWithdrawal } from './withdrawal-memo';
 
@@ -18,7 +11,6 @@ export interface LoggedWithdrawal extends OpenWithdrawal {
   deadline: bigint;
 }
 
-const VERSION = 1;
 const STORE = 'withdrawals';
 /** Time after the deadline for a last block to reach the node, before a record is let go. */
 const GRACE_SECONDS = 600n;
@@ -33,20 +25,10 @@ const decoder = new TextDecoder();
  * once. A database of its own, because the scan's is deleted whenever it is out of step. Sealed under the same key.
  */
 export class WithdrawalLog {
-  private constructor(
-    private readonly db: IDBDatabase,
-    private readonly key: Uint8Array,
-  ) {
-    db.onversionchange = () => db.close();
-  }
+  private readonly db: SideDb;
 
-  static async open(options: IndexedDbStoreOptions): Promise<WithdrawalLog> {
-    const factory = options.indexedDB ?? globalThis.indexedDB;
-    if (!factory) throw new StoreError('IndexedDB is not available here');
-    const key = storeKey(options);
-    const opening = factory.open(databaseName(key, 'withdrawals'), VERSION);
-    opening.onupgradeneeded = () => opening.result.createObjectStore(STORE);
-    return new WithdrawalLog(await request(opening), key);
+  constructor(options: IndexedDbStoreOptions) {
+    this.db = new SideDb(options, STORE);
   }
 
   close(): void {
@@ -59,26 +41,25 @@ export class WithdrawalLog {
     const plaintext = encoder.encode(
       JSON.stringify(withdrawal, (_, v: unknown) => (typeof v === 'bigint' ? v.toString() : v)),
     );
-    const tx = this.db.transaction(STORE, 'readwrite', { durability: 'strict' });
-    tx.objectStore(STORE).put(sealRecord(this.key, STORE, id, plaintext), id);
-    await transactionDone(tx);
+    await this.db.run('readwrite', (table, key) => {
+      table.put(sealRecord(key, STORE, id, plaintext), id);
+    });
   }
 
-  async all(): Promise<LoggedWithdrawal[]> {
-    const store = this.db.transaction(STORE, 'readonly').objectStore(STORE);
-    const [ids, records] = await Promise.all([
-      request(store.getAllKeys()),
-      request<unknown[]>(store.getAll()),
-    ]);
-    return records.map((record, i) =>
-      decode(openRecord(this.key, STORE, ids[i] as string, record)),
-    );
+  all(): Promise<LoggedWithdrawal[]> {
+    return this.db.run('readonly', async (table, key) => {
+      const [ids, records] = await Promise.all([
+        request(table.getAllKeys()),
+        request<unknown[]>(table.getAll()),
+      ]);
+      return records.map((record, i) => decode(openRecord(key, STORE, ids[i] as string, record)));
+    });
   }
 
   async remove(account: Address): Promise<void> {
-    const tx = this.db.transaction(STORE, 'readwrite');
-    tx.objectStore(STORE).delete(account.toLowerCase());
-    await transactionDone(tx);
+    await this.db.run('readwrite', (table) => {
+      table.delete(account.toLowerCase());
+    });
   }
 
   /**

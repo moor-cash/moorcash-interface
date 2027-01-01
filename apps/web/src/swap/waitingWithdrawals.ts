@@ -1,36 +1,19 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 
 import { useSession } from '../lib/session';
 import type { LocalPool, WaitingWithdrawal } from '../private/localPool';
+import { usePoolRead } from './usePoolRead';
 
-type Found = { pool: LocalPool; list: WaitingWithdrawal[] };
-
-/** Null when the read fails: the terms are on chain, so the next look finds them. */
-const read = (pool: LocalPool): Promise<Found | null> =>
-  pool.waitingWithdrawals().then(
-    (list) => ({ pool, list }),
-    () => null,
-  );
+const read = (pool: LocalPool) => pool.waitingWithdrawals();
 
 /** The withdrawals a relayer left at their one-time address; `refresh` reads them again. */
 export function useWaitingWithdrawals() {
-  const { localPool, privateByChain } = useSession();
-  // New after every scan, which can find a withdrawal this browser never saved.
-  const scanned = localPool && privateByChain[localPool.chain];
-  const [found, setFound] = useState<Found | null>(null);
-  useEffect(() => {
-    if (!localPool) return;
-    let stale = false;
-    void read(localPool).then((next) => {
-      if (next && !stale) setFound(next);
-    });
-    return () => {
-      stale = true;
-    };
-  }, [localPool, scanned]);
-  const refresh = useCallback(async () => {
-    const next = localPool && (await read(localPool));
-    if (next) setFound(next);
-  }, [localPool]);
+  const { localPool } = useSession();
+  const [found, setFound] = useState<{ pool: LocalPool; list: WaitingWithdrawal[] } | null>(null);
+  const take = useCallback(
+    (pool: LocalPool, list: WaitingWithdrawal[]) => setFound({ pool, list }),
+    [],
+  );
+  const refresh = usePoolRead(read, take);
   return { list: found && found.pool === localPool ? found.list : [], refresh };
 }

@@ -52,7 +52,11 @@ const steps = () =>
     fromAmount: (_token, terms) => Promise.resolve(terms),
     payingNow: () => connected,
     isClosed: () => false,
-    unpaid: null,
+    unpaid: {
+      all: () => Promise.resolve([]),
+      save: () => Promise.resolve(),
+      remove: () => Promise.resolve(),
+    },
     tokenOf: () => 'USDC',
     decimalsOf: () => 6,
   });

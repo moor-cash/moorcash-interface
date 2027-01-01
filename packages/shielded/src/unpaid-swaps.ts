@@ -1,14 +1,7 @@
 import type { Address } from 'viem';
 
-import {
-  StoreError,
-  databaseName,
-  openRecord,
-  request,
-  sealRecord,
-  storeKey,
-  transactionDone,
-} from './store-idb';
+import { SideDb } from './side-db';
+import { openRecord, request, sealRecord } from './store-idb';
 import type { IndexedDbStoreOptions } from './store-idb';
 
 /** A Private Swap that had more recipients than its proof has room for, and the ones it left to follow-up sends. */
@@ -27,7 +20,6 @@ export interface UnpaidSwap {
   sending?: { nullifiers: readonly bigint[]; deadline: bigint };
 }
 
-const VERSION = 1;
 const STORE = 'unpaid-swaps';
 const LIST = 'list';
 
@@ -40,20 +32,10 @@ const decoder = new TextDecoder();
  * Sealed under the same key.
  */
 export class UnpaidSwaps {
-  private constructor(
-    private readonly db: IDBDatabase,
-    private readonly key: Uint8Array,
-  ) {
-    db.onversionchange = () => db.close();
-  }
+  private readonly db: SideDb;
 
-  static async open(options: IndexedDbStoreOptions): Promise<UnpaidSwaps> {
-    const factory = options.indexedDB ?? globalThis.indexedDB;
-    if (!factory) throw new StoreError('IndexedDB is not available here');
-    const key = storeKey(options);
-    const opening = factory.open(databaseName(key, STORE), VERSION);
-    opening.onupgradeneeded = () => opening.result.createObjectStore(STORE);
-    return new UnpaidSwaps(await request(opening), key);
+  constructor(options: IndexedDbStoreOptions) {
+    this.db = new SideDb(options, STORE);
   }
 
   close(): void {
@@ -61,9 +43,10 @@ export class UnpaidSwaps {
   }
 
   /** Oldest first. */
-  async all(): Promise<UnpaidSwap[]> {
-    const store = this.db.transaction(STORE, 'readonly').objectStore(STORE);
-    return this.read(await request<unknown>(store.get(LIST)));
+  all(): Promise<UnpaidSwap[]> {
+    return this.db.run('readonly', async (table, key) =>
+      read(key, await request<unknown>(table.get(LIST))),
+    );
   }
 
   /** Adds the swap, or puts it in place of what was known of it. Resolves once it is on disk. */
@@ -79,22 +62,21 @@ export class UnpaidSwaps {
   }
 
   /** Read and written in one transaction, so two tabs at once both keep theirs. */
-  private async change(next: (list: UnpaidSwap[]) => UnpaidSwap[]): Promise<void> {
-    const tx = this.db.transaction(STORE, 'readwrite', { durability: 'strict' });
-    const store = tx.objectStore(STORE);
-    const list = next(this.read(await request<unknown>(store.get(LIST))));
-    store.put(sealRecord(this.key, STORE, LIST, encode(list)), LIST);
-    await transactionDone(tx);
+  private change(next: (list: UnpaidSwap[]) => UnpaidSwap[]): Promise<void> {
+    return this.db.run('readwrite', async (table, key) => {
+      const list = next(read(key, await request<unknown>(table.get(LIST))));
+      table.put(sealRecord(key, STORE, LIST, encode(list)), LIST);
+    });
   }
+}
 
-  /** A list that cannot be read is an empty one: nothing else may fail over it. */
-  private read(record: unknown): UnpaidSwap[] {
-    if (record === undefined) return [];
-    try {
-      return decode(openRecord(this.key, STORE, LIST, record));
-    } catch {
-      return [];
-    }
+/** A list that does not open is an empty one: nothing else may fail over it. */
+function read(key: Uint8Array, record: unknown): UnpaidSwap[] {
+  if (record === undefined) return [];
+  try {
+    return decode(openRecord(key, STORE, LIST, record));
+  } catch {
+    return [];
   }
 }
 

@@ -1,7 +1,7 @@
 import { IDBFactory } from 'fake-indexeddb';
 import { concatHex, getAddress, numberToHex, zeroAddress } from 'viem';
 import type { Hex } from 'viem';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   IndexedDbStore,
@@ -193,13 +193,13 @@ describe('a withdrawal left at its one-time address', () => {
     pool.include(await withdraw());
     await scanner.sync();
     const found = scanner.openWithdrawals();
-    const log = await WithdrawalLog.open({ keys: alice, pool: POOL, indexedDB: new IDBFactory() });
+    const log = new WithdrawalLog({ keys: alice, pool: POOL, indexedDB: new IDBFactory() });
     const held = () => Promise.resolve(found[0]!.paidOut);
     expect(await log.waiting(held, found)).toEqual(found);
     await log.add({ ...found[0]!, deadline: 2_000n });
     expect(await log.waiting(held, found, 1_000n)).toHaveLength(1);
     expect(await log.waiting(() => Promise.resolve(0n), found, 1_000n)).toEqual([]);
-    log.close();
+    vi.spyOn(log, 'all').mockRejectedValue(new Error('the browser does not say'));
     expect(await log.waiting(held, found)).toEqual(found);
   });
 

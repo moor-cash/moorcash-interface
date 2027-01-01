@@ -29,6 +29,10 @@ const state = vi.hoisted(() => ({
   received: [] as { id: string; amount: number; token: string; block: number; older?: boolean }[],
   readsOlder: false,
   waits: 0,
+  silent: 0,
+  // How often no node says where the chain is, and whether the scan stopped short of it.
+  headMisses: 0,
+  isShort: false,
   waiting: [] as { id: string }[],
   held: Object.create(null) as Record<string, Record<string, number>>,
   lookedUp: [] as string[],
@@ -129,7 +133,7 @@ vi.mock('../src/private/localPool', () => ({
       sent: () => [],
       received: () => (chain.id === 'robinhood' ? [...state.received] : []),
       swaps: () => [],
-      hasScanned: () => true,
+      hasScanned: () => !state.isShort,
       isSettling: () => false,
       isCounted: () => true,
       scannedTo: () => 100,
@@ -137,12 +141,18 @@ vi.mock('../src/private/localPool', () => ({
       isClosed: () => false,
       head: () => {
         state.onOpened?.();
+        if (state.headMisses-- > 0) return Promise.reject(new Error('No node answered.'));
         return Promise.resolve(0);
       },
-      sync: () => Promise.resolve(0),
+      sync: () => {
+        state.isShort = false;
+        return Promise.resolve(0);
+      },
       watch: () => Promise.resolve(false),
       waitingWithdrawals: () => {
         if (chain.id === 'robinhood') state.waits++;
+        if (chain.id === 'robinhood' && state.silent-- > 0)
+          return Promise.reject(new Error('No node answered.'));
         return Promise.resolve(chain.id === 'robinhood' ? [...state.waiting] : []);
       },
       close: vi.fn(),
@@ -257,6 +267,9 @@ beforeEach(() => {
     received: [],
     readsOlder: false,
     waits: 0,
+    silent: 0,
+    headMisses: 0,
+    isShort: false,
     waiting: [],
     held: {},
     lookedUp: [],
@@ -899,6 +912,21 @@ describe('an account whose older payments are still being looked for', () => {
     state.waiting = [{ id: 'one' }, { id: 'two' }];
     await sync();
     expect(said()).toBe(2);
+  });
+
+  it('hears of a withdrawal that waits when no node answered at first', async () => {
+    state.silent = 1;
+    state.waiting = [{ id: 'one' }];
+    await visit();
+    await waitFor(() => expect(text('toasts')).toContain('hasn’t reached its wallet'), {
+      timeout: 4_000,
+    });
+  });
+
+  it('reads on to the present when no node said at first where that is', async () => {
+    Object.assign(state, { headMisses: 2, isShort: true });
+    await visit();
+    await waitFor(() => expect(state.isShort).toBe(false), { timeout: 4_000 });
   });
 
   it('hears of what comes in meanwhile', async () => {
