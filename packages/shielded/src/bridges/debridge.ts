@@ -1,6 +1,9 @@
 import { decodeFunctionData, encodeFunctionData, parseAbi, size } from 'viem';
 import type { Hex } from 'viem';
 
+import { fromHex, toHex } from '../bytes';
+import { fromBase58 } from '../solana/address';
+import { messageIn } from '../solana/bridge';
 import {
   SOLANA_CHAIN,
   digits,
@@ -26,6 +29,7 @@ const CHAINS: Readonly<Record<number, number>> = {
   [SOLANA_CHAIN]: 7_565_164,
 };
 const SOURCE = '0xeF4fB24aD0916217251F553c0596F8Edc630EB66';
+const SOLANA_SOURCE = fromBase58('src5qyZHqTqecJV4aY6Cb6zDZLMDzrDKKezs22MPHr4');
 
 const ORDER =
   '(address giveTokenAddress, uint256 giveAmount, bytes takeTokenAddress, uint256 takeAmount, uint256 takeChainId, bytes receiverDst, address givePatchAuthoritySrc, bytes orderAuthorityAddressDst, bytes allowedTakerDst, bytes externalCall, bytes allowedCancelBeneficiarySrc) order';
@@ -56,9 +60,34 @@ export const debridgeQuestion = (ask: BridgeAsk): BridgeQuestion => {
   return { url: `https://dln.debridge.finance/v1.0/dln/order/create-tx?${query}`, method: 'GET' };
 };
 
+/** Where an order out of Solana names its solver, past the fields before it whose lengths the order itself gives. */
+function solverInSolana(data: Hex): Hex {
+  const { keys, calls } = messageIn(fromHex(data));
+  const order = calls.find((call) => keys[call.program] === SOLANA_SOURCE)!.data;
+  const view = new DataView(order.buffer, order.byteOffset, order.byteLength);
+  let at = 48;
+  const bytes = () => {
+    const from = at + 4;
+    return order.subarray(from, (at = from + view.getUint32(at, true)));
+  };
+  const optional = (read: () => void) => order[at++] === 1 && read();
+  bytes();
+  at += 32;
+  bytes();
+  optional(bytes);
+  at += 32;
+  optional(() => (at += 32));
+  bytes();
+  return order[at++] === 1 ? toHex(bytes()) : '0x';
+}
+
 /** The one solver the bridge's own order lets fill it: whoever gave the price. Few others look at an open order. */
-function solverIn(data: unknown): Hex {
+function solverIn(chain: number, data: unknown): Hex {
   try {
+    if (chain === SOLANA_CHAIN) {
+      const solver = solverInSolana(data as Hex);
+      if ([0, 20, 32].includes(size(solver))) return solver;
+    }
     const call = decodeFunctionData({ abi: sourceAbi, data: data as Hex });
     const solver = call.args[0].allowedTakerDst;
     if ([0, 20, 32].includes(size(solver))) return solver;
@@ -70,7 +99,7 @@ function solverIn(data: unknown): Hex {
 
 /** The terms of an order Moor writes itself. */
 export function debridgeTerms(ask: BridgeAsk, answer: unknown, asked = ask.amount) {
-  const { errorId, estimation, order, fixFee, tx } = record(answer);
+  const { errorId, estimation, order, fixFee, protocolFee, tx } = record(answer);
   if (typeof errorId === 'string') {
     return refuse(
       errorId === 'ERROR_LOW_GIVE_AMOUNT'
@@ -90,7 +119,8 @@ export function debridgeTerms(ask: BridgeAsk, answer: unknown, asked = ask.amoun
   return {
     arrives: positive(String((digits(taken.recommendedAmount) * ask.amount) / asked)),
     fixed: digits(fixFee),
-    solver: ask.fromChain === SOLANA_CHAIN ? ('0x' as Hex) : solverIn(record(tx).data),
+    solver: solverIn(ask.fromChain, record(tx).data),
+    shareBps: (digits(protocolFee) * 10_000n) / asked,
     seconds: secondsOf(record(order).approximateFulfillmentDelay),
   };
 }

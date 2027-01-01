@@ -102,7 +102,8 @@ function parse(message: Uint8Array) {
   return { signers, readonlySigners, readonly: readonly!, keys, calls, lookups };
 }
 
-const messageIn = (transaction: Uint8Array) => {
+/** A version 0 transaction of one signer, taken apart. */
+export const messageIn = (transaction: Uint8Array) => {
   if (transaction[0] !== 1) throw refused();
   return parse(transaction.subarray(1 + 64));
 };

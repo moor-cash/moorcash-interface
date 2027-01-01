@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { base58 } from '@scure/base';
 import { decodeFunctionData, pad, parseAbi, zeroAddress, zeroHash } from 'viem';
 import type { Hex } from 'viem';
@@ -7,25 +6,8 @@ import { describe, expect, it } from 'vitest';
 import { BridgeRefusal, bridgeQuestion, bridgeSteps, priceAsk, readOffer } from '../src/bridges';
 import type { BridgeAsk, BridgeName } from '../src/bridges';
 import { toHex } from '../src/bytes';
+import { changed, recorded, text } from './recorded-bridges';
 
-/** Answers the bridges gave on 2027-01-01 to throwaway addresses. */
-const recorded = (name: string) =>
-  JSON.parse(readFileSync(new URL(`./fixtures/bridges/${name}.json`, import.meta.url), 'utf8')) as {
-    sender: string;
-    receiver: string;
-    answer: unknown;
-  };
-const inside = (answer: unknown, path: string): unknown =>
-  path.split('.').reduce<unknown>((x, key) => (x as Record<string, unknown>)[key], answer);
-const text = (answer: unknown, path: string) => String(inside(answer, path));
-/** The same answer with something else in one place. */
-const changed = (answer: unknown, path: string, value: unknown): unknown => {
-  const whole = { answer: structuredClone(answer) };
-  const keys = ['answer', ...path.split('.')];
-  const last = keys.pop()!;
-  (inside(whole, keys.join('.')) as Record<string, unknown>)[last] = value;
-  return whole.answer;
-};
 const STRANGER = `0x${'66'.repeat(20)}`;
 const word = (address: string) => pad(address.toLowerCase() as Hex);
 const solana = (address: string) => toHex(base58.decode(address));

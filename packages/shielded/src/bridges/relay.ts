@@ -140,7 +140,7 @@ function orderId(order: Answer): Hex {
 }
 
 /** The order in Relay's answer, once it is the one that was asked for. */
-function readOrder(ask: BridgeAsk, answer: unknown) {
+export function relayOrder(ask: BridgeAsk, answer: unknown) {
   const { orderId: id, orderData } = record(record(record(answer).protocol).v2);
   const order = record(orderData);
   const inputs = list(order.inputs);
@@ -187,14 +187,14 @@ function readOrder(ask: BridgeAsk, answer: unknown) {
 }
 
 export function readRelay(ask: BridgeAsk, answer: unknown): BridgeOffer {
-  const { arrives, least } = readOrder(ask, answer);
+  const { arrives, least } = relayOrder(ask, answer);
   if (least > arrives) return refuse('Relay promises more than it offers.');
   const seconds = secondsOf(record(record(answer).details).timeEstimate);
   return { bridge: 'relay', arrives, least, fixed: 0n, seconds, until: null };
 }
 
 export function relaySteps(ask: BridgeAsk, answer: unknown, spend: BridgeSpend) {
-  const { id } = readOrder(ask, answer);
+  const { id } = relayOrder(ask, answer);
   const depositor = evmAddress(ask.sender);
   return isNative(ask.give)
     ? payingSteps(ask, spend, {

@@ -1,0 +1,97 @@
+{
+  "sender": "DMJAMPdQH3p89TwCTwqek1u5KpawXt2617tV32gu5nGe",
+  "receiver": "0x67fa691861ca9692f8c873311b1c9560935e9aca",
+  "answer": {
+    "estimation": {
+      "srcChainTokenIn": {
+        "chainId": 7565164,
+        "address": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+        "name": "USD Coin",
+        "symbol": "USDC",
+        "decimals": 6,
+        "amount": "100000000",
+        "approximateOperatingExpense": "328706",
+        "mutatedWithOperatingExpense": false,
+        "approximateUsdValue": 100,
+        "originApproximateUsdValue": 100
+      },
+      "dstChainTokenOut": {
+        "chainId": 8453,
+        "address": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+        "name": "USD Coin",
+        "symbol": "USDC",
+        "decimals": 6,
+        "amount": "99591310",
+        "recommendedAmount": "99591310",
+        "maxTheoreticalAmount": "99591310",
+        "approximateUsdValue": 99.59131,
+        "recommendedApproximateUsdValue": 99.59131,
+        "maxTheoreticalApproximateUsdValue": 99.59131
+      },
+      "costsDetails": [
+        {
+          "chain": "7565164",
+          "tokenIn": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+          "tokenOut": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+          "amountIn": "100000000",
+          "amountOut": "99960000",
+          "type": "DlnProtocolFee",
+          "payload": {
+            "feeAmount": "40000",
+            "feeBps": "4",
+            "feeApproximateUsdValue": "0.04"
+          }
+        },
+        {
+          "chain": "8453",
+          "tokenIn": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+          "tokenOut": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+          "amountIn": "99960000",
+          "amountOut": "99920016",
+          "type": "TakerMargin",
+          "payload": {
+            "feeAmount": "39984",
+            "feeBps": "4"
+          }
+        },
+        {
+          "chain": "8453",
+          "tokenIn": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+          "tokenOut": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+          "amountIn": "99920016",
+          "amountOut": "99591310",
+          "type": "EstimatedOperatingExpenses",
+          "payload": {
+            "feeAmount": "328706"
+          }
+        }
+      ],
+      "recommendedSlippage": 0
+    },
+    "tx": {
+      "data": "0x0100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000800100080eb77f4379187fec7d792bb2693343f12c81a07ecfd2bd7af0a80225e00cb07b5f0a3ed17e5e71e3731d3bc1ea4dad6a490df7df583b3410e04896edca3803d875e8df284108ec4d3ced13c30a8ec7a570fe515ed7f45dddb935b2cbd2c2dfb109d15f2e004e9e50720a8bdb6aa49336d6c16a9f1854caab0cd85ce8de6fb41293076ff9d3e349e1298c0876830e54265d2968a40e7bd18098ca74c9aedeca843a856165d6824951d09bcf97d408f3f47de68f585f40de7dcd86a6a2b94c4c4af90306466fe5211732ffecadba72c39be7bc8ce5bbc5f7126b2c439b3a400000000d0720fe448de59d8811e24d6df917dc8d0d98b392ddf4dd2b622a747a60fdedf2250182dbb654414c597aa68671aedf4c362cea471a83827874f7e5fc5cc231c6fa7af3bedbad3a3d65f36aabc97431b1bbe4c2d2f6e0e47ca60203452f5d61c165414e7b742e96029e5ddca31e73cbb805cc924540276e96ee5f10ea9b0011000000000000000000000000000000000000000000000000000000000000000006ddf6e1d765a193d9cbe146ceeb79ac1cb485ed5f5b37913a8cf5857eff00a98c97258f4e2489f1bb3d1029148e0d830b5a1399daff1084048e7bd8dbe9f85900000000000000000000000000000000000000000000000000000000000000000306000502400d03000600090350c3000000000000070c000809010a020304050b0c0da702828362be28ce443200e1f50500000000000000000000000000000000000000000000000000000000000000000000210514000000833589fcd6edb6e08f4c7c32d4f71b54bda029130000000000000000000000000000000000000000000000000000000005efa48e1400000067fa691861ca9692f8c873311b1c9560935e9aca00b77f4379187fec7d792bb2693343f12c81a07ecfd2bd7af0a80225e00cb07b5f001400000067fa691861ca9692f8c873311b1c9560935e9aca0114000000555ce236c0220695b68341bc48c68d52210cc35b0001000000005ff06cd0a201000042000000010100000002040500000000000000000000000000000000008ea4ef050000000000000000000000000000000000000000000000000000000000000000000000000000"
+    },
+    "order": {
+      "approximateFulfillmentDelay": 11,
+      "salt": 1798793130079,
+      "metadata": "0x010100000002040500000000000000000000000000000000008ea4ef0500000000000000000000000000000000000000000000000000000000000000000000000000"
+    },
+    "orderId": "0xa73251d10ba525210b834d09607b39195f81337f7c92aa46bd0115c9491fa362",
+    "fixFee": "15000000",
+    "protocolFee": "40000",
+    "userPoints": 94.34,
+    "integratorPoints": 23.59,
+    "estimatedTransactionFee": {
+      "total": "24162360",
+      "details": {
+        "giveOrderState": "17115840",
+        "giveOrderWallet": "2039280",
+        "nonceMaster": "1002240",
+        "txFee": "5000",
+        "priorityFee": "4000000"
+      }
+    },
+    "protocolFeeApproximateUsdValue": 0.04,
+    "usdPriceImpact": -0.4086900000000071
+  }
+}
