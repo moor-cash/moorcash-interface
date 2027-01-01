@@ -5,74 +5,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import { crossings } from '../src/private/crossings';
 import type { CrossingEngine, CrossingSwap } from '../src/private/crossings';
-import { FeesTooHighError, NotPossibleError } from '../src/private/refusals';
-
-const USDC = pad('0xdc');
-const NATIVE = zeroHash;
-const OWNER = { ask: 7n };
-const PRICE = { bridge: 'relay', least: 95n, seconds: 1 } as const;
-const account = (salt: Hex, side: string) =>
-  pad(`0x${salt.slice(-4)}${side === 'arrival' ? 'aa' : 'dd'}`);
-
-/** One chain as both engines and the bridge see it. */
-class Chain {
-  held = new Map<string, bigint>();
-  used = new Set<string>();
-  noted: ReturnType<CrossingEngine['noted']> = [];
-  /** What went into the private balance. */
-  balance: [Hex, bigint][] = [];
-  marks = new Map<string, 'arrived' | 'back'>();
-  refuses: Error | null = null;
-  /** So much of a coin that fetching it would cost more. */
-  tooLittle = 0n;
-  silent = false;
-  prices = true;
-  constructor(
-    readonly id: 'base' | 'bnb',
-    readonly number: number,
-  ) {}
-  give(to: Hex, token: Hex, amount: bigint) {
-    this.held.set(`${to} ${token}`, amount);
-  }
-  age(seconds: number) {
-    this.noted = this.noted.map((n) => ({ ...n, time: n.time! - seconds }));
-  }
-  engine(
-    leave: CrossingEngine['leave'] = () => Promise.reject(new Error('not from here')),
-  ): CrossingEngine {
-    return {
-      ...{ id: this.id, chain: this.number, owner: OWNER, returns: [NATIVE, USDC], leave },
-      accountOf: (_, salt, side) => account(salt, side),
-      door: {
-        held: (at, tokens) =>
-          this.silent
-            ? Promise.reject(new Error('no node answers'))
-            : Promise.resolve(
-                tokens.map((token) => ({ token, amount: this.held.get(`${at} ${token}`) ?? 0n })),
-              ),
-        used: (at) => Promise.resolve(this.used.has(at)),
-      },
-      isWorth: (_, amount) => amount >= 10n,
-      noted: () => this.noted,
-      quote: ({ amount }) =>
-        Promise.resolve(this.prices ? { ...PRICE, arrives: amount - 3n } : null),
-      left: (_, amount) => Promise.resolve(amount - 1n),
-      putIn: ({ salt, side, held: { token, amount } }) => {
-        if (this.refuses) return Promise.reject(this.refuses);
-        if (amount <= this.tooLittle) return Promise.reject(new FeesTooHighError());
-        const at = account(salt, side);
-        this.held.delete(`${at} ${token}`);
-        this.used.add(at);
-        this.balance.push([token, amount - 1n]);
-        return Promise.resolve({ txHash: `0x${'1'.repeat(64)}`, amount: amount - 1n });
-      },
-      settled: {
-        end: (at) => this.marks.get(at) ?? null,
-        add: (at, end) => void this.marks.set(at, end),
-      },
-    };
-  }
-}
+import { NotPossibleError } from '../src/private/refusals';
+import { Chain, NATIVE, USDC, account } from './fakeCrossings';
 
 let [base, bnb] = [new Chain('base', 8453), new Chain('bnb', 56)];
 /** What the bridge does with the money of the next crossing. */
@@ -274,4 +208,20 @@ it('puts one crossing in once, however often that is asked for', async () => {
   const ended = await Promise.all([one.finish(), one.finish()]);
   expect(ended.flat()).toHaveLength(1);
   expect(bnb.balance).toHaveLength(1);
+});
+
+describe('an account that moved money on a chain', () => {
+  it('is known as an end of the swap it belongs to', async () => {
+    await swap();
+    const { salt } = base.noted[0]!.crossing;
+    const swaps = engine();
+    expect(swaps.endAt('bnb', account(salt, 'arrival'))).toEqual({
+      ...{ from: 'base', to: 'bnb', side: 'arrival' },
+    });
+    expect(swaps.endAt('base', account(salt, 'departure'))).toEqual({
+      ...{ from: 'base', to: 'bnb', side: 'departure' },
+    });
+    expect(swaps.endAt('base', account(salt, 'arrival'))).toBeNull();
+    expect(swaps.endAt('bnb', pad('0x99'))).toBeNull();
+  });
 });

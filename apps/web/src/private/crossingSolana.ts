@@ -292,6 +292,14 @@ export function solanaCrossings({
     returns: [zeroHash, at.stable],
     settled: settledOrders(keys),
     accountOf: (owner, salt, side) => crossingSolanaKey(owner, salt, side).key,
+    named: (token) => {
+      const name = nameOf(token);
+      return name ? { token: name, decimals: coin(name).decimals } : null;
+    },
+    written: (token) => {
+      const { mint, decimals } = coin(token);
+      return { take: word(mint), decimals };
+    },
     isWorth: (token, amount) => {
       if (token === zeroHash && amount < LEAST_SOL) return false;
       const name = nameOf(token);

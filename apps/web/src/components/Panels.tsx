@@ -900,6 +900,7 @@ const KIND_DONE: Record<Activity['kind'], string> = {
 
 /** Who was on the other side, or where a swap took place. Older entries kept only their one-line summary. */
 function counterparty(a: Activity, paid: readonly PaidName[]) {
+  if (a.across) return a.title;
   if (a.kind === 'Swap') return !a.to || a.to === PRIVATE_BALANCE ? 'Private' : a.title;
   if (a.kind === 'Deposit') return a.from ? `From ${short(a.from)}` : a.title;
   if (!a.to || a.to === PRIVATE_BALANCE) return a.title;
@@ -1001,6 +1002,13 @@ function Row({
   );
 }
 
+/** A swap between two networks names both, in the order the money went. */
+const networksOf = ({ chain, across, amount }: Activity) => {
+  const [here, there] = [chainOf(chain).name, across && chainOf(across).name];
+  if (!there) return here;
+  return amount.startsWith('+') ? `${there} → ${here}` : `${here} → ${there}`;
+};
+
 const sameAddress = (x: string | undefined, y: string) =>
   !!x && !!y && x.toLowerCase() === y.toLowerCase();
 
@@ -1052,7 +1060,7 @@ function HistoryDetail({ a, onBack }: { a: Activity; onBack: () => void }) {
       <div className="hist-detail__facts">
         <dl className="hist__detail">
           <Row label="Time">{at ? utcFull(at, hasSeconds(a)) : '—'}</Row>
-          <Row label="Network">{chainOf(a.chain).name}</Row>
+          <Row label="Network">{networksOf(a)}</Row>
           {!within && a.from && (
             <Row label="From" tip={a.from === PRIVATE_BALANCE ? PRIVATE_TIP : undefined}>
               <Party value={a.from} explorer={explorer} />
@@ -1063,7 +1071,7 @@ function HistoryDetail({ a, onBack }: { a: Activity; onBack: () => void }) {
               {paidTo ? (
                 <Payee chain={a.chain} address={paidTo} time={a.time} />
               ) : (
-                <Party value={a.to} explorer={explorer} />
+                <Party value={a.to} explorer={a.across ? NETWORKS[a.across]?.explorer : explorer} />
               )}
             </Row>
           )}

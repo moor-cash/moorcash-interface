@@ -1,8 +1,11 @@
-import type { IncomingPayment, Scanner } from '@moor/shielded';
+import type { IncomingPayment, NotedCrossing, Scanner } from '@moor/shielded';
 import { toBase58 } from '@moor/shielded/solana';
+import { evmAddress, SOLANA_CHAIN } from '@moor/shielded/bridges';
+import { pad, zeroHash } from 'viem';
 import type { Address, Hex } from 'viem';
 import type { Move } from '../lib/portfolioHistory';
 import { fromUnits } from '../lib/units';
+import type { CrossingEngine } from './crossings';
 import type { LocalReceived, LocalSent, LocalSwap, LocalToken, LocalTransfer } from './localPool';
 
 /** What a scan found, in the words the app shows it in. The same on every kind of chain. */
@@ -19,11 +22,19 @@ export type HistoryOf = {
   incomingCounts?: boolean;
   /** How a swap to Solana ended; null while its money is on the way. */
   orderEnd?: (account: Address) => 'arrived' | 'back' | null;
+  /** What names the swaps to other chains, and knows how they ended. */
+  crossing?: Pick<CrossingEngine, 'owner' | 'accountOf' | 'settled'> | null;
   /** How this chain writes a transaction's hash and a wallet's address; as they are by default. */
   write?: { hash: (hash: Hex) => string; address: (address: Address) => string };
 };
 
 const plain = { hash: (hash: Hex) => hash, address: (address: Address) => address };
+
+/** Null where a swap to another chain ends in the private balance there. */
+const receiverText = ({ receiver, toChain }: NotedCrossing) => {
+  if (receiver === zeroHash) return null;
+  return toChain === SOLANA_CHAIN ? toBase58(receiver) : evmAddress(receiver);
+};
 
 const seconds = (time: bigint | undefined) => (time === undefined ? null : Number(time));
 
@@ -119,6 +130,7 @@ export function accountHistory(of: HistoryOf) {
         }),
     /** This account's deposits and withdrawals, newest first. */
     transfers: (): LocalTransfer[] => {
+      const { crossing: across } = of;
       const waiting = new Set(scanner.openWithdrawals().map((w) => w.account));
       return scanner
         .transfers()
@@ -126,6 +138,7 @@ export function accountHistory(of: HistoryOf) {
         .flatMap((t) => {
           const token = tokenOf(t.token);
           if (!token) return [];
+          const id = t.crossing && across?.accountOf(across.owner, t.crossing.salt, 'departure');
           return [
             {
               id: `move-${t.position}`,
@@ -133,10 +146,19 @@ export function accountHistory(of: HistoryOf) {
               token,
               amount: fromUnits(t.amount, decimalsOf(token)),
               moorFee: fromUnits(t.fee, decimalsOf(token)),
+              account: pad(t.account),
               wallet: t.order ? toBase58(t.order.receiver) : write.address(t.account),
               ...(t.order && {
                 order: { account: t.account, end: of.orderEnd?.(t.account) ?? null },
               }),
+              ...(t.crossing &&
+                id && {
+                  crossing: {
+                    ...{ id, toChain: t.crossing.toChain, take: t.crossing.takeToken },
+                    receiver: receiverText(t.crossing),
+                    end: across!.settled.end(id),
+                  },
+                }),
               ...(t.via && waiting.has(t.via) && { waitingAt: t.via }),
               time: seconds(t.time),
               block: Number(t.blockNumber),

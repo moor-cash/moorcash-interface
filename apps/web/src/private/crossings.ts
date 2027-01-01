@@ -55,6 +55,9 @@ export interface CrossingEngine {
   /** What a bridge may give back here beside the token that was sold or asked for. */
   returns: readonly Hex[];
   accountOf: (owner: Owner, salt: Hex, side: CrossingSide) => Hex;
+  /** What a token of this chain is called here, and how a crossing writes it. */
+  named: (token: Hex) => { token: LocalToken; decimals: number } | null;
+  written: (token: LocalToken) => { take: Hex; decimals: number };
   /** False for what a stranger may have sent an account they saw, to be in the way. */
   isWorth: (token: Hex, amount: bigint) => boolean;
   /** `published` is what the relayer that goes first asks for one of its ordinary transactions. Null when no bridge goes. */
@@ -313,6 +316,31 @@ export function crossings({
   });
 
   return {
+    named: (chain: ChainId, token: Hex) =>
+      engines()
+        .find((e) => e.id === chain)
+        ?.named(token) ?? null,
+    written: (chain: ChainId, token: LocalToken) => engineOf(chain).written(token),
+    /** The swap a one-time account of a chain is an end of, so what it puts in there can be told from a deposit. */
+    endAt: (chain: ChainId, account: Hex) => {
+      const at = account.toLowerCase();
+      for (const from of engines())
+        for (const noted of from.noted()) {
+          const one = ours(from, noted);
+          if (!one) continue;
+          const { to, id } = one;
+          const arrival = () => to.accountOf(from.owner, noted.crossing.salt, 'arrival');
+          const side =
+            from.id === chain && id.toLowerCase() === at
+              ? ('departure' as const)
+              : to.id === chain && arrival().toLowerCase() === at
+                ? ('arrival' as const)
+                : null;
+          if (side) return { from: from.id, to: to.id, side };
+        }
+      return null;
+    },
+
     /** What a swap brings when all is paid, with what it has to be agreed on. Null when no bridge goes there now. */
     quote: async (
       { from, to, receiver, ...wish }: Omit<CrossingSwap, 'agreed'>,

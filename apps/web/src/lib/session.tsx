@@ -30,6 +30,9 @@ import { NoAnswerError, keepAsking, untilAnswered } from './keepAsking';
 import type { Move } from './portfolioHistory';
 import { shortHex } from './address';
 import { afterWork, holdWhile, keepPage } from './busy';
+import { chainNumbered } from './crossingChains';
+import { transferEntry } from './transferEntry';
+import { endedText, useCrossings, type CrossingsHere } from './useCrossings';
 import {
   NETWORKS,
   gasPrice,
@@ -80,7 +83,6 @@ import {
   withTransfers,
   loadFacts,
   saveFacts,
-  waitingEntryId,
   type ActivityFacts,
 } from './activityFacts';
 
@@ -253,6 +255,10 @@ type Session = {
   deposits: Deposits | null;
   /** Every chain's engine that is open for this account. */
   openPools: readonly LocalPool[];
+  /** Swaps between the networks whose private balance is open; absent where this build has none. */
+  crossings?: CrossingsHere | null;
+  /** Reads what moved on these networks and shows it. */
+  readChains?: (...chains: ChainId[]) => Promise<void>;
   /** The usernames of the addresses paid from this device, by chain. */
   paidNames: Partial<Record<ChainId, PaidName[]>>;
   /** Keeps the name an address had when it was paid. */
@@ -749,6 +755,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [notify],
   );
 
+  const across = useRef<CrossingsHere | null>(null);
   const wasReadingOlder = useRef(new WeakSet<LocalPool>());
   const showLocal = useCallback(
     (pool: LocalPool) => {
@@ -779,8 +786,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       });
       // The engine's history survives a reload with its store, unlike what `record` adds.
       const entry = (
-        e: Pick<Activity, 'id' | 'kind' | 'title' | 'amount' | 'pair' | 'sold' | 'from' | 'to'> &
-          Partial<Pick<Activity, 'moorFee' | 'scope' | 'status' | 'sender' | 'relayed'>>,
+        e: Pick<Activity, 'id' | 'kind' | 'title' | 'amount'> & Partial<Activity>,
         time: number | null,
         block: number,
         hash: string | undefined,
@@ -796,29 +802,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         ...(hash && factsFor(facts.current.get(factsKey(pool.chain, hash)), { hash, block })),
         ...factsFor(facts.current.get(factsKey(pool.chain, e.id)), { hash, block }),
       });
+      const swaps = across.current?.swaps;
       const transfers = pool.transfers().map((t) => {
-        const deposit = t.kind === 'Deposit';
-        const waitsAt = t.waitingAt ?? (t.order && !t.order.end ? t.order.account : undefined);
-        return entry(
-          {
-            id: waitsAt ? waitingEntryId(waitsAt) : t.id,
-            scope: 'public',
-            kind: t.order ? 'Swap' : t.kind,
-            title: deposit
-              ? 'Into private balance'
-              : `To ${shortHex(t.wallet)}${t.order ? ' on Solana' : ''}`,
-            amount: `${deposit ? '+' : '−'}${movedAmount(t.amount)} ${t.token}`,
-            status: waitsAt ? 'Pending' : t.order?.end === 'back' ? 'Failed' : 'Completed',
-            from: deposit ? t.wallet : PRIVATE_BALANCE,
-            to: deposit ? PRIVATE_BALANCE : t.wallet,
-            moorFee: { amount: t.moorFee, symbol: t.token },
-            // The pool takes a deposit from whoever submits it.
-            ...(deposit && { sender: t.wallet, relayed: false }),
-          },
-          t.time,
-          t.block,
-          t.hash,
-        );
+        const to = t.crossing && chainNumbered(t.crossing.toChain);
+        const row = transferEntry(t, {
+          to: to && { chain: to, token: swaps?.named(to, t.crossing!.take)?.token ?? null },
+          end: t.kind === 'Deposit' ? swaps?.endAt(pool.chain, t.account) : null,
+        });
+        return entry(row, t.time, t.block, t.hash);
       });
       const engine = [
         ...pool.sent().map((p) =>
@@ -889,6 +880,37 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     );
     return () => stops.forEach((stop) => stop());
   }, [openForAccount, chain, showLocal]);
+
+  const readChains = useCallback(
+    async (...chains: ChainId[]) => {
+      const read = async (pool: LocalPool) => {
+        await pool.sync().catch(() => 0);
+        showLocal(pool);
+      };
+      await Promise.all(openForAccount.filter((p) => chains.includes(p.chain)).map(read));
+    },
+    [openForAccount, showLocal],
+  );
+  const engines = useMemo(
+    () => openForAccount.flatMap((pool) => pool.crossing ?? []),
+    [openForAccount],
+  );
+  const crossings = useCrossings(engines, (ended) => {
+    for (const one of ended) {
+      const text = endedText(one, across.current!.swaps.named, settings.hideBalances);
+      notify(text);
+      if (settings.alerts) alertOutside(text, `moor-crossing-${one.id}`);
+    }
+    void readChains(...ended.flatMap(({ from, to }) => [from, to]));
+  });
+  useLayoutEffect(() => {
+    across.current = crossings;
+  }, [crossings]);
+  // A balance that opens later can name the other end of a swap that is listed already.
+  const swapsNow = crossings?.swaps;
+  useEffect(() => {
+    if (swapsNow) openForAccount.filter((pool) => pool.crossing).forEach(showLocal);
+  }, [swapsNow, openForAccount, showLocal]);
 
   const openPools = useCallback(
     /** `ask` false opens from the sealed root only, and fails rather than bring up the wallet unasked. */
@@ -1294,6 +1316,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       localPool: here ? localPool : null,
       deposits: (here ? localPool.deposits : early[chain]) ?? null,
       openPools: openForAccount,
+      crossings,
+      readChains,
       paidNames,
       keepPaidName,
       // The engine is loaded on demand, only on a chain with a deployed pool.
@@ -1316,6 +1340,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     }),
     [
       switchingTo,
+      crossings,
+      readChains,
       owner,
       solanaOwns,
       account,

@@ -199,10 +199,21 @@ export type LocalTransfer = {
   moorFee: number;
   /** The wallet that deposited, or the one the withdrawal is for. */
   wallet: string;
+  /** The same in 32 bytes, as a swap between chains names its accounts. */
+  account: Hex;
   /** The one-time address the money still waits at: see `waitingWithdrawals`. */
   waitingAt?: Address;
   /** A withdrawal that is a swap to Solana: `wallet` is there, and `end` is null until its money arrives or comes back. */
   order?: { account: Address; end: 'arrived' | 'back' | null };
+  /** A withdrawal that is a swap to another chain, into the private balance there or to `receiver`. */
+  crossing?: {
+    id: Hex;
+    toChain: number;
+    take: Hex;
+    /** As its chain writes it. */
+    receiver: string | null;
+    end: 'arrived' | 'back' | null;
+  };
   time: number | null;
   block: number;
   hash?: string;
@@ -1432,6 +1443,7 @@ export async function openLocalPool(
       decimalsOf,
       incoming: lookout.incoming,
       ...(toSolana && { orderEnd: toSolana.endOf }),
+      crossing,
     }),
     /**
      * Prices `relayFee` in each token, so the plans below can count on it being paid out of the amount; an answer is

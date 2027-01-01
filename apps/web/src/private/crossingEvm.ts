@@ -145,6 +145,12 @@ export function evmCrossings<Wallet>({
     returns: [zeroHash, word(wrappedNative), word(at.stable)],
     settled: settledOrders(keys),
     accountOf: (owner, salt, side) => word(crossingAccount(at.accounts, owner, salt, side)),
+    named: (token) => {
+      const address = evmAddress(token);
+      const name = tokenOf(isAddressEqual(address, wrappedNative) ? zeroAddress : address);
+      return name ? { token: name, decimals: decimalsOf(name) } : null;
+    },
+    written: (token) => ({ take: word(tokenAddress(token)), decimals: decimalsOf(token) }),
     isWorth: (token, amount) => {
       const name = tokenOf(evmAddress(token));
       const price = name && usd(name);

@@ -1217,6 +1217,7 @@ export async function openSolanaPool(
       incoming: lookout.incoming,
       incomingCounts: true,
       write: { hash: signatureText, address: toBase58 },
+      crossing,
     }),
     priceRelayFee: async (_fee, ...of) => {
       // What it asks in the listed ones it says by itself.

@@ -534,6 +534,8 @@ export type Activity = {
   /** A swap's two tokens, sold then bought, and what was sold ("4,741.39 USDC"). */
   pair?: [Symbol, Symbol];
   sold?: string;
+  /** The other network of a swap between two. */
+  across?: ChainId;
   /** Onchain facts recorded when the action happened; any of them can be missing, and older entries have none. */
   hash?: string;
   block?: number;

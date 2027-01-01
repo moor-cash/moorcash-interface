@@ -1,0 +1,74 @@
+import { pad, zeroHash } from 'viem';
+import type { Hex } from 'viem';
+
+import type { CrossingEngine } from '../src/private/crossings';
+import { FeesTooHighError } from '../src/private/refusals';
+
+export const USDC = pad('0xdc');
+export const NATIVE = zeroHash;
+const OWNER = { ask: 7n };
+const PRICE = { bridge: 'relay', least: 95n, seconds: 1 } as const;
+export const account = (salt: Hex, side: string) =>
+  pad(`0x${salt.slice(-4)}${side === 'arrival' ? 'aa' : 'dd'}`);
+
+/** One chain as both engines and the bridge see it. */
+export class Chain {
+  held = new Map<string, bigint>();
+  used = new Set<string>();
+  noted: ReturnType<CrossingEngine['noted']> = [];
+  /** What went into the private balance. */
+  balance: [Hex, bigint][] = [];
+  marks = new Map<string, 'arrived' | 'back'>();
+  refuses: Error | null = null;
+  /** So much of a coin that fetching it would cost more. */
+  tooLittle = 0n;
+  silent = false;
+  prices = true;
+  constructor(
+    readonly id: 'base' | 'bnb',
+    readonly number: number,
+  ) {}
+  give(to: Hex, token: Hex, amount: bigint) {
+    this.held.set(`${to} ${token}`, amount);
+  }
+  age(seconds: number) {
+    this.noted = this.noted.map((n) => ({ ...n, time: n.time! - seconds }));
+  }
+  engine(
+    leave: CrossingEngine['leave'] = () => Promise.reject(new Error('not from here')),
+  ): CrossingEngine {
+    return {
+      ...{ id: this.id, chain: this.number, owner: OWNER, returns: [NATIVE, USDC], leave },
+      accountOf: (_, salt, side) => account(salt, side),
+      named: (token) => (token === USDC ? { token: 'USDC', decimals: 6 } : null),
+      written: () => ({ take: USDC, decimals: 6 }),
+      door: {
+        held: (at, tokens) =>
+          this.silent
+            ? Promise.reject(new Error('no node answers'))
+            : Promise.resolve(
+                tokens.map((token) => ({ token, amount: this.held.get(`${at} ${token}`) ?? 0n })),
+              ),
+        used: (at) => Promise.resolve(this.used.has(at)),
+      },
+      isWorth: (_, amount) => amount >= 10n,
+      noted: () => this.noted,
+      quote: ({ amount }) =>
+        Promise.resolve(this.prices ? { ...PRICE, arrives: amount - 3n } : null),
+      left: (_, amount) => Promise.resolve(amount - 1n),
+      putIn: ({ salt, side, held: { token, amount } }) => {
+        if (this.refuses) return Promise.reject(this.refuses);
+        if (amount <= this.tooLittle) return Promise.reject(new FeesTooHighError());
+        const at = account(salt, side);
+        this.held.delete(`${at} ${token}`);
+        this.used.add(at);
+        this.balance.push([token, amount - 1n]);
+        return Promise.resolve({ txHash: `0x${'1'.repeat(64)}`, amount: amount - 1n });
+      },
+      settled: {
+        end: (at) => this.marks.get(at) ?? null,
+        add: (at, end) => void this.marks.set(at, end),
+      },
+    };
+  }
+}

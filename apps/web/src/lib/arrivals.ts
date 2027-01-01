@@ -9,6 +9,8 @@ const FAR_MS = 30_000;
 const SETTLING_MS = 1_500;
 /** Between two looks at the wallet's own balance, which mostly moves through this page or right before a visit to it. */
 const WALLET_MS = 10_000;
+/** While a swap between two networks is on its way. */
+const CROSSING_MS = 5_000;
 /** The local test chain is asked for nothing else and has no limits. */
 const LOCAL_MS = 2_000;
 const MAX_WAIT_MS = 120_000;
@@ -20,7 +22,11 @@ const MAX_WAIT_MS = 120_000;
 function keepLooking<T>(
   look: () => Promise<T>,
   onSeen: (seen: T) => void,
-  { every, over = () => false }: { every: () => number; over?: () => boolean },
+  {
+    every,
+    over = () => false,
+    atOnce = false,
+  }: { every: () => number; over?: () => boolean; atOnce?: boolean },
 ): () => void {
   let live = true;
   let busy = false;
@@ -53,7 +59,8 @@ function keepLooking<T>(
   document.addEventListener('visibilitychange', back);
   // A wallet's own window takes the focus without hiding the page.
   window.addEventListener('focus', back);
-  next();
+  if (atOnce) void step();
+  else next();
   return () => {
     live = false;
     clearTimeout(timer);
@@ -97,6 +104,17 @@ export const watchWallet = <T>(
       if (chain === 'local') return LOCAL_MS;
       return document.hidden ? FAR_MS : WALLET_MS;
     },
+  });
+
+/** Looks after the swaps between networks: now, and closely while one is on its way. */
+export const watchCrossings = <T>(
+  look: () => Promise<T>,
+  waits: boolean,
+  onSeen: (seen: T) => void,
+) =>
+  keepLooking(look, onSeen, {
+    every: () => (waits && !document.hidden ? CROSSING_MS : waits ? FAR_MS : MAX_WAIT_MS),
+    atOnce: true,
   });
 
 /** What a notice says about payments that just came in, on `chain` while the page shows `current`. */
