@@ -40,18 +40,15 @@ const MOST_DECIMALS = 8;
 /** An order placed later than this before its end may find nobody in time. */
 const LAST_SECONDS = 300;
 
-const ORDER =
-  '(uint8 payloadType, bytes32 trader, bytes32 destAddr, uint16 destChainId, bytes32 referrerAddr, bytes32 tokenOut, uint64 minAmountOut, uint64 gasDrop, uint64 cancelFee, uint64 refundFee, uint64 deadline, uint8 referrerBps, uint8 auctionMode, bytes32 random) params';
 const swiftAbi = parseAbi([
-  `function createOrderWithToken(address tokenIn, uint256 amountIn, ${ORDER}, bytes customPayload)`,
-  `function createOrderWithEth(${ORDER}, bytes customPayload) payable`,
+  'function createOrderWithToken(address tokenIn, uint256 amountIn, (uint8 payloadType, bytes32 trader, bytes32 destAddr, uint16 destChainId, bytes32 referrerAddr, bytes32 tokenOut, uint64 minAmountOut, uint64 gasDrop, uint64 cancelFee, uint64 refundFee, uint64 deadline, uint8 referrerBps, uint8 auctionMode, bytes32 random) params, bytes customPayload)',
 ]);
-const TOKEN_AMOUNT = 36n;
-const TOKEN_LEAST = 260n;
-const NATIVE_LEAST = 196n;
+const AMOUNT = 36n;
+const LEAST = 260n;
 
-export const mayanServes = ({ fromChain, toChain }: BridgeAsk) =>
-  fromChain in CHAINS && toChain in CHAINS;
+/** It takes the wrapped native coin, never the coin itself. */
+export const mayanServes = ({ fromChain, toChain, give }: BridgeAsk) =>
+  fromChain in CHAINS && toChain in CHAINS && !isNative(give);
 
 const mayanToken = (chain: number, token: Hex) =>
   isNative(token) ? zeroAddress : written(chain, token);
@@ -166,26 +163,16 @@ export function mayanSteps(ask: BridgeAsk, answer: unknown, spend: BridgeSpend) 
     auctionMode: terms.auctionMode,
     random: mayanRandom(terms),
   };
-  return isNative(ask.give)
-    ? payingSteps(ask, spend, {
-        target: SWIFT,
-        data: encodeFunctionData({
-          abi: swiftAbi,
-          functionName: 'createOrderWithEth',
-          args: [params, '0x'],
-        }),
-        parts: [{ offset: NATIVE_LEAST, amount: terms.least }],
-      })
-    : payingSteps(ask, spend, {
-        target: SWIFT,
-        data: encodeFunctionData({
-          abi: swiftAbi,
-          functionName: 'createOrderWithToken',
-          args: [evmAddress(ask.give), ask.amount, params, '0x'],
-        }),
-        parts: [
-          { offset: TOKEN_AMOUNT, amount: ask.amount },
-          { offset: TOKEN_LEAST, amount: terms.least },
-        ],
-      });
+  return payingSteps(ask, spend, {
+    target: SWIFT,
+    data: encodeFunctionData({
+      abi: swiftAbi,
+      functionName: 'createOrderWithToken',
+      args: [evmAddress(ask.give), ask.amount, params, '0x'],
+    }),
+    parts: [
+      { offset: AMOUNT, amount: ask.amount },
+      { offset: LEAST, amount: terms.least },
+    ],
+  });
 }

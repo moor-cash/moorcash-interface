@@ -3,10 +3,10 @@ import type { BridgeName, BridgeOffer } from './ask';
 
 /** What placing an order with each bridge takes, its approval included; measured on copies of the live chains. */
 const GAS: Readonly<Record<BridgeName, bigint>> = {
-  relay: 120_000n,
-  mayan: 220_000n,
-  debridge: 350_000n,
-  lifi: 300_000n,
+  relay: 160_000n,
+  mayan: 230_000n,
+  debridge: 295_000n,
+  lifi: 290_000n,
 };
 /** In thousandths: an offer that may pay out less than this part of what it says is no price to compare. */
 const LEAST_SHARE = 995n;

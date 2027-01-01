@@ -112,6 +112,7 @@ describe('the question about a price', () => {
   it('is not put to a bridge that does not go there', () => {
     expect(bridgeQuestion('mayan', ask({ toChain: 4663, take: USDG }))).toBeNull();
     expect(bridgeQuestion('mayan', ask({ fromChain: 4663, give: USDG }))).toBeNull();
+    expect(bridgeQuestion('mayan', ask({ give: zeroHash }))).toBeNull();
     expect(bridgeQuestion('lifi', ask({ fromChain: 101, give: SOLANA_USDC }))).toBeNull();
     expect(bridgeQuestion('lifi', ask({ toChain: 101, take: SOLANA_USDC }))).toBeNull();
     expect(bridgeQuestion('relay', ask({ toChain: 10 }))).toBeNull();
@@ -202,7 +203,6 @@ describe('Relay', () => {
 describe('Mayan', () => {
   const swift = parseAbi([
     'function createOrderWithToken(address tokenIn, uint256 amountIn, (uint8 payloadType, bytes32 trader, bytes32 destAddr, uint16 destChainId, bytes32 referrerAddr, bytes32 tokenOut, uint64 minAmountOut, uint64 gasDrop, uint64 cancelFee, uint64 refundFee, uint64 deadline, uint8 referrerBps, uint8 auctionMode, bytes32 random) params, bytes customPayload)',
-    'function createOrderWithEth((uint8 payloadType, bytes32 trader, bytes32 destAddr, uint16 destChainId, bytes32 referrerAddr, bytes32 tokenOut, uint64 minAmountOut, uint64 gasDrop, uint64 cancelFee, uint64 refundFee, uint64 deadline, uint8 referrerBps, uint8 auctionMode, bytes32 random) params, bytes customPayload) payable',
   ]);
 
   it('reads an offer that is its own least, and good until five minutes before it ends', () => {
@@ -256,23 +256,6 @@ describe('Mayan', () => {
     expect(readOffer('mayan', real, mayan.answer, HUNDRED).arrives).toBe(
       ((9_994_530_662n * 123_456_789n) / HUNDRED) * 10n ** 10n,
     );
-  });
-
-  it('gives the native coin with the call', () => {
-    const answer = changed(mayan.answer, 'quotes.0.swiftInputContract', zeroAddress);
-    const steps = bridgeSteps('mayan', ask({ give: zeroHash }), answer, {
-      follows: true,
-      keepNative: 5n,
-    });
-    expect(steps).toHaveLength(1);
-    const [order] = steps;
-    expect(decodeFunctionData({ abi: swift, data: order!.data }).functionName).toBe(
-      'createOrderWithEth',
-    );
-    expect(order!.fills).toMatchObject([
-      { keep: 5n, offset: 2n ** 256n - 1n, minimum: HUNDRED },
-      { keep: 5n, offset: 196n, minimum: 9_994_530_662n },
-    ]);
   });
 
   it.each<[string, string, unknown]>([
