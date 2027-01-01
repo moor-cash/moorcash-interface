@@ -136,6 +136,31 @@ describe('the price of a crossing', () => {
     expect(first).toHaveBeenCalledOnce();
   });
 
+  it('is there once one bridge has answered, for a coin that is only given as it is', async () => {
+    fixed = { debridge: ETH / 1_000n };
+    let answer = () => {};
+    const slow = new Promise<void>((resolve) => (answer = resolve));
+    const first = vi.fn<(priced: PricedCrossing) => void>();
+    const { price } = engine({
+      prices: {
+        offers: async (ask: BridgeAsk, onSome?: (some: PricedOffer[]) => void) => {
+          const all = await offers(ask);
+          onSome?.(all.filter(({ offer }) => offer.bridge === 'mayan'));
+          await slow;
+          return all;
+        },
+      },
+    });
+    const all = price(wish, first);
+    await vi.waitFor(() => expect(first).toHaveBeenCalled());
+    const shown = first.mock.calls[0]![0];
+    expect(shown.bridge).toBe('mayan');
+    answer();
+    expect((await shown.best)!.bridge).toBe('relay');
+    expect((await all)!.bridge).toBe('relay');
+    expect(first).toHaveBeenCalledOnce();
+  });
+
   it('asks about what is left once the fees are out, never about the amount typed', async () => {
     await engine().price(wish);
     expect(asked).toHaveLength(1);

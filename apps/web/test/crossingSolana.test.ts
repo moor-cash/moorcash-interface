@@ -304,10 +304,14 @@ beforeEach(() => {
   answers = { mayan: inAnHour(mayan.answer, '1798794025'), debridge: debridge.answer };
   vi.stubGlobal('fetch', () =>
     Promise.resolve(
-      Response.json({
-        asked: { sender: fromBase58(mayan.sender), receiver: pad(mayan.receiver as Hex) },
-        answers,
-      }),
+      new Response(
+        [
+          { asked: { sender: fromBase58(mayan.sender), receiver: pad(mayan.receiver as Hex) } },
+          ...Object.entries(answers).map(([bridge, answer]) => ({ bridge, answer })),
+        ]
+          .map((line) => `${JSON.stringify(line)}\n`)
+          .join(''),
+      ),
     ),
   );
 });

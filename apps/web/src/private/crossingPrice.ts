@@ -161,13 +161,49 @@ export function crossingPrices({
     wish: CrossingWish,
     give: Address,
     gas: bigint,
+    onSome: (priced: PricedCrossing | null) => void,
   ): Promise<PricedCrossing | null> => {
     const probe = wish.fee || PROBE;
     const [{ departure, expected }, native] = await Promise.all([
       draft(wish, give, 0n, zeroAddress),
       isNativeLike(give) ? probe : sale(wrappedNative, give, probe).then(({ out }) => out),
     ]);
-    const answers = await prices.offers(askFor(wish, give, expected, NOBODY));
+    const among = (answers: PricedOffer[]) =>
+      bestOf(answers, { wish, give, gas, departure, expected, native, probe });
+    let isOver = false;
+    const all = await prices
+      .offers(askFor(wish, give, expected, NOBODY), (some) => {
+        // Should the rest spoil it, whoever asked hears so from the whole answer.
+        void among(some).then(
+          (priced) => isOver || onSome(priced),
+          () => undefined,
+        );
+      })
+      .finally(() => (isOver = true));
+    return among(all);
+  };
+
+  const bestOf = async (
+    answers: PricedOffer[],
+    {
+      wish,
+      give,
+      gas,
+      departure,
+      expected,
+      native,
+      probe,
+    }: {
+      wish: CrossingWish;
+      give: Address;
+      gas: bigint;
+      departure: Departure;
+      expected: bigint;
+      /** What `probe` of the native coin is worth in `give`. */
+      native: bigint;
+      probe: bigint;
+    },
+  ): Promise<PricedCrossing | null> => {
     const top = answers.reduce(
       (best, { offer }) => (offer.arrives > best ? offer.arrives : best),
       0n,
@@ -202,15 +238,15 @@ export function crossingPrices({
       const gas = await gasPrice();
       const isStable = wish.token !== zeroAddress && isAddressEqual(wish.token, stable);
       const gives = isStable ? [stable] : [zeroAddress, stable];
-      let isTold = gives.length === 1;
+      let isTold = false;
       const tell = (priced: PricedCrossing | null) => {
         if (!priced || isTold) return;
         isTold = true;
         onFirst?.({ ...priced, best });
       };
       const asked = gives.map(async (give) => {
-        const priced = await priceWith(wish, give, gas);
-        tell(priced);
+        const priced = await priceWith(wish, give, gas, tell);
+        if (gives.length > 1) tell(priced);
         return priced;
       });
       const best = Promise.allSettled(asked).then((found) => {

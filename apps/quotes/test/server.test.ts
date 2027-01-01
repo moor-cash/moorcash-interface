@@ -31,6 +31,7 @@ const env = (more: Partial<Env> = {}): Env => ({
   ASKS: { limit: () => Promise.resolve({ success: free }) },
   ...more,
 });
+const running = { waitUntil: () => undefined };
 const post = (path: string, body: unknown, origin = APP, settings = env()) =>
   server.fetch(
     new Request(`https://quotes.moor.cash${path}`, {
@@ -39,7 +40,19 @@ const post = (path: string, body: unknown, origin = APP, settings = env()) =>
       body: typeof body === 'string' ? body : JSON.stringify(body),
     }),
     settings,
+    running,
   );
+/** The prices come a line at a time: what was asked, then each bridge as it answers. */
+const linesOf = (text: string) =>
+  text
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => JSON.parse(line) as Record<string, unknown>);
+const pricesIn = async (response: Response) => {
+  const [first, ...rest] = linesOf(await response.text());
+  const answers = Object.fromEntries(rest.map(({ bridge, answer }) => [bridge as string, answer]));
+  return { asked: first!.asked as Record<string, unknown>, answers };
+};
 const everything = () => JSON.stringify(asked.map(({ url, init }) => [url, init]));
 
 beforeEach(() => {
@@ -64,8 +77,8 @@ describe('a bridge that is closed', () => {
 
   it('is asked for no price and gets no order, while the others go on', async () => {
     const response = await post('/v1/prices', PRICE, APP, closed);
-    const { answers } = (await response.json()) as { answers: Record<string, unknown> };
-    expect(Object.keys(answers)).toEqual(['mayan', 'debridge']);
+    const { answers } = await pricesIn(response);
+    expect(Object.keys(answers).sort()).toEqual(['debridge', 'mayan']);
     expect(everything()).not.toMatch(/relay|li\.fi|li\.quest/i);
     asked = [];
     expect(await over('relay')).toBe(400);
@@ -75,7 +88,9 @@ describe('a bridge that is closed', () => {
 
   it('shows in the health answer, so that a slip in its name is seen', async () => {
     const health = async (settings: Env): Promise<unknown> =>
-      (await server.fetch(new Request('https://quotes.moor.cash/health'), settings)).json();
+      (
+        await server.fetch(new Request('https://quotes.moor.cash/health'), settings, running)
+      ).json();
     expect(await health(closed)).toEqual({ ok: true, bridges: ['mayan', 'debridge'] });
     expect(await health(env({ CLOSED: 'rellay' }))).toMatchObject({
       bridges: ['relay', 'mayan', 'debridge', 'lifi'],
@@ -89,15 +104,36 @@ describe('prices', () => {
     expect(response.status).toBe(200);
     expect(response.headers.get('cache-control')).toBe('no-store');
     expect(response.headers.get('access-control-allow-origin')).toBe(APP);
-    const { asked: ask, answers } = (await response.json()) as Record<
-      string,
-      Record<string, unknown>
-    >;
+    const { asked: ask, answers } = await pricesIn(response);
     expect(ask).toMatchObject(PRICE);
-    expect(ask!.sender).toMatch(/^0x0{24}[0-9a-f]{40}$/);
-    expect(Object.keys(answers!)).toEqual(['relay', 'mayan', 'debridge', 'lifi']);
+    expect(ask.sender).toMatch(/^0x0{24}[0-9a-f]{40}$/);
+    expect(Object.keys(answers).sort()).toEqual(['debridge', 'lifi', 'mayan', 'relay']);
     expect(asked).toHaveLength(4);
     expect(everything()).not.toContain('203.0.113.9');
+  });
+
+  it('come one by one, so the quickest bridge waits for none of the others', async () => {
+    let late!: (response: Response) => void;
+    answer = (url) =>
+      url.includes('li.quest')
+        ? new Promise((resolve) => (late = resolve))
+        : Response.json({ from: new URL(url).hostname });
+    const reader = (await post('/v1/prices', PRICE)).body!.getReader();
+    let text = '';
+    const next = async () => {
+      const { done, value } = await reader.read();
+      text += value ? new TextDecoder().decode(value) : '';
+      return !done;
+    };
+    while (linesOf(text).length < 4) await next();
+    expect(text).not.toContain('lifi');
+    // Somebody who asks meanwhile gets what is known, and waits for the same answer.
+    const again = post('/v1/prices', PRICE).then(pricesIn);
+    late(Response.json({ from: 'li.quest' }));
+    while (await next());
+    expect(linesOf(text).at(-1)).toEqual({ bridge: 'lifi', answer: { from: 'li.quest' } });
+    expect((await again).answers.lifi).toEqual({ from: 'li.quest' });
+    expect(asked).toHaveLength(4);
   });
 
   it('are refused for an amount that is not rounded, or with anybody’s address in the question', async () => {
@@ -107,10 +143,10 @@ describe('prices', () => {
   });
 
   it('are shared for a few seconds, so a busy pair does not use up a bridge', async () => {
-    const first: unknown = await (await post('/v1/prices', PRICE)).json();
-    expect(await (await post('/v1/prices', PRICE)).json()).toEqual(first);
+    const first = await pricesIn(await post('/v1/prices', PRICE));
+    expect(await pricesIn(await post('/v1/prices', PRICE))).toEqual(first);
     expect(asked).toHaveLength(4);
-    vi.advanceTimersByTime(6_000);
+    vi.advanceTimersByTime(11_000);
     await post('/v1/prices', PRICE);
     expect(asked).toHaveLength(8);
   });
@@ -124,7 +160,7 @@ describe('prices', () => {
     };
     const response = post('/v1/prices', PRICE);
     await vi.advanceTimersByTimeAsync(9_000);
-    const { answers } = (await (await response).json()) as { answers: Record<string, unknown> };
+    const { answers } = await pricesIn(await response);
     expect(answers).toEqual({ relay: null, mayan: null, debridge: null, lifi: null });
   });
 });
@@ -149,14 +185,22 @@ describe('the order', () => {
 });
 
 it('gives each key to its own bridge only', async () => {
-  const keys = { RELAY_KEY: 'relay-secret', LIFI_KEY: 'lifi-secret' };
+  const keys = {
+    ...{ RELAY_KEY: 'relay-secret', LIFI_KEY: 'lifi-secret' },
+    ...{ DEBRIDGE_KEY: 'debridge-secret', MAYAN_KEY: 'mayan-secret' },
+  };
   const response = await post('/v1/prices', { ...PRICE, amount: '130000000' }, APP, env(keys));
   const of = (part: string) =>
     JSON.stringify([...new Headers(asked.find(({ url }) => url.includes(part))!.init.headers)]);
   expect(of('relay.link')).toContain('relay-secret');
   expect(of('relay.link')).not.toContain('lifi-secret');
   expect(of('li.quest')).toContain('lifi-secret');
+  const urlOf = (part: string) => new URL(asked.find(({ url }) => url.includes(part))!.url);
   for (const other of ['mayan', 'dln']) expect(of(other)).not.toContain('secret');
+  for (const other of ['relay.link', 'li.quest']) expect(urlOf(other).href).not.toContain('secret');
+  expect(urlOf('mayan').searchParams.get('apiKey')).toBe('mayan-secret');
+  expect(urlOf('dln').searchParams.get('accesstoken')).toBe('debridge-secret');
+  expect(urlOf('dln').href).not.toContain('mayan-secret');
   expect(await response.text()).not.toContain('secret');
 });
 
@@ -191,6 +235,7 @@ describe('a request', () => {
       server.fetch(
         new Request(`https://quotes.moor.cash${path}`, { method, headers: { origin: APP } }),
         env(),
+        running,
       );
     expect((await get('/v1/prices')).status).toBe(404);
     expect((await get('/health')).status).toBe(200);

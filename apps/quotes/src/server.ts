@@ -20,6 +20,12 @@ export interface Env {
   /** Keys the bridges gave Moor. Without one a bridge answers fewer questions, or none. */
   RELAY_KEY?: string;
   LIFI_KEY?: string;
+  DEBRIDGE_KEY?: string;
+  MAYAN_KEY?: string;
+}
+interface Running {
+  /** Keeps a request going after whoever sent it has left. */
+  waitUntil(work: Promise<unknown>): void;
 }
 
 /** Why a request was refused; the app turns each into a sentence. */
@@ -42,7 +48,7 @@ const MAX_BODY_BYTES = 2_048;
 const MAX_ANSWER_BYTES = 262_144;
 const ANSWER_WITHIN_MS = 8_000;
 /** Everybody who asks for the same price within this time gets the same one. */
-const PRICE_FOR_MS = 5_000;
+const PRICE_FOR_MS = 10_000;
 const MAX_PRICES = 200;
 
 const HEADERS = {
@@ -106,10 +112,17 @@ const bridgesOf = (question: BridgeAsk, env: Env) => {
   return bridgesFor(question).filter((name) => open.includes(name));
 };
 
-const keyOf = (bridge: BridgeName, env: Env): Record<string, string> => {
-  if (bridge === 'relay' && env.RELAY_KEY) return { 'x-api-key': env.RELAY_KEY };
-  if (bridge === 'lifi' && env.LIFI_KEY) return { 'x-lifi-api-key': env.LIFI_KEY };
-  return {};
+/** Two of them take their key in a header, and two in the address of the question. */
+const withKey = (bridge: BridgeName, url: string, env: Env) => {
+  const headers: Record<string, string> = {};
+  const to = new URL(url);
+  if (bridge === 'relay' && env.RELAY_KEY) headers['x-api-key'] = env.RELAY_KEY;
+  if (bridge === 'lifi' && env.LIFI_KEY) headers['x-lifi-api-key'] = env.LIFI_KEY;
+  if (bridge === 'debridge' && env.DEBRIDGE_KEY) {
+    to.searchParams.set('accesstoken', env.DEBRIDGE_KEY);
+  }
+  if (bridge === 'mayan' && env.MAYAN_KEY) to.searchParams.set('apiKey', env.MAYAN_KEY);
+  return { url: to.href, headers };
 };
 
 /** Reads an answer up to a size no real one has. */
@@ -141,14 +154,15 @@ async function bounded(response: Response): Promise<string | null> {
 async function ask(bridge: BridgeName, question: BridgeAsk, env: Env): Promise<unknown> {
   const request = bridgeQuestion(bridge, question);
   if (!request) return null;
-  const { url, method, body } = request;
+  const { method, body } = request;
+  const { url, headers } = withKey(bridge, request.url, env);
   const answered = async (): Promise<unknown> => {
     const response = await fetch(url, {
       method,
       headers: {
         accept: 'application/json',
         ...(body && { 'content-type': 'application/json' }),
-        ...keyOf(bridge, env),
+        ...headers,
       },
       ...(body && { body: JSON.stringify(body) }),
       // A key must not follow a bridge to another address.
@@ -166,16 +180,34 @@ const words = (question: BridgeAsk) => ({ ...question, amount: String(question.a
 
 interface Price {
   at: number;
-  body: Promise<{ asked: unknown; answers: Record<string, unknown> }>;
+  asked: unknown;
+  answers: Promise<{ bridge: BridgeName; answer: unknown }>[];
 }
 /** In the memory of one running copy of this Worker, and gone with it. No address is in here: none was given. */
 const prices = new Map<string, Price>();
+
+/** What was asked and then each bridge's answer as it comes, a line each: the quickest waits for none of the others. */
+function lineByLine({ asked, answers }: Price): ReadableStream<Uint8Array> {
+  const encoder = new TextEncoder();
+  const line = (value: unknown) => encoder.encode(`${JSON.stringify(value)}\n`);
+  return new ReadableStream({
+    start: (to) => {
+      to.enqueue(line({ asked }));
+      const told = answers.map(async (one) => to.enqueue(line(await one)));
+      // Whoever asked may have left meanwhile.
+      void Promise.all(told).then(
+        () => to.close(),
+        () => undefined,
+      );
+    },
+  });
+}
 
 /**
  * Every bridge's price for a rounded amount. The addresses in the question are made up here, so there is nothing in it
  * about who wants to know.
  */
-async function askPrices(given: Fields, env: Env) {
+function askPrices(given: Fields, env: Env, running: Running) {
   if ('sender' in given || 'receiver' in given || 'arrival' in given) invalid();
   const trade = readTrade(given);
   const nobody = `0x${'0'.repeat(64)}` as const;
@@ -185,17 +217,20 @@ async function askPrices(given: Fields, env: Env) {
   const key = JSON.stringify(words({ ...question, sender: '0x', receiver: '0x', arrival: '0x' }));
   const now = Date.now();
   const known = prices.get(key);
-  if (known && now - known.at < PRICE_FOR_MS) return known.body;
-  const body = Promise.all(
-    bridgesOf(question, env).map(async (name) => [name, await ask(name, question, env)] as const),
-  ).then((answers) => ({ asked: words(question), answers: Object.fromEntries(answers) }));
+  if (known && now - known.at < PRICE_FOR_MS) return lineByLine(known);
+  const answers = bridgesOf(question, env).map(async (bridge) => ({
+    ...{ bridge, answer: await ask(bridge, question, env) },
+  }));
+  // Others wait for the same answers, so they come even if the one who asked first leaves.
+  running.waitUntil(Promise.all(answers));
+  const price = { at: now, asked: words(question), answers };
   prices.delete(key);
-  prices.set(key, { at: now, body });
+  prices.set(key, price);
   for (const [old, { at }] of prices) {
     if (now - at < PRICE_FOR_MS && prices.size <= MAX_PRICES) break;
     prices.delete(old);
   }
-  return body;
+  return lineByLine(price);
 }
 
 /** The chosen bridge's own order, for the real amount and the crossing's own accounts. */
@@ -210,10 +245,12 @@ async function askOrder(given: Fields, env: Env) {
     arrival: readWord(trade.toChain, details.arrival),
   };
   if (!bridgesOf(question, env).includes(bridge)) invalid();
-  return { answer: await ask(bridge, question, env) };
+  return JSON.stringify({ answer: await ask(bridge, question, env) });
 }
 
-const ROUTES: Readonly<Record<string, (given: Fields, env: Env) => Promise<unknown>>> = {
+type Answered = string | ReadableStream<Uint8Array>;
+type Route = (given: Fields, env: Env, running: Running) => Answered | Promise<Answered>;
+const ROUTES: Readonly<Record<string, Route>> = {
   '/v1/prices': askPrices,
   '/v1/order': askOrder,
 };
@@ -232,7 +269,7 @@ async function readBody(request: Request): Promise<Fields> {
 const limitKey = (ip: string) =>
   ip.includes(':') ? (ip.split('::')[0] ?? '').split(':').slice(0, 4).join(':') : ip;
 
-async function handle(request: Request, env: Env): Promise<Response> {
+async function handle(request: Request, env: Env, running: Running): Promise<Response> {
   const { pathname } = new URL(request.url);
   if (pathname === '/health' && request.method === 'GET') {
     return json({ ok: true, bridges: openBridges(env) }, 200);
@@ -260,7 +297,8 @@ async function handle(request: Request, env: Env): Promise<Response> {
     if (request.method !== 'POST') throw new Refused('missing');
     const ip = request.headers.get('cf-connecting-ip') ?? 'none';
     if (!(await env.ASKS.limit({ key: limitKey(ip) })).success) throw new Refused('busy');
-    return json(await route(await readBody(request), env), 200, cors);
+    const body = await route(await readBody(request), env, running);
+    return new Response(body, { status: 200, headers: { ...HEADERS, ...cors } });
   } catch (error) {
     // Nothing is written down about it: the request says what somebody was about to swap.
     const code = error instanceof Refused ? error.code : 'failed';

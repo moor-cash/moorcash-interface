@@ -1,7 +1,9 @@
 // The server at quotes.moor.cash that asks the bridges for a price (ADR-0072), apart from the website, which stays static.
 //   npx wrangler deploy --env=""
 //   npx wrangler secret put RELAY_KEY     a key of the bridge's own, typed there and nowhere else
-//   npx wrangler secret put LIFI_KEY
+//   npx wrangler secret put LIFI_KEY      (and DEBRIDGE_KEY, MAYAN_KEY)
+//
+// Without a key deBridge answers 50 questions a minute and LI.FI 75 in two hours, for everybody together.
 {
   "name": "moor-quotes",
   "main": "./src/worker.ts",
@@ -15,7 +17,7 @@
     {
       "name": "ASKS",
       "namespace_id": "5911",
-      "simple": { "limit": 60, "period": 60 },
+      "simple": { "limit": 120, "period": 60 },
     },
   ],
   // CLOSED stops a bridge within a minute of a deploy, with no new version of the app. Relay lost the money in its
