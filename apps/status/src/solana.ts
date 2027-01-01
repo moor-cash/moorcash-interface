@@ -19,8 +19,8 @@ export const SOLANA: SolanaSettings = {
     'https://solana.api.pocket.network',
   ],
   relayer: 'https://solana-relay.moor.cash',
-  program: '',
-  tree: '',
+  program: '9zNEdxZpHtnZeiQs8RqcN4DGjZmKVthP8kvXYW2pprJq',
+  tree: 'Grt6d2aHz627UYswL9nppnuXsdnaYyz1x3kttNAEhAhC',
   wallets: {
     relayer: '',
     keeper: '',
