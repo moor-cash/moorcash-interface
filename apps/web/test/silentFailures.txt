@@ -337,7 +337,6 @@ apps/web/src/private/solanaPool.ts
   loadSolanaRelayers()
   nameCoins()
   post()
-  relay.job(last.id)
   rpc.account(said.address)
   store.saveHolds(new Map(kept))
 

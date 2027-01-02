@@ -54,7 +54,7 @@ const MAX_MIDDLES = 4;
 
 export type SolanaJob = {
   id: string;
-  /** `unknown`: it may be on chain, and no node can tell. `waiting`: its money is not there yet. */
+  /** `unknown`: it may be on chain, and no node can tell. `waiting`: in line, or its money is not there yet. */
   status: 'waiting' | 'sending' | 'landed' | 'failed' | 'unknown';
   signature?: string;
   /** The program's own error number when the pool refused it, or a word of the relayer's. */
@@ -251,9 +251,10 @@ export function solanaRelay(url: string, pool: SolanaAddress, chainId: number) {
         writer: fromBase58(String(answer.writer)),
       };
     },
+    /** While the relayer is busy the job is `waiting`, for as long as the payment is good. */
     send: async (payload: Hex, { route = [], programs = {} }: Around = {}) =>
       job(
-        await ask('/relay', {
+        await ask('/relay?queue=1', {
           payload,
           accounts: route.map(({ address, writable }) => ({
             address: toBase58(address),

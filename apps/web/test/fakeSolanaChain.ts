@@ -619,6 +619,8 @@ export class FakeSolanaChain {
   readonly vaultless = new Set<SolanaAddress>();
   /** The last request for a payment, as it was posted. */
   posted: Record<string, unknown> = {};
+  /** Whether whoever posted it can wait in line. */
+  canWait = false;
   /** Accounts it keeps for swaps through a third token, by that token. */
   middles: Record<string, string[]> = {};
   /** Coins the relayer is asked about, by their base58: the pools it finds, and what it asks in one. */
@@ -654,7 +656,8 @@ export class FakeSolanaChain {
     return Response.json({ id, status: 'sending' });
   }
 
-  private async relayer(path: string, body?: string): Promise<Response> {
+  private async relayer(address: string, body?: string): Promise<Response> {
+    const [path = '', query = ''] = address.split('?');
     const request = (body ? JSON.parse(body) : {}) as { payload?: Hex };
     const payload = request.payload && hexToBytes(request.payload);
     if (path === '/v1/solana')
@@ -675,8 +678,11 @@ export class FakeSolanaChain {
     if (path === '/v1/solana/relay' && payload) {
       this.relayed.push(payload);
       this.posted = request;
+      this.canWait = query === 'queue=1';
       return this.onRelay(payload);
     }
-    return Response.json(this.jobs.get(path.split('/').at(-1)!) ?? null);
+    const job = this.jobs.get(path.split('/').at(-1)!);
+    if (job) return Response.json(job);
+    return Response.json({ error: { code: 'not_found', message: 'no such job' } }, { status: 404 });
   }
 }

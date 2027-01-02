@@ -895,6 +895,54 @@ describe('a new wallet', () => {
   }, 30_000);
 });
 
+describe('a relayer with a line', () => {
+  const ID = 'f'.repeat(32);
+  const inLine = () => {
+    chain.jobs.set(ID, { id: ID, status: 'waiting' });
+    return Response.json({ id: ID, status: 'waiting' });
+  };
+  const isTold = () => vi.waitFor(() => expect(said).toContain('In line at the relayer'), 10_000);
+  afterEach(() => void vi.useRealTimers());
+
+  it('is waited for longer than a transaction takes to land, and the page says why', async () => {
+    const pool = await holding('10');
+    chain.onRelay = inLine;
+    const paid = pool.withdraw(BOB, 'SOL', '2', progress, relay);
+    await isTold();
+    expect(chain.canWait).toBe(true);
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 150_000 });
+    await new Promise((done) => setTimeout(done, 4_000));
+    const signature = chain.transact(chain.relayed[0]!, RELAYER);
+    chain.jobs.set(ID, { id: ID, status: 'landed', signature });
+    expect((await paid).txHash).toBe(signature);
+    expect(chain.relayed).toHaveLength(1);
+  }, 30_000);
+
+  it('gets the same payment again after it was started anew and has forgotten it', async () => {
+    const pool = await holding('10');
+    const honest = chain.onRelay;
+    chain.onRelay = inLine;
+    const paid = pool.withdraw(BOB, 'SOL', '2', progress, relay);
+    await isTold();
+    chain.onRelay = honest;
+    chain.jobs.delete(ID);
+    await paid;
+    expect(chain.relayed).toHaveLength(2);
+    expect(chain.relayed[1]).toEqual(chain.relayed[0]);
+    expect(chain.paidTo(BOB)).toHaveLength(1);
+  }, 30_000);
+
+  it('is not waited for when it says no after all', async () => {
+    const pool = await holding('10');
+    chain.onRelay = inLine;
+    const told = messageFrom(pool.withdraw(BOB, 'SOL', '2', progress, relay));
+    await isTold();
+    chain.jobs.set(ID, { id: ID, status: 'failed', error: { code: 'deadline_too_soon' } });
+    expect(await told).not.toBe('');
+    expect(chain.paidTo(BOB)).toHaveLength(0);
+  }, 30_000);
+});
+
 describe('two tabs, a reload, and a browser that forgets', () => {
   it('pays once when both tabs spend the same note, and says why', async () => {
     const first = await holding('10');

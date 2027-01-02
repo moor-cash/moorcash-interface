@@ -129,6 +129,8 @@ const LANDED_MS = 90_000;
 const SETTLE_MS = 10_000;
 /** While a relayer is sending, the pool itself is asked only every so many looks. */
 const LOOK_EVERY = 5;
+/** A payment in line can wait for minutes, and so do many others. */
+const LINE_POLL_MS = 3_000;
 /** How far the clock of this device may be from the network's. */
 const CLOCKS_MS = 60_000;
 /** A transaction the wallet has signed is good for 150 blocks, about a minute; the rest is margin. */
@@ -722,17 +724,25 @@ export async function openSolanaPool(
     relay: SolanaRelay,
     post: () => Promise<SolanaJob>,
     first: SolanaJob | null,
+    progress: Progress,
   ) => {
     let job = first;
     let until = Date.now() + (job ? LANDED_MS : SETTLE_MS);
+    let isInLine = false;
     for (let round = 1; ; round++) {
-      const isSending = job?.status === 'sending';
+      const wasInLine: boolean = isInLine;
+      isInLine = job?.status === 'waiting';
+      if (round === 1 || isInLine !== wasInLine)
+        progress(isInLine ? 'In line at the relayer' : 'Waiting for the network');
+      // The time it has to land starts with its turn.
+      if (isInLine || (wasInLine && job?.status === 'sending')) until = Date.now() + LANDED_MS;
+      const isSending = job?.status === 'sending' || isInLine;
       const isOver = job?.status === 'landed' || job?.status === 'failed';
       if (!isSending || round % LOOK_EVERY === 0) {
         const signature = await landed(tx);
         if (signature || Date.now() >= until) return { signature, job };
       }
-      await wait(POLL_MS);
+      await wait(isInLine ? LINE_POLL_MS : POLL_MS);
       if (isOver) continue;
       if (!job) {
         // The same request has the same job, however often it is posted.
@@ -741,9 +751,14 @@ export async function openSolanaPool(
         continue;
       }
       const last = job;
-      job = await relay.job(last.id).catch(() => last);
+      // A relayer that was started again knows of nobody in line, so it gets the payment once more.
+      job = await relay
+        .job(last.id)
+        .catch((e: unknown) =>
+          e instanceof SolanaRelayError && e.code === 'not_found' && isInLine ? null : last,
+        );
       // What it says is over can still be on its way to the node this page asks.
-      if (job.status === 'landed' || job.status === 'failed')
+      if (job?.status === 'landed' || job?.status === 'failed')
         until = Math.min(until, Date.now() + SETTLE_MS);
     }
   };
@@ -807,8 +822,7 @@ export async function openSolanaPool(
           }
           // An answer that got lost says nothing: the relayer may have sent it. The pool knows.
         }
-        progress('Waiting for the network');
-        const { signature, job } = await arrival(tx, relayer.relay, post, first);
+        const { signature, job } = await arrival(tx, relayer.relay, post, first, progress);
         if (!signature) throw notArrived(tx, job);
         return {
           proofSeconds,
