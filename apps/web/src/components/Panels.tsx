@@ -612,15 +612,17 @@ const sign = (amount: string) =>
  */
 function Amounts({ a, className, short }: { a: Activity; className: string; short?: boolean }) {
   const spent = a.sold ? `−${a.sold.replace(/^[+−-]/, '')}` : null;
-  const show = (amount: string) => (short ? listAmount(amount) : amount);
+  const mask = useMask();
+  const hover = (amount: string) => (short ? mask(amount) : undefined);
+  const show = (amount: string) => mask(short ? listAmount(amount) : amount);
   const main = show(a.amount);
   return (
     <span className={className} data-status={a.status.toLowerCase()}>
-      <b data-sign={sign(a.amount)} title={short ? a.amount : undefined}>
+      <b data-sign={sign(a.amount)} title={hover(a.amount)}>
         {short && !spent ? main.replace(/^[−-]/, '') : main}
       </b>
       {spent && (
-        <span data-sign="out" title={short ? spent : undefined}>
+        <span data-sign="out" title={hover(spent)}>
           {show(spent)}
         </span>
       )}
@@ -1003,6 +1005,7 @@ const sameAddress = (x: string | undefined, y: string) =>
 
 function HistoryDetail({ a, onBack }: { a: Activity; onBack: () => void }) {
   const { walletAddress = '' } = useSession();
+  const mask = useMask();
   const net = NETWORKS[a.chain];
   const at = whenDate(a, new Date());
   const explorer = net?.explorer;
@@ -1064,21 +1067,21 @@ function HistoryDetail({ a, onBack }: { a: Activity; onBack: () => void }) {
               )}
             </Row>
           )}
-          {a.received && <Row label="Received">{paidText(a.received)}</Row>}
+          {a.received && <Row label="Received">{mask(paidText(a.received))}</Row>}
           {/* Older entries kept only their one-line summary. */}
-          {!a.from && !a.to && <Row label="Details">{a.title}</Row>}
+          {!a.from && !a.to && <Row label="Details">{mask(a.title)}</Row>}
         </dl>
         <dl className="hist__detail">
-          {a.moorFee && <Row label="Moor fee">{paidText(a.moorFee, true)}</Row>}
+          {a.moorFee && <Row label="Moor fee">{mask(paidText(a.moorFee, true))}</Row>}
           {a.relayerFee && (
             <Row
               label="Relayer fee"
               tip="Paid to the relayer that sent the transaction, so your wallet stays out of it. It covers the network gas."
             >
-              {paidText(a.relayerFee)}
+              {mask(paidText(a.relayerFee))}
             </Row>
           )}
-          {a.gas && !a.relayed && <Row label="Network gas">{paidText(a.gas)}</Row>}
+          {a.gas && !a.relayed && <Row label="Network gas">{mask(paidText(a.gas))}</Row>}
         </dl>
         <dl className="hist__detail">
           {walletAddress &&

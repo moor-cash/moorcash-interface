@@ -93,7 +93,7 @@ const activity: Activity[] = [
   },
 ] as Activity[];
 
-const mine = vi.hoisted(() => ({ address: '' }));
+const mine = vi.hoisted(() => ({ address: '', hidden: false }));
 vi.mock('../src/lib/session', async (importOriginal) => {
   const real = await importOriginal<typeof Session>();
   return {
@@ -107,6 +107,7 @@ vi.mock('../src/lib/session', async (importOriginal) => {
       walletAddress: mine.address || wallet,
       paidNames: {},
     }),
+    useMask: () => (text: string) => (mine.hidden ? '••••' : text),
   };
 });
 vi.mock('../src/lib/pool', async (importOriginal) => {
@@ -176,6 +177,28 @@ describe('History panel', () => {
       expect(row('+9.98 DAI').querySelector('.hist__meta')).toHaveTextContent(/^Private$/);
     } finally {
       activity.pop();
+    }
+  });
+
+  it('shows no amount while balances are hidden, in the list, in an entry or on hover', async () => {
+    mine.hidden = true;
+    try {
+      const { container } = renderPanel();
+      const amounts = () =>
+        [...document.querySelectorAll('.hist__amt, .hist-detail__amt')].map((e) => e.textContent);
+      expect(amounts().length).toBeGreaterThan(2);
+      for (const text of amounts()) expect(text).toMatch(/^(•{4})+$/);
+      const hover = () =>
+        [...document.querySelectorAll('[title]')].map((e) => e.getAttribute('title'));
+      expect(hover().filter((t) => /\d (USDC|ETH|DAI)/.test(t ?? ''))).toEqual([]);
+
+      fireEvent.click(within(container).getAllByText('Withdrawn')[0]!.closest('button')!);
+      await screen.findByRole('button', { name: 'Back to history' });
+      expect(value('Moor fee')).toHaveTextContent('••••');
+      expect(value('Relayer fee')).toHaveTextContent('••••');
+      expect(document.querySelector('.hist-detail')).not.toHaveTextContent(/\d (USDC|ETH)/);
+    } finally {
+      mine.hidden = false;
     }
   });
 

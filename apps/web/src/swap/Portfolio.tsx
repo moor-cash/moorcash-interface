@@ -393,11 +393,11 @@ function Amounts({ a, mask }: { a: Activity; mask: (s: string) => string }) {
   const spent = a.sold ? `−${a.sold.replace(/^[+−-]/, '')}` : null;
   return (
     <span className="hist__side hist__amt" data-status={a.status.toLowerCase()}>
-      <b data-sign={signOf(a.amount)} title={a.amount}>
+      <b data-sign={signOf(a.amount)} title={mask(a.amount)}>
         {mask(listAmount(a.amount))}
       </b>
       {spent && (
-        <span data-sign="out" title={spent}>
+        <span data-sign="out" title={mask(spent)}>
           {mask(listAmount(spent))}
         </span>
       )}
