@@ -14,7 +14,6 @@ import {
   tokensFor,
   usdOf,
   type Symbol,
-  shortAmount,
 } from '../lib/market';
 import { crosses } from '../lib/crossingChains';
 import type { Across, TokenThere } from '../components/TokenSelect';
@@ -75,7 +74,7 @@ import { UnderWay } from './UnderWay';
 import { OpenOrders } from './OpenOrders';
 import { useOpenOrders } from './useOpenOrders';
 import { UnpaidSwaps } from './UnpaidSwaps';
-import { addresses, paidText } from './unpaidText';
+import { paidText, swappedText } from './unpaidText';
 import { keepSwap, keptSwap } from './keptSwap';
 import { usernamesOn } from '../lib/usernames';
 import type {
@@ -482,20 +481,15 @@ function PrivateSwapForm({
             },
           )
           .catch(unpaidFollowUps);
-        const still =
-          unfinished > 0
-            ? ` ${addresses(unfinished)} ${unfinished === 1 ? 'is' : 'are'} still being paid.`
-            : '';
         const latest = local.pool?.swaps()[0];
         // The scan can be behind the chain; the newest swap it knows is then an earlier one.
-        if (!latest || latest.id === before)
-          return `Swapped ${shortAmount(value)} ${sold} for about ${shortAmount(fresh.out)} ${bought}.${still}`;
-        const entered = `${shortAmount(latest.entered)} ${sold}`;
-        if (paid === 0 || still)
-          return `Swapped ${entered} for ${shortAmount(latest.amountOut)} ${bought}.${still}`;
-        // What the router really paid, less every address, follow-ups included.
-        const kept = Math.max(latest.amountOut - toOthers, 0);
-        return `Swapped ${entered}, paid ${paid} Moor address${paid > 1 ? 'es' : ''} and kept ${shortAmount(kept)} ${bought}.`;
+        const landed = latest && latest.id !== before ? latest : null;
+        return swappedText({
+          ...{ sold, bought, paid, toOthers, unfinished },
+          entered: landed?.entered ?? value,
+          out: landed?.amountOut ?? fresh.out,
+          quoted: !landed,
+        });
       },
       { onDone: clearForm, onFail: refresh },
     );
