@@ -242,3 +242,20 @@ describe('a round of checks', () => {
     expect(results.indexOf('backup')).toBe(7);
   });
 });
+
+describe('the price server', () => {
+  const says = (body: object) => net(() => ({ body }));
+
+  it('is up while it has a bridge to ask', async () => {
+    const asked = says({ ok: true, bridges: ['relay', 'mayan'] });
+    expect(await check('quotes')).toBe('up');
+    expect(asked).toEqual(['https://quotes.moor.cash/health']);
+  });
+
+  it('is down without one, and when something else answers for it', async () => {
+    says({ ok: true, bridges: [] });
+    expect(await check('quotes')).toBe('down');
+    says({ error: 'missing' });
+    expect(await check('quotes')).toBe('down');
+  });
+});

@@ -22,6 +22,7 @@ export interface Line {
 const SITE = 'https://moor.cash';
 const RELAYER = 'https://relay.moor.cash';
 const SYNC = 'https://sync.moor.cash';
+const QUOTES = 'https://quotes.moor.cash';
 const ROBINHOOD_CHAIN_ID = 4663;
 const POOL = '0x00000000333a85a114daE0eC29c4A626caEcd1bd';
 /** nextLeafIndex(), which every wallet asks the Pool before it reads its private balance. */
@@ -63,6 +64,15 @@ interface Health {
 async function relays() {
   const { paused, chains } = (await (await ask(`${RELAYER}/health`)).json()) as Health;
   return !paused && !!chains?.some(({ chainId, ready }) => chainId === ROBINHOOD_CHAIN_ID && ready);
+}
+
+/** Without a bridge it may ask, the price server answers and no swap between networks gets a price. */
+async function prices() {
+  const { ok, bridges } = (await (await ask(`${QUOTES}/health`)).json()) as {
+    ok?: boolean;
+    bridges?: unknown[];
+  };
+  return ok === true && Array.isArray(bridges) && bridges.length > 0;
 }
 
 /** When each list on the sync server was last level with its chain, in seconds, and how many of its groups are signed. */
@@ -142,14 +152,19 @@ export const LISTS = [
 ];
 
 /**
- * What only the owner hears of: the relayers, and the sync server with its lists, without which the app reads the chain
- * itself. That takes longer and is no outage.
+ * What only the owner hears of: the relayers, the prices of swaps between networks, and the sync server with its lists,
+ * without which the app reads the chain itself. That takes longer and is no outage.
  */
 const UNSEEN: Part[] = [
   {
     id: 'relayer',
     name: 'Relayer',
     check: async () => ((await relays()) ? 'up' : 'down'),
+  },
+  {
+    id: 'quotes',
+    name: 'Price server (quotes.moor.cash)',
+    check: async () => ((await prices()) ? 'up' : 'down'),
   },
   {
     id: 'sync',
