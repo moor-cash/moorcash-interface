@@ -172,6 +172,17 @@ describe('a swap to another network', () => {
     expect(screen.getByText('Mayan')).toBeInTheDocument();
   });
 
+  it('says that the way was paid for when nobody knows what a coin is worth', async () => {
+    PRICE.USDC = undefined;
+    show();
+    sell();
+    expect(await screen.findByText(/^Moor fee \$/)).toBeInTheDocument();
+    fireEvent.click(document.querySelector('.tsum__toggle')!);
+    expect(document.querySelector('.sdetails')).toHaveTextContent(
+      /Relayers and bridge.*Already taken off/,
+    );
+  });
+
   it('never costs less than Moor’s own fees, also when the prices of two coins do not quite agree', async () => {
     PRICE.ETH = 2_970;
     show();

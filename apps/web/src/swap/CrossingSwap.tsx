@@ -437,14 +437,14 @@ export function CrossingSwap({
                   label: `Moor fee on ${there} (${feePct(FEE.deposit)})`,
                   value: <FeeCell {...moorThere} />,
                 },
-                allFees !== null && {
+                {
                   key: 'way',
                   label: (
                     <Term tip="What the relayers, the bridge and the pools on the way take together.">
                       Relayers and bridge
                     </Term>
                   ),
-                  value: dollars(allFees - moorFees),
+                  value: allFees === null ? 'Already taken off' : dollars(allFees - moorFees),
                 },
                 {
                   key: 'bridge',
