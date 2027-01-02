@@ -1,4 +1,5 @@
 import { act, renderHook } from '@testing-library/react';
+import { RpcRequestError } from 'viem';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { NoAnswerError } from '../src/lib/keepAsking';
@@ -62,4 +63,30 @@ it('says so when nobody answers, and prices it by itself once somebody does', as
   up = true;
   await later(10_000);
   expect(result.current).toMatchObject({ quote: 7, waiting: null });
+});
+
+it('asks again by itself after a node failed at the question', async () => {
+  const says = (code: number, message: string) =>
+    new RpcRequestError({ body: {}, url: 'https://node.example', error: { code, message } });
+  const answers = [says(-32000, 'execution aborted (timeout = 5s)'), says(-32000, 'no such block')];
+  const { result } = form(() => {
+    const failure = answers.shift();
+    return failure ? Promise.reject(failure) : Promise.resolve(7);
+  });
+  await later(300);
+  expect(result.current).toMatchObject({ quote: null, failed: null });
+  await later(20_000);
+  expect(result.current).toMatchObject({ quote: 7, failed: null });
+});
+
+it('takes a refusal by the chain for the answer', async () => {
+  const refused = new RpcRequestError({
+    ...{ body: {}, url: 'https://node.example' },
+    error: { code: 3, message: 'execution reverted' },
+  });
+  const ask = vi.fn(() => Promise.reject(refused));
+  const { result } = form(ask);
+  await later(20_000);
+  expect(result.current.failed).toBe('quote-failed');
+  expect(ask).toHaveBeenCalledOnce();
 });

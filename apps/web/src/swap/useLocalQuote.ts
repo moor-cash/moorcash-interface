@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useEffectEvent, useState } from 'react';
 import { NO_ROUTE, NO_SOLANA_ROUTE, TOO_LARGE, type Symbol } from '../lib/market';
-import { untilAnswered } from '../lib/keepAsking';
+import { unlessUnanswered, untilAnswered } from '../lib/keepAsking';
 import { localToken, useLocalAction } from '../lib/localAction';
 import { useSession } from '../lib/session';
 import type { LocalQuote } from '../private/localPool';
@@ -49,10 +49,12 @@ export function useQuote<Q>(
       if (live) setResult({ key, pair, quote, failed: null });
     };
     const timer = window.setTimeout(() => {
-      untilAnswered(() => read((first) => !isSettled && show(first)), {
-        wanted: () => live,
-        onMiss: () => live && setSilent(key),
-      })
+      const askOnce = () =>
+        read((first) => !isSettled && show(first)).catch((e: unknown) => {
+          unlessUnanswered(e);
+          throw e;
+        });
+      untilAnswered(askOnce, { wanted: () => live, onMiss: () => live && setSilent(key) })
         .then((quote) => {
           isSettled = true;
           show(quote);
