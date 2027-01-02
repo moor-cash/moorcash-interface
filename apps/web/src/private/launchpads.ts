@@ -18,7 +18,7 @@ import {
   type Hex,
   type PublicClient,
 } from 'viem';
-import { unanswered } from '../lib/keepAsking';
+import { unlessUnanswered } from '../lib/keepAsking';
 import { TOO_LARGE } from '../lib/market';
 import { hopLabel, type Route } from './route';
 
@@ -349,15 +349,6 @@ const nestedSlot = (owner: Address, spender: Address, index: bigint) =>
       [spender, mapSlot(owner, index)],
     ),
   );
-
-/**
- * Null for a call the chain refused. One the node never answered, or failed at itself, is thrown on: it says nothing about the token or the
- * route, and must not be shown as if it did.
- */
-function unlessUnanswered(e: unknown): null {
-  if (unanswered(e)) throw e;
-  return null;
-}
 
 /** A number no real balance is likely to be; the nth candidate slot is made to hold this much plus n. */
 const PROBE = 0x1234567890n;

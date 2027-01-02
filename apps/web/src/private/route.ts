@@ -1,7 +1,7 @@
 import type { SwapHop } from '@moor/circuits';
 import { zeroAddress, type Address, type PublicClient } from 'viem';
 
-import { unanswered } from '../lib/keepAsking';
+import { unlessUnanswered } from '../lib/keepAsking';
 
 /**
  * Best exact-input route for a Private Swap, quoted only through the chain's own Uniswap contracts over the user's RPC
@@ -149,12 +149,7 @@ export async function quoteLegs(
   const quotes: Promise<Leg | null>[] = [];
   const settle = (p: Promise<bigint>, hop: SwapHop) =>
     quotes.push(
-      p
-        .then((amountOut) => (amountOut > 0n ? { amountOut, hop } : null))
-        .catch((e: unknown) => {
-          if (unanswered(e)) throw e;
-          return null;
-        }),
+      p.then((amountOut) => (amountOut > 0n ? { amountOut, hop } : null)).catch(unlessUnanswered),
     );
 
   settle(

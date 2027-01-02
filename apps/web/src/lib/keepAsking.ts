@@ -123,6 +123,28 @@ export function unanswered(e: unknown): boolean {
   return false;
 }
 
+/** What a call that ran on the chain and was stopped there is said to have died of, under whatever code. */
+const STOPPED = /revert|out of gas|invalid opcode|invalid jump|stack (limit|overflow|underflow)/i;
+
+/** A question no node can answer, because it is not put right. */
+const isMalformed = (code = 0) => code <= -32600 && code >= -32602;
+
+/**
+ * Null for a call about the present that the chain refused. One that was never answered is thrown on, and so is one a
+ * node failed at itself, whatever it calls that: it says nothing about the chain, and must not be shown as if it did.
+ */
+export function unlessUnanswered(e: unknown): null {
+  if (unanswered(e)) throw e;
+  let isNodeError = false;
+  for (let error = e; error instanceof Error; error = error.cause) {
+    if (STOPPED.test(error.message)) return null;
+    if (error.name === 'RpcRequestError')
+      isNodeError = !isMalformed((error as Error & { code?: number }).code);
+  }
+  if (isNodeError) throw new NoAnswerError('The node failed at the question.', { cause: e });
+  return null;
+}
+
 /** Whether a node said nothing in the time it had, as against one that turned the request down. */
 export function isSilence(e: unknown): boolean {
   for (let error = e; error instanceof Error; error = error.cause)
