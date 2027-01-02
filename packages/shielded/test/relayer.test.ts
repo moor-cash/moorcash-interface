@@ -1011,6 +1011,16 @@ describe('RelayClient', () => {
     expect(alone.released).toEqual([100n]);
   });
 
+  it('asks again whether a relayer answers once the connection is back', async () => {
+    const up = await relayer(100n, accepting());
+    const { health } = up;
+    let asked = 0;
+    up.health = (req, body, res) => (++asked === 1 ? res.destroy() : health(req, body, res));
+    const req = request();
+    expect((await client([up], [], 2_000).submit(req)).relayer).toBe(up.listing);
+    expect(req.prepares).toEqual([100n]);
+  });
+
   it('asks a relayer that went silent again before it gives up', async () => {
     const accept = accepting();
     let posts = 0;

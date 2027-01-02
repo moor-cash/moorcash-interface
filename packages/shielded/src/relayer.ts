@@ -383,7 +383,8 @@ export class RelayClient {
             this.answers(relayer),
             this.options.pool.simulate?.(tx, relayer),
           ]);
-          if (!answers) {
+          // A lost connection silences the relayer and the nodes alike, and only the nodes are waited for.
+          if (!answers && !(await this.answers(relayer))) {
             last = new RelayError('network', 'the relayer does not answer');
             this.emit({ type: 'failover', relayer, error: last });
             continue;
