@@ -302,6 +302,17 @@ describe('a swap to another network', () => {
     );
   });
 
+  it('shows the new price at once when the old one is gone', async () => {
+    at.swap.mockRejectedValue(new Error('The price moved. Check the new one and try again.'));
+    show();
+    sell();
+    await screen.findByText('Fee $20.00');
+    at.quote.mockResolvedValue({ ...QUOTE, gets: 2_950_000_000n });
+    await press();
+    expect(await screen.findByText('Fee $50.00')).toBeInTheDocument();
+    expect(screen.getByText(/^The price moved/)).toBeInTheDocument();
+  });
+
   it('says so when the money came back', async () => {
     at.swap.mockResolvedValue({ ...DONE, state: 'back' });
     show();

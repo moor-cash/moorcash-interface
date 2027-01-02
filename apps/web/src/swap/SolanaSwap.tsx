@@ -268,6 +268,7 @@ export function SolanaSwap({
           setAmount(clearSent(amount));
           setTyped(null);
         },
+        onFail: askPrice,
       },
     );
   };

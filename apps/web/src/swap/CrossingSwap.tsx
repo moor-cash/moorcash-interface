@@ -305,7 +305,7 @@ export function CrossingSwap({
         crossings?.lookAgain();
         return { text: `${swapped}. It’s on its way to ${where}.`, last: 'On its way' };
       },
-      { onDone: () => setAmount(clearSent(amount)) },
+      { onDone: () => setAmount(clearSent(amount)), onFail: askPrice },
     );
   };
 

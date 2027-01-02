@@ -410,7 +410,7 @@ function PrivateSwapForm({
         setUnpaid(0);
         return paidText(count);
       },
-      { onDone: clearForm },
+      { onDone: clearForm, onFail: refresh },
     );
   };
 
@@ -497,7 +497,7 @@ function PrivateSwapForm({
         const kept = Math.max(latest.amountOut - toOthers, 0);
         return `Swapped ${entered}, paid ${paid} Moor address${paid > 1 ? 'es' : ''} and kept ${shortAmount(kept)} ${bought}.`;
       },
-      { onDone: clearForm },
+      { onDone: clearForm, onFail: refresh },
     );
   };
 

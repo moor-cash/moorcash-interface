@@ -31,6 +31,8 @@ export type RunOptions = {
   fromWallet?: boolean;
   /** Runs once it went through; the place to clear the form. */
   onDone?: () => void;
+  /** Runs once it failed, unless the wallet said no; the place to ask for a new price. */
+  onFail?: () => void;
   /** The line under the button when it fails, in place of the general wallet and node wording. */
   errorText?: (e: unknown) => string;
 };
@@ -167,7 +169,10 @@ export function useInlineRun(): InlineRun {
   }, [clear]);
 
   const start = useCallback(
-    (task: RunTask, { fromWallet = false, onDone, errorText = runErrorText }: RunOptions = {}) => {
+    (
+      task: RunTask,
+      { fromWallet = false, onDone, onFail, errorText = runErrorText }: RunOptions = {},
+    ) => {
       if (running.current) return;
       running.current = true;
       window.clearTimeout(timer.current);
@@ -204,6 +209,7 @@ export function useInlineRun(): InlineRun {
             return;
           }
           setError(errorText(e));
+          onFail?.();
           haptic('error');
           // With the form gone there is no line under a button to say it on.
           if (gone.current) notify(errorText(e), 'error');
