@@ -83,21 +83,30 @@ export function returnsOf({
     add(got.symbol, got.amount, price);
   };
   /** What left for another network and has yet to be matched with what came in there, by the way it took. */
-  const away = new Map<string, { cost: number; known: boolean }[]>();
+  const away = new Map<string, { cost: number; known: boolean; worth: number | null }[]>();
   const onWay = (from: string, to: string) => {
     const way = `${from}>${to}`;
     if (!away.has(way)) away.set(way, []);
     return away.get(way)!;
   };
 
+  // The list comes newest first, and entries of the same second keep the order they have before sorting.
   const dated = activity
     .filter((a) => a.status === 'Completed')
+    .reverse()
     .sort((a, b) => (a.time ?? 0) - (b.time ?? 0));
   for (const a of dated) {
     const t = a.time === undefined ? null : a.time * 1000;
     const got = parseAmount(a.amount);
     if (!got) continue;
     const price = (s: Symbol) => (t === null ? null : priceAt(s, t)) ?? (isDollar(s) ? 1 : null);
+    const worthOf = ({ symbol, amount }: Amount) => {
+      const each = price(symbol);
+      return each === null ? null : each * amount;
+    };
+    /** The price of what came in, or else what was paid for each of it. */
+    const priceOr = (paid: number | null) =>
+      price(got.symbol) ?? (paid === null || got.amount === 0 ? null : paid / got.amount);
 
     if (a.kind === 'Swap') {
       // Swaps happen inside the private balance; the public wallet never sees them.
@@ -106,13 +115,14 @@ export function returnsOf({
         if (a.isReturn) continue;
         if (a.amount.startsWith('+')) {
           const basis = onWay(a.across, a.chain).shift();
-          if (basis) sell(basis, got, price(got.symbol));
+          if (basis) sell(basis, got, priceOr(basis.worth));
           else add(got.symbol, got.amount, price(got.symbol));
           continue;
         }
         const basis = take(got.symbol, got.amount);
         const isOwn = wallets.some((wallet) => wallet.toLowerCase() === a.to?.toLowerCase());
-        if (a.to === PRIVATE_BALANCE) onWay(a.chain, a.across).push(basis);
+        if (a.to === PRIVATE_BALANCE)
+          onWay(a.chain, a.across).push({ ...basis, worth: worthOf(got) });
         else if (isOwn && scope === 'all') {
           if (a.received) sell(basis, a.received, price(a.received.symbol));
           else realizedKnown = false;
@@ -125,10 +135,7 @@ export function returnsOf({
         add(got.symbol, got.amount, null);
         continue;
       }
-      const paid = price(sold.symbol);
-      const byPayment =
-        paid === null || got.amount === 0 ? null : (sold.amount * paid) / got.amount;
-      sell(take(sold.symbol, sold.amount), got, price(got.symbol) ?? byPayment);
+      sell(take(sold.symbol, sold.amount), got, priceOr(worthOf(sold)));
       continue;
     }
 

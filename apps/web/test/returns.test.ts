@@ -183,6 +183,24 @@ describe('returns', () => {
   });
 });
 
+describe('entries of the same second', () => {
+  it('count in the order they happened, which the newest-first list has backwards', () => {
+    const r = returnsOf({
+      activity: [
+        entry({ kind: 'Send', amount: '−20 USDC', from: PRIVATE_BALANCE, to: 'moor1other' }),
+        entry({ kind: 'Swap', from: PRIVATE_BALANCE, amount: '+31 USDC', sold: '0.02 ETH' }),
+        entry({ amount: '+1 ETH', time: T - 60 }),
+      ],
+      scope: 'private',
+      wallets: [WALLET],
+      held: [held('USDC', 11, 11)],
+      priceAt,
+    });
+    expect(r.each.get('USDC')).toMatchObject({ cost: 1 });
+    expect(r.unrealized?.usd).toBe(0);
+  });
+});
+
 describe('a swap when nothing was recorded near it', () => {
   const unpriced = () => null;
   const swap = (sold: string, amount: string, over: Partial<Activity> = {}) =>
@@ -206,6 +224,21 @@ describe('a swap when nothing was recorded near it', () => {
     );
     expect(r.realized?.usd).toBe(500);
     expect(r.each.get('USDC')).toMatchObject({ cost: 1 });
+  });
+
+  it('is priced by the dollars that left for it on another network', () => {
+    const across = { kind: 'Swap', from: PRIVATE_BALANCE, to: PRIVATE_BALANCE } as const;
+    const r = read(
+      [
+        entry({ amount: '+600 USDC', time: T - 60 }),
+        entry({ ...across, chain: 'base', across: 'solana', amount: '−600 USDC' }),
+        entry({ ...across, chain: 'solana', across: 'base', amount: '+10 SOL', time: T + 30 }),
+      ],
+      [held('SOL', 10, 650)],
+      unpriced,
+    );
+    expect(r.each.get('SOL')).toMatchObject({ cost: 60, earned: { usd: 50 } });
+    expect(r.realized?.usd).toBe(0);
   });
 
   it('stays unknown between two tokens without a dollar among them', () => {
