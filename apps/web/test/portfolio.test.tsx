@@ -12,6 +12,7 @@ import {
 } from '../src/lib/market';
 import type * as Market from '../src/lib/market';
 import { recordSnapshot, type Move, type Snapshot } from '../src/lib/portfolioHistory';
+import { clearDayCharts } from '../src/lib/dayCharts';
 import { clearPriceHistory } from '../src/lib/priceHistory';
 import { PRICE_IDS } from '../src/lib/prices';
 import { addCustomToken, removeCustomToken } from '../src/lib/tokens';
@@ -120,6 +121,7 @@ beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
   clearPriceHistory();
+  clearDayCharts();
   // Past prices are unavailable unless a test serves them, so the chart falls back to recorded points.
   vi.stubGlobal(
     'fetch',
@@ -456,6 +458,35 @@ describe('portfolio dashboard', () => {
       // The chart's first step sits a moment after the first price, so the rise reads a cent or so under $1,000.
       expect(move?.textContent).toMatch(/^\$(999\.9\d|1,000\.00) \((99\.9\d|100\.00)%\)$/);
     });
+    // This browser was not here a day ago, so the token's own change comes from the same service.
+    fireEvent.click(screen.getByRole('tab', { name: 'Tokens' }));
+    await waitFor(() =>
+      expect(within(screen.getByRole('table')).getAllByRole('row')[1]).toHaveTextContent('100.00%'),
+    );
+  });
+
+  it('says what a token cost and what it has earned since, where both are known', () => {
+    const book = CHAINS.map((c) => c.id).join('+');
+    const t = Date.now() - 3_600_000;
+    recordSnapshot(session.walletAddress, book, { t, v: { public: 900 }, p: { ETH: 1800 } });
+    session.allActivity = [
+      {
+        ...{ id: 'r1', chain: 'base', scope: 'public', kind: 'Receive', title: '' },
+        ...{ amount: '+1 ETH', status: 'Completed', to: '0xfriend' },
+        time: Math.floor((t + 60_000) / 1000),
+      },
+    ];
+    session.publicByChain = Object.fromEntries(CHAINS.map((c) => [c.id, { ...ZERO_BALANCES }]));
+    session.publicByChain.base = { ...ZERO_BALANCES, ETH: 1, USDC: 5 };
+    renderPage();
+    fireEvent.click(screen.getByRole('radio', { name: 'Public' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Tokens' }));
+    const cells = (row: number) =>
+      within(within(screen.getByRole('table')).getAllByRole('row')[row]!)
+        .getAllByRole('cell')
+        .map((cell) => cell.textContent);
+    expect([cells(1)[2], cells(1)[6]]).toEqual(['$1,800.00', '+$200.00']);
+    expect([cells(2)[2], cells(2)[6]]).toEqual(['—', '—']);
   });
 
   it('shows the change from recorded values, without money moved in', () => {

@@ -130,4 +130,55 @@ describe('returns', () => {
     });
     expect(r.unrealized).toBeNull();
   });
+
+  describe('of a swap between two networks', () => {
+    const deposit = entry({ amount: '+1 ETH' });
+    const left = entry({
+      ...{ id: 'out', kind: 'Swap', amount: '−1 ETH', chain: 'robinhood', across: 'base' },
+      ...{ from: PRIVATE_BALANCE, to: PRIVATE_BALANCE, time: T + 60 },
+    });
+    const came = entry({
+      ...{ id: 'in', kind: 'Swap', amount: '+1,990 USDC', chain: 'base', across: 'robinhood' },
+      ...{ from: PRIVATE_BALANCE, to: PRIVATE_BALANCE, time: T + 90 },
+    });
+    const of = (activity: Activity[], ...have: Held[]) =>
+      returnsOf({ activity, scope: 'private', wallets: [WALLET], held: have, priceAt });
+
+    it('realizes what came in over what the sold token cost', () => {
+      const r = of([deposit, left, came], held('USDC', 1990, 1990));
+      expect(r.realized?.usd).toBeCloseTo(-10);
+      expect(r.unrealized?.usd).toBeCloseTo(0);
+    });
+
+    it('realizes nothing while it is on its way, or where only one of the networks is looked at', () => {
+      expect(of([deposit, left]).realized?.usd).toBe(0);
+      expect(of([came], held('USDC', 1990, 2000)).unrealized?.usd).toBeCloseTo(10);
+    });
+
+    it('leaves the cost as it was when the money came back', () => {
+      const failed = { ...left, status: 'Failed' as const };
+      const back = { ...came, amount: '+0.999 ETH', chain: 'robinhood' as const, isReturn: true };
+      const r = of([deposit, failed, back], held('ETH', 0.999, 2497.5));
+      expect(r.unrealized?.usd).toBeCloseTo(499.5);
+      expect(r.realized?.usd).toBe(0);
+    });
+
+    it('takes the sold token away when it was paid to somebody else', () => {
+      const r = of([deposit, { ...left, to: '0xother' }]);
+      expect(r.realized?.usd).toBe(0);
+      expect(r.unrealized?.usd).toBe(0);
+    });
+  });
+
+  it('knows what each token cost and what it has earned since', () => {
+    const r = returnsOf({
+      activity: [entry({ amount: '+2 ETH' })],
+      scope: 'private',
+      wallets: [WALLET],
+      held: [held('ETH', 2, 5000), held('DAI', 3, 3)],
+      priceAt,
+    });
+    expect(r.each.get('ETH')).toMatchObject({ cost: 2000, earned: { usd: 1000, pct: 0.25 } });
+    expect(r.each.has('DAI')).toBe(false);
+  });
 });

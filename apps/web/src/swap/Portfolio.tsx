@@ -97,6 +97,8 @@ import {
   movesSeries,
   pricedSeries,
 } from '../lib/portfolioHistory';
+import { useDayCharts } from '../lib/dayCharts';
+import { dayChange } from '../lib/dayFigures';
 import { PRICE_SPAN, usePriceHistory } from '../lib/priceHistory';
 import { returnsOf, type Return } from '../lib/returns';
 import {
@@ -1055,6 +1057,7 @@ export function Portfolio({
   const since = moves && firstMove(moves);
   const priceRange = since && range === 'All' ? coveringRange(clock - since) : range;
   const pastPrices = usePriceHistory(priceRange, !demo);
+  const { charts: dayCharts } = useDayCharts(view === 'tokens' && !demo);
 
   // The wallets are read on every network when the page opens, and again when one comes or moves to another account.
   useEffect(() => {
@@ -1277,7 +1280,8 @@ export function Portfolio({
       price,
       day: demo
         ? (DEMO_DAY_CHANGE[t.symbol] ?? null)
-        : priceChange(history.list, t.symbol, history.now, price),
+        : (priceChange(history.list, t.symbol, history.now, price) ??
+          dayChange(dayCharts[t.symbol], price)),
       chains: where,
     };
   });
@@ -1963,6 +1967,7 @@ export function Portfolio({
                   tokenPage.rows.map((h, i) => {
                     const share = listed && h.v !== null ? Math.min(1, h.v / listed) : 0;
                     const dt = dayTone(h.day);
+                    const own = returns?.each.get(h.t.symbol);
                     return (
                       <tr key={h.t.symbol} className="pfd__row" style={rowIndex(i)}>
                         <td>
@@ -1971,7 +1976,7 @@ export function Portfolio({
                         <td>
                           <RollMoney text={usdText(h.price)} />
                         </td>
-                        <td className="pfd__soft">—</td>
+                        <td>{own ? usdText(own.cost) : <span className="pfd__soft">—</span>}</td>
                         <td>
                           {h.day === null ? (
                             <span className="pfd__soft">—</span>
@@ -1986,7 +1991,16 @@ export function Portfolio({
                           {mask(heldAmount(h.amt))} <small>{h.t.symbol}</small>
                         </td>
                         <td>{hidden ? mask('') : <RollMoney text={usdText(h.v)} />}</td>
-                        <td className="pfd__soft">—</td>
+                        <td>
+                          {own ? (
+                            <span className="pfd__chg">
+                              <Delta tone={gainTone(own.earned)} />
+                              {mask(signedUsd(own.earned.usd))}
+                            </span>
+                          ) : (
+                            <span className="pfd__soft">—</span>
+                          )}
+                        </td>
                         <td>
                           <span className="pfd__alloc">
                             <RollingNumber value={`${Math.round(share * 1000) / 10}%`} />

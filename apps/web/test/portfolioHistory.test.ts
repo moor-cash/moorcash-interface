@@ -231,6 +231,20 @@ describe('money moved in or out', () => {
     expect(flowSign(entry({ kind: 'Swap' }), 'all', [WALLET])).toBe(0);
   });
 
+  it('counts a swap to another network as out of this one and into that one', () => {
+    const signs = (a: Activity) =>
+      (['all', 'private', 'public'] as const).map((scope) => flowSign(a, scope, [WALLET]));
+    const inside = { kind: 'Swap', from: PRIVATE_BALANCE, to: PRIVATE_BALANCE } as const;
+    const left = entry({ ...inside, amount: '−1 ETH', across: 'base' });
+    expect(signs(left)).toEqual([-1, -1, 0]);
+    expect(signs({ ...left, to: WALLET })).toEqual([0, -1, 1]);
+    expect(signs({ ...left, to: '0xother' })).toEqual([-1, -1, 0]);
+    expect(signs(entry({ ...inside, amount: '+1 ETH', across: 'base' }))).toEqual([1, 1, 0]);
+    // The one that failed was never counted as out.
+    const back = entry({ ...inside, amount: '+1 ETH', across: 'base', isReturn: true });
+    expect(signs(back)).toEqual([0, 0, 0]);
+  });
+
   it('values flows at the nearest recorded price and skips what falls outside', () => {
     const list = [snap(T0, 0, 2000), snap(T0 + 3_600_000, 0, 2500)];
     const untimed = entry({ kind: 'Receive', to: PRIVATE_BALANCE });

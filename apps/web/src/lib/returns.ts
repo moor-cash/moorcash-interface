@@ -10,10 +10,13 @@ export type Returns = {
   /** What swaps got for a token over what it cost. Null when any swap could not be priced. */
   realized: Return | null;
   total: Return | null;
+  /** What one of each held token cost, and what the whole of it has earned since; only those with a known cost. */
+  each: Map<Symbol, { cost: number; earned: Return }>;
 };
 
 export type Held = { symbol: Symbol; amount: number; value: number | null };
 
+type Amount = { symbol: Symbol; amount: number };
 type Lot = { qty: number; cost: number; known: boolean };
 
 /** Held amounts within half a percent of the recorded ones still match: fees and rounding take a little. */
@@ -28,8 +31,8 @@ const ratio = (usd: number, base: number): Return => ({ usd, pct: base > 0 ? usd
 /**
  * Returns read from the recorded activity alone. A token's cost is its price when it was deposited, received or
  * bought in a swap, at the price this browser recorded near that moment. Sending or withdrawing takes tokens away
- * at their average cost; only a swap realizes a gain or loss. Anything that cannot be priced leaves its figure
- * unknown rather than guessed.
+ * at their average cost; only a swap realizes a gain or loss, one to another network once it has arrived there.
+ * Anything that cannot be priced leaves its figure unknown rather than guessed.
  */
 export function returnsOf({
   activity,
@@ -70,6 +73,22 @@ export function returnsOf({
   let soldCost = 0;
   let realizedKnown = true;
 
+  const sell = (basis: { cost: number; known: boolean }, got: Amount, price: number | null) => {
+    if (!basis.known || price === null) realizedKnown = false;
+    else {
+      realized += got.amount * price - basis.cost;
+      soldCost += basis.cost;
+    }
+    add(got.symbol, got.amount, price);
+  };
+  /** What left for another network and has yet to be matched with what came in there, by the way it took. */
+  const away = new Map<string, { cost: number; known: boolean }[]>();
+  const onWay = (from: string, to: string) => {
+    const way = `${from}>${to}`;
+    if (!away.has(way)) away.set(way, []);
+    return away.get(way)!;
+  };
+
   const dated = activity
     .filter((a) => a.status === 'Completed')
     .sort((a, b) => (a.time ?? 0) - (b.time ?? 0));
@@ -82,6 +101,23 @@ export function returnsOf({
     if (a.kind === 'Swap') {
       // Swaps happen inside the private balance; the public wallet never sees them.
       if (scope === 'public' || a.from !== PRIVATE_BALANCE) continue;
+      if (a.across) {
+        if (a.isReturn) continue;
+        if (a.amount.startsWith('+')) {
+          const basis = onWay(a.across, a.chain).shift();
+          if (basis) sell(basis, got, price(got.symbol));
+          else add(got.symbol, got.amount, price(got.symbol));
+          continue;
+        }
+        const basis = take(got.symbol, got.amount);
+        const isOwn = wallets.some((wallet) => wallet.toLowerCase() === a.to?.toLowerCase());
+        if (a.to === PRIVATE_BALANCE) onWay(a.chain, a.across).push(basis);
+        else if (isOwn && scope === 'all') {
+          if (a.received) sell(basis, a.received, price(a.received.symbol));
+          else realizedKnown = false;
+        }
+        continue;
+      }
       const sold = a.sold ? parseAmount(a.sold) : null;
       const outPrice = price(got.symbol);
       if (!sold) {
@@ -89,13 +125,7 @@ export function returnsOf({
         add(got.symbol, got.amount, null);
         continue;
       }
-      const basis = take(sold.symbol, sold.amount);
-      if (!basis.known || outPrice === null) realizedKnown = false;
-      else {
-        realized += got.amount * outPrice - basis.cost;
-        soldCost += basis.cost;
-      }
-      add(got.symbol, got.amount, outPrice);
+      sell(take(sold.symbol, sold.amount), got, outPrice);
       continue;
     }
 
@@ -107,6 +137,7 @@ export function returnsOf({
   let worth = 0;
   let cost = 0;
   let unrealizedKnown = true;
+  const each: Returns['each'] = new Map();
   for (const h of held) {
     if (h.amount <= 0) continue;
     const l = lots.get(h.symbol);
@@ -114,8 +145,10 @@ export function returnsOf({
       unrealizedKnown = false;
       continue;
     }
+    const paid = l.cost * Math.min(1, h.amount / l.qty);
     worth += h.value;
-    cost += l.cost * Math.min(1, h.amount / l.qty);
+    cost += paid;
+    each.set(h.symbol, { cost: l.cost / l.qty, earned: ratio(h.value - paid, paid) });
   }
 
   const unrealized = unrealizedKnown ? ratio(worth - cost, cost) : null;
@@ -123,6 +156,7 @@ export function returnsOf({
   return {
     unrealized,
     realized: done,
+    each,
     total: unrealized && done ? ratio(unrealized.usd + done.usd, cost + soldCost) : null,
   };
 }

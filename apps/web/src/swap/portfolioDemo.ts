@@ -53,7 +53,7 @@ export const DEMO_PRIVATE: Partial<Record<ChainId, Balances>> = {
 /** The networks where the sample holds private funds, so its Private view has something to show. */
 export const demoPoolLive = (id: ChainId) => id in DEMO_PRIVATE;
 
-const RETURNS: Record<Scope, Returns> = {
+const RETURNS: Record<Scope, Omit<Returns, 'each'>> = {
   all: {
     unrealized: { usd: 812.37, pct: 0.0921 },
     realized: { usd: 146.2, pct: 0.0318 },
@@ -71,7 +71,7 @@ const RETURNS: Record<Scope, Returns> = {
   },
 };
 
-export const demoReturns = (scope: Scope): Returns => RETURNS[scope];
+export const demoReturns = (scope: Scope): Returns => ({ ...RETURNS[scope], each: new Map() });
 
 /** Sample entries, placed back from `now` so they always read as recent. */
 export function demoActivity(now: number): Activity[] {

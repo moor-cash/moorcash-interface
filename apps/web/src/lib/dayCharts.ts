@@ -41,3 +41,8 @@ export function useDayCharts(enabled: boolean): State {
   }, [enabled]);
   return useSyncExternalStore(subscribe, () => state);
 }
+
+/** Back to having read nothing, for a test that starts afresh. */
+export function clearDayCharts() {
+  state = { charts: {}, settled: false, readAt: 0 };
+}
