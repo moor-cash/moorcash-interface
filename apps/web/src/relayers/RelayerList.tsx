@@ -38,7 +38,7 @@ import { useChances, useOfferedFees, useUnstakeState } from './hooks';
 const PAGE_ROWS = 10;
 
 const SUB =
-  'They send private transactions for you. Moor runs one, and anyone can run a Relayer Agent on the same terms.';
+  'They send private transactions for you. Each works on the same terms, Moor’s own included.';
 
 function Head({ mine }: { mine: RelayerAccount | null }) {
   return (

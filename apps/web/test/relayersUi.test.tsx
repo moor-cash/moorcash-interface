@@ -60,9 +60,9 @@ describe('relayer pages before the registry exists', () => {
       'href',
       '/relayers/join',
     );
-    expect(
-      screen.getByText(/anyone can run a Relayer Agent on the same terms/),
-    ).toBeInTheDocument();
+    // Nobody can join yet, so the page doesn't say that anyone can.
+    expect(screen.getByText(/Each works on the same terms/)).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/anyone can run/i);
     expect(screen.queryByText(/What a relayer can and can’t do/)).toBeNull();
     expect(screen.getByRole('link', { name: /Read how relayers work/ })).toHaveAttribute(
       'href',

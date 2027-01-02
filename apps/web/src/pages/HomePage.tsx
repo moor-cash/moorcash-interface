@@ -7,21 +7,31 @@ import '../home/art/layout.css';
 import '../home/art/free.css';
 import '../home/art/hero.css';
 
-import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  Fragment,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+} from 'react';
 
 import { AltArrowDownLinear } from '../components/icons';
 import { AutoHeight } from '../components/AutoHeight';
 import { MoorMark } from '../components/Brand';
 import { Link } from '../components/Link';
-import { SDK_HREF } from '../components/navItems';
+import { SDK_HREF, type Tab } from '../components/navItems';
 import { Socials } from '../components/Socials';
-import { APP_PATH } from '../content/pages';
+import { APP_PATH, PORTFOLIO_PATH } from '../content/pages';
 import { Explore, Privacy } from '../home/Closing';
 import { FloatingCoins } from '../home/FloatingCoins';
 import { useReveal } from '../lib/reveal';
 import { Well } from '../components/Well';
 import { decimalsOf, fmt, toInput, tokensFor, usdOf, type Symbol } from '../lib/market';
 import { prefersReducedMotion } from '../lib/motion';
+import { leaveToBrowser } from '../lib/router';
+import { OpenTab } from '../swap/connect';
 import { FlipButton } from '../swap/parts';
 import { Products } from '../home/Products';
 import { Relayer } from '../home/Relayer';
@@ -212,14 +222,15 @@ function Hero() {
   );
 }
 
-const FOOTER: { title: string; links: [string, string][] }[] = [
+/** A link's name, its address, and the tab it opens there. */
+const FOOTER: { title: string; links: [string, string, Tab?][] }[] = [
   {
     title: 'App',
     links: [
-      ['Swap', APP_PATH],
-      ['Portfolio', APP_PATH],
-      ['Send', APP_PATH],
-      ['Withdraw', APP_PATH],
+      ['Swap', APP_PATH, 'swap'],
+      ['Portfolio', PORTFOLIO_PATH],
+      ['Send', APP_PATH, 'send'],
+      ['Withdraw', APP_PATH, 'withdraw'],
     ],
   },
   {
@@ -250,7 +261,13 @@ const FOOTER: { title: string; links: [string, string][] }[] = [
   },
 ];
 
-function HomeFooter() {
+export function HomeFooter() {
+  const openTab = useContext(OpenTab);
+  const open = (tab: Tab) => (e: MouseEvent<HTMLAnchorElement>) => {
+    if (!openTab || leaveToBrowser(e)) return;
+    e.preventDefault();
+    openTab(tab);
+  };
   return (
     <footer className="home-footer">
       <div className="home-wrap">
@@ -266,8 +283,8 @@ function HomeFooter() {
             {FOOTER.map((col) => (
               <nav key={col.title} aria-label={col.title}>
                 <h2>{col.title}</h2>
-                {col.links.map(([label, href]) => (
-                  <Link key={label} href={href}>
+                {col.links.map(([label, href, tab]) => (
+                  <Link key={label} href={href} onClick={tab && open(tab)}>
                     {label}
                   </Link>
                 ))}
