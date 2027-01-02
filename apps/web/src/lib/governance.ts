@@ -125,9 +125,15 @@ function candidateTargets(chain: ChainId): Omit<KnownTarget, 'label'>[] {
   return out;
 }
 
-/** The contracts a draft proposal can name before Governance can confirm which of them answer to it. */
+/** The contracts a draft proposal can name before there is a Governance that could confirm which answer to it. */
 export const namedTargets = (chain: ChainId): LiveGov['targets'] =>
   candidateTargets(chain).map((c) => ({ ...c, label: TARGET_LABEL[c.kind], implementation: null }));
+
+const withCode = async (client: PublicClient, c: Omit<KnownTarget, 'label'>) => ({
+  ...c,
+  label: TARGET_LABEL[c.kind],
+  implementation: await readImplementation(client, c).catch(() => null),
+});
 
 // ---------- Pure rules (mirrors of Governance.sol, unit-tested) ----------
 
@@ -475,6 +481,7 @@ export type GovStatus =
       parameters: Parameters;
       executionWindow: number;
       maxActions: number;
+      targets: LiveGov['targets'];
     }
   | ({ kind: 'live' } & LiveGov);
 
@@ -673,8 +680,7 @@ async function readTargets(client: PublicClient, config: GovConfig): Promise<Liv
         .catch(() => null);
       // The beacon has no governance(); its owner is checked by the upgrade itself, so it is listed as configured.
       if (!c.beacon && (!governor || !sameAddress(governor, config.address))) return null;
-      const implementation = await readImplementation(client, c).catch(() => null);
-      return { ...c, label: TARGET_LABEL[c.kind], implementation };
+      return withCode(client, c);
     }),
   );
   return checked.filter((c): c is NonNullable<typeof c> => c !== null);
@@ -708,7 +714,14 @@ export async function readGovernance(config: GovConfig, rpcUrl: string): Promise
   const parameters = toParameters(rawParams);
   const executionWindow = Number(window);
   if (token === zeroAddress)
-    return { kind: 'noToken', config, parameters, executionWindow, maxActions: Number(maxActions) };
+    return {
+      kind: 'noToken',
+      config,
+      parameters,
+      executionWindow,
+      maxActions: Number(maxActions),
+      targets: await Promise.all(candidateTargets(config.chain).map((c) => withCode(client, c))),
+    };
 
   const ids = Array.from({ length: Number(count) }, (_, i) => BigInt(i + 1));
   const erc20 = { address: token, abi: erc20Abi };

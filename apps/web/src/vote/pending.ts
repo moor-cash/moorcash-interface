@@ -19,6 +19,7 @@ export type PendingGov = {
   parameters: Parameters;
   executionWindow: number;
   maxActions: number;
+  targets: LiveGov['targets'];
   fromChain: boolean;
 };
 
@@ -29,6 +30,7 @@ export function pendingOf(status: Extract<GovStatus, { kind: 'off' | 'noToken' }
       parameters: status.parameters,
       executionWindow: status.executionWindow,
       maxActions: status.maxActions,
+      targets: status.targets,
       fromChain: true,
     };
   return {
@@ -36,6 +38,7 @@ export function pendingOf(status: Extract<GovStatus, { kind: 'off' | 'noToken' }
     parameters: STARTING_PARAMETERS,
     executionWindow: STARTING_EXECUTION_WINDOW,
     maxActions: STARTING_MAX_ACTIONS,
+    targets: namedTargets('robinhood'),
     fromChain: false,
   };
 }
@@ -55,7 +58,7 @@ export function draftGov(p: PendingGov): LiveGov {
     maxActions: p.maxActions,
     token: { address: zeroAddress, symbol: '', decimals: 18, totalSupply: 0n },
     proposals: [],
-    targets: namedTargets(chain),
+    targets: p.targets,
     earlierTokens: [],
   };
 }
