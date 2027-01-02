@@ -648,6 +648,83 @@ describe('RelayClient', () => {
     expect(req.released).toEqual([10n]);
   });
 
+  describe('when a relayer puts it in line', () => {
+    /** Answers with a place in line, and with each status in turn; `submitted` is when it lands. */
+    const inLine = (statuses: (Record<string, unknown> | number)[], fee = 10n) => {
+      let posted = '';
+      let polled = 0;
+      const urls: string[] = [];
+      const mock = relayer(fee, (req, body, res) => {
+        if (req.method === 'POST') {
+          posted = body;
+          urls.push(req.url ?? '');
+          return json(res, 200, { id: `job-${urls.length}`, queued: true });
+        }
+        const answer = statuses[Math.min(polled++, statuses.length - 1)]!;
+        if (typeof answer === 'number') {
+          return json(res, answer, { error: { code: 'not_found', message: 'no such job' } });
+        }
+        if (answer.txHash) land(posted);
+        json(res, 200, { id: 'job-1', ...answer });
+      });
+      return { mock, urls };
+    };
+    const pending = { status: 'pending' };
+    const submitted = { status: 'submitted', txHash: HASH };
+    const confirmed = { status: 'confirmed', txHash: HASH };
+
+    it('says that it can wait, and waits for its turn', async () => {
+      const { mock, urls } = inLine([pending, pending, submitted, confirmed]);
+      const events: RelayProgress[] = [];
+      const result = await client([await mock], events).submit(request());
+      expect(result.txHash).toBe(HASH);
+      expect(urls).toEqual(['/base/v1/relay?queue=1']);
+      const types = events.map((e) => e.type);
+      expect(types).toEqual(['preparing', 'sending', 'queued', 'submitted', 'confirmed']);
+    });
+
+    it('waits longer than a transaction may take to be mined', async () => {
+      const { mock } = inLine([...Array<typeof pending>(30).fill(pending), confirmed]);
+      const options = { confirmTimeoutMs: 100, pollIntervalMs: 10 };
+      const result = await client([await mock], [], 2_000, options).submit(request());
+      expect(result.txHash).toBe(HASH);
+    });
+
+    it('takes a new place when the relayer has forgotten it', async () => {
+      const { mock, urls } = inLine([pending, 404, pending, confirmed]);
+      const result = await client([await mock]).submit(request());
+      expect(urls).toHaveLength(2);
+      expect(result.id).toBe('job-2');
+    });
+
+    it('goes to the next relayer with the same notes when it is not sent after all', async () => {
+      const dropped = { status: 'failed', error: { code: 'simulation_failed' } };
+      const first = await inLine([pending, dropped]).mock;
+      const second = await relayer(11n, accepting());
+      const result = await client([first, second]).submit(request());
+      expect(result.relayer).toBe(second.listing);
+    });
+
+    it('frees the notes when nobody sends it, and says why', async () => {
+      const dropped = { status: 'failed', error: { code: 'insufficient_relayer_balance' } };
+      const first = await inLine([pending, dropped]).mock;
+      const req = request();
+      await expect(client([first]).submit(req)).rejects.toMatchObject({
+        code: 'insufficient_relayer_balance',
+      });
+      expect(req.released).toEqual([10n]);
+    });
+
+    it('offers the higher fee a relayer asks for when its turn comes', async () => {
+      const dropped = { status: 'failed', error: { code: 'fee_too_low', requiredFee: '12' } };
+      const { mock, urls } = inLine([pending, dropped, confirmed]);
+      const req = request();
+      await client([await mock], [], 2_000, { maxRelayerFee: 100n }).submit(req);
+      expect(req.prepares).toEqual([10n, 12n]);
+      expect(urls).toHaveLength(2);
+    });
+  });
+
   describe('when the last relayer is busy', () => {
     const busyFor = (times: number, code = 'unavailable') => {
       const accept = accepting();

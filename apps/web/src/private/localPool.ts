@@ -1105,7 +1105,8 @@ export async function openLocalPool(
       if (e.type === 'sending') {
         handedOver = true;
         progress(`Sending through relayer ${short(e.relayer.address)}`);
-      } else if (e.type === 'submitted') progress('Waiting for the network');
+      } else if (e.type === 'queued') progress('In line at the relayer');
+      else if (e.type === 'submitted') progress('Waiting for the network');
       else if (e.type === 'busy') progress('The relayer is busy, trying again');
       else if (e.type === 'failover') {
         progress(failoverStep(e));

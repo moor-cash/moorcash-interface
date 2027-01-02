@@ -197,6 +197,8 @@ export class RelayError extends Error {
 export type RelayProgress =
   | { type: 'preparing'; relayer: RelayerListing; fee: bigint; attempt: number }
   | { type: 'sending'; relayer: RelayerListing; fee: bigint; attempt: number }
+  /** It has taken the transaction, and sends it after the ones before it. */
+  | { type: 'queued'; relayer: RelayerListing; id: string }
   | { type: 'submitted'; relayer: RelayerListing; id: string; txHash: Hex }
   | { type: 'confirmed'; relayer: RelayerListing; id: string; txHash: Hex }
   /** It has too much to do right now and is asked again in a moment. */
@@ -273,7 +275,20 @@ interface Attempt {
   /** It never answered, so it may have the transaction. */
   silent?: boolean;
   /** Set once the relayer accepted the transaction. */
-  ack?: { id: string; txHash: Hex };
+  ack?: Ack;
+}
+
+/** Without a hash the transaction is in line at the relayer, and was not sent yet. */
+interface Ack {
+  id: string;
+  txHash?: Hex;
+}
+
+/** A relayer that had taken the transaction says that it did not send it after all: the same as a no at once. */
+class NotSentError extends RelayError {
+  constructor({ code, message, reason, requiredFee }: RelayError) {
+    super(code, message, reason, requiredFee);
+  }
 }
 
 /**
@@ -406,12 +421,15 @@ export class RelayClient {
         this.emit({ type: 'sending', relayer, fee, attempt });
         current.ack = await this.post(relayer, tx);
         maybeSent = true;
-        this.emit({ type: 'submitted', relayer, ...current.ack });
         const txHash = await this.awaitConfirmation(relayer, current.ack, tx);
         this.emit({ type: 'confirmed', relayer, id: current.ack.id, txHash });
         return { relayer, id: current.ack.id, txHash, tx };
       } catch (error) {
         const relayError = asRelayError(error);
+        if (relayError instanceof NotSentError) {
+          delete current.ack;
+          maybeSent = attempts.some((a) => a.ack || a.silent);
+        }
         // No answer is not a no: the relayer may have the transaction and send it.
         current.silent = !current.ack && isSilence(relayError);
         if (current.silent) maybeSent = true;
@@ -472,6 +490,7 @@ export class RelayClient {
           return { relayer: attempt.relayer, id: attempt.ack.id, txHash, tx: attempt.tx };
         } catch (error) {
           last = asRelayError(error);
+          if (last instanceof NotSentError) delete attempt.ack;
           attempt.silent = !attempt.ack && (isSilence(last) || isUnread(last));
         }
       }
@@ -525,11 +544,10 @@ export class RelayClient {
     }
   }
 
-  private async post(
-    relayer: RelayerListing,
-    tx: PreparedTransaction,
-  ): Promise<{ id: string; txHash: Hex }> {
-    const url = endpoint(relayer.url, `/${RELAY_API_VERSION}/relay`, this.options.allowHttp);
+  private async post(relayer: RelayerListing, tx: PreparedTransaction): Promise<Ack> {
+    const path = endpoint(relayer.url, `/${RELAY_API_VERSION}/relay`, this.options.allowHttp);
+    // With many in front of it, a relayer that knows this gives the transaction a place in line instead of a no.
+    const url = `${path}?queue=1`;
     const body = JSON.stringify(relayRequest(this.options.chainId, tx));
     const response = await this.request(
       url,
@@ -538,11 +556,12 @@ export class RelayClient {
     );
     const json = await readJson(response);
     if (!response.ok) throw errorFrom(response.status, json);
-    if (!isRecord(json) || typeof json.id !== 'string' || !isHash(json.txHash)) {
-      // Taken in, by the look of it, so this must not read as a no.
-      throw new RelayError('network', 'the relayer answered without an id and transaction hash');
+    if (isRecord(json) && typeof json.id === 'string') {
+      if (isHash(json.txHash)) return { id: json.id, txHash: json.txHash };
+      if (json.queued === true) return { id: json.id };
     }
-    return { id: json.id, txHash: json.txHash };
+    // Taken in, by the look of it, so this must not read as a no.
+    throw new RelayError('network', 'the relayer answered without an id and transaction hash');
   }
 
   private async status(relayer: RelayerListing, id: string) {
@@ -567,24 +586,58 @@ export class RelayClient {
       txHash: isHash(json.txHash) ? json.txHash : undefined,
       reason: typeof json.reason === 'string' ? json.reason : undefined,
       code,
+      refusal: isRecord(json.error) ? errorFrom(response.status, json) : undefined,
     };
   }
 
   /**
    * Polls the relayer until it reports the transaction confirmed and the pool shows its nullifiers spent. A relayer
-   * that reports `failed` is dropped at once; one that never gets it on chain is dropped at the deadline.
+   * that reports `failed` is dropped at once; one that never gets it on chain is dropped at the deadline. The time in
+   * line before it does not count. `ack` is kept up to date.
    */
   private async awaitConfirmation(
     relayer: RelayerListing,
-    ack: { id: string; txHash: Hex },
+    ack: Ack,
     tx: PreparedTransaction,
   ): Promise<Hex> {
-    const deadline = Date.now() + (this.options.confirmTimeoutMs ?? 120_000);
+    const confirmMs = this.options.confirmTimeoutMs ?? 120_000;
+    let deadline = Date.now() + confirmMs;
     const slow = this.options.pollIntervalMs ?? 1_000;
+    const isOut = () => {
+      if (ack.txHash) this.emit({ type: 'submitted', relayer, id: ack.id, txHash: ack.txHash });
+      else this.emit({ type: 'queued', relayer, id: ack.id });
+    };
+    isOut();
+    let places = 1;
     for (let asked = 1; ; asked++) {
       // A status request that fails is retried until the deadline; the transaction may still confirm.
-      const status = await this.status(relayer, ack.id).catch(() => undefined);
-      if (status?.status === 'confirmed' && (await this.spent(tx))) {
+      const status = await this.status(relayer, ack.id).catch((error: unknown) =>
+        // Started again, it has forgotten whom it had in line.
+        !ack.txHash && places < MOST_PLACES && asRelayError(error).code === 'not_found'
+          ? 'forgotten'
+          : undefined,
+      );
+      if (status === 'forgotten') {
+        places++;
+        try {
+          Object.assign(ack, await this.post(relayer, tx));
+        } catch (error) {
+          const refusal = asRelayError(error);
+          throw isSilence(refusal) ? refusal : new NotSentError(refusal);
+        }
+        if (ack.txHash) isOut();
+        deadline = Date.now() + confirmMs;
+        continue;
+      }
+      if (!ack.txHash && status) {
+        deadline = Date.now() + confirmMs;
+        if (status.refusal) throw new NotSentError(status.refusal);
+        if (status.txHash) {
+          ack.txHash = status.txHash;
+          isOut();
+        }
+      }
+      if (status?.status === 'confirmed' && ack.txHash && (await this.spent(tx))) {
         return status.txHash ?? ack.txHash;
       }
       if (status?.status === 'failed') {
@@ -595,7 +648,7 @@ export class RelayClient {
         );
       }
       if (Date.now() >= deadline) {
-        if (await this.spent(tx)) return ack.txHash;
+        if (ack.txHash && (await this.spent(tx))) return ack.txHash;
         throw new RelayError(
           'unknown',
           'the transaction did not show up on chain in time',
@@ -618,14 +671,13 @@ export class RelayClient {
     const landed = attempts.filter(({ tx }) =>
       tx.nullifiers.every((n) => version.nullifiers.includes(n)),
     );
-    const accepted = landed.find((a) => a.ack);
-    if (accepted?.ack) {
-      return { relayer: accepted.relayer, ...accepted.ack, tx: accepted.tx };
+    for (const { relayer, ack, tx } of landed) {
+      if (ack?.txHash) return { relayer, id: ack.id, txHash: ack.txHash, tx };
     }
     // Whoever sent it still knows its hash, and answers the same transaction with the job it had.
-    for (const { relayer, tx } of landed.filter((a) => a.silent)) {
+    for (const { relayer, tx } of landed.filter((a) => a.silent || a.ack)) {
       const ack = await this.post(relayer, tx).catch(() => undefined);
-      if (ack) return { relayer, ...ack, tx };
+      if (ack?.txHash) return { relayer, id: ack.id, txHash: ack.txHash, tx };
     }
     throw wentThrough();
   }
@@ -996,6 +1048,8 @@ const saysSpent = (e: unknown) => e instanceof RelayError && e.reason === 'Nulli
 const LANDED_LOOKS = 4;
 
 const SILENT_RETRIES = 2;
+/** How many times a transaction is put in line at one relayer that forgets it. */
+const MOST_PLACES = 5;
 /** Refusals that say something about the moment and nothing about the transaction. */
 const BUSY: ReadonlySet<RelayErrorCode> = new Set(['unavailable', 'rate_limited']);
 const BUSY_PAUSES_MS = [1_500, 3_000, 6_000, 12_000, 18_000];

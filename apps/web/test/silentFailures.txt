@@ -487,7 +487,6 @@ packages/shielded/src/relayer.ts
   return (await response.json()) as unknown;
   return await this.options.pool.isSpent(tx.nullifiers);
   this.post(relayer, tx)
-  this.status(relayer, ack.id)
 
 packages/shielded/src/rpc.ts
   along
