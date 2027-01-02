@@ -568,6 +568,9 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.hist-detail__hero .status {
+  justify-self: center;
+}
 .hist__meta .status {
   font-size: inherit;
 }

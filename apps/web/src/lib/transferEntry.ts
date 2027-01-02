@@ -17,6 +17,14 @@ type Across = {
   end?: { from: ChainId; to: ChainId; side: CrossingSide } | null | undefined;
 };
 
+/**
+ * Nothing here sees money reach a wallet on another network. A bridge pays out or gives it back well within this time,
+ * and what comes back is seen.
+ */
+const PAID_OUT_SECONDS = 3_600;
+const isPaidOut = ({ time }: LocalTransfer) =>
+  time !== null && Date.now() / 1_000 - time > PAID_OUT_SECONDS;
+
 /** A deposit or a withdrawal as a row of the history. */
 export function transferEntry(t: LocalTransfer, { to, end }: Across = {}): Entry {
   const isDeposit = t.kind === 'Deposit';
@@ -43,12 +51,13 @@ export function transferEntry(t: LocalTransfer, { to, end }: Across = {}): Entry
   if (t.crossing && to) {
     const { receiver, end: ended } = t.crossing;
     const { name } = chainOf(to.chain);
+    const isUnderWay = ended === null && !(receiver && isPaidOut(t));
     return {
       ...{ ...row, ...fee, ...inside, kind: 'Swap', across: to.chain },
       ...(receiver && { to: receiver }),
       ...(to.token && { pair: [t.token, to.token] }),
       title: `To ${receiver ? `${shortHex(receiver)} on ${name}` : name}`,
-      status: ended === null ? 'Pending' : ended === 'back' ? 'Failed' : 'Completed',
+      status: isUnderWay ? 'Pending' : ended === 'back' ? 'Failed' : 'Completed',
     };
   }
   const waitsAt = t.waitingAt ?? (t.order && !t.order.end ? t.order.account : undefined);

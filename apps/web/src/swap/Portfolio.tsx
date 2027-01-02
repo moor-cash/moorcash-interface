@@ -1994,7 +1994,7 @@ export function Portfolio({
                         <td>
                           {own ? (
                             <span className="pfd__chg">
-                              <Delta tone={gainTone(own.earned)} />
+                              <Delta tone={toneOf(own.earned.usd)} />
                               {mask(signedUsd(own.earned.usd))}
                             </span>
                           ) : (

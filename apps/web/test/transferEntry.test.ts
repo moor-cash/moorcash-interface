@@ -35,6 +35,21 @@ describe('a row of the history', () => {
     });
   });
 
+  it('takes one paid to an address as done once nothing came back for an hour', () => {
+    const at = (minutes: number, more = {}) =>
+      transferEntry(
+        moved({
+          time: Math.floor(Date.now() / 1000) - minutes * 60,
+          crossing: { ...crossing, receiver: WALLET, ...more },
+        }),
+        { to: BASE },
+      ).status;
+    expect([at(5), at(61)]).toEqual(['Pending', 'Completed']);
+    expect(at(61, { end: 'back' })).toBe('Failed');
+    // What goes into the private balance there is seen when it comes in.
+    expect(at(61, { receiver: null })).toBe('Pending');
+  });
+
   it('says so when the money came back', () => {
     const end = 'back' as const;
     expect(transferEntry(moved({ crossing: { ...crossing, end } }), { to: BASE }).status).toBe(
