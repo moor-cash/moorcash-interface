@@ -77,7 +77,7 @@ const MOST_FEE_RISE = 2;
  * The fees a step is signed for before its money is there, in tenths of the fee of now. The relayer takes the lowest that
  * pays for the gas of the moment, so the first has a little room in it and the others are for a network that gets dearer.
  */
-const FEES_AHEAD = [12n, 30n, 100n];
+const FEES_AHEAD = [12n, 30n, 100n] as const;
 /** A node is given that long to show what became of an order, before it is asked anew. */
 const RECEIPT_WITHIN_MS = 10_000;
 
@@ -341,15 +341,16 @@ export function evmCrossings<Wallet extends { account: Address }>({
       const { tx, txHash } = await runOne(progress, build, { relay: drawn() }, CROSSING_GAS.putIn);
       return { txHash, amount: tx.extData.extAmount - tx.fees.moorFee };
     },
-    left: async (token, amount) => {
+    left: async (token, amount, isDearer = false) => {
       const address = evmAddress(token);
       const [first] = drawn().order;
       const listing = listRelayers().find((r) => r.address === first?.address);
       if (!listing)
         throw new NotPossibleError('No relayer can bring it into your private balance right now');
-      const fee = feeForGas(publishedFee(listing), CROSSING_GAS.putIn);
-      let costs = fee;
-      if (fee > 0n && address !== zeroAddress && !isAddressEqual(address, wrappedNative)) {
+      const now = feeForGas(publishedFee(listing), CROSSING_GAS.putIn);
+      const costOf = async (fee: bigint) => {
+        if (fee === 0n || address === zeroAddress || isAddressEqual(address, wrappedNative))
+          return fee;
         const probe = await quoteRoute(wrappedNative, address, fee);
         const priced =
           probe &&
@@ -357,8 +358,12 @@ export function evmCrossings<Wallet extends { account: Address }>({
             quoteRoute(address, wrappedNative, sold),
           ));
         if (!priced) throw new NotPossibleError('No pool sells this token for the fees right now');
-        costs = priced.sold;
-      }
+        return priced.sold;
+      };
+      const [usual, dearer] = FEES_AHEAD.map((tenths) => (now * tenths) / 10n) as [bigint, bigint];
+      let costs = await costOf(isDearer ? dearer : usual);
+      // A step whose fee would take all of it is never signed, so the usual one is all that can happen.
+      if (isDearer && costs >= amount) costs = await costOf(usual);
       if (costs >= amount) throw new FeesTooHighError();
       return amount - costs - depositFeeOf(amount - costs);
     },

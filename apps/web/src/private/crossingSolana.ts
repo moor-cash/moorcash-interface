@@ -76,6 +76,8 @@ const LEAST_WORTH = 0.05;
 const LEAST_SOL = 2_000_000n;
 /** Bridges whose orders Moor writes itself from the price. */
 const WRITTEN_HERE: ReadonlySet<BridgeName> = new Set(['mayan', 'debridge']);
+/** The fee signed for a network that gets dearer, in tenths of the one of now. */
+const DEARER = { tenths: 30n };
 /**
  * What is signed for money that is not there yet, a round at a time: a fee in tenths of the one of now, and for how much.
  * The relayer sends the lowest fee it can. Only for all of the money is the key's account closed, and that fails when
@@ -84,9 +86,9 @@ const WRITTEN_HERE: ReadonlySet<BridgeName> = new Set(['mayan', 'debridge']);
  */
 const AHEAD = [
   { tenths: 12n, isAll: true },
-  { tenths: 30n, isAll: false },
+  { ...DEARER, isAll: false },
   { tenths: 12n, isAll: false },
-];
+] as const;
 const AHEAD_OF_MORE = AHEAD.toReversed();
 /** Prices are asked for without naming anybody. */
 const NOBODY: Parties = { sender: zeroHash, receiver: zeroHash, arrival: zeroHash };
@@ -523,8 +525,12 @@ export function solanaCrossings({
       };
     },
 
-    left: async (token, held) => {
-      const { amount } = await entry(await around(), coinAt(token), held);
+    left: async (token, held, isDearer = false) => {
+      const now = await around();
+      const { tenths } = AHEAD[0];
+      const usual = () => entry(now, coinAt(token), held, { tenths });
+      const dearer = () => entry(now, coinAt(token), held, { ...DEARER, mayHoldMore: true });
+      const { amount } = await (isDearer ? dearer().catch(usual) : usual());
       return amount - depositFeeOf(amount);
     },
   };

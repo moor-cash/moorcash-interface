@@ -461,10 +461,12 @@ describe('arriving on Solana', () => {
     return engine().putIn({ ...put, held: { token, amount } }, progress);
   };
 
-  it('puts a dollar coin in with borrowed SOL, as much as was said before', async () => {
+  it('puts a dollar coin in with borrowed SOL, no less than was said before', async () => {
     const said = await engine().left(USDC, AMOUNT);
     const done = await arrive(USDC, AMOUNT);
-    expect(done).toEqual({ txHash: 'deposit', amount: said });
+    expect(done.txHash).toBe('deposit');
+    expect(done.amount).toBeGreaterThan(said);
+    expect(await engine().left(USDC, AMOUNT, true)).toBeLessThan(said);
     expect(ledger.ran[0]!.join()).toBe('sol,pay,pool,close');
     expect(ledger.isEmpty(key)).toBe(true);
     expect(earned()).toBeGreaterThanOrEqual(0n);
@@ -472,7 +474,7 @@ describe('arriving on Solana', () => {
 
   it('puts SOL in, which pays for its own accounts', async () => {
     const said = await engine().left(zeroHash, 10n ** 9n);
-    expect(await arrive(zeroHash, 10n ** 9n)).toEqual({ txHash: 'deposit', amount: said });
+    expect((await arrive(zeroHash, 10n ** 9n)).amount).toBeGreaterThan(said);
     expect(ledger.ran[0]!.join()).toBe('pool,sol');
     expect(ledger.isEmpty(key)).toBe(true);
     expect(earned()).toBeGreaterThanOrEqual(0n);
@@ -481,7 +483,7 @@ describe('arriving on Solana', () => {
   it('opens the vault of a coin nobody had here before', async () => {
     withoutVault.add(USDC);
     const said = await engine().left(USDC, AMOUNT);
-    expect(await arrive(USDC, AMOUNT)).toMatchObject({ amount: said });
+    expect((await arrive(USDC, AMOUNT)).amount).toBeGreaterThan(said);
     expect(ledger.ran[0]!.join()).toBe('sol,pay,vault,pool,close');
     expect(ledger.isEmpty(key)).toBe(true);
     expect(earned()).toBeGreaterThanOrEqual(0n);
@@ -530,9 +532,9 @@ describe('money on its way to Solana, left with a relayer', () => {
     expect(step).toMatchObject({ token: USDC, amount: amount - depositFeeOf(amount) });
     expect(amount).toBe(AMOUNT - ledger.held(RELAYER!, USDC));
     expect(ledger.isEmpty(key)).toBe(true);
-    const left = await engine().left(USDC, AMOUNT);
-    const now = AMOUNT - left - depositFeeOf(AMOUNT);
-    expect(Number(ledger.held(RELAYER!, USDC)) / Number(now)).toBeCloseTo(1.2, 1);
+    // The room in the fee was counted in what the swap was said to bring.
+    const said = AMOUNT - (await engine().left(USDC, AMOUNT)) - depositFeeOf(AMOUNT);
+    expect(Number(ledger.held(RELAYER!, USDC)) / Number(said)).toBeCloseTo(1, 1);
   });
 
   it('also goes in when more came than was waited for, and when the network got dearer', async () => {

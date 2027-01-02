@@ -421,7 +421,7 @@ export function CrossingSwap({
                 {
                   key: 'min',
                   label: (
-                    <Term tip="The least you get. If the price moves past your price protection before the swap starts, it doesn’t start.">
+                    <Term tip="The least you get, unless gas on the other network more than doubles on the way. If the price moves past your price protection before the swap starts, it doesn’t start.">
                       Minimum received
                     </Term>
                   ),

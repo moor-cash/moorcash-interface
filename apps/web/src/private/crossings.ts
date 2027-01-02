@@ -120,8 +120,11 @@ export interface CrossingEngine {
   deposited: (account: Hex) => Held[];
   /** Reads what the chain has new, when somebody else may have put money in. */
   readAgain: () => Promise<unknown>;
-  /** What of an amount arriving here would be in the private balance once every fee is paid. */
-  left: (token: Hex, amount: bigint) => Promise<bigint>;
+  /**
+   * What of an amount arriving here would be in the private balance once every fee is paid, with the room the fee of a
+   * step signed ahead has in it. `isDearer` counts the fee that is signed for a network that gets dearer meanwhile.
+   */
+  left: (token: Hex, amount: bigint, isDearer?: boolean) => Promise<bigint>;
   noted: () => NotedDeparture[];
   /** Which crossings of this chain have ended, by their first account. */
   settled: {
@@ -517,9 +520,10 @@ export function crossings({
       onFirst?: (quote: CrossingQuote) => void,
     ): Promise<CrossingQuote | null> => {
       const there = engineOf(to);
-      const left = (amount: bigint) => (receiver ? amount : there.left(wish.take, amount));
+      const left = (amount: bigint, isDearer?: boolean) =>
+        receiver ? amount : there.left(wish.take, amount, isDearer);
       const brings = async (agreed: CrossingPrice): Promise<CrossingQuote> => {
-        const [gets, least] = await Promise.all([left(agreed.arrives), left(agreed.least)]);
+        const [gets, least] = await Promise.all([left(agreed.arrives), left(agreed.least, true)]);
         return { agreed, gets, least };
       };
       const agreed = await engineOf(from).quote(

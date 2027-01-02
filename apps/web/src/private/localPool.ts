@@ -1827,7 +1827,7 @@ export function relayMessage(e: RelayError): string {
     case 'deadline_too_soon':
       return 'The clock on this device is wrong. Nothing was sent. Set the clock, then try again.';
     case 'conflict':
-      return 'Your notes changed while this was being sent. Try again.';
+      return 'Your balance changed while this was being sent. Try again.';
     case 'simulation_failed':
       return (
         (e.reason && POOL_ERRORS[e.reason]) ||

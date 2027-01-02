@@ -93,7 +93,7 @@ export class Chain {
         onFirst?.({ ...PRICE, arrives: amount - 10n });
         return Promise.resolve({ ...PRICE, arrives: amount - 3n });
       },
-      left: (_, amount) => Promise.resolve(amount - 1n),
+      left: (_, amount, isDearer) => Promise.resolve(amount - (isDearer ? 3n : 1n)),
       putIn: ({ salt, side, held: { token, amount } }) => {
         if (this.refuses) return Promise.reject(this.refuses);
         if (amount <= this.tooLittle) return Promise.reject(new FeesTooHighError());

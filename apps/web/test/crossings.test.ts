@@ -394,7 +394,7 @@ describe('what a swap to another chain brings', () => {
     engine().quote({ ...wish, takeDecimals: 6, slippage: 0.005, ...more }, 0n);
 
   it('is what is left once it is in the private balance there', async () => {
-    expect(await ask()).toMatchObject({ gets: 96n, least: 94n, agreed: { arrives: 97n } });
+    expect(await ask()).toMatchObject({ gets: 96n, least: 92n, agreed: { arrives: 97n } });
   });
 
   it('is all that arrives at an address', async () => {
@@ -405,7 +405,7 @@ describe('what a swap to another chain brings', () => {
     const first = vi.fn();
     await engine().quote({ ...wish, takeDecimals: 6, slippage: 0.005 }, 0n, first);
     expect(first).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ gets: 89n, least: 94n }),
+      expect.objectContaining({ gets: 89n, least: 92n }),
     );
   });
 

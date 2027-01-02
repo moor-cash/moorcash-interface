@@ -138,13 +138,20 @@ describe('what an arrival leaves', () => {
   const fee = feeForGas(PUBLISHED, CROSSING_GAS.putIn);
 
   it('is the native coin less the relayer’s and Moor’s fee', async () => {
-    const rest = ETH - fee;
+    const rest = ETH - (fee * 12n) / 10n;
     expect(await engine().left(zeroHash, ETH)).toBe(rest - depositFeeOf(rest));
+  });
+
+  it('is less on a network that gets dearer, where the step for that is signed at all', async () => {
+    const rest = ETH - fee * 3n;
+    expect(await engine().left(zeroHash, ETH, true)).toBe(rest - depositFeeOf(rest));
+    const little = fee * 2n;
+    expect(await engine().left(zeroHash, little, true)).toBe(await engine().left(zeroHash, little));
   });
 
   it('is a token less what has to be sold of it for the fee', async () => {
     const left = await engine().left(word(USDC), 100_000_000n);
-    const dollars = (Number(fee) / 1e18) * 3_000;
+    const dollars = ((Number(fee) * 1.2) / 1e18) * 3_000;
     expect(Number(left) / 1e6).toBeLessThan(100 - dollars);
     expect(Number(left) / 1e6).toBeGreaterThan(100 - dollars * 1.1 - 0.5);
   });
