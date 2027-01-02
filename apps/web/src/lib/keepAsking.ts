@@ -83,6 +83,7 @@ export function firstAnswer<T>(asks: (() => Promise<T>)[], patience = PATIENCE_M
 /** What the app says while it asks and nobody answers. */
 export const silentLine = (network: string) =>
   `Can’t reach ${network} right now. Moor keeps trying.`;
+export const isSilentLine = (text: string) => /^Can’t reach .+ right now\. /.test(text);
 
 /** The app stopped waiting before any node answered. */
 export class NoAnswerError extends Error {}

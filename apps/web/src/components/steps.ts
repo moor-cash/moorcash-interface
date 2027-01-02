@@ -1,5 +1,7 @@
 import { useCallback, useState } from 'react';
 
+import { isSilentLine } from '../lib/keepAsking';
+
 /** One row of an action's progress. `detail` is the sub-step of a grouped row ("Combining your balance (2 of 8)": "Proving"). */
 export type Step = {
   label: string;
@@ -14,7 +16,8 @@ const clean = (text: string) => text.trim().replace(/(…|\.\.\.|\.)$/, '');
 
 /**
  * Adds one progress note to the rows. "Combining your balance (2 of 8): Proving" groups under its prefix, so a run of notes
- * with the same prefix updates one row's detail instead of adding rows; a note equal to the last row is dropped.
+ * with the same prefix updates one row's detail instead of adding rows; a note equal to the last row is dropped. That a
+ * network is out of reach is no step, so what comes next takes its place.
  */
 export function addStep(steps: readonly Step[], note: string): Step[] {
   const colon = note.indexOf(': ');
@@ -31,12 +34,14 @@ export function addStep(steps: readonly Step[], note: string): Step[] {
     // One of one is no progress to follow.
     if (of > 1) next.count = { at, of };
   }
-  const last = steps[steps.length - 1];
+  const waited = isSilentLine(steps.at(-1)?.label ?? '');
+  const rows = waited ? steps.slice(0, -1) : [...steps];
+  const last = rows.at(-1);
   if (last?.label === next.label) {
     const same = last.detail === next.detail && last.count?.at === next.count?.at;
-    return same ? [...steps] : [...steps.slice(0, -1), next];
+    return same ? rows : [...rows.slice(0, -1), next];
   }
-  return [...steps, next];
+  return [...rows, next];
 }
 
 /** All the rows a list of progress notes makes, in order. */
