@@ -2007,7 +2007,11 @@ export function Portfolio({
                         </td>
                         <td>
                           <span className="pfd__alloc">
-                            <RollingNumber value={`${Math.round(share * 1000) / 10}%`} />
+                            {h.v === null ? (
+                              '—'
+                            ) : (
+                              <RollingNumber value={`${Math.round(share * 1000) / 10}%`} />
+                            )}
                             <span className="pfd__bar" aria-hidden="true">
                               <span
                                 className="pfd__fill"

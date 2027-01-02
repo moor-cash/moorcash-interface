@@ -407,6 +407,19 @@ describe('portfolio dashboard', () => {
     expect(screen.getByText('No token matches this search.')).toBeInTheDocument();
   });
 
+  it('claims no allocation for a token nobody prices', () => {
+    const pons = addCustomToken('robinhood', {
+      ...{ label: 'PONS·9dBe', symbol: 'PONS', name: 'Pons', decimals: 18 },
+      address: '0x9dBe00000000000000000000000000000000c0De',
+    });
+    session.publicByChain = { robinhood: { ...ZERO_BALANCES, ETH: 1, [pons.label]: 5 } };
+    renderPage();
+    fireEvent.click(screen.getByRole('tab', { name: 'Tokens' }));
+    const row = screen.getAllByText('PONS·9dBe')[0]!.closest('tr')!;
+    expect(row.querySelector('.pfd__alloc')).toHaveTextContent(/^—$/);
+    removeCustomToken('robinhood', pons.address);
+  });
+
   it('shows no change until two values are recorded', () => {
     session.publicByChain = Object.fromEntries(CHAINS.map((c) => [c.id, { ...ZERO_BALANCES }]));
     session.publicByChain.base = { ...ZERO_BALANCES, ETH: 1 };
