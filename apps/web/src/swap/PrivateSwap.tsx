@@ -489,7 +489,7 @@ function PrivateSwapForm({
         const latest = local.pool?.swaps()[0];
         // The scan can be behind the chain; the newest swap it knows is then an earlier one.
         if (!latest || latest.id === before)
-          return `Swapped ${shortAmount(value)} ${sold} for ${bought}.${still}`;
+          return `Swapped ${shortAmount(value)} ${sold} for about ${shortAmount(fresh.out)} ${bought}.${still}`;
         const entered = `${shortAmount(latest.entered)} ${sold}`;
         if (paid === 0 || still)
           return `Swapped ${entered} for ${shortAmount(latest.amountOut)} ${bought}.${still}`;

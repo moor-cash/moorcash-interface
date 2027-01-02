@@ -258,7 +258,9 @@ describe('the rest of a swap that was cut off', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Swap privately' }));
     await waitFor(() =>
       expect(now.notify).toHaveBeenCalledExactlyOnceWith(
-        'Swapped 1 ETH for USDG. 2 Moor addresses are still being paid.',
+        expect.stringMatching(
+          /^Swapped 1 ETH for about [\d,.]+ USDG\. 2 Moor addresses are still being paid\.$/,
+        ),
       ),
     );
     expect(screen.queryByRole('button', { name: /remaining/ })).toBeNull();
