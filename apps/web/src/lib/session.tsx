@@ -47,7 +47,7 @@ import {
   walletLabel,
   type Eip1193,
 } from './onchain';
-import { scannedPast, type Arriving } from './catchUp';
+import { scannedToNow, type Arriving } from './catchUp';
 import { forgetWallet, hasLastWallet, lastWalletAccount, rememberWallet } from './lastWallet';
 import { poolChain, poolChainIds, SOLANA_IN_USE } from './poolChains';
 import { SOLANA_CHAIN } from './solanaChain';
@@ -887,6 +887,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const read = async (pool: LocalPool) => {
         await pool.sync().catch(() => 0);
         showLocal(pool);
+        // What ended just now is in a block that one scan stops short of. The regular scan goes on all the same.
+        await scannedToNow(pool, () => showLocal(pool)).catch(() => undefined);
       };
       await Promise.all(openForAccount.filter((p) => chains.includes(p.chain)).map(read));
     },
@@ -1025,19 +1027,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           setAddresses((m) => ({ ...m, [id]: pool.mainAddress }));
           showLocal(pool);
           void readPaidNames(pool).catch(() => undefined);
-          // Opened right after a deposit, the scan stops short of it: read on until this moment is in.
-          const readUpToNow = async () => {
-            const head = await keepAsking(() => pool.head(), { wanted: () => !pool.isClosed() });
-            if (head === null) return;
-            const sync = async () => {
-              const found = await pool.sync();
-              if (found > 0 || pool.hasScanned(head)) showLocal(pool);
-              return found;
-            };
-            await scannedPast(pool, sync, head);
-          };
-          // It is given up only after minutes, and the regular scan goes on all the same.
-          void readUpToNow().catch(() => undefined);
+          // Opened right after a deposit, the scan stops short of it. This is given up only after minutes, and the
+          // regular scan goes on all the same.
+          void scannedToNow(pool, () => showLocal(pool)).catch(() => undefined);
           void tellWaiting(pool);
         })().finally(() => {
           settled = true;

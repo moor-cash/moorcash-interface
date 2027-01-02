@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { scannedPast } from '../src/lib/catchUp';
+import { scannedPast, scannedToNow } from '../src/lib/catchUp';
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
@@ -85,5 +85,37 @@ describe('scannedPast', () => {
     await vi.advanceTimersByTimeAsync(3_000);
     await ended;
     expect(s.sync).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('scannedToNow', () => {
+  const pool = (s: ReturnType<typeof scan>, head: () => Promise<number>) => ({
+    ...s.pool,
+    ...{ sync: s.sync, head },
+  });
+
+  it('reads on until what landed a moment ago is in, and says so', async () => {
+    const s = scan();
+    const read = vi.fn();
+    const done = scannedToNow(
+      pool(s, () => Promise.resolve(25)),
+      read,
+    );
+    await vi.advanceTimersByTimeAsync(4_000);
+    await done;
+    expect(s.sync).toHaveBeenCalledTimes(3);
+    expect(read).toHaveBeenCalledOnce();
+  });
+
+  it('tells what it finds on the way at once', async () => {
+    const s = scan();
+    s.sync.mockImplementationOnce(() => Promise.resolve(1));
+    const read = vi.fn();
+    void scannedToNow(
+      pool(s, () => Promise.resolve(25)),
+      read,
+    );
+    await vi.advanceTimersByTimeAsync(600);
+    expect(read).toHaveBeenCalledOnce();
   });
 });

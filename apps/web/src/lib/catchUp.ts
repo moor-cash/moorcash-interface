@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react';
 
 import type { LocalPool } from '../private/localPool';
 import { scanDelay } from './countdown';
-import { untilAnswered } from './keepAsking';
+import { keepAsking, untilAnswered } from './keepAsking';
 import type { ChainId } from './market';
 import { poolChain } from './poolChains';
 
@@ -96,4 +96,19 @@ export async function scannedPast(
       if (failures === RESCAN_TRIES) throw e;
     }
   }
+}
+
+/** Scans until the block of this moment is in: one scan stops short of it, and with it of what landed just now. */
+export async function scannedToNow(
+  pool: Pick<LocalPool, 'hasScanned' | 'isClosed' | 'head' | 'sync'>,
+  onRead: () => void,
+) {
+  const head = await keepAsking(() => pool.head(), { wanted: () => !pool.isClosed() });
+  if (head === null) return;
+  const sync = async () => {
+    const found = await pool.sync();
+    if (found > 0 || pool.hasScanned(head)) onRead();
+    return found;
+  };
+  await scannedPast(pool, sync, head);
 }
