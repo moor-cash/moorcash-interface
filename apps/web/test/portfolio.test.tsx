@@ -538,6 +538,33 @@ describe('portfolio dashboard', () => {
     expect(screen.getByText('this week')).toBeInTheDocument();
   });
 
+  it('does not call money a locked balance hides a loss', () => {
+    // 1 ETH of 2 went into the private balance half an hour ago, and the price rose from $1,800 to $2,000.
+    name.on = true;
+    const book = CHAINS.map((c) => c.id).join('+');
+    const now = Date.now();
+    recordSnapshot(session.walletAddress, book, {
+      ...{ t: now - 3_600_000, v: { public: 3800 }, p: { ETH: 1900 } },
+    });
+    const path = [
+      { t: now - 86_400_000, v: 1800 },
+      { t: now, v: 2000 },
+    ];
+    sessionStorage.setItem('moor:prices:1D', JSON.stringify({ at: now, data: { ETH: path } }));
+    session.publicByChain = Object.fromEntries(CHAINS.map((c) => [c.id, { ...ZERO_BALANCES }]));
+    session.publicByChain.base = { ...ZERO_BALANCES, ETH: 1 };
+    const change = () => document.querySelector('.pfd__pnl')?.textContent;
+    renderPage();
+    expect(change()).toMatch(/^\$200\.00 \(11\.11%\)/);
+    cleanup();
+
+    // Without past prices nothing says how much of the difference was moved.
+    sessionStorage.clear();
+    clearPriceHistory();
+    renderPage();
+    expect(change()).toMatch(/^\$0\.00 \(–\)/);
+  });
+
   it('draws a rising line green even where the holdings lost, and says what moved in', () => {
     const book = CHAINS.map((c) => c.id).join('+');
     const t = Date.now() - 3_600_000;

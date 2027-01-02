@@ -1315,6 +1315,10 @@ export function Portfolio({
   // Before the private balance is opened the "All" total holds the public side only, so its chart and change read
   // the public history too; the recorded "All" points include private funds this total cannot show yet.
   const seriesScope: Scope = scope === 'all' && !unlocked && selPrivate ? 'public' : scope;
+  // What went into the private balance is not known either, and the wallet's own points would show it as a loss. The
+  // line is then what the wallet holds now, at past prices.
+  const hasUnknownMoves = !demo && (scope === 'public' ? activityLocked : activityAsks);
+  const points = hasUnknownMoves ? [] : history.list;
   const step = RANGE_STEP[range];
   const live =
     showFigures && total !== null && (scope === 'public' || !missing.length) ? total : null;
@@ -1342,7 +1346,7 @@ export function Portfolio({
             .map((h) => ({ symbol: h.t.symbol, amount: h.amt, price: h.price })),
           prices: pastPrices,
           live,
-          list: history.list,
+          list: points,
           scope: seriesScope,
           chain: net === 'all' ? undefined : net,
           now,
@@ -1362,7 +1366,7 @@ export function Portfolio({
         : onSteps(
             withLive(
               seriesOf(
-                history.list,
+                points,
                 seriesScope,
                 now,
                 RANGE_SPAN[range],
