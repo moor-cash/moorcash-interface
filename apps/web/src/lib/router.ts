@@ -192,7 +192,7 @@ export function useNavigationScroll(path: string) {
 }
 
 /** True when a click on a link should be left to the browser: new tab, new window, download, or another origin. */
-function leaveToBrowser(e: MouseEvent<HTMLAnchorElement>): boolean {
+export function leaveToBrowser(e: MouseEvent<HTMLAnchorElement>): boolean {
   const a = e.currentTarget;
   return (
     e.defaultPrevented ||

@@ -26,6 +26,7 @@ import {
   toInput,
   usd,
   usdOf,
+  movedAmount,
   type Symbol,
 } from '../lib/market';
 import { usePoolLive } from '../lib/pool';
@@ -223,7 +224,8 @@ export function CrossingSwap({
   const isPriced = worthIn !== null && worthOut !== null && !!quote;
   const moorFees = (usdOf(moorHere.amount, from) ?? 0) + (usdOf(moorThere.amount, to.symbol) ?? 0);
   // The prices of the two coins come from a market each, so what is lost between them can look like less than it is.
-  const allFees = isPriced ? Math.max(worthIn - worthOut, moorFees) : null;
+  const sureFees = moorFees + (usdOf(relayFee, native) ?? 0);
+  const allFees = isPriced ? Math.max(worthIn - worthOut, sureFees) : null;
   const loss = isPriced && worthIn > 0 ? 1 - worthOut / worthIn : 0;
 
   const askAgain = failed === 'quote-failed' ? askPrice : null;
@@ -260,7 +262,7 @@ export function CrossingSwap({
     const entry: NewActivity = {
       ...{ scope: 'public', kind: 'Swap', status: 'Pending', across: to.chain },
       title: `To ${isAway ? where : there}`,
-      amount: `−${fmt(value)} ${from}`,
+      amount: `−${movedAmount(value)} ${from}`,
       pair: [from, to.symbol],
       from: PRIVATE_BALANCE,
       to: isAway ? dest : PRIVATE_BALANCE,
@@ -295,6 +297,8 @@ export function CrossingSwap({
         }
         const swapped = `Swapped ${sold} for ${shortAmount(inToken(done.amount))} ${plainSymbol(to.symbol)}`;
         if (state === 'arrived') {
+          // Nothing on this network tells what reached a wallet on the other.
+          if (isAway) entry.received = paid(inToken(done.amount), to.symbol);
           if (!isAway) void session.readChains?.(to.chain);
           return `${swapped}, now in ${where}.`;
         }

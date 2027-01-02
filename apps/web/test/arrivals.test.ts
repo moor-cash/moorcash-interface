@@ -139,6 +139,9 @@ describe('arrivalText', () => {
     expect(arrivalText([usdc], 'base', 'base', false)).toBe('5 USDC received');
     expect(arrivalText([usdc], 'base', 'ethereum', false)).toBe('5 USDC received on Base');
     expect(arrivalText([usdc, usdc], 'base', 'base', false)).toBe('2 payments received');
+    // Written as the balance writes it, and never as more than came in.
+    const eth = { amount: 0.0299559, token: 'ETH' };
+    expect(arrivalText([eth], 'base', 'base', false)).toBe('0.02995 ETH received');
   });
   it('keeps the amount out of sight when balances are hidden', () => {
     expect(arrivalText([usdc], 'base', 'base', true)).toBe('Payment received');

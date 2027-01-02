@@ -4,15 +4,19 @@ import { pad } from 'viem';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type * as Market from '../src/lib/market';
+import type * as Privacy from '../src/swap/privacy';
 
 const TAKE = pad('0xdc');
 const FRIEND = '0x70997970C51812dc3A010C7d01b50e0d17dc79C8';
 const at = vi.hoisted(() => {
   const there: Record<string, Record<string, number>> = {};
   const coming: string[] = [];
+  /** Who sends it and for how much, over what the page would find. */
+  const sender: object = {};
   return {
     open: true,
     relay: 'self',
+    sender,
     there,
     coming,
     quote: vi.fn(),
@@ -85,6 +89,15 @@ vi.mock('../src/lib/localAction', () => ({
   }),
 }));
 
+vi.mock('../src/swap/privacy', async (importOriginal) => {
+  const real = await importOriginal<typeof Privacy>();
+  return {
+    ...real,
+    useRelay: () => ({ ...real.useRelay(), ...at.sender }),
+    useFeePricing: () => false,
+  };
+});
+
 import { PRICE } from '../src/lib/market';
 import { CrossingSwap } from '../src/swap/CrossingSwap';
 
@@ -118,9 +131,13 @@ const press = async () => {
 const toWallet = () => fireEvent.click(screen.getByRole('switch', { name: /Send to a wallet/ }));
 
 beforeEach(() => {
-  Object.values(at).forEach((f) => typeof f === 'function' && f.mockReset());
+  [at.record, at.notify, at.quote, at.swap, at.setChain, at.readChains].forEach((f) =>
+    f.mockReset(),
+  );
+  [at.lookAgain, at.proveAhead].forEach((f) => f.mockReset());
   at.open = true;
   at.relay = 'self';
+  at.sender = {};
   [at.there, at.coming] = [{}, []];
   at.quote.mockResolvedValue(QUOTE);
   at.swap.mockResolvedValue({ ...DONE, state: 'arrived' });
@@ -160,6 +177,16 @@ describe('a swap to another network', () => {
     show();
     sell();
     expect(await screen.findByText('Fee $8.93')).toBeInTheDocument();
+  });
+
+  it('counts the relayer that carries it out of here, also when the prices do not quite agree', async () => {
+    PRICE.ETH = 2_970;
+    at.sender = { relay: 'network', fee: 0.01, feeFrom: 0.01 };
+    show();
+    sell();
+    // Moor's two fees and 0.01 ETH for the relayer.
+    const fee = await screen.findByText(/^Fee \$/);
+    expect(Number(fee.textContent.slice(5))).toBeCloseTo(8.89 + 29.7, 1);
   });
 
   it('keeps to the amount its price was for until there is a new one', async () => {
@@ -232,6 +259,10 @@ describe('a swap to another network', () => {
     await press();
     expect(at.swap.mock.calls[0]![0]).toMatchObject({
       receiver: pad(FRIEND.toLowerCase() as `0x${string}`),
+    });
+    // Nothing on this network tells how much reached a wallet on the other, so the history is told here.
+    expect(at.record.mock.calls[0]![0]).toMatchObject({
+      received: { amount: 2981.5, symbol: 'USDC', usd: 2981.5 },
     });
   });
 

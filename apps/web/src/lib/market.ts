@@ -417,6 +417,19 @@ export function shortAmount(n: number) {
   return shown > 0 ? fmt(shown, places) : '<0.00000001';
 }
 
+/**
+ * An entry of the history for a list: "+1,603.99059 USDC" reads "+1,603.99 USDC", so the network and time beside it
+ * stay whole on a phone. Rounded down like the form that made it; the entry's own page has every digit.
+ */
+export function listAmount(amount: string) {
+  const m = /^([+−-]?)([\d,]+(?:\.\d+)?)(\s.*)$/.exec(amount);
+  const [, sign = '', number = '', unit = ''] = m ?? [];
+  const n = Number(number.replace(/,/g, ''));
+  if (!(n > 0) || !Number.isFinite(n)) return amount;
+  const places = n >= 100 ? 2 : n >= 1 ? 4 : 3 - Math.floor(Math.log10(n));
+  return `${sign}${fmt(floorTo(n, places), places)}${unit}`;
+}
+
 /** A fee for reading, as short as `shortAmount` and rounded up, so nobody pays more than it says. */
 export function feeAmount(n: number) {
   if (!(n > 0)) return '0';
@@ -536,6 +549,8 @@ export type Activity = {
   sold?: string;
   /** The other network of a swap between two. */
   across?: ChainId;
+  /** What reached a wallet on that other network, where the page saw it arrive. */
+  received?: PaidAmount;
   /** What a bridge gave back of a swap that did not go through. */
   isReturn?: boolean;
   /** Onchain facts recorded when the action happened; any of them can be missing, and older entries have none. */

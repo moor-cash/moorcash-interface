@@ -36,6 +36,7 @@ import {
   NETWORK_CHOICES,
   fmt,
   heldAmount,
+  listAmount,
   percentText,
   tokensFor,
   PRIVATE_BALANCE,
@@ -606,30 +607,12 @@ const sign = (amount: string) =>
   amount.startsWith('+') ? 'in' : /^[−-]/.test(amount) ? 'out' : undefined;
 
 /**
- * "+1,603.99059 USDC" reads as "+1,603.99 USDC" in the list, so the network and time beside it stay whole
- * on a phone. The detail keeps the exact amount.
- */
-function shortAmount(amount: string) {
-  const m = /^([+−-]?)([\d,]+(?:\.\d+)?)(\s.*)$/.exec(amount);
-  const [, sign = '', number = '', unit = ''] = m ?? [];
-  const value = Number(number.replace(/,/g, ''));
-  if (!m || !Number.isFinite(value)) return amount;
-  const digits =
-    value >= 100
-      ? { maximumFractionDigits: 2 }
-      : value >= 1
-        ? { maximumFractionDigits: 4 }
-        : { maximumSignificantDigits: 4 };
-  return `${sign}${value.toLocaleString('en-US', digits)}${unit}`;
-}
-
-/**
  * What came in, with a plus, over what went out, with a minus. In the list a payment out drops its minus: "Sent"
  * already says it.
  */
 function Amounts({ a, className, short }: { a: Activity; className: string; short?: boolean }) {
   const spent = a.sold ? `−${a.sold.replace(/^[+−-]/, '')}` : null;
-  const show = (amount: string) => (short ? shortAmount(amount) : amount);
+  const show = (amount: string) => (short ? listAmount(amount) : amount);
   const main = show(a.amount);
   return (
     <span className={className} data-status={a.status.toLowerCase()}>
@@ -1081,6 +1064,7 @@ function HistoryDetail({ a, onBack }: { a: Activity; onBack: () => void }) {
               )}
             </Row>
           )}
+          {a.received && <Row label="Received">{paidText(a.received)}</Row>}
           {/* Older entries kept only their one-line summary. */}
           {!a.from && !a.to && <Row label="Details">{a.title}</Row>}
         </dl>

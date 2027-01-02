@@ -27,6 +27,7 @@ import {
   shareText,
   heldAmount,
   movedAmount,
+  listAmount,
   shortAmount,
   toInput,
   usdOf,
@@ -145,6 +146,16 @@ describe('formatting', () => {
   it('writes what was moved to nine places, and never more', () => {
     expect([1e-9, 0.0499256, 1_603.99059, 0.1234567899].map(movedAmount)).toEqual([
       ...['0.000000001', '0.0499256', '1,603.99059', '0.123456789'],
+    ]);
+  });
+
+  it('shortens an amount of the history, and never to more than was moved', () => {
+    // 0.03 less the fee reads 0.02995 in the form and in the notice.
+    expect(
+      ['+0.029955 ETH', '−0.394175 ETH', '+1,603.999 USDC', '−2.00009 SOL'].map(listAmount),
+    ).toEqual(['+0.02995 ETH', '−0.3941 ETH', '+1,603.99 USDC', '−2 SOL']);
+    expect(['+0.000000001 SOL', '+0 ETH', 'Vote'].map(listAmount)).toEqual([
+      ...['+0.000000001 SOL', '+0 ETH', 'Vote'],
     ]);
   });
 

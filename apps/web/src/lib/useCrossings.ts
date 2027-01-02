@@ -12,7 +12,7 @@ import type { CrossingEngine, EndedCrossing, OpenCrossing, crossings } from '../
 import { watchCrossings } from './arrivals';
 import { keepPage } from './busy';
 import { keepAsking } from './keepAsking';
-import { chainOf, fmt } from './market';
+import { chainOf, shortAmount } from './market';
 import { fromUnits } from './units';
 
 export type Crossings = ReturnType<typeof crossings>;
@@ -34,7 +34,7 @@ export function endedText(
 ): string {
   const at = end === 'arrived' ? to : from;
   const coin = hidden ? null : named(at, got);
-  const what = coin && `${fmt(fromUnits(amount, coin.decimals))} ${coin.token}`;
+  const what = coin && `${shortAmount(fromUnits(amount, coin.decimals))} ${coin.token}`;
   return end === 'arrived'
     ? `${what ?? 'Your swap'} received on ${chainOf(at).name}`
     : `The swap to ${chainOf(to).name} didn’t go through. ${what ?? 'The money'} is back in your private balance on ${chainOf(at).name}.`;

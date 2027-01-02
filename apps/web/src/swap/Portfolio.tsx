@@ -38,6 +38,7 @@ import {
   TOKENS,
   ZERO_BALANCES,
   heldAmount,
+  listAmount,
   tokenInfo,
   poolLive,
   priceOf,
@@ -362,21 +363,6 @@ function titleOf(a: Activity) {
   return symbol ? `${a.kind} ${symbol}` : a.kind;
 }
 
-/** "+1,603.99059 USDC" reads as "+1,603.99 USDC", so the time beside it stays whole on a phone. */
-function shortAmount(amount: string) {
-  const m = /^([+−-]?)([\d,]+(?:\.\d+)?)(\s.*)$/.exec(amount);
-  if (!m) return amount;
-  const n = Number(m[2]!.replace(/,/g, ''));
-  if (!Number.isFinite(n)) return amount;
-  const digits =
-    n >= 100
-      ? { maximumFractionDigits: 2 }
-      : n >= 1
-        ? { maximumFractionDigits: 4 }
-        : { maximumSignificantDigits: 4 };
-  return `${m[1]}${n.toLocaleString('en-US', digits)}${m[3]}`;
-}
-
 const signOf = (amount: string) =>
   amount.startsWith('+') ? 'in' : /^[−-]/.test(amount) ? 'out' : undefined;
 
@@ -406,11 +392,11 @@ function Amounts({ a, mask }: { a: Activity; mask: (s: string) => string }) {
   return (
     <span className="hist__side hist__amt" data-status={a.status.toLowerCase()}>
       <b data-sign={signOf(a.amount)} title={a.amount}>
-        {mask(shortAmount(a.amount))}
+        {mask(listAmount(a.amount))}
       </b>
       {spent && (
         <span data-sign="out" title={spent}>
-          {mask(shortAmount(spent))}
+          {mask(listAmount(spent))}
         </span>
       )}
     </span>
@@ -1820,7 +1806,7 @@ export function Portfolio({
                         {doneWord(a)}
                         {a.chain !== 'local' && ` · ${chainOf(a.chain).name}`}
                       </small>
-                      <b data-sign={signOf(a.amount)}>{mask(shortAmount(a.amount))}</b>
+                      <b data-sign={signOf(a.amount)}>{mask(listAmount(a.amount))}</b>
                     </span>
                     {at && (
                       <time

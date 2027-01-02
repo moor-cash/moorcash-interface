@@ -39,6 +39,21 @@ const activity: Activity[] = [
     gas: { amount: 0.00004, symbol: 'ETH' },
   },
   {
+    id: 'x3',
+    chain: 'local',
+    scope: 'public',
+    kind: 'Swap',
+    title: 'To 0x7099…79C8 on Base',
+    amount: '−0.02 ETH',
+    pair: ['ETH', 'USDC'],
+    across: 'base',
+    time: at.getTime() / 1000,
+    status: 'Completed',
+    from: 'private',
+    to: '0x70997970C51812dc3A010C7d01b50e0d17dc79C8',
+    received: { amount: 30.96, symbol: 'USDC', usd: 30.96 },
+  },
+  {
     id: 'x1',
     chain: 'local',
     scope: 'public',
@@ -184,6 +199,13 @@ describe('History panel', () => {
       expect(screen.queryByText(note)).toBeNull();
     expect(screen.getByText(/^0\.0075 USDC · \$/)).toBeInTheDocument();
     expect(screen.queryByText(/chain id/)).toBeNull();
+  });
+
+  it('says what reached a wallet on another network', async () => {
+    renderPanel();
+    fireEvent.click(screen.getByText('0.02 ETH').closest('button')!);
+    await screen.findByRole('button', { name: 'Back to history' });
+    expect(value('Received')).toHaveTextContent('30.96 USDC · $30.96');
   });
 
   it('names the wallet, the relayer and the transaction of an entry', async () => {

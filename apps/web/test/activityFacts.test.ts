@@ -20,11 +20,15 @@ describe('activity facts', () => {
     const facts = new Map([
       [
         factsKey('local', 'swap-7'),
-        { hash, block: 12, sender: relayer, relayed: true, title: 'not kept' },
+        {
+          ...{ hash, block: 12, sender: relayer, relayed: true, title: 'not kept' },
+          received: { amount: 30.96, symbol: 'USDC' },
+        },
       ],
     ]);
     saveFacts(facts);
     expect(loadFacts().get('local:swap-7')).toEqual({
+      received: { amount: 30.96, symbol: 'USDC' },
       hash,
       block: 12,
       sender: relayer,

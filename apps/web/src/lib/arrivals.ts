@@ -1,6 +1,6 @@
 import type { LocalPool, LocalReceived } from '../private/localPool';
 import type { ChainId } from './market';
-import { chainOf, fmt } from './market';
+import { chainOf, shortAmount } from './market';
 
 /** Between two looks at a pool: the one on screen, the others, and any while the page is out of sight. */
 const NEAR_MS = 6_000;
@@ -130,7 +130,7 @@ export function arrivalText(
       ? `${fresh.length} payments`
       : hidden || !first
         ? 'Payment'
-        : `${fmt(first.amount)} ${first.token}`;
+        : `${shortAmount(first.amount)} ${first.token}`;
   return `${what} received${chain === current ? '' : ` on ${chainOf(chain).name}`}`;
 }
 
