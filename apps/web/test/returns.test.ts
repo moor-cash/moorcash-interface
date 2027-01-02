@@ -182,3 +182,49 @@ describe('returns', () => {
     expect(r.each.has('DAI')).toBe(false);
   });
 });
+
+describe('a swap when nothing was recorded near it', () => {
+  const unpriced = () => null;
+  const swap = (sold: string, amount: string, over: Partial<Activity> = {}) =>
+    entry({ kind: 'Swap', from: PRIVATE_BALANCE, sold, amount, ...over });
+  const read = (activity: Activity[], list: Held[], at: (s: Symbol, t: number) => number | null) =>
+    returnsOf({ activity, scope: 'private', wallets: [WALLET], held: list, priceAt: at });
+
+  it('is priced by the dollars paid in it', () => {
+    const buy = [entry({ amount: '+3000 USDC', time: T - 60 }), swap('-3000 USDC', '+1.5 ETH')];
+    const r = read(buy, [held('ETH', 1.5, 3600)], unpriced);
+    expect(r.each.get('ETH')).toMatchObject({ cost: 2000, earned: { usd: 600 } });
+    expect(r.realized?.usd).toBe(0);
+  });
+
+  it('is priced by the dollars got for it', () => {
+    const at = (s: Symbol, t: number) => (t < T * 1000 ? priceAt(s) : null);
+    const r = read(
+      [entry({ time: T - 60 }), swap('-1 ETH', '+2500 USDC')],
+      [held('USDC', 2500, 2500)],
+      at,
+    );
+    expect(r.realized?.usd).toBe(500);
+    expect(r.each.get('USDC')).toMatchObject({ cost: 1 });
+  });
+
+  it('stays unknown between two tokens without a dollar among them', () => {
+    const r = read(
+      [entry({ time: T - 60 }), swap('-1 ETH', '+30 BNB')],
+      [held('BNB', 30, 2100)],
+      unpriced,
+    );
+    expect(r.each.get('BNB')).toBeUndefined();
+    expect(r.unrealized).toBeNull();
+    expect(r.realized).toBeNull();
+  });
+
+  it('keeps to the recorded price where there is one', () => {
+    const r = read(
+      [entry({ amount: '+3000 USDC', time: T - 60 }), swap('-3000 USDC', '+1.5 ETH')],
+      [held('ETH', 1.5, 3000)],
+      priceAt,
+    );
+    expect(r.each.get('ETH')).toMatchObject({ cost: 2000 });
+  });
+});

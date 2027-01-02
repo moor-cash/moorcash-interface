@@ -159,7 +159,7 @@ export function resolveRoute(path: string): Route {
   if (path === APP_PATH) return { kind: 'app', page: 'swap' };
   if (path === PORTFOLIO_PATH) return { kind: 'app', page: 'portfolio' };
   if (path === '/ceremony') return { kind: 'ceremony' };
-  if (path === VOTE_PATH) return { kind: 'vote', view: 'list' };
+  if (path === VOTE_PATH || path === '/governance') return { kind: 'vote', view: 'list' };
   if (path === `${VOTE_PATH}/new`) return { kind: 'vote', view: 'new' };
   if (path === `${VOTE_PATH}/example`) return { kind: 'vote', view: 'example' };
   const proposal = PROPOSAL_PATH.exec(path);

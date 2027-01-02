@@ -1,4 +1,4 @@
-import { PRIVATE_BALANCE, type Activity, type Symbol } from './market';
+import { PRIVATE_BALANCE, isDollar, type Activity, type Symbol } from './market';
 import { flowSign, parseAmount, type Scope } from './portfolioHistory';
 
 /** A dollar figure and its share of what it was measured against; null when nothing was put in. */
@@ -30,7 +30,8 @@ const ratio = (usd: number, base: number): Return => ({ usd, pct: base > 0 ? usd
 
 /**
  * Returns read from the recorded activity alone. A token's cost is its price when it was deposited, received or
- * bought in a swap, at the price this browser recorded near that moment. Sending or withdrawing takes tokens away
+ * bought in a swap, at the price this browser recorded near that moment. Where it recorded none, a dollar coin counts as
+ * a dollar, and what a swap brought counts as what was paid for it. Sending or withdrawing takes tokens away
  * at their average cost; only a swap realizes a gain or loss, one to another network once it has arrived there.
  * Anything that cannot be priced leaves its figure unknown rather than guessed.
  */
@@ -96,7 +97,7 @@ export function returnsOf({
     const t = a.time === undefined ? null : a.time * 1000;
     const got = parseAmount(a.amount);
     if (!got) continue;
-    const price = (s: Symbol) => (t === null ? null : priceAt(s, t));
+    const price = (s: Symbol) => (t === null ? null : priceAt(s, t)) ?? (isDollar(s) ? 1 : null);
 
     if (a.kind === 'Swap') {
       // Swaps happen inside the private balance; the public wallet never sees them.
@@ -119,13 +120,15 @@ export function returnsOf({
         continue;
       }
       const sold = a.sold ? parseAmount(a.sold) : null;
-      const outPrice = price(got.symbol);
       if (!sold) {
         realizedKnown = false;
         add(got.symbol, got.amount, null);
         continue;
       }
-      sell(take(sold.symbol, sold.amount), got, outPrice);
+      const paid = price(sold.symbol);
+      const byPayment =
+        paid === null || got.amount === 0 ? null : (sold.amount * paid) / got.amount;
+      sell(take(sold.symbol, sold.amount), got, price(got.symbol) ?? byPayment);
       continue;
     }
 

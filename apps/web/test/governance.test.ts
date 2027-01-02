@@ -382,6 +382,7 @@ describe('revert copy', () => {
 describe('vote routes', () => {
   it('maps the list, a proposal, the propose flow and anything else under /vote', () => {
     expect(resolveRoute('/vote')).toEqual({ kind: 'vote', view: 'list' });
+    expect(resolveRoute('/governance')).toEqual({ kind: 'vote', view: 'list' });
     expect(resolveRoute('/vote/new')).toEqual({ kind: 'vote', view: 'new' });
     expect(resolveRoute('/vote/12')).toEqual({ kind: 'vote', view: 'proposal', id: 12n });
     expect(resolveRoute('/vote/0')).toEqual({ kind: 'vote', view: 'missing' });

@@ -230,6 +230,9 @@ export const shownByTwin = (
 export const stableFor = (id: ChainId): Symbol =>
   POOL_ASSETS[id].includes('USDC') ? 'USDC' : 'USDG';
 
+export const isDollar = (symbol: Symbol): boolean =>
+  TOKENS.find((token) => token.symbol === symbol)?.category === 'Stablecoins';
+
 /** Current USD prices from the live feed (prices.ts); a symbol is missing until the feed has priced it. */
 export const PRICE: Partial<Record<Symbol, number>> = {};
 
