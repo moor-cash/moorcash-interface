@@ -219,6 +219,9 @@ export function v4Calls(
           { name: 'zeroForOne', type: 'bool' },
           { name: 'amountIn', type: 'uint128' },
           { name: 'amountOutMinimum', type: 'uint128' },
+          // Read since Universal Router 2.1.1. Without it only a pool of the native coin trades, as that coin's zero
+          // address happens to pass for empty hook data.
+          { name: 'minHopPriceX36', type: 'uint256' },
           { name: 'hookData', type: 'bytes' },
         ],
       },
@@ -229,6 +232,7 @@ export function v4Calls(
         zeroForOne: lower(payIn) === lower(currency0),
         amountIn: AMOUNT_MARKER,
         amountOutMinimum: 0n,
+        minHopPriceX36: 0n,
         hookData: '0x',
       },
     ],

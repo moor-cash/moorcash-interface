@@ -4,6 +4,7 @@ import {
   decodeFunctionData,
   erc20Abi,
   parseAbi,
+  parseAbiParameters,
   toHex,
   zeroAddress,
   type Address,
@@ -43,6 +44,15 @@ const abi = parseAbi([
 const v2Abi = parseAbi([
   'function swapExactTokensForTokensSupportingFeeOnTransferTokens(uint256 amountIn, uint256 amountOutMin, address[] path, address to, uint256 deadline)',
   'function swapExactTokensForETHSupportingFeeOnTransferTokens(uint256 amountIn, uint256 amountOutMin, address[] path, address to, uint256 deadline)',
+]);
+
+const V4 = parseAbiParameters([
+  'SingleParams params',
+  'struct SingleParams { PoolKey poolKey; bool zeroForOne; uint128 amountIn; uint128 amountOutMinimum; uint256 minHopPriceX36; bytes hookData; }',
+  'struct PoolKey { address currency0; address currency1; uint24 fee; int24 tickSpacing; address hooks; }',
+]);
+const executeAbi = parseAbi([
+  'function execute(bytes commands, bytes[] inputs, uint256 deadline) payable',
 ]);
 
 const callsOf = (hop: SwapHop) => {
@@ -109,6 +119,24 @@ describe('a swap route that pays its relayer', () => {
     );
     expect(calls.some((c) => c.target === WETH)).toBe(false);
     expect(calls.at(-1)).toMatchObject({ target: ROUTER, value: 7n });
+  });
+
+  it('trades a v4 pool that holds WETH in the words the Universal Router reads', () => {
+    const hop: SwapHop = { version: 4, fee: 500, tickSpacing: 10 };
+    const calls = callsOf(
+      pay({ tokenIn: WETH, tokenOut: USDG, route: { hops: [hop], via: [] } })[0]!,
+    );
+    const { args } = decodeFunctionData({ abi: executeAbi, data: calls.at(-1)!.data });
+    const [, [swap]] = decodeAbiParameters([{ type: 'bytes' }, { type: 'bytes[]' }], args[1][0]!);
+    const [params] = decodeAbiParameters(V4, swap!);
+    expect(params).toMatchObject({
+      poolKey: { currency0: WETH, fee: 500, tickSpacing: 10 },
+      zeroForOne: true,
+      amountIn: 993n,
+      amountOutMinimum: 0n,
+      minHopPriceX36: 0n,
+      hookData: '0x',
+    });
   });
 
   it('sells a little of the token sold when the route never holds WETH', () => {
