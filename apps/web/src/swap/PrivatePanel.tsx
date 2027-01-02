@@ -557,6 +557,7 @@ export function PrivateSend() {
     wrong: `A Moor address starts with ${prefix} and looks complete.`,
     valid: 'Private. Who got it and how much stay hidden.',
     wallet: 'Moor addresses only. Use Withdraw for a wallet.',
+    name: 'Paste their Moor address. Send doesn’t take usernames.',
   };
   const [token, setToken] = useState<Symbol>(chainOf(chain).native);
   const relay = useRelay();
@@ -760,11 +761,12 @@ export function PrivateSend() {
             ? ''
             : isWallet
               ? hints.wallet
-              : (check?.hint ?? (validTo ? hints.valid : hints.wrong))
+              : (check?.hint ??
+                (validTo ? hints.valid : typed.startsWith('@') ? hints.name : hints.wrong))
         }
         hints={
           usernamesOn()
-            ? [hints.wrong, hints.wallet, ...recipientHints(chainOf(chain).name)]
+            ? [hints.wrong, hints.wallet, hints.name, ...recipientHints(chainOf(chain).name)]
             : Object.values(hints)
         }
         hintTone={typed && !validTo ? 'error' : check?.tone}

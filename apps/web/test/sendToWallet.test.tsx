@@ -41,3 +41,15 @@ it('refuses a wallet from its first two characters, whatever the amount', () => 
   type('To', 'moor');
   expect(to.closest('.xfer')).not.toHaveAttribute('data-refused');
 });
+
+it('says what to paste when a username is typed', () => {
+  render(
+    <SessionProvider>
+      <PrivateSend />
+    </SessionProvider>,
+  );
+  type('Send amount', '5');
+  type('To', '@someone');
+  const to = screen.getByRole('textbox', { name: 'To' });
+  expect(to).toHaveAccessibleDescription('Paste their Moor address. Send doesn’t take usernames.');
+});
