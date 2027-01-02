@@ -171,7 +171,8 @@ describe('a swap to another chain', () => {
     timing.waitMs = 40;
     let arrive: () => void = () => undefined;
     bridge = (_, receiver) => (arrive = () => bnb.give(receiver, USDC, 97n));
-    expect(await swap()).toMatchObject({ state: 'crossing' });
+    // What will be in the balance there, once its relayer is paid: the amount the form had shown.
+    expect(await swap()).toMatchObject({ state: 'crossing', amount: 99n });
     const [open] = await engine().open();
     expect(open).toMatchObject({ from: 'base', to: 'bnb', state: 'crossing', amount: 100n });
     arrive();
@@ -429,7 +430,7 @@ describe('a swap to an address', () => {
   it('is said to be sent, and no more, when that was not seen', async () => {
     timing.waitMs = 40;
     bridge = () => undefined;
-    expect(await swap({ receiver })).toMatchObject({ state: 'sent' });
+    expect(await swap({ receiver })).toMatchObject({ state: 'sent', amount: 100n });
     expect(await engine().open()).toEqual([]);
   });
 

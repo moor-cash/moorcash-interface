@@ -365,6 +365,8 @@ export function crossings({
     let stage: CrossingStage = 'unknown';
     let wasBack = false;
     let leftSince: number | null = null;
+    /** What the swap adds where it was sent: less than the bridge brings, as the relayer there is paid out of it. */
+    let brings: bigint | null = receiver === zeroHash ? null : arrives;
     /** Whether money that is there is still the relayer's to move. */
     const isLeftTo = (side: CrossingSide) => {
       const has = steps.has(side);
@@ -406,12 +408,16 @@ export function crossings({
             return { state: 'arrived', got: takeToken, amount: more };
           }
         }
+        brings ??= await to.left(takeToken, arrives);
       } catch {
         // A node or a relayer that does not answer now may in a moment, and the money stays where it is.
       }
       await new Promise((resolve) => setTimeout(resolve, pollMs));
     } while (Date.now() < until && !isClosed());
-    return { state: stage === 'sent' ? 'sent' : 'crossing', got: takeToken, amount: arrives };
+    return {
+      ...{ state: stage === 'sent' ? 'sent' : 'crossing', got: takeToken },
+      amount: brings ?? arrives,
+    };
   };
 
   /** What the relayer can do for the two ends of a swap. */

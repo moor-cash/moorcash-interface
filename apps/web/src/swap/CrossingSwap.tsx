@@ -295,15 +295,18 @@ export function CrossingSwap({
             'The swap didn’t go through. Your money is back in your private balance.',
           );
         }
-        const swapped = `Swapped ${sold} for ${shortAmount(inToken(done.amount))} ${plainSymbol(to.symbol)}`;
+        const bought = `${shortAmount(inToken(done.amount))} ${plainSymbol(to.symbol)}`;
         if (state === 'arrived') {
           // Nothing on this network tells what reached a wallet on the other.
           if (isAway) entry.received = paid(inToken(done.amount), to.symbol);
           if (!isAway) void session.readChains?.(to.chain);
-          return `${swapped}, now in ${where}.`;
+          return `Swapped ${sold} for ${bought}, now in ${where}.`;
         }
         crossings?.lookAgain();
-        return { text: `${swapped}. It’s on its way to ${where}.`, last: 'On its way' };
+        return {
+          text: `Swapped ${sold} for about ${bought}. It’s on its way to ${where}.`,
+          last: 'On its way',
+        };
       },
       { onDone: () => setAmount(clearSent(amount)), onFail: askPrice },
     );

@@ -284,6 +284,8 @@ describe('a swap to another network', () => {
     await press();
     await waitFor(() => expect(at.notify).toHaveBeenCalled());
     expect(at.notify.mock.calls[0]![0]).toContain('on its way to your private balance on Base');
+    // It is not there yet, so its amount is an estimate.
+    expect(at.notify.mock.calls[0]![0]).toContain('for about 2,981.5 USDC');
     expect(at.lookAgain).toHaveBeenCalled();
   });
 
